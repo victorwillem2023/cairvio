@@ -124,3 +124,64 @@ test('step 11: packed binary adopts a real 5.x install and restores cleanly with
   assert.equal(existsSync(join(legacy, 'cairvio.json')), false);
   assert.equal(existsSync(join(legacy, 'workflow/record')), true);
 });
+
+test('step 11: managed CLAUDE.md rules block syncs, catches tampering, preserves user prose on eject, and skill install creates thin pointers', t => {
+  const { temp, env } = makeScratch(t);
+  const repo = join(temp, 'agent-aware-app');
+  mkdirSync(repo, { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo, env, windowsHide: true });
+  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo, env, windowsHide: true });
+  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repo, env, windowsHide: true });
+  writeFileSync(join(repo, 'CLAUDE.md'), '# Trailsmith Rules\n\nKeep routes pure.\n');
+
+  // Init with claude injects <!-- cairvio:rules --> while keeping user prose intact
+  const init = runBin(SOURCE_BIN, ['init', '--agents', 'claude'], { cwd: repo, env });
+  assert.equal(init.status, 0, init.stderr);
+  const claudeText = readFileSync(join(repo, 'CLAUDE.md'), 'utf8');
+  assert.match(claudeText, /# Trailsmith Rules/);
+  assert.match(claudeText, /Keep routes pure\./);
+  assert.match(claudeText, /<!-- cairvio:rules -->/);
+  assert.match(claudeText, /cairvio skill show <name>/);
+  assert.equal(runBin(SOURCE_BIN, ['sync', '--check'], { cwd: repo, env }).status, 0);
+
+  // Tampering with the managed rules block fails sync --check
+  writeFileSync(join(repo, 'CLAUDE.md'), claudeText.replace('cairvio status', 'tampered'));
+  const tampered = runBin(SOURCE_BIN, ['sync', '--check'], { cwd: repo, env });
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stderr, /tampered managed markdown block/i);
+
+  // Re-sync repairs the block while keeping user prose
+  assert.equal(runBin(SOURCE_BIN, ['sync'], { cwd: repo, env }).status, 0);
+  assert.equal(runBin(SOURCE_BIN, ['sync', '--check'], { cwd: repo, env }).status, 0);
+
+  // Eject strips ONLY the managed rules block and preserves Trailsmith's own CLAUDE.md
+  assert.equal(runBin(SOURCE_BIN, ['eject'], { cwd: repo, env }).status, 0);
+  const afterEject = readFileSync(join(repo, 'CLAUDE.md'), 'utf8');
+  assert.match(afterEject, /# Trailsmith Rules/);
+  assert.match(afterEject, /Keep routes pure\./);
+  assert.doesNotMatch(afterEject, /<!-- cairvio:rules -->/);
+
+  // `cairvio skill install` works outside Git, writes thin pointers for all 4 agents, and preserves non-Cairvio skills
+  const skillDir = join(temp, 'user-skills');
+  mkdirSync(join(skillDir, 'claude/skills/next'), { recursive: true });
+  writeFileSync(join(skillDir, 'claude/skills/next/SKILL.md'), '# My custom non-Cairvio next skill\n');
+
+  const inst = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity', '--dir', skillDir, '--json'], { cwd: temp, env });
+  assert.equal(inst.status, 0, inst.stderr);
+  const instJson = JSON.parse(inst.stdout);
+  assert.ok(instJson.skillCount >= 20);
+  assert.equal(instJson.skipped.length, 1, 'non-Cairvio skill preserved');
+  assert.equal(readFileSync(join(skillDir, 'claude/skills/next/SKILL.md'), 'utf8'), '# My custom non-Cairvio next skill\n');
+
+  const workStub = readFileSync(join(skillDir, 'claude/skills/work/SKILL.md'), 'utf8');
+  assert.match(workStub, /^---\r?\nname: work\r?\ndescription: .+/);
+  assert.match(workStub, /cairvio skill show work/);
+  assert.equal(existsSync(join(skillDir, 'opencode/commands/work.md')), true);
+  assert.equal(existsSync(join(skillDir, 'codex/skills/work/SKILL.md')), true);
+  assert.equal(existsSync(join(skillDir, 'antigravity/skills/work/SKILL.md')), true);
+
+  // Second run is idempotent (0 written)
+  const inst2 = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity', '--dir', skillDir, '--json'], { cwd: temp, env });
+  assert.equal(inst2.status, 0, inst2.stderr);
+  assert.equal(JSON.parse(inst2.stdout).written.length, 0);
+});

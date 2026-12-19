@@ -95,11 +95,17 @@ cairvio models
 
 ---
 
-## 6. Agent Integrations & CI
+## 6. Agent Integrations, Rules Block & Thin Skills
+
+When any agent is enabled in `cairvio.json`, `cairvio init` / `cairvio sync` / `cairvio adopt` automatically maintains:
+1. **Stop-point hooks** for each configured agent (`.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/stop-points.js`, `.agents/hooks.json`).
+2. **A managed `<!-- cairvio:rules -->` block** inside your project's canonical rules file (`CLAUDE.md` or `AGENTS.md`), preserving all of your own hand-written project rules outside the block.
+3. **User-level thin skill entry points** (installed once per machine so slash commands like `/next`, `/work`, `/spec`, `/review`, `/ship` work in every Cairvio repo with **zero** skill files copied into the repo):
 
 ```sh
+cairvio skill install --user --agents claude,codex,opencode,antigravity   # install once per machine
 cairvio harness --matrix      # show support matrix across Claude, Codex, OpenCode, Antigravity
-cairvio sync                  # regenerate managed integration files and .cairvio/glue.json
+cairvio sync                  # regenerate managed integration files, rules block & .cairvio/glue.json
 cairvio sync --check          # verify managed hooks/blocks without writing (also run by gate & CI)
 cairvio skill list            # list core + enabled module skills from the pinned runtime
 cairvio skill show <name>     # print skill text from the pinned runtime

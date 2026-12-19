@@ -1,9 +1,13 @@
 // Resolves skill and guide bodies directly from the pinned Cairvio runtime (never copied into projects).
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { knownModuleNames } from './modules.mjs';
+import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 const SAFE_FILE = /^[a-z0-9][a-z0-9._-]*\.md$/i;
+const THIN_MARKER = '<!-- cairvio:thin-skill -->';
 
 function skillsDir(runtimeRoot) {
   const moved = join(runtimeRoot, 'skills');
@@ -77,9 +81,114 @@ export function readGuide(runtimeRoot, name, modules = []) {
   throw Error(`Guide "${name}" not found in pinned Cairvio runtime.`);
 }
 
+function extractSkillDescription(text) {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!fm) return '';
+  const m = /^description:\s*(.+)$/m.exec(fm[1]);
+  return m ? m[1].trim() : '';
+}
+
+/** Builds a thin user-level skill pointer that loads the pinned body via `cairvio skill show <name>`. */
+export function buildThinSkillPointer(runtimeRoot, name, modules = []) {
+  const body = readSkill(runtimeRoot, name, 'SKILL.md', modules);
+  const desc = extractSkillDescription(body) || `Run the Cairvio /${name} skill for the active repository.`;
+  return [
+    '---',
+    `name: ${name}`,
+    `description: ${desc}`,
+    '---',
+    THIN_MARKER,
+    'Load the pinned instructions for the active repository by running:',
+    '',
+    '```sh',
+    `cairvio skill show ${name}`,
+    '```',
+    '',
+  ].join('\n');
+}
+
+function targetPathForAgentSkill(baseDir, agent, name, userMode) {
+  if (userMode) {
+    if (agent === 'claude') return join(baseDir, '.claude/skills', name, 'SKILL.md');
+    if (agent === 'codex') return join(baseDir, '.codex/skills', name, 'SKILL.md');
+    if (agent === 'opencode') return join(baseDir, '.config/opencode/commands', `${name}.md`);
+    if (agent === 'antigravity') return join(baseDir, '.agents/skills', name, 'SKILL.md');
+  } else {
+    if (agent === 'opencode') return join(baseDir, agent, 'commands', `${name}.md`);
+    return join(baseDir, agent, 'skills', name, 'SKILL.md');
+  }
+  throw Error(`Unsupported agent: ${agent}`);
+}
+
+/**
+ * Installs thin user-level skill pointers once per machine so slash commands work across every
+ * Cairvio repository without copying skill bodies into project repositories.
+ */
+export function installThinSkills({ runtimeRoot, home, agents = ['claude'], user = false, dir = null, dryRun = false } = {}) {
+  const cleanAgents = [...new Set(agents)].filter(Boolean);
+  if (!cleanAgents.length) throw Error('Select at least one agent: ' + SUPPORTED_AGENTS.join(', '));
+  for (const a of cleanAgents) {
+    if (!SUPPORTED_AGENTS.includes(a)) throw Error(`Unknown agent "${a}". Supported: ${SUPPORTED_AGENTS.join(', ')}`);
+  }
+  const allModules = knownModuleNames(runtimeRoot);
+  const skills = listSkills(runtimeRoot, allModules);
+  const baseDir = user ? homedir() : resolve(dir ?? join(home, 'agent-skills'));
+
+  const written = [];
+  const skipped = [];
+  for (const agent of cleanAgents) {
+    for (const name of skills) {
+      const dest = targetPathForAgentSkill(baseDir, agent, name, user);
+      const content = buildThinSkillPointer(runtimeRoot, name, allModules);
+      if (existsSync(dest)) {
+        const cur = readFileSync(dest, 'utf8');
+        if (!cur.includes(THIN_MARKER)) {
+          skipped.push({ path: dest, reason: 'existing non-Cairvio skill preserved' });
+          continue;
+        }
+        if (cur.replace(/\r\n/g, '\n') === content) continue;
+      }
+      if (!dryRun) {
+        mkdirSync(dirname(dest), { recursive: true });
+        writeFileSync(dest, content, 'utf8');
+      }
+      written.push(dest);
+    }
+  }
+  return { dryRun, baseDir, agents: cleanAgents, skillCount: skills.length, written, skipped };
+}
+
 export function runSkillCli(args, context, project = null) {
   const modules = project?.modules ?? [];
   const [sub, ...rest] = args;
+  if (sub === 'install') {
+    let agents = ['claude'];
+    let user = false;
+    let dir = null;
+    let dryRun = false;
+    let json = false;
+    for (let i = 0; i < rest.length; i++) {
+      const a = rest[i];
+      if (a === '--user') user = true;
+      else if (a === '--dry-run') dryRun = true;
+      else if (a === '--json') json = true;
+      else if (a === '--dir') { dir = rest[++i]; if (!dir || dir.startsWith('-')) throw Error('--dir needs a directory'); }
+      else if (a === '--agents') {
+        const raw = rest[++i];
+        if (!raw || raw.startsWith('-')) throw Error('--agents needs a comma-separated list');
+        agents = raw.split(',').map(s => s.trim()).filter(Boolean);
+      } else throw Error('Unsupported skill install option: ' + a);
+    }
+    if (user && dir) throw Error('Cannot combine --user and --dir.');
+    const res = installThinSkills({ runtimeRoot: context.runtimeRoot, home: context.home, agents, user, dir, dryRun });
+    if (json) console.log(JSON.stringify(res, null, 2));
+    else {
+      const verb = dryRun ? 'Would install' : 'Installed';
+      console.log(`${verb} ${res.written.length} thin skill pointer(s) for ${res.agents.join(', ')} (${res.skillCount} skills) under ${res.baseDir}.`);
+      if (res.skipped.length) console.log(`  Preserved ${res.skipped.length} existing non-Cairvio skill file(s).`);
+    }
+    return res;
+  }
   let json = false;
   let companion = 'SKILL.md';
   const pos = [];
@@ -116,5 +225,5 @@ export function runSkillCli(args, context, project = null) {
     process.stdout.write(readGuide(context.runtimeRoot, pos[0], modules));
     return;
   }
-  throw Error('Usage: cairvio skill <list | show <name> [--file FILE] | guides | guide <name>>');
+  throw Error('Usage: cairvio skill <list | show <name> [--file FILE] | guides | guide <name> | install [--agents ...] [--user | --dir DIR]>');
 }

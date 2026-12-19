@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
-import { computeManagedState, extractGitignoreBlock, stripGitignoreBlock } from './glue.mjs';
+import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 import { createContext, version as bundledVersion } from './project.mjs';
 
@@ -260,6 +260,15 @@ export function runEjectCli(args, context) {
         else operations.push({ kind: 'write', path: item.path, owner: 'integration', content: stripped });
       } else if (blk) {
         retained.push(`${item.path} (managed block edited by user)`);
+      }
+    } else if (item.kind === 'md-block') {
+      const blk = extractMarkdownBlock(raw, item.blockId);
+      if (blk && sha256(blk) === item.hash) {
+        const stripped = stripMarkdownBlock(raw, item.blockId);
+        if (!stripped.trim()) operations.push({ kind: 'delete', path: item.path, owner: 'integration' });
+        else operations.push({ kind: 'write', path: item.path, owner: 'integration', content: stripped });
+      } else if (blk) {
+        retained.push(`${item.path} (managed Cairvio rules block edited by user)`);
       }
     } else if (item.kind === 'json-field') {
       try {

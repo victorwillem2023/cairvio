@@ -39,6 +39,7 @@ Install once per machine and pin an exact version in `cairvio.json` — zero kit
 
 ```sh
 cairvio setup                                            # prepare local version cache (or --from <tarball> offline)
+cairvio skill install --user --agents claude             # once per machine: thin /next, /work, /ship pointers
 cd my-app && cairvio init --profile solo --agents claude # enable an existing TS, Python, Go or Rust repo
 cairvio new my-app --lang typescript --agents claude     # or scaffold a new project
 cairvio adopt --dry-run                                  # or safely migrate an existing 5.x repo
@@ -98,31 +99,32 @@ node workflow/scripts/session.mjs --push → pushes only when you say so
 
 ## Configuration at a glance
 
-Settings are split by topic so you only edit what differs from the kit's defaults (`null` turns a default off):
+In **Cairvio 6.0**, settings are split across three scopes (`defaults -> user -> project -> owner`):
 
 | Where | What it controls | Check with |
 |---|---|---|
-| `workflow/config/*.json` | 7 focused files: `project` (surfaces, linked `repos`, `harness`), `code` (paths, seams, docs, UI), `rules` (layers, `modules`, sizes, naming), `gate` (commands, checks, speed), `security` (egress, `sensitive`, `licences`, `ai`), `board`, `sessions` (ports, `flow`, `launcher` / `orchestrator`). | `npm run config`<br>`npm run config -- <key>` |
-| `workflow/config/models.json` | Model roles (`fast`, `primary`, `deep`, optional `secondary`), per-skill assignments, stage overrides, switchable profiles (`--profile`), retry and local-coding budgets, decomposition, fallbacks and explicit host variants. Kept across updates. | `/models`<br>`npm run models`<br>`npm run build:loop -- <card> --dry-run` |
-| `workflow/levels.json` | **Owner-only**: project `phase` (`prototype` \| `pilot` \| `production`), chat `replies` detail (`plain` \| `technical` \| `detailed`), per-check levels (`fail` \| `advise` \| `off`), and card-size thresholds. | `npm run levels`<br>`npm run phase` |
+| `cairvio.json` | **Project (shared)**: exact Cairvio `version` pin, `profile`, `language`, `modules`, `agents`, `commands`, `repo`, and project overrides. | `cairvio config show`<br>`cairvio config explain` |
+| `~/.cairvio/config.json` | **User (personal)**: model roles, profiles, hosts, providers, budgets, retry, launcher, ports, editor. Never overrides project/owner rules. | `cairvio models`<br>`cairvio config get <key>` |
+| `.cairvio/levels.json` | **Owner-only**: project `phase` (`prototype` \| `pilot` \| `production`), chat `replies` detail (`plain` \| `technical` \| `detailed`), per-check levels (`fail` \| `advise` \| `off`), and card-size thresholds. | `cairvio levels`<br>`cairvio phase` |
 
-Full breakdown of every config file and key: **[`GUIDE.md#3-configuration`](GUIDE.md#3-configuration)** and [model routing](payload/workflow/guides/MODELS.md).
+*(Existing 5.x repos keep `workflow/config/*.json`, `workflow/config/models.json`, and `workflow/levels.json` until migrated with `cairvio adopt`.)*
+
+Full breakdown: **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)**, **[`GUIDE.md#3-configuration`](GUIDE.md#3-configuration)**, and [model routing](payload/workflow/guides/MODELS.md).
 
 ---
 
 ## Updates, recovery and maintenance
 
-- **Update with a safety net** (from the app's git root):
+- **Cairvio pin upgrade & rollback**:
   ```sh
-  node ../ai-workflow-kit/install.mjs . --update --dry-run
-  node ../ai-workflow-kit/install.mjs . --update --backup
+  cairvio update --to 6.0.1 --from <tarball-or-dir> --dry-run
+  cairvio update --to 6.0.1 --from <tarball-or-dir>
+  cairvio sync                   # refresh managed hooks and CLAUDE.md rules block if needed
+  cairvio restore                # roll back any init, sync, update, module, adopt or eject
   ```
-  Untouched kit files update, your edited files stay (use `--take <path>` to adopt the kit's copy), and migrations run once. `--backup` saves changed files in the worktree's git directory; recover with `--rollback --dry-run` and then `--rollback` (refuses to overwrite files you edited afterward).
-- **Track cost and unused parts**:
-  - `npm run cost -- --efficiency --days 30` (or `--by-kit`) reports token usage and context efficiency.
-  - `npm run kit:usage -- --days 30` lists installed skills, guides, scripts, and modules with no recent observed activity across Claude Code, Codex, and Antigravity (inventory only; never removes files).
-- **Add specialized guides on demand**: `npm run library -- --list`, `--show <name>`, or `--add <name>` brings in guides like `api`, `frontend`, `split`, or `ai-agents` only when your project needs them.
-- **Leave cleanly**: `node ../ai-workflow-kit/install.mjs . --uninstall` removes kit machinery and keeps your project files.
+- **Adopt an existing 5.x repo**: `cairvio adopt --dry-run`, then `cairvio adopt --apply` (never `rm -rf workflow/`; keeps user edits and rolls back on failure).
+- **Leave cleanly**: `cairvio eject` removes unchanged managed integration files and reports any edits it kept.
+- **Legacy 5.x update** (maintenance mode): `node ../ai-workflow-kit/install.mjs . --update --backup` (recover with `--rollback`).
 
 ---
 

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
-import { ADAPTERS } from './integrations/index.mjs';
+import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock } from './integrations/index.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -73,6 +73,44 @@ export function stripGitignoreBlock(text) {
   return before + '\n\n' + after + '\n';
 }
 
+export const CAIRVIO_RULES_BODY = [
+  '## Cairvio workflow',
+  '',
+  'This repository uses **Cairvio** (`cairvio.json` pins the exact runtime version).',
+  '- **Start here**: run `cairvio status` and `cairvio levels` to see the branch, phase, and active checks.',
+  '- **Skills & guides (loaded from the pinned runtime, never copied into the repo)**: run `cairvio skill list`, `cairvio skill show <name>` (for example `next`, `work`, `spec`, `build`, `review`, `ship`), and `cairvio skill guides` / `cairvio skill guide <name>`.',
+  '- **Checks & gate**: run `cairvio gate --list` to preview affected tests and `cairvio gate --all` before finishing.',
+  '- **Config & modules**: inspect with `cairvio config show`, `cairvio module list`, and `cairvio doctor`.',
+  '- **Owner controls (stop points)**: never commit, push, merge, or edit `.cairvio/levels.json` without explicit owner approval.',
+].join('\n');
+
+/** Extracts a marked Markdown block (`<!-- cairvio:<id> --> ... <!-- /cairvio:<id> -->`), or null. */
+export function extractMarkdownBlock(text, blockId) {
+  const startTag = `<!-- cairvio:${blockId} -->`;
+  const endTag = `<!-- /cairvio:${blockId} -->`;
+  const norm = (text ?? '').replace(/\r\n/g, '\n');
+  const start = norm.indexOf(startTag);
+  const end = norm.indexOf(endTag);
+  if (start < 0 || end <= start) return null;
+  return norm.slice(start, end + endTag.length);
+}
+
+/** Strips a marked Markdown block while preserving all surrounding user text. */
+export function stripMarkdownBlock(text, blockId) {
+  const startTag = `<!-- cairvio:${blockId} -->`;
+  const endTag = `<!-- /cairvio:${blockId} -->`;
+  const norm = (text ?? '').replace(/\r\n/g, '\n');
+  const start = norm.indexOf(startTag);
+  const end = norm.indexOf(endTag);
+  if (start < 0 || end <= start) return norm;
+  const before = norm.slice(0, start).replace(/\n+$/, '');
+  const after = norm.slice(end + endTag.length).replace(/^\n+|\n+$/g, '');
+  if (!before && !after) return '';
+  if (!before) return after + '\n';
+  if (!after) return before + '\n';
+  return before + '\n\n' + after + '\n';
+}
+
 function readGlueSafe(root) {
   const file = join(root, '.cairvio/glue.json');
   if (!existsSync(file)) return null;
@@ -95,6 +133,11 @@ export function expectedGlueEntries(context, project, { includeCi = null } = {})
   }
 
   const agents = [...new Set(project.agents ?? [])].sort();
+  if (agents.length) {
+    const rulesFile = canonicalRulesFile(root);
+    const rulesBlock = `<!-- cairvio:rules -->\n${CAIRVIO_RULES_BODY}\n<!-- /cairvio:rules -->`;
+    managed.push({ path: rulesFile, kind: 'md-block', blockId: 'rules', hash: sha256(rulesBlock) });
+  }
   for (const agent of agents) {
     const adapter = ADAPTERS.get(agent);
     if (!adapter) continue;
@@ -140,8 +183,15 @@ export function computeManagedState(context, project, { includeCi = null } = {})
     }
   }
 
-  // 3) Configured agent adapters
+  // 3) Configured agent adapters + canonical rules file block
   const agents = [...new Set(project.agents ?? [])].sort();
+  if (agents.length) {
+    const rulesFile = canonicalRulesFile(root);
+    const rulesAbs = join(root, rulesFile);
+    const rulesExisting = existsSync(rulesAbs) ? readFileSync(rulesAbs, 'utf8') : '';
+    const mergedRules = mergeMarkedBlock(rulesExisting, 'rules', CAIRVIO_RULES_BODY);
+    operations.push({ kind: 'write', path: rulesFile, owner: 'integration', content: mergedRules.text });
+  }
   for (const agent of agents) {
     const adapter = ADAPTERS.get(agent);
     if (!adapter) continue;
@@ -179,6 +229,10 @@ export function checkSync(context, project) {
       const blk = extractGitignoreBlock(raw);
       if (!blk) problems.push(`missing managed block (${item.blockId}) in ${item.path}`);
       else if (sha256(blk) !== item.hash) problems.push(`tampered managed block (${item.blockId}) in ${item.path}`);
+    } else if (item.kind === 'md-block') {
+      const blk = extractMarkdownBlock(raw, item.blockId);
+      if (!blk) problems.push(`missing managed markdown block (${item.blockId}) in ${item.path}`);
+      else if (sha256(blk) !== item.hash) problems.push(`tampered managed markdown block (${item.blockId}) in ${item.path}`);
     } else if (item.kind === 'json-field') {
       try {
         JSON.parse(raw);

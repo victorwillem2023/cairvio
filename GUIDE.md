@@ -1,5 +1,7 @@
 # The AI workflow kit, part by part
 
+> **Using Cairvio 6.0 (standalone CLI)?** See **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)** for `cairvio setup`, `cairvio init`, `cairvio new`, `cairvio module`, `cairvio skill install --user`, `cairvio adopt` (from 5.x), `cairvio update`, `cairvio restore`, and `cairvio eject`. This guide documents the underlying workflow rules, skills, gate checks, and 5.x layout in depth.
+
 This guide explains how to use every part of the kit, how to configure it, and why it is built that way. Each section points to the file that does the work so you can check any claim against the code. Short on time? Read [1](#1-the-idea), [2](#2-the-skills-and-how-to-run-a-card), and [3](#3-configuration), then come back for the rest when you need it.
 
 **Contents**

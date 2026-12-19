@@ -128,7 +128,7 @@ Run `/ui <n>` again to build the pick in a fresh chat. Below that threshold, try
 | let in the cards agents made on their own (they wait for your yes) | `npm run board -- --unsorted`, then `--accept <n,m>` |
 | close the cards nobody touched for eight weeks | `npm run board -- --expire`, then `--expire --yes` |
 | find unfinished work locally | `/next resume` or `node workflow/scripts/session.mjs --resume --card 42` |
-| see the running sessions, the files each one changes, and unpushed work | `node workflow/scripts/session.mjs --list` |
+| see the running sessions, the files each one changes, and unpushed work | `cairvio session --list` (5.x: `node workflow/scripts/session.mjs --list`) |
 | park a card ("waiting for X") | `npm run board -- --block <n> "<reason>"` |
 | move a card by hand | `npm run board -- --move <n> "<column>"` |
 | plan checks for a change | `npm run verify -- --plan` (`--files a,b` before edits; `--json`, `--ship`) |

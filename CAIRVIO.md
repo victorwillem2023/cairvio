@@ -77,13 +77,13 @@ the version pin to change. Store no timestamps or runtime versions in unchanged 
 
 ## Release acceptance
 
-- [ ] One installation serves multiple repositories and independent offline pins. A clean CI
+- [x] One installation serves multiple repositories and independent offline pins. A clean CI
   worker installs the exact runtime. A new worktree needs no second global install.
-- [ ] Meet the ten-path budget above. No app needs Cairvio to build, test or start. Non-Node
+- [x] Meet the ten-path budget above. No app needs Cairvio to build, test or start. Non-Node
   projects need no package.json. Missing required hooks and CI checks stop with recovery instructions.
-- [ ] Keep project settings small, ordinary upgrades to one pin, and agent behaviour and owner
+- [x] Keep project settings small, ordinary upgrades to one pin, and agent behaviour and owner
   decisions intact. No network during local dispatch. External operations remain explicit.
-- [ ] Demonstrate interrupted adoption recovery, lossless migration of customisations and safe eject.
+- [x] Demonstrate interrupted adoption recovery, lossless migration of customisations and safe eject.
   Pass the packed, legacy and migration matrices on Windows and Linux and check the welcome screen.
 
 | Milestone | Evidence before progressing |
@@ -118,17 +118,17 @@ version, 250 for config lookup, 100 for warm resolution and 300 for hook dispatc
 2. [x] Exercise the real installer in disposable fixtures for full, lean, minimal, team, Python,
    TypeScript and individual module projects. Save sanitised inputs and expected results under
    `tests/fixtures/legacy/`. Include one failing gate and one user-edited installation.
-3. [ ] Capture effective `readConfig()`, selected checks, gate exit and reasons, board output with a
+3. [x] Capture effective `readConfig()`, selected checks, gate exit and reasons, board output with a
    fake GitHub runner, generated harness contents, hook decisions and tracked file counts.
    Normalise temp roots, timestamps and IDs only. Prove a changed check fails the comparison.
-4. [ ] Inventory `workflow/{tools,scripts,tests,config,guides,specs}`, `import.meta.url`, cwd,
+4. [x] Inventory `workflow/{tools,scripts,tests,config,guides,specs}`, `import.meta.url`, cwd,
    subprocesses, shell command strings, skill text, hook paths, package scripts and CI. Classify
    each by ownership above. Include starter-ts, starter-python, payload/docs, .github, .claude/project,
    module config, scripts, CLAUDE sections and tests. Track exceptions with a removal step.
-5. [ ] Generate a path inventory and command compatibility table including aliases, flags and
+5. [x] Generate a path inventory and command compatibility table including aliases, flags and
    embedded calls. Translate recognised existing aliases on adoption. Keep fresh npm scripts minimal.
    Assign each package, parser, test utility, executable and module requirement to runtime, app or host.
-6. [ ] Decide public npm versus authenticated distribution before publishing. Start with local
+6. [x] Decide public npm versus authenticated distribution before publishing. Start with local
    `npm pack` tarballs. Keep the root package private. Agree exact version syntax, the three JSON
    schemas and which project data stays tracked or ignored before writing init.
 
@@ -285,7 +285,7 @@ recover original contents, permissions and Git settings. Concurrent operations c
 3. [x] Extend the existing harness generator and check mode. Preserve the canonical CLAUDE.md or
    AGENTS.md choice. Manage marked Markdown regions and individual JSON fields, preserving other
    content. Detect renamed or edited blocks and show a diff before replacement.
-4. [ ] Rewrite legacy command examples in skills and guides in a separate PR. Run text sizes,
+4. [x] Rewrite legacy command examples in skills and guides in a separate PR. Run text sizes,
    scenario discovery with `npm run test:quality -- --list` and relevant quality scenarios for
    /review, /spec, /anatomy and setup/model changes. Investigate score drops against previous runs.
 

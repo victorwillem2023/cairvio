@@ -12,7 +12,7 @@ commit on the owner's yes. Run it again later only to fill gaps: it never overwr
 
 ## 1. Look before asking
 
-Run `node workflow/tools/doctor.mjs`. Explain any FIX lines before setup. Use direct kit commands for script conflicts.
+Run `cairvio doctor` (or `node workflow/tools/doctor.mjs` in 5.x). Explain any FIX lines before setup. Use direct commands for script conflicts.
 
 Read, briefly: `package.json` (scripts, dependencies), `tsconfig.json` or the equivalent, the folder tree two levels deep under
 the source root (`ls`, not every file), `README.md` when there is one, and `git log --oneline | head -20`. Answer what you can

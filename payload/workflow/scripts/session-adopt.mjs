@@ -26,7 +26,7 @@ import { runCustomLauncher } from '../tools/lib/launcher.mjs';
 export { detectAgent };
 
 /** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
-export const ORCHESTRATOR = String(sessionCfg.orchestrator ?? '').toLowerCase() === 'orca' ? 'orca' : '';
+export const orchestrator = () => String((sessionCfg ?? {}).orchestrator ?? '').toLowerCase() === 'orca' ? 'orca' : '';
 const MARK = '# set by workflow/scripts/session.mjs for this session';
 
 /** The folder's own PORT when the kit set it (its mark is in the .env), else undefined. */
@@ -111,7 +111,8 @@ export const sessionNote = (cards, port) => [cards ? `card #${String(cards).spli
 
 // ---- Orca (https://orca.dev): its command line, as its own guide for agents gives it (skill-guides/orca-cli.md) ----
 let orcaDown = false;
-let active = ORCHESTRATOR === 'orca'; // --connect orca switches it on for its own run, before the setting is read again
+let activeOverride = null; // --connect orca switches it on for its own run, before the setting is read again
+const isActive = () => activeOverride ?? (orchestrator() === 'orca');
 /** orca's answer as JSON, or null with the reason in `why` (not installed, not running, refused). After one failure it is not asked again. */
 export function orca(args, why = {}, { extra = false } = {}) {
   if (orcaDown) return null;
@@ -147,13 +148,13 @@ export function orcaRepo(why = {}, repoDir = main) {
 
 /** The session's state in Orca's sidebar (todo, in-progress, in-review, completed) and a short note; said nowhere when Orca is not there. */
 export function orcaNote(dir, status, comment) {
-  if (!active) return;
+  if (!isActive()) return;
   orca(['worktree', 'set', '--worktree', `path:${dir}`, '--workspace-status', status, ...(comment ? ['--comment', comment] : [])], {}, { extra: true });
 }
 
 /** The board's cards as links on the session in Orca (its sidebar opens the issue): the board's repo in workflow/config/board.json says where they are. */
 export function orcaCards(dir, cards) {
-  if (!active || !cards) return;
+  if (!isActive() || !cards) return;
   let board;
   try { board = readConfig(main).board; } catch { return; }
   if (!board?.owner || !board?.repo) return;
@@ -165,7 +166,7 @@ export function orcaCards(dir, cards) {
  * send it to the agent: Orca's Design Mode); `device`: the tab as that phone. The line to say, or '' when Orca did not open it.
  */
 export function orcaOpen(dir, url, device) {
-  if (!active || !orca(['tab', 'create', '--url', url, '--worktree', `path:${dir}`], {}, { extra: true })) return '';
+  if (!isActive() || !orca(['tab', 'create', '--url', url, '--worktree', `path:${dir}`], {}, { extra: true })) return '';
   const phone = device && orca(['set', 'device', '--name', device, '--worktree', `path:${dir}`], {}, { extra: true });
   return `  Orca:   open in the session's own browser tab${phone ? `, as ${device}` : ''} (Annotate there sends a clicked element to the agent)`;
 }
@@ -175,7 +176,7 @@ export function orcaOpen(dir, url, device) {
  * could not, so the caller makes the folder itself. The folder is found as the one git lists that was not there before.
  */
 export function orcaCreate(topic, from) {
-  if (!active) return null;
+  if (!isActive()) return null;
   const why = {};
   const warn = (said) => { console.log(`Orca warning: ${said}. The folder is made next to the main one instead (Orca shows it once the project's non-Orca worktrees are shown: node workflow/scripts/session.mjs --connect orca).`); return null; };
   const repo = orcaRepo(why);
@@ -209,12 +210,12 @@ export function resolveAgent(env = process.env, why = {}) {
   if (configured) return configured;
   const current = detectAgent(env);
   if (current) return current;
-  if (active && env.ORCA_AGENT_SESSION_ID) {
+  if (isActive() && env.ORCA_AGENT_SESSION_ID) {
     const shown = orca(['agent', 'show', `orca_session_id:${env.ORCA_AGENT_SESSION_ID}`], why, { extra: true });
     const mine = [...objectsIn(shown)].find((o) => typeof o.agent === 'string' && o.agent)?.agent;
     if (mine) return mine;
   }
-  if (active) {
+  if (isActive()) {
     const installed = orca(['agent', 'installed'], why, { extra: true });
     const def = [...objectsIn(installed)].find((o) => o.default === true && typeof o.id === 'string')?.id;
     if (def) return def;
@@ -242,22 +243,22 @@ export function startAgent(dir, topic, prompt, { agent: wantAgent, model, effort
     why.said = res.error;
   }
   if (/^[a-z0-9_-]+$/i.test(agent)) {
-    if (active && repo && !sessionCfg.launcher?.command && !sameDir(dir, main)) orcaRepo(why, dir);
+    if (isActive() && repo && !sessionCfg.launcher?.command && !sameDir(dir, main)) orcaRepo(why, dir);
     const args = ['agent', 'launch', '--agent', agent, '--worktree', `path:${dir}`, ...(model ? ['--model', model] : []), ...(model && effort ? ['--effort', effort] : []), '--prompt', prompt];
-    const made = active && !sessionCfg.launcher?.command ? orca(args, why) : null;
+    const made = isActive() && !sessionCfg.launcher?.command ? orca(args, why) : null;
     if (made) {
       const handle = made?.result?.launch?.outcome?.handle ?? made?.result?.agentTerminalHandle ?? [...objectsIn(made)].find((o) => typeof o.handle === 'string' && o.handle)?.handle;
-      console.log(`  agent:  started via ${ORCHESTRATOR}${where} (${spec})${handle ? ` [${handle}]` : ''}: ${preview}`);
-      return { started: true, via: ORCHESTRATOR, dir, agent, model, effort, handle };
+      console.log(`  agent:  started via ${orchestrator()}${where} (${spec})${handle ? ` [${handle}]` : ''}: ${preview}`);
+      return { started: true, via: orchestrator(), dir, agent, model, effort, handle };
     }
     const manual = agent === 'antigravity' ? `Open a new Antigravity chat (${spec}) in ${dir} and run: ${manualPrompt}` : `Open a terminal in ${dir} (${spec}) and run: ${promptFile ? `${agent} (${manualPrompt})` : cliCommand(agent, preview)}`;
     console.log(`  agent:  ${why.said ? `Launcher did not start it (${why.said}). ` : ''}${manual}`);
     return { started: false, dir, agent, model, effort };
   }
   const command = cliCommand(agent, prompt);
-  if (active && repo && !sessionCfg.launcher?.command && !sameDir(dir, main)) orcaRepo(why, dir);
-  const made = active && !sessionCfg.launcher?.command ? orca(['terminal', 'create', '--worktree', `path:${dir}`, '--title', topic, '--command', command], why) : null;
-  console.log(made ? `  agent:  started via ${ORCHESTRATOR}${where}, in a terminal of its own: ${cliCommand(agent, preview)}` : `  agent:  ${why.said ? `Launcher did not start it (${why.said}). ` : ''}Open a terminal in ${dir} and run: ${promptFile ? `${agent} (${manualPrompt})` : cliCommand(agent, preview)}`);
+  if (isActive() && repo && !sessionCfg.launcher?.command && !sameDir(dir, main)) orcaRepo(why, dir);
+  const made = isActive() && !sessionCfg.launcher?.command ? orca(['terminal', 'create', '--worktree', `path:${dir}`, '--title', topic, '--command', command], why) : null;
+  console.log(made ? `  agent:  started via ${orchestrator()}${where}, in a terminal of its own: ${cliCommand(agent, preview)}` : `  agent:  ${why.said ? `Launcher did not start it (${why.said}). ` : ''}Open a terminal in ${dir} and run: ${promptFile ? `${agent} (${manualPrompt})` : cliCommand(agent, preview)}`);
   return { started: Boolean(made), dir, agent, model, effort };
 }
 
@@ -285,7 +286,7 @@ export function connect(name) {
     if (wrote.length) console.log(`${wrote.join(', ')}: "orchestrator": "orca" under "session" (commit it with: node workflow/scripts/session.mjs --commit-notes "<subject>").`);
   }
   if (!existsSync(join(main, 'orca.yaml'))) console.log('No orca.yaml in the main folder: run the kit\'s installer again, it adds one (the setup and archive scripts Orca runs for each worktree).');
-  active = true;
+  activeOverride = true;
   const why = {};
   const repo = orcaRepo(why);
   if (!repo) throw new Error(`Orca did not answer${why.said ? `: ${why.said}` : ''}. Open Orca, install its command line from its settings, and run this again. The setting is kept: until then sessions are made next to the main folder.`);

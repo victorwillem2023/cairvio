@@ -12,7 +12,7 @@ import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, 
 
 // "serve" under "session" in workflow/config/sessions.json: `lan` is what makes the app listen on every address (its own setting names),
 // `data` the setting that names the data folder and where the real one is (from the main folder).
-const SERVE = { device: sessionCfg.serve?.device ?? 'iPhone 12', lan: sessionCfg.serve?.lan ?? { HOST: '0.0.0.0' }, data: { env: 'DATA_DIR', from: 'data', ...(sessionCfg.serve?.data ?? {}) } };
+const serveCfg = () => ({ device: sessionCfg?.serve?.device ?? 'iPhone 12', lan: sessionCfg?.serve?.lan ?? { HOST: '0.0.0.0' }, data: { env: 'DATA_DIR', from: 'data', ...(sessionCfg?.serve?.data ?? {}) } });
 
 /** This computer's address on the local network (the first private IPv4 one), or undefined. */
 function lanAddress() {
@@ -29,9 +29,10 @@ const envValue = (dir, name) => {
 
 /** Copies the real data (the folder the main folder's .env names, else `serve.data.from`) to a folder outside the session; stopping the server removes it. */
 function copyData(dir) {
-  const named = envValue(main, SERVE.data.env) ?? String(SERVE.data.from).split('{main}').join(main);
+  const cfg = serveCfg();
+  const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
   const from = isAbsolute(named) ? named : resolve(main, named);
-  if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(`There is no data folder to copy at ${from} (${SERVE.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
+  if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(`There is no data folder to copy at ${from} (${cfg.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
   const to = dataCopyOf(dir);
   rmSync(to, { recursive: true, force: true });
   cpSync(from, to, { recursive: true });
@@ -112,7 +113,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
     const loop = noUiLoop ? null : await ensureUiLoop(dir, topic, url, port, { lan: false, answersAt });
     const openUrl = loop?.url ?? url;
     const loopLine = loop ? `  UI loop: ${loop.url}   (in-app prompt window: Alt+Shift+P)` : '';
-    console.log([`The dev server runs already: ${url}`, loopLine, ...(phone ? [orcaOpen(dir, openUrl, SERVE.device)].filter(Boolean) : []), watch].filter(Boolean).join('\n'));
+    console.log([`The dev server runs already: ${url}`, loopLine, ...(phone ? [orcaOpen(dir, openUrl, serveCfg().device)].filter(Boolean) : []), watch].filter(Boolean).join('\n'));
     return;
   }
   ensurePackages('before the dev server starts');
@@ -122,11 +123,12 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   const said = [];
   if (withCopy) {
     const { from, to } = copyData(dir);
-    extra[SERVE.data.env] = to;
-    said.push(`  data:   a copy of ${from} (${SERVE.data.env}=${to}); the real data is not touched, and the copy goes when the server is stopped`);
+    const cfg = serveCfg();
+    extra[cfg.data.env] = to;
+    said.push(`  data:   a copy of ${from} (${cfg.data.env}=${to}); the real data is not touched, and the copy goes when the server is stopped`);
   }
   const address = lan ? lanAddress() : undefined;
-  if (lan) Object.assign(extra, SERVE.lan);
+  if (lan) Object.assign(extra, serveCfg().lan);
   const log = join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-dev.log`);
   // a shell only on Windows, where npm is a .cmd file; the arguments are fixed, never outside input. Started through
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
@@ -141,7 +143,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
       const openUrl = loop?.url ?? url;
       if (loop) said.push(`  UI loop: ${loop.url}   (in-app prompt window: Alt+Shift+P)`);
       // with an orchestrator the link opens where the session is: its own browser tab (--phone: as a phone)
-      const tab = orcaOpen(dir, openUrl, phone ? SERVE.device : undefined);
+      const tab = orcaOpen(dir, openUrl, phone ? serveCfg().device : undefined);
       console.log([`The dev server runs: ${url} (--finish stops it)`, ...said, ...(tab ? [tab] : []), watch].join('\n'));
       return;
     }
@@ -152,7 +154,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
 
 /** What --lan says: the address for a phone, checked from here, and the one firewall line Windows needs. */
 async function lanLines(address, port, answersAt) {
-  const names = Object.entries(SERVE.lan).map(([k, v]) => `${k}=${v}`).join(' ');
+  const names = Object.entries(serveCfg().lan).map(([k, v]) => `${k}=${v}`).join(' ');
   if (!address) return '  Wi-Fi:  this computer has no address on a local network, so there is nothing to open from a phone';
   if (!(await answersAt(`http://${address}:${port}`))) return `  Wi-Fi:  http://${address}:${port} does not answer: the app does not listen on every address with ${names}. Name the setting that does: "serve": { "lan": { "<NAME>": "<value>" } } under "session" in workflow/config/sessions.json`;
   const lines = [`  Wi-Fi:  http://${address}:${port}   (open it on a phone on the same network; every device on it can, until the server is stopped)`];

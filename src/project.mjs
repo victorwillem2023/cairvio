@@ -16,34 +16,56 @@ const real = path => realpathSync.native(path);
 const same = (a, b) => relative(a, b) === '';
 const inside = (dir, root) => { const rel = relative(root, dir); return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel); };
 
-export function discover(start) {
-  const dir = real(start);
+export const LEGACY_MARKERS = ['workflow/record', 'workflow/config', 'workflow/config.json', 'workflow/levels.json'];
+
+export function createContext(start = process.cwd(), { allowOutsideGit = false, allowUninitialized = false } = {}) {
+  const home = resolve(process.env.CAIRVIO_HOME || join(homedir(), '.cairvio'));
+  let startDir;
+  try { startDir = real(start); }
+  catch { throw Error('Selected directory does not exist: ' + start); }
   let worktreeRoot;
-  try { worktreeRoot = real(git(dir, 'rev-parse', '--show-toplevel')); }
-  catch { throw Error('Select a Git worktree with --project or run Cairvio inside one.'); }
-  if (!inside(dir, worktreeRoot)) {
+  try { worktreeRoot = real(git(startDir, 'rev-parse', '--show-toplevel')); }
+  catch {
+    if (allowOutsideGit) {
+      return { runtimeRoot, startDir, worktreeRoot: null, projectRoot: null, mainWorktreeRoot: null, home, mode: 'none' };
+    }
+    throw Error('Select a Git worktree with --project or run Cairvio inside one. Outside Git, only setup, new, help and --version are available.');
+  }
+  if (!inside(startDir, worktreeRoot)) {
     throw Error('The active Git worktree does not contain the selected directory.');
   }
-  let projectRoot = dir;
+  const first = git(startDir, 'worktree', 'list', '--porcelain').split(/\r?\n/, 1)[0];
+  if (!first.startsWith('worktree ')) throw Error('Cannot identify the main Git worktree.');
+  const mainWorktreeRoot = real(first.slice('worktree '.length));
+  let projectRoot = startDir;
   while (!existsSync(join(projectRoot, 'cairvio.json'))) {
     if (same(projectRoot, worktreeRoot) || dirname(projectRoot) === projectRoot) {
+      const hasLegacy = LEGACY_MARKERS.some(marker => existsSync(join(worktreeRoot, marker)));
+      if (hasLegacy) {
+        if (allowUninitialized) {
+          return { runtimeRoot, startDir, worktreeRoot, projectRoot: worktreeRoot, mainWorktreeRoot, home, mode: 'legacy' };
+        }
+        throw Error('Found a 5.x legacy workflow layout at ' + worktreeRoot + '. Keep using the 5.x commands or wait for cairvio adopt.');
+      }
+      if (allowUninitialized) {
+        return { runtimeRoot, startDir, worktreeRoot, projectRoot: worktreeRoot, mainWorktreeRoot, home, mode: 'none' };
+      }
       throw Error('No cairvio.json in this worktree. See CAIRVIO.md for the prototype configuration.');
     }
     projectRoot = dirname(projectRoot);
   }
-  const first = git(dir, 'worktree', 'list', '--porcelain').split(/\r?\n/, 1)[0];
-  if (!first.startsWith('worktree ')) throw Error('Cannot identify the main Git worktree.');
-  const mainWorktreeRoot = real(first.slice('worktree '.length));
-  return { runtimeRoot, worktreeRoot, projectRoot, mainWorktreeRoot, home: resolve(process.env.CAIRVIO_HOME || join(homedir(), '.cairvio')) };
+  return { runtimeRoot, startDir, worktreeRoot, projectRoot, mainWorktreeRoot, home, mode: 'standalone' };
 }
+
+export const discover = start => createContext(start);
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const requireField = (ok, key) => {
   if (!ok) throw Error('cairvio.json: invalid or unsupported ' + key);
 };
 
-export function readProject(root) {
-  for (const legacy of ['workflow/record', 'workflow/config', 'workflow/config.json', 'workflow/levels.json']) {
+export function readProject(root, { checkVersion = true } = {}) {
+  for (const legacy of LEGACY_MARKERS) {
     if (existsSync(join(root, legacy))) throw Error('Mixed project layouts: cairvio.json and ' + legacy);
   }
   let doc;
@@ -52,9 +74,9 @@ export function readProject(root) {
   requireField(object(doc), 'project');
   for (const key of Object.keys(doc)) requireField(['schemaVersion', 'version', 'profile', 'language', 'modules', 'commands', 'agents', 'repo'].includes(key), key);
   if (doc.repo !== undefined) requireField(typeof doc.repo === 'string' && /^[a-z0-9][a-z0-9-]*\/[a-z0-9_][a-z0-9._-]*$/i.test(doc.repo), 'repo (owner/name)');
-  requireField(doc.schemaVersion === 1, 'schemaVersion');
+  if (doc.schemaVersion !== 1) throw Error('cairvio.json: unsupported schemaVersion ' + JSON.stringify(doc.schemaVersion) + ' (expected 1)');
   requireField(typeof doc.version === 'string' && /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(doc.version), 'version');
-  if (doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
+  if (checkVersion && doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
   requireField(['typescript', 'python', 'go', 'rust'].includes(doc.language), 'language');
   requireField(Array.isArray(doc.modules) && doc.modules.length === 0, 'modules (only [] in the prototype)');

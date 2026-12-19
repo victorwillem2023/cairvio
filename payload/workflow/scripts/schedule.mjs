@@ -40,7 +40,7 @@ export function planOf({ config, levels, hasSkill, project }) {
 }
 
 async function main(argv) {
-  const { main: root, sessionCfg } = await import('./session-core.mjs');
+  const { main: root, sessionCfg } = (await import('./session-core.mjs')).getSessionContext();
   const { orca, objectsIn, resolveAgent } = await import('./session-adopt.mjs');
   const read = (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : null);
   const config = configFrom(read);

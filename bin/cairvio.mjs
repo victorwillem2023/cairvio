@@ -1,64 +1,84 @@
 #!/usr/bin/env node
 // Opt-in source prototype. Each invocation runs one local command.
-import { version, discover, readProject } from '../src/project.mjs';
+import { version, createContext, readProject } from '../src/project.mjs';
+import { formatHelp, resolveCommand } from '../src/commands.mjs';
 
-const commands = new Map([
-  ['status', 'Show project and worktree status'],
-  ['board --labels', 'List board labels without contacting GitHub'],
-  ['board --search TEXT', 'Search GitHub issues in the configured repo'],
-  ['gate --list', 'Preview affected tests without running the gate'],
-  ['gate [--all]', 'Run all checks and the complete project test suite'],
-  ['work TOPIC', 'Create a local session worktree from main'],
-  ['ship --check', 'Check a committed session for local fast-forward without merging or pushing'],
-  ['session --list', 'List local worktrees and branches'],
-  ['stop-points MODE', 'Read an agent hook event on stdin'],
-  ['harness --print', 'Preview Claude hooks for this checkout'],
-  ['harness --check', 'Verify the Claude hooks in .claude/settings.json'],
-]);
+function parseGateFlags(args) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (['--all', '--fresh', '--ship'].includes(a)) { out.push(a); continue; }
+    if (a === '--base') {
+      const ref = args[++i];
+      if (!ref || ref.startsWith('-')) throw Error('--base needs a Git ref');
+      out.push('--base', ref);
+      continue;
+    }
+    throw Error('Unsupported gate option: ' + a);
+  }
+  return out;
+}
 
 let hook = false;
-async function main(args) {
+async function main(rawArgs) {
   let start = process.cwd();
+  let args = rawArgs;
   if (args[0] === '--project') {
     start = args[1];
     if (!start || start.startsWith('-')) throw Error('--project needs a directory');
     args = args.slice(2);
   }
-  if (args.length === 1 && args[0] === '--version') return console.log(version);
-  if (!args.length || (args.length === 1 && ['help', '--help', '-h'].includes(args[0]))) {
-    console.log('Cairvio ' + version + ' (source prototype)\nUsage: cairvio [--project DIR] COMMAND\n');
-    for (const [command, description] of commands) console.log('  ' + command.padEnd(18) + description);
-    console.log('  --version         Print the bundled version');
-    return;
+  const { verb, args: rest, spec } = resolveCommand(args);
+  if (!spec) throw Error('Unsupported command "' + verb + '". Run cairvio help.');
+  hook = Boolean(spec.hook);
+  if (verb === 'version') {
+    if (rest.length) throw Error('Usage: cairvio --version');
+    return console.log(version);
   }
-  const [verb, option] = args;
-  hook = verb === 'stop-points';
-  const context = discover(start);
+  if (verb === 'help') {
+    if (rest.length) throw Error('Usage: cairvio help');
+    return console.log(formatHelp(version));
+  }
+  if (spec.outsideGit) {
+    createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
+  }
+  const context = createContext(start);
+  if (spec.status === 'planned') {
+    throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
+  }
   const project = readProject(context.projectRoot);
   process.chdir(context.projectRoot);
-  if (verb === 'board' && option === '--search' && args.length === 3) {
-    return (await import('../src/preview.mjs')).search(project, args[2]);
+
+  if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);
+  if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
+  if (verb === 'board') {
+    if (rest.length === 1 && rest[0] === '--labels') return (await import('../src/preview.mjs')).run('board --labels', context, project);
+    if (rest.length === 2 && rest[0] === '--search') return (await import('../src/preview.mjs')).search(project, rest[1]);
+    throw Error('Usage: cairvio board --labels | --search TEXT');
   }
-  const key = args.join(' ');
-  if (!['status', 'board --labels', 'gate --list'].includes(key) || args.some(a => /\s/.test(a))) {
+  if (verb === 'gate' && rest.length === 1 && rest[0] === '--list') {
+    return (await import('../src/preview.mjs')).run('gate --list', context, project);
+  }
+
+  if (spec.requireWorktreeRoot || verb === 'gate') {
     if (context.projectRoot !== context.worktreeRoot) throw Error('This command requires a project at the Git worktree root.');
-    if (hook && args.length === 2) return (await import('../src/hooks.mjs')).hookEvent(option, context);
-    if (verb === 'harness' && args.length === 2 && ['--check', '--print'].includes(option)) {
-      return (await import('../src/hooks.mjs')).harness(option, context);
-    }
-    if (verb === 'gate' && args.slice(1).every(a => ['--all', '--fresh'].includes(a))) {
-      return (await import('../src/runtime.mjs')).gate(context, project, args.slice(1));
-    }
-    if (verb === 'ship' && option === '--check' && args.length === 2) {
-      return (await import('../src/runtime.mjs')).checkShip(context, project);
-    }
-    if (args.length === 2 && ((verb === 'work' && /^[a-z0-9][a-z0-9-]*$/.test(option)) || (verb === 'session' && option === '--list'))) {
-      return (await import('../src/runtime.mjs')).session(context, project, verb === 'work' ? option : null);
-    }
-    throw Error('Unsupported prototype command. Run cairvio help.');
   }
-  const { run } = await import('../src/preview.mjs');
-  run(key, context, project);
+  if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context);
+  if (verb === 'harness' && rest.length === 1 && ['--check', '--print'].includes(rest[0])) {
+    return (await import('../src/hooks.mjs')).harness(rest[0], context);
+  }
+  if (verb === 'gate') return (await import('../src/runtime.mjs')).gate(context, project, parseGateFlags(rest));
+  if (verb === 'ship' && rest.length === 1 && rest[0] === '--check') {
+    return (await import('../src/runtime.mjs')).checkShip(context, project);
+  }
+  if (verb === 'work' && rest.length === 1 && /^[a-z0-9][a-z0-9-]*$/.test(rest[0])) {
+    return (await import('../src/runtime.mjs')).session(context, project, rest[0]);
+  }
+  if (verb === 'session' && rest.length === 1 && rest[0] === '--list') {
+    return (await import('../src/runtime.mjs')).session(context, project, null);
+  }
+  throw Error('Unsupported prototype arguments for "' + verb + '". Run cairvio help.');
 }
 
 main(process.argv.slice(2)).catch(error => {

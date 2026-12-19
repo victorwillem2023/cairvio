@@ -160,20 +160,20 @@ the full `npm test` and a walkthrough of the external workflow.
 
 ## 2. Separate project paths and read minimal configuration
 
-1. [ ] Introduce a context factory with runtimeRoot, projectRoot, worktreeRoot, mainWorktreeRoot
+1. [x] Introduce a context factory with runtimeRoot, projectRoot, worktreeRoot, mainWorktreeRoot
    and home. Start at --project or cwd. Find the nearest cairvio.json up to and including the
    active Git worktree root. Never inherit a parent repository configuration. Use the Git root
    for legacy discovery and init. Test nested packages and linked worktrees. Outside Git,
    allow setup, new and help. For project commands return a recovery message.
-2. [ ] In `payload/workflow/scripts/session-core.mjs`, replace import-time Git discovery from
+2. [x] In `payload/workflow/scripts/session-core.mjs`, replace import-time Git discovery from
    `here` with context creation at invocation. Read project settings from the intended worktree.
    Keep shared branch coordination separate from per-worktree files and ports. Read schemaVersion,
    exact version, profile, language, modules and commands early. Validate before dispatch. Keep
    schema migrations independent of runtime updates. Preserve legacy modules rules separately
    from the new list of enabled capabilities.
-3. [ ] Convert gate, build-loop, sessions, stop-points and harness first. Dispatch nested commands
+3. [x] Convert gate, build-loop, sessions, stop-points and harness first. Dispatch nested commands
    through the selected runtime using argument arrays. Keep user-defined project commands distinct.
-4. [ ] Complete the command table, including aliases, flags and help. Replace remaining runtime
+4. [x] Complete the command table, including aliases, flags and help. Replace remaining runtime
    path assumptions. Keep a test that flags new legacy paths outside the migration allowlist.
 
 **Exit** Run from an unrelated cwd with explicit project selection. Two worktrees on different

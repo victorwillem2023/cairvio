@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
 import { dataCopyOf, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, shipPassOf } from '../tools/lib/shippass.mjs';
@@ -16,23 +16,42 @@ export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 
 
 export const gitQuiet = (cwd, ...args) => { try { return git(cwd, ...args); } catch { return ''; } };
 
-// fileURLToPath, not URL.pathname: the pathname keeps "~" and spaces encoded (C:\Users\RUNNER~1 became RUNNER%7E1, a folder that does not exist)
-export const here = standalone?.worktreeRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Context is created at invocation (never at import time) so importing session-core never runs git in the distribution folder.
+export let here, main, sessionCfg, PREFIX, FIRST_PORT, MAIN_PORT, SESSION_ENV, FLOW;
+let activeCtx = null;
 
-/** The first worktree git lists is the main folder, wherever this runs from. */
-export const main = standalone?.mainWorktreeRoot ?? resolve(git(here, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim());
+/** Creates a session context from an explicit Cairvio/standalone context or legacy script location. */
+export function createSessionContext(ctx = standalone) {
+  // fileURLToPath, not URL.pathname: the pathname keeps "~" and spaces encoded (C:\Users\RUNNER~1 became RUNNER%7E1)
+  const worktree = ctx?.worktreeRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const mainDir = ctx?.mainWorktreeRoot ?? resolve(git(worktree, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim());
+  const projectRoot = ctx?.projectRoot ?? mainDir;
+  let cfg = {};
+  try { cfg = readConfig(projectRoot).session ?? {}; } catch { cfg = {}; }
+  return {
+    here: worktree, main: mainDir, projectRoot, sessionCfg: cfg,
+    PREFIX: cfg.prefix ?? basename(mainDir), FIRST_PORT: cfg.firstPort ?? 8788, MAIN_PORT: cfg.mainPort ?? 8787,
+    SESSION_ENV: cfg.env ?? {}, FLOW: cfg.flow === 'pr' ? 'pr' : 'direct',
+    specDir: ctx?.specDir ?? 'workflow/specs', runtimeRoot: ctx?.runtimeRoot ?? null,
+  };
+}
 
-/** Project settings: the "session" block of workflow/config/sessions.json (prefix of the session folders, ports, extra .env lines). */
-export const sessionCfg = (() => {
-  try { return readConfig(standalone?.projectRoot ?? main).session ?? {}; } catch { return {}; }
-})();
+/** Binds the active session context and updates live bindings for legacy session-*.mjs callers. */
+export function setSessionContext(ctx) {
+  activeCtx = ctx;
+  ({ here, main, sessionCfg, PREFIX, FIRST_PORT, MAIN_PORT, SESSION_ENV, FLOW } = ctx);
+  return ctx;
+}
 
-export const PREFIX = sessionCfg.prefix ?? basename(main);
+/** Returns the active session context, creating it lazily on first invocation. */
+export function getSessionContext() {
+  return activeCtx ?? setSessionContext(createSessionContext());
+}
 
 export const sameDir = (x, y) => resolve(x).toLowerCase() === resolve(y).toLowerCase();
 
 /** The worktrees git lists, the main folder first: { dir, branch } (the porcelain form, one field per line: a path with a space stays whole). */
-export const worktrees = () => git(main, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/).filter((b) => b.trim()).map((block) => ({
+export const worktrees = (ctx = getSessionContext()) => git(ctx.main, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/).filter((b) => b.trim()).map((block) => ({
   // (resolve: git prints a path with forward slashes on Windows too; every path the kit says or hands on is the system's own form)
   dir: resolve(/^worktree (.+)$/m.exec(block)?.[1]?.trim() ?? ''), branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim(),
 }));
@@ -41,20 +60,11 @@ export const worktrees = () => git(main, 'worktree', 'list', '--porcelain').spli
  * A session's folder: where git has its branch checked out, wherever that is (an orchestrator keeps its worktrees in a folder of
  * its own), else the place the kit makes one: ../<prefix>-<topic>, next to the main folder.
  */
-export const folderOf = (topic) => worktrees().find((w) => w.branch === topic && !sameDir(w.dir, main))?.dir ?? join(dirname(main), `${PREFIX}-${topic}`);
+export const folderOf = (topic, ctx = getSessionContext()) => worktrees(ctx).find((w) => w.branch === topic && !sameDir(w.dir, ctx.main))?.dir ?? join(dirname(ctx.main), `${ctx.PREFIX}-${topic}`);
 
-export const FIRST_PORT = sessionCfg.firstPort ?? 8788;
-
-export const MAIN_PORT = sessionCfg.mainPort ?? 8787;
-
-export const SESSION_ENV = sessionCfg.env ?? {};
-
-// 'direct': a finished feature goes to the local main and --push sends it; 'pr': it becomes a pull request and --merge lands it
-export const FLOW = sessionCfg.flow === 'pr' ? 'pr' : 'direct';
-
-export function usedPorts() {
+export function usedPorts(ctx = getSessionContext()) {
   const ports = new Set();
-  for (const line of git(main, 'worktree', 'list', '--porcelain').split('\n')) {
+  for (const line of git(ctx.main, 'worktree', 'list', '--porcelain').split('\n')) {
     if (!line.startsWith('worktree ')) continue;
     const env = join(line.slice(9), '.env');
     if (!existsSync(env)) continue;
@@ -70,19 +80,20 @@ export const free = (port) => new Promise((ok) => {
 });
 
 /** Fetch origin, then the main folder against origin/main: commits only it has (ahead), commits only origin has (behind), loose files. */
-export function mainState(strict) {
-  try { git(main, 'fetch', 'origin'); } catch (e) { if (strict) throw new Error(`Could not reach origin: ${e.stderr?.toString().trim() || e.message}`); }
+export function mainState(strict, ctx = getSessionContext()) {
+  const m = ctx.main;
+  try { git(m, 'fetch', 'origin'); } catch (e) { if (strict) throw new Error(`Could not reach origin: ${e.stderr?.toString().trim() || e.message}`); }
   // a repo whose remote was added after git init has no origin/HEAD (a clone does), and tools that compare with the default
   // branch (Claude Code's security-review) stop without it: point it at origin/main, a local ref only
-  if (!gitQuiet(main, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') && gitQuiet(main, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
-    gitQuiet(main, 'remote', 'set-head', 'origin', MAIN);
+  if (!gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') && gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
+    gitQuiet(m, 'remote', 'set-head', 'origin', MAIN);
   }
-  const log = (range) => git(main, 'log', '--format=%h %s', range).split('\n').filter(Boolean);
-  const onMain = git(main, 'branch', '--show-current') === MAIN;
+  const log = (range) => git(m, 'log', '--format=%h %s', range).split('\n').filter(Boolean);
+  const onMain = git(m, 'branch', '--show-current') === MAIN;
   return {
     ahead: log('origin/main..main'),
-    behind: Number(git(main, 'rev-list', '--count', 'main..origin/main')),
-    loose: !onMain ? [] : git(main, 'status', '--porcelain').split('\n').filter((l) => l && !/^\?\? node_modules\/?$/.test(l)),
+    behind: Number(git(m, 'rev-list', '--count', 'main..origin/main')),
+    loose: !onMain ? [] : git(m, 'status', '--porcelain').split('\n').filter((l) => l && !/^\?\? node_modules\/?$/.test(l)),
   };
 }
 
@@ -91,14 +102,16 @@ export const waiting = (n) => `${n} finished feature${n === 1 ? '' : 's'}`;
 export const looseMessage = (loose) => `The main folder has uncommitted files:\n${loose.join('\n')}\nCommit them, move them to a session or ask the owner first.`;
 
 /** A main that is only behind origin is moved forward; one with unpushed features of its own AND new origin commits needs --push (which replays them). */
-export function catchUp(s) {
+export function catchUp(s, ctx = getSessionContext()) {
+  const m = ctx.main;
   if (s.behind && s.ahead.length) {
-    if (FLOW === 'pr') throw new Error('Local main and origin/main have diverged. Preserve the local commits on a branch for review before syncing main.');
-    throw new Error(`main has ${waiting(s.ahead.length)} that ${s.ahead.length === 1 ? 'is' : 'are'} not pushed (${s.ahead.map((c) => c.slice(c.indexOf(' ') + 1)).join('; ')}) and origin/main has ${s.behind} new commit${s.behind === 1 ? '' : 's'}. Run: node workflow/scripts/session.mjs --push (it replays yours on top).`);
+    if (ctx.FLOW === 'pr') throw new Error('Local main and origin/main have diverged. Preserve the local commits on a branch for review before syncing main.');
+    const cmd = ctx.runtimeRoot ? 'cairvio session --push' : 'node workflow/scripts/session.mjs --push';
+    throw new Error(`main has ${waiting(s.ahead.length)} that ${s.ahead.length === 1 ? 'is' : 'are'} not pushed (${s.ahead.map((c) => c.slice(c.indexOf(' ') + 1)).join('; ')}) and origin/main has ${s.behind} new commit${s.behind === 1 ? '' : 's'}. Run: ${cmd} (it replays yours on top).`);
   }
   if (!s.behind) return;
-  if (git(main, 'branch', '--show-current') === MAIN) git(main, 'merge', '--ff-only', ORIGIN_MAIN);
-  else git(main, 'fetch', 'origin', 'main:main');
+  if (git(m, 'branch', '--show-current') === MAIN) git(m, 'merge', '--ff-only', ORIGIN_MAIN);
+  else git(m, 'fetch', 'origin', 'main:main');
   console.log(`main was ${s.behind} commit${s.behind === 1 ? '' : 's'} behind origin/main and is up to date now.`);
 }
 
@@ -106,10 +119,10 @@ export function catchUp(s) {
 export { ghRun };
 
 /** Runs fn(lib, boardConfig, ghRun); any failure is one warning line, because the board never blocks a start or a finish. */
-export async function onBoard(what, fn) {
+export async function onBoard(what, fn, ctx = getSessionContext()) {
   try {
-    const lib = await import(pathToFileURL(join(main, 'workflow', 'tools', 'lib', 'board.mjs')).href);
-    const board = readConfig(main).board;
+    const lib = await import('../tools/lib/board.mjs');
+    const board = readConfig(ctx.projectRoot).board;
     if (!board) throw new Error('workflow/config/board.json has no "board" block.');
     fn(lib, board, ghRun);
   } catch (e) {
@@ -118,7 +131,7 @@ export async function onBoard(what, fn) {
 }
 
 /** The session's cards, kept with its branch: "42", or "12,14" when cards that belong together are built as one. */
-export const cardOf = (topic) => gitQuiet(main, 'config', '--get', `branch.${topic}.card`);
+export const cardOf = (topic, ctx = getSessionContext()) => gitQuiet(ctx.main, 'config', '--get', `branch.${topic}.card`);
 
 export const eachCard = (cards) => String(cards ?? '').split(',').filter(Boolean);
 
@@ -153,8 +166,8 @@ export const looseFiles = (dir) => looseRows(dir).map((l) => l.slice(3));
 export const stageLoose = (dir) => { const f = looseRows(dir).filter((l) => !l.startsWith('D ')).map((l) => l.slice(3)); if (f.length) git(dir, 'add', '-A', '--', ...f); };
 
 /** Stops the session's dev server (the one --serve recorded, and whatever listens on its port) and takes away the copy of the data --serve --copy-data made for it. */
-export const stopServer = (dir) => {
-  const said = stopMessage(stopSessionServer(dir, { mainPort: MAIN_PORT, firstPort: FIRST_PORT })); if (said) console.log(said);
+export const stopServer = (dir, ctx = getSessionContext()) => {
+  const said = stopMessage(stopSessionServer(dir, { mainPort: ctx.MAIN_PORT, firstPort: ctx.FIRST_PORT })); if (said) console.log(said);
   try { rmSync(dataCopyOf(dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* still held: the temp folder is cleared by the system */ }
 };
 
@@ -185,25 +198,27 @@ export function mapPages(dir) {
  * The main folder's packages as package-lock.json lists them (workflow/scripts/packages.mjs): every session uses them through its link, so a
  * card that added a package and landed on main would leave the others without it. What is missing is installed, or said.
  */
-export function ensurePackages(when) {
-  const missing = checkPackages(main);
+export function ensurePackages(when, ctx = getSessionContext()) {
+  const m = ctx.main;
+  const missing = checkPackages(m);
   if (!missing.length) return;
   console.log(`${describeMissing(missing)} ${when}: installing them in the main folder (npm install)...`);
   // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
-  const ok = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: main, stdio: 'inherit', shell: process.platform === 'win32' }).status === 0;
-  const left = checkPackages(main);
-  if (!ok || left.length) console.log(`Still not as the lock lists them${left.length ? `: ${describeMissing(left)}` : ''}. Run npm install in ${main} and read what it says.`);
+  const ok = spawnSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: m, stdio: 'inherit', shell: process.platform === 'win32' }).status === 0;
+  const left = checkPackages(m);
+  if (!ok || left.length) console.log(`Still not as the lock lists them${left.length ? `: ${describeMissing(left)}` : ''}. Run npm install in ${m} and read what it says.`);
 }
 
 /** After a session folder is removed: the main folder's command shortcuts (node_modules/.bin) are all there, or npm rebuild puts them back. */
-export function ensureShortcuts() {
-  const gone = checkShortcuts(main);
+export function ensureShortcuts(ctx = getSessionContext()) {
+  const m = ctx.main;
+  const gone = checkShortcuts(m);
   if (!gone.length) return;
   console.log(`The main folder's node_modules/.bin lost ${gone.length} command${gone.length === 1 ? '' : 's'} (${gone.slice(0, 4).map((g) => g.bin).join(', ')}${gone.length > 4 ? ', ...' : ''}): putting them back (npm rebuild)...`);
   // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
-  spawnSync('npm', ['rebuild'], { cwd: main, stdio: 'ignore', shell: process.platform === 'win32' });
-  const left = checkShortcuts(main);
-  console.log(left.length ? `Still missing: ${left.map((g) => g.bin).join(', ')}. Run npm rebuild in ${main} and read what it says.` : 'They are back.');
+  spawnSync('npm', ['rebuild'], { cwd: m, stdio: 'ignore', shell: process.platform === 'win32' });
+  const left = checkShortcuts(m);
+  console.log(left.length ? `Still missing: ${left.map((g) => g.bin).join(', ')}. Run npm rebuild in ${m} and read what it says.` : 'They are back.');
 }
 
 // a shell only on Windows, where npm is a .cmd file; the arguments are fixed script names, never outside input
@@ -305,14 +320,21 @@ export function remakeMap(dir) {
  * A new session folder gets TypeScript's notes from the main folder's last typecheck (--incremental): its first typecheck starts
  * warm (about 40 s less in a real project); tsc checks them against the files, so a stale one only costs its time.
  */
-export function warmTypecheck(dir) {
-  for (const f of readdirSync(main).filter((n) => n.endsWith('.tsbuildinfo'))) { try { copyFileSync(join(main, f), join(dir, f)); } catch { /* a cold start */ } }
+export function warmTypecheck(dir, ctx = getSessionContext()) {
+  const m = ctx.main;
+  for (const f of readdirSync(m).filter((n) => n.endsWith('.tsbuildinfo'))) { try { copyFileSync(join(m, f), join(dir, f)); } catch { /* a cold start */ } }
 }
 
 /** typecheck and test of the project in `dir`, if it has them. */
-export function runChecks(dir, again, since) {
+export function runChecks(dir, again, since, ctx = getSessionContext()) {
   // after a rebase: /ship's gate:ship ran what the phase asks already, so only what the rebase can have broken runs again, the quick gate
   // on the feature's files and what came in under it (since = where it sat before); GitHub's gate runs the whole suite after the push
+  if (since && ctx.runtimeRoot) {
+    console.log(`the quick gate on what changed since ${since.slice(0, 7)} (the whole suite ran at /ship) …`);
+    const r = spawnSync(process.execPath, [join(ctx.runtimeRoot, 'bin/cairvio.mjs'), '--project', dir, 'gate', '--base', since], { cwd: dir, env: folderEnv(dir), stdio: 'inherit' });
+    if (r.status !== 0) throw new Error(`The quick gate fails after the rebase. Fix it in ${dir} and run ${again} again. Nothing was pushed.`);
+    return;
+  }
   const gate = join(dir, 'workflow', 'tools', 'gate.mjs');
   if (since && existsSync(gate)) {
     console.log(`the quick gate on what changed since ${since.slice(0, 7)} (the whole suite ran at /ship) …`);
@@ -342,17 +364,17 @@ export function finishChecks(dir, base) {
   runChecks(dir, '--finish', passed);
 }
 
-/** A topic's files in a folder's workflow/specs/ (its spec, its try command): ignored by git, so they are moved by hand here. */
-const specFilesOf = (dir, topic) => { const d = join(dir, 'workflow/specs'); return existsSync(d) ? readdirSync(d).filter((f) => f.startsWith(`${topic}.`)).map((f) => join(d, f)) : []; };
-/** A new session folder gets the spec waiting in the main folder (git does not carry it: workflow/specs/ is ignored). */
-export function bringSpec(dir, topic) {
-  const spec = join(main, 'workflow/specs', `${topic}.md`);
+/** A topic's files in a folder's specs dir (its spec, its try command): ignored by git, so they are moved by hand here. */
+const specFilesOf = (dir, topic, specDir) => { const d = join(dir, specDir); return existsSync(d) ? readdirSync(d).filter((f) => f.startsWith(`${topic}.`)).map((f) => join(d, f)) : []; };
+/** A new session folder gets the spec waiting in the main folder (git does not carry it: specs dir is ignored). */
+export function bringSpec(dir, topic, ctx = getSessionContext()) {
+  const spec = join(ctx.main, ctx.specDir, `${topic}.md`);
   if (!existsSync(spec)) return;
-  mkdirSync(join(dir, 'workflow/specs'), { recursive: true });
-  copyFileSync(spec, join(dir, 'workflow/specs', `${topic}.md`));
+  mkdirSync(join(dir, ctx.specDir), { recursive: true });
+  copyFileSync(spec, join(dir, ctx.specDir, `${topic}.md`));
 }
 /** A finished topic's spec and try command go, in each folder given: the feature's commit says what was built. */
-export const dropSpecs = (topic, dirs) => { for (const d of dirs) for (const f of specFilesOf(d, topic)) rmSync(f, { force: true }); };
+export const dropSpecs = (topic, dirs, ctx = getSessionContext()) => { for (const d of dirs) for (const f of specFilesOf(d, topic, ctx.specDir)) rmSync(f, { force: true }); };
 
 /** gh that must work: its output, or an error with the first line it printed. */
 export function gh(...args) {

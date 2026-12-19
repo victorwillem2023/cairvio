@@ -41,7 +41,7 @@ export function bind(context, project) {
   };
   function tool(name, ...args) {
     const r = spawnSync(process.execPath, [join(context.runtimeRoot, 'src/tool.mjs'), name, ...args],
-      { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
+      { cwd: context.projectRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
     return { ok: r.status === 0, out: r.error?.message ?? (r.stdout ?? '') + (r.stderr ?? '') };
   }
   bindProject({ ...context, config, tool, specDir: '.cairvio/specs' });
@@ -81,26 +81,40 @@ export async function checkShip(context, project) {
   console.log(`Local fast-forward possible: main -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);
 }
 
+export async function doctor(context, project) {
+  console.log('Cairvio doctor (' + project.version + ')');
+  console.log('  Project   ' + context.projectRoot);
+  console.log('  Worktree  ' + context.worktreeRoot);
+  console.log('  Main      ' + context.mainWorktreeRoot);
+  console.log('  Home      ' + context.home);
+  console.log('  Profile   ' + project.profile + ' / ' + project.language + ' / ' + project.levels.phase);
+  const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);
+  if (missing.length) throw Error('cairvio.json is missing commands.' + missing.join(', commands.'));
+  if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);
+  console.log('Doctor checks passed.');
+}
+
 export async function session(context, project, topic) {
   bind(context, project);
-  const { main, worktrees, git, folderOf } = await import('../payload/workflow/scripts/session-core.mjs');
+  const { createSessionContext, setSessionContext, worktrees, git, folderOf } = await import('../payload/workflow/scripts/session-core.mjs');
+  const ctx = setSessionContext(createSessionContext({ ...context, specDir: '.cairvio/specs' }));
   if (!topic) {
-    for (const w of worktrees()) console.log((w.branch || '(detached)') + '  ' + w.dir);
+    for (const w of worktrees(ctx)) console.log((w.branch || '(detached)') + '  ' + w.dir);
     return;
   }
-  if (main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
-  if (git(main, 'branch', '--show-current') !== 'main') throw Error('Start a session on the main branch.');
+  if (ctx.main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
+  if (git(ctx.main, 'branch', '--show-current') !== 'main') throw Error('Start a session on the main branch.');
   const settings = ['cairvio.json'];
   if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
   if (project.agents?.includes('claude')) {
     (await import('./hooks.mjs')).harness('--check', context);
     settings.push('.claude/settings.json');
   }
-  if (git(main, 'status', '--porcelain', '--', ...settings, '.cairvio/levels.json') ||
-      settings.some(path => !git(main, 'ls-files', '--', path))) throw Error('Commit Cairvio settings before starting a session.');
-  const dir = folderOf(topic);
+  if (git(ctx.main, 'status', '--porcelain', '--', ...settings, '.cairvio/levels.json') ||
+      settings.some(path => !git(ctx.main, 'ls-files', '--', path))) throw Error('Commit Cairvio settings before starting a session.');
+  const dir = folderOf(topic, ctx);
   if (existsSync(dir)) throw Error('Session folder already exists: ' + dir);
   // Only create a local worktree. No fetch, .env copying, package installation or agent launch.
-  git(main, 'worktree', 'add', '-b', topic, dir, 'HEAD');
+  git(ctx.main, 'worktree', 'add', '-b', topic, dir, 'HEAD');
   console.log('Session ' + topic + ' is ready.\n  folder: ' + dir);
 }

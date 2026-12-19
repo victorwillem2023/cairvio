@@ -14,7 +14,7 @@ export function harness(mode, context) {
     }
   }
   if (mode === '--print') return console.log(JSON.stringify({ hooks }, null, 2));
-  const file = join(context.projectRoot, '.claude/settings.json');
+  const file = join(context.worktreeRoot, '.claude/settings.json');
   const actual = JSON.parse(readFileSync(file, 'utf8'));
   if (actual.disableAllHooks) throw Error('Claude hooks are disabled.');
   for (const [event, groups] of Object.entries(hooks)) {
@@ -28,7 +28,7 @@ export function harness(mode, context) {
 }
 
 export function hookEvent(mode, context) {
-  if (!['--prompt', '--edit', '--tool', '--codex', '--status'].includes(mode)) throw Error('Unsupported hook mode.');
+  if (!['--prompt', '--edit', '--tool', '--codex', '--agy-prompt', '--agy-tool', '--agy-edit', '--status'].includes(mode)) throw Error('Unsupported hook mode.');
   const input = mode === '--status' ? {} : JSON.parse(readFileSync(0, 'utf8'));
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a hook event.');
   if (['--tool', '--prompt', '--codex'].includes(mode) &&

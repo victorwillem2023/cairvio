@@ -33,6 +33,7 @@ function runHost(args) {
 
 export const PROTECTED_GLOBS = [
   'workflow/config.json', 'workflow/config/**', 'workflow/levels.json', 'workflow/tools/**', 'workflow/loosened-ok.json', 'workflow/record',
+  'cairvio.json', '.cairvio/**',
   '.claude/settings*.json', '.github/workflows/**', 'CLAUDE.md', 'AGENTS.md',
 ];
 

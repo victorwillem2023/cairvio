@@ -1,0 +1,113 @@
+// Single command table for the Cairvio CLI: verbs, aliases, outside-Git permissions and help text.
+export const COMMANDS = new Map([
+  // Available outside Git
+  ['help', { summary: 'Show available commands and usage', outsideGit: true, status: 'ready' }],
+  ['version', { summary: 'Print the bundled version', outsideGit: true, status: 'ready' }],
+  ['setup', { summary: 'Prepare the local runtime and version cache (step 4)', outsideGit: true, status: 'planned', step: 4 }],
+  ['new', { summary: 'Scaffold a new project from a starter template (step 8)', outsideGit: true, status: 'planned', step: 8 }],
+
+  // Active standalone commands
+  ['status', { summary: 'Show project and worktree status', usage: 'status', status: 'ready' }],
+  ['doctor', { summary: 'Verify project config, pin, levels and hooks', usage: 'doctor', status: 'ready' }],
+  ['board', { summary: 'Read board labels or search GitHub issues', usage: 'board --labels | --search TEXT', status: 'ready' }],
+  ['gate', { summary: 'Preview affected tests or run the project gate', usage: 'gate --list | [--all] [--fresh] [--ship] [--base REF]', status: 'ready' }],
+  ['work', { summary: 'Create a local session worktree from main', usage: 'work TOPIC', status: 'ready', requireWorktreeRoot: true }],
+  ['ship', { summary: 'Check a committed session for local fast-forward', usage: 'ship --check', status: 'ready', requireWorktreeRoot: true }],
+  ['session', { summary: 'List local worktrees and branches', usage: 'session --list', status: 'ready', requireWorktreeRoot: true }],
+  ['stop-points', { summary: 'Read an agent hook event on stdin', usage: 'stop-points MODE', status: 'ready', requireWorktreeRoot: true, hook: true }],
+  ['harness', { summary: 'Preview or verify Claude hooks in .claude/settings.json', usage: 'harness --print | --check', status: 'ready', requireWorktreeRoot: true }],
+
+  // Planned standalone commands (mapped from 5.x package-scripts.json and CAIRVIO.md)
+  ['init', { summary: 'Enable Cairvio in an existing repository (step 8)', status: 'planned', step: 8 }],
+  ['adopt', { summary: 'Migrate a 5.x installed kit to Cairvio (step 10)', status: 'planned', step: 10 }],
+  ['sync', { summary: 'Regenerate or check managed integration files (step 8)', status: 'planned', step: 8 }],
+  ['eject', { summary: 'Remove unchanged managed Cairvio files (step 8)', status: 'planned', step: 8 }],
+  ['restore', { summary: 'Restore files from a Cairvio recovery manifest (step 6)', status: 'planned', step: 6 }],
+  ['update', { summary: 'Switch the project pin and integrations (step 6)', status: 'planned', step: 6 }],
+  ['module', { summary: 'List, add or remove Cairvio modules (step 9)', status: 'planned', step: 9 }],
+  ['skill', { summary: 'Show skill text from the pinned runtime (step 7)', status: 'planned', step: 7 }],
+  ['config', { summary: 'Inspect or edit layered configuration (step 5)', status: 'planned', step: 5 }],
+  ['models', { summary: 'Configure model routing and profiles (step 5)', status: 'planned', step: 5 }],
+  ['levels', { summary: 'Show or update owner check levels (step 5)', status: 'planned', step: 5 }],
+  ['phase', { summary: 'Show or update the project phase (step 5)', status: 'planned', step: 5 }],
+  ['build:loop', { summary: 'Run the opt-in build loop on an approved card (step 5)', status: 'planned', step: 5 }],
+  ['verify', { summary: 'Plan verification checks for a change (step 5)', status: 'planned', step: 5 }],
+  ['map', { summary: 'Generate or check the project file map', status: 'planned', step: 5 }],
+  ['health', { summary: 'Print project health and ratchet summary', status: 'planned', step: 5 }],
+  ['anatomy', { summary: 'Show project flows and seams', status: 'planned', step: 5 }],
+  ['arch', { summary: 'Check architecture rules', status: 'planned', step: 5 }],
+  ['measure', { summary: 'Measure project metrics', status: 'planned', step: 5 }],
+  ['move', { summary: 'Move files and update references', status: 'planned', step: 5 }],
+  ['protect', { summary: 'Check protected files and boundaries', status: 'planned', step: 5 }],
+  ['updates', { summary: 'Check held dependency updates', status: 'planned', step: 5 }],
+  ['secops', { summary: 'Run security operations checks', status: 'planned', step: 5 }],
+  ['setup-check', { summary: 'Verify project setup', status: 'planned', step: 5 }],
+  ['signoff', { summary: 'Record an owner sign-off', status: 'planned', step: 5 }],
+  ['access', { summary: 'Check access control rules', status: 'planned', step: 5 }],
+  ['changelog', { summary: 'Generate changelog entries', status: 'planned', step: 5 }],
+  ['retro', { summary: 'Generate retrospective summary', status: 'planned', step: 5 }],
+  ['load', { summary: 'Run load checks', status: 'planned', step: 5 }],
+  ['speed', { summary: 'Run speed checks', status: 'planned', step: 5 }],
+  ['starts', { summary: 'Check application startup', status: 'planned', step: 5 }],
+  ['infra-check', { summary: 'Check infrastructure configuration', status: 'planned', step: 5 }],
+  ['infra-plan', { summary: 'Plan or apply infrastructure changes', status: 'planned', step: 5 }],
+  ['drill', { summary: 'Run recovery drill checks', status: 'planned', step: 5 }],
+  ['launch-check', { summary: 'Run launch readiness checks', status: 'planned', step: 5 }],
+  ['costs', { summary: 'Show project cost summary', status: 'planned', step: 5 }],
+  ['usage', { summary: 'Show kit usage statistics', status: 'planned', step: 5 }],
+  ['cost', { summary: 'Show session cost summary', status: 'planned', step: 5 }],
+  ['shipped', { summary: 'Show shipped feature history', status: 'planned', step: 5 }],
+  ['coverage', { summary: 'Run test coverage report', status: 'planned', step: 5 }],
+  ['library', { summary: 'Inspect shared library usage', status: 'planned', step: 5 }],
+  ['licences', { summary: 'Check dependency and data licences', status: 'planned', step: 5 }],
+  ['picture', { summary: 'Draw project picture', status: 'planned', step: 5 }],
+  ['names', { summary: 'Check naming conventions', status: 'planned', step: 5 }],
+  ['schedule', { summary: 'Manage scheduled runs', status: 'planned', step: 5 }],
+  ['surfaces', { summary: 'Inspect exposed surfaces', status: 'planned', step: 5 }],
+  ['release', { summary: 'Run release checks', status: 'planned', step: 5 }],
+]);
+
+export const ALIASES = new Map([
+  ['--help', ['help']],
+  ['-h', ['help']],
+  ['--version', ['version']],
+  ['-v', ['version']],
+  ['gate:all', ['gate', '--all']],
+  ['gate:ship', ['gate', '--ship']],
+  ['infra-apply', ['infra-plan', '--apply']],
+  ['kit:usage', ['usage']],
+  ['sessioncost', ['cost']],
+  ['setupcheck', ['setup-check']],
+  ['launchcheck', ['launch-check']],
+  ['infracheck', ['infra-check']],
+  ['infraplan', ['infra-plan']],
+]);
+
+/** Expands a command alias into its canonical [verb, ...args] array. */
+export function resolveCommand(rawArgs) {
+  if (!rawArgs.length) return { verb: 'help', args: [], spec: COMMANDS.get('help') };
+  const [first, ...rest] = rawArgs;
+  const expanded = ALIASES.get(first);
+  const full = expanded ? [...expanded, ...rest] : rawArgs;
+  const [verb, ...args] = full;
+  return { verb, args, spec: COMMANDS.get(verb) ?? null };
+}
+
+export function formatHelp(version) {
+  const lines = [
+    'Cairvio ' + version + ' (source prototype)',
+    'Usage: cairvio [--project DIR] COMMAND',
+    '',
+    'Available commands:',
+  ];
+  for (const [name, spec] of COMMANDS) {
+    if (spec.status !== 'ready') continue;
+    if (name === 'help' || name === 'version') continue;
+    lines.push('  ' + (spec.usage ?? name).padEnd(32) + spec.summary);
+  }
+  lines.push('  --version                       Print the bundled version');
+  lines.push('  help                            Show this help');
+  lines.push('', 'Aliases: gate:all, gate:ship, -h, --help, -v, --version');
+  lines.push('Outside Git: help, --version, setup, new');
+  return lines.join('\n');
+}

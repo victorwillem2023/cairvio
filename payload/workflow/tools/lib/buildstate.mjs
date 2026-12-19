@@ -186,7 +186,7 @@ export function removeIfEmpty(dir, rel) {
 export function protectedHashes(dir, baseSha, testGlobs, extra = []) {
   const globs = [
     'workflow/config.json', 'workflow/config/**', 'workflow/levels.json', 'workflow/tools/**', 'workflow/loosened-ok.json',
-    'workflow/record', '.claude/settings*.json', '.github/workflows/**', ...testGlobs, ...extra,
+    'workflow/record', 'cairvio.json', '.cairvio/**', '.claude/settings*.json', '.github/workflows/**', ...testGlobs, ...extra,
   ];
   const tracked = gitBytes(dir, 'ls-files', '-z').toString('utf8').split('\0').filter(Boolean);
   const files = {};

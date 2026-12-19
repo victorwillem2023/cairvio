@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { dueChecks } from './checks.mjs';
+import { standalone } from './standalone.mjs';
 
 export function runCommand(command, cwd, { timeoutMs, env } = {}) {
   const started = Date.now();
@@ -136,8 +137,19 @@ function checksStep(dir, config, paths, timeoutMs) {
 }
 
 function gateStep(dir, timeoutMs) {
-  if (!existsSync(join(dir, 'workflow/tools/gate.mjs'))) return { ok: false, executed: true, missing: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'gate', message: 'workflow/tools/gate.mjs is missing', expected: null, actual: null, kind: 'gate' }] };
-  const r = runCommand('node workflow/tools/gate.mjs --fresh', dir, { timeoutMs });
+  let r;
+  if (standalone?.runtimeRoot) {
+    const started = Date.now();
+    const res = spawnSync(process.execPath, [join(standalone.runtimeRoot, 'bin/cairvio.mjs'), '--project', dir, 'gate', '--fresh'], {
+      cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true,
+      timeout: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
+    });
+    const timedOut = res.error?.code === 'ETIMEDOUT' || res.signal === 'SIGTERM' || res.signal === 'SIGKILL';
+    r = { status: res.status, ok: res.status === 0 && !timedOut, out: `${res.stdout ?? ''}${res.stderr ?? ''}`, timedOut, seconds: (Date.now() - started) / 1000 };
+  } else {
+    if (!existsSync(join(dir, 'workflow/tools/gate.mjs'))) return { ok: false, executed: true, missing: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'gate', message: 'workflow/tools/gate.mjs is missing', expected: null, actual: null, kind: 'gate' }] };
+    r = runCommand('node workflow/tools/gate.mjs --fresh', dir, { timeoutMs });
+  }
   if (r.timedOut) return { ok: false, executed: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'TIMEOUT', message: 'gate timed out', expected: null, actual: null, kind: 'timeout' }], out: r.out };
   const failures = r.ok ? [] : parseGateFailure(r.out);
   return { ok: r.ok, executed: true, failures, out: r.out };

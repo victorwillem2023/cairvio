@@ -1,0 +1,237 @@
+// Deterministic integration manifest (.cairvio/glue.json) and `cairvio sync [--check]`.
+// Stores no timestamps or runtime versions in unchanged generated files so repeated sync is byte-identical.
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
+import { ADAPTERS } from './integrations/index.mjs';
+
+const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+
+export const GITIGNORE_START = '# cairvio:begin';
+export const GITIGNORE_END = '# cairvio:end';
+export const GITIGNORE_BODY = [
+  '.cairvio/specs/',
+  '.cairvio/cache/',
+].join('\n');
+
+export const CI_WORKFLOW_PATH = '.github/workflows/cairvio-gate.yml';
+export const CI_WORKFLOW_CONTENT = [
+  'name: Cairvio Gate',
+  'on:',
+  '  push:',
+  '    branches: [main]',
+  '  pull_request:',
+  'jobs:',
+  '  gate:',
+  '    runs-on: ubuntu-latest',
+  '    steps:',
+  '      - uses: actions/checkout@v4',
+  '      - uses: actions/setup-node@v4',
+  '        with:',
+  '          node-version: 26',
+  '      - run: cairvio setup',
+  '      - run: cairvio sync --check',
+  '      - run: cairvio gate --all',
+  '',
+].join('\n');
+
+/** Merges `# cairvio:begin` .. `# cairvio:end` into .gitignore while preserving all surrounding user lines. */
+export function mergeGitignore(existingText) {
+  const block = `${GITIGNORE_START}\n${GITIGNORE_BODY}\n${GITIGNORE_END}`;
+  const text = (existingText ?? '').replace(/\r\n/g, '\n');
+  const start = text.indexOf(GITIGNORE_START);
+  const end = text.indexOf(GITIGNORE_END);
+  if (start >= 0 && end > start) {
+    const next = text.slice(0, start) + block + text.slice(end + GITIGNORE_END.length);
+    return { text: next.endsWith('\n') ? next : next + '\n', block };
+  }
+  const sep = text.trimEnd() ? '\n\n' : '';
+  return { text: text.trimEnd() + sep + block + '\n', block };
+}
+
+/** Extracts the `# cairvio:begin` .. `# cairvio:end` block from text, or null. */
+export function extractGitignoreBlock(text) {
+  const norm = (text ?? '').replace(/\r\n/g, '\n');
+  const start = norm.indexOf(GITIGNORE_START);
+  const end = norm.indexOf(GITIGNORE_END);
+  if (start < 0 || end <= start) return null;
+  return norm.slice(start, end + GITIGNORE_END.length);
+}
+
+/** Strips the `# cairvio:begin` .. `# cairvio:end` block from text, preserving all user lines. */
+export function stripGitignoreBlock(text) {
+  const norm = (text ?? '').replace(/\r\n/g, '\n');
+  const start = norm.indexOf(GITIGNORE_START);
+  const end = norm.indexOf(GITIGNORE_END);
+  if (start < 0 || end <= start) return norm;
+  const before = norm.slice(0, start).replace(/\n+$/, '');
+  const after = norm.slice(end + GITIGNORE_END.length).replace(/^\n+|\n+$/g, '');
+  if (!before && !after) return '';
+  if (!before) return after + '\n';
+  if (!after) return before + '\n';
+  return before + '\n\n' + after + '\n';
+}
+
+function readGlueSafe(root) {
+  const file = join(root, '.cairvio/glue.json');
+  if (!existsSync(file)) return null;
+  try { return JSON.parse(readFileSync(file, 'utf8')); }
+  catch { return null; }
+}
+
+/** Computes canonical expected `.cairvio/glue.json` entries without reading user hook files. */
+export function expectedGlueEntries(context, project, { includeCi = null } = {}) {
+  const root = context.worktreeRoot;
+  const managed = [];
+  const giBlock = `${GITIGNORE_START}\n${GITIGNORE_BODY}\n${GITIGNORE_END}`;
+  managed.push({ path: '.gitignore', kind: 'block', blockId: 'cairvio', hash: sha256(giBlock) });
+
+  const existingGlue = readGlueSafe(root);
+  const hadCi = Boolean(existingGlue?.managed?.some(m => m.path === CI_WORKFLOW_PATH));
+  const wantCi = includeCi ?? hadCi;
+  if (wantCi) {
+    managed.push({ path: CI_WORKFLOW_PATH, kind: 'file', hash: sha256(CI_WORKFLOW_CONTENT) });
+  }
+
+  const agents = [...new Set(project.agents ?? [])].sort();
+  for (const agent of agents) {
+    const adapter = ADAPTERS.get(agent);
+    if (!adapter) continue;
+    for (const relPath of adapter.HOOK_FILES ?? []) {
+      if (relPath.endsWith('.json')) {
+        const expected = adapter.expectedHooks(context.runtimeRoot);
+        const field = agent === 'antigravity' ? 'stop-points' : 'hooks';
+        const val = agent === 'claude' ? expected : expected[field];
+        managed.push({ path: relPath, kind: 'json-field', agent, fields: [field], hash: sha256(JSON.stringify(val ?? null)) });
+      } else {
+        managed.push({ path: relPath, kind: 'file', agent, hash: sha256(adapter.PLUGIN_SOURCE) });
+      }
+    }
+  }
+
+  managed.sort((a, b) => a.path.localeCompare(b.path));
+  const glue = { schemaVersion: 1, managed };
+  return { glue, glueContent: JSON.stringify(glue, null, 2) + '\n', wantCi, hadCi };
+}
+
+/**
+ * Computes all desired managed integration operations and the `.cairvio/glue.json` manifest
+ * without writing anything to disk.
+ */
+export function computeManagedState(context, project, { includeCi = null } = {}) {
+  const root = context.worktreeRoot;
+  const { glue, glueContent, wantCi, hadCi } = expectedGlueEntries(context, project, { includeCi });
+  const operations = [];
+
+  // 1) .gitignore managed block
+  const giFile = join(root, '.gitignore');
+  const giExisting = existsSync(giFile) ? readFileSync(giFile, 'utf8') : '';
+  const gi = mergeGitignore(giExisting);
+  operations.push({ kind: 'write', path: '.gitignore', owner: 'integration', content: gi.text });
+
+  // 2) Optional CI workflow (or delete unchanged workflow when --no-ci disables it)
+  if (wantCi) {
+    operations.push({ kind: 'write', path: CI_WORKFLOW_PATH, owner: 'integration', content: CI_WORKFLOW_CONTENT });
+  } else if (hadCi && includeCi === false) {
+    const ciAbs = join(root, CI_WORKFLOW_PATH);
+    if (existsSync(ciAbs) && sha256(readFileSync(ciAbs, 'utf8')) === sha256(CI_WORKFLOW_CONTENT)) {
+      operations.push({ kind: 'delete', path: CI_WORKFLOW_PATH, owner: 'integration' });
+    }
+  }
+
+  // 3) Configured agent adapters
+  const agents = [...new Set(project.agents ?? [])].sort();
+  for (const agent of agents) {
+    const adapter = ADAPTERS.get(agent);
+    if (!adapter) continue;
+    operations.push(...adapter.planFiles(context));
+  }
+
+  operations.push({ kind: 'write', path: '.cairvio/glue.json', owner: 'integration', content: glueContent });
+  return { operations, glue, glueContent };
+}
+
+/** Verifies managed files, blocks, JSON fields and glue.json without writing anything. */
+export function checkSync(context, project) {
+  const root = context.worktreeRoot;
+  const glueFile = join(root, '.cairvio/glue.json');
+  if (!existsSync(glueFile)) {
+    throw Error('Missing .cairvio/glue.json. Run cairvio sync to generate managed integration files.');
+  }
+  const actualGlueText = readFileSync(glueFile, 'utf8').replace(/\r\n/g, '\n');
+  let actualGlue;
+  try { actualGlue = JSON.parse(actualGlueText); }
+  catch { throw Error('.cairvio/glue.json is not valid JSON. Run cairvio sync.'); }
+
+  const { glue, glueContent } = expectedGlueEntries(context, project);
+  const problems = [];
+  if (actualGlueText !== glueContent) {
+    problems.push('.cairvio/glue.json is out of date with cairvio.json');
+  }
+  for (const item of glue.managed) {
+    const abs = join(root, item.path);
+    if (!existsSync(abs)) { problems.push(`missing managed file: ${item.path}`); continue; }
+    const raw = readFileSync(abs, 'utf8');
+    if (item.kind === 'file') {
+      if (sha256(raw) !== item.hash) problems.push(`tampered managed file: ${item.path}`);
+    } else if (item.kind === 'block') {
+      const blk = extractGitignoreBlock(raw);
+      if (!blk) problems.push(`missing managed block (${item.blockId}) in ${item.path}`);
+      else if (sha256(blk) !== item.hash) problems.push(`tampered managed block (${item.blockId}) in ${item.path}`);
+    } else if (item.kind === 'json-field') {
+      try {
+        JSON.parse(raw);
+      } catch {
+        problems.push(`invalid JSON in managed file: ${item.path}`);
+        continue;
+      }
+      if (item.agent && ADAPTERS.has(item.agent)) {
+        try { ADAPTERS.get(item.agent).check(context); }
+        catch (err) { problems.push(err.message); }
+      }
+    }
+  }
+  if (problems.length) {
+    throw Error('sync --check failed:\n  - ' + problems.join('\n  - '));
+  }
+  return { ok: true, checked: glue.managed.length, glue: actualGlue };
+}
+
+export function runSyncCli(args, context, project) {
+  let check = false;
+  let dryRun = false;
+  let json = false;
+  let includeCi = null;
+  for (const a of args) {
+    if (a === '--check') check = true;
+    else if (a === '--dry-run') dryRun = true;
+    else if (a === '--json') json = true;
+    else if (a === '--ci') includeCi = true;
+    else if (a === '--no-ci') includeCi = false;
+    else throw Error('Unsupported sync option: ' + a + '. Usage: cairvio sync [--check] [--dry-run] [--ci | --no-ci] [--json]');
+  }
+  if (check && (dryRun || includeCi !== null)) throw Error('Cannot combine --check with --dry-run or --ci/--no-ci.');
+  if (check) {
+    const res = checkSync(context, project);
+    if (json) console.log(JSON.stringify(res, null, 2));
+    else console.log(`sync --check passed (${res.checked} managed entries verified).`);
+    return res;
+  }
+  const { operations, glue } = computeManagedState(context, project, { includeCi });
+  const plan = buildPlan({
+    command: 'sync',
+    projectRoot: context.worktreeRoot,
+    worktreeRoot: context.worktreeRoot,
+    home: context.home,
+    operations,
+  });
+  if (dryRun) {
+    if (json) console.log(JSON.stringify({ dryRun: true, changed: plan.entries.filter(e => e.action !== 'noop').length, managed: glue.managed.length }, null, 2));
+    else console.log(formatPlan(plan));
+    return;
+  }
+  const applied = applyPlan(plan);
+  if (json) console.log(JSON.stringify({ dryRun: false, changed: applied.changed, managed: glue.managed.length }, null, 2));
+  else console.log(`Synced Cairvio integrations (${applied.changed} file${applied.changed === 1 ? '' : 's'} updated).`);
+}

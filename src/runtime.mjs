@@ -64,7 +64,11 @@ export function bind(context, project) {
 
 export async function gate(context, project, flags) {
   if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
-  if (project.agents?.length) (await import('./hooks.mjs')).harness('--check', context, project);
+  if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
+    (await import('./glue.mjs')).checkSync(context, project);
+  } else if (project.agents?.length) {
+    (await import('./hooks.mjs')).harness('--check', context, project);
+  }
   bind(context, project);
   process.argv.splice(2, Infinity, ...new Set([...flags, '--all']));
   await import('../payload/workflow/tools/gate.mjs');
@@ -141,6 +145,7 @@ export async function models(context, _project, args) {
 export async function doctor(context, project) {
   const { resolveRuntime } = await import('./versions.mjs');
   const { version: bundledVersion } = await import('./project.mjs');
+  const { loadLayeredConfig } = await import('./config.mjs');
   let runtimeStatus = 'missing';
   try {
     const r = resolveRuntime({ pinnedVersion: project.version, bundledVersion, bundledRoot: context.runtimeRoot, home: context.home });
@@ -148,17 +153,33 @@ export async function doctor(context, project) {
   } catch (err) {
     runtimeStatus = 'MISSING — ' + err.message;
   }
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const gitVer = (() => { try { return execFileSync('git', ['--version'], { encoding: 'utf8', windowsHide: true }).trim(); } catch { return 'MISSING'; } })();
+  const staleLegacy = ['workflow/tools', 'workflow/scripts', 'workflow/tests', 'workflow/config', 'workflow/record']
+    .filter(p => existsSync(join(context.worktreeRoot, p)));
+
   console.log('Cairvio doctor (' + project.version + ')');
   console.log('  Runtime   ' + runtimeStatus);
+  console.log('  Node      ' + process.versions.node + (nodeMajor >= 26 ? ' (ok)' : ' (requires >=26)'));
+  console.log('  Git       ' + gitVer);
   console.log('  Project   ' + context.projectRoot);
   console.log('  Worktree  ' + context.worktreeRoot);
   console.log('  Main      ' + context.mainWorktreeRoot);
   console.log('  Home      ' + context.home);
   console.log('  Profile   ' + project.profile + ' / ' + project.language + ' / ' + project.levels.phase);
+  if (staleLegacy.length) console.log('  Legacy    stale paths found: ' + staleLegacy.join(', '));
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
+  if (nodeMajor < 26) throw Error('Node 26 or newer is required.');
+  if (gitVer === 'MISSING') throw Error('Git is required on PATH.');
+  loadLayeredConfig(context);
   const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);
   if (missing.length) throw Error('cairvio.json is missing commands.' + missing.join(', commands.'));
-  if (project.agents?.length) (await import('./hooks.mjs')).harness('--check', context, project);
+  if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
+    (await import('./glue.mjs')).checkSync(context, project);
+  } else if (project.agents?.length) {
+    (await import('./hooks.mjs')).harness('--check', context, project);
+  }
+  if (staleLegacy.length) throw Error('Stale legacy workflow paths found: ' + staleLegacy.join(', '));
   console.log('Doctor checks passed.');
 }
 

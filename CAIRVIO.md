@@ -298,16 +298,16 @@ cannot silently approve guarded actions. Document any agent limitations in the s
 
 ## 8. Enable existing projects and scaffold new ones
 
-1. [ ] Use the step 6 engine for init, sync and eject. Validate all
+1. [x] Use the step 6 engine for init, sync and eject. Validate all
    destination paths against the target root, including symlinks. Refuse collisions before writing.
-2. [ ] Make init enable an existing repository without installing frameworks or replacing its
+2. [x] Make init enable an existing repository without installing frameworks or replacing its
    scripts. Detect 5.x records and direct users to adopt. Keep CI and agent integrations selectable.
-3. [ ] Make new scaffold an empty destination from starter, starter-ts or starter-python and then
+3. [x] Make new scaffold an empty destination from starter, starter-ts or starter-python and then
    call init. Treat project docs, application source and application tests as write-once assets.
-4. [ ] Record generated paths, field names, block IDs and hashes in glue.json. Have sync --check
+4. [x] Record generated paths, field names, block IDs and hashes in glue.json. Have sync --check
    calculate expected content without writing. Fail on missing or tampered managed content,
    allow edits elsewhere and keep repeated sync byte-identical.
-5. [ ] Add doctor checks for pin, environment, config, integrations and stale legacy paths. Wire
+5. [x] Add doctor checks for pin, environment, config, integrations and stale legacy paths. Wire
    sync --check into the standalone gate and CI template. Eject removes only unchanged managed
    material and reports retained edits. Leave project data and shared machine versions intact.
 

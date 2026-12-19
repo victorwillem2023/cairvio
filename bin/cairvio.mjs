@@ -45,6 +45,14 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/setup.mjs')).runSetup(rest, context);
   }
+  if (verb === 'new') {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/lifecycle.mjs')).runNewCli(rest, context);
+  }
+  if (verb === 'init') {
+    const context = createContext(start, { allowOutsideGit: false, allowUninitialized: true });
+    return (await import('../src/lifecycle.mjs')).runInitCli(rest, context);
+  }
   if (verb === 'config') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/config-cli.mjs')).runConfigCli(rest, context);
@@ -125,6 +133,12 @@ async function main(rawArgs) {
   if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context);
   if (verb === 'harness') {
     return (await import('../src/hooks.mjs')).harness(rest, context, project);
+  }
+  if (verb === 'sync') {
+    return (await import('../src/glue.mjs')).runSyncCli(rest, context, project);
+  }
+  if (verb === 'eject') {
+    return (await import('../src/lifecycle.mjs')).runEjectCli(rest, context);
   }
   if (verb === 'gate') return (await import('../src/runtime.mjs')).gate(context, project, parseGateFlags(rest));
   if (verb === 'ship' && rest.length === 1 && rest[0] === '--check') {

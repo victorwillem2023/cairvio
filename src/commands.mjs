@@ -4,7 +4,7 @@ export const COMMANDS = new Map([
   ['help', { summary: 'Show available commands and usage', outsideGit: true, status: 'ready' }],
   ['version', { summary: 'Print the bundled version', outsideGit: true, status: 'ready' }],
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
-  ['new', { summary: 'Scaffold a new project from a starter template (step 8)', outsideGit: true, status: 'planned', step: 8 }],
+  ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
 
   // Active standalone commands
   ['status', { summary: 'Show project and worktree status', usage: 'status', status: 'ready' }],
@@ -18,10 +18,10 @@ export const COMMANDS = new Map([
   ['harness', { summary: 'Preview, sync, or verify agent hooks and support matrix', usage: 'harness --print | --check | --sync | --matrix', status: 'ready', requireWorktreeRoot: true }],
 
   // Planned standalone commands (mapped from 5.x package-scripts.json and CAIRVIO.md)
-  ['init', { summary: 'Enable Cairvio in an existing repository (step 8)', status: 'planned', step: 8 }],
+  ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--profile P] [--lang L] [--agents ...] [--ci] [--dry-run]', status: 'ready' }],
   ['adopt', { summary: 'Migrate a 5.x installed kit to Cairvio (step 10)', status: 'planned', step: 10 }],
-  ['sync', { summary: 'Regenerate or check managed integration files (step 8)', status: 'planned', step: 8 }],
-  ['eject', { summary: 'Remove unchanged managed Cairvio files (step 8)', status: 'planned', step: 8 }],
+  ['sync', { summary: 'Regenerate or verify managed integration files (.cairvio/glue.json)', usage: 'sync [--check] [--dry-run] [--ci | --no-ci]', status: 'ready', requireWorktreeRoot: true }],
+  ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],
   ['update', { summary: 'Switch the project version pin and integrations', usage: 'update --to X.Y.Z [--from PATH] [--dry-run]', status: 'ready' }],
   ['module', { summary: 'List, add or remove Cairvio modules (step 9)', status: 'planned', step: 9 }],

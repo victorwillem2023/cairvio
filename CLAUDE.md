@@ -1,7 +1,7 @@
 # The AI workflow kit: notes for agents working on the kit itself
 
-This repository is the kit itself: **`bin/cairvio.mjs`** + **`src/`** implement the standalone Cairvio 6.0 CLI (`npm run pack:cairvio` builds the distribution tarball), while `install.mjs` remains in maintenance mode for 5.x compatibility and adoption fixtures.
-This file is never installed (a project's `CLAUDE.md` comes from `starter/CLAUDE.md` in 5.x or receives a managed `<!-- cairvio:rules -->` block via `cairvio init`/`sync`).
+This repository is Cairvio itself: **`bin/cairvio.mjs`** + **`src/`** implement the standalone Cairvio 6.0 CLI (`npm run pack:cairvio` builds the distribution tarball).
+This file is never installed (projects receive a managed `<!-- cairvio:rules -->` block in `CLAUDE.md` or `AGENTS.md` via `cairvio init`/`sync`).
 
 ## Every change
 - **Scripts first, checks that fit the risk**: run `npm run test:quick` (seconds) and `node scripts/text-sizes.mjs` before judging by hand. Pick the smallest reliable check for each risk; test behaviour rather than grepping prompt wording. Text agents read may not grow without a reason: `node scripts/text-sizes.mjs`

@@ -19,7 +19,6 @@ export const COMMANDS = new Map([
 
   // Planned standalone commands (mapped from 5.x package-scripts.json and CAIRVIO.md)
   ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--profile P] [--lang L] [--agents ...] [--ci] [--dry-run]', status: 'ready' }],
-  ['adopt', { summary: 'Migrate a 5.x installed kit to Cairvio safely', usage: 'adopt [--dry-run | --apply] [--update-home] [--json]', status: 'ready' }],
   ['sync', { summary: 'Regenerate or verify managed integration files (.cairvio/glue.json)', usage: 'sync [--check] [--dry-run] [--ci | --no-ci]', status: 'ready', requireWorktreeRoot: true }],
   ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],

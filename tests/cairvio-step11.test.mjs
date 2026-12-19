@@ -11,7 +11,6 @@ import { runtimeRoot, version as bundledVersion } from '../src/project.mjs';
 import { packRelease } from '../scripts/pack-cairvio.mjs';
 
 const SOURCE_BIN = join(runtimeRoot, 'bin/cairvio.mjs');
-const INSTALLER = join(runtimeRoot, 'install.mjs');
 
 function makeScratch(t) {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-s11-')));
@@ -39,7 +38,6 @@ test('step 11: packed tarball installs offline into a clean home and runs full s
   // Verify distribution exclusions
   const dry = packRelease({ root: runtimeRoot, dryRun: true });
   assert.match(dry.output, /bin\/cairvio\.mjs/);
-  assert.match(dry.output, /src\/adopt\.mjs/);
   assert.match(dry.output, /src\/modules\.mjs/);
   assert.match(dry.output, /modules\/ui\/module\.json/);
   assert.doesNotMatch(dry.output, /npm notice \S+\s+tests\//);
@@ -80,49 +78,6 @@ test('step 11: packed tarball installs offline into a clean home and runs full s
   const ej = runBin(installedBin, ['eject', '--json'], { cwd: app, env });
   assert.equal(ej.status, 0, ej.stderr);
   assert.equal(existsSync(join(app, '.cairvio/glue.json')), false);
-});
-
-test('step 11: packed binary adopts a real 5.x install and restores cleanly without source repo', t => {
-  const { temp, home, env } = makeScratch(t);
-  const outDir = join(temp, 'dist');
-  const packed = packRelease({ root: runtimeRoot, outDir });
-
-  const setup = runBin(SOURCE_BIN, ['setup', '--from', packed.tarball], { cwd: temp, env });
-  assert.equal(setup.status, 0, setup.stderr);
-  const installedBin = join(home, 'versions', bundledVersion, 'bin/cairvio.mjs');
-
-  // Create a real 5.x lean repo
-  const legacy = join(temp, 'legacy-app');
-  mkdirSync(legacy, { recursive: true });
-  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: legacy, env, windowsHide: true });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: legacy, env, windowsHide: true });
-  execFileSync('git', ['config', 'user.name', 'Test'], { cwd: legacy, env, windowsHide: true });
-  const inst = spawnSync(process.execPath, [INSTALLER, legacy, '--repo', 'owner/demo', '--lean'], {
-    cwd: runtimeRoot, env, encoding: 'utf8', windowsHide: true,
-  });
-  assert.equal(inst.status, 0, inst.stderr);
-  execFileSync('git', ['add', '-A'], { cwd: legacy, env, windowsHide: true });
-  execFileSync('git', ['commit', '-q', '-m', '5.x install'], { cwd: legacy, env, windowsHide: true });
-
-  // Adopt using the installed packed binary
-  const dry = runBin(installedBin, ['adopt', '--dry-run', '--json'], { cwd: legacy, env });
-  assert.equal(dry.status, 0, dry.stderr);
-  assert.equal(JSON.parse(dry.stdout).dryRun, true);
-
-  const app = runBin(installedBin, ['adopt', '--apply', '--json'], { cwd: legacy, env });
-  assert.equal(app.status, 0, app.stderr);
-  assert.equal(existsSync(join(legacy, 'cairvio.json')), true);
-  assert.equal(existsSync(join(legacy, 'workflow/record')), false);
-  const docCheck = runBin(installedBin, ['doctor'], { cwd: legacy, env });
-  assert.equal(docCheck.status, 0, docCheck.stdout + '\n' + docCheck.stderr);
-  const syncCheck = runBin(installedBin, ['sync', '--check'], { cwd: legacy, env });
-  assert.equal(syncCheck.status, 0, syncCheck.stdout + '\n' + syncCheck.stderr);
-
-  // Restore cleanly using the installed packed binary
-  const res = runBin(installedBin, ['restore'], { cwd: legacy, env });
-  assert.equal(res.status, 0, res.stderr);
-  assert.equal(existsSync(join(legacy, 'cairvio.json')), false);
-  assert.equal(existsSync(join(legacy, 'workflow/record')), true);
 });
 
 test('step 11: managed CLAUDE.md rules block syncs, catches tampering, preserves user prose on eject, and skill install creates thin pointers', t => {

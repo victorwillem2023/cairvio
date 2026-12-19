@@ -133,24 +133,3 @@ test('Python project passes Cairvio status, gate --list and gate --all with no p
   assert.equal(kitFlag.status, 1);
   assert.match(kitFlag.stderr, /Unsupported gate option: --kit/);
 });
-
-test('5.x compatibility staging supports install, --check and --update with moved kit tests', t => {
-  const tmp = makeTemp(t, 'cairvio-compat-');
-  const app = join(tmp, 'legacy');
-  mkdirSync(app, { recursive: true });
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: join(tmp, 'empty.gitconfig') };
-  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
-  const git = (...args) => execFileSync('git', args, { cwd: app, env, windowsHide: true, encoding: 'utf8' }).trim();
-  git('init', '-q', '-b', 'main');
-  git('config', 'core.autocrlf', 'false');
-  const installer = join(runtimeRoot, 'install.mjs');
-  const runInst = (...args) => spawnSync(process.execPath, [installer, app, ...args], { cwd: runtimeRoot, env, encoding: 'utf8', windowsHide: true });
-  const inst = runInst('--project', 'Compat', '--repo', 'example/compat', '--prefix', 'compat', '--lean');
-  assert.equal(inst.status, 0, inst.stderr + inst.stdout);
-  assert.equal(existsSync(join(app, 'workflow/tests/gate.test.ts')), true);
-  assert.doesNotMatch(readFileSync(join(app, 'workflow/tests/gate.test.ts'), 'utf8'), /from ['"].*payload\/workflow\//);
-  const check = runInst('--check');
-  assert.equal(check.status, 0, check.stderr + check.stdout);
-  const upd = runInst('--update');
-  assert.equal(upd.status, 0, upd.stderr + upd.stdout);
-});

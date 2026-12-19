@@ -4,11 +4,11 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { stripVTControlCharacters } from 'node:util';
 import { packRelease, stageRelease } from '../scripts/pack-cairvio.mjs';
 import { runtimeRoot } from '../src/project.mjs';
 import { isExactVersion, isInstalledVersion, resolveRuntime } from '../src/versions.mjs';
 import { setupWelcome } from '../src/welcome.mjs';
-import { setupWelcome as reportWelcome } from '../install-report.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
 
@@ -49,28 +49,40 @@ test('isExactVersion and resolveRuntime reject ranges, paths, URLs and missing v
   );
 });
 
-test('setupWelcome renders full Unicode scene, compact/ASCII fallback, and omits in non-interactive modes', () => {
-  assert.equal(setupWelcome, reportWelcome);
+test('setupWelcome fits the cairn and wordmark to the terminal and respects output modes', () => {
   const full = setupWelcome({ version: '6.0.0', tty: true, columns: 80 });
-  assert.match(full, /Cairvio   ❯/);
+  const [logo] = full.split('\n\n');
+  const readme = readFileSync(join(runtimeRoot, 'README.md'), 'utf8');
+  assert.ok(readme.includes(logo), 'the quick start should show the same logo as setup');
+  assert.match(full, /Scripts check\. The AI judges\. You decide\./);
   assert.match(full, /Cairvio v6\.0\.0/);
   assert.match(full, /✓ Installation complete/);
   assert.match(full, /Where to next\?/);
   assert.match(full, /cairvio init/);
-  assert.match(full, /cairvio adopt/);
+  assert.match(full, /cairvio new/);
   assert.match(full, /cairvio help/);
+
+  for (const columns of [44, 78, 79, 80]) {
+    const colored = setupWelcome({ version: '6.0.0', tty: true, columns, color: true });
+    const plain = stripVTControlCharacters(colored);
+    assert.notEqual(colored, plain);
+    assert.ok(plain.split('\n').every(line => line.length <= columns));
+    if (columns >= 79) assert.equal(plain, full);
+    else {
+      assert.match(plain, /CAIRVIO/);
+      assert.match(plain, /The AI judges\./);
+    }
+  }
 
   const filtered = setupWelcome({ version: '6.0.0', tty: true, columns: 80, available: ['help'] });
   assert.match(filtered, /cairvio help/);
   assert.doesNotMatch(filtered, /cairvio init/);
 
   const narrow = setupWelcome({ version: '6.0.0', tty: true, columns: 38 });
-  assert.doesNotMatch(narrow, /Cairvio   ❯/);
-  assert.match(narrow, /Cairvio v6\.0\.0/);
+  assert.match(narrow, /^  Cairvio v6\.0\.0/);
   assert.match(narrow, /Where to next\?/);
 
-  const ascii = setupWelcome({ version: '6.0.0', tty: true, columns: 80, ascii: true });
-  assert.doesNotMatch(ascii, /Cairvio   ❯/);
+  const ascii = setupWelcome({ version: '6.0.0', tty: true, columns: 80, ascii: true, color: true });
   assert.match(ascii, /\[ok\] Installation complete/);
   assert.ok(/^[ -~\n]+$/.test(ascii));
 

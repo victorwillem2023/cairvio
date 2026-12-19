@@ -56,23 +56,19 @@ cairvio setup                                            # prepare local version
 cairvio skill install --user --agents claude             # once per machine: thin /next, /work, /ship pointers
 cd my-app && cairvio init --profile solo --agents claude # enable an existing TS, Python, Go or Rust repo
 cairvio new my-app --lang typescript --agents claude     # or scaffold a new project
-cairvio adopt --dry-run                                  # or safely migrate an existing 5.x repo
 ```
 
 ```text
-          ☀                 ┌──────────╮
-    ˅  ˅                    │ Cairvio   ❯
-              ˅             └──────────╯
-                                ││
-                   ▄▄▄▄         ││
-                 ▄▄▄▄▄▄▄        ││    ✿
-    \|/     · ·    ▄▄▄▄▄   ˚   ─┴┴─  \|/
-          ·              ˙
-           · · · ·
-      ✿            ·       \|/
-     \|/      · · ·
-           ·
-         ·       ˚
+        ▗▄██▙
+        ▝▀▀▀▘
+      ▗▄███▓▓▙▄        ▄█████▄    ▄██▄    ██  ██████▄  ██▖    ▗██ ██   ▄█████▄
+      ▝▀▀▀▀▀▀▀▘       ██▀   ▀▀   ▟█▘▝█▙   ██  ██   ██  ▝█▙    ▟█▘ ██  ██▀   ▀██
+     ▗▄▄▄▄▄▄▄▄▖       ██        ▗██▄▄██▖  ██  ██████▀   ▝█▙  ▟█▘  ██  ██     ██
+    ▟█████▓▓▓▓▓▓▙     ██▄   ▄▄  ▟█▀▀▀▀█▙  ██  ██  ▀█▄    ▝█▙▟█▘   ██  ██▄   ▄██
+     ▝▀▀▀▀▀▀▀▀▀▘       ▀█████▀ ▗█▛    ▜█▖ ██  ██   ▀█▄    ▝██▘    ██   ▀█████▀
+    ▄▄▄▄▄▄▄▄▄▄▄▄▄
+  ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
+   ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
   Cairvio v6.0.0
   ✓ Installation complete
@@ -80,7 +76,7 @@ cairvio adopt --dry-run                                  # or safely migrate an 
   Where to next?
 
   cairvio init     Set up a project
-  cairvio adopt    Migrate an existing kit
+  cairvio new      Scaffold a new project
   cairvio help     Explore commands
 ```
 

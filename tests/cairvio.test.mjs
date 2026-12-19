@@ -8,7 +8,14 @@ import { pathToFileURL } from 'node:url';
 import { version, readProject } from '../src/project.mjs';
 
 const bin = join(import.meta.dirname, '..', 'bin', 'cairvio.mjs');
-const full = JSON.parse(readFileSync(new URL('./fixtures/legacy/install.json', import.meta.url))).full;
+const expectedLabels = [
+  'types: ui | feature | bug | refactor | workflow | spike',
+  'areas: area: UI | area: Backend | area: Workflow and docs | area: Code health',
+  'value: value: high | value: medium | value: low',
+  'effort: effort: small | effort: medium | effort: large | effort: unknown',
+  'feasibility: feasibility: high | feasibility: medium | feasibility: low',
+  'milestone: first version',
+].join('\n');
 const doc = { schemaVersion: 1, version, profile: 'solo', language: 'typescript', modules: [] };
 const write = (dir, data) => writeFileSync(join(dir, 'cairvio.json'), JSON.stringify(data));
 function scratch(t) {
@@ -68,7 +75,7 @@ test('local labels match installed full output and the preview follows a changed
   writeFileSync(src, 'export const value = 1;\n');
   writeFileSync(join(main, 'tests', 'value.test.ts'), "import { value } from '../src/value';\n");
   commit();
-  assert.equal(ok(main, 'board', '--labels'), full.labels);
+  assert.equal(ok(main, 'board', '--labels'), expectedLabels);
   assert.equal(ok(main, 'gate', '--list'), 'no tests reached');
   writeFileSync(src, 'export const value = 2;\n');
   const changes = () => git(main, 'status', '--porcelain', '-uall');
@@ -308,16 +315,8 @@ test('standalone gate starts ratchets at zero and protects a tracked unused base
   assert.match(cli(main, 'gate').stderr, /newly accepts file: new.ts/);
 });
 
-test('installed and external commands agree on board reads and the same changed import', t => {
-  const { temp, main, env, git, cli, ok, commit } = scratch(t);
-  const legacy = join(temp, 'installed app');
-  git(temp, 'init', '-q', '-b', 'main', legacy);
-  git(legacy, 'config', 'core.autocrlf', 'false');
-  const installed = (...args) => execFileSync(process.execPath, args, {
-    cwd: legacy, env, windowsHide: true, encoding: 'utf8',
-  }).trim().replaceAll('\r\n', '\n');
-  installed(join(import.meta.dirname, '..', 'install.mjs'), legacy, '--project', 'Fixture',
-    '--repo', 'example/fixture', '--prefix', 'fixture', '--lean');
+test('external commands handle board search, offline warning and affected test preview', t => {
+  const { temp, main, env, cli, ok, commit } = scratch(t);
   write(main, doc);
   assert.match(cli(main, 'board', '--search', 'shipping fees').stderr, /owner\/name/);
   write(main, { ...doc, repo: 'example/fixture' });
@@ -331,25 +330,14 @@ test('installed and external commands agree on board reads and the same changed 
     console.log(JSON.stringify([{number: 7,title:'Shipping fees',state:'OPEN',projectItems:[{status:{name:'Ready'}}]},
       {number: 8,title:'Old shipping fees',state:'CLOSED'}]));
   `);
-  for (const query of ['shipping fees', 'offline']) {
-    const expected = installed('workflow/tools/board.mjs', '--search', query);
-    assert.match(expected, query === 'offline' ? /cannot be reached/ : /#7 Shipping fees \| Ready \| open\n#8 Old shipping fees \| not on the board \| closed/);
-    assert.equal(ok(main, 'board', '--search', query), expected);
-  }
-  for (const dir of [main, legacy]) {
-    for (const path of ['src', 'tests']) mkdirSync(join(dir, path), { recursive: true });
-    writeFileSync(join(dir, 'src/value.ts'), 'export const value = 1;\n');
-    writeFileSync(join(dir, 'tests/value.test.ts'), "import { value } from '../src/value';\n");
-    if (dir === main) commit();
-    else {
-      git(dir, 'add', '-A');
-      git(dir, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'fixture');
-    }
-    writeFileSync(join(dir, 'src/value.ts'), 'export const value = 2;\n');
-  }
-  const expected = installed('workflow/tools/gate.mjs', '--list');
-  assert.match(expected, /tests\/value.test.ts/);
-  assert.equal(ok(join(main, 'src'), 'gate', '--list'), expected);
+  assert.match(ok(main, 'board', '--search', 'shipping fees'), /#7 Shipping fees \| Ready \| open\n#8 Old shipping fees \| not on the board \| closed/);
+  assert.match(ok(main, 'board', '--search', 'offline'), /cannot be reached/);
+  for (const path of ['src', 'tests']) mkdirSync(join(main, path), { recursive: true });
+  writeFileSync(join(main, 'src/value.ts'), 'export const value = 1;\n');
+  writeFileSync(join(main, 'tests/value.test.ts'), "import { value } from '../src/value';\n");
+  commit();
+  writeFileSync(join(main, 'src/value.ts'), 'export const value = 2;\n');
+  assert.match(ok(join(main, 'src'), 'gate', '--list'), /tests\/value.test.ts/);
 });
 
 test('ship check runs the committed session suite and leaves main and its local remote untouched', t => {

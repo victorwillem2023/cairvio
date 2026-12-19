@@ -8,19 +8,16 @@ The 6.0 commands below are targets. Keep using the [current installer](README.md
 ## First successful interactive setup
 
 ```text
-          ☀                 ┌──────────╮
-    ˅  ˅                    │ Cairvio   ❯
-              ˅             └──────────╯
-                                ││
-                   ▄▄▄▄         ││
-                 ▄▄▄▄▄▄▄        ││    ✿
-    \|/     · ·    ▄▄▄▄▄   ˚   ─┴┴─  \|/
-          ·              ˙
-           · · · ·
-      ✿            ·       \|/
-     \|/      · · ·
-           ·
-         ·       ˚
+        ▗▄██▙
+        ▝▀▀▀▘
+      ▗▄███▓▓▙▄        ▄█████▄    ▄██▄    ██  ██████▄  ██▖    ▗██ ██   ▄█████▄
+      ▝▀▀▀▀▀▀▀▘       ██▀   ▀▀   ▟█▘▝█▙   ██  ██   ██  ▝█▙    ▟█▘ ██  ██▀   ▀██
+     ▗▄▄▄▄▄▄▄▄▖       ██        ▗██▄▄██▖  ██  ██████▀   ▝█▙  ▟█▘  ██  ██     ██
+    ▟█████▓▓▓▓▓▓▙     ██▄   ▄▄  ▟█▀▀▀▀█▙  ██  ██  ▀█▄    ▝█▙▟█▘   ██  ██▄   ▄██
+     ▝▀▀▀▀▀▀▀▀▀▘       ▀█████▀ ▗█▛    ▜█▖ ██  ██   ▀█▄    ▝██▘    ██   ▀█████▀
+    ▄▄▄▄▄▄▄▄▄▄▄▄▄
+  ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
+   ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
   Cairvio v6.0.0
   ✓ Installation complete
@@ -28,13 +25,13 @@ The 6.0 commands below are targets. Keep using the [current installer](README.md
   Where to next?
 
   cairvio init     Set up a project
-  cairvio adopt    Migrate an existing kit
+  cairvio new      Scaffold a new project
   cairvio help     Explore commands
 ```
 
 Cairvio takes its name from a cairn, a stack of stones that marks a trail.
-Keep the three stones small, flat and offset, with the widest in the middle. Use three shades of
-slate, a sandy gold path and a wooden sign with cream lettering. Preserve the silhouette without colour.
+Stack four faceted stones, widest at the base, beside the CAIRVIO wordmark and tagline.
+Use teal, slate and gold on truecolor terminals. Keep the silhouette legible in monochrome.
 
 Use **Cairvio** in prose and `cairvio` for the executable.
 Recheck package availability, conflicting binaries and naming rights before publishing. No registry
@@ -213,10 +210,11 @@ runs its own tests with the runtime cache removed and no internal imports.
 3. [x] Have setup obtain the selected release from the configured distribution, verify integrity,
    unpack to a temporary directory, smoke-test it and atomically promote it under
    `~/.cairvio/versions/<version>/`. Serialise concurrent installs. No downloads in gates or hooks.
-4. [x] Adapt [install-report.mjs](install-report.mjs) to match the [setup preview](#first-successful-interactive-setup).
+4. [x] Keep [the welcome screen](src/welcome.mjs) in sync with the [setup preview](#first-successful-interactive-setup).
    After the first successful interactive setup, print the installed runtime version, confirmation
-   and **Where to next?** followed by init, adopt and help. Show only available commands.
-   On narrow or ASCII-only terminals, replace the scene with a plain heading and keep the suggestions.
+   and **Where to next?** followed by init, new and help. Show only available commands.
+   Below 79 columns, use a plain wordmark and wrap the tagline. Below 44 columns or in ASCII mode,
+   show only the heading, confirmation and suggestions.
    Test the preview and compact output. Omit the welcome screen on failure, in CI, pipes, JSON,
    quiet mode, hooks and updates. Use explicit setup so this does not depend on npm lifecycle output.
 5. [x] Key cached checks and pass records by runtime, implementation, effective policy, modules,

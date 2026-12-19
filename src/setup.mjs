@@ -182,11 +182,11 @@ export function runSetup(args, context) {
     ci: Boolean(process.env.CI),
     columns: process.stdout.columns ?? 80,
     ascii: process.env.CAIRVIO_ASCII === '1',
+    color: !process.env.NO_COLOR && process.stdout.hasColors?.(2 ** 24),
     json,
     quiet,
     hook: false,
     update: hadSetup || result.alreadyInstalled,
-    available: ['help'],
   });
   if (banner) console.log(banner);
   else if (!quiet) console.log(`Cairvio ${result.version} ready (${result.source}).`);

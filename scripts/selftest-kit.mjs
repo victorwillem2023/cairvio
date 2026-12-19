@@ -1,4 +1,3 @@
-import { guarded } from '../migrations/4.2.0-tests-offline.mjs';
 // Checks of the kit's own files that need no installed project (scripts/selftest.mjs runs them first):
 //   longTopLevel   the 60-line rule the kit holds a project's functions to, for the kit's own top-level code too (a script run top
 //                  to bottom has no function the function check could see): the longest stretch of code outside any function.
@@ -47,16 +46,6 @@ export function agedFacts(kit, now = new Date()) {
     else if (months(Number(m[1]), Number(m[2])) > 6) stale.push(`${rel(f)} (checked ${m[1]}-${m[2]})`);
   }
   return { stale, undated };
-}
-
-/** The values the config had before that are gone after (a key, or an entry of a list), as "path: value" lines. */
-export function configLost(before, after, path = '') {
-  if (Array.isArray(before)) return before.filter((x) => !(Array.isArray(after) ? after : []).some((y) => JSON.stringify(y) === JSON.stringify(x))).map((x) => `${path}: ${JSON.stringify(x)}`);
-  if (before && typeof before === 'object') return Object.entries(before).flatMap(([k, v]) => (after && typeof after === 'object' && k in after ? configLost(v, after[k], path ? `${path}.${k}` : k) : [`${path ? `${path}.` : ''}${k}: gone`]));
-  // a budget may only grow (the update raises CLAUDE.md's by the bytes its own doc paths added)
-  if (path.startsWith('budget.') && typeof before === 'number' && after >= before) return [];
-  if (path === 'commands.testFiles' && typeof before === 'string' && after === guarded(before)) return []; // the kit's own test command gets the network guard (4.2.0)
-  return before === after ? [] : [`${path}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`];
 }
 
 /** Runs the distribution's own kit + module test suites directly and asserts a nonzero expected test count. */

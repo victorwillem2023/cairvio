@@ -17,7 +17,9 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
+import { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
+export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,227 +27,6 @@ import { NOTE } from './notes.mjs';
 
 /** How long the owner's word holds: a "done" said this morning does not commit tonight's next feature. */
 export const HOLDS_MS = 3 * 60 * 60 * 1000;
-
-/** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
-export function needsWord(command) {
-  const c = String(command ?? '');
-  // git's own subcommand, also by its full path (/usr/bin/git, git.exe) and after any options before it (git -C <dir> -c x=y
-  // commit); not the word in a path or a message
-  const sub = (name) => new RegExp(`(?:^|[\\s;&|(/\\\\"'])git(?:\\.exe)?["']?(?:\\s+(?:-[Cc]\\s+\\S+|--?[\\w-]+(?:=\\S+)?))*\\s+${name}(?![\\w-])`).test(c);
-  // the session script by its file or through npm (npm run session -- x --finish)
-  const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
-  if (sub('push') || session('push') || /\bgh(?:\.exe)?\s+pr\s+merge\b/.test(c)) return 'push';
-  // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
-  if (['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!\\s+--(?:abort|quit))`)) || session('finish|merge|commit-notes')) return 'commit';
-  return null;
-}
-
-// the owner's own files: the sign-off record, its signers, and this script's note; each by where it lives, so a glob is judged
-// by whether it could name it there
-const OWN_AT = { 'SIGNOFFS.md': 'docs/company/SIGNOFFS.md', 'SIGNERS.md': 'docs/company/SIGNERS.md', 'workflow-said.json': '.git/workflow-said.json', 'levels.json': 'workflow/levels.json', 'loosened-ok.json': 'workflow/loosened-ok.json' };
-const OWN = Object.keys(OWN_AT);
-// a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
-const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append)File(?:Sync)?\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\bSet-Content\b|\bAdd-Content\b|\bOut-File\b|\bgit\s+(?:checkout|restore|apply|am)\b)/;
-// one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
-const segRe = (s) => (s === '**' ? '.*' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]'));
-
-/**
- * Whether a glob could name the owner's file at `at` (its path in the project): its last segments against the file's last ones.
- * A glob of wildcards alone and no folder (a lone star or two: a code comment's, a multiplication, a CSS rule) names no file
- * of its own; `workflow/*`, `*.json` and `**` + `/levels*` do.
- */
-function globNames(word, at) {
-  const segs = word.replace(/\/+$/, '').split('/').filter((s, i) => s || i === 0);
-  if (segs.length === 1 && /^[*?]*$/.test(segs[0])) return false;
-  const file = at.split('/');
-  const tail = segs.slice(-file.length);
-  return new RegExp(`(?:^|/)${tail.map(segRe).join('/')}$`, 'i').test(at);
-}
-
-/** The names of the owner's files a command reaches, also through a glob (SIGN*.md, workflow-s*, workflow/*). */
-function ownNamed(command) {
-  const words = String(command ?? '').split(/[\s"'`;&|<>()=,]+/).filter(Boolean).map((w) => w.replace(/\\/g, '/'));
-  return OWN.filter((name) => words.some((w) => (/[*?]/.test(w) ? globNames(w, OWN_AT[name]) : basename(w).toLowerCase() === name.toLowerCase())));
-}
-
-/**
- * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
- * signers or this script's note (the settings deny only the Edit and Write tools there). Its reason, or null.
- */
-export function ownersOnly(command) {
-  const c = String(command ?? '');
-  // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
-  const redirected = [...c.matchAll(/(?<![\d&])>>?\s*(["']?)([^\s"'`;&|<>()]+)\1/g)].map((m) => m[2]);
-  const intoOwn = ownNamed(redirected.join(' '));
-  const named = intoOwn.length ? intoOwn : WRITES.test(c) ? ownNamed(c) : [];
-  if (!named.length) return null;
-  // say what was seen: a command that only reads the file but writes another one (sed -i on a source file) is refused as well
-  const seen = intoOwn.length ? 'a redirect (>) into it' : `"${c.match(WRITES)?.[0]}" and the file's name in one command`;
-  if (named.includes('levels.json')) return `this command looks like it writes workflow/levels.json (it has ${seen}). That file is the owner's: how strict the gate is. If the command only reads it, run that part on its own and the write as another command; if it means to change it, propose the change and let the owner make it`;
-  if (named.includes('loosened-ok.json')) return `this command looks like it writes workflow/loosened-ok.json (it has ${seen}). That file is the owner's: the rule loosenings they accepted, written by npm run gate -- --ok-loosened in their own terminal`;
-  return named.includes('workflow-said.json') ? 'the stop points\' note is written only by the hook, from what the owner types'
-    : `${named.join(' and ')} ${named.length === 1 ? 'is' : 'are'} written only by \`npm run signoff\`, in the owner's own terminal`;
-}
-
-/** Splits a shell command into segments on ;, &, | and newlines outside single/double quotes. */
-function shellSegments(command) {
-  const out = [];
-  let cur = '', quote = '';
-  const s = String(command ?? '');
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (quote) {
-      cur += ch;
-      if (ch === '\\' && quote === '"' && i + 1 < s.length) cur += s[++i];
-      else if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === "'" || ch === '"') { quote = ch; cur += ch; continue; }
-    if (/[;&|\n]/.test(ch)) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
-    cur += ch;
-  }
-  if (cur.trim()) out.push(cur.trim());
-  return out;
-}
-
-const binRe = (names) => new RegExp(`^(?:"[^"]*(?:${names})(?:\\.(?:exe|cmd))?"|'[^']*(?:${names})(?:\\.(?:exe|cmd))?'|(?:[^\\s]*[/\\\\])?(?:${names})(?:\\.(?:exe|cmd))?)(?=\\s|$)`, 'i');
-const GIT_CMD = binRe('git');
-const GH_CMD = binRe('gh');
-const NPM_CMD = binRe('npm');
-const NODE_CMD = binRe('node');
-const INFRA_CMD = binRe('tofu|terraform');
-const PULUMI_CMD = binRe('pulumi');
-const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
-const WAIVER_LABEL = /(?:^|[-_])(ok|skip|bypass|waive|override|nocheck|force)(?:$|[-_])|^no-/i;
-
-/** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */
-function shellTokens(seg) {
-  const out = [];
-  let cur = '', quote = '', inTok = false;
-  for (let i = 0; i < seg.length; i++) {
-    const ch = seg[i];
-    if (quote) {
-      if (ch === '\\' && quote === '"' && i + 1 < seg.length) { cur += seg[++i]; continue; }
-      if (ch === quote) { quote = ''; continue; }
-      cur += ch;
-      continue;
-    }
-    if (ch === "'" || ch === '"') { quote = ch; inTok = true; continue; }
-    if (/\s/.test(ch)) { if (inTok) { out.push(cur); cur = ''; inTok = false; } continue; }
-    cur += ch;
-    inTok = true;
-  }
-  if (inTok) out.push(cur);
-  return out;
-}
-
-/**
- * Shell commands no agent may run whatever the owner said (mirrors .claude/settings.json's deny list for agents without
- * settings.json permission enforcement, such as Antigravity): skipping the push guard, force-pushing, sign-offs, --ok-loosened,
- * waiver PR labels, and applying or destroying infrastructure. Returns the reason, or null.
- */
-export function deniedShell(command) {
-  for (const raw of shellSegments(command)) {
-    const seg = raw.replace(ENV_PRE, '');
-    if (!seg) continue;
-    if (GIT_CMD.test(seg)) {
-      const rest = seg.replace(GIT_CMD, '');
-      // parse pre-subcommand git options so a flag or "config core.hooksPath" inside a commit message or grep never triggers
-      const m = /^((?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|--?[\w-]+(?:=(?:"[^"]*"|'[^']*'|\S+))?))*)\s+([\w-]+)(.*)$/.exec(rest);
-      if (m) {
-        const [, opts, sub, args] = m;
-        if (/(?:^|\s)-c\s+["']?core\.hooksPath\b/i.test(opts)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
-        if (sub === 'config' && /\bcore\.hooksPath\b/i.test(args)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
-        if (sub === 'push' && /(?:^|\s)(?:--no-verify|--force|-f)(?=\s|$)/.test(args)) return 'force-pushing or skipping the push guard (--no-verify, --force, -f) is refused';
-      }
-      continue;
-    }
-    if (GH_CMD.test(seg)) {
-      const toks = shellTokens(seg.replace(GH_CMD, '').trim());
-      let i = 0;
-      while (i < toks.length && toks[i].startsWith('-')) {
-        const f = toks[i++];
-        if ((f === '-R' || f === '--repo' || f === '--hostname') && i < toks.length) i++;
-      }
-      if (toks[i]?.toLowerCase() === 'pr' && toks[i + 1]?.toLowerCase() === 'edit') {
-        const labels = [];
-        for (let j = i + 2; j < toks.length; j++) {
-          const t = toks[j];
-          if (t === '--add-label' || t === '-l') { if (j + 1 < toks.length) labels.push(...toks[++j].split(',')); }
-          else if (/^(?:--add-label|-l)=/.test(t)) labels.push(...t.slice(t.indexOf('=') + 1).split(','));
-        }
-        const bad = labels.find((l) => WAIVER_LABEL.test(l.trim()));
-        if (bad) return `adding a bypass or waiver PR label (${bad.trim()}) runs only in the owner's own terminal`;
-      }
-      continue;
-    }
-    const npmRest = NPM_CMD.test(seg) ? seg.replace(NPM_CMD, '').trim() : null;
-    const nodeRest = NODE_CMD.test(seg) ? seg.replace(NODE_CMD, '').trim() : null;
-    if ((npmRest && /^run\s+signoff\b/i.test(npmRest)) || (nodeRest && /\bsignoff\.mjs\b/i.test(nodeRest))) {
-      return '`npm run signoff` runs only in the owner\'s own terminal';
-    }
-    if ((npmRest && /^run\s+gate\b[^\n]*--ok-loosened\b/i.test(npmRest)) || (nodeRest && /\bgate\.mjs\b[^\n]*--ok-loosened\b/i.test(nodeRest))) {
-      return '`--ok-loosened` runs only in the owner\'s own terminal';
-    }
-    if ((npmRest && (/^run\s+infra-apply\b/i.test(npmRest) || /^run\s+infra-plan\b[^\n]*--allow-destroy\b/i.test(npmRest)))
-      || (nodeRest && /\binfraplan\.mjs\b[^\n]*(?:--apply\b|--allow-destroy\b)/i.test(nodeRest))
-      || (INFRA_CMD.test(seg) && /^\s+apply\b/i.test(seg.replace(INFRA_CMD, '')))
-      || (PULUMI_CMD.test(seg) && /^\s+up\b/i.test(seg.replace(PULUMI_CMD, '')))) {
-      return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
-    }
-  }
-  return null;
-}
-
-const GIT_MUT_SUBS = new Set(['merge', 'cherry-pick', 'apply', 'am', 'checkout', 'restore', 'pull', 'rebase', 'reset', 'clean', 'rm', 'mv', 'commit', 'stash']);
-
-/**
- * Whether a shell command from inside a session worktree tries to mutate or pull from a sibling session worktree.
- * Only applies when `worktree` is a session folder (different from `main`). Returns the reason, or null.
- */
-export function siblingShell(command, { main = '', worktree = '', worktrees = [] } = {}) {
-  if (!worktree || !main || !worktrees.length) return null;
-  const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-  const m = norm(main), cur = norm(worktree);
-  if (cur === m) return null;
-  const siblings = worktrees.filter((w) => { const n = norm(w); return n && n !== m && n !== cur; });
-  if (!siblings.length) return null;
-  const inDir = (target, dir) => {
-    const t = norm(target), d = norm(dir);
-    return t === d || t.startsWith(`${d}/`);
-  };
-  for (const raw of shellSegments(command)) {
-    const seg = raw.replace(ENV_PRE, '');
-    if (!seg) continue;
-    let isMut = WRITES.test(seg) || /(?<![\d&])>>?\s*\S+/.test(seg);
-    if (!isMut && GIT_CMD.test(seg)) {
-      const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
-      let i = 0;
-      while (i < toks.length && toks[i].startsWith('-')) {
-        const f = toks[i++];
-        if ((f === '-C' || f === '-c' || f === '--git-dir' || f === '--work-tree') && i < toks.length) i++;
-      }
-      if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = true;
-    }
-    if (!isMut) continue;
-    const toks = shellTokens(seg).flatMap((t) => {
-      const eq = t.indexOf('=');
-      return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
-    });
-    for (const tok of toks) {
-      const cleaned = tok.replace(/^>>?/, '');
-      if (!cleaned || cleaned.startsWith('-')) continue;
-      const resolved = resolve(worktree, cleaned);
-      for (const s of siblings) {
-        if (inDir(resolved, s)) {
-          const name = basename(s.replace(/\\/g, '/').replace(/\/+$/, ''));
-          return `this command targets another session folder (${name}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
-        }
-      }
-    }
-  }
-  return null;
-}
 
 /** The verdict on a command, given what the owner said and when: { ok, why }. */
 export function verdict(command, noted, now = Date.now(), ctx = {}) {
@@ -269,7 +50,7 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
  * are refused everywhere, even in a session folder or with mainEdits. Other code is written only in a session folder; the main
  * folder takes docs and settings (notes.mjs). A file outside the main folder, one git ignores, or `session.mainEdits: true` passes.
  */
-export function editVerdict(main, file, { ignored = false, mainEdits = false, worktree = '', worktrees = [] } = {}) {
+export function editVerdict(main, file, { ignored = false, mainEdits = false, worktree = '', worktrees = [], standalone = false } = {}) {
   if (!file) return null;
   const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '');
   const at = norm(file);
@@ -284,6 +65,7 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
   for (const dir of [...worktrees, worktree, main]) {
     const r = relIn(dir)?.toLowerCase();
     if (!r) continue;
+    if (r === '.cairvio/levels.json' || r === '.cairvio/loosened-ok.json') return 'Refused: ' + r + ' is owner-controlled.';
     if (r === 'docs/company/signoffs.md' || r === 'docs/company/signers.md') return `Refused: ${relIn(dir)} is written only by \`npm run signoff\`, in the owner's own terminal. (workflow/scripts/stop-points.mjs)`;
     if (r === 'workflow/levels.json') return 'Refused: workflow/levels.json is the owner\'s (how strict the gate is). Propose the change and let the owner make it. (workflow/scripts/stop-points.mjs)';
     if (r === 'workflow/loosened-ok.json') return 'Refused: workflow/loosened-ok.json is the owner\'s (the rule loosenings they accepted, written by `npm run gate -- --ok-loosened` in their own terminal). (workflow/scripts/stop-points.mjs)';
@@ -300,6 +82,8 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
   if (!main || mainEdits || ignored) return null;
   const rel = relIn(main);
   if (!rel || NOTE.test(rel)) return null;
+  // a Cairvio project starts sessions with its own command and has no mainEdits setting
+  if (standalone) return `Refused: ${rel} is code in the main folder. Code is written only in a session folder (\`cairvio work <topic>\`, then every path under ../<prefix>-<topic>); the main folder takes docs and settings only. If you are building in this chat, write the same file under the session folder instead.`;
   return `Refused: ${rel} is code in the main folder. Code is written only in a session folder (\`node workflow/scripts/session.mjs <topic>\`, then every path under ../<prefix>-<topic>); the main folder takes docs and settings only. If you are building in this chat, write the same file under the session folder instead. (workflow/scripts/stop-points.mjs; a project that edits code here sets "session": { "mainEdits": true } in workflow/config/sessions.json)`;
 }
 
@@ -366,7 +150,7 @@ function followPath(base, target, budget = { left: 40 }, followLast = true, base
   return cur;
 }
 
-function checkEdit(cwd, target) {
+function checkEdit(cwd, target, standalone = false) {
   if (!target) return null;
   const entryFile = followPath(cwd, target, { left: 40 }, false);
   const file = followPath(cwd, target, { left: 40 }, true);
@@ -380,8 +164,8 @@ function checkEdit(cwd, target) {
   const worktree = worktrees.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdReal === n || cwdReal.startsWith(`${n}/`); }) ?? '';
   if (!main) return editVerdict('', entryFile) ?? (file !== entryFile ? editVerdict('', file) : null); // still catches .git/workflow-said.json outside any discovered repo
   const hasSessions = existsSync(join(main, 'workflow', 'scripts', 'session.mjs'));
-  let mainEdits = !hasSessions;
-  if (hasSessions) {
+  let mainEdits = !standalone && !hasSessions;
+  if (!standalone && hasSessions) {
     // read here, not through lib/config.mjs: the hook loads nothing it can do without, since a hook that cannot start lets
     // everything through (mainEdits has no kit default, so the project's own file is the whole answer)
     for (const at of ['workflow/config/sessions.json', 'workflow/config.json']) {
@@ -389,8 +173,8 @@ function checkEdit(cwd, target) {
     }
   }
   const isIgnored = (p) => { try { execFileSync('git', ['check-ignore', '-q', p], { cwd: main, stdio: 'ignore' }); return true; } catch { return false; } };
-  return editVerdict(main, entryFile, { ignored: isIgnored(entryFile), mainEdits, worktree, worktrees })
-    ?? (file !== entryFile ? editVerdict(main, file, { ignored: isIgnored(file), mainEdits, worktree, worktrees }) : null);
+  return editVerdict(main, entryFile, { ignored: isIgnored(entryFile), mainEdits, worktree, worktrees, standalone })
+    ?? (file !== entryFile ? editVerdict(main, file, { ignored: isIgnored(file), mainEdits, worktree, worktrees, standalone }) : null);
 }
 
 // Antigravity's PreToolUse must answer with a decision: {} is taken as a refusal. "allow" still leaves its own approval rules in force
@@ -398,10 +182,14 @@ const AGY_ALLOW = { decision: 'allow' };
 const agyReply = (obj) => { process.stdout.write(`${JSON.stringify(obj)}\n`); process.exit(0); };
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  let mode = process.argv[2];
-  const agy = mode === '--agy-prompt' || mode === '--agy-tool' || mode === '--agy-edit';
+  const mode = process.argv[2];
   let input = {};
   try { input = mode === '--status' ? {} : JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { /* no input: nothing to hold */ }
+  runHook(mode, input);
+}
+
+export function runHook(mode, input, strict = false) {
+  const agy = mode === '--agy-prompt' || mode === '--agy-tool' || mode === '--agy-edit';
   // the folder the agent says the command runs in, else the hook's own (Antigravity runs hooks from .agents/, so step up when cwd is omitted)
   const cwd = input.cwd && existsSync(input.cwd) ? input.cwd : agy && basename(process.cwd()) === '.agents' ? resolve(process.cwd(), '..') : process.cwd();
   if (mode === '--codex') {
@@ -415,7 +203,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       const paths = [...String(input.tool_input?.command).matchAll(/^[ \t]*\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
       if (!paths.length) refuse('Unable to verify Codex patch paths.');
       for (const [, path] of paths) {
-        const why = checkEdit(cwd, path.trim());
+        const why = checkEdit(cwd, path.trim(), strict);
         if (why) refuse(why);
       }
       process.exit(0);
@@ -428,7 +216,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (mode === '--edit' || mode === '--agy-edit') {
     const args = agy ? (input.toolCall?.args ?? {}) : (input.tool_input ?? {});
     const target = agy ? (args.Path ?? args.TargetFile ?? args.file_path ?? args.path) : (args.file_path ?? args.notebook_path);
-    const why = checkEdit(cwd, target);
+    const why = checkEdit(cwd, target, strict);
     if (agy) agyReply(why ? { decision: 'deny', reason: why } : AGY_ALLOW);
     if (why) { process.stderr.write(`${why}\n`); process.exit(2); }
     process.exit(0);
@@ -436,6 +224,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   // Antigravity PreInvocation fires on every model call in a turn; only invocation 0 carries a new user turn
   if (mode === '--agy-prompt' && input.invocationNum != null && input.invocationNum !== 0) agyReply({});
   const file = noteFile(cwd) ?? noteFile(process.cwd());
+  if (strict && !file) throw Error('Cannot locate Git approval records.');
   if (!file) { if (agy) agyReply(mode === '--agy-tool' ? AGY_ALLOW : {}); process.exit(0); } // not in a git repository: nothing to hold
   const all = existsSync(file) ? readNote(file) : {};
   const key = noteKey(agy ? { session_id: input.conversationId } : input, cwd);

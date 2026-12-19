@@ -15,7 +15,7 @@ import { matchesAny } from './lib/glob.mjs';
 import { buildApp } from './lib/buildapp.mjs';
 import { builtPages, pageRoots, startupFiles, weighPages, weightLine } from './lib/perfbudget.mjs';
 import { hasWeb, surfacesOf } from './lib/surfaces.mjs';
-import { readConfig } from './lib/config.mjs';
+import { readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
 
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
 const config = readConfig();
@@ -45,7 +45,7 @@ if (!found.length) {
 // heavy part loaded later (import()) costs nothing at the start. No page found (a framework that builds no HTML): the files together.
 const listDir = (r) => (existsSync(r) && statSync(r).isDirectory() ? readdirSync(r) : []);
 const pages = builtPages(perf, pageRoots(perf.files, listDir), listDir);
-const BASELINE = 'workflow/tools/perf-baseline.json';
+const BASELINE = standalone ? '.cairvio/perf-baseline.json' : 'workflow/tools/perf-baseline.json';
 const saved = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : {};
 const update = process.argv.includes('--update');
 const NOTE = 'The weight when it was first weighed over the budget (kb: all files; pages: each page at start-up); heavier than this (plus a little room) fails. Under the budget: delete the entry.';
@@ -80,7 +80,7 @@ if (pages.length) {
     if (start.missing.length) console.log(`page weight (${page.name}): not in the build, so not weighed: ${start.missing.slice(0, 3).join(', ')} (a file the server adds, or the wrong "root")`);
     const files = start.files.map((p) => ({ path: fileOf(p), gzipBytes: gzipOf(fileOf(p)) }));
     const today = weighPages(files, page.maxKb).kb;
-    if ((baselines[page.name] == null || update) && today > page.maxKb) {
+    if (!standalone && (baselines[page.name] == null || update) && today > page.maxKb) {
       // a project weighed as one total before keeps that limit: a page never starts heavier than the old baseline allowed
       baselines[page.name] = update || saved.kb == null ? today : Math.min(today, saved.kb);
       wrote = true;
@@ -91,15 +91,16 @@ if (pages.length) {
     ok &&= v.ok;
   }
   // weighed page by page now: the old total baseline gave each page its ceiling once, and goes
-  if (saved.kb != null && ok) { console.log(`page weight: each page has its own baseline now; the total one (${saved.kb} KB) is gone from ${BASELINE}`); wrote = true; }
-  if (wrote) writeFileSync(BASELINE, `${JSON.stringify({ note: NOTE, pages: baselines }, null, 2)}\n`);
+  if (!standalone && saved.kb != null && ok) { console.log(`page weight: each page has its own baseline now; the total one (${saved.kb} KB) is gone from ${BASELINE}`); wrote = true; }
+  // standalone takes no new allowance by itself, but an entry back under the budget still goes (a stale one would let the page grow)
+  if (wrote) writeFileSync(BASELINE, `${JSON.stringify({ ...(standalone ? saved : {}), note: NOTE, pages: baselines }, null, 2)}\n`);
   process.exit(ok ? 0 : 1);
 }
 const files = found.map((path) => ({ path, gzipBytes: gzipOf(path) }));
 // a page already over the budget the first time it is weighed gets today's weight as its baseline (--update takes it again)
 let baselineKb = saved.kb ?? null;
 const today = weighPages(files, perf.maxKb).kb;
-if ((baselineKb === null || update) && today > perf.maxKb) {
+if (!standalone && (baselineKb === null || update) && today > perf.maxKb) {
   baselineKb = today;
   writeFileSync(BASELINE, `${JSON.stringify({ ...saved, note: NOTE, kb: today }, null, 2)}\n`);
   console.log(`page weight: over the budget when first weighed, so ${today} KB is the baseline (${BASELINE}); make a card to bring it under ${perf.maxKb} KB`);

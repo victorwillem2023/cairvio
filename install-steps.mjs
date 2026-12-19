@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { rewriteJson } from './install-config.mjs';
 import { MINIMAL_SCRIPTS } from './install-choices.mjs';
-import { whatChanged } from './install-report.mjs';
+import { fixtureWarnings, installBanner, whatChanged } from './install-report.mjs';
 import { STAGE_FOLDERS } from './install-docs.mjs';
 import { onboarding } from './payload/workflow/tools/lib/onboarding.mjs';
 import { commandsFor } from './payload/workflow/tools/lib/capabilities.mjs';
@@ -146,6 +146,7 @@ function updateLines(r) {
     ran.length && `  the kit's changes since ${r.before} (migrations/): ${ran.join('; ')}\n${r.migrated.flatMap((m) => m.said).map((l) => `  ${l}`).join('\n')}`,
     done.orphans.length && `  the kit no longer ships these, but the project changed them, so they stay; delete them if you do not need them:\n${list(done.orphans)}`,
     done.yours.length && `  kept, because the project changed them (${done.yours.length}); the kit's version differs. Compare, then take the kit's with --take <path,path>:\n${list(done.yours)}`,
+    ...fixtureWarnings(done.yours, path => readFileSync(join(target, path), 'utf8')),
     done.pairedKept.length && `  tests beside a file of the project's own (the kit's new test checks the kit's version of that file; take both with --take <test,file>):\n${list(done.pairedKept)}`,
     lang === 'ts' && !config().checks?.some((c) => c.name === 'lint') && '  not switched on: lint (Biome). It reformats the code once, so it is your call: npx biome check --write src tests, then add { "name": "lint", "command": "npx --no-install biome check --no-errors-on-unmatched .", "when": ["src/**", "tests/**", "biome.json"] } to "checks".',
     r.framework && config().ui?.boards === 'html' && '  not changed: "ui": { "boards": "html" } although the project has a UI framework. Set it to "components" to have /ui draw its variants as real components.',
@@ -156,6 +157,8 @@ function updateLines(r) {
 /** The report at the end of a run: what was done, what is the project's, and what to do next. Exits after an update. */
 export function printReport(r) {
   const { done, target, lang, langs, update } = r;
+  const banner = installBanner({ before: r.before, update, tty: process.stdout.isTTY, ci: process.env.CI, columns: process.stdout.columns });
+  if (banner) console.log(banner);
   const shape = `profile: ${r.profile}; modules: ${r.modules.join(', ') || 'none'}${r.lean && !r.gateOnly ? `; parts: ${r.parts.join(', ') || 'none'}` : ''}${r.without.length ? `; left out: ${r.without.join(', ')}` : ''}. Another: --profile minimal|solo|product|team, or --with / --without <part>`;
   console.log(r.before ? `Updated ${target} from kit ${r.before} to ${r.kitVersion} (${shape})` : `Installed kit ${r.kitVersion} into ${target} (${shape})`);
   if (r.before && !r.force && !update) console.log('  without --force the machinery files that exist were kept: run again with --force to take the new version of them');

@@ -49,12 +49,15 @@ export function makeRepo({ prefix = 'app' }: { prefix?: string } = {}): Repo {
   for (const s of SCRIPTS) copyFileSync(s, join(main, 'workflow', 'scripts', basename(s)));
   mkdirSync(join(main, 'workflow', 'tools', 'lib'), { recursive: true });
   copyFileSync(resolve('workflow/tools', 'models.mjs'), join(main, 'workflow', 'tools', 'models.mjs'));
+  for (const lib of ['modelconfig.mjs', 'modelroute.mjs']) {
+    copyFileSync(resolve('workflow/tools/lib', lib), join(main, 'workflow', 'tools', 'lib', lib));
+  }
   // This fixture isolates Git and board transitions, like its fake gate. The kit tests the real
   // review guard and landing hook together in tests/review-flow.test.mjs on an installed project.
   writeFileSync(join(main,'workflow/tools/lib/reviewstate.mjs'), 'export function requireReview() {}\n');
   writeFileSync(join(main,'workflow/tools/pilot.mjs'), 'export function landed() {}\n');
   // the board library and what it imports (a missing one fails every card move in these repos, silently: the board is only a warning)
-  for (const lib of ['endstate.mjs', 'board.mjs', 'cardgraph.mjs', 'branch.mjs', 'gh.mjs', 'shippass.mjs', 'nowindow.mjs', 'hidden.mjs', 'frommain.mjs', 'signoff.mjs', 'folderenv.mjs', 'stopped.mjs', 'sessionfiles.mjs', 'sessioncost.mjs', 'orca.mjs', 'launcher.mjs', 'claims.mjs', 'sessionclaims.mjs', 'scope.mjs', 'glob.mjs', 'config.mjs', 'jsonlayout.mjs', 'config-defaults.json', 'workspace.mjs', 'release.mjs', 'agents.mjs', 'levels.mjs', 'reviewdue.mjs', 'shipped.mjs']) copyFileSync(resolve('workflow/tools/lib', lib), join(main, 'workflow', 'tools', 'lib', lib));
+  for (const lib of ['endstate.mjs', 'board.mjs', 'cardgraph.mjs', 'branch.mjs', 'gh.mjs', 'shippass.mjs', 'nowindow.mjs', 'hidden.mjs', 'frommain.mjs', 'signoff.mjs', 'folderenv.mjs', 'stopped.mjs', 'sessionfiles.mjs', 'sessioncost.mjs', 'orca.mjs', 'launcher.mjs', 'claims.mjs', 'sessionclaims.mjs', 'scope.mjs', 'glob.mjs', 'config.mjs', 'standalone.mjs', 'jsonlayout.mjs', 'config-defaults.json', 'workspace.mjs', 'release.mjs', 'agents.mjs', 'levels.mjs', 'reviewdue.mjs', 'shipped.mjs']) copyFileSync(resolve('workflow/tools/lib', lib), join(main, 'workflow', 'tools', 'lib', lib));
   // the project's own settings (as one workflow/config.json), with the session folders named app-<topic> whatever the project calls its own
   const config = readConfig();
   writeFileSync(join(main, 'workflow/config.json'), JSON.stringify({ ...config, session: { prefix, firstPort: 8788 + PORTS, mainPort: 8787 + PORTS, env: {} } }));

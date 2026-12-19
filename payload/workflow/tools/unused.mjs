@@ -6,15 +6,16 @@
 //   node workflow/tools/unused.mjs --update   take today's findings as the baseline (say why in the commit)
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { standalone } from './lib/standalone.mjs';
 import { compareUnused, unusedFindings } from './lib/unused.mjs';
 
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
-const FILE = 'workflow/tools/unused-baseline.json';
+const FILE = standalone ? '.cairvio/unused-baseline.json' : 'workflow/tools/unused-baseline.json';
 // knip not installed (a fresh clone, a session whose packages are not in yet): say so and how, instead of knip's own error
 if (!existsSync('node_modules/knip/package.json')) {
   console.log('unused: knip is not installed here, so nothing was checked. Install the packages first: npm install'
-    + ' (in a session folder: node workflow/scripts/packages.mjs says how), then run it again.');
+    + (standalone ? '' : ' (in a session folder: node workflow/scripts/packages.mjs says how)') + ', then run it again.');
   process.exit(1);
 }
 // a shell only on Windows, where npx is a .cmd file; the arguments are fixed, never outside input
@@ -26,8 +27,10 @@ try { report = JSON.parse(r.stdout); } catch {
   process.exit(1);
 }
 const now = unusedFindings(report);
-const save = (list) => writeFileSync(FILE, `${JSON.stringify({ note: 'What knip finds unused that was there before; only new findings fail (node workflow/tools/unused.mjs --update takes today\'s).', unused: list }, null, 2)}\n`);
-if (!existsSync(FILE) || process.argv.includes('--update')) {
+const save = (list) => writeFileSync(FILE, `${JSON.stringify({ note: standalone ? 'Only new unused findings fail.' : 'What knip finds unused that was there before; only new findings fail (node workflow/tools/unused.mjs --update takes today\'s).', unused: list }, null, 2)}\n`);
+// standalone takes its first baseline the same way: `cairvio gate` passes no --update, so a later one is the owner's to record
+if (!existsSync(FILE) || (!standalone && process.argv.includes('--update'))) {
+  if (standalone) mkdirSync('.cairvio', { recursive: true });
   save(now);
   console.log(`unused: ${now.length} found and taken as the baseline (${FILE}); from now on only new ones fail`);
   process.exit(0);

@@ -8,6 +8,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { standalone } from './standalone.mjs';
 
 /** The kit version a folder's workflow/record names, or null. */
 export const kitVersionIn = (dir) => { try { return /^version=(\S+)/m.exec(readFileSync(join(dir, 'workflow', 'record'), 'utf8'))?.[1] ?? null; } catch { return null; } };
@@ -23,6 +24,7 @@ export function newer(a, b) {
 }
 
 function handOver() {
+  if (standalone) return;
   const script = process.argv[1] ? resolve(process.argv[1]) : null;
   if (!script || process.env.WORKFLOW_FROM_MAIN) return;
   const git = (...a) => execFileSync('git', a, { cwd: dirname(script), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();

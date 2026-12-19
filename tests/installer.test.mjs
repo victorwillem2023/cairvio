@@ -651,3 +651,29 @@ describe('an update loosens no rule behind the owner (4.95.0)', () => {
     rmSync(d, { recursive: true, force: true });
   });
 });
+
+it('update preserves edited fixture lists and identifies missing runtime files', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-kept-tests-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY']) delete env[key];
+  assert.equal(spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env }).status, 0);
+  const install = (...args) => {
+    const r = spawnSync(process.execPath, [join(import.meta.dirname, '..', 'install.mjs'), dir, ...args], { encoding: 'utf8', env });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    return r.stdout;
+  };
+  install('--project', 'Fixture', '--repo', 'example/fixture', '--prefix', 'fixture');
+  const files = ['agy-hooks.test.ts', 'opencode-plugin.test.ts', 'session-repo.ts'];
+  const edited = files.map(name => {
+    const path = join(dir, 'workflow/tests', name);
+    const text = readFileSync(path, 'utf8').replace(/'(?:stop-shell|standalone)\.mjs', /g, '') + '\n// Owner edit\n';
+    writeFileSync(path, text);
+    return { path, text };
+  });
+  const report = install('--update');
+  for (const { path, text } of edited) assert.equal(readFileSync(path, 'utf8'), text);
+  assert.match(report, /agy-hooks\.test\.ts.*may need stop-shell\.mjs/);
+  assert.match(report, /opencode-plugin\.test\.ts.*may need stop-shell\.mjs/);
+  assert.match(report, /session-repo\.ts.*may need standalone\.mjs/);
+});

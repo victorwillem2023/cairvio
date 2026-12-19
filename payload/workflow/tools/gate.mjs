@@ -58,10 +58,10 @@ import { namingProblems } from './lib/naming.mjs';
 import { policySteps, dataAdvice } from './lib/policy.mjs';
 import { dueChecks, missingPartners } from './lib/checks.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
-import { FILE as LEVELS_FILE, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
+import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
-import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs';
-import { OK_FILE, acceptText, loosenedSince, notAccepted } from './lib/loosened.mjs';
+import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
+import { OK_FILE as LEGACY_OK, acceptText, loosenedSince, notAccepted } from './lib/loosened.mjs';
 import { takeParts, unrecorded, withParts } from './lib/baselineparts.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -69,6 +69,8 @@ process.chdir(root);
 // the folder's .env decides, never a PORT or data folder left set in the shell: the tests and checks started below go by it (lib/folderenv.mjs)
 if (!process.env.CI) useFolderEnv(root);
 const config = readConfig();
+const LEVELS_FILE = standalone ? '.cairvio/levels.json' : LEGACY_LEVELS;
+const OK_FILE = standalone ? '.cairvio/loosened-ok.json' : LEGACY_OK;
 // the owner's accepted loosenings are a setting, like workflow/levels.json: no test is picked for them, also in an older config
 if (Array.isArray(config.ignoreChanged) && !config.ignoreChanged.includes(OK_FILE)) config.ignoreChanged = [...config.ignoreChanged, OK_FILE];
 const args = process.argv.slice(2);
@@ -81,7 +83,8 @@ if (!baseKnown) console.log(`note: --base ${baseAsked} is not a commit or tree h
 const baseArg = baseKnown ? baseAsked : null;
 // the levels in force (workflow/levels.json); --ship is /ship's run: the whole suite in pilot and production, the tests the change
 // reaches in a prototype (lib/levels.mjs, the phase's `ship`)
-const levels = readLevels(existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null, (config.checks ?? []).map((c) => c.name));
+// standalone: the same names cairvio.json was checked against, before the runtime left out checks the project cannot run
+const levels = readLevels(existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null, ((standalone ? DEFAULTS : config).checks ?? []).map((c) => c.name));
 const wholeSuite = flag('--all') || (flag('--ship') && levels.ship === 'all');
 
 // (git's warnings stay out of the output: on Windows "LF will be replaced by CRLF" came once per file and hid the failure; an error still carries what git said)
@@ -91,7 +94,7 @@ const gitOk = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8'
 
 // what the change is compared with: --base, or where this branch left main (no commit yet: git's empty tree, all new)
 // gate:ship on exactly the files it passed on before (lib/shippass.mjs) tells nothing new: said, and not run again
-const shipTree = flag('--ship') && !process.env.CI ? (() => { try { return treeOf('.'); } catch { return null; } })() : null;
+const shipTree = !standalone && flag('--ship') && !process.env.CI ? (() => { try { return treeOf('.'); } catch { return null; } })() : null;
 // (a pass recorded before the review: line was kept with it runs again, so /ship gets that line)
 if (shipTree && !flag('--fresh') && shipPassOf('.') === shipTree && shipPassAdvice('.').some((l) => l.startsWith('review:'))) {
   for (const l of shipPassAdvice('.')) console.log(l.startsWith('review:') ? reviewAdvice() : l);
@@ -100,6 +103,17 @@ if (shipTree && !flag('--fresh') && shipPassOf('.') === shipTree && shipPassAdvi
 }
 // a session folder from where it left the local main, main itself from where it left GitHub's copy (lib/branch.mjs changeBase)
 const base = baseArg ?? changeBase(gitOk) ?? (gitOk('rev-parse', '--verify', 'HEAD') ? 'HEAD' : '4b825dc642cb6eb9a060e54bf8d69288fbee4904');
+// Check the tracked report before Knip can mistake a deletion for a first run.
+if (standalone) {
+  const file = '.cairvio/unused-baseline.json';
+  const previous = gitOk('show', `${base}:${file}`);
+  if (previous != null) {
+    if (!existsSync(file)) throw Error(file + ' was deleted. Restore the tracked baseline.');
+    const known = new Set(JSON.parse(previous).unused);
+    const added = JSON.parse(readFileSync(file, 'utf8')).unused.filter(item => !known.has(item));
+    if (added.length) throw Error(file + ' newly accepts ' + added.slice(0, 3).join(', '));
+  }
+}
 // --ok-loosened: the owner accepts what this change loosens in the code rules (lib/loosened.mjs), typed in their own terminal
 if (flag('--ok-loosened')) await okLoosened();
 async function okLoosened() {
@@ -121,7 +135,7 @@ async function okLoosened() {
 }
 // the plain gate on exactly the files, base, flags and .env it passed on before tells nothing new either; nor after gate:ship passed
 // on those files (it runs more). Said, and not run again: a session ran it six times, the same files four of them
-const quickKey = !flag('--ship') && !process.env.CI ? (() => {
+const quickKey = !standalone && !flag('--ship') && !process.env.CI ? (() => {
   try { return [treeOf('.'), base, args.filter((a) => a !== '--fresh').join(' '), untrackedInputs('.')].join(' '); } catch { return null; }
 })() : null;
 if (quickKey && !flag('--fresh')) {
@@ -152,7 +166,9 @@ const graph = buildGraph(files, others, { aliases: projectAliases(config.apps, r
 const isTest = (f) => globToRegExp(config.tests).test(f);
 
 const baselineFile = config.baseline;
-const baseline = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : { boundaries: [], sizes: {}, docs: [] };
+const emptyBaseline = { boundaries: [], sizes: {}, docs: [] };
+const recorded = existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : emptyBaseline;
+const baseline = standalone ? { ...emptyBaseline, ...recorded } : recorded;
 // the stylesheets and pages a size or ratchet glob names by their ending, read beside the code (lib/size.mjs)
 const textFiles = new Map([...files, ...namedTextFiles(others, [...(config.size?.include ?? []), ...(config.ratchets ?? []).flatMap((r) => r.include ?? [])], matchesAny)
   .filter((f) => statSync(f).size < 1_000_000).map((f) => [f, readFileSync(f, 'utf8')])]);
@@ -160,6 +176,7 @@ const { sizeFiles, sizes, limit: SIZE_LIMIT, allow: ALLOW } = sizeSetup(textFile
 // long functions (only when `functions` is set in the config): name -> lines, kept by the same ratchet as the file sizes
 const funcs = config.functions ? longFunctions(new Map([...files].filter(([f]) => matchesAny(f, config.functions.include))), config.functions.maxLines) : null;
 const counts = countPatterns(textFiles, config.ratchets, isCode);
+if (standalone) baseline.ratchets = { ...Object.fromEntries(Object.keys(counts).map(name => [name, 0])), ...baseline.ratchets };
 // each seam's asks ("which kind is this?") outside its own files (lib/seams.mjs): name -> count, a ratchet in every phase
 const seamCounts = config.seams?.length ? countPatterns(files, seamRatchets(config.seams, { within: config.size?.include, tests: config.tests })) : null;
 // shared types and their optional fields (`shapes`, and each seam's interface; lib/typeshapes.mjs), and folders over `width.max` files (lib/width.mjs)
@@ -194,7 +211,7 @@ const newShape = moduleMap && 'moduleShape' in baseline ? shape.filter((k) => !b
 // the contract tests (tests/contracts/): each reaches every kind of its seam, or says why it skips one (lib/contracts.mjs)
 const contracts = config.seams?.length && config.tests ? contractsOf(graph, config.seams, isTest) : null;
 // names that break the project's conventions (only when `naming` is set): one key per name, a new one fails
-const readText = (f) => (existsSync(f) && statSync(f).size < 2_000_000 ? readFileSync(f, 'utf8') : null);
+const readText = (f) => (existsSync(f) && ((standalone && f === baselineFile) || statSync(f).size < 2_000_000) ? readFileSync(f, 'utf8') : null);
 const naming = config.naming ? namingProblems(config.naming, git('ls-files', '--cached', '--others', '--exclude-standard').split('\n').filter((f) => f && existsSync(f)), files, matchesAny, readText) : null;
 
 // (on disk: a file deleted but not committed yet is gone for the short paths too)
@@ -418,7 +435,7 @@ function guardLines() {
 }
 /** --advice: only the advice lines, and what is loosened (workflow/levels.json), so the short run never looks cleaner. */
 function adviceOnly() {
-  console.log([...adviceLines(), ...depsLines(), ...guardLines(), ...besideLines(), ...(levels.loosened.length ? [loosenedLine(levels)] : [])].join('\n'));
+  console.log([...adviceLines(), ...depsLines(), ...guardLines(), ...besideLines(), ...(levels.loosened.length ? [loosenedLine(levels, LEVELS_FILE)] : [])].join('\n'));
   process.exit(0);
 }
 if (flag('--advice')) adviceOnly();
@@ -436,7 +453,7 @@ if (config.testPicking === false) { reach.all = forTests.some((f) => !matchesAny
 // which tests run (lib/testplan.mjs): the kit's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
 const plan = testPlan({ whole: wholeSuite, unknown: reach.all, reached: reach.tests, allTests: [...graph.files.keys()].filter(isTest), changed: forTests,
   forced: Boolean(process.env.WORKFLOW_KIT_TESTS && process.env.WORKFLOW_KIT_TESTS !== '0') || flag('--kit'), matches: matchesAny,
-  kitTests: config.kitTests, kitMachinery: config.kitMachinery, skipKit: process.env.WORKFLOW_KIT_TESTS === '0', suite: config.testPicking === false });
+  kitTests: config.kitTests, kitMachinery: config.kitMachinery, skipKit: !!standalone || process.env.WORKFLOW_KIT_TESTS === '0', suite: config.testPicking === false });
 
 const specAdvice = []; // a passing check's own "advice:" lines (starts: a slow critical walk, policy advice)
 // --only <files>: one builder of several, its own files' type errors and the tests reaching them (lib/only.mjs)
@@ -611,10 +628,10 @@ const steps = [
     if (m.length) return { ok: false, out: m.map((r) => `${r.name}: ${r.changed.join(', ')} changed and nothing under ${r.needs.join(', ')} did. These change together`).join('\n') };
     return { ok: true };
   }],
-  ['map', () => run('node workflow/tools/map.mjs --check')],
+  (!standalone || existsSync(config.map.out)) && ['map', () => standalone ? standalone.tool('map', '--check') : run('node workflow/tools/map.mjs --check')],
   // (only a builder that knows --check: an older one would rewrite the file instead of checking it)
   existsSync('docs/flow/build-requests.mjs') && readFileSync('docs/flow/build-requests.mjs', 'utf8').includes("'--check'") && ['requests', () => run('node docs/flow/build-requests.mjs --check')],
-  existsSync('workflow/tools/harness.mjs') && ['harness', () => run('node workflow/tools/harness.mjs --check')],
+  !standalone && existsSync('workflow/tools/harness.mjs') && ['harness', () => run('node workflow/tools/harness.mjs --check')],
   ['surfaces', () => {
     // what the product is used on (project.surfaces): a list that makes sense, and a phone or desktop app as an app of its own
     const { names, problems } = surfacesOf(config);
@@ -684,7 +701,7 @@ const steps = [
   }],
   ['tests', () => {
     if (plan.mode === 'none') return { ok: true, note: plan.note };
-    const exec = () => runTests({ config, plan, graph, changed, levels, isTest, run, readIf, paths: testPaths, fresh: flag('--fresh') });
+    const exec = () => runTests({ config, plan, graph, changed, levels, isTest, run, readIf, paths: testPaths, fresh: !!standalone || flag('--fresh') });
     const { r, seconds, crowded } = process.env.CI || !testPaths.heavy ? exec() : withLock(testPaths.heavy, exec, { waitMs: 300_000, staleMs: 600_000, pollMs: 200 });
     if (seconds) { suiteSeconds = seconds; suiteCrowded = crowded; }
     return r;
@@ -705,6 +722,7 @@ const steps = [
   ...dueChecks(config.checks, changed, wholeSuite, flag('--ship')).map(({ check, due, why }) => [check.name, () => {
     if (!due) return { ok: true, note: why };
     const kitTool = /^node\s+(workflow\/tools\/[\w./-]+\.mjs)\b/.exec(check.command)?.[1];
+    if (kitTool && standalone) return standalone.tool(kitTool.slice('workflow/tools/'.length, -4));
     if (kitTool && !existsSync(kitTool)) return { ok: true, note: 'not installed for this profile/surface' };
     // `setup` (installing a browser, say) runs on GitHub only; on your own computer it is installed once by hand
     if (check.setup && process.env.CI) { const s = run(check.setup); if (!s.ok) return s; }
@@ -754,14 +772,14 @@ function runSteps(steps) {
   }
   if (notMine) advised.push(`(${notMine} advice line${notMine === 1 ? '' : 's'} about files this change did not touch left out while prototyping: npm run gate:all says ${notMine === 1 ? 'it' : 'them'})`);
   for (const line of advised) { console.log(line); said.push(line); }
-  console.log(loosenedLine(levels));
+  console.log(loosenedLine(levels, LEVELS_FILE));
   if (flag('--ship')) console.log(`ship: phase ${levels.phase}, so ${wholeSuite ? 'the whole suite ran' : 'the tests this change reaches ran (the whole suite runs on GitHub after the push)'}`);
 }
 const started = Date.now();
 const stepSeconds = {}; // each step's seconds, kept with the gate:ship pass (lib/shippass.mjs recordShipTime)
 runSteps(steps);
 // green: --finish and the next gate:ship know these files passed (a write that fails only costs a run)
-if (flag('--ship') && !process.env.CI && ALLOW.verdict?.allowed.length) recordAllowance();
+if (!standalone && flag('--ship') && !process.env.CI && ALLOW.verdict?.allowed.length) recordAllowance();
 /** gate:ship passed with a big file inside its allowance: the baseline takes the new size, with the card that used it (lib/size.mjs). */
 function recordAllowance() {
   const card = gitOk('config', '--get', `branch.${gitOk('branch', '--show-current')}.card`) || null;

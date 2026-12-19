@@ -64,11 +64,11 @@ if (shapeList.length) {
   const moved = Object.entries(counts).filter(([k, n]) => baseline.shapes?.[k] != null && n !== baseline.shapes[k]);
   row('optional fields in shared types', `${Object.values(counts).reduce((t, n) => t + n, 0)} in ${Object.keys(counts).length} types${moved.length ? `; changed: ${moved.map(([k, n]) => `${k} ${baseline.shapes[k]} -> ${n}`).join(', ')}` : ''}`);
 }
-if (snapshot) {
-  for (const key of ['cycles','boundaries']) metrics[key] = baseline[key] ? Object.keys(baseline[key]).length : 0;
-  console.log(JSON.stringify({ ...metrics, long:long.length, copies:copies.length }));
-  process.exit(0);
+function printSnapshot() {
+  for (const key of ['cycles', 'boundaries']) metrics[key] = baseline[key] ? Object.keys(baseline[key]).length : 0;
+  console.log(JSON.stringify({ ...metrics, long: long.length, copies: copies.length }));
 }
+if (snapshot) { printSnapshot(); process.exit(0); }
 for (const line of qualityLines(shippedRecords(process.cwd()))) console.log(line);
 if (config.width) {
   const wide = Object.entries(wideFolders([...gateFiles.keys()], { max: config.width.max ?? 25, include: config.width.include ?? config.size.include })).sort((a, b) => b[1] - a[1]);

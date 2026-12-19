@@ -5,6 +5,42 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { older } from './migrations/index.mjs';
 
+const logo = String.raw`                         __________
+      v   v             |          \
+                        |  Cairvio  >
+                        |__________/
+                _______     ||
+              .'_______\    ||
+              /   \ .--.    ||   \|/
+        .- - /_____\/___\  _||_   '
+       (
+        '- - -.
+    \|/        )
+     '   .- - '
+      .-'`;
+
+export function installBanner({ before, update, tty, ci, columns }) {
+  if (before || update || !tty || ci) return '';
+  return columns >= 40 ? logo : 'Cairvio';
+}
+
+// These fixtures copy a subset of the kit into disposable repositories. An edited copy
+// survives --update and can miss imports introduced by the updated runtime.
+export function fixtureWarnings(kept, read) {
+  const dependencies = new Map([
+    ['workflow/tests/agy-hooks.test.ts', ['stop-shell.mjs']],
+    ['workflow/tests/opencode-plugin.test.ts', ['stop-shell.mjs']],
+    ['workflow/tests/session-repo.ts', ['standalone.mjs', 'modelconfig.mjs', 'modelroute.mjs']],
+  ]);
+  return kept.flatMap(path => {
+    if (!dependencies.has(path)) return [];
+    const text = read(path);
+    if (!text.includes('copyFileSync')) return [];
+    const missing = dependencies.get(path).filter(name => !text.includes(name));
+    return missing.length ? [`  Check the edited fixture ${path} before running tests. Its temporary repo may need ${missing.join(', ')}. Merge the kit's copy list or use --take ${path} to replace the fixture.`] : [];
+  });
+}
+
 /** The headlines of the kit versions after `from` up to `to`: [{ version, headlines: [...] }], newest first. */
 export function changesSince(changelog, from, to) {
   const entries = [...changelog.matchAll(/^- \*\*(\d+\.\d+\.\d+)\*\*[^\n]*(?:\n {2}[^\n]*)*/gm)];

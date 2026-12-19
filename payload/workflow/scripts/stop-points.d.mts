@@ -1,15 +1,16 @@
 export const HOLDS_MS: number;
+export function runHook(mode: string, input: Record<string, unknown>, strict?: boolean): void;
 type Said = { commit: boolean; push: boolean; clear: boolean };
 type Noted = { commit?: number; push?: number; typed?: { h: string; at: number }[] };
 export function saidInPrompt(prompt: string): Said;
 export function needsWord(command: string): 'commit' | 'push' | null;
 export function ownersOnly(command: string): string | null;
 export function deniedShell(command: string): string | null;
-export function siblingShell(command: string, ctx?: { main?: string; worktree?: string; worktrees?: string[] }): string | null;
+export function siblingShell(command: string, ctx?: { main?: string; worktree?: string; worktrees?: string[]; standalone?: boolean }): string | null;
 export function verdict(command: string, noted: Noted | undefined, now?: number, ctx?: { main?: string; worktree?: string; worktrees?: string[] }): { ok: boolean; why?: string };
 export function noteKey(input: { session_id?: string } | undefined, cwd: string): string;
 export function nextNote(all: Record<string, Noted>, key: string, said: Said, now?: number, print?: string | null): Record<string, Noted>;
 export function typedText(entry: unknown): string | null;
 export function notedFromTranscript(jsonl: string, typed?: Set<string>): Noted;
 export const typedPrint: (text: string) => string;
-export function editVerdict(main: string, file: string, o?: { ignored?: boolean; mainEdits?: boolean; worktree?: string; worktrees?: string[] }): string | null;
+export function editVerdict(main: string, file: string, o?: { ignored?: boolean; mainEdits?: boolean; worktree?: string; worktrees?: string[]; standalone?: boolean }): string | null;

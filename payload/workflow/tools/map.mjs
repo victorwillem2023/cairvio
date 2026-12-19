@@ -20,7 +20,7 @@ import { renderDocsIndex } from './lib/docsindex.mjs';
 import { lines } from './lib/text.mjs';
 import { contractsOf } from './lib/contracts.mjs';
 import { globToRegExp } from './lib/glob.mjs';
-import { readConfig } from './lib/config.mjs';
+import { readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
@@ -71,7 +71,8 @@ if (docsListed.length) {
 // the docs too big to read whole, for CLAUDE.md's reading rules: the docs the gate reads plus the tools' own README
 const docSizes = listed.filter((f) => f.endsWith('.md') && (matchesAny(f, config.docs?.include ?? []) || f === 'workflow/tools/README.md') && !matchesAny(f, config.docs?.exclude ?? []))
   .map((f) => [f, Buffer.byteLength(bare(read(f).replace(/\r\n/g, '\n')))]);
-const makers = blockMakers({ config, toolVersions: read('.tool-versions'), envExample: read('.env.example'), levelsText: existsSync('workflow/levels.json') ? read('workflow/levels.json') : null, docSizes,
+const LEVELS = standalone ? '.cairvio/levels.json' : 'workflow/levels.json';
+const makers = blockMakers({ config, toolVersions: read('.tool-versions'), envExample: read('.env.example'), levelsText: existsSync(LEVELS) ? read(LEVELS) : null, docSizes,
   contracts: config.seams?.length && config.tests ? contractsOf(gateGraph(), config.seams, (f) => globToRegExp(config.tests).test(f)) : null });
 for (const f of listed.filter((x) => x.endsWith('.md') && matchesAny(x, config.docs?.include ?? ['docs/*.md', 'docs/*/*.md']))) {
   const was = readFileSync(f, 'utf8').replace(/\r\n/g, '\n');

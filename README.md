@@ -6,6 +6,7 @@ A kit for building real apps with Claude Code, Codex, OpenCode or Antigravity (G
 
 > Latest release: **`v5.6.0`**. What changed and why, version by version: [`CHANGELOG.md`](CHANGELOG.md).
 > Full walkthrough and config reference: **[`GUIDE.md`](GUIDE.md)**.
+> Planned standalone CLI: [Cairvio implementation plan](CAIRVIO.md).
 
 ---
 

@@ -12,6 +12,6 @@ export const PRESETS: Record<string, { checks: Record<string, string>; process: 
 export type Levels = { phase: string; preset: string; ship: string; reviewAt: { lines?: number; files?: number } | null; reviewAtSet: boolean; reach: string; cache: string; replies: string; checks: Record<string, string>; process: Process; loosened: string[]; problems: string[] };
 export function readLevels(text: string | null | undefined, projectChecks?: string[]): Levels;
 export function levelOf(levels: Levels, name: string): string;
-export function loosenedLine(levels: Levels): string;
+export function loosenedLine(levels: Levels, file?: string): string;
 export function needs(from: string, effort?: string | null): boolean;
 export function fromWords(from: string): string;

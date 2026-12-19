@@ -25,7 +25,7 @@ const editCmd: string = hooks.PreToolUse[1].hooks[0].command;
 function setupRepo() {
   execFileSync('git', ['init', '-q'], { cwd: dir });
   mkdirSync(join(dir, 'workflow', 'scripts'), { recursive: true });
-  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'notes.mjs']) copyFileSync(resolve('workflow/scripts', f), join(dir, 'workflow', 'scripts', f));
+  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'stop-shell.mjs', 'notes.mjs']) copyFileSync(resolve('workflow/scripts', f), join(dir, 'workflow', 'scripts', f));
   // presence of session.mjs turns on main-folder code edit protection
   writeFileSync(join(dir, 'workflow', 'scripts', 'session.mjs'), '// stub\n');
   mkdirSync(join(dir, 'workflow', 'tools', 'lib'), { recursive: true });

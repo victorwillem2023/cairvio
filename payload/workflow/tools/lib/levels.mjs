@@ -114,10 +114,10 @@ function sizeOf(v) {
 export const levelOf = (levels, name) => (SAFETY.includes(name) ? 'fail' : levels.checks[name] ?? 'fail');
 
 /** The one line the gate prints on every run: what is loosened, or that nothing is. */
-export function loosenedLine(levels) {
+export function loosenedLine(levels, file = FILE) {
   return levels.loosened.length
-    ? `levels (${FILE}, phase ${levels.phase}): loosened ${levels.loosened.join(', ')}`
-    : `levels (${FILE}, phase ${levels.phase}): nothing loosened`;
+    ? `levels (${file}, phase ${levels.phase}): loosened ${levels.loosened.join(', ')}`
+    : `levels (${file}, phase ${levels.phase}): nothing loosened`;
 }
 
 /** A process level in words: "every card", "large cards", "no card". */

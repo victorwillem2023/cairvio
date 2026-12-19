@@ -12,6 +12,7 @@ import { MAIN } from './branch.mjs';
 import { aiProblems } from './aicheck.mjs';
 import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, FILES } from './config.mjs';
+import { standalone } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted } from './loosened.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
@@ -22,8 +23,23 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   ['loosened', () => {
     // a rule bent to fit the code, an exception accepted into the baseline, or a smoke walk deleted/weakened is the owner's call (lib/loosened.mjs)
     const smokeFiles = (gitOk('ls-tree', '-r', '-z', '--name-only', base, '--', 'tests/smoke') ?? '').split('\0').filter((f) => f.endsWith('.json'));
-    const lines = notAccepted(loosenedSince({ configFrom, ruleKeys: FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: DEFAULTS.baseline,
-      show: (p) => gitOk('show', `${base}:${p}`), readText, smokeFiles }), readText(OK_FILE));
+    const show = (path) => {
+      const prior = gitOk('show', `${base}:${path}`);
+      if (!standalone || path !== config.baseline) return prior;
+      // No installer seeds the baseline. Compare new sections against empty lists or counts.
+      const before = JSON.parse(prior ?? '{}');
+      const current = JSON.parse(readText(path) ?? '{}');
+      for (const [key, value] of Object.entries(current)) {
+        if (value && typeof value === 'object') before[key] ??= Array.isArray(value) ? [] : {};
+      }
+      // The standalone gate starts every configured ratchet at zero.
+      before.ratchets ??= {};
+      for (const { name } of config.ratchets ?? []) before.ratchets[name] ??= 0;
+      return JSON.stringify(before);
+    };
+    const lines = notAccepted(loosenedSince({ configFrom: standalone ? () => ({}) : configFrom, ruleKeys: FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
+      show, readText, smokeFiles }), readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
+    if (standalone && lines.length) return { ok: false, out: lines.join('\n') + '\nRestore the prior rules or baseline and ask the owner to review the change.' };
     return lines.length ? { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }
       : { ok: true, note: 'no rule loosened' };
   }],
@@ -47,7 +63,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   }],
   forOthers(config) && ['licences', () => {
     // every outside host and data file is on the licences list, and each one may be used in a product for others (lib/licences.mjs)
-    const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with é is not quoted
+    const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with ÃƒÂ© is not quoted
     const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest }), matches: matchesAny, phase });
     for (const line of v.advise) advise(`advice: licences: ${line}`);
     const why = existsSync('workflow/guides/LICENCES.md') ? 'workflow/guides/LICENCES.md says how to check a licence and what to do when it does not' : 'workflow/tools/README.md, *licences*, says what it checks';
@@ -85,7 +101,8 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   ['covers', () => {
     // a doc that names what it covers (<!-- covers: infra/** -->) changes with it, or the spec or a commit says why not
     const changes = parseNameStatus(gitOk('diff', '--name-status', '-M', base) ?? '', git('ls-files', '--others', '--exclude-standard').split('\n'));
-    const specs = existsSync('workflow/specs') ? readdirSync('workflow/specs').filter((f) => f.endsWith('.md')).map((f) => readFileSync(`workflow/specs/${f}`, 'utf8')).join('\n') : '';
+    const specDir = standalone?.specDir ?? 'workflow/specs';
+    const specs = existsSync(specDir) ? readdirSync(specDir).filter((f) => f.endsWith('.md')).map((f) => readFileSync(`${specDir}/${f}`, 'utf8')).join('\n') : '';
     // (a tree as the base, the ship pass --finish passes, has no history: the commits since main then)
     const waivers = `${specs}\n${gitOk('log', `${base}..HEAD`, '--format=%B') ?? gitOk('log', `${MAIN}..HEAD`, '--format=%B') ?? ''}`;
     const stale = staleDocs({ docs: docTexts, changes, matches: matchesAny, waivers, ignore: [config.map?.out, config.map?.infraOut ?? 'docs/run/INFRA-MAP.md', config.baseline].filter(Boolean) });

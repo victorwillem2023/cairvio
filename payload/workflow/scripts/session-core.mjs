@@ -10,21 +10,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
 import { dataCopyOf, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, shipPassOf } from '../tools/lib/shippass.mjs';
-import { readConfig } from '../tools/lib/config.mjs';
+import { readConfig } from '../tools/lib/config.mjs'; import { standalone } from '../tools/lib/standalone.mjs';
 
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 export const gitQuiet = (cwd, ...args) => { try { return git(cwd, ...args); } catch { return ''; } };
 
 // fileURLToPath, not URL.pathname: the pathname keeps "~" and spaces encoded (C:\Users\RUNNER~1 became RUNNER%7E1, a folder that does not exist)
-export const here = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const here = standalone?.worktreeRoot ?? resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The first worktree git lists is the main folder, wherever this runs from. */
-export const main = resolve(git(here, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim());
+export const main = standalone?.mainWorktreeRoot ?? resolve(git(here, 'worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim());
 
 /** Project settings: the "session" block of workflow/config/sessions.json (prefix of the session folders, ports, extra .env lines). */
 export const sessionCfg = (() => {
-  try { return readConfig(main).session ?? {}; } catch { return {}; }
+  try { return readConfig(standalone?.projectRoot ?? main).session ?? {}; } catch { return {}; }
 })();
 
 export const PREFIX = sessionCfg.prefix ?? basename(main);

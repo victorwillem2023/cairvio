@@ -1,0 +1,106 @@
+// Bind the project before importing any 5.x command with module-level Git or config reads.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
+import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
+
+/** Changes that reach no test, for the gate and its --list preview alike: each legacy settings path where standalone keeps it. */
+const MOVED = { 'workflow/specs/**': '.cairvio/specs/**', 'workflow/config/**': 'cairvio.json', 'workflow/levels.json': '.cairvio/levels.json',
+  'workflow/tools/*baseline.json': '.cairvio/*baseline.json', 'workflow/names.json': '.cairvio/names.json' };
+export const IGNORE_CHANGED = [...DEFAULTS.ignoreChanged.map(p => MOVED[p] ?? p).filter(p => !p.startsWith('workflow/')),
+  '.cairvio/loosened-ok.json'];
+
+export function bind(context, project) {
+  const pkg = existsSync('package.json') ? JSON.parse(readFileSync('package.json', 'utf8')) : {};
+  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  const enabled = {
+    lint: !!deps['@biomejs/biome'] || existsSync('biome.json'),
+    unused: !!deps.knip || existsSync('knip.json'),
+    audit: existsSync('package-lock.json'),
+    // Browser checks belong to the UI module. No modules are enabled in the prototype.
+    starts: false,
+    'page weight': existsSync('src/web'),
+    speed: false,
+    'style drift': false,
+    infra: existsSync('infra') || existsSync('deploy/helm'),
+  };
+  const languages = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/lang.json'), 'utf8'));
+  const language = languages[project.language === 'typescript' ? 'ts' : project.language]?.config;
+  // Each key the language sets replaces the default whole, as in a 5.x install with --lang (its naming has no sorted rule).
+  const merged = { ...DEFAULTS, ...structuredClone(language ?? {}) };
+  const commands = { testAll: project.commands?.test, typecheck: project.commands?.typecheck };
+  if (project.commands?.build) commands.build = project.commands.build;
+  // Until file-specific runners are configured, always request the application's complete suite.
+  const config = {
+    ...merged, roots: language?.roots ?? DEFAULTS.roots.filter(r => r !== 'workflow'),
+    baseline: '.cairvio/baseline.json', tests: language?.tests ?? 'tests/**/*.test.ts',
+    testPicking: false, commands,
+    checks: language?.checks ?? DEFAULTS.checks.filter(c => enabled[c.name] !== false),
+    ignoreChanged: IGNORE_CHANGED,
+  };
+  function tool(name, ...args) {
+    const r = spawnSync(process.execPath, [join(context.runtimeRoot, 'src/tool.mjs'), name, ...args],
+      { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
+    return { ok: r.status === 0, out: r.error?.message ?? (r.stdout ?? '') + (r.stderr ?? '') };
+  }
+  bindProject({ ...context, config, tool, specDir: '.cairvio/specs' });
+}
+
+export async function gate(context, project, flags) {
+  if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
+  if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);
+  bind(context, project);
+  process.argv.splice(2, Infinity, ...new Set([...flags, '--all', '--fresh']));
+  await import('../payload/workflow/tools/gate.mjs');
+}
+
+// Rehearse a local fast-forward. Neither a review approval nor a reusable pass.
+export async function checkShip(context, project) {
+  const { mainWorktreeRoot: main, worktreeRoot: work } = context;
+  const git = (cwd, ...args) => execFileSync('git', args, {
+    cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+  function snapshot() {
+    const topic = git(work, 'branch', '--show-current');
+    if (work === main || !topic || topic === 'main') throw Error('Run ship --check in a linked session branch.');
+    if (git(main, 'branch', '--show-current') !== 'main') throw Error('The main worktree must be on main.');
+    for (const dir of [main, work]) {
+      if (git(dir, 'status', '--porcelain')) throw Error('Commit or set aside changes in ' + dir + ' first.');
+    }
+    const from = git(main, 'rev-parse', 'HEAD');
+    const to = git(work, 'rev-parse', 'HEAD');
+    if (from === to) throw Error('This session has no new commits.');
+    if (git(work, 'merge-base', from, to) !== from) throw Error('Bring main into the session before checking again.');
+    return { topic, from, to };
+  }
+  const before = snapshot();
+  await gate(context, project, ['--ship']);
+  if (process.exitCode) return;
+  if (JSON.stringify(snapshot()) !== JSON.stringify(before)) throw Error('Branch changed during the gate. Run ship --check again.');
+  console.log(`Local fast-forward possible: main -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);
+}
+
+export async function session(context, project, topic) {
+  bind(context, project);
+  const { main, worktrees, git, folderOf } = await import('../payload/workflow/scripts/session-core.mjs');
+  if (!topic) {
+    for (const w of worktrees()) console.log((w.branch || '(detached)') + '  ' + w.dir);
+    return;
+  }
+  if (main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
+  if (git(main, 'branch', '--show-current') !== 'main') throw Error('Start a session on the main branch.');
+  const settings = ['cairvio.json'];
+  if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
+  if (project.agents?.includes('claude')) {
+    (await import('./hooks.mjs')).harness('--check', context);
+    settings.push('.claude/settings.json');
+  }
+  if (git(main, 'status', '--porcelain', '--', ...settings, '.cairvio/levels.json') ||
+      settings.some(path => !git(main, 'ls-files', '--', path))) throw Error('Commit Cairvio settings before starting a session.');
+  const dir = folderOf(topic);
+  if (existsSync(dir)) throw Error('Session folder already exists: ' + dir);
+  // Only create a local worktree. No fetch, .env copying, package installation or agent launch.
+  git(main, 'worktree', 'add', '-b', topic, dir, 'HEAD');
+  console.log('Session ' + topic + ' is ready.\n  folder: ' + dir);
+}

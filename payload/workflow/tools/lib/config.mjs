@@ -4,8 +4,9 @@
 // through readConfig and writes them through writeConfig, so none of them needs to know which file a key lives in.
 // A project still on one workflow/config.json (before kit 4.75) is read as it is, with no defaults: `install --update` splits it.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { formatJson, rewriteJson } from './jsonlayout.mjs';
+import { standalone } from './standalone.mjs';
 
 export const CONFIG_DIR = 'workflow/config';
 export const LEGACY = 'workflow/config.json';
@@ -131,7 +132,9 @@ export function without(full, paths) {
 }
 
 /** The settings of the project at `root` (default: the current folder). */
-export const readConfig = (root = '.') => configFrom(fileReader(root));
+export const readConfig = (root = '.') => standalone && resolve(root) === standalone.projectRoot
+  ? structuredClone(standalone.config) : configFrom(fileReader(root));
+
 
 /** True when the project at `root` keeps its settings in the folder (else in the legacy file, or none). */
 export const hasConfigFolder = (root = '.') => NAMES.some((n) => existsSync(join(root, CONFIG_DIR, `${n}.json`)));

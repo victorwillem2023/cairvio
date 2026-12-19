@@ -1,0 +1,403 @@
+{
+  "full": {
+    "args": [
+      "--with",
+      "ai,map",
+      "--stage",
+      "run",
+      "--agent",
+      "opencode"
+    ],
+    "files": 744,
+    "config": "353d7cab5d149b644bbdfdd194445bde25194400416f25be7968d213f164767d",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)",
+    "labels": "types: ui | feature | bug | refactor | workflow | spike\nareas: area: UI | area: Backend | area: Workflow and docs | area: Code health\nvalue: value: high | value: medium | value: low\neffort: effort: small | effort: medium | effort: large | effort: unknown\nfeasibility: feasibility: high | feasibility: medium | feasibility: low\nmilestone: first version",
+    "harness": "harness: 25 OpenCode commands, Antigravity skills + hooks, all current",
+    "generated": {
+      ".opencode/commands/advise.md": "fb8b76a66f4a11861ad6d193e2833c9e5ad67c650565f7cec893b65ab7d04fa9",
+      ".opencode/commands/anatomy.md": "672eb95129d99df1b38cb791abe80d3c4485c02f5abd134dba20aa88d9480a56",
+      ".opencode/commands/arch.md": "7502d378603bb39c5df2bdef7f80cd9055bf2ed6324d20703e958d4d5591f263",
+      ".opencode/commands/build.md": "f067243ff7afb10cbe59f3c74540112fd69fe1507bee1e145fc68eea9399152e",
+      ".opencode/commands/check.md": "ddfd2725cf7285586ff6c7280aff215335c6ade6b7436eb1b5ff5bdd532efdcc",
+      ".opencode/commands/debug.md": "9e96787ec2238efb8de5455d923f743b9e1f11ce72a721d55e16ad27cb35f9c0",
+      ".opencode/commands/docs.md": "9baf2ef924693631e90647df03434a58b51559546cdf056c5218d13395d9f15c",
+      ".opencode/commands/estimate.md": "f4b2e8060a5c1a897ce1ab0ed3e2200a992d3cc479e24c1e34adb8bb39bef198",
+      ".opencode/commands/idea.md": "a24753230d20e3550b33e771355eff8f4e84f725f5fa5bb64d086e3c8d96f42c",
+      ".opencode/commands/launch.md": "65a52330090262d124a0405d02b404c513067f3b3e41ffa60bc075c9704d9be7",
+      ".opencode/commands/lesson.md": "d49a7100a01890da2794362b24135977fd2edf01512f6dfb109af76e79745ff8",
+      ".opencode/commands/market.md": "85c366dbfdd964b9d4182e1e980d94fec514cb795481ad9964de92b6207e808f",
+      ".opencode/commands/models.md": "5fc47c4fe11aa8cb463a37608a0b90f09e8678c5157a71c15e9df704178a42f0",
+      ".opencode/commands/next.md": "d9aeb676c40f9094dc34573ba5f1743a8c63cbbe1075ab28a14cf7e4f642c796",
+      ".opencode/commands/retro.md": "f64534395cc4d9a9a068216339d2fbafccb04d055cd0c67a4aa669a48601ad66",
+      ".opencode/commands/review.md": "8a4157adb4a68fabcc6735d9c871d978acfa33b31a835672007720731a2038d8",
+      ".opencode/commands/secops.md": "f74a6bee66b332053ef50e83dfd6095034728ef4aad8054410ec3bcb4964d111",
+      ".opencode/commands/setup.md": "576520ac1f23f1e4a3fa235acefb18e3863d5d1f47309456aa2cd779bf68b043",
+      ".opencode/commands/shape.md": "3b2f170c0319e8603daa66486232a69a4e648498060bb5db487775e38cad13c5",
+      ".opencode/commands/ship.md": "fbebff0fb0df6a84937e3204b0333beee14f354fff1f2d2a5f5cbd00772feb74",
+      ".opencode/commands/spec.md": "49de924db594acf6002725174ba2a14f325332b824d67b3ccaa8ed036dcdb453",
+      ".opencode/commands/spike.md": "44f258d1f7d2074debd9d964fc1f5ffcac909d0fdb2ff3dc967e36149f7cfad5",
+      ".opencode/commands/tidy.md": "97cab6ffb1a6de9e8a6caa18a7f214f0172ef9aaefe174981673b46c0fa1fee5",
+      ".opencode/commands/ui.md": "45ce4dbdc9d95d0be5287f79fa876a8748d9d65ce6fbc3ee7c49127794e24d8c",
+      ".opencode/commands/work.md": "10424477cb8dfabc9bcdbf26d119c8a9d4f2c5f35912d7e085ce8ff837d6bf71",
+      ".opencode/plugins/stop-points.js": "03e0cb277b56cbb7842fa2eb16373784b64c47417df73b2e266c58faceafea62",
+      "opencode.jsonc": "c4e637db5f6585fbf9710281bbd906fc4901129890571cf13535eb68a06c4195"
+    }
+  },
+  "lean": {
+    "args": [
+      "--lean"
+    ],
+    "files": 643,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "minimal": {
+    "args": [
+      "--profile",
+      "minimal"
+    ],
+    "files": 199,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "team": {
+    "args": [
+      "--profile",
+      "team"
+    ],
+    "files": 711,
+    "config": "aa92c50d7f4d134ced2f34b32351cd76d8a89f36b2d2c83c3d55e26381e80cd4",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "python": {
+    "args": [
+      "--lang",
+      "python"
+    ],
+    "files": 671,
+    "config": "83d13c8703df8c306537174e658da38be0cb9ec27af6e0d2deb3f13d9caca4ab",
+    "checks": [
+      "unused",
+      "audit"
+    ],
+    "commands": {
+      "typecheck": "uv run ruff check . && uv run mypy src",
+      "testAll": "uv run pytest -q",
+      "testFiles": "uv run pytest -q"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "edited": {
+    "args": [
+      "--lean"
+    ],
+    "files": 643,
+    "config": "baf838fe62138b0f2d6ad7ec675154aeeacc5ea241d1405b779f8a7f37276ee1",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-ai": {
+    "args": [
+      "--modules",
+      "ai"
+    ],
+    "files": 623,
+    "config": "353d7cab5d149b644bbdfdd194445bde25194400416f25be7968d213f164767d",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-cluster": {
+    "args": [
+      "--modules",
+      "cluster"
+    ],
+    "files": 625,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-deploy": {
+    "args": [
+      "--modules",
+      "deploy"
+    ],
+    "files": 623,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-dev": {
+    "args": [
+      "--modules",
+      "dev"
+    ],
+    "files": 619,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-map": {
+    "args": [
+      "--modules",
+      "map"
+    ],
+    "files": 627,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-production": {
+    "args": [
+      "--modules",
+      "production"
+    ],
+    "files": 641,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-security": {
+    "args": [
+      "--modules",
+      "security"
+    ],
+    "files": 624,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-testing": {
+    "args": [
+      "--modules",
+      "testing"
+    ],
+    "files": 622,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  },
+  "module-ui": {
+    "args": [
+      "--modules",
+      "ui"
+    ],
+    "files": 657,
+    "config": "cdc0656f182e3f15c282681572297153aaf99a990cfced66a60e7ceb04192218",
+    "checks": [
+      "lint",
+      "leaks",
+      "unused",
+      "audit",
+      "infra",
+      "page weight",
+      "speed",
+      "style drift",
+      "starts"
+    ],
+    "commands": {
+      "typecheck": "npm run typecheck",
+      "testAll": "npm test",
+      "testFiles": "node --disable-warning=ExperimentalWarning --import tsx --import ./workflow/tools/lib/testnet.mjs --test --test-reporter=./workflow/tools/lib/quiet-reporter.mjs"
+    },
+    "gateList": "everything (a changed file is not understood)"
+  }
+}

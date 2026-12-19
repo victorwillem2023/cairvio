@@ -384,6 +384,8 @@ describe('the hand-over carries the change in text', () => {
   it('prints the figure for the answer, writes no page, and shows none of the last review\'s findings', () => {
     const r = makeRepo();
     cpSync(resolve('workflow/tools'), join(r.main, 'workflow/tools'), { recursive: true });
+    // the real tools bring the real review guard: keep the fixture's stub (tests/review-flow.test.mjs tests the guard)
+    writeFileSync(join(r.main, 'workflow/tools/lib/reviewstate.mjs'), 'export function requireReview() {}\n');
     sgit(r.main, 'add', '-A'); sgit(r.main, 'commit', '-qm', 'tools'); sgit(r.main, 'push', '-q');
     ran(r, 'h');
     writeFileSync(join(r.wt('h'), 'h.txt'), 'being built\n');

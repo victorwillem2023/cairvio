@@ -1,12 +1,26 @@
-# AI workflow kit
+<p align="center">
+  <img src="docs/assets/cairvio-banner.jpg" alt="Cairvio — Scripts check. The AI judges. You decide." width="100%">
+</p>
 
-**Scripts check. The AI reads the result. You decide.**
+<p align="center">
+  <strong>Standalone workflow CLI for AI coding agents</strong><br>
+  Claude Code · Codex · OpenCode · Antigravity (Gemini) · Node 26+
+</p>
 
-A kit for building real apps with Claude Code, Codex, OpenCode or Antigravity (Gemini) that keeps the agent honest, cheap and on track: plans you approve, risk-based verification, a gate of about 50 deterministic checks, one commit only when you say "done", and an architecture the agent cannot quietly bend.
+<p align="center">
+  <a href="CHANGELOG.md"><strong>Release v6.0.0</strong></a> ·
+  <a href="docs/CAIRVIO-GUIDE.md"><strong>Cairvio Guide</strong></a> ·
+  <a href="GUIDE.md"><strong>Deep Dive</strong></a> ·
+  <a href="CAIRVIO.md"><strong>Architecture Plan</strong></a>
+</p>
 
-> Latest release: **`v6.0.0`**. What changed and why, version by version: [`CHANGELOG.md`](CHANGELOG.md).
-> Full walkthrough and config reference: **[`GUIDE.md`](GUIDE.md)**.
-> **Cairvio standalone CLI:** **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)** | [Implementation plan](CAIRVIO.md).
+---
+
+# Cairvio (AI Workflow Kit)
+
+**Scripts check. The AI judges. You decide.**
+
+A standalone workflow CLI for building real apps with Claude Code, Codex, OpenCode, or Antigravity (Gemini) that keeps agents honest, cheap, and on track: plans you approve, risk-based verification, a gate of ~50 deterministic checks, one commit only when you say "done", and an architecture the agent cannot quietly bend — **installed once per machine, pinned per repo, with zero kit bloat copied into your projects.**
 
 ---
 
@@ -45,7 +59,74 @@ cairvio new my-app --lang typescript --agents claude     # or scaffold a new pro
 cairvio adopt --dry-run                                  # or safely migrate an existing 5.x repo
 ```
 
+```text
+          ☀                 ┌──────────╮
+    ˅  ˅                    │ Cairvio   ❯
+              ˅             └──────────╯
+                                ││
+                   ▄▄▄▄         ││
+                 ▄▄▄▄▄▄▄        ││    ✿
+    \|/     · ·    ▄▄▄▄▄   ˚   ─┴┴─  \|/
+          ·              ˙
+           · · · ·
+      ✿            ·       \|/
+     \|/      · · ·
+           ·
+         ·       ˚
+
+  Cairvio v6.0.0
+  ✓ Installation complete
+
+  Where to next?
+
+  cairvio init     Set up a project
+  cairvio adopt    Migrate an existing kit
+  cairvio help     Explore commands
+```
+
 Full standalone guide (modules, layered config, offline use, rollback, eject, troubleshooting & 5.x support window): **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)**.
+
+---
+
+## How Cairvio is structured
+
+```mermaid
+flowchart LR
+  subgraph Machine["Your Machine (installed once)"]
+    CLI["cairvio CLI"]
+    Cache["~/.cairvio/versions/6.0.0/<br/>Checks, scripts, skills, guides, modules"]
+    HomeCfg["~/.cairvio/config.json<br/>Personal settings (models, ports, editor)"]
+    Pointers["~/.claude/skills/, ~/.codex/skills/, ...<br/>Tiny 8-line thin skill pointers"]
+  end
+
+  subgraph Repo["Your Project Repo"]
+    Pin["cairvio.json<br/>Exact version pin, profile, modules"]
+    Levels[".cairvio/levels.json<br/>Owner-only rules (phase, check levels)"]
+    Glue["Hooks + CLAUDE.md block + .cairvio/glue.json"]
+    App["src/, tests/, docs/<br/>Your app code"]
+  end
+
+  CLI -->|"reads pin"| Pin
+  CLI -->|"runs exact version"| Cache
+  CLI -->|"merges personal prefs"| HomeCfg
+  CLI -->|"enforces owner rules"| Levels
+  Pointers -->|"cairvio skill show"| CLI
+  Glue -->|"cairvio stop-points"| CLI
+```
+
+### Day-to-day workflow
+
+```mermaid
+flowchart LR
+  Idea["/idea<br/>Add card to board"] --> Next["/next<br/>Pick best card"]
+  Next --> Plan["/work 42<br/>Plan -> STOP for your YES"]
+  Plan --> Build["Worktree session<br/>Fresh agent builds"]
+  Build --> Gate["cairvio gate --all<br/>~50 deterministic checks"]
+  Gate --> Try["You try it"]
+  Try -->|"feedback"| Build
+  Try -->|"done"| Ship["/ship<br/>1 commit on main"]
+  Ship -->|"push"| Push["git push"]
+```
 
 ### Legacy 5.x copy-into-repo installer
 

@@ -321,44 +321,29 @@ const names = asked.includes('all') ? Object.keys(VARIANTS) : asked.length ? ask
 // side by side, at most --jobs at once (each runs a whole project's checks, which use several cores themselves)
 const jobsAt = process.argv.indexOf('--jobs');
 const jobs = Math.max(1, Number(jobsAt >= 0 ? process.argv[jobsAt + 1] : 0) || Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))));
-// the installer's helpers, one by one (tests/, seconds): a slip there fails here, before minutes of installing
-{
+async function runPreflight() {
   const unit = spawnSync(process.execPath, ['--test', 'tests/*.test.mjs'], { cwd: kit, encoding: 'utf8' });
   console.log(`${unit.status === 0 ? 'ok  ' : 'FAIL'} the installer's helpers (tests/)${unit.status === 0 ? '' : `\n${`${unit.stdout}${unit.stderr}`.trim().split('\n').slice(-40).join('\n')}`}`);
   if (unit.status !== 0) process.exit(1);
   const suite = runKitSuite(kit); console.log(`${suite.ok ? 'ok  ' : 'FAIL'} the kit and module tests (${suite.passed} passed)${suite.ok ? '' : `\n${suite.tail}`}`); if (!suite.ok) process.exit(1);
-}
-// the kit keeps its own rule: no script of its own over 400 lines (the riskiest ones grow fastest: install, sessions)
-const kitScripts = [...readdirSync(kit).filter((f) => f.endsWith('.mjs')), ...readdirSync(join(kit, 'scripts')).map((f) => `scripts/${f}`),
-  ...readdirSync(join(kit, 'payload', 'workflow', 'scripts')).map((f) => `payload/workflow/scripts/${f}`)].filter((f) => f.endsWith('.mjs'));
-const tooBig = kitScripts.map((f) => [f, lines(readFileSync(join(kit, f), 'utf8')).length]).filter(([, n]) => n > 400);
-console.log(`${tooBig.length ? 'FAIL' : 'ok  '} the kit's own scripts are at most 400 lines${tooBig.length ? `: ${tooBig.map(([f, n]) => `${f} ${n}`).join(', ')}` : ''}`);
-if (tooBig.length) process.exit(1);
-// the kit's own top-level code keeps to the 60-line rule at a stretch (scripts/selftest-kit.mjs)
-{
-  const { longTopLevel } = await import(pathToFileURL(join(kit, 'scripts', 'selftest-kit.mjs')).href);
+  const kitScripts = [...readdirSync(kit).filter((f) => f.endsWith('.mjs')), ...readdirSync(join(kit, 'scripts')).map((f) => `scripts/${f}`),
+    ...readdirSync(join(kit, 'payload', 'workflow', 'scripts')).map((f) => `payload/workflow/scripts/${f}`)].filter((f) => f.endsWith('.mjs'));
+  const tooBig = kitScripts.map((f) => [f, lines(readFileSync(join(kit, f), 'utf8')).length]).filter(([, n]) => n > 400);
+  console.log(`${tooBig.length ? 'FAIL' : 'ok  '} the kit's own scripts are at most 400 lines${tooBig.length ? `: ${tooBig.map(([f, n]) => `${f} ${n}`).join(', ')}` : ''}`);
+  if (tooBig.length) process.exit(1);
+  const { longTopLevel, agedFacts } = await import(pathToFileURL(join(kit, 'scripts', 'selftest-kit.mjs')).href);
   const long = await longTopLevel(kit, kitScripts);
   console.log(`${long.length ? 'FAIL' : 'ok  '} the kit's own top-level code keeps to 60 lines at a stretch (known longer ones may only shrink)${long.length ? `: ${long.join(', ')}` : ''}`);
   if (long.length) process.exit(1);
-}
-// prices and free tiers in the guides say when they were checked (scripts/selftest-kit.mjs)
-{
-  const { agedFacts } = await import(pathToFileURL(join(kit, 'scripts', 'selftest-kit.mjs')).href);
   const { stale, undated } = agedFacts(kit);
-  console.log(`${stale.length ? 'FAIL' : 'ok  '} the kit's prices and free tiers were checked in the last six months${stale.length ? `: check them and set the date: ${stale.join(', ')}` : ''}${undated.length ? `
-     not checked yet (add "Facts checked: <year>-<month>" once they are): ${undated.join(', ')}` : ''}`);
+  console.log(`${stale.length ? 'FAIL' : 'ok  '} the kit's prices and free tiers were checked in the last six months${stale.length ? `: check them and set the date: ${stale.join(', ')}` : ''}${undated.length ? `\n     not checked yet (add "Facts checked: <year>-<month>" once they are): ${undated.join(', ')}` : ''}`);
   if (stale.length) process.exit(1);
-}
-// the installer's own helpers that a project never runs: writing the config back unchanged keeps its layout, and the kit's old
-// "no docs-only commits" wording is brought up to date wherever a project wrapped it
-{
   const { rewriteJson } = await import(pathToFileURL(join(kit, 'install-config.mjs')).href);
   const { rewriteChangedRules } = await import(pathToFileURL(join(kit, 'install-docs.mjs')).href);
   const cfg = readFileSync(join(kit, 'starter', 'workflow/config.json'), 'utf8').replace(/\r\n/g, '\n');
   const sameLayout = rewriteJson(cfg, JSON.parse(cfg)) === cfg;
   const tmpRules = mkdtempSync(join(tmpdir(), 'kit-rules-'));
   mkdirSync(join(tmpRules, 'workflow'));
-  // chosen "own": the new sentence; never chosen: the old rule stays and the config says so (notes go in with the feature)
   const oldRule = 'No docs-only,\n  tests-only or "fix after a check" commits.\n';
   writeFileSync(join(tmpRules, 'CLAUDE.md'), oldRule);
   writeFileSync(join(tmpRules, 'workflow/config.json'), '{ "commits": { "notes": "own" } }\n');
@@ -366,13 +351,13 @@ if (tooBig.length) process.exit(1);
   writeFileSync(join(tmpRules, 'CLAUDE.md'), oldRule);
   writeFileSync(join(tmpRules, 'workflow/config.json'), '{\n  "name": "x"\n}\n');
   rewriteChangedRules({ target: tmpRules });
-  const kept = readFileSync(join(tmpRules, 'CLAUDE.md'), 'utf8') === oldRule
+  const ruled = rewritten && readFileSync(join(tmpRules, 'CLAUDE.md'), 'utf8') === oldRule
     && JSON.parse(readFileSync(join(tmpRules, 'workflow/config.json'), 'utf8')).commits?.notes === 'with-feature';
-  const ruled = rewritten && kept;
   rmSync(tmpRules, { recursive: true, force: true });
   console.log(`${sameLayout && ruled ? 'ok  ' : 'FAIL'} the installer keeps a config's layout and updates the kit's old wording${sameLayout ? '' : ' (the config is reflowed)'}${ruled ? '' : ' (the old rule stays)'}`);
   if (!sameLayout || !ruled) process.exit(1);
 }
+await runPreflight();
 const results = {};
 // the slower checks of the kit's own scripts (tests/slow: the skill scenarios against a stand-in agent), beside the variants
 const slow = new Promise((done) => {

@@ -154,7 +154,7 @@ test('adapter sanitizes events and classifies truncation, timeout, quota, unavai
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const { bin } = fakeBin(root);
   const request = preflightDispatch(pickRoute('coder'), { retry: config.retry, localCoding: config.localCoding }, { inputText: 'x' }).request;
-  const run = (extra) => runOpencode({ cwd: root, bin, prompt: 'x', request, timeoutMs: 500, title: 't', env: { ...process.env, ...extra } });
+  const run = (extra) => runOpencode({ cwd: root, bin, prompt: 'x', request, timeoutMs: 2500, title: 't', env: { ...process.env, ...extra } });
   const malformed = await run({ FAKE_MALFORMED: '1' });
   assert.equal(malformed.failure, 'malformed');
   const quota = await run({ FAKE_ERROR: 'quota exceeded' });

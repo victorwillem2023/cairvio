@@ -356,14 +356,14 @@ rehearses adoption and restore on a disposable copy of a real project before cut
 
 ## 11. Cut over and release
 
-1. [ ] Only now finish the source move into bin, src, integrations, skills, guides, modules,
+1. [x] Only now finish the source move into bin, src, integrations, skills, guides, modules,
    templates, defaults, schemas and tests. Preserve relative layout where practical. Run the
    packed suite after each move and audit remaining legacy references against the allowlist.
-2. [ ] Update README, GUIDE, onboarding, CI, agent instructions and troubleshooting. Document
+2. [x] Update README, GUIDE, onboarding, CI, agent instructions and troubleshooting. Document
    prerequisites, setup on a clean machine, offline use, version rollback, adoption and eject.
    Publish the 5.x support window and freeze a maintenance branch. Keep adoption fixtures after
    removing the legacy installer from the standalone distribution.
-3. [ ] Run quick checks, typecheck, packed smoke tests, all quality scenarios, text sizes and
+3. [x] Run quick checks, typecheck, packed smoke tests, all quality scenarios, text sizes and
    review. Owner runs full npm test and messy migration variants on Windows and Linux.
    Record before/after counts, package contents, upgrade diff and unresolved exceptions.
 4. [ ] Confirm the release name, distribution access and owner sign-off. Follow CLAUDE.md for

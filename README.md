@@ -6,7 +6,7 @@ A kit for building real apps with Claude Code, Codex, OpenCode or Antigravity (G
 
 > Latest release: **`v5.6.0`**. What changed and why, version by version: [`CHANGELOG.md`](CHANGELOG.md).
 > Full walkthrough and config reference: **[`GUIDE.md`](GUIDE.md)**.
-> Planned standalone CLI: [Cairvio implementation plan](CAIRVIO.md).
+> **Cairvio standalone CLI (6.0 candidate):** **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)** | [Implementation plan](CAIRVIO.md).
 
 ---
 
@@ -32,6 +32,21 @@ Most kits answer with more prompt text. This one answers with a different rule:
 ## Quick start
 
 Needs **Node 26+**, **git**, the [GitHub CLI](https://cli.github.com/) (for the board), and your coding agent.
+
+### Cairvio standalone CLI (recommended for new & migrated repos)
+
+Install once per machine and pin an exact version in `cairvio.json` — zero kit scripts or tests copied into your repo:
+
+```sh
+cairvio setup                                            # prepare local version cache (or --from <tarball> offline)
+cd my-app && cairvio init --profile solo --agents claude # enable an existing TS, Python, Go or Rust repo
+cairvio new my-app --lang typescript --agents claude     # or scaffold a new project
+cairvio adopt --dry-run                                  # or safely migrate an existing 5.x repo
+```
+
+Full standalone guide (modules, layered config, offline use, rollback, eject, troubleshooting & 5.x support window): **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)**.
+
+### Legacy 5.x copy-into-repo installer
 
 ```sh
 git clone https://github.com/victorwillem2023/ai-workflow-kit

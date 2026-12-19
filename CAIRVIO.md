@@ -316,11 +316,11 @@ clone without machine settings. Tamper with a hook and verify CI fails. Owner ru
 
 ## 9. Separate module code and project assets
 
-1. [ ] Classify every module file. Move runtime tools and checks into the package, keep starter
+1. [x] Classify every module file. Move runtime tools and checks into the package, keep starter
    templates and app tests together and map module config, scripts and CLAUDE fragments explicitly.
-2. [ ] Implement module list, add and remove using the same planning pipeline. Validate dependencies,
+2. [x] Implement module list, add and remove using the same planning pipeline. Validate dependencies,
    conflicts and unknown names before changing the project. Roll back partial changes on failure.
-3. [ ] Activate checks, skills and commands from the module list. Require an explicit scaffolding
+3. [x] Activate checks, skills and commands from the module list. Require an explicit scaffolding
    choice for application assets. Removing a module preserves user code, docs and edited files.
 
 **Exit** Run every single-module variant, supported combinations and typecheck. Add twice, remove

@@ -3,7 +3,8 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { LEGACY_MARKERS } from './project.mjs';
+import { LEGACY_MARKERS, runtimeRoot } from './project.mjs';
+import { loadModuleCatalog, validateModuleChange } from './modules.mjs';
 import { isExactVersion } from './versions.mjs';
 
 export const USER_KEYS = [
@@ -100,7 +101,19 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (!isExactVersion(doc.version)) throw Error(`${loc('version')}: expected exact X.Y.Z release version`);
     if (!['solo', 'product', 'team', 'minimal'].includes(doc.profile)) throw Error(`${loc('profile')}: invalid profile`);
     if (!['typescript', 'python', 'go', 'rust'].includes(doc.language)) throw Error(`${loc('language')}: invalid language`);
-    if (!Array.isArray(doc.modules) || doc.modules.length > 0) throw Error(`${loc('modules')}: only [] is supported in the prototype`);
+    const catalog = loadModuleCatalog(runtimeRoot);
+    const knownModules = new Set(catalog.keys());
+    if (!Array.isArray(doc.modules) || !doc.modules.every(m => typeof m === 'string' && knownModules.has(m))) {
+      throw Error(`${loc('modules')}: expected array of known module names (${[...knownModules].join(', ')})`);
+    }
+    if (new Set(doc.modules).size !== doc.modules.length) {
+      throw Error(`${loc('modules')}: duplicate module names are not allowed`);
+    }
+    try {
+      validateModuleChange(catalog, doc.modules);
+    } catch (err) {
+      throw Error(`${loc('modules')}: ${err.message}`);
+    }
     if (doc.agents !== undefined && (!Array.isArray(doc.agents) || !doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)))) {
       throw Error(`${loc('agents')}: expected array of supported agents (claude, codex, opencode, antigravity)`);
     }

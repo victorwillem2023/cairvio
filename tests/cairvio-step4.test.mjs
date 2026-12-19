@@ -31,7 +31,7 @@ test('npm pack --dry-run includes runtime allowlist and excludes tests, fixtures
   assert.match(res.output, /bin\/cairvio\.mjs/);
   assert.match(res.output, /src\/versions\.mjs/);
   assert.match(res.output, /templates\/block-network\.mjs/);
-  assert.doesNotMatch(res.output, /\btests\//);
+  assert.doesNotMatch(res.output, /npm notice \S+\s+tests\//);
   assert.doesNotMatch(res.output, /\binstall\.mjs\b/);
   assert.doesNotMatch(res.output, /\bmigrations\//);
   assert.doesNotMatch(res.output, /\bfixtures\//);

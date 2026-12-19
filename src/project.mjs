@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
+import { knownModuleNames } from './modules.mjs';
 
 export const runtimeRoot = dirname(import.meta.dirname);
 export const version = readFileSync(join(runtimeRoot, 'VERSION'), 'utf8').trim();
@@ -85,7 +86,13 @@ export function readProject(root, { checkVersion = true } = {}) {
   if (checkVersion && doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
   requireField(['typescript', 'python', 'go', 'rust'].includes(doc.language), 'language');
-  requireField(Array.isArray(doc.modules) && doc.modules.length === 0, 'modules (only [] in the prototype)');
+  const knownModules = new Set(knownModuleNames(runtimeRoot));
+  requireField(
+    Array.isArray(doc.modules)
+      && doc.modules.every(m => typeof m === 'string' && knownModules.has(m))
+      && new Set(doc.modules).size === doc.modules.length,
+    'modules'
+  );
   if (doc.agents !== undefined) requireField(Array.isArray(doc.agents) && doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)), 'agents');
   if (doc.commands !== undefined) {
     requireField(object(doc.commands), 'commands');

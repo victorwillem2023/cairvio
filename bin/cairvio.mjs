@@ -117,7 +117,8 @@ async function main(rawArgs) {
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
   if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);
   if (verb === 'models') return (await import('../src/runtime.mjs')).models(context, project, rest);
-  if (verb === 'skill') return (await import('../src/skills.mjs')).runSkillCli(rest, context);
+  if (verb === 'skill') return (await import('../src/skills.mjs')).runSkillCli(rest, context, project);
+  if (verb === 'module') return (await import('../src/modules.mjs')).runModuleCli(rest, context, project);
   if (verb === 'board') {
     if (rest.length === 1 && rest[0] === '--labels') return (await import('../src/preview.mjs')).run('board --labels', context, project);
     if (rest.length === 2 && rest[0] === '--search') return (await import('../src/preview.mjs')).search(project, rest[1]);

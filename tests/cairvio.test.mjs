@@ -83,7 +83,7 @@ test('local labels match installed full output and the preview follows a changed
 test('the prototype rejects unavailable pins, mixed layouts and unsupported project settings', t => {
   const { main } = scratch(t);
   for (const fields of [{ version: 'latest' }, { version: '99.0.0' }, { schemaVersion: 2 },
-    { modules: ['ui'] }, { phase: 'pilot' }, { commands: { test: false } }]) {
+    { modules: ['nonexistent-module'] }, { phase: 'pilot' }, { commands: { test: false } }]) {
     write(main, { ...doc, ...fields });
     assert.throws(() => readProject(main), /cairvio.json|requires Cairvio/);
   }

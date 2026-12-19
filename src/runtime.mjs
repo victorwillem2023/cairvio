@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
+import { mergeModuleRuntimeConfig } from './modules.mjs';
 
 /** Changes that reach no test, for the gate and its --list preview alike: each legacy settings path where standalone keeps it. */
 const MOVED = { 'workflow/specs/**': '.cairvio/specs/**', 'workflow/config/**': 'cairvio.json', 'workflow/levels.json': '.cairvio/levels.json',
@@ -15,21 +16,26 @@ export const IGNORE_CHANGED = [...DEFAULTS.ignoreChanged.map(p => MOVED[p] ?? p)
 export function bind(context, project) {
   const pkg = existsSync('package.json') ? JSON.parse(readFileSync('package.json', 'utf8')) : {};
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+  const mods = new Set(project.modules ?? []);
   const enabled = {
     lint: !!deps['@biomejs/biome'] || existsSync('biome.json'),
     unused: !!deps.knip || existsSync('knip.json'),
     audit: existsSync('package-lock.json'),
-    // Browser checks belong to the UI module. No modules are enabled in the prototype.
+    // Browser checks belong to the UI module.
     starts: false,
-    'page weight': existsSync('src/web'),
+    'page weight': mods.has('ui') && existsSync('src/web'),
     speed: false,
     'style drift': false,
-    infra: existsSync('infra') || existsSync('deploy/helm'),
+    infra: (mods.has('deploy') || mods.has('cluster') || existsSync('infra')) && (existsSync('infra') || existsSync('deploy/helm')),
   };
   const languages = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/lang.json'), 'utf8'));
   const language = languages[project.language === 'typescript' ? 'ts' : project.language]?.config;
   // Each key the language sets replaces the default whole, as in a 5.x install with --lang (its naming has no sorted rule).
-  const merged = { ...DEFAULTS, ...structuredClone(language ?? {}) };
+  const merged = mergeModuleRuntimeConfig(
+    context.runtimeRoot,
+    project.modules,
+    { ...DEFAULTS, ...structuredClone(language ?? {}) }
+  );
   const commands = { testAll: project.commands?.test, typecheck: project.commands?.typecheck };
   if (project.commands?.build) commands.build = project.commands.build;
   // Until file-specific runners are configured, always request the application's complete suite.
@@ -167,6 +173,7 @@ export async function doctor(context, project) {
   console.log('  Main      ' + context.mainWorktreeRoot);
   console.log('  Home      ' + context.home);
   console.log('  Profile   ' + project.profile + ' / ' + project.language + ' / ' + project.levels.phase);
+  console.log('  Modules   ' + (project.modules?.length ? project.modules.join(', ') : '(none)'));
   if (staleLegacy.length) console.log('  Legacy    stale paths found: ' + staleLegacy.join(', '));
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
   if (nodeMajor < 26) throw Error('Node 26 or newer is required.');

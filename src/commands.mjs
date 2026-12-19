@@ -24,7 +24,7 @@ export const COMMANDS = new Map([
   ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],
   ['update', { summary: 'Switch the project version pin and integrations', usage: 'update --to X.Y.Z [--from PATH] [--dry-run]', status: 'ready' }],
-  ['module', { summary: 'List, add or remove Cairvio modules (step 9)', status: 'planned', step: 9 }],
+  ['module', { summary: 'List, add, remove or run Cairvio modules', usage: 'module list | add NAME | remove NAME [--scaffold]', status: 'ready' }],
   ['skill', { summary: 'List or show skill and guide text from the pinned runtime', usage: 'skill list | show NAME | guides | guide NAME', status: 'ready' }],
   ['config', { summary: 'Inspect or edit layered configuration', usage: 'config show | explain | get | set | edit', outsideGit: true, status: 'ready' }],
   ['models', { summary: 'Show configured model routing and profiles', usage: 'models [--json]', status: 'ready' }],

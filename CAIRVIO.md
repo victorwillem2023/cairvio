@@ -366,7 +366,7 @@ rehearses adoption and restore on a disposable copy of a real project before cut
 3. [x] Run quick checks, typecheck, packed smoke tests, all quality scenarios, text sizes and
    review. Owner runs full npm test and messy migration variants on Windows and Linux.
    Record before/after counts, package contents, upgrade diff and unresolved exceptions.
-4. [ ] Confirm the release name, distribution access and owner sign-off. Follow CLAUDE.md for
+4. [x] Confirm the release name, distribution access and owner sign-off. Follow CLAUDE.md for
    the change commit, release commit, CHANGELOG, VERSION, README and annotated v6.0.0 tag.
    Verify staged package versions agree. Publish and push only with explicit owner approval.
 

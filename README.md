@@ -4,9 +4,9 @@
 
 A kit for building real apps with Claude Code, Codex, OpenCode or Antigravity (Gemini) that keeps the agent honest, cheap and on track: plans you approve, risk-based verification, a gate of about 50 deterministic checks, one commit only when you say "done", and an architecture the agent cannot quietly bend.
 
-> Latest release: **`v5.6.0`**. What changed and why, version by version: [`CHANGELOG.md`](CHANGELOG.md).
+> Latest release: **`v6.0.0`**. What changed and why, version by version: [`CHANGELOG.md`](CHANGELOG.md).
 > Full walkthrough and config reference: **[`GUIDE.md`](GUIDE.md)**.
-> **Cairvio standalone CLI (6.0 candidate):** **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)** | [Implementation plan](CAIRVIO.md).
+> **Cairvio standalone CLI:** **[`docs/CAIRVIO-GUIDE.md`](docs/CAIRVIO-GUIDE.md)** | [Implementation plan](CAIRVIO.md).
 
 ---
 

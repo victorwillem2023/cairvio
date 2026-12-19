@@ -1,4 +1,4 @@
-# The AI workflow kit: notes for agents working on the kit itself
+# Working on Cairvio
 
 This repository is Cairvio itself: **`bin/cairvio.mjs`** + **`src/`** implement the standalone Cairvio 6.0 CLI (`npm run pack:cairvio` builds the distribution tarball).
 This file is never installed (projects receive a managed `<!-- cairvio:rules -->` block in `CLAUDE.md` or `AGENTS.md` via `cairvio init`/`sync`).

@@ -29,7 +29,7 @@ export function changeOf({ since = null, run = git } = {}) {
 
 /** The reviewer's brief: who it is, what to look for, what not to, and the shape of its answer. */
 export function brief({ label, diff, files }) {
-  return ['You review a change to the AI workflow kit (this repository) that someone else made. You had no part in it. Look for',
+  return ['You review a change to Cairvio (this repository) that someone else made. You had no part in it. Look for',
     'bugs only: code that breaks on some input or platform (Windows paths and shells too), a test that would pass even with',
     'the mistake it is named for, a doc or skill text that says something the code does not do, an installed project that',
     'an update (--update) would break, a lean install pointed at a command it does not have, a check that can never fail.',

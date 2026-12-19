@@ -11,7 +11,7 @@
 //                                      files this change touches, whether this version is signed, and an entry that covers no file
 //   npm run signoff -- --add-signer "<name>" <public key>   a signer adds another person (or your own second computer's key)
 //   --base <ref>                       compare with this commit instead of where the branch left main
-// The private key is ~/.config/ai-workflow-kit/signoff-key.pem (WORKFLOW_SIGNOFF_KEY: another path), encrypted with the passphrase. Every
+// The private key is ~/.config/cairvio/signoff-key.pem (WORKFLOW_SIGNOFF_KEY: another path), encrypted with the passphrase. Every
 // part that signs asks for it in a terminal with a person typing (no pipe, no CI), so an agent cannot sign.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import './lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
@@ -31,7 +31,11 @@ process.chdir(git('rev-parse', '--show-toplevel'));
 const config = readConfig();
 const args = process.argv.slice(2);
 const today = new Date().toISOString().slice(0, 10);
-const keyFile = process.env.WORKFLOW_SIGNOFF_KEY || join(homedir(), '.config', 'ai-workflow-kit', 'signoff-key.pem');
+const configDir = join(homedir(), '.config');
+const defaultKey = join(configDir, 'cairvio', 'signoff-key.pem');
+// Keep existing signing identities usable without moving private keys.
+const previousKey = join(configDir, ['ai', 'workflow', 'kit'].join('-'), 'signoff-key.pem');
+const keyFile = process.env.WORKFLOW_SIGNOFF_KEY || (existsSync(defaultKey) || !existsSync(previousKey) ? defaultKey : previousKey);
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined);
 // the public half is kept beside the key (<key>.pub): the key itself is encrypted, so reading the public half out of it needs
 // the passphrase (reading it without one made OpenSSL ask for it itself and crash: "interrupted or cancelled")

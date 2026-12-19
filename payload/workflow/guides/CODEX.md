@@ -1,11 +1,17 @@
-# ChatGPT with local Codex
+# Use Cairvio with Codex
 
-Set `"codex": true` under `harness` in `workflow/config/project.json` and run `npm run harness`. Start a new session in the checkout. If AGENTS.md already existed, make sure it directs Codex to read CLAUDE.md. OpenCode also reads AGENTS.md first.
+Open your repository in Codex and ask it to run `cairvio skill show setup` and follow the instructions with you. If the command is missing, verify that the Codex terminal has Node 26+ and can run `cairvio --version`.
 
-Review the project and its two hooks in `/hooks`. Until trusted, Codex skips the hooks. UserPromptSubmit records the owner's commit and push approvals separately for this session. PreToolUse checks shell commands and every apply_patch target, including renames. These checks cover supported tool events only. Keep Codex sandbox and approval settings in force. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
+## Connect a project
 
-Try `$next` or `$ai-workflow` for the installed list. Use `$spec <topic>`, review the plan, then explicitly start `$build <topic>` in a new session. Keep the project's session folder and finish steps. Give commit and push approval in separate plain messages when requested.
+- New to Cairvio? Run `cairvio init --agents codex --dry-run` in the Git root. Review the files, then repeat without `--dry-run`.
+- Already initialized? Run `cairvio config show --scope project`. If `codex` is missing from `agents`, add it to the array in `cairvio.json` while keeping other agents. Preview `cairvio sync --dry-run` before applying `cairvio sync`.
+- Inspect the managed instructions and `.codex/hooks.json`. Run `cairvio doctor`. Review the hooks in Codex before trusting them. Keep your normal sandbox and approval settings.
 
-Each generated skill reads its original under `.claude/skills`. The main model stays selected. Opus, Sonnet and Haiku suggest high, medium and low reasoning effort. The workflow_plan and workflow_explore agents are read-only. workflow_build inherits the session's permissions. If a skill requires an independent reviewer, stop if none is available.
+## Add personal shortcuts
 
-After skill changes run `npm run harness` and `npm run harness -- --check`. Resolve name conflicts manually. Turning generation off leaves installed files in place. Uninstall removes unchanged generated skills, roles and hook entries and keeps AGENTS.md.
+Preview `cairvio skill install --user --agents codex --dry-run`. Remove `--dry-run` to install. Start a fresh session in the project and try `$setup`. If the shortcut is missing, use the direct request above.
+
+## Try a task
+
+Ask “What does `cairvio gate --list` select for my current changes, and what should I check manually?” Review the answer before asking for edits. Give commit and push instructions separately.

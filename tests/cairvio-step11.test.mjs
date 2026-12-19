@@ -54,6 +54,10 @@ test('step 11: packed tarball installs offline into a clean home and runs full s
   const app = join(temp, 'clean-app');
   const nw = runBin(installedBin, ['new', app, '--lang', 'typescript', '--agents', 'claude', '--ci'], { cwd: temp, env });
   assert.equal(nw.status, 0, nw.stderr);
+  assert.match(runBin(installedBin, ['status'], { cwd: app, env }).stdout, /cairvio skill show setup/);
+  const tour = runBin(installedBin, ['skill', 'show', 'setup'], { cwd: app, env });
+  assert.equal(tour.status, 0, tour.stderr);
+  assert.match(tour.stdout, /cairvio config show --scope project/);
 
   // Use zero-dep node commands for gate smoke test on clean machine without npm install
   const cfgPath = join(app, 'cairvio.json');

@@ -552,7 +552,7 @@ card by hand on the board later.
 ## Agents and models
 The skills live once, in `.claude/skills/<name>/SKILL.md`; every agent reads those.
 - **Claude Code** runs them as `/<name>`. `/idea`, `/check`, `/docs` carry `model: haiku` in their front matter.
-- **ChatGPT (Codex)** in a local checkout. Set `"codex": true` inside `harness` in `workflow/config/project.json`, run `npm run harness` and start a fresh session. Review and trust the project hooks in `/hooks` before relying on them. Try `$next`, `$spec <topic>` or `$ai-workflow` for the installed list. See `workflow/guides/CODEX.md`.
+- **Codex** users can run `cairvio skill guide CODEX` for project hooks and personal shortcuts. Ask Codex to run `cairvio skill show setup` for a guided tour.
 - **OpenCode** reads the root `CLAUDE.md` (no `AGENTS.md`: with one, OpenCode reads it instead of `CLAUDE.md`; it does not load folder `CLAUDE.md` files, so the root file says to read them) and the same skills. `.opencode/commands/<name>.md` is one short file per
   skill naming the skill, the agent (plan or build) and the model; `node workflow/tools/harness.mjs` writes them from the skills and
   `workflow/config/project.json` (`harness.opencode`), and `--check` (part of the gate) fails when one is missing or out of date.

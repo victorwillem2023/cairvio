@@ -202,7 +202,7 @@ export function report(all, { date = new Date(), ran = [], failed = [] } = {}) {
     `## Low (${app.filter((f) => f.severity === 'low').length})`,
     app.some((f) => f.severity === 'low') ? table(app.filter((f) => f.severity === 'low').slice(0, 30)) : 'None.',
   ];
-  if (kit.length) lines.push('', '## In the kit\'s own files', 'Fixed in the ai-workflow-kit, then `install.mjs --update` here; not in this app\'s code.', table(kit));
+  if (kit.length) lines.push('', '## In the kit\'s own files', 'Report these findings to Cairvio maintainers and update to the fixed release.', table(kit));
   lines.push('', '## What was checked', ...ran.map((r) => `- ${r}`), ...failed.map((r) => `- **did not run**: ${r} (the report is incomplete for that part)`),
     '', '## What to do', 'Library fixes that exist come as pull requests by themselves (Renovate, or Dependabot security updates). For the rest, open a',
     'session and run `/secops`: it reads this report and proposes each fix; a yes makes it a card or a fix.');

@@ -148,7 +148,7 @@ back; the app's part is `GET /health` answering with its version (`docs/run/DEPL
 Every call goes through one file of our own (model name, prompt, limits), so the model can be swapped in a line; name it
 as `ai.wrapper` in the config (the gate's *ai* check fails a model call anywhere else). What that file must hold, and the rules
 against prompt injection and the rest of the OWASP list: `workflow/guides/AI-SECURITY.md`. The kit's ai module is that file, ready:
-`node ../ai-workflow-kit/install.mjs . --update --with ai` adds `src/server/ai.ts`, its tests and `cases/`. Tools, MCP servers and
+`cairvio module add ai --scaffold` adds `src/server/ai.ts`, its tests and `cases/`. Tools, MCP servers and
 agents: `workflow/guides/AI-AGENTS.md`. Choose by the job,
 and look the prices and limits up that day: they change every few months.
 - **Small or occasional** (a few calls a day, a personal tool, a first version): a free tier is enough. In November 2026:

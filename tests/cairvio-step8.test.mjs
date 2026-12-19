@@ -64,14 +64,14 @@ test('cairvio init meets the 10-path footprint budget, preserves existing script
   writeFileSync(join(repo, '.gitignore'), readFileSync(join(repo, '.gitignore'), 'utf8') + '\n*.local\n');
   assert.equal(cli('sync', '--check').status, 0);
 
-  // Legacy 5.x repo directs user to cairvio adopt
+  // Never suggest a removed migration command.
   const legacy = join(tmp, 'legacy');
   mkdirSync(join(legacy, 'workflow'), { recursive: true });
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: legacy, env });
   writeFileSync(join(legacy, 'workflow/record'), 'version=5.6.0\n');
   const initLegacy = spawnSync(process.execPath, [bin, '--project', legacy, 'init'], { cwd: tmp, env, encoding: 'utf8', windowsHide: true });
   assert.equal(initLegacy.status, 1);
-  assert.match(initLegacy.stderr, /cairvio adopt --dry-run/);
+  assert.match(initLegacy.stderr, /Automatic migration is unavailable/);
 });
 
 test('cairvio new scaffolds TS and Python projects; fresh clone without machine settings passes; hook tamper fails gate & sync --check', t => {

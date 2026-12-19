@@ -46,12 +46,12 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
         if (allowUninitialized) {
           return { runtimeRoot, startDir, worktreeRoot, projectRoot: worktreeRoot, mainWorktreeRoot, home, mode: 'legacy' };
         }
-        throw Error('Found a 5.x legacy workflow layout at ' + worktreeRoot + '. Keep using the 5.x commands or wait for cairvio adopt.');
+        throw Error('Found a 5.x legacy workflow layout at ' + worktreeRoot + '. Keep using the 5.x commands. Automatic migration is unavailable.');
       }
       if (allowUninitialized) {
         return { runtimeRoot, startDir, worktreeRoot, projectRoot: worktreeRoot, mainWorktreeRoot, home, mode: 'none' };
       }
-      throw Error('No cairvio.json in this worktree. See CAIRVIO.md for the prototype configuration.');
+      throw Error('No cairvio.json in this worktree. Check your folder or preview setup with cairvio init --dry-run.');
     }
     projectRoot = dirname(projectRoot);
   }

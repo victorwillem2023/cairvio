@@ -1,164 +1,88 @@
-# Cairvio Standalone Guide
+# Install and troubleshoot Cairvio
 
-Cairvio is the standalone CLI distribution of AI Workflow Kit. Instead of copying hundreds of kit scripts, tools, skills, and tests into every repository, you install Cairvio once per machine and pin an exact version in each project's `cairvio.json`.
+[First task](../README.md#try-one-small-change) · [Feature guide](FEATURES.md) · [Configure an existing repo](../GUIDE.md)
 
----
+## Choose your starting point
 
-## 1. Prerequisites
+| What you have | What to do |
+| --- | --- |
+| A repo with `cairvio.json` | Run `cairvio doctor` there. [Check your settings](../GUIDE.md). |
+| A new computer | Install the CLI once, then open the repo. |
+| A Git repo without Cairvio | [Preview initialization](#enable-a-repository). |
+| No project yet | Run `cairvio new my-app --lang typescript --agents codex`. Use `python` for the Python starter. |
+| An older copied `workflow/` installation | Keep using that project's existing commands. This release has no automatic migration. |
 
-- **Node.js 26+** (`node -v`)
-- **Git** (`git --version`)
-- **GitHub CLI (`gh`)** — optional, only needed for remote GitHub Projects board search (`cairvio board --search`)
-- **Your coding agent** — Claude Code, Codex, OpenCode, or Antigravity (Gemini)
+## Install the CLI
 
----
+Check `node -v` and `git --version`. Use Node.js **26 or newer**. If you use a Node version manager, select that version before installing and in the terminal where your agent runs. The GitHub CLI is optional for GitHub issue searches.
 
-## 2. Clean-Machine & Offline Setup
-
-Prepare the local version cache (`~/.cairvio/versions/<X.Y.Z>`, or `$CAIRVIO_HOME`):
+From a trusted Cairvio source checkout, run `npm run pack:cairvio`. This creates a release archive and a matching `.sha256` file in `dist-cairvio/`. If you already have both files, skip packing and substitute your archive path below.
 
 ```sh
-# Standard setup (prepares the bundled/pinned version)
+npm install --global ./dist-cairvio/cairvio-6.0.0.tgz
+cairvio --version
 cairvio setup
-
-# Offline setup from a packed release tarball (.tgz + .tgz.sha256)
-cairvio setup --from /path/to/cairvio-6.0.0.tgz
 ```
 
-- Every project pins an **exact** release (`"version": "6.0.0"` in `cairvio.json`).
-- Cairvio never silently substitutes `latest` or upgrades a project behind your back.
-- Multiple repositories on the same machine can pin different Cairvio versions simultaneously; `cairvio` dispatches automatically to the pinned version in `~/.cairvio/versions/`.
+`--version` prints the bundled version. `cairvio status` inside a project shows its pinned version. Each repo can use a different exact release.
 
----
+### Offline or missing version
 
-## 3. Enabling Existing Projects & Starting New Ones
-
-### Existing repository (`cairvio init`)
-Supports **TypeScript, Python, Go, and Rust** repositories without replacing your existing scripts or installing frameworks:
+Keep the archive and its checksum together. For a project pinned to 6.0.0, run this from its folder with the actual archive path.
 
 ```sh
-cd my-existing-repo
-cairvio init --profile solo --agents claude --ci --dry-run   # preview first
-cairvio init --profile solo --agents claude --ci
+cairvio setup --version 6.0.0 --from /path/to/cairvio-6.0.0.tgz
 cairvio doctor
 ```
 
-Core footprint is minimal: `cairvio.json`, a marked `# cairvio:begin`..`# cairvio:end` block in `.gitignore`, and `.cairvio/glue.json` (plus any opt-in agent hooks or CI workflow you requested).
+`--from` also accepts a directory containing `cairvio-X.Y.Z.tgz`. Set `CAIRVIO_DIST` to that directory for repeated use. Additional runtimes live under `~/.cairvio/versions/` by default. Preparing a runtime leaves project pins unchanged.
 
-### New repository (`cairvio new`)
-Scaffolds an empty folder from the TypeScript or Python starter template and runs `init`:
+## Enable a repository
 
-```sh
-cairvio new my-app --lang typescript --agents claude --ci
-# or
-cairvio new my-py-app --lang python --agents claude
-```
-
----
-
-## 4. Modules (Code in Package, Starter Assets Opt-In)
-
-Modules (`ui`, `security`, `testing`, `dev`, `map`, `deploy`, `production`, `ai`, `cluster`) keep all runtime tools, checks, skills, and guides inside the Cairvio package:
+From the Git root, choose the agent you actually use. The example enables Codex and Claude Code. Omit `--agents` for CLI-only use.
 
 ```sh
-cairvio module list
-cairvio module add ui                  # enables checks, skills & scripts without copying kit code
-cairvio module add ui --scaffold       # also copies write-once starter templates (never overwrites)
-cairvio module remove ui               # disables module; preserves user code, docs & edited scripts
+cairvio init --agents codex,claude --dry-run
+cairvio init --agents codex,claude
+cairvio doctor
 ```
 
-Dependencies (e.g. `cluster` requires `deploy`) and conflicts are checked before any file changes. Partial failures roll back automatically.
+The preview lists project settings, the managed part of `.gitignore`, `.cairvio/glue.json` and any requested integrations. You can specify `--lang typescript`, `python`, `go` or `rust` if detection needs help. Provide custom commands with `--test "pnpm test" --typecheck "pnpm run typecheck"` on both init calls if appropriate.
 
----
+For CI, preview `cairvio sync --ci --dry-run` and review the workflow, including where the runner gets Cairvio. Apply with `cairvio sync --ci` only after reviewing. [Verify your commands and agent settings](../GUIDE.md) before committing.
 
-## 5. Layered Configuration
+## Agent shortcuts
 
-Configuration is split into three explicit scopes (`defaults -> user -> project -> owner`):
-
-| Scope | File | Purpose |
-|---|---|---|
-| **User (personal)** | `~/.cairvio/config.json` | Models, profiles, hosts, providers, budgets, retry, launcher, ports, editor. Never overrides project/owner rules. |
-| **Project (shared)** | `cairvio.json` | Exact `version`, `profile`, `language`, `modules`, `agents`, `commands`, `repo`, project overrides. |
-| **Owner-only** | `.cairvio/levels.json` | `phase`, `replies`, check levels (`fail`/`advise`/`off`), process thresholds. Protected from agent edits. |
-
-Inspect and edit with:
+Project integrations and personal chat commands are separate. To make skill shortcuts available across repositories, preview and then install for your agent.
 
 ```sh
-cairvio config show
-cairvio config explain
-cairvio config get <key>
-cairvio config set <key> <value>
-cairvio levels
-cairvio phase
-cairvio models
+cairvio skill install --user --agents codex --dry-run
+cairvio skill install --user --agents codex
 ```
 
----
+Use `claude`, `codex`, `opencode` or `antigravity`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
 
-## 6. Agent Integrations, Rules Block & Thin Skills
+- For a walkthrough, ask **“Run `cairvio skill show setup` and follow it with me.”**
+- For available skills, run `cairvio skill list`. To read one, run `cairvio skill show review`.
+- For reference material, run `cairvio skill guides` and then `cairvio skill guide NAME` using a listed name.
 
-When any agent is enabled in `cairvio.json`, `cairvio init` / `cairvio sync` / `cairvio adopt` automatically maintains:
-1. **Stop-point hooks** for each configured agent (`.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/stop-points.js`, `.agents/hooks.json`).
-2. **A managed `<!-- cairvio:rules -->` block** inside your project's canonical rules file (`CLAUDE.md` or `AGENTS.md`), preserving all of your own hand-written project rules outside the block.
-3. **User-level thin skill entry points** (installed once per machine so slash commands like `/next`, `/work`, `/spec`, `/review`, `/ship` work in every Cairvio repo with **zero** skill files copied into the repo):
+`skill show` prints instructions. The agent leads the conversation. Shortcuts load the skill from the project's pinned runtime, so refreshing shortcuts alone cannot update an old walkthrough. Use the [standalone prompt](../README.md#already-have-cairvio-in-your-repo) in the meantime.
 
-```sh
-cairvio skill install --user --agents claude,codex,opencode,antigravity   # install once per machine
-cairvio harness --matrix      # show support matrix across Claude, Codex, OpenCode, Antigravity
-cairvio sync                  # regenerate managed integration files, rules block & .cairvio/glue.json
-cairvio sync --check          # verify managed hooks/blocks without writing (also run by gate & CI)
-cairvio skill list            # list core + enabled module skills from the pinned runtime
-cairvio skill show <name>     # print skill text from the pinned runtime
-```
+## Troubleshooting
 
----
+| Symptom | Next step |
+| --- | --- |
+| `cairvio` is unknown | Check `node -v` and `npm prefix -g` in the agent's terminal. Select the same Node installation you used for setup and restart the terminal. |
+| No `cairvio.json` found | Check `git rev-parse --show-toplevel`. From another folder, use `cairvio --project /path/to/app status`. |
+| Runtime missing | [Install the exact pin](#offline-or-missing-version) using its release archive. |
+| Missing `commands.test` or `commands.typecheck` | [Set the project commands](../GUIDE.md#2-check-the-two-required-commands) and run them yourself. |
+| Modified managed files or stale hooks | Inspect `git diff` and `cairvio sync --dry-run`. Preserve your edits outside managed sections before applying `cairvio sync`. Verify with `cairvio sync --check`. |
+| Owner setting refused | Ask the owner to run the command in their own terminal. |
+| `work` refuses to start | Return to the main working folder on `main`. Check for uncommitted settings and agent files. Run `cairvio session --list` to locate existing sessions. |
+| `gate --list` prints “no tests reached” | No affected tests were selected. Run `cairvio gate --all` for a full check. |
 
-## 7. Migrating an Existing 5.x Project (`cairvio adopt`)
+## Updates and recovery
 
-```sh
-cd my-5x-repo
-cairvio adopt --dry-run                # read-only preview (works even on a dirty tree)
-cairvio adopt --apply                  # requires clean git tree and no active worktree sessions
-cairvio adopt --apply --update-home    # opt-in to also copy non-conflicting personal keys to ~/.cairvio/config.json
-```
-
-What `cairvio adopt` guarantees:
-- Moves `workflow/tools/baseline.json` -> `.cairvio/baseline.json` and `workflow/specs/` -> `.cairvio/specs/`.
-- Deletes **only** hash-verified unchanged 5.x machinery — never runs `rm -rf workflow/`.
-- Keeps and reports any user-modified kit files, custom scripts referencing `workflow/`, and custom agent hooks.
-- Translates recognized `package.json` scripts (keeping your app `test` scripts working) and replaces 5.x `stop-points.mjs` hooks.
-- Automatically rolls back if any write or post-migration check fails.
-- Running `cairvio adopt` a second time is a no-op.
-
----
-
-## 8. Version Upgrades, Rollback & Eject
-
-- **Upgrade / pin switch:** `cairvio update --to X.Y.Z [--from PATH] [--dry-run]` prepares the target runtime first, then switches the `version` pin in `cairvio.json` while keeping the previous runtime cached for rollback. Run `cairvio sync` afterward if managed hooks or integrations changed.
-- **Rollback any Cairvio mutation (`init`, `sync`, `update`, `module`, `adopt`, `eject`):**
-  ```sh
-  cairvio restore --status
-  cairvio restore --dry-run
-  cairvio restore
-  ```
-  `cairvio restore` works even if `cairvio.json` is damaged and refuses to overwrite files you edited after the operation.
-- **Eject cleanly:** `cairvio eject [--dry-run]` removes only unchanged managed integration files and reports any edited files it kept. Project data (`.cairvio/baseline.json`, `.cairvio/specs/`) and machine caches remain untouched.
-
----
-
-## 9. Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| `Project requires Cairvio X.Y.Z` | Run `cairvio setup --version X.Y.Z --from <tarball-or-dir>` (or set `CAIRVIO_DIST` to a local release directory). |
-| `sync --check failed` | A managed hook or `.gitignore` block drifted from `cairvio.json`. Run `cairvio sync` (or `cairvio sync --dry-run` to inspect). |
-| `Mixed project layouts` | Both `cairvio.json` and 5.x `workflow/` markers exist. Remove stale legacy markers or restore from backup (`cairvio restore`). |
-| `Adopt --apply requires a clean Git worktree` | Commit or stash tracked/untracked changes first (`--dry-run` works on dirty trees). |
-| `Node 26 or newer is required` | Switch to Node 26+ (e.g. `fnm use 26` / `nvm use 26`). |
-
----
-
-## 10. 5.x Support Window
-
-- The 5.x copy-into-repo installer (`install.mjs`) remains frozen in maintenance mode for critical bug fixes during the transition window while projects migrate via `cairvio adopt`.
-- Standalone Cairvio distributions packed with `npm run pack:cairvio` exclude `install.mjs`, `migrations/`, and internal tests; adoption fixtures remain in the repository to guard `cairvio adopt` against regressions.
+- **Update one project.** Start with a clean working tree. Preview `cairvio update --to X.Y.Z --from /path/to/releases --dry-run` with an actual release number. Review the pin and integration changes. Remove `--dry-run` to apply, then run `cairvio doctor` and `cairvio gate --all`.
+- **Recover an interrupted operation.** Check `cairvio restore --status` and `cairvio restore --dry-run`. Verify the backup matches the operation you want to undo and protect newer work before running `cairvio restore`.
+- **Remove Cairvio from one project.** Preview `cairvio eject --dry-run`. Check which edited files will remain. Run `cairvio eject` when ready, then inspect `git status --short`. This leaves the machine-wide CLI installed.

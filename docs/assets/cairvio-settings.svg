@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="254" viewBox="0 0 420 254" role="img" aria-labelledby="title description">
+  <title id="title">Where Cairvio reads settings</title>
+  <desc id="description">On your machine. ~/.cairvio/config.json. Shared by the project. cairvio.json. Controlled by the owner. .cairvio/levels.json.</desc>
+  <rect width="420" height="254" rx="16" fill="#10171e"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <g transform="translate(0 10)">
+      <path d="M23 78h374" stroke="#30414f"/>
+      <circle cx="43" cy="39" r="22" fill="#60d4c6" fill-opacity=".09" stroke="#60d4c6"/>
+      <path transform="translate(31 27)" d="M2 4h20v13H2ZM12 17v4M7 21h10" fill="none" stroke="#60d4c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="82" y="34" fill="#f3f7fa" font-size="20" font-weight="600">On your machine</text>
+      <text x="82" y="58" fill="#c0d0db" font-size="17">~/.cairvio/config.json</text>
+    </g>
+    <g transform="translate(0 88)">
+      <path d="M23 78h374" stroke="#30414f"/>
+      <circle cx="43" cy="39" r="22" fill="#60d4c6" fill-opacity=".09" stroke="#60d4c6"/>
+      <path transform="translate(31 27)" d="M2 5h8l2 3h10v12H2Z" fill="none" stroke="#60d4c6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="82" y="34" fill="#f3f7fa" font-size="20" font-weight="600">Shared by the project</text>
+      <text x="82" y="58" fill="#c0d0db" font-size="17">cairvio.json</text>
+    </g>
+    <g transform="translate(0 166)">
+
+      <circle cx="43" cy="39" r="22" fill="#e7bb78" fill-opacity=".09" stroke="#e7bb78"/>
+      <path transform="translate(31 27)" d="M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3M12 14v3" fill="none" stroke="#e7bb78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="82" y="34" fill="#f3f7fa" font-size="20" font-weight="600">Controlled by the owner</text>
+      <text x="82" y="58" fill="#c0d0db" font-size="17">.cairvio/levels.json</text>
+    </g>
+  </g>
+</svg>

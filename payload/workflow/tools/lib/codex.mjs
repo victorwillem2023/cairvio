@@ -8,8 +8,8 @@ import { frontMatter } from './harness.mjs';
 import { skillTier } from './agents.mjs';
 
 export const codexSkill = `---
-name: ai-workflow
-description: Run an AI workflow kit command by name, such as next, spec, build or review.
+name: cairvio
+description: Run a Cairvio command by name, such as next, spec, build or review.
 ---
 
 Read the repository's CLAUDE.md and applicable folder instructions first.
@@ -28,9 +28,9 @@ const roles = {
 };
 const roleFor = { plan: 'plan', build: 'build', fast: 'explore' };
 const digest = text => createHash('sha256').update(text).digest('hex');
-const stamp = (text, toml = false) => text + (toml ? `# ai-workflow-kit ${digest(text)}\n` : `<!-- ai-workflow-kit ${digest(text)} -->\n`);
+const stamp = (text, toml = false) => text + (toml ? `# cairvio ${digest(text)}\n` : `<!-- cairvio ${digest(text)} -->\n`);
 export function generated(text) {
-  const match = /^(?:# |<!-- )ai-workflow-kit ([a-f0-9]{64})(?: -->)?\n$/.exec(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
+  const match = /^(?:# |<!-- )(?:cairvio|ai[-]workflow[-]kit) ([a-f0-9]{64})(?: -->)?\n$/.exec(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
   return text === codexSkill || !!match && digest(text.slice(0, -match[0].length)) === match[1];
 }
 
@@ -38,7 +38,7 @@ export function codexFiles(skills, read, routing, rulesFile = 'CLAUDE.md') {
   const eff = routing?.models ? effectiveConfig(routing) : null;
   const pick = name => eff && Object.hasOwn(eff.assignments, name) ? resolve(routing, name) : null;
   const dispatcher = rulesFile === 'CLAUDE.md' ? codexSkill : codexSkill.replace("Read the repository's CLAUDE.md", `Read the repository's ${rulesFile}`);
-  const files = new Map([['.agents/skills/ai-workflow/SKILL.md', stamp(dispatcher)]]);
+  const files = new Map([['.agents/skills/cairvio/SKILL.md', stamp(dispatcher)]]);
   for (const [role, [effort, task]] of Object.entries(roles)) {
     const choice = pick({ plan: 'spec', build: 'build', explore: 'next' }[role]);
     const native = choice?.codex ? choice : null;
@@ -49,7 +49,7 @@ ${native ? 'model = "' + native.model + '"\n' : ''}${nativeEffort && nativeEffor
 `, true));
   }
   for (const name of skills) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) || name === 'ai-workflow') continue;
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name) || name === 'cairvio') continue;
     const source = `.claude/skills/${name}/SKILL.md`;
     const fm = frontMatter(read(source));
     const role = roleFor[skillTier(fm)] ?? 'build';

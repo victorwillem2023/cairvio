@@ -17,7 +17,7 @@ export function describe(text) {
   const title = lines.find((l) => l.startsWith('# '))?.slice(2).trim() ?? '';
   const after = /:\s*(.+)$/.exec(title)?.[1];
   if (after) return after;
-  // a title that already says what the doc is ("How to work with the AI workflow"); a bare name falls through to the text
+  // a title that already says what the doc is ("How to work with Cairvio"); a bare name falls through to the text
   if (title.split(/\s+/).length >= 3) return title;
   const para = lines.find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('<!--') && !l.startsWith('|'))?.trim() ?? '';
   const first = (para.split(/(?<=[.:])\s/)[0] ?? '').replace(/[.:]$/, '');

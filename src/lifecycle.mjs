@@ -61,7 +61,7 @@ export function runInitCli(args, context) {
     throw Error('Initialize a Git repository first (git init), or use "cairvio new <dir>" to scaffold a new repository.');
   }
   if (context.mode === 'legacy') {
-    throw Error(`Detected an existing 5.x workflow installation at ${context.worktreeRoot}. Run "cairvio adopt --dry-run" instead of init.`);
+    throw Error(`Detected an existing 5.x workflow installation at ${context.worktreeRoot}. Keep using the 5.x commands. Automatic migration is unavailable.`);
   }
   if (context.mode === 'standalone') {
     throw Error(`Cairvio is already initialized at ${context.projectRoot} (cairvio.json exists). Use "cairvio sync" or "cairvio config".`);

@@ -6,7 +6,7 @@ import { describe, renderDocsIndex } from '../../payload/workflow/tools/lib/docs
 group('the docs index', () => {
   it('describes a doc by its title after the name, a title that says what it is, or its first sentence', () => {
     assert.equal(describe('# Coach: what it costs to run\n\nEvery cost.'), 'what it costs to run');
-    assert.equal(describe('# How to work with the AI workflow\n\n**Not sure?**'), 'How to work with the AI workflow');
+    assert.equal(describe('# How to work with Cairvio\n\n**Not sure?**'), 'How to work with Cairvio');
     assert.equal(describe('# Notes\n\nOne note per decision. More text.'), 'One note per decision');
   });
   it('makes the folders the sections: the top of docs/, then each subject folder doc by doc, then the other folders once', () => {

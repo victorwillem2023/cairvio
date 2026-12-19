@@ -24,6 +24,7 @@ function status(context, project) {
   console.log('Main      ' + context.mainWorktreeRoot);
   console.log('Branch    ' + branch);
   console.log('Changes   ' + changes.length);
+  console.log('Guided setup: ask your agent to run cairvio skill show setup and follow it with you.');
 }
 
 function listTests(project) {

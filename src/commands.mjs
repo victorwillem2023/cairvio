@@ -17,7 +17,7 @@ export const COMMANDS = new Map([
   ['stop-points', { summary: 'Read an agent hook event on stdin', usage: 'stop-points MODE', status: 'ready', requireWorktreeRoot: true, hook: true }],
   ['harness', { summary: 'Preview, sync, or verify agent hooks and support matrix', usage: 'harness --print | --check | --sync | --matrix', status: 'ready', requireWorktreeRoot: true }],
 
-  // Planned standalone commands (mapped from 5.x package-scripts.json and CAIRVIO.md)
+  // Project lifecycle and settings
   ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--profile P] [--lang L] [--agents ...] [--ci] [--dry-run]', status: 'ready' }],
   ['sync', { summary: 'Regenerate or verify managed integration files (.cairvio/glue.json)', usage: 'sync [--check] [--dry-run] [--ci | --no-ci]', status: 'ready', requireWorktreeRoot: true }],
   ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
@@ -94,15 +94,19 @@ export function resolveCommand(rawArgs) {
 
 export function formatHelp(version) {
   const lines = [
-    'Cairvio ' + version + ' (source prototype)',
+    'Cairvio ' + version,
     'Usage: cairvio [--project DIR] COMMAND',
+    '',
+    'Already set up? Run cairvio doctor and cairvio config show --scope project.',
+    'For a guided tour, ask your agent to run cairvio skill show setup and follow it.',
     '',
     'Available commands:',
   ];
   for (const [name, spec] of COMMANDS) {
     if (spec.status !== 'ready') continue;
     if (name === 'help' || name === 'version') continue;
-    lines.push('  ' + (spec.usage ?? name).padEnd(32) + spec.summary);
+    const usage = spec.usage ?? name;
+    lines.push('  ' + (usage.length > 30 ? usage + '\n    ' : usage.padEnd(32)) + spec.summary);
   }
   lines.push('  --version                       Print the bundled version');
   lines.push('  help                            Show this help');

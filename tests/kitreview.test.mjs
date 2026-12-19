@@ -10,7 +10,7 @@ describe('the review of a kit change', () => {
     const c = changeOf({ run });
     assert.deepEqual(c.files, ['x', 'package.json']);
     assert.match(c.diff, /\+changed/);
-    assert.match(c.diff, /--- a new file: package\.json ---\n\{[\s\S]*"name": "ai-workflow-kit"/, 'the new file in full');
+    assert.match(c.diff, /--- a new file: package\.json ---\n\{[\s\S]*"name": "cairvio"/, 'the new file in full');
   });
   it('reviews everything since a tag when asked', () => {
     const seen = [];

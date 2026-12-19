@@ -147,8 +147,10 @@ test('legacy workflow/ paths in bin/ and src/ stay inside the migration allowlis
   const ALLOWLIST = new Set([
     'src/project.mjs',
     'src/hooks.mjs',
+    'src/integrations/claude.mjs',
     'src/preview.mjs',
     'src/runtime.mjs',
+    'src/skills.mjs',
     'src/tool.mjs',
   ]);
   const LEGACY_PATH = /workflow\/(?:tools|scripts|config|tests|guides|specs|record|levels|names|loosened-ok)/;

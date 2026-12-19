@@ -86,7 +86,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
   requireField(['typescript', 'python', 'go', 'rust'].includes(doc.language), 'language');
   requireField(Array.isArray(doc.modules) && doc.modules.length === 0, 'modules (only [] in the prototype)');
-  if (doc.agents !== undefined) requireField(Array.isArray(doc.agents) && doc.agents.every(a => a === 'claude'), 'agents');
+  if (doc.agents !== undefined) requireField(Array.isArray(doc.agents) && doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)), 'agents');
   if (doc.commands !== undefined) {
     requireField(object(doc.commands), 'commands');
     for (const [k, v] of Object.entries(doc.commands)) {

@@ -15,7 +15,7 @@ export const COMMANDS = new Map([
   ['ship', { summary: 'Check a committed session for local fast-forward', usage: 'ship --check', status: 'ready', requireWorktreeRoot: true }],
   ['session', { summary: 'List local worktrees and branches', usage: 'session --list', status: 'ready', requireWorktreeRoot: true }],
   ['stop-points', { summary: 'Read an agent hook event on stdin', usage: 'stop-points MODE', status: 'ready', requireWorktreeRoot: true, hook: true }],
-  ['harness', { summary: 'Preview or verify Claude hooks in .claude/settings.json', usage: 'harness --print | --check', status: 'ready', requireWorktreeRoot: true }],
+  ['harness', { summary: 'Preview, sync, or verify agent hooks and support matrix', usage: 'harness --print | --check | --sync | --matrix', status: 'ready', requireWorktreeRoot: true }],
 
   // Planned standalone commands (mapped from 5.x package-scripts.json and CAIRVIO.md)
   ['init', { summary: 'Enable Cairvio in an existing repository (step 8)', status: 'planned', step: 8 }],
@@ -25,7 +25,7 @@ export const COMMANDS = new Map([
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],
   ['update', { summary: 'Switch the project version pin and integrations', usage: 'update --to X.Y.Z [--from PATH] [--dry-run]', status: 'ready' }],
   ['module', { summary: 'List, add or remove Cairvio modules (step 9)', status: 'planned', step: 9 }],
-  ['skill', { summary: 'Show skill text from the pinned runtime (step 7)', status: 'planned', step: 7 }],
+  ['skill', { summary: 'List or show skill and guide text from the pinned runtime', usage: 'skill list | show NAME | guides | guide NAME', status: 'ready' }],
   ['config', { summary: 'Inspect or edit layered configuration', usage: 'config show | explain | get | set | edit', outsideGit: true, status: 'ready' }],
   ['models', { summary: 'Show configured model routing and profiles', usage: 'models [--json]', status: 'ready' }],
   ['levels', { summary: 'Show active owner check levels and process thresholds', usage: 'levels [--replies | --needs WHAT EFFORT]', status: 'ready' }],

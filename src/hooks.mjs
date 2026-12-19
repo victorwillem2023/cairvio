@@ -1,30 +1,86 @@
+// Hook event dispatch and multi-agent harness (--print, --check, --sync, --matrix).
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { discover } from './project.mjs';
+import { ADAPTERS, SUPPORT_MATRIX } from './integrations/index.mjs';
+import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { runHook } from '../payload/workflow/scripts/stop-points.mjs';
 
-// Keep the event names and matchers in sync with the installer. Print only the hook fragment.
-export function harness(mode, context) {
-  const { hooks } = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/settings.local.json'), 'utf8'));
-  for (const groups of Object.values(hooks)) {
-    for (const group of groups) for (const entry of group.hooks) {
-      const flag = /^node workflow\/scripts\/stop-points\.mjs (--(?:tool|edit|prompt))$/.exec(entry.command)?.[1];
-      if (!flag) throw Error('Unsupported hook template: ' + entry.command);
-      entry.command = 'cairvio stop-points ' + flag + ' || exit 2';
-    }
+function resolveAgents(agentArg, project) {
+  if (agentArg !== null) {
+    const list = agentArg.split(',').map(s => s.trim()).filter(Boolean);
+    if (!list.length) throw Error('--agent needs at least one agent name');
+    for (const a of list) if (!ADAPTERS.has(a)) throw Error(`Unknown agent "${a}". Supported: ${[...ADAPTERS.keys()].join(', ')}`);
+    return list;
   }
-  if (mode === '--print') return console.log(JSON.stringify({ hooks }, null, 2));
-  const file = join(context.worktreeRoot, '.claude/settings.json');
-  const actual = JSON.parse(readFileSync(file, 'utf8'));
-  if (actual.disableAllHooks) throw Error('Claude hooks are disabled.');
-  for (const [event, groups] of Object.entries(hooks)) {
-    for (const group of groups) for (const entry of group.hooks) {
-      const found = actual.hooks?.[event]?.some(g => g.matcher === group.matcher &&
-        g.hooks?.some(h => h.type === 'command' && h.command === entry.command && !h.async && !h.if));
-      if (!found) throw Error('Missing or changed ' + event + ' hook. Compare with cairvio harness --print.');
-    }
+  return project?.agents?.length ? project.agents : ['claude'];
+}
+
+export function harness(modeOrArgs, context, project = null) {
+  const args = Array.isArray(modeOrArgs) ? modeOrArgs : [modeOrArgs];
+  let mode = null;
+  let agentArg = null;
+  let dryRun = false;
+  let json = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (['--print', '--check', '--sync', '--matrix'].includes(a)) {
+      if (mode) throw Error(`Cannot combine ${mode} and ${a}.`);
+      mode = a;
+    } else if (a === '--agent') {
+      agentArg = args[++i];
+      if (!agentArg || agentArg.startsWith('-')) throw Error('--agent needs an agent name');
+    } else if (a === '--dry-run') dryRun = true;
+    else if (a === '--json') json = true;
+    else throw Error('Unsupported harness option: ' + a);
   }
-  console.log('Claude hook declarations match.');
+  if (!mode) throw Error('Usage: cairvio harness --print | --check | --sync | --matrix [--agent NAME] [--dry-run]');
+
+  if (mode === '--matrix') {
+    if (json) return console.log(JSON.stringify(SUPPORT_MATRIX, null, 2));
+    for (const m of SUPPORT_MATRIX) {
+      console.log(`${m.agent}: ${m.hookSupport} | discovery: ${m.discoveryPaths.join(', ')} | user-level: ${m.userLevelViable ? 'yes' : 'no'}`);
+      console.log(`  command: ${m.commandFormat}`);
+      console.log(`  limits:  ${m.limitations}`);
+    }
+    return;
+  }
+
+  const agents = resolveAgents(agentArg, project);
+
+  if (mode === '--print') {
+    if (agents.length === 1 && agents[0] === 'claude') {
+      const hooks = ADAPTERS.get('claude').expectedHooks(context.runtimeRoot);
+      return console.log(JSON.stringify({ hooks }, null, 2));
+    }
+    const out = {};
+    for (const name of agents) {
+      const ops = ADAPTERS.get(name).planFiles(context);
+      out[name] = Object.fromEntries(ops.map(op => [op.path, op.content]));
+    }
+    return console.log(JSON.stringify(out, null, 2));
+  }
+
+  if (mode === '--check') {
+    for (const name of agents) console.log(ADAPTERS.get(name).check(context));
+    return;
+  }
+
+  if (mode === '--sync') {
+    const operations = agents.flatMap(name => ADAPTERS.get(name).planFiles(context));
+    const plan = buildPlan({
+      command: `harness --sync (${agents.join(',')})`,
+      projectRoot: context.worktreeRoot,
+      worktreeRoot: context.worktreeRoot,
+      home: context.home,
+      operations,
+    });
+    if (dryRun) {
+      console.log(formatPlan(plan));
+      return;
+    }
+    const res = applyPlan(plan);
+    console.log(`Synced ${agents.join(', ')} harness (${res.changed} file${res.changed === 1 ? '' : 's'} updated).`);
+  }
 }
 
 export function hookEvent(mode, context) {
@@ -37,5 +93,7 @@ export function hookEvent(mode, context) {
   if (mode === '--prompt' && typeof input.prompt !== 'string') throw Error('Missing prompt.');
   if (mode === '--tool' && typeof input.tool_input?.command !== 'string') throw Error('Missing command.');
   if (mode === '--edit' && !(input.tool_input?.file_path ?? input.tool_input?.notebook_path)) throw Error('Missing file path.');
+  if (mode === '--agy-tool' && typeof (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command) !== 'string') throw Error('Missing Antigravity command.');
+  if (mode === '--agy-edit' && !(input.toolCall?.args?.Path ?? input.toolCall?.args?.TargetFile ?? input.toolCall?.args?.file_path ?? input.toolCall?.args?.path)) throw Error('Missing Antigravity file path.');
   runHook(mode, input, true);
 }

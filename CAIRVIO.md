@@ -277,19 +277,19 @@ recover original contents, permissions and Git settings. Concurrent operations c
 
 ## 7. Connect agents without duplicating skills
 
-1. [ ] Keep agent formats, discovery and hook protocols out of core. Build adapters for Claude, Codex, OpenCode and Gemini/Antigravity. For each, document
+1. [x] Keep agent formats, discovery and hook protocols out of core. Build adapters for Claude, Codex, OpenCode and Gemini/Antigravity. For each, document
    discovery paths, command format, hook support and whether user-level installation is viable.
-2. [ ] Resolve skill and guide text from the pinned runtime. Where supported, install shared
+2. [x] Resolve skill and guide text from the pinned runtime. Where supported, install shared
    entry points that ask the launcher for `cairvio skill show <name>` in the active repository.
    Test two projects at different versions in the same agent. Record required local exceptions.
-3. [ ] Extend the existing harness generator and check mode. Preserve the canonical CLAUDE.md or
+3. [x] Extend the existing harness generator and check mode. Preserve the canonical CLAUDE.md or
    AGENTS.md choice. Manage marked Markdown regions and individual JSON fields, preserving other
    content. Detect renamed or edited blocks and show a diff before replacement.
 4. [ ] Rewrite legacy command examples in skills and guides in a separate PR. Run text sizes,
    scenario discovery with `npm run test:quality -- --list` and relevant quality scenarios for
    /review, /spec, /anatomy and setup/model changes. Investigate score drops against previous runs.
 
-5. [ ] Test owner-only levels, approval records, sign-offs, hook removal, gate weakening,
+5. [x] Test owner-only levels, approval records, sign-offs, hook removal, gate weakening,
    environment overrides and unapproved downgrades for each adapter. Keep credentials out of
    project files and runtime code immutable. Document hook limitations outside supported clients.
 

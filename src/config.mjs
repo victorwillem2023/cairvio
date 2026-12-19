@@ -101,8 +101,8 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (!['solo', 'product', 'team', 'minimal'].includes(doc.profile)) throw Error(`${loc('profile')}: invalid profile`);
     if (!['typescript', 'python', 'go', 'rust'].includes(doc.language)) throw Error(`${loc('language')}: invalid language`);
     if (!Array.isArray(doc.modules) || doc.modules.length > 0) throw Error(`${loc('modules')}: only [] is supported in the prototype`);
-    if (doc.agents !== undefined && (!Array.isArray(doc.agents) || !doc.agents.every(a => a === 'claude'))) {
-      throw Error(`${loc('agents')}: only ["claude"] is supported in the prototype`);
+    if (doc.agents !== undefined && (!Array.isArray(doc.agents) || !doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)))) {
+      throw Error(`${loc('agents')}: expected array of supported agents (claude, codex, opencode, antigravity)`);
     }
     if (doc.repo !== undefined && (typeof doc.repo !== 'string' || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_][a-z0-9._-]*$/i.test(doc.repo))) {
       throw Error(`${loc('repo')}: expected owner/name`);

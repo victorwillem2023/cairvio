@@ -21,6 +21,8 @@ export const RELEASE_ALLOWLIST = [
   'templates',
   'starter/lang.json',
   'starter/settings.local.json',
+  'payload/.claude/skills',
+  'payload/workflow/guides',
   'payload/workflow/tools',
   'payload/workflow/scripts',
 ];
@@ -56,6 +58,8 @@ export function stageRelease({ root = kitRoot, stageDir, versionOverride } = {})
       'templates/',
       'starter/lang.json',
       'starter/settings.local.json',
+      'payload/.claude/skills/',
+      'payload/workflow/guides/',
       'payload/workflow/tools/',
       'payload/workflow/scripts/',
     ],

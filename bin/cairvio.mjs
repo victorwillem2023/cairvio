@@ -53,6 +53,10 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: false, allowUninitialized: true });
     return (await import('../src/restore-cli.mjs')).runRestoreCli(rest, context);
   }
+  if (verb === 'harness' && rest.includes('--matrix')) {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/hooks.mjs')).harness(rest, context);
+  }
   if (spec.outsideGit) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
@@ -105,6 +109,7 @@ async function main(rawArgs) {
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
   if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);
   if (verb === 'models') return (await import('../src/runtime.mjs')).models(context, project, rest);
+  if (verb === 'skill') return (await import('../src/skills.mjs')).runSkillCli(rest, context);
   if (verb === 'board') {
     if (rest.length === 1 && rest[0] === '--labels') return (await import('../src/preview.mjs')).run('board --labels', context, project);
     if (rest.length === 2 && rest[0] === '--search') return (await import('../src/preview.mjs')).search(project, rest[1]);
@@ -118,8 +123,8 @@ async function main(rawArgs) {
     if (context.projectRoot !== context.worktreeRoot) throw Error('This command requires a project at the Git worktree root.');
   }
   if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context);
-  if (verb === 'harness' && rest.length === 1 && ['--check', '--print'].includes(rest[0])) {
-    return (await import('../src/hooks.mjs')).harness(rest[0], context);
+  if (verb === 'harness') {
+    return (await import('../src/hooks.mjs')).harness(rest, context, project);
   }
   if (verb === 'gate') return (await import('../src/runtime.mjs')).gate(context, project, parseGateFlags(rest));
   if (verb === 'ship' && rest.length === 1 && rest[0] === '--check') {

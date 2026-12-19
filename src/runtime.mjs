@@ -64,7 +64,7 @@ export function bind(context, project) {
 
 export async function gate(context, project, flags) {
   if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
-  if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);
+  if (project.agents?.length) (await import('./hooks.mjs')).harness('--check', context, project);
   bind(context, project);
   process.argv.splice(2, Infinity, ...new Set([...flags, '--all']));
   await import('../payload/workflow/tools/gate.mjs');
@@ -158,7 +158,7 @@ export async function doctor(context, project) {
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
   const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);
   if (missing.length) throw Error('cairvio.json is missing commands.' + missing.join(', commands.'));
-  if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);
+  if (project.agents?.length) (await import('./hooks.mjs')).harness('--check', context, project);
   console.log('Doctor checks passed.');
 }
 
@@ -174,9 +174,12 @@ export async function session(context, project, topic) {
   if (git(ctx.main, 'branch', '--show-current') !== 'main') throw Error('Start a session on the main branch.');
   const settings = ['cairvio.json'];
   if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
-  if (project.agents?.includes('claude')) {
-    (await import('./hooks.mjs')).harness('--check', context);
-    settings.push('.claude/settings.json');
+  if (project.agents?.length) {
+    (await import('./hooks.mjs')).harness('--check', context, project);
+    const { ADAPTERS } = await import('./integrations/index.mjs');
+    for (const agent of project.agents) {
+      for (const f of ADAPTERS.get(agent)?.HOOK_FILES ?? []) settings.push(f);
+    }
   }
   if (git(ctx.main, 'status', '--porcelain', '--', ...settings, '.cairvio/levels.json') ||
       settings.some(path => !git(ctx.main, 'ls-files', '--', path))) throw Error('Commit Cairvio settings before starting a session.');

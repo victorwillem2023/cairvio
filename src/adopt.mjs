@@ -593,13 +593,15 @@ export function runAdoptCli(args, context) {
   let apply = false;
   let dryRun = false;
   let updateHome = false;
+  let allowSessions = false;
   let json = false;
   for (const a of args) {
     if (a === '--apply') apply = true;
     else if (a === '--dry-run') dryRun = true;
     else if (a === '--update-home') updateHome = true;
+    else if (a === '--allow-sessions') allowSessions = true;
     else if (a === '--json') json = true;
-    else throw Error('Unsupported adopt option: ' + a + '. Usage: cairvio adopt [--dry-run | --apply] [--update-home] [--json]');
+    else throw Error('Unsupported adopt option: ' + a + '. Usage: cairvio adopt [--dry-run | --apply] [--update-home] [--allow-sessions] [--json]');
   }
   if (apply && dryRun) throw Error('Cannot combine --dry-run and --apply.');
   const isDryRun = !apply;
@@ -627,8 +629,8 @@ export function runAdoptCli(args, context) {
     if (!inv.dirty.clean) {
       throw Error(`Adopt --apply requires a clean Git worktree. Commit or stash changes first:\n  ${inv.dirty.entries.slice(0, 10).join('\n  ')}`);
     }
-    if (inv.activeSessions.length) {
-      throw Error(`Cannot apply adopt while linked session worktrees are active: ${inv.activeSessions.join(', ')}`);
+    if (inv.activeSessions.length && !allowSessions) {
+      throw Error(`Cannot apply adopt while linked session worktrees are active: ${inv.activeSessions.join(', ')} (pass --allow-sessions to adopt main while leaving linked worktrees untouched)`);
     }
   }
 

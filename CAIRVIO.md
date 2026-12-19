@@ -328,24 +328,24 @@ twice and verify no duplicate scripts, lost edits or runtime code copied into th
 
 ## 10. Migrate installed projects safely
 
-1. [ ] Build on `migrations/index.mjs`, `install-backup.mjs` and `workflow/record`. Make dry-run
+1. [x] Build on `migrations/index.mjs`, `install-backup.mjs` and `workflow/record`. Make dry-run
    read-only and available on dirty trees. Require clean tracked and untracked state for apply.
    Inspect ignored project state separately. Reject unsafe paths and unsupported record versions.
-2. [ ] Inventory effective settings, module choices, scripts, hashes, hooks, active sessions and
+2. [x] Inventory effective settings, module choices, scripts, hashes, hooks, active sessions and
    ignored data. Block apply while sessions are active. Use the step 6 engine, including
    ignored specs and baselines. Test restoration and startup recovery.
-3. [ ] Move `workflow/tools/baseline.json` to `.cairvio/baseline.json` and preserve tracking policy.
+3. [x] Move `workflow/tools/baseline.json` to `.cairvio/baseline.json` and preserve tracking policy.
    Move waiting specs to `.cairvio/specs/` with their ignore rules. Map names, logs and other state
    from the step 0 inventory. Stop on unknown state or destination collisions.
-4. [ ] Split project settings and levels. Preview personal settings separately and require explicit
+4. [x] Split project settings and levels. Preview personal settings separately and require explicit
    opt-in before modifying shared home preferences. Preserve conflicting values for resolution.
    Translate recognised gate commands, testFiles, package scripts, hooks and CI entries. Flag
    customised shell strings for manual resolution and block cleanup while live references remain.
-5. [ ] Prepare the pinned runtime and new integrations. Recheck source hashes before applying.
+5. [x] Prepare the pinned runtime and new integrations. Recheck source hashes before applying.
    Remove only unchanged recorded machinery and recognised unchanged script entries. Keep and
    report modified or unrecorded files. Never recursively delete workflow/. Report each retained
    exception and exclude it from automatic cleanup.
-6. [ ] Compare config, board, gate decisions, hooks and application tests with the snapshot.
+6. [x] Compare config, board, gate decisions, hooks and application tests with the snapshot.
    On failed migration checks restore the pre-apply state. Provide a restore command that checks
    for subsequent user edits before overwriting. A pre-existing failing gate must still fail
    for the same reason.

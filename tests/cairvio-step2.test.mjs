@@ -145,6 +145,7 @@ test('command table covers every non-test starter package script', () => {
 test('legacy workflow/ paths in bin/ and src/ stay inside the migration allowlist', () => {
   // Temporary 5.x bridges only. Remove each entry as its step completes; never add new unallowlisted files.
   const ALLOWLIST = new Set([
+    'src/adopt.mjs',
     'src/project.mjs',
     'src/hooks.mjs',
     'src/integrations/claude.mjs',

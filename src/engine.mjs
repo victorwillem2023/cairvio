@@ -101,6 +101,17 @@ function writeGitConfig(cwd, key, value) {
   }
 }
 
+function pruneEmptyParents(fileAbs, rootDir) {
+  const normRoot = resolve(rootDir);
+  const prefix = normRoot.endsWith(sep) ? normRoot : normRoot + sep;
+  for (let d = dirname(fileAbs); d !== normRoot && d.startsWith(prefix); d = dirname(d)) {
+    const parent = dirname(d);
+    if (parent === d) break;
+    if (existsSync(d) && readdirSync(d).length === 0) rmSync(d, { recursive: true });
+    else break;
+  }
+}
+
 function renameWithRetry(from, to) {
   for (let i = 0; i < 6; i++) {
     try { renameSync(from, to); return; }
@@ -290,7 +301,10 @@ export function applyPlan(plan, { dryRun = false, onBeforeStep = null, onAfterSt
           rec.applied = true;
           persistManifest(manifestPath, manifest);
         } else {
-          if (existsSync(abs)) unlinkSync(abs);
+          if (existsSync(abs)) {
+            unlinkSync(abs);
+            pruneEmptyParents(abs, root);
+          }
           rec.afterHash = null;
           rec.applied = true;
           persistManifest(manifestPath, manifest);
@@ -369,10 +383,7 @@ export function restoreLatest({ worktreeRoot, home, dryRun = false, onAfterStep 
         const { abs } = validateDestination(root, entry.path, { scope: entry.scope });
         if (!entry.existed) {
           if (existsSync(abs)) unlinkSync(abs);
-          for (let d = dirname(abs); d !== root && d.startsWith(root); d = dirname(d)) {
-            if (existsSync(d) && readdirSync(d).length === 0) rmSync(d, { recursive: true });
-            else break;
-          }
+          pruneEmptyParents(abs, root);
         } else {
           mkdirSync(dirname(abs), { recursive: true });
           const data = Buffer.from(entry.beforeData, 'base64');

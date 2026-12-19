@@ -53,6 +53,10 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: false, allowUninitialized: true });
     return (await import('../src/lifecycle.mjs')).runInitCli(rest, context);
   }
+  if (verb === 'adopt') {
+    const context = createContext(start, { allowOutsideGit: false, allowUninitialized: true });
+    return (await import('../src/adopt.mjs')).runAdoptCli(rest, context);
+  }
   if (verb === 'config') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/config-cli.mjs')).runConfigCli(rest, context);

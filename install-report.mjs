@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { older } from './migrations/index.mjs';
+export { setupWelcome } from './src/welcome.mjs';
 
 const logo = String.raw`                         __________
       v   v             |          \

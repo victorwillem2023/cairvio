@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Opt-in source prototype. Each invocation runs one local command.
-import { version, createContext, readProject } from '../src/project.mjs';
+import { spawnSync } from 'node:child_process';
+import { version, runtimeRoot, createContext, readProject } from '../src/project.mjs';
 import { formatHelp, resolveCommand } from '../src/commands.mjs';
+import { newerMainPin, resolveRuntime } from '../src/versions.mjs';
 
 function parseGateFlags(args) {
   const out = [];
@@ -39,6 +41,10 @@ async function main(rawArgs) {
     if (rest.length) throw Error('Usage: cairvio help');
     return console.log(formatHelp(version));
   }
+  if (verb === 'setup') {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/setup.mjs')).runSetup(rest, context);
+  }
   if (spec.outsideGit) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
@@ -47,7 +53,40 @@ async function main(rawArgs) {
   if (spec.status === 'planned') {
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }
-  const project = readProject(context.projectRoot);
+
+  // Resolve exact project pin before loading runtime code. Never silently substitute latest.
+  // Keep doctor usable even when the pinned runtime is not installed locally yet.
+  const project = readProject(context.projectRoot, { checkVersion: false });
+  if (verb === 'doctor' && !rest.length) {
+    process.chdir(context.projectRoot);
+    return (await import('../src/runtime.mjs')).doctor(context, project);
+  }
+  const resolved = resolveRuntime({
+    pinnedVersion: project.version,
+    bundledVersion: version,
+    bundledRoot: runtimeRoot,
+    home: context.home,
+  });
+  if (resolved.root !== runtimeRoot) {
+    if (process.env.CAIRVIO_DISPATCHED === resolved.version) {
+      throw Error('Recursive runtime dispatch detected for Cairvio ' + resolved.version);
+    }
+    const r = spawnSync(process.execPath, [resolved.bin, ...rawArgs], {
+      cwd: process.cwd(),
+      stdio: 'inherit',
+      windowsHide: true,
+      env: { ...process.env, CAIRVIO_DISPATCHED: resolved.version },
+    });
+    process.exitCode = r.status ?? (hook ? 2 : 1);
+    return;
+  }
+
+  // In a linked session worktree, notify if main pins a newer version without switching.
+  const mainPin = newerMainPin(context, project.version);
+  if (mainPin && !hook) {
+    console.error(`Note: main pins Cairvio ${mainPin}, this session pins ${project.version}. Staying on ${project.version}.`);
+  }
+
   process.chdir(context.projectRoot);
 
   if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);

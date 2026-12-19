@@ -135,12 +135,12 @@ async function okLoosened() {
 }
 // the plain gate on exactly the files, base, flags and .env it passed on before tells nothing new either; nor after gate:ship passed
 // on those files (it runs more). Said, and not run again: a session ran it six times, the same files four of them
-const quickKey = !standalone && !flag('--ship') && !process.env.CI ? (() => {
-  try { return [treeOf('.'), base, args.filter((a) => a !== '--fresh').join(' '), untrackedInputs('.')].join(' '); } catch { return null; }
+const quickKey = !flag('--ship') && !process.env.CI && (!standalone || standalone.passKey) ? (() => {
+  try { return [treeOf('.'), base, args.filter((a) => a !== '--fresh').join(' '), untrackedInputs('.'), ...(standalone?.passKey ? [standalone.passKey] : [])].join(' '); } catch { return null; }
 })() : null;
 if (quickKey && !flag('--fresh')) {
   if (gatePassOf('.') === quickKey) { for (const l of gatePassAdvice('.')) console.log(l); console.log('gate passed on exactly these files already: not run again (a change, or --fresh, runs it)'); process.exit(0); }
-  if (!args.length && shipPassOf('.') === quickKey.split(' ')[0]) { console.log('gate:ship passed on exactly these files: not run again (a change, or --fresh, runs it)'); process.exit(0); }
+  if (!standalone && !args.length && shipPassOf('.') === quickKey.split(' ')[0]) { console.log('gate:ship passed on exactly these files: not run again (a change, or --fresh, runs it)'); process.exit(0); }
 }
 const said = []; // the advice this run says, kept with its pass so a skipped run says it again
 function listFiles() {

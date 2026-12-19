@@ -1,5 +1,6 @@
 // Bind the project before importing any 5.x command with module-level Git or config reads.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
@@ -44,14 +45,28 @@ export function bind(context, project) {
       { cwd: context.projectRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
     return { ok: r.status === 0, out: r.error?.message ?? (r.stdout ?? '') + (r.stderr ?? '') };
   }
-  bindProject({ ...context, config, tool, specDir: '.cairvio/specs' });
+  function computePassKey() {
+    const h = createHash('sha256');
+    h.update(`ver:${project.version}\0`);
+    for (const f of ['VERSION', 'src/runtime.mjs', 'payload/workflow/tools/gate.mjs']) {
+      const p = join(context.runtimeRoot, f);
+      if (existsSync(p)) h.update(`rt:${f}\0`).update(readFileSync(p));
+    }
+    h.update(`policy:${JSON.stringify({ config, levels: project.levels, modules: project.modules, profile: project.profile, language: project.language })}\0`);
+    for (const dep of ['package.json', 'package-lock.json', 'pyproject.toml', 'uv.lock', 'go.mod', 'Cargo.toml']) {
+      const p = join(context.projectRoot, dep);
+      if (existsSync(p)) h.update(`dep:${dep}\0`).update(readFileSync(p));
+    }
+    return h.digest('hex').slice(0, 24);
+  }
+  bindProject({ ...context, config, tool, specDir: '.cairvio/specs', passKey: computePassKey() });
 }
 
 export async function gate(context, project, flags) {
   if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
   if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);
   bind(context, project);
-  process.argv.splice(2, Infinity, ...new Set([...flags, '--all', '--fresh']));
+  process.argv.splice(2, Infinity, ...new Set([...flags, '--all']));
   await import('../payload/workflow/tools/gate.mjs');
 }
 
@@ -82,12 +97,23 @@ export async function checkShip(context, project) {
 }
 
 export async function doctor(context, project) {
+  const { resolveRuntime } = await import('./versions.mjs');
+  const { version: bundledVersion } = await import('./project.mjs');
+  let runtimeStatus = 'missing';
+  try {
+    const r = resolveRuntime({ pinnedVersion: project.version, bundledVersion, bundledRoot: context.runtimeRoot, home: context.home });
+    runtimeStatus = `${r.source} (${r.root})`;
+  } catch (err) {
+    runtimeStatus = 'MISSING — ' + err.message;
+  }
   console.log('Cairvio doctor (' + project.version + ')');
+  console.log('  Runtime   ' + runtimeStatus);
   console.log('  Project   ' + context.projectRoot);
   console.log('  Worktree  ' + context.worktreeRoot);
   console.log('  Main      ' + context.mainWorktreeRoot);
   console.log('  Home      ' + context.home);
   console.log('  Profile   ' + project.profile + ' / ' + project.language + ' / ' + project.levels.phase);
+  if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
   const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);
   if (missing.length) throw Error('cairvio.json is missing commands.' + missing.join(', commands.'));
   if (project.agents?.includes('claude')) (await import('./hooks.mjs')).harness('--check', context);

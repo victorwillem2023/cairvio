@@ -3,7 +3,7 @@ export const COMMANDS = new Map([
   // Available outside Git
   ['help', { summary: 'Show available commands and usage', outsideGit: true, status: 'ready' }],
   ['version', { summary: 'Print the bundled version', outsideGit: true, status: 'ready' }],
-  ['setup', { summary: 'Prepare the local runtime and version cache (step 4)', outsideGit: true, status: 'planned', step: 4 }],
+  ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template (step 8)', outsideGit: true, status: 'planned', step: 8 }],
 
   // Active standalone commands

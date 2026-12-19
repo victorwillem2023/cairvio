@@ -201,25 +201,25 @@ runs its own tests with the runtime cache removed and no internal imports.
 
 ## 4. Package and select exact versions
 
-1. [ ] Ship a launcher with a working bundled runtime. For setup outside a project and
+1. [x] Ship a launcher with a working bundled runtime. For setup outside a project and
    new projects use that runtime. Install extra releases only for other exact pins. Use a release staging directory
    with explicit package metadata, bin, engines, version from VERSION and an allowlist. Include
    templates and declarations where required. Exclude internal suites, fixtures and legacy installers.
-2. [ ] Resolve the project's exact pin before loading runtime code. Accept supported release numbers
+2. [x] Resolve the project's exact pin before loading runtime code. Accept supported release numbers
    only. Reject paths, URLs, ranges and malformed values. Never silently substitute the latest version.
    Prefer a matching bundled runtime, then an exact cached release. Otherwise explain how to
    run setup. Keep setup and doctor usable. Disable lib/frommain.mjs handover in standalone mode.
    Notify sessions of a newer main pin without switching. Keep 5.x handover for legacy installs.
-3. [ ] Have setup obtain the selected release from the configured distribution, verify integrity,
+3. [x] Have setup obtain the selected release from the configured distribution, verify integrity,
    unpack to a temporary directory, smoke-test it and atomically promote it under
    `~/.cairvio/versions/<version>/`. Serialise concurrent installs. No downloads in gates or hooks.
-4. [ ] Adapt [install-report.mjs](install-report.mjs) to match the [setup preview](#first-successful-interactive-setup).
+4. [x] Adapt [install-report.mjs](install-report.mjs) to match the [setup preview](#first-successful-interactive-setup).
    After the first successful interactive setup, print the installed runtime version, confirmation
    and **Where to next?** followed by init, adopt and help. Show only available commands.
    On narrow or ASCII-only terminals, replace the scene with a plain heading and keep the suggestions.
    Test the preview and compact output. Omit the welcome screen on failure, in CI, pipes, JSON,
    quiet mode, hooks and updates. Use explicit setup so this does not depend on npm lifecycle output.
-5. [ ] Key cached checks and pass records by runtime, implementation, effective policy, modules,
+5. [x] Key cached checks and pass records by runtime, implementation, effective policy, modules,
    dependencies and relevant project inputs. Change only the pin to a release adding a failing
    check and prove an old pass cannot suppress it.
 

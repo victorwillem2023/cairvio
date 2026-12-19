@@ -1,0 +1,68 @@
+// Exact version validation, local cache lookup and main-pin comparison. Never substitutes latest.
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+export const EXACT_VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/;
+
+/** Accepts only exact MAJOR.MINOR.PATCH release numbers. Rejects paths, URLs, ranges and tags. */
+export function isExactVersion(v) {
+  return typeof v === 'string' && EXACT_VERSION.test(v);
+}
+
+/** Compares two exact version strings: >0 if a > b, <0 if a < b, 0 if equal. */
+export function compareVersions(a, b) {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return 0;
+}
+
+/** Returns the cache directory for an exact version under CAIRVIO_HOME. */
+export function versionDir(home, ver) {
+  if (!isExactVersion(ver)) throw Error('Invalid exact version: ' + JSON.stringify(ver) + ' (expected X.Y.Z)');
+  return join(home, 'versions', ver);
+}
+
+/** True only when an atomically promoted, complete runtime matching `ver` exists in `home`. */
+export function isInstalledVersion(home, ver) {
+  if (!isExactVersion(ver)) return false;
+  const dir = versionDir(home, ver);
+  if (!existsSync(join(dir, '.complete'))) return false;
+  if (!existsSync(join(dir, 'bin/cairvio.mjs'))) return false;
+  try {
+    return readFileSync(join(dir, 'VERSION'), 'utf8').trim() === ver;
+  } catch {
+    return false;
+  }
+}
+
+/** Resolves the exact runtime for `pinnedVersion`: bundled match first, then cached exact release, else error. */
+export function resolveRuntime({ pinnedVersion, bundledVersion, bundledRoot, home }) {
+  if (!isExactVersion(pinnedVersion)) {
+    throw Error('cairvio.json: version must be an exact release number (X.Y.Z), got ' + JSON.stringify(pinnedVersion));
+  }
+  if (pinnedVersion === bundledVersion) {
+    return { source: 'bundled', version: bundledVersion, root: bundledRoot, bin: join(bundledRoot, 'bin/cairvio.mjs') };
+  }
+  if (isInstalledVersion(home, pinnedVersion)) {
+    const root = versionDir(home, pinnedVersion);
+    return { source: 'cached', version: pinnedVersion, root, bin: join(root, 'bin/cairvio.mjs') };
+  }
+  throw Error(`Project requires Cairvio ${pinnedVersion}, which is not installed locally. Run: cairvio setup --version ${pinnedVersion}`);
+}
+
+/** Returns main's pinned version if this is a linked session worktree and main pins a newer exact version, else null. */
+export function newerMainPin(context, sessionVersion) {
+  if (!context?.mainWorktreeRoot || !context?.worktreeRoot) return null;
+  if (context.mainWorktreeRoot === context.worktreeRoot) return null;
+  const rel = context.projectRoot ? relative(context.worktreeRoot, context.projectRoot) : '';
+  const mainFile = join(context.mainWorktreeRoot, rel, 'cairvio.json');
+  if (!existsSync(mainFile)) return null;
+  try {
+    const mainVer = JSON.parse(readFileSync(mainFile, 'utf8'))?.version;
+    if (isExactVersion(mainVer) && isExactVersion(sessionVersion) && compareVersions(mainVer, sessionVersion) > 0) {
+      return mainVer;
+    }
+  } catch { /* ignore unreadable main config */ }
+  return null;
+}

@@ -6,6 +6,7 @@
   "description": "The kit itself: npm run test:quick checks the installer's helpers in seconds; npm test installs it into fresh projects and runs everything there; npm run review has a fresh agent review a change for bugs before it is committed; npm run test:quality grades what the key skills answer (costs tokens); npm run typecheck runs a fresh project's typecheck on every module.",
   "scripts": {
     "demo:cairvio": "node scripts/cairvio-demo.mjs",
+    "pack:cairvio": "node scripts/pack-cairvio.mjs",
     "test": "node scripts/selftest.mjs",
     "test:quick": "node --test \"tests/*.test.mjs\"",
     "test:kit:repo": "node --import ./scripts/kit-test-loader.mjs --test \"tests/kit/*.test.ts\" \"tests/modules/*/*.test.ts\"",

@@ -181,18 +181,18 @@ pins use their own config. No subprocess accidentally runs Git in the distributi
 
 ## 3. Separate dependencies and give the distribution its own tests
 
-1. [ ] Move core tests to `tests/kit/` and module tool tests to `tests/modules/<name>/`.
+1. [x] Move core tests to `tests/kit/` and module tool tests to `tests/modules/<name>/`.
    Give project-dependent tests disposable fixtures. Update `scripts/selftest.mjs` so the full
    suite runs once and asserts a nonzero expected test count. Keep template tests with templates.
-2. [ ] Add repository type coverage for runtime JS and declarations. Retain the project typecheck
+2. [x] Add repository type coverage for runtime JS and declarations. Retain the project typecheck
    matrix in `scripts/typecheck.mjs`. Verify a planted declaration mismatch is caught.
-3. [ ] Decouple `starter/package-scripts.json` and config testFiles from testnet and quiet-reporter.
+3. [x] Decouple `starter/package-scripts.json` and config testFiles from testnet and quiet-reporter.
    Preserve test network restrictions with a project-owned helper or explicit test dependency.
    Verify the original blocked-network test still fails safely and normal tests run without the CLI.
-4. [ ] Remove test:kit, --kit and machinery test selection from the standalone path. Keep a
+4. [x] Remove test:kit, --kit and machinery test selection from the standalone path. Keep a
    compatibility staging step for the 5.x installer until retirement. Test its update path too.
 
-5. [ ] Bundle runtime parsers, reporting, validation and internal utilities. Leave frameworks,
+5. [x] Bundle runtime parsers, reporting, validation and internal utilities. Leave frameworks,
    application tests, compilers and configured linters with the project. Document host tools
    (Node, Git and optional executables). Test Python inspection with no package.json or node_modules.
 

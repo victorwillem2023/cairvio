@@ -47,6 +47,8 @@ try {
   try {
     run('npm', ['run', 'typecheck', '--silent'], dir);
     console.log(`typecheck: clean (every module, --with ai --full)`);
+    const rt = run('node', [join(kit, 'scripts', 'typecheck-runtime.mjs'), '--node-modules', join(cache, 'node_modules')], kit);
+    if (rt.trim()) console.log(rt.trim());
   } catch (e) {
     const out = `${e.stdout ?? ''}${e.stderr ?? ''}`.trim();
     // a project path names its kit file: payload/<path>, or modules/<name>/{payload,starter}/<path>

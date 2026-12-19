@@ -35,7 +35,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { movePathsBack, undoCorrections } from './doc-layout.mjs';
 import { runtimeNode } from './payload/workflow/tools/lib/updates.mjs';
-import { addClaudeRules, machineryDiffs, rewriteJson, settleConfig, writeProjectFiles } from './install-config.mjs';
+import { addClaudeRules, machineryDiffs, rewriteJson, settleConfig, stageLegacyKitTest, writeProjectFiles } from './install-config.mjs';
 import { ALL, inList, inMinimal, LIBRARY, list, moduleNeeds, OPTIONAL, PARTS, readChoices, recordLines } from './install-choices.mjs';
 import { runMigrations } from './migrations/index.mjs';
 import { moveToWorkflowFolder } from './migrations/3.0.0-workflow-folder.mjs';
@@ -204,19 +204,20 @@ const overwriteOnly = (from) => from.endsWith('payload');
 // what a replaced file held before, so a test the kit replaces can go back when the file it tests is the project's own (below)
 const replacedFrom = new Map();
 const moduleFiles = {};
-function copyTree(from, overwrite) {
-  const moduleName = relative(kit, from).split(/[\\/]/)[0] === 'modules' ? basename(dirname(from)) : null;
+function copyTree(from, overwrite, opts = {}) {
+  const moduleName = opts.moduleName ?? (relative(kit, from).split(/[\\/]/)[0] === 'modules' ? basename(dirname(from)) : null);
+  const machinery = opts.machinery ?? overwriteOnly(from);
   for (const src of walk(from)) {
-    const rel = relative(from, src);
+    const rel = opts.prefix ? join(opts.prefix, relative(from, src)) : relative(from, src);
     // another language: the TypeScript starter files stay out (the machinery's own tests are payload and stay in)
-    if (lang !== 'ts' && !overwriteOnly(from) && (/\.tsx?$/.test(rel) || rel === 'tsconfig.json')) continue;
+    if (lang !== 'ts' && !machinery && (/\.tsx?$/.test(rel) || rel === 'tsconfig.json')) continue;
     if (rel === 'lang.json') continue;
     // the server's folder note goes with the TypeScript server files (another language lays out its own folders)
     if (lang !== 'ts' && rel.replace(/\\/g, '/') === 'src/server/CLAUDE.md') continue;
     if (framework && /^(src[\\/]web[\\/]dom\.ts|tests[\\/]dom\.test\.ts)$/.test(rel)) continue;
     // --update: the example code of the starter (src, tests) is for a new project; an existing one gets only docs and settings it lacks
     // (a helper the kit's rules name, like the request id and the error answer, is not an example: it is added when missing, never replaced)
-    if (update && !overwriteOnly(from) && /^(src|tests|cmd|internal|pkg)[\\/]/.test(rel) && !existsSync(join(target, rel)) && !HELPERS.includes(rel.replace(/\\/g, '/'))) continue;
+    if (update && !machinery && /^(src|tests|cmd|internal|pkg)[\\/]/.test(rel) && !existsSync(join(target, rel)) && !HELPERS.includes(rel.replace(/\\/g, '/'))) continue;
     // --update: a folder's where-things-are page (docs/code/<folder>.md) only for a folder the project has
     if (update && /^docs[\\/]code[\\/][^\\/]+\.md$/.test(rel) && !existsSync(join(target, rel)) && !existsSync(join(target, 'src', rel.replace(/\\/g, '/').slice('docs/code/'.length, -3)))) continue;
     const dest = join(target, rel);
@@ -224,20 +225,19 @@ function copyTree(from, overwrite) {
     // Minimal has no kit TypeScript tests. Keep existing declarations for projects importing the tools.
     if (gateOnly && !exists && rel.endsWith('.d.mts')) continue;
     // if the project already keeps its canonical rules in AGENTS.md, keep CLAUDE.md as a thin @AGENTS.md shim instead of overwriting with full starter/CLAUDE.md
-    if (!overwriteOnly(from) && rel === 'CLAUDE.md' && !exists && rulesFileOf(target) === 'AGENTS.md') {
+    if (!machinery && rel === 'CLAUDE.md' && !exists && rulesFileOf(target) === 'AGENTS.md') {
       writeFileSync(dest, claudeShim(fill('{{PROJECT}}')));
       done.added.push(rel);
       continue;
     }
     const raw = readFileSync(src);
     // a Windows script is written with CRLF, as .gitattributes checks it out, so git has nothing to convert or warn about
-    const filled = TEXT.test(src) ? fill(raw.toString('utf8')) : raw;
+    const filled = TEXT.test(src) ? (opts.transform ? opts.transform(fill(raw.toString('utf8'))) : fill(raw.toString('utf8'))) : raw;
     const marked = /\.md$/.test(src) ? markAbsent(filled) : filled;
     const key = rel.replace(/\\/g, '/');
     // a skill that waits for a later phase: typed by the owner until then, its description out of every chat (lib/laterskills.mjs)
     const sleeps = sleeping(key);
     const next = /\.cmd$/.test(src) ? marked.replace(/\r?\n/g, '\r\n') : sleeps ? withStop(marked) : marked;
-    const machinery = overwriteOnly(from);
     // a part left out: its machinery is not shipped, and its starter pages (docs/market/MARKET.md, docs/company/ROADMAP.md) are not made
     if (skippedPart(key) || (gateOnly && !inMinimal(key))) continue;
     // a file the project skips: not written, and kept out of the clean-up of files the kit no longer ships
@@ -264,11 +264,13 @@ function copyTree(from, overwrite) {
 }
 
 copyTree(join(kit, 'payload'), force);
+if (existsSync(join(kit, 'tests', 'kit'))) copyTree(join(kit, 'tests', 'kit'), force, { prefix: 'workflow/tests', machinery: true, transform: stageLegacyKitTest });
 copyTree(join(kit, 'starter'), false);
 // the language's own starter files (starter-python: a pyproject.toml for uv)
 if (existsSync(join(kit, `starter-${lang}`))) copyTree(join(kit, `starter-${lang}`), false);
 for (const m of modules) {
   if (existsSync(join(kit, 'modules', m, 'payload'))) copyTree(join(kit, 'modules', m, 'payload'), force);
+  if (existsSync(join(kit, 'tests', 'modules', m))) copyTree(join(kit, 'tests', 'modules', m), force, { prefix: 'workflow/tests', machinery: true, moduleName: m, transform: stageLegacyKitTest });
   if (existsSync(join(kit, 'modules', m, 'starter'))) copyTree(join(kit, 'modules', m, 'starter'), false);
   // the same examples in the project's language, where the module has them (modules/<name>/starter-<lang>)
   if (existsSync(join(kit, 'modules', m, `starter-${lang}`))) copyTree(join(kit, 'modules', m, `starter-${lang}`), false);

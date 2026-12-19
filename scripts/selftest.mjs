@@ -23,7 +23,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CORRECTIONS, MOVES, movePaths, movePathsBack, oldPaths } from '../doc-layout.mjs';
 import { FILE_MOVES, FOLDER_MOVES, moveKitPaths, moveKitPathsBack, oldKitPaths } from '../kit-layout.mjs';
-import { newConfigText } from '../migrations/3.0.0-workflow-folder.mjs'; import { configLost } from './selftest-kit.mjs';
+import { newConfigText } from '../migrations/3.0.0-workflow-folder.mjs'; import { configLost, runKitSuite } from './selftest-kit.mjs';
 import { lines } from '../payload/workflow/tools/lib/text.mjs';
 import { hasConfigFolder, readConfig } from '../payload/workflow/tools/lib/config.mjs';
 
@@ -326,6 +326,7 @@ const jobs = Math.max(1, Number(jobsAt >= 0 ? process.argv[jobsAt + 1] : 0) || M
   const unit = spawnSync(process.execPath, ['--test', 'tests/*.test.mjs'], { cwd: kit, encoding: 'utf8' });
   console.log(`${unit.status === 0 ? 'ok  ' : 'FAIL'} the installer's helpers (tests/)${unit.status === 0 ? '' : `\n${`${unit.stdout}${unit.stderr}`.trim().split('\n').slice(-40).join('\n')}`}`);
   if (unit.status !== 0) process.exit(1);
+  const suite = runKitSuite(kit); console.log(`${suite.ok ? 'ok  ' : 'FAIL'} the kit and module tests (${suite.passed} passed)${suite.ok ? '' : `\n${suite.tail}`}`); if (!suite.ok) process.exit(1);
 }
 // the kit keeps its own rule: no script of its own over 400 lines (the riskiest ones grow fastest: install, sessions)
 const kitScripts = [...readdirSync(kit).filter((f) => f.endsWith('.mjs')), ...readdirSync(join(kit, 'scripts')).map((f) => `scripts/${f}`),

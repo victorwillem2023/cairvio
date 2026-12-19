@@ -9,10 +9,14 @@ import { pathToFileURL } from 'node:url';
 /** Files it reads: JavaScript and TypeScript, not type files. */
 export const readable = (f) => /\.(m|c)?[jt]sx?$/.test(f) && !/\.d\.(m|c)?ts$/.test(f);
 
-/** Babel's parser from the project's packages as parse(path, text) -> its tree, or null when the project has none. */
+/** Babel's parser from the runtime or project's packages as parse(path, text) -> its tree, or null when unavailable. */
 export async function loadParser(root) {
+  let at = null;
+  for (const base of [import.meta.url, join(root, 'package.json')]) {
+    try { at = createRequire(base).resolve('@babel/parser'); break; } catch { /* try next */ }
+  }
+  if (!at) return null;
   try {
-    const at = createRequire(join(root, 'package.json')).resolve('@babel/parser');
     const { parse } = await import(pathToFileURL(at).href);
     return (path, text) => parse(text, { sourceType: 'module', errorRecovery: true, plugins: ['typescript', 'decorators-legacy', ...(/x$|[.][mc]?js$/.test(path) ? ['jsx'] : [])] });
   } catch { return null; }

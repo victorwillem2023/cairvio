@@ -9,7 +9,7 @@ const read = p => readFileSync(join(root, p), 'utf8');
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
 
 function owner(path) {
-  if (/\/payload\/workflow\/tests\//.test('/' + path)) return 'internal tests';
+  if (/^tests\/(?:kit|modules)\/|\/payload\/workflow\/tests\//.test('/' + path) || /^tests\/(?:kit|modules)\//.test(path)) return 'internal tests';
   if (/\/payload\/(workflow\/|\.claude\/skills\/)/.test('/' + path)) return 'distribution';
   if (/\/payload\/\.(github|claude)\//.test('/' + path)) return 'integration';
   if (/\/payload\/docs\//.test('/' + path)) return 'project template';
@@ -24,7 +24,7 @@ function owner(path) {
 
 const assets = {}, references = {}, aliases = {}, dependencies = {};
 for (const path of files) {
-  if (/^(payload|modules|starter[^/]*)\//.test(path)) (assets[owner(path)] ??= []).push(path);
+  if (/^(payload|modules|starter[^/]*|tests\/(?:kit|modules))\//.test(path)) (assets[owner(path)] ??= []).push(path);
   if (!/\.(?:mjs|js|ts|mts|md|json|jsonc|ya?ml|sh)$/.test(path)) continue;
   const text = read(path);
   if (path.endsWith('/package-scripts.json')) {

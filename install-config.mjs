@@ -250,21 +250,34 @@ function writeProjectFilesRest({ target, kit, lang, langs, modules, update, done
   return update && !/eol=lf/.test(readFileSync(gaPath, 'utf8')) ? '  .gitattributes has no `* text=auto eol=lf`: without it git on Windows warns "LF will be replaced by CRLF" on every add' : '';
 }
 
+/** 5.x compatibility staging: rewrites kit-repo test imports back to installed ../../workflow/ paths. */
+export const stageLegacyKitTest = (text) => text
+  .replace(/(from\s+|import\(\s*|new URL\(\s*)(['"])(?:\.\.\/)+payload\/workflow\//g, '$1$2../../workflow/')
+  .replace(/(from\s+|import\(\s*|new URL\(\s*)(['"])(?:\.\.\/)+modules\/[^/]+\/payload\/workflow\//g, '$1$2../../workflow/');
+
 /**
  * --check: the machinery files of the kit (its payload and the modules') that are missing in the project or differ, line endings
  * aside; `chosenOut` leaves out what the project chose not to have.
  */
 export function machineryDiffs({ kit, target, modules, fill, text, walk, chosenOut = () => false }) {
   const same = (a, b) => a.replace(/\r\n/g, '\n') === b.replace(/\r\n/g, '\n');
-  const roots = [join(kit, 'payload'), ...modules.map((m) => join(kit, 'modules', m, 'payload')).filter((d) => existsSync(d))];
+  const roots = [
+    [join(kit, 'payload'), '', false],
+    [join(kit, 'tests', 'kit'), 'workflow/tests/', true],
+    ...modules.map((m) => [join(kit, 'modules', m, 'payload'), '', false]),
+    ...modules.map((m) => [join(kit, 'tests', 'modules', m), 'workflow/tests/', true]),
+  ].filter(([d]) => existsSync(d));
   const lines = [];
-  for (const from of roots) for (const src of walk(from)) {
-    const rel = relative(from, src).replace(/\\/g, '/');
+  for (const [from, prefix, isTest] of roots) for (const src of walk(from)) {
+    const rel = prefix + relative(from, src).replace(/\\/g, '/');
     // what the project chose not to have (a part left out, a stage not reached, a file it skips) is not missing
     if (chosenOut(rel)) continue;
     const dest = join(target, rel);
     if (!existsSync(dest)) lines.push(`missing  ${rel}`);
-    else if (text.test(src) && !same(fill(readFileSync(src, 'utf8'), src), readFileSync(dest, 'utf8'))) lines.push(`differs  ${rel}`);
+    else if (text.test(src)) {
+      const want = fill(readFileSync(src, 'utf8'), src);
+      if (!same(isTest ? stageLegacyKitTest(want) : want, readFileSync(dest, 'utf8'))) lines.push(`differs  ${rel}`);
+    }
   }
   return lines;
 }

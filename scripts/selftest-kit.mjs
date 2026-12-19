@@ -5,6 +5,7 @@ import { guarded } from '../migrations/4.2.0-tests-offline.mjs';
 //                  Today's longer ones are named with their size and may shrink, never grow; a table of data at the left edge is not counted.
 //   agedFacts      a guide with prices or free tiers says when they were last checked ("Facts checked: 2026-11" or "Reviewed:
 //                  2026-11"); older than six months fails, so a release looks again; one with no date is listed
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,4 +57,16 @@ export function configLost(before, after, path = '') {
   if (path.startsWith('budget.') && typeof before === 'number' && after >= before) return [];
   if (path === 'commands.testFiles' && typeof before === 'string' && after === guarded(before)) return []; // the kit's own test command gets the network guard (4.2.0)
   return before === after ? [] : [`${path}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`];
+}
+
+/** Runs the distribution's own kit + module test suites directly and asserts a nonzero expected test count. */
+export function runKitSuite(kit, minTests = 500) {
+  const r = spawnSync(process.execPath, [
+    '--import', './scripts/kit-test-loader.mjs', '--test', 'tests/kit/*.test.ts', 'tests/modules/*/*.test.ts',
+  ], { cwd: kit, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' }, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.replace(/\x1b\[[0-9;]*m/g, '');
+  const passed = Number(/^ℹ pass (\d+)$/m.exec(out)?.[1] ?? 0);
+  const failed = Number(/^ℹ fail (\d+)$/m.exec(out)?.[1] ?? 0);
+  const ok = r.status === 0 && failed === 0 && passed >= minTests;
+  return { ok, passed, failed, tail: out.trim().split('\n').slice(-40).join('\n') };
 }

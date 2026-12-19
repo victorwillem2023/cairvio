@@ -113,7 +113,8 @@ function parseRecord(root) {
   if (ver !== null) {
     if (!RECORD_VERSION_RE.test(ver)) throw Error(`Unsupported workflow/record version: "${ver}"`);
     const major = Number(ver.split('.')[0]);
-    if (major < 2 || major >= 6) throw Error(`Unsupported workflow/record version: ${ver} (adopt supports 2.x–5.x)`);
+    const maxMajor = Number(bundledVersion.split('.')[0]);
+    if (major < 2 || major > maxMajor) throw Error(`Unsupported workflow/record version: ${ver} (adopt supports 2.x–${maxMajor}.x)`);
   }
   return { exists: true, version: ver, fields, hashes };
 }

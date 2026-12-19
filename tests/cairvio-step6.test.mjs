@@ -159,31 +159,31 @@ test('restore refuses to overwrite later user edits and concurrent operations ca
 test('cairvio update --to prepares target runtime first, switches pin, keeps prior runtime, and rolls back via restore', t => {
   const { tmp, repo, home, cli } = makeRepo(t);
   const distDir = join(tmp, 'dist');
-  packRelease({ outDir: distDir, versionOverride: '6.0.0' });
-  packRelease({ outDir: distDir, versionOverride: '6.0.1' });
+  packRelease({ outDir: distDir, versionOverride: '9.0.0' });
+  packRelease({ outDir: distDir, versionOverride: '9.0.1' });
 
   // Dry-run leaves cairvio.json and cache untouched
-  const dry = cli('update', '--to', '6.0.0', '--from', distDir, '--dry-run');
+  const dry = cli('update', '--to', '9.0.0', '--from', distDir, '--dry-run');
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /modify\s+cairvio\.json/);
   assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, version);
-  assert.equal(isInstalledVersion(home, '6.0.0'), false);
+  assert.equal(isInstalledVersion(home, '9.0.0'), false);
 
-  // Update to 6.0.0, then to 6.0.1
-  const u1 = cli('update', '--to', '6.0.0', '--from', distDir);
+  // Update to 9.0.0, then to 9.0.1
+  const u1 = cli('update', '--to', '9.0.0', '--from', distDir);
   assert.equal(u1.status, 0, u1.stderr + u1.stdout);
-  assert.equal(isInstalledVersion(home, '6.0.0'), true);
-  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '6.0.0');
+  assert.equal(isInstalledVersion(home, '9.0.0'), true);
+  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '9.0.0');
 
-  const u2 = cli('update', '--to', '6.0.1', '--from', distDir);
+  const u2 = cli('update', '--to', '9.0.1', '--from', distDir);
   assert.equal(u2.status, 0, u2.stderr + u2.stdout);
-  assert.equal(isInstalledVersion(home, '6.0.1'), true);
-  assert.equal(isInstalledVersion(home, '6.0.0'), true, 'prior runtime 6.0.0 must remain cached for rollback');
-  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '6.0.1');
+  assert.equal(isInstalledVersion(home, '9.0.1'), true);
+  assert.equal(isInstalledVersion(home, '9.0.0'), true, 'prior runtime 9.0.0 must remain cached for rollback');
+  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '9.0.1');
 
-  // Restore rolls pin cleanly back to 6.0.0
+  // Restore rolls pin cleanly back to 9.0.0
   const rb = cli('restore');
   assert.equal(rb.status, 0, rb.stderr + rb.stdout);
-  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '6.0.0');
+  assert.equal(JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8')).version, '9.0.0');
   assert.equal(cli('status').status, 0);
 });

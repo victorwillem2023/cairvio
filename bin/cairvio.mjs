@@ -45,6 +45,10 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/setup.mjs')).runSetup(rest, context);
   }
+  if (verb === 'config') {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/config-cli.mjs')).runConfigCli(rest, context);
+  }
   if (spec.outsideGit) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
@@ -91,6 +95,9 @@ async function main(rawArgs) {
 
   if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);
   if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
+  if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
+  if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);
+  if (verb === 'models') return (await import('../src/runtime.mjs')).models(context, project, rest);
   if (verb === 'board') {
     if (rest.length === 1 && rest[0] === '--labels') return (await import('../src/preview.mjs')).run('board --labels', context, project);
     if (rest.length === 2 && rest[0] === '--search') return (await import('../src/preview.mjs')).search(project, rest[1]);

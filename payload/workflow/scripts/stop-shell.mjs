@@ -173,6 +173,15 @@ export function deniedShell(command) {
       || (PULUMI_CMD.test(seg) && /^\s+up\b/i.test(seg.replace(PULUMI_CMD, '')))) {
       return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     }
+    const toks = shellTokens(seg).map((t) => t.toLowerCase());
+    const cfgAt = toks.indexOf('config');
+    if (cfgAt > 0 && ['set', 'edit'].includes(toks[cfgAt + 1])
+      && toks.slice(0, cfgAt).some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t))) {
+      const rest = toks.slice(cfgAt + 2);
+      const targetsOwner = rest.some((t, i) => t === '--scope=owner' || (t === '--scope' && rest[i + 1] === 'owner')
+        || t.startsWith('owner.') || /^(?:phase|preset|replies|process|reach|cache)(?:\.|$)/.test(t));
+      if (targetsOwner) return '.cairvio/levels.json is owner-only and cannot be changed through cairvio config';
+    }
   }
   return null;
 }

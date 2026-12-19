@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cairvio Owner Controls (.cairvio/levels.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "phase": { "enum": ["prototype", "pilot", "production"] },
+    "preset": { "enum": ["prototype", "pilot", "production"] },
+    "replies": { "enum": ["plain", "technical", "detailed"] },
+    "reach": { "enum": ["chain", "direct"] },
+    "cache": { "enum": ["picked", "all"] },
+    "checks": { "type": "object", "additionalProperties": { "enum": ["fail", "advise", "off"] } },
+    "process": { "type": "object" }
+  }
+}

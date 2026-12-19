@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "user": {
+    "models": {},
+    "profiles": {},
+    "hosts": {},
+    "providers": {},
+    "budgets": {
+      "maxMinutes": 30,
+      "maxCostUsd": 0
+    },
+    "retry": {
+      "maxRetries": 2,
+      "targeted": true
+    },
+    "localCoding": {
+      "maxEffort": "medium",
+      "maxOutputTokens": 4096
+    },
+    "reviewAgent": "",
+    "launcher": {},
+    "ports": {
+      "main": 8787,
+      "first": 8788
+    },
+    "editor": "",
+    "ascii": false
+  },
+  "project": {
+    "profile": "solo",
+    "language": "typescript",
+    "modules": [],
+    "agents": [],
+    "commands": {},
+    "checks": []
+  },
+  "owner": {
+    "phase": "production",
+    "replies": "plain",
+    "reach": "chain",
+    "cache": "picked",
+    "checks": {},
+    "process": {
+      "spec": "medium",
+      "pitch": "large",
+      "uiBoard": "small",
+      "review": "medium",
+      "upkeep": "always",
+      "designs": "large"
+    }
+  }
+}

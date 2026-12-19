@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cairvio Personal Configuration (~/.cairvio/config.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "models": { "type": "object" },
+    "profiles": { "type": "object" },
+    "hosts": { "type": "object" },
+    "providers": { "type": "object" },
+    "budgets": { "type": "object" },
+    "retry": { "type": "object" },
+    "localCoding": { "type": "object" },
+    "reviewAgent": { "type": "string" },
+    "launcher": { "type": "object" },
+    "ports": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "main": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "first": { "type": "integer", "minimum": 1, "maximum": 65535 }
+      }
+    },
+    "editor": { "type": "string" },
+    "ascii": { "type": "boolean" }
+  }
+}

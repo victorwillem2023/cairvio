@@ -96,6 +96,48 @@ export async function checkShip(context, project) {
   console.log(`Local fast-forward possible: main -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);
 }
 
+export async function levels(context, project, args) {
+  const { fromWords, levelOf, loosenedLine, needs, QUALITY, SAFETY } = await import('../payload/workflow/tools/lib/levels.mjs');
+  const own = (project.checks ?? []).map(c => c.name);
+  const lv = project.levels;
+  if (args[0] === '--replies') return console.log(lv.replies);
+  if (args[0] === '--needs') {
+    const [what, effort] = args.slice(1);
+    if (!(what in lv.process)) throw Error(`levels: --needs <${Object.keys(lv.process).join('|')}> <small|medium|large>`);
+    return console.log(needs(lv.process[what], effort) ? 'yes' : 'no');
+  }
+  console.log(loosenedLine(lv).replaceAll('workflow/levels.json', '.cairvio/levels.json'));
+  console.log(`checks: ${[...QUALITY, ...own].map(n => `${n} ${levelOf(lv, n)}`).join(', ')}`);
+  console.log(`safety stops (no level): ${SAFETY.join(', ')}`);
+  const p = lv.process;
+  console.log(`process: a spec for ${fromWords(p.spec)}, a pitch (/shape) for ${fromWords(p.pitch)}, a UI board for ${fromWords(p.uiBoard)}, a fresh review for ${fromWords(p.review)}, the guide and app map kept up in the card for ${fromWords(p.upkeep)}`);
+  console.log(`replies: ${lv.replies}`);
+}
+
+export async function phase(context, project, args) {
+  const { loadLayeredConfig } = await import('./config.mjs');
+  const loaded = loadLayeredConfig(context);
+  const active = project.levels.phase;
+  const src = loaded.provenance.get('owner.phase')?.file ?? loaded.provenance.get('owner.preset')?.file ?? 'defaults/config.json';
+  if (args.includes('--json')) return console.log(JSON.stringify({ phase: active, profile: project.profile, source: src }, null, 2));
+  console.log(`phase: ${active} (${project.profile})`);
+}
+
+export async function models(context, _project, args) {
+  const { loadLayeredConfig, redactConfig } = await import('./config.mjs');
+  const loaded = loadLayeredConfig(context);
+  const data = redactConfig({
+    models: loaded.effective.user.models,
+    profiles: loaded.effective.user.profiles,
+    hosts: loaded.effective.user.hosts,
+    reviewAgent: loaded.effective.user.reviewAgent,
+  });
+  if (args.includes('--json')) return console.log(JSON.stringify(data, null, 2));
+  const names = Object.keys(data.models ?? {});
+  console.log(names.length ? `models: ${names.join(', ')}` : 'models: none configured (set in ~/.cairvio/config.json via cairvio config set)');
+  if (data.reviewAgent) console.log(`reviewAgent: ${data.reviewAgent}`);
+}
+
 export async function doctor(context, project) {
   const { resolveRuntime } = await import('./versions.mjs');
   const { version: bundledVersion } = await import('./project.mjs');

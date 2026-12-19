@@ -229,7 +229,7 @@ interrupted setup, simultaneous setup and a Python project without package.json.
 
 ## 5. Implement configuration and owner controls
 
-1. [ ] Ship versioned schemas and defaults. Example project file for an existing application:
+1. [x] Ship versioned schemas and defaults. Example project file for an existing application:
 
    ```json
    {
@@ -242,16 +242,16 @@ interrupted setup, simultaneous setup and a Python project without package.json.
    }
    ```
 
-2. [ ] Define allowed keys per scope. Personal preferences include models, launchers, local ports
+2. [x] Define allowed keys per scope. Personal preferences include models, launchers, local ports
    and budgets. Project facts include language, checks and commands. Owner levels alone control
    phase, replies, check levels and card size. Personal settings cannot disable shared checks.
-3. [ ] Merge defaults, allowed user preferences, project overrides and owner values in order.
+3. [x] Merge defaults, allowed user preferences, project overrides and owner values in order.
    Define array replacement and explicit false, zero and empty values. Keep provenance per key.
    Read legacy config only for legacy projects and adoption. Fail on ambiguous mixed layouts.
-4. [ ] Add config show, explain, get, set and edit. Validate before atomic writes, preserve unrelated
+4. [x] Add config show, explain, get, set and edit. Validate before atomic writes, preserve unrelated
    data, redact secrets and identify the file, key and location of invalid input. Omit redundant
    defaults while retaining explicit overrides of inherited preferences.
-5. [ ] Route models, levels, phase, /setup and /models through the same API. Port owner protections
+5. [x] Route models, levels, phase, /setup and /models through the same API. Port owner protections
    before enabling writes. Test direct edits, patch operations and attempts to bypass through config.
 
 **Exit** Compare fixtures with and without a personal home. Gate decisions match, invalid keys fail

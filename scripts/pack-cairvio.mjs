@@ -16,6 +16,8 @@ const win = process.platform === 'win32';
 export const RELEASE_ALLOWLIST = [
   'bin/cairvio.mjs',
   'src',
+  'defaults',
+  'schemas',
   'templates',
   'starter/lang.json',
   'starter/settings.local.json',
@@ -49,6 +51,8 @@ export function stageRelease({ root = kitRoot, stageDir, versionOverride } = {})
       'VERSION',
       'bin/',
       'src/',
+      'defaults/',
+      'schemas/',
       'templates/',
       'starter/lang.json',
       'starter/settings.local.json',

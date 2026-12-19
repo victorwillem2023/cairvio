@@ -64,6 +64,12 @@ const requireField = (ok, key) => {
   if (!ok) throw Error('cairvio.json: invalid or unsupported ' + key);
 };
 
+export const PROJECT_ALLOWED_KEYS = [
+  'schemaVersion', 'version', 'profile', 'language', 'modules', 'commands', 'agents', 'repo',
+  'checks', 'roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'size', 'budget',
+  'deploy', 'board', 'docs', 'map', 'security', 'licences',
+];
+
 export function readProject(root, { checkVersion = true } = {}) {
   for (const legacy of LEGACY_MARKERS) {
     if (existsSync(join(root, legacy))) throw Error('Mixed project layouts: cairvio.json and ' + legacy);
@@ -72,7 +78,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   try { doc = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8')); }
   catch (error) { throw Error('cairvio.json: ' + error.message); }
   requireField(object(doc), 'project');
-  for (const key of Object.keys(doc)) requireField(['schemaVersion', 'version', 'profile', 'language', 'modules', 'commands', 'agents', 'repo'].includes(key), key);
+  for (const key of Object.keys(doc)) requireField(PROJECT_ALLOWED_KEYS.includes(key), key);
   if (doc.repo !== undefined) requireField(typeof doc.repo === 'string' && /^[a-z0-9][a-z0-9-]*\/[a-z0-9_][a-z0-9._-]*$/i.test(doc.repo), 'repo (owner/name)');
   if (doc.schemaVersion !== 1) throw Error('cairvio.json: unsupported schemaVersion ' + JSON.stringify(doc.schemaVersion) + ' (expected 1)');
   requireField(typeof doc.version === 'string' && /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(doc.version), 'version');
@@ -86,6 +92,16 @@ export function readProject(root, { checkVersion = true } = {}) {
     for (const [k, v] of Object.entries(doc.commands)) {
       requireField(['test', 'typecheck', 'build'].includes(k) && typeof v === 'string' && v.trim(), 'commands.' + k);
     }
+  }
+  for (const k of ['roots', 'skipFiles', 'ignoreChanged']) {
+    if (doc[k] !== undefined) requireField(Array.isArray(doc[k]) && doc[k].every(x => typeof x === 'string'), k);
+  }
+  if (doc.tests !== undefined) requireField(typeof doc.tests === 'string', 'tests');
+  for (const k of ['checks', 'boundaries', 'licences']) {
+    if (doc[k] !== undefined) requireField(Array.isArray(doc[k]), k);
+  }
+  for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security']) {
+    if (doc[k] !== undefined) requireField(object(doc[k]), k);
   }
   const path = join(root, '.cairvio/levels.json');
   const text = existsSync(path) ? readFileSync(path, 'utf8') : null;

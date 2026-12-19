@@ -49,6 +49,10 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/config-cli.mjs')).runConfigCli(rest, context);
   }
+  if (verb === 'restore') {
+    const context = createContext(start, { allowOutsideGit: false, allowUninitialized: true });
+    return (await import('../src/restore-cli.mjs')).runRestoreCli(rest, context);
+  }
   if (spec.outsideGit) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
@@ -59,11 +63,14 @@ async function main(rawArgs) {
   }
 
   // Resolve exact project pin before loading runtime code. Never silently substitute latest.
-  // Keep doctor usable even when the pinned runtime is not installed locally yet.
+  // Keep doctor and update usable even when the pinned runtime is not installed locally yet.
   const project = readProject(context.projectRoot, { checkVersion: false });
   if (verb === 'doctor' && !rest.length) {
     process.chdir(context.projectRoot);
     return (await import('../src/runtime.mjs')).doctor(context, project);
+  }
+  if (verb === 'update') {
+    return (await import('../src/update.mjs')).runUpdateCli(rest, context, project);
   }
   const resolved = resolveRuntime({
     pinnedVersion: project.version,

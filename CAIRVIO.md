@@ -259,17 +259,17 @@ and a config edit round-trips. Owner settings survive upgrades.
 
 ## 6. Share file planning, application and recovery
 
-1. [ ] Build one engine for update, init, new, sync, eject, module changes and adopt. Each command
+1. [x] Build one engine for update, init, new, sync, eject, module changes and adopt. Each command
    declares desired changes. The engine classifies ownership, previews diffs, validates all
    destinations including symlinks, checks collisions and locks the worktree before mutation.
-2. [ ] Persist and verify a recovery manifest and original bytes **before the first write**.
+2. [x] Persist and verify a recovery manifest and original bytes **before the first write**.
    install-backup.mjs currently persists after running the installer. Reuse its conflict checks.
    Include new-file markers, modes, ignored state, hooks, workflow.kit Git config and explicitly
    authorised home changes. Store private backups outside the project under the isolated home.
-3. [ ] Record progress durably, check hashes again at apply time, verify results and mark complete.
+3. [x] Record progress durably, check hashes again at apply time, verify results and mark complete.
    On restart detect unfinished operations. Offer cairvio restore even without a valid project
    config. Refuse to overwrite later edits. Interrupt after each write and during restore in tests.
-4. [ ] Implement cairvio update --to VERSION through this engine. Preview changes, prepare the
+4. [x] Implement cairvio update --to VERSION through this engine. Preview changes, prepare the
    runtime first, then switch the pin and integrations. Keep the prior runtime for rollback.
 
 **Exit** Dry runs leave all state unchanged. Failures before, during and after applying a plan

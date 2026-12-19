@@ -307,13 +307,19 @@ export function resolveKeyScope(dotted, explicitScope = null) {
   throw Error(`Unknown config key "${dotted}". Specify a valid key or --scope user|project|owner.`);
 }
 
-/** Atomically writes text to `file` via temp file + rename. */
+/** Atomically writes text to `file` via temp file + rename (with Windows transient-lock retries). */
 export function atomicWriteFile(file, text) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
   try {
     writeFileSync(tmp, text, 'utf8');
-    renameSync(tmp, file);
+    for (let i = 0; i < 6; i++) {
+      try { renameSync(tmp, file); return; }
+      catch (err) {
+        if (i === 5 || !['EPERM', 'EBUSY', 'EACCES'].includes(err?.code)) throw err;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60 * (i + 1));
+      }
+    }
   } catch (err) {
     try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
     throw err;

@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { readConfig } from './config.mjs';
 import { changeBase } from './branch.mjs';
 import { readLevels, needs, FILE } from './levels.mjs';
+import { standalone } from './standalone.mjs';
 import { mainOf, specOf } from './sessionclaims.mjs';
 import { treeOf } from './shippass.mjs';
 import { sensitiveFiles } from './signoff.mjs';
@@ -40,7 +41,8 @@ function requirements(repo, cards, legacy) {
 
 export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
   const config = readConfig(dir);
-  const levels = readLevels(read(join(dir, FILE)), (config.checks ?? []).map(c => c.name));
+  const levelsPath = join(dir, standalone?.levelsFile ?? FILE);
+  const levels = readLevels(existsSync(levelsPath) ? readFileSync(levelsPath, 'utf8') : null, (config.checks ?? []).map(c => c.name));
   const optional = (...args) => { try { return git(dir, ...args); } catch { return null; } };
   const topic = git(dir, 'branch','--show-current');
   if (!topic) throw Error('Review requires a session branch.');
@@ -62,6 +64,24 @@ export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
     at: levels.reviewAt, back: names.filter(f => hot.has(f)), security, sensitive, names,
     shared: names.filter(f => matchesAny(f, config.review?.shared ?? []))});
   const scope = digest([topic, cards, plans]);
-  const key = digest([1, base, tree, scope, decision, effort, security, sensitive, read(join(dir,'workflow/config/models.json'))]);
+  let modelsText = read(join(dir, 'workflow/config/models.json'));
+  if (!modelsText && standalone?.home) {
+    const rawUser = read(join(standalone.home, 'config.json'));
+    if (rawUser) {
+      try {
+        const u = JSON.parse(rawUser);
+        modelsText = JSON.stringify({
+          models: u?.models ?? null,
+          assignments: u?.assignments ?? null,
+          overrides: u?.overrides ?? null,
+          defaultProfile: u?.defaultProfile ?? null,
+          profiles: u?.profiles ?? null,
+          retry: u?.retry ?? null,
+          localCoding: u?.localCoding ?? null,
+        });
+      } catch { modelsText = rawUser; }
+    }
+  }
+  const key = digest([1, base, tree, scope, decision, effort, security, sensitive, modelsText]);
   return { ...decision, key, scope, base, tree, topic, plans, size, effort, security: security || !!sensitive.length };
 }

@@ -209,7 +209,7 @@ async function finish(topic, o) {
     throw e;
   }
   if (!o.noChecks) finishChecks(dir, sat);
-  requireReview(dir);
+  requireReview(dir, sat ? { extraBases: [sat] } : undefined);
   const card = cardOf(topic);
   const subject = git(dir, 'log', '-1', '--format=%s');
   recordShip(topic, dir, card, subject); // what it took, kept for the retro and the ranking (workflow/tools/shipped.mjs)

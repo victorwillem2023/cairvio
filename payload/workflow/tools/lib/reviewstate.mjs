@@ -42,21 +42,40 @@ export function recordVerdict(ctx, state, verdict, seconds) {
   return { history:[...state.history,entry], repairs:entry.recheck ? state.repairs + 1 : 0 };
 }
 
-export function gatePassed(dir, tree, base) {
+export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
   if (shipPassOf(dir) === tree) return true;
   if (base === undefined) return gatePassOf(dir)?.split(' ')[0] === tree;
   const recorded = gatePassOf(dir);
   const inputs = untrackedInputs(dir);
   if (recorded === [tree, base, '', inputs].join(' ')) return true;
-  if (standalone && recorded === [tree, base, '--all', standalone.passKey ?? '', inputs].join(' ')) return true;
+  if (standalone && recorded) {
+    const passKey = standalone.passKeyFor ? standalone.passKeyFor(dir) : (standalone.passKey ?? '');
+    const bases = [...new Set([base, ...extraBases].filter(Boolean))];
+    const suffix = ` ${inputs} ${passKey}`;
+    if (recorded.endsWith(suffix)) {
+      for (const b of bases) {
+        const prefix = `${tree} ${b} `;
+        if (!recorded.startsWith(prefix)) continue;
+        const flagStr = recorded.slice(prefix.length, recorded.length - suffix.length);
+        const tokens = flagStr.split(' ').filter(Boolean);
+        let ok = tokens.includes('--all');
+        for (let i = 0; ok && i < tokens.length; i++) {
+          if (tokens[i] === '--all' || tokens[i] === '--ship') continue;
+          if (tokens[i] === '--base' && tokens[i + 1] === b) { i++; continue; }
+          ok = false;
+        }
+        if (ok) return true;
+      }
+    }
+  }
   return false;
 }
 
-export function requireReview(dir) {
+export function requireReview(dir, opts) {
   const ctx = reviewContext(dir);
   const state = loadReview(dir);
   const step = nextStep(ctx,state);
-  if (!gatePassed(dir,ctx.tree,ctx.base)) throw Error('Run the gate on the current files before handover or finish. Review pending.');
+  if (!gatePassed(dir,ctx.tree,ctx.base,opts)) throw Error('Run the gate on the current files before handover or finish. Review pending.');
   if (step === 'skip') return;
   if (step !== 'ready')
     throw Error('Review pending (' + step + '). Follow the independent review step in /build in ' + dir + ' before handover or finish.');

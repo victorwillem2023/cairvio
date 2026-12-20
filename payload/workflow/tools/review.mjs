@@ -2,19 +2,22 @@
 // Run one independent pass on the gated change. Repairs stay with the builder in /work or /build.
 import './lib/nowindow.mjs';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
 import { gatePassed, loadReview, nextStep, recordVerdict, saveReview } from './lib/reviewstate.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 function run(dir, { shouldRun = false, builder } = {}) {
   const ctx = reviewContext(dir);
   let state = loadReview(dir);
   let step = nextStep(ctx,state);
-  if (!gatePassed(dir,ctx.tree,ctx.base)) throw Error('Run npm run gate on the current files first.');
+  if (!gatePassed(dir,ctx.tree,ctx.base)) throw Error(standalone ? 'Run cairvio gate on the current files first.' : 'Run npm run gate on the current files first.');
   if (step === 'skip') return console.log('Review skipped. No required trigger.');
   if (step === 'review' || step === 'recheck') {
     console.log('Independent ' + step + ' required. ' + ctx.why.join(', '));
-    if (!shouldRun) throw Error('Run node workflow/tools/review.mjs --run [builder] in the session.');
+    if (!shouldRun) throw Error(standalone ? 'Run cairvio review --run [builder] in the session.' : 'Run node workflow/tools/review.mjs --run [builder] in the session.');
     const started = Date.now();
     const verdict = launchReview(dir,ctx,state.history.at(-1),builder);
     if (reviewContext(dir).key !== ctx.key) throw Error('The review inputs changed. Run checks again.');
@@ -44,7 +47,8 @@ function claim(lock) {
   }
 }
 
-if (import.meta.main) {
+const isMain = import.meta.main || (Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href);
+if (isMain) {
   try {
     const dir = process.cwd();
     const lock = reviewFile(dir) + '.lock';

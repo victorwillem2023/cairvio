@@ -132,8 +132,12 @@ export function without(full, paths) {
 }
 
 /** The settings of the project at `root` (default: the current folder). */
-export const readConfig = (root = '.') => standalone && resolve(root) === standalone.projectRoot
-  ? structuredClone(standalone.config) : configFrom(fileReader(root));
+export const readConfig = (root = '.') => {
+  if (standalone && resolve(root) === standalone.projectRoot) return structuredClone(standalone.config);
+  const read = fileReader(root);
+  if (standalone?.configAt && read('cairvio.json') != null) return standalone.configAt(read, resolve(root));
+  return configFrom(read);
+};
 
 
 /** True when the project at `root` keeps its settings in the folder (else in the legacy file, or none). */

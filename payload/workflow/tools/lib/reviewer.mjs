@@ -7,6 +7,7 @@ import { addedLines } from './securityscan.mjs';
 import { spawnSync } from 'node:child_process';
 import { readModels, resolve, effectiveConfig, hostModelRef } from '../models.mjs';
 import { FINDINGS } from './shipped.mjs';
+import { standalone } from './standalone.mjs';
 
 const dimensions = ['requirements','architecture','maintainability','edgeCases','tests','uncertainty'];
 const words = s => typeof s === 'string' && s.trim().length > 0;
@@ -102,7 +103,11 @@ function isWriter(pick, writers) {
 }
 export function reviewTarget(dir, builder, options = {}) {
   const cfg = readModels(dir);
-  if (!cfg) throw Error('Missing workflow/config/models.json. Add a review model or run npm run models -- review.');
+  if (!cfg) {
+    throw Error(standalone
+      ? 'No models configured in ~/.cairvio/config.json. Add a review model or run cairvio models.'
+      : 'Missing workflow/config/models.json. Add a review model or run npm run models -- review.');
+  }
   const eff = effectiveConfig(cfg, options.profile);
   const pick = eff.overrides?.independentReview ? resolve(cfg, 'review', 'independentReview', builder, undefined, options) : resolve(cfg, 'review', undefined, builder, undefined, options);
   if (!builder && !options.writers?.length) {
@@ -111,7 +116,10 @@ export function reviewTarget(dir, builder, options = {}) {
   }
   const raw = pick.agent ?? (pick.opencode ? 'opencode' : undefined);
   const agent = AGENT_ALIASES[raw] ?? raw;
-  if (!AGENTS.includes(agent)) throw Error('Review model ' + pick.model + ' has no supported agent in workflow/config/models.json. Use "agent": "codex", "claude", "antigravity" "pi" or "opencode".');
+  if (!AGENTS.includes(agent)) {
+    const where = standalone ? '~/.cairvio/config.json' : 'workflow/config/models.json';
+    throw Error('Review model ' + pick.model + ' has no supported agent in ' + where + '. Use "agent": "codex", "claude", "antigravity" "pi" or "opencode".');
+  }
   return { ...pick, agent };
 }
 /** CLI binary and fixed arguments for a resolved review target (no prompt yet). */

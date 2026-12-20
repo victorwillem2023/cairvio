@@ -8,6 +8,7 @@ import { readConfig } from './lib/config.mjs';
 import { sensitiveFiles } from './lib/signoff.mjs';
 import { matchesAny } from './lib/glob.mjs';
 import { join } from 'node:path';
+import { standalone } from './lib/standalone.mjs';
 import {
   FILE, STAGES, validate, chooseProfile, effectiveConfig, resolveProfile, retryPolicy, localCodingPolicy,
   EFFORTS, EFFORT_RANK, TRIGGERS, requireValid, isObject,
@@ -25,9 +26,28 @@ export {
 
 export function readModels(root = '.') {
   const path = join(root, file);
-  if (!existsSync(path)) return null;
-  try { return validate(JSON.parse(readFileSync(path, 'utf8'))); }
-  catch (error) { throw new Error(file + ' - ' + error.message); }
+  if (existsSync(path)) {
+    try { return validate(JSON.parse(readFileSync(path, 'utf8'))); }
+    catch (error) { throw new Error(file + ' - ' + error.message); }
+  }
+  if (!standalone?.home) return null;
+  const userFile = join(standalone.home, 'config.json');
+  if (!existsSync(userFile)) return null;
+  let userDoc;
+  try { userDoc = JSON.parse(readFileSync(userFile, 'utf8')); }
+  catch (error) { throw new Error('~/.cairvio/config.json - ' + error.message); }
+  if (!userDoc?.models || !Object.keys(userDoc.models).length) return null;
+  const raw = {
+    models: userDoc.models,
+    assignments: userDoc.assignments ?? {},
+    overrides: userDoc.overrides ?? {},
+    ...(userDoc.defaultProfile ? { defaultProfile: userDoc.defaultProfile } : {}),
+    ...(userDoc.profiles && Object.keys(userDoc.profiles).length ? { profiles: userDoc.profiles } : {}),
+    ...(userDoc.retry ? { retry: userDoc.retry } : {}),
+    ...(userDoc.localCoding ? { localCoding: userDoc.localCoding } : {}),
+  };
+  try { return validate(raw); }
+  catch (error) { throw new Error('~/.cairvio/config.json - ' + error.message); }
 }
 
 export function buildStage(levels, size, effort, { attempts = 0, sensitive = [] } = {}) {

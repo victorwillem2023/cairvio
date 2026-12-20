@@ -3,7 +3,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readConfig } from './lib/config.mjs';
 import { shippedFile, shippedRecords } from './lib/codestate.mjs';
 import { recordsText } from './lib/shipped.mjs';
@@ -62,7 +63,8 @@ export function landed(root, topic, partial) {
   } catch (e) { console.warn('Quality evaluation incomplete: ' + e.message); }
 }
 
-if (import.meta.main) {
+const isMain = import.meta.main || (Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href);
+if (isMain) {
   const root = process.cwd(), file = pathOf(root);
   if (process.argv.includes('--trends')) console.log(qualityLines(shippedRecords(root)).join('\n'));
   else if (existsSync(file)) console.log(readFileSync(file,'utf8'));

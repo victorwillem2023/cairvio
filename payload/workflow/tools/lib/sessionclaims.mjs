@@ -8,6 +8,7 @@ import { MAIN } from './branch.mjs';
 import { DOCS, claimOf, resolvePath, settledFiles, sharedFiles } from './claims.mjs';
 import { configFrom } from './config.mjs';
 import { rulesFileOf } from './agents.mjs';
+import { standalone } from './standalone.mjs';
 
 const run = (cwd, args) => { try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim(); } catch { return null; } };
 const read = (f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
@@ -34,7 +35,10 @@ export function resolverFor(main) {
 }
 
 /** A topic's spec: the session folder's copy first (the one being built), else the one waiting in the main folder. */
-export const specOf = (main, topic, dir) => (dir && read(join(dir, 'workflow/specs', `${topic}.md`))) || read(join(main, 'workflow/specs', `${topic}.md`));
+export const specOf = (main, topic, dir) => {
+  const specDir = standalone?.specDir ?? 'workflow/specs';
+  return (dir && read(join(dir, specDir, `${topic}.md`))) || read(join(main, specDir, `${topic}.md`));
+};
 
 /**
  * The files a folder changed: committed since it left main (or the session it is stacked on, `on`: the base's files are the

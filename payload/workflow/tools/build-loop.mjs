@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Opt-in build loop: one approved implementation turn, deterministic validation, targeted repairs and independent review.
 import './lib/nowindow.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runBuildLoop } from './lib/buildrunner.mjs';
 
 function parse(args) {
@@ -56,6 +58,7 @@ async function main(args) {
   else process.exitCode = 1;
 }
 
-if (import.meta.main) {
+const isMain = import.meta.main || (Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href);
+if (isMain) {
   main(process.argv.slice(2)).catch((error) => { console.error('build:loop stopped. ' + error.message); process.exitCode = 1; });
 }

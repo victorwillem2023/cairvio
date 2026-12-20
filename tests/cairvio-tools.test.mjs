@@ -23,6 +23,7 @@ function makeScratch(t, docOverrides = {}) {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-tools-')));
   t.after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: join(temp, 'empty.gitconfig'), CAIRVIO_HOME: join(temp, 'home') };
+  delete env.CI;
   for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, windowsHide: true, encoding: 'utf8' }).trim();
   const cli = (cwd, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd, env, windowsHide: true, encoding: 'utf8' });
@@ -217,4 +218,139 @@ test('cairvio.json accepts ai.wrapper and gate reports cairvio.json when missing
   const passed = cli(repo, 'gate');
   assert.equal(passed.status, 0, `cairvio gate failed:\nSTDOUT:\n${passed.stdout}\nSTDERR:\n${passed.stderr}`);
   assert.match(passed.stdout, /models only through src\/providers\/ai\.ts/);
+});
+
+test('readConfig and reviewContext read cairvio.json and .cairvio/levels.json for a linked session worktree from main', t => {
+  const { temp, repo, env, git } = makeScratch(t);
+  // Main is on production (where medium docs changes require review) and example/fixture.
+  mkdirSync(join(repo, '.cairvio'), { recursive: true });
+  writeFileSync(join(repo, '.cairvio/levels.json'), JSON.stringify({ phase: 'production' }, null, 2) + '\n');
+  git(repo, 'add', '-A');
+  git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'add levels');
+
+  const wt = join(temp, 'app-linked-card');
+  git(repo, 'worktree', 'add', '-q', '-b', 'linked-card', wt, 'main');
+  git(wt, 'config', 'branch.linked-card.card', '947');
+  // Linked worktree overrides both cairvio.json board repo and .cairvio/levels.json phase.
+  const wtDoc = JSON.parse(readFileSync(join(wt, 'cairvio.json'), 'utf8'));
+  wtDoc.repo = 'example/worktree-fixture';
+  wtDoc.board = { project: 1, owner: 'example', repo: 'example/worktree-fixture' };
+  writeFileSync(join(wt, 'cairvio.json'), JSON.stringify(wtDoc, null, 2) + '\n');
+  writeFileSync(join(wt, '.cairvio/levels.json'), JSON.stringify({ phase: 'prototype' }, null, 2) + '\n');
+  git(wt, 'add', '-A');
+  git(wt, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'worktree config');
+  // Reset main's base comparison so only README.md is changed in the diff under test.
+  const wtBase = git(wt, 'rev-parse', 'HEAD');
+  writeFileSync(join(wt, 'README.md'), 'small docs note\n');
+  git(wt, 'add', '-A');
+  git(wt, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'docs note');
+
+  // Legacy 5.x sibling directory (no cairvio.json) still falls back to workflow/config/*.json.
+  const legacyDir = join(temp, 'legacy-sibling');
+  mkdirSync(join(legacyDir, 'workflow/config'), { recursive: true });
+  writeFileSync(join(legacyDir, 'workflow/config/board.json'), JSON.stringify({ board: { repo: 'legacy/repo' } }));
+
+  // Stub `gh` via WORKFLOW_GH so reviewContext can verify the approved plan on example/fixture#947 offline.
+  const fakeGh = join(temp, 'fake-gh.mjs');
+  const issueJson = JSON.stringify({
+    labels: [{ name: 'effort: medium' }],
+    comments: [{ body: '<!-- kit:plan -->\n**Approved plan** (2026-12-20)\nUpdate docs.\n' }],
+  });
+  writeFileSync(fakeGh, `
+    const args = process.argv.slice(2);
+    if (!args.includes('example/worktree-fixture')) { console.error('unexpected repo:', args); process.exit(2); }
+    process.stdout.write(process.env.FAKE_GH_ISSUE);
+  `);
+
+  const probe = `
+    import { createContext, readProject } from ${JSON.stringify(new URL('../src/project.mjs', import.meta.url).href)};
+    import { bind } from ${JSON.stringify(new URL('../src/runtime.mjs', import.meta.url).href)};
+    import { readConfig } from ${JSON.stringify(new URL('../payload/workflow/tools/lib/config.mjs', import.meta.url).href)};
+    import { reviewContext } from ${JSON.stringify(new URL('../payload/workflow/tools/lib/reviewcontext.mjs', import.meta.url).href)};
+    const [bindRoot, wtDir, legacyDir, base] = process.argv.slice(1);
+    process.chdir(bindRoot);
+    const ctx = createContext(bindRoot);
+    bind(ctx, readProject(bindRoot));
+    const wtCfg = readConfig(wtDir);
+    const legacyCfg = readConfig(legacyDir);
+    const rc = reviewContext(wtDir, { base });
+    console.log(JSON.stringify({ boardRepo: wtCfg.board?.repo, legacyRepo: legacyCfg.board?.repo, key: rc.key, due: rc.due }));
+  `;
+  const runProbe = (bindRoot) => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', probe, bindRoot, wt, legacyDir, wtBase], {
+      cwd: bindRoot,
+      env: { ...env, WORKFLOW_GH: fakeGh, FAKE_GH_ISSUE: issueJson },
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    assert.equal(r.status, 0, `probe (${bindRoot}) failed:\nSTDOUT:\n${r.stdout}\nSTDERR:\n${r.stderr}`);
+    return JSON.parse(r.stdout.trim());
+  };
+
+  const fromMain = runProbe(repo);
+  const fromWorktree = runProbe(wt);
+  assert.equal(fromMain.boardRepo, 'example/worktree-fixture');
+  assert.equal(fromMain.legacyRepo, 'legacy/repo');
+  assert.equal(fromMain.due, false);
+  assert.equal(fromMain.key, fromWorktree.key);
+});
+
+test('cairvio review and pilot actually execute in standalone mode and gatePassed matches standalone gate passes', t => {
+  const { temp, repo, git, cli, ok } = makeScratch(t);
+  mkdirSync(join(repo, '.cairvio'), { recursive: true });
+  writeFileSync(join(repo, '.cairvio/levels.json'), JSON.stringify({ phase: 'prototype' }, null, 2) + '\n');
+  git(repo, 'add', '-A');
+  git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'add levels');
+
+  // cairvio pilot must actually execute (not silently exit 0 due to import.meta.main)
+  const pilotOut = ok(repo, 'pilot');
+  assert.match(pilotOut, /Quality pilot|Too little history|shipped/i);
+
+  // Linked session worktree with a docs-only change (no review trigger)
+  const wt = join(temp, 'app-docs-note');
+  git(repo, 'worktree', 'add', '-q', '-b', 'docs-note', wt, 'main');
+  writeFileSync(join(wt, 'README.md'), 'hello\n');
+  git(wt, 'add', '-A');
+  git(wt, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Docs: add note');
+
+  // Before gate: cairvio review must execute and refuse because gate has not passed yet
+  const beforeGate = cli(wt, 'review');
+  assert.notEqual(beforeGate.status, 0);
+  assert.match(beforeGate.stderr, /Run cairvio gate on the current files first\./);
+
+  // After cairvio gate: cairvio review recognizes the standalone gate pass (passKey/inputs order)
+  ok(wt, 'gate');
+  const afterGate = ok(wt, 'review');
+  assert.match(afterGate, /Review skipped\. No required trigger\./);
+
+  // Code change requires review: after cairvio gate, cairvio review must reach "Independent review required."
+  writeFileSync(join(wt, 'src/value.ts'), 'export const value = 2;\n');
+  git(wt, 'add', '-A');
+  git(wt, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Core: bump value');
+  ok(wt, 'gate');
+  const needsReview = cli(wt, 'review');
+  assert.notEqual(needsReview.status, 0);
+  assert.match(needsReview.stdout, /Independent review required\./);
+  assert.match(needsReview.stderr, /Run cairvio review --run/);
+
+  // Re-test session --finish on a docs-only branch when main moved (finishChecks runs gate --base <sat>)
+  git(repo, 'config', 'user.name', 'Fixture');
+  git(repo, 'config', 'user.email', 'test@example.com');
+  const origin = join(temp, 'origin.git');
+  git(temp, 'init', '-q', '--bare', origin);
+  git(repo, 'remote', 'add', 'origin', origin);
+  git(repo, 'push', '-q', '-u', 'origin', 'main');
+  const wt2 = join(temp, 'app-finish-ok');
+  git(repo, 'worktree', 'add', '-q', '-b', 'finish-ok', wt2, 'main');
+  writeFileSync(join(wt2, 'README.md'), 'finish test\n');
+  git(wt2, 'add', '-A');
+  git(wt2, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Docs: finish test');
+  // Advance main so finish rebases wt2 and runs finishChecks with --base <sat>
+  writeFileSync(join(repo, 'CHANGELOG.md'), '# Changelog\n');
+  git(repo, 'add', '-A');
+  git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'Docs: changelog');
+
+  const finishOut = ok(repo, 'session', '--finish', 'finish-ok', '--subject', 'Docs: finish test');
+  assert.match(finishOut, /On local main, not pushed/);
+  assert.match(git(repo, 'log', '-1', '--format=%s'), /Docs: finish test/);
 });

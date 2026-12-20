@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { standalone } from './standalone.mjs';
 
 const git = (dir, args, env = {}) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const passFile = (dir) => resolve(dir, git(dir, ['rev-parse', '--git-path', 'workflow-ship-pass']));
@@ -62,7 +63,7 @@ export function isTreeish(dir, ref) {
  */
 export function untrackedInputs(dir) {
   const h = createHash('sha1').update(existsSync(join(dir, '.env')) ? readFileSync(join(dir, '.env')) : '');
-  const specs = join(dir, 'workflow/specs');
+  const specs = join(dir, standalone?.specDir ?? 'workflow/specs');
   // the pages the tools make there (board, change and plan pages, .html) are no input of the gate
   if (existsSync(specs)) for (const f of readdirSync(specs).sort()) { const p = join(specs, f); if (!f.endsWith('.html') && statSync(p).isFile()) h.update(`\0${f}\0`).update(readFileSync(p)); }
   return h.digest('hex');

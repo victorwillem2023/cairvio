@@ -10,6 +10,7 @@ import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
+import { readProject } from './project.mjs';
 
 let moduleHooksInstalled = false;
 function installModuleResolveHooks(runtimeRoot) {
@@ -45,21 +46,25 @@ const MOVED = { 'workflow/specs/**': '.cairvio/specs/**', 'workflow/config/**': 
 export const IGNORE_CHANGED = [...DEFAULTS.ignoreChanged.map(p => MOVED[p] ?? p).filter(p => !p.startsWith('workflow/')),
   '.cairvio/loosened-ok.json'];
 
-export function bind(context, project) {
-  const pkg = existsSync('package.json') ? JSON.parse(readFileSync('package.json', 'utf8')) : {};
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  const mods = new Set(project.modules ?? []);
-  const enabled = {
-    lint: !!deps['@biomejs/biome'] || existsSync('biome.json'),
-    unused: !!deps.knip || existsSync('knip.json'),
-    audit: existsSync('package-lock.json'),
-    // Browser checks belong to the UI module.
-    starts: false,
-    'page weight': mods.has('ui') && existsSync('src/web'),
-    speed: false,
-    'style drift': false,
-    infra: (mods.has('deploy') || mods.has('cluster') || existsSync('infra')) && (existsSync('infra') || existsSync('deploy/helm')),
+export function bind(context, project, { noRecordPass = false } = {}) {
+  const enabledFor = (mods, has, readPkg) => {
+    const pkg = readPkg();
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    return {
+      lint: !!deps['@biomejs/biome'] || has('biome.json'),
+      unused: !!deps.knip || has('knip.json'),
+      audit: has('package-lock.json'),
+      // Browser checks belong to the UI module.
+      starts: false,
+      'page weight': mods.has('ui') && has('src/web'),
+      speed: false,
+      'style drift': false,
+      infra: (mods.has('deploy') || mods.has('cluster') || has('infra')) && (has('infra') || has('deploy/helm')),
+    };
   };
+  const rootHas = (p) => existsSync(join(context.projectRoot, p));
+  const rootPkg = () => (rootHas('package.json') ? JSON.parse(readFileSync(join(context.projectRoot, 'package.json'), 'utf8')) : {});
+  const enabled = enabledFor(new Set(project.modules ?? []), rootHas, rootPkg);
   const languages = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/lang.json'), 'utf8'));
   const language = languages[project.language === 'typescript' ? 'ts' : project.language]?.config;
   // Each key the language sets replaces the default whole, as in a 5.x install with --lang (its naming has no sorted rule).
@@ -68,22 +73,33 @@ export function bind(context, project) {
     project.modules,
     { ...DEFAULTS, ...structuredClone(language ?? {}) }
   );
-  const commands = { testAll: project.commands?.test, typecheck: project.commands?.typecheck };
-  if (project.commands?.build) commands.build = project.commands.build;
   const baseChecks = language?.checks ?? DEFAULTS.checks.filter(c => enabled[c.name] !== false);
   const builtInNames = new Set([...QUALITY, ...SAFETY, ...DEFAULTS.checks.map(c => c.name), ...baseChecks.map(c => c.name)]);
-  let checks = baseChecks;
-  if (Array.isArray(project.checks) && project.checks.length) {
+  const resolveCommands = (doc) => {
+    const out = { testAll: doc?.commands?.test, typecheck: doc?.commands?.typecheck };
+    if (doc?.commands?.build) out.build = doc.commands.build;
+    return out;
+  };
+  const resolveChecks = (doc, docBaseChecks = baseChecks) => {
+    const names = docBaseChecks === baseChecks
+      ? builtInNames
+      : new Set([...QUALITY, ...SAFETY, ...DEFAULTS.checks.map(c => c.name), ...docBaseChecks.map(c => c.name)]);
+    if (!Array.isArray(doc?.checks) || !doc.checks.length) return docBaseChecks;
     const custom = [];
-    for (const c of project.checks) {
-      if (builtInNames.has(c?.name)) throw Error(`cairvio.json: checks entry "${c.name}" cannot override a built-in check.`);
+    for (const c of doc.checks) {
+      if (names.has(c?.name)) throw Error(`cairvio.json: checks entry "${c.name}" cannot override a built-in check.`);
       custom.push(structuredClone(c));
     }
-    checks = [...baseChecks, ...custom];
-  }
-  const buildEffectiveConfig = (doc, archModules) => {
+    return [...docBaseChecks, ...custom];
+  };
+  // Validate main project checks eagerly on bind().
+  resolveChecks(project, baseChecks);
+  const buildEffectiveConfig = (doc, archModules, docEnabled = enabled) => {
     const docLang = languages[doc?.language === 'typescript' ? 'ts' : doc?.language]?.config;
-    const docMerged = doc?.language === project.language
+    const docBaseChecks = docEnabled === enabled && doc?.language === project.language
+      ? baseChecks
+      : (docLang?.checks ?? DEFAULTS.checks.filter(c => docEnabled[c.name] !== false));
+    const docMerged = doc?.language === project.language && JSON.stringify(doc?.modules ?? []) === JSON.stringify(project.modules ?? [])
       ? merged
       : mergeModuleRuntimeConfig(context.runtimeRoot, doc?.modules ?? project.modules, { ...DEFAULTS, ...structuredClone(docLang ?? {}) });
     const ic = Array.isArray(doc?.ignoreChanged)
@@ -95,8 +111,8 @@ export function bind(context, project) {
       baseline: '.cairvio/baseline.json',
       tests: doc?.tests ?? docLang?.tests ?? 'tests/**/*.test.ts',
       testPicking: false,
-      commands,
-      checks,
+      commands: resolveCommands(doc),
+      checks: resolveChecks(doc, docBaseChecks),
       ignoreChanged: ic,
     };
     for (const k of ['skipFiles', 'boundaries', 'licences']) {
@@ -120,13 +136,16 @@ export function bind(context, project) {
   const archModulesPath = join(context.projectRoot, '.cairvio', 'arch-modules.json');
   const archModules = existsSync(archModulesPath) ? JSON.parse(readFileSync(archModulesPath, 'utf8')) : undefined;
   const config = buildEffectiveConfig(project, archModules);
-  const configAt = (read) => {
+  const configAt = (read, dir = null) => {
     const raw = read('cairvio.json');
     if (!raw) return {};
     const doc = JSON.parse(raw);
     const rawMod = read('.cairvio/arch-modules.json');
     const mod = rawMod ? JSON.parse(rawMod) : undefined;
-    return buildEffectiveConfig(doc, mod);
+    const has = (p) => (dir ? existsSync(join(dir, p)) : read(p) != null);
+    const readPkg = () => { const t = read('package.json'); try { return t ? JSON.parse(t) : {}; } catch { return {}; } };
+    const docEnabled = enabledFor(new Set(doc?.modules ?? []), has, readPkg);
+    return buildEffectiveConfig(doc, mod, docEnabled);
   };
   const OBJ_KEYS = ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai'];
   const VAL_KEYS = ['roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'licences', 'checks'];
@@ -185,19 +204,30 @@ export function bind(context, project) {
       { cwd: context.projectRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
     return { ok: r.status === 0, out: r.error?.message ?? (r.stdout ?? '') + (r.stderr ?? '') };
   }
-  function computePassKey() {
+  function computePassKeyFor(dir, targetProject = project, targetConfig = config) {
     const h = createHash('sha256');
-    h.update(`ver:${project.version}\0`);
+    h.update(`ver:${targetProject.version}\0`);
     for (const f of ['VERSION', 'src/runtime.mjs', 'payload/workflow/tools/gate.mjs']) {
       const p = join(context.runtimeRoot, f);
       if (existsSync(p)) h.update(`rt:${f}\0`).update(readFileSync(p));
     }
-    h.update(`policy:${JSON.stringify({ config, levels: project.levels, modules: project.modules, profile: project.profile, language: project.language })}\0`);
+    h.update(`policy:${JSON.stringify({ config: targetConfig, levels: targetProject.levels, modules: targetProject.modules, profile: targetProject.profile, language: targetProject.language })}\0`);
     for (const dep of ['package.json', 'package-lock.json', 'pyproject.toml', 'uv.lock', 'go.mod', 'Cargo.toml']) {
-      const p = join(context.projectRoot, dep);
+      const p = join(dir, dep);
       if (existsSync(p)) h.update(`dep:${dep}\0`).update(readFileSync(p));
     }
     return h.digest('hex').slice(0, 24);
+  }
+  const passKey = computePassKeyFor(context.projectRoot);
+  function passKeyFor(dir) {
+    if (!dir || resolve(dir) === context.projectRoot) return passKey;
+    const read = (p) => { const at = join(dir, p); return existsSync(at) ? readFileSync(at, 'utf8') : null; };
+    if (read('cairvio.json') == null) return passKey;
+    try {
+      const targetProject = readProject(dir, { checkVersion: false });
+      const targetConfig = configAt(read, dir);
+      return computePassKeyFor(dir, targetProject, targetConfig);
+    } catch { return passKey; }
   }
   bindProject({
     ...context,
@@ -214,7 +244,9 @@ export function bind(context, project) {
     profile: project.profile,
     language: project.language,
     cliBin: join(context.runtimeRoot, 'bin/cairvio.mjs'),
-    passKey: computePassKey(),
+    passKey,
+    passKeyFor,
+    noRecordPass,
   });
 }
 
@@ -234,14 +266,14 @@ export async function runScript(name, context, project, args = []) {
   await import(pathToFileURL(file).href);
 }
 
-export async function gate(context, project, flags) {
+export async function gate(context, project, flags, opts = {}) {
   if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
   if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
     (await import('./glue.mjs')).checkSync(context, project);
   } else if (project.agents?.length) {
     (await import('./hooks.mjs')).harness('--check', context, project);
   }
-  bind(context, project);
+  bind(context, project, opts);
   process.argv.splice(2, Infinity, ...new Set([...flags, '--all']));
   await import('../payload/workflow/tools/gate.mjs');
 }
@@ -266,7 +298,7 @@ export async function checkShip(context, project) {
     return { topic, from, to };
   }
   const before = snapshot();
-  await gate(context, project, ['--ship']);
+  await gate(context, project, ['--ship'], { noRecordPass: true });
   if (process.exitCode) return;
   if (JSON.stringify(snapshot()) !== JSON.stringify(before)) throw Error('Branch changed during the gate. Run ship --check again.');
   console.log(`Local fast-forward possible: main -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);

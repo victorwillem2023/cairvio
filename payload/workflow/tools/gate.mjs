@@ -138,12 +138,19 @@ async function okLoosened() {
 }
 // the plain gate on exactly the files, base, flags and .env it passed on before tells nothing new either; nor after gate:ship passed
 // on those files (it runs more). Said, and not run again: a session ran it six times, the same files four of them
-const quickKey = !flag('--ship') && !process.env.CI && (!standalone || standalone.passKey) ? (() => {
-  try { return [treeOf('.'), base, args.filter((a) => a !== '--fresh').join(' '), untrackedInputs('.'), ...(standalone?.passKey ? [standalone.passKey] : [])].join(' '); } catch { return null; }
+const resolvedBase = gitOk('rev-parse', '--verify', `${base}^{commit}`) || base;
+const quickFlags = [];
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--fresh') continue;
+  if (args[i] === '--base' && i + 1 < args.length) { quickFlags.push('--base', resolvedBase); i++; continue; }
+  quickFlags.push(args[i]);
+}
+const quickKey = (!flag('--ship') || standalone) && !process.env.CI && !standalone?.noRecordPass && (!standalone || standalone.passKey) ? (() => {
+  try { return [treeOf('.'), resolvedBase, quickFlags.join(' '), untrackedInputs('.'), ...(standalone?.passKey ? [standalone.passKey] : [])].join(' '); } catch { return null; }
 })() : null;
-if (quickKey && !flag('--fresh')) {
+if (!process.env.CI && !flag('--ship') && quickKey && !flag('--fresh')) {
   if (gatePassOf('.') === quickKey) { for (const l of gatePassAdvice('.')) console.log(l); console.log('gate passed on exactly these files already: not run again (a change, or --fresh, runs it)'); process.exit(0); }
-  if (!standalone && !args.length && shipPassOf('.') === quickKey.split(' ')[0]) { console.log('gate:ship passed on exactly these files: not run again (a change, or --fresh, runs it)'); process.exit(0); }
+  if (!standalone && !args.length && shipPassOf('.') === quickKey.split(' ')[0]) { console.log('gate:ship passed on exactly these files already: not run again (a change, or --fresh, runs it)'); process.exit(0); }
 }
 const said = []; // the advice this run says, kept with its pass so a skipped run says it again
 function listFiles() {

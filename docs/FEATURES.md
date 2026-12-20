@@ -124,8 +124,9 @@ Cairvio records explicit plan saves, private local amendments (`cairvio board --
 
 | Command | What it tells you |
 | --- | --- |
-| `cairvio history --card 42` | Original approved plan, pending amendments, advisory scope differences, check freshness, and delivery status for card #42. |
-| `cairvio history --session <id> --json` | Deterministic JSON report for one session (add `--details` in text mode for expanded plan and amendment excerpts). |
+| `cairvio history --card 42` | Original approved plan, pending amendments, recorded decisions, advisory scope differences, check freshness, and delivery status for card #42. |
+| `cairvio history --session <id> --json` | Deterministic JSON report for one session (add `--details` in text mode for expanded plan, decision, and amendment excerpts). |
+| `cairvio board --decision 42 --propose "..."` | Record a local decision proposal (`--approve <id>` / `--reject <id>` / `--supersedes <id>` / `--reason "..."` manage lifecycle locally without calling GitHub; explicit `## Decisions` bullets in plans are also captured automatically). |
 
 History is retained locally until you remove it: delete `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` to clear local history for one project (only delete `<git-common-dir>/cairvio-checkout-id` if you want to reset identity for every subproject in that Git checkout).
 

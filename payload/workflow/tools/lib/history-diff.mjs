@@ -311,8 +311,18 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       return { schemaVersion: 1, found: false, mode: 'card', boardRepo: repo, cardNumber: card, sessions: [], revisions: [], message: `No plan recorded for card #${card}.` };
     }
     const history = store.getCardHistory(repo, card);
-    if (!history.revisions.length && !history.sessions.length) {
-      return { schemaVersion: 1, found: false, mode: 'card', boardRepo: repo, cardNumber: card, sessions: [], revisions: [], message: `No plan recorded for card #${card}.` };
+    const cardDecisions = store.listDecisions({ boardRepo: repo, cardNumber: card }).map((d) => ({
+      decisionId: d.decisionId,
+      statement: d.statement,
+      status: d.status,
+      authority: d.authority,
+      reason: d.reason,
+      supersedesDecisionId: d.supersedesDecisionId,
+      planRevisionId: d.planRevisionId,
+      updatedAt: d.updatedAt,
+    }));
+    if (!history.revisions.length && !history.sessions.length && !cardDecisions.length) {
+      return { schemaVersion: 1, found: false, mode: 'card', boardRepo: repo, cardNumber: card, sessions: [], revisions: [], decisions: [], message: `No plan recorded for card #${card}.` };
     }
     const sessions = history.sessions.map((s) => buildSessionView(projectRoot, store, s, { boardRepo: repo, cardNumber: card }));
     const approvalsByRev = new Map();
@@ -330,16 +340,6 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       text: r.text,
       approvals: approvalsByRev.get(r.revisionId) ?? [],
       createdAt: r.createdAt,
-    }));
-    const cardDecisions = store.listDecisions({ boardRepo: repo, cardNumber: card }).map((d) => ({
-      decisionId: d.decisionId,
-      statement: d.statement,
-      status: d.status,
-      authority: d.authority,
-      reason: d.reason,
-      supersedesDecisionId: d.supersedesDecisionId,
-      planRevisionId: d.planRevisionId,
-      updatedAt: d.updatedAt,
     }));
     return {
       schemaVersion: 1,

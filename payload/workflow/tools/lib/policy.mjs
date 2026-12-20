@@ -37,7 +37,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
       for (const { name } of config.ratchets ?? []) before.ratchets[name] ??= 0;
       return JSON.stringify(before);
     };
-    const lines = notAccepted(loosenedSince({ configFrom: standalone ? () => ({}) : configFrom, ruleKeys: FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
+    const lines = notAccepted(loosenedSince({ configFrom: standalone?.configAt ?? configFrom, ruleKeys: FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
       show, readText, smokeFiles }), readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
     if (standalone && lines.length) return { ok: false, out: lines.join('\n') + '\nRestore the prior rules or baseline and ask the owner to review the change.' };
     return lines.length ? { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }

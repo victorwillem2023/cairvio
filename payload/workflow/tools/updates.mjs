@@ -6,9 +6,11 @@
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { autoMerges, holdSnippet, judgePr, readAlerts, runtimeNode, shortLine, toolImages, updateTools } from './lib/updates.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const short = process.argv.includes('--short');
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
@@ -30,7 +32,7 @@ const renovateRes = list('app/renovate');
 let pkg;
 try { pkg = JSON.parse(read('package.json') ?? 'null'); } catch { pkg = null; }
 // the tool images the kit runs with Docker: green checks do not prove an update of one (the gate never runs them)
-const images = toolImages(['infracheck', 'infraplan', 'load', 'secops'].map((t) => read(`workflow/tools/${t}.mjs`)));
+const images = toolImages(['infracheck', 'infraplan', 'load', 'secops'].map((t) => read(standalone ? join(standalone.runtimeRoot, 'payload/workflow/tools', `${t}.mjs`) : `workflow/tools/${t}.mjs`)));
 const selfMerging = autoMerges(read('renovate.json'));
 const node = runtimeNode({ pkg, toolVersions: read('.tool-versions'), dockerfile: read('Dockerfile'), nvmrc: read('.nvmrc') });
 const prs = [...(json(prsRes) ?? []), ...(renovateRes.status === 0 ? json(renovateRes) ?? [] : [])].map((pr) => judgePr(pr, { node, hold: config.updates?.hold ?? {}, tools: images }));

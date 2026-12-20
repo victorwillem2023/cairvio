@@ -13,7 +13,8 @@ import { FILE, PHASES, readLevels } from './lib/levels.mjs';
 import { PAYMENT, fitPhase, missingFor, phaseLines } from './lib/phase.mjs';
 import { isProductionEnv } from './lib/production.mjs';
 import { hasWeb, surfacesOf } from './lib/surfaces.mjs';
-import { configFrom } from './lib/config.mjs';
+import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { dueIn } from './lib/laterskills.mjs';
 import { forOthers } from './lib/audience.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
@@ -21,12 +22,12 @@ import { codeTest } from './lib/lang.mjs';
 import { licenceVerdict, projectInputs } from './lib/licences.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 << 20 }).trim(); } catch { return null; } };
-const root = git('rev-parse', '--show-toplevel');
+const root = standalone?.projectRoot ?? git('rev-parse', '--show-toplevel');
 if (root) process.chdir(root);
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
-const config = configFrom(read);
+const config = readConfig();
 const args = process.argv.slice(2);
-const levels = readLevels(read(FILE), (config.checks ?? []).map((c) => c.name));
+const levels = readLevels(read(standalone?.levelsFile ?? FILE), (config.checks ?? []).map((c) => c.name));
 const phase = levels.phase;
 
 /** The facts and what is in place, from the files. */
@@ -55,7 +56,7 @@ function gather() {
     drill: /^\| Last restore drill \| \d{4}-\d{2}-\d{2}/m.test(read('docs/run/RECOVERY.md') ?? ''),
     rollback: Boolean(d.rollback || envs.some(([n, e]) => isProductionEnv(n) && e?.rollback)),
     monitoring: existsSync('docs/run/MONITORING.md'), runDocs: existsSync('docs/run'),
-    walkable: hasWeb(surfacesOf(config).names) && existsSync('workflow/scripts/walk.mjs'),
+    walkable: hasWeb(surfacesOf(config).names) && (standalone ? standalone.modules?.includes('ui') : existsSync('workflow/scripts/walk.mjs')),
     // read only when a phase's needs are listed (not for /next's line): every file the project has
     get licences() { return licencesClear(); },
     criticalWalk: existsSync('tests/smoke') && readdirSync('tests/smoke').some((f) => f.endsWith('.json') && /"critical"\s*:\s*true/.test(read(join('tests/smoke', f)) ?? '')),

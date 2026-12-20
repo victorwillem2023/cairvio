@@ -6,9 +6,13 @@
 //   node workflow/tools/drift.mjs [--base <commit>]   (--base: compare with that commit, not where the branch left main)
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { standalone } from './lib/standalone.mjs';
 
-const look = 'workflow/scripts/look.mjs';
-if (!existsSync(look)) {
+const look = standalone
+  ? (standalone.modules?.includes('ui') ? join(standalone.runtimeRoot, 'modules/ui/payload/workflow/scripts/look.mjs') : '')
+  : 'workflow/scripts/look.mjs';
+if (!look || !existsSync(look)) {
   console.log('style drift: no ui module, so no style to hold the change to');
 } else {
   const r = spawnSync(process.execPath, [look, '--drift', ...process.argv.slice(2)], { stdio: 'inherit' });

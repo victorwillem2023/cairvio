@@ -23,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildApp } from './lib/buildapp.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { FILE, readLevels } from './lib/levels.mjs';
 import { watchPage } from './lib/pagewatch.mjs';
 import { startApp } from './lib/startapp.mjs';
@@ -160,15 +161,19 @@ async function main(args) {
   const flag = (f) => args.includes(f);
   try { process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); } catch { /* not in git: here */ }
   const config = readConfig();
-  const levels = readLevels(existsSync(FILE) ? readFileSync(FILE, 'utf8') : null, (config.checks ?? []).map((c) => c.name));
+  const levelsPath = standalone?.levelsFile ?? FILE;
+  const levels = readLevels(existsSync(levelsPath) ? readFileSync(levelsPath, 'utf8') : null, (config.checks ?? []).map((c) => c.name));
   const failed = routeOverlaps(config);
   for (const l of failed) console.log(`starts: ${l}`);
   const names = surfacesOf(config).names;
   if (!hasWeb(names)) { if (!failed.length) console.log(`starts: no web pages (project.surfaces: ${names.join(', ')})`); return failed.length ? 1 : 0; }
-  const browserAt = resolve('workflow/scripts/browser.mjs');
-  if (!existsSync(browserAt)) { console.log('starts: the page is not opened: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)'); return failed.length ? 1 : 0; }
+  const uiScript = (name) => (standalone
+    ? (standalone.modules?.includes('ui') ? join(standalone.runtimeRoot, 'modules/ui/payload/workflow/scripts', name) : '')
+    : resolve('workflow/scripts', name));
+  const browserAt = uiScript('browser.mjs');
+  if (!browserAt || !existsSync(browserAt)) { console.log('starts: the page is not opened: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)'); return failed.length ? 1 : 0; }
   const { openBrowser } = await import(pathToFileURL(browserAt).href);
-  const wm = await import(pathToFileURL(resolve('workflow/scripts/walk.mjs')).href);
+  const wm = await import(pathToFileURL(uiScript('walk.mjs')).href);
   const s = config.starts ?? {};
   const page = { path: s.path ?? '/', see: s.see, width: widthsOf(names)[0] ?? 1280 };
   const marked = criticalWalks(wm);

@@ -13,10 +13,12 @@ import { codeTest } from './lib/lang.mjs';
 import { readConfig } from './lib/config.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { partOf } from './lib/picture.mjs';
-import { FOLDER_NAME, NAMES_FILE, flatNames, readNames, sayPath, sortedNamesText, unnamed, usedCodeNames } from './lib/names.mjs';
+import { FOLDER_NAME, namesFile, flatNames, readNames, sayPath, sortedNamesText, unnamed, usedCodeNames } from './lib/names.mjs';
+import { standalone } from './lib/standalone.mjs';
 
+const NAMES_FILE = namesFile();
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
-const root = git('rev-parse', '--show-toplevel') || process.cwd();
+const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
 process.chdir(root);
 const args = process.argv.slice(2);
 const config = readConfig();

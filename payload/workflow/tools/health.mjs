@@ -19,6 +19,7 @@ import { hookProblem } from './lib/hookcheck.mjs';
 import { codeHotspots } from './lib/codestate.mjs';
 import { hotspotLines } from './lib/hotspots.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { archHealth, listProposals } from './lib/proposals.mjs';
 import { readdirSync } from 'node:fs';
 import { namePathsInOutput } from './lib/names.mjs';
@@ -124,7 +125,8 @@ if (baseline.quality) row('quality score in the baseline', `${baseline.quality.p
 // what Dependabot waits with (security alerts, updates to take, look at or hold): the same line /work starts with
 if (!process.argv.includes('--offline')) {
   try {
-    const line = execFileSync(process.execPath, ['workflow/tools/updates.mjs', '--short'], { encoding: 'utf8', timeout: 40_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const cmd = standalone?.cliBin ? [standalone.cliBin, 'updates', '--short'] : ['workflow/tools/updates.mjs', '--short'];
+    const line = execFileSync(process.execPath, cmd, { encoding: 'utf8', timeout: 40_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     row('dependency updates', line.replace(/^updates: /, ''));
   } catch { row('dependency updates', 'not checked (npm run updates)'); }
 }

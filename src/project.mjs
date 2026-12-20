@@ -68,7 +68,7 @@ const requireField = (ok, key) => {
 export const PROJECT_ALLOWED_KEYS = [
   'schemaVersion', 'version', 'profile', 'language', 'modules', 'commands', 'agents', 'repo',
   'checks', 'roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'size', 'budget',
-  'deploy', 'board', 'docs', 'map', 'security', 'licences',
+  'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'licences',
 ];
 
 export function readProject(root, { checkVersion = true } = {}) {
@@ -107,7 +107,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   for (const k of ['checks', 'boundaries', 'licences']) {
     if (doc[k] !== undefined) requireField(Array.isArray(doc[k]), k);
   }
-  for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security']) {
+  for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project']) {
     if (doc[k] !== undefined) requireField(object(doc[k]), k);
   }
   const path = join(root, '.cairvio/levels.json');
@@ -117,7 +117,8 @@ export function readProject(root, { checkVersion = true } = {}) {
     try { data = JSON.parse(text); } catch { throw Error('.cairvio/levels.json: invalid JSON'); }
     if (!object(data)) throw Error('.cairvio/levels.json: expected an object');
   }
-  const levels = readLevels(text, DEFAULTS.checks.map(c => c.name));
+  const ownChecks = (doc.checks ?? []).map(c => c?.name).filter(n => typeof n === 'string' && n);
+  const levels = readLevels(text, [...DEFAULTS.checks.map(c => c.name), ...ownChecks]);
   if (levels.problems.length) throw Error(levels.problems.join(', ').replaceAll('workflow/levels.json', '.cairvio/levels.json'));
   return { ...doc, levels };
 }

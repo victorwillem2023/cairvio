@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { readConfig } from './lib/config.mjs';
 import { FILE as LEVELS_FILE, readLevels } from './lib/levels.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { codeTest } from './lib/lang.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { affectedTests, buildGraph, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
@@ -50,8 +51,9 @@ if (flag('--help') || flag('-h')) {
 }
 
 const config = readConfig();
+const levelsPath = standalone?.levelsFile ?? LEVELS_FILE;
 const levels = readLevels(
-  existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null,
+  existsSync(levelsPath) ? readFileSync(levelsPath, 'utf8') : null,
   (config.checks ?? []).map((c) => c.name),
 );
 const ship = flag('--ship');
@@ -173,7 +175,7 @@ function discoverTools() {
     };
   }
 
-  const browserDeclared = existsSync('workflow/scripts/browser.mjs');
+  const browserDeclared = standalone ? standalone.modules?.includes('ui') : existsSync('workflow/scripts/browser.mjs');
   const browserAvailable = browserDeclared && Boolean(findBrowserBinary());
 
   const smokeWalks = [];
@@ -200,7 +202,7 @@ function discoverTools() {
           ? 'UI browser helper (workflow/scripts/browser.mjs) is not installed.'
           : undefined,
     },
-    measure: { available: existsSync('workflow/tools/measure.mjs') },
+    measure: { available: standalone ? true : existsSync('workflow/tools/measure.mjs') },
     smokeWalks,
   };
 }
@@ -244,8 +246,11 @@ function resolveScope() {
 
   const cardNum = valueOf('--card');
   if (cardNum) {
-    if (existsSync('workflow/tools/board.mjs')) {
-      const r = spawnSync(process.execPath, ['workflow/tools/board.mjs', '--show', cardNum], { encoding: 'utf8' });
+    const boardCmd = standalone?.cliBin
+      ? [standalone.cliBin, 'board', '--show', cardNum]
+      : (existsSync('workflow/tools/board.mjs') ? ['workflow/tools/board.mjs', '--show', cardNum] : null);
+    if (boardCmd) {
+      const r = spawnSync(process.execPath, boardCmd, { encoding: 'utf8' });
       if (r.status === 0 && r.stdout) {
         const extracted = extractPathsFromPlan(r.stdout);
         if (extracted.length) return { source: 'card', provisional: true, files: extracted };

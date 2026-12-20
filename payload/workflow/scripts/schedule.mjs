@@ -12,7 +12,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { configFrom } from '../tools/lib/config.mjs';
+import { configFrom, readConfig } from '../tools/lib/config.mjs';
+import { standalone } from '../tools/lib/standalone.mjs';
 
 export const RUNS = [
   { name: 'security report', trigger: '0 9 * * 1', prompt: '/secops' },
@@ -29,7 +30,10 @@ export function planOf({ config, levels, hasSkill, project }) {
   const session = config?.session ?? {};
   let phase = 'prototype';
   try { phase = JSON.parse(levels ?? '{}').phase ?? 'prototype'; } catch { /* unreadable: the strictest reading, off */ }
-  const runs = (Array.isArray(session.schedule) ? session.schedule : RUNS)
+  const defaultRuns = standalone
+    ? RUNS.map((r) => (r.name === 'updates' ? { ...r, prompt: r.prompt.replace('npm run updates', 'cairvio updates') } : r))
+    : RUNS;
+  const runs = (Array.isArray(session.schedule) ? session.schedule : defaultRuns)
     .filter((r) => r?.name && r.trigger && r.prompt && (!/^\/[a-z-]+/.test(r.prompt) || hasSkill(/^\/([a-z-]+)/.exec(r.prompt)[1])))
     .map((r) => ({ name: `${project}: ${r.name}`, trigger: String(r.trigger), time: r.time ? String(r.time) : undefined, prompt: String(r.prompt) }));
   const off = String(session.orchestrator ?? '').toLowerCase() !== 'orca' ? 'they are the orchestrator\'s work: "orchestrator": "orca" under "session" in workflow/config/sessions.json (node workflow/scripts/session.mjs --connect orca)'
@@ -43,8 +47,10 @@ async function main(argv) {
   const { main: root, sessionCfg } = (await import('./session-core.mjs')).getSessionContext();
   const { orca, objectsIn, resolveAgent } = await import('./session-adopt.mjs');
   const read = (f) => (existsSync(join(root, f)) ? readFileSync(join(root, f), 'utf8') : null);
-  const config = configFrom(read);
-  const plan = planOf({ config, levels: read('workflow/levels.json'), hasSkill: (n) => existsSync(join(root, '.claude', 'skills', n)), project: sessionCfg.prefix ?? basename(root) });
+  const config = standalone ? readConfig(root) : configFrom(read);
+  const levelsPath = standalone?.levelsFile ?? 'workflow/levels.json';
+  const hasSkill = (n) => (standalone ? true : existsSync(join(root, '.claude', 'skills', n)));
+  const plan = planOf({ config, levels: read(levelsPath), hasSkill, project: sessionCfg.prefix ?? basename(root) });
   if (plan.off) { console.log(`Scheduled runs: off, ${plan.off}.`); return 0; }
   const why = {};
   const listed = orca(['automations', 'list'], why);

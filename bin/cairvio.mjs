@@ -117,17 +117,13 @@ async function main(rawArgs) {
   process.chdir(context.projectRoot);
 
   if (verb === 'status' && !rest.length) return (await import('../src/preview.mjs')).run('status', context, project);
+  if (verb === 'status') return (await import('../src/runtime.mjs')).runTool('status', context, project, rest);
   if (verb === 'doctor' && !rest.length) return (await import('../src/runtime.mjs')).doctor(context, project);
   if (verb === 'levels') return (await import('../src/runtime.mjs')).levels(context, project, rest);
   if (verb === 'phase') return (await import('../src/runtime.mjs')).phase(context, project, rest);
   if (verb === 'models') return (await import('../src/runtime.mjs')).models(context, project, rest);
   if (verb === 'skill') return (await import('../src/skills.mjs')).runSkillCli(rest, context, project);
   if (verb === 'module') return (await import('../src/modules.mjs')).runModuleCli(rest, context, project);
-  if (verb === 'board') {
-    if (rest.length === 1 && rest[0] === '--labels') return (await import('../src/preview.mjs')).run('board --labels', context, project);
-    if (rest.length === 2 && rest[0] === '--search') return (await import('../src/preview.mjs')).search(project, rest[1]);
-    throw Error('Usage: cairvio board --labels | --search TEXT');
-  }
   if (verb === 'gate' && rest.length === 1 && rest[0] === '--list') {
     return (await import('../src/preview.mjs')).run('gate --list', context, project);
   }
@@ -154,6 +150,15 @@ async function main(rawArgs) {
   }
   if (verb === 'session' && rest.length === 1 && rest[0] === '--list') {
     return (await import('../src/runtime.mjs')).session(context, project, null);
+  }
+  if (verb === 'session') {
+    return (await import('../src/runtime.mjs')).runScript('session', context, project, rest);
+  }
+  if (spec.tool) {
+    return (await import('../src/runtime.mjs')).runTool(spec.tool, context, project, rest);
+  }
+  if (spec.script) {
+    return (await import('../src/runtime.mjs')).runScript(spec.script, context, project, rest);
   }
   throw Error('Unsupported prototype arguments for "' + verb + '". Run cairvio help.');
 }

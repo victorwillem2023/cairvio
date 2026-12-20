@@ -84,7 +84,10 @@ const baseArg = baseKnown ? baseAsked : null;
 // the levels in force (workflow/levels.json); --ship is /ship's run: the whole suite in pilot and production, the tests the change
 // reaches in a prototype (lib/levels.mjs, the phase's `ship`)
 // standalone: the same names cairvio.json was checked against, before the runtime left out checks the project cannot run
-const levels = readLevels(existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null, ((standalone ? DEFAULTS : config).checks ?? []).map((c) => c.name));
+const knownChecks = standalone
+  ? [...new Set([...(DEFAULTS.checks ?? []).map((c) => c.name), ...(config.checks ?? []).map((c) => c.name)])]
+  : (config.checks ?? []).map((c) => c.name);
+const levels = readLevels(existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null, knownChecks);
 const wholeSuite = flag('--all') || (flag('--ship') && levels.ship === 'all');
 
 // (git's warnings stay out of the output: on Windows "LF will be replaced by CRLF" came once per file and hid the failure; an error still carries what git said)

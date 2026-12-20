@@ -6,6 +6,7 @@ import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir } from './session-core.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
+import { standalone } from '../tools/lib/standalone.mjs';
 
 /**
  * What a session's folder holds: 'uncommitted' (loose files), 'merged' (its branch is on main, the very thing --remove accepts)
@@ -26,14 +27,15 @@ const sessions = ({ resumeOnly = false, topic, card } = {}) => git(main, 'worktr
   const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim();
   const isMain = sameDir(dir, main);
   const locked = /^locked(?: |$)/m.test(block);
-  const managed = !isMain && branch && branch !== MAIN && existsSync(dir) && Boolean(keptPort(dir));
+  const managed = !isMain && branch && branch !== MAIN && existsSync(dir) && (Boolean(keptPort(dir)) || (Boolean(standalone) && existsSync(join(dir, 'cairvio.json'))));
   if (resumeOnly && (!managed || (topic && topic !== branch))) return null;
   const cards = managed ? eachCard(cardOf(branch)) : [];
   if (card && !cards.includes(card)) return null;
   const changes = !isMain && branch && existsSync(dir) ? changedFiles(dir) : [];
   let state = managed ? sessionState(branch, dir, changes) : changes.length ? 'uncommitted' : '';
   // Git status ignores draft specs. Bulk cleanup must leave those worktrees alone.
-  if (state === 'merged' && existsSync(join(dir, 'workflow/specs', branch + '.md'))) state = 'spec saved';
+  const specDir = standalone?.specDir ?? 'workflow/specs';
+  if (state === 'merged' && existsSync(join(dir, specDir, branch + '.md'))) state = 'spec saved';
   return { row: `${dir}  ${branch ? `[${branch}]` : '(detached)'}`, branch, dir, isMain, cards, changes, state: locked ? 'locked' : state };
 }).filter(Boolean);
 
@@ -51,11 +53,15 @@ function lastActivity(dir, branch, changes) {
   if (!at) return null;
   let latest = at;
   try {
+    const specDir = standalone?.specDir ?? 'workflow/specs';
     for (const root of [main, dir]) {
-      const file = join(root, 'workflow/specs', branch + '.md');
+      const file = join(root, specDir, branch + '.md');
       if (existsSync(file)) latest = Math.max(latest, lstatSync(file).mtimeMs);
     }
-    for (const f of ['.env', ...changes.map(l => l.slice(3))]) latest = Math.max(latest, lstatSync(join(dir, f)).mtimeMs);
+    for (const f of ['.env', ...changes.map(l => l.slice(3))]) {
+      const p = join(dir, f);
+      if (existsSync(p)) latest = Math.max(latest, lstatSync(p).mtimeMs);
+    }
   } catch { return null; } // Deleted or unreadable file: timing is uncertain.
   return Math.max(0, Math.floor((Date.now() - latest) / 86400000));
 }

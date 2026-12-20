@@ -17,10 +17,11 @@ import { projectAliases } from './lib/graph.mjs';
 import { groupKey, sideBySide } from './lib/structure.mjs';
 import { linesNaming, NOT_YET, planDoor, planMove, renameJsonPaths, SCRIPT } from './lib/move.mjs';
 import { CONFIG_DIR, hasConfigFolder, LEGACY, readConfig, writeConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const git = (...a) => execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20 });
 let root;
-try { root = git('rev-parse', '--show-toplevel').trim(); } catch { console.log('move: not in a git repository'); process.exit(1); }
+try { root = standalone?.projectRoot ?? git('rev-parse', '--show-toplevel').trim(); } catch { console.log('move: not in a git repository'); process.exit(1); }
 process.chdir(root);
 const args = process.argv.slice(2);
 const opt = (f) => {
@@ -93,7 +94,8 @@ const linesIn = (text, keys) => { try { const b = JSON.parse(text); return new S
 // the settings as the code reads them (the kit's defaults too, so a default glob that named a moved folder is written into the
 // project's own file under its new name; lib/config.mjs writes only what differs)
 const settingsAt = hasConfigFolder() ? `${CONFIG_DIR}/` : LEGACY;
-const jsons = [settingsAt, gateBaseline, 'workflow/tools/unused-baseline.json'].filter((f) => f === settingsAt || existsSync(f)).map((f) => {
+const unusedBaseline = standalone ? '.cairvio/unused-baseline.json' : 'workflow/tools/unused-baseline.json';
+const jsons = [settingsAt, gateBaseline, unusedBaseline].filter((f) => f === settingsAt || existsSync(f)).map((f) => {
   const text = f === settingsAt ? `${JSON.stringify(config, null, 2)}\n` : readFileSync(f, 'utf8'), gate = f === gateBaseline;
   const groups = gate ? linesIn(text, ['cycles', 'copies']) : new Set(), loops = gate ? linesIn(text, ['folderCycles']) : new Set();
   return { f, ...renameJsonPaths(text, moves, folders, (renamed, old) => (loops.has(old) ? sideBySide(renamed) : groups.has(old) ? groupKey(renamed) : renamed)) };

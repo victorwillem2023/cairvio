@@ -11,12 +11,13 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { MAIN } from './lib/branch.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { appLines, nextVersion, withVersion } from './lib/release.mjs';
 import { surfacesOf } from './lib/surfaces.mjs';
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 const stop = (why) => { console.log(`release: ${why}`); process.exit(1); };
-process.chdir(git('rev-parse', '--show-toplevel'));
+process.chdir(standalone?.projectRoot ?? git('rev-parse', '--show-toplevel'));
 const config = readConfig();
 const args = process.argv.slice(2);
 if (!existsSync('package.json')) stop('no package.json here: raise the version in the manifest by hand (Cargo.toml, pyproject.toml), then tag it');

@@ -9,9 +9,10 @@ import './lib/nowindow.mjs'; // no console window per child process on Windows (
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { changelogText, groupCommits } from './lib/changelog.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
-process.chdir(git('rev-parse', '--show-toplevel'));
+process.chdir(standalone?.projectRoot ?? git('rev-parse', '--show-toplevel'));
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const since = opt('--since') ?? git('describe', '--tags', '--abbrev=0');

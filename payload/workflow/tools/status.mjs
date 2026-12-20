@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { commandsFor } from './lib/capabilities.mjs';
 import { readConfig } from './lib/config.mjs';
 import { readLevels } from './lib/levels.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { onboarding } from './lib/onboarding.mjs';
 import { mainOf, specOf } from './lib/sessionclaims.mjs';
 import { gatePassOf, isTreeish, shipPassOf, untrackedInputs } from './lib/shippass.mjs';
@@ -21,32 +22,41 @@ function git(...args) {
 
 function status() {
   const dir = process.cwd();
-  const record = readFileSync('workflow/record', 'utf8');
-  const field = key => record.split('\n').find(line => line.startsWith(key + '='))?.slice(key.length + 1).trim();
+  const record = !standalone && existsSync('workflow/record') ? readFileSync('workflow/record', 'utf8') : '';
+  const field = key => {
+    if (standalone) {
+      if (key === 'profile') return standalone.profile ?? 'solo';
+      if (key === 'version') return standalone.version ?? '';
+      if (key === 'agent') return 'claude';
+    }
+    return record.split('\n').find(line => line.startsWith(key + '='))?.slice(key.length + 1).trim();
+  };
   const minimal = field('profile') === 'minimal';
   if (process.argv.includes('--commands')) {
-    const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts ?? {};
+    const scripts = existsSync('package.json') ? (JSON.parse(readFileSync('package.json', 'utf8')).scripts ?? {}) : {};
     for (const c of commandsFor(minimal)) {
-      if (!existsSync(c.file)) continue;
-      const run = scripts[c.name] === c.command ? 'npm run ' + c.name : c.command;
+      if (!standalone && !existsSync(c.file)) continue;
+      const run = standalone ? (c.name === 'harness' ? 'cairvio harness --sync' : 'cairvio ' + c.name) : (scripts[c.name] === c.command ? 'npm run ' + c.name : c.command);
       console.log(run.padEnd(36), c.description);
     }
     return;
   }
   const { command } = onboarding(field('agent'));
-  const phase = readLevels(readFileSync('workflow/levels.json', 'utf8')).phase;
+  const levelsFile = standalone?.levelsFile ?? 'workflow/levels.json';
+  const phase = readLevels(existsSync(levelsFile) ? readFileSync(levelsFile, 'utf8') : null).phase;
   const branch = git('branch', '--show-current').trim();
   const label = branch || 'detached at ' + git('rev-parse', '--short', 'HEAD').trim();
   const spec = !minimal && branch && specOf(mainOf(dir), branch, dir);
   const approved = !minimal && branch && git('config', '--default=', '--get', 'branch.' + branch + '.kitApproved').trim();
   const cards = branch && !minimal && git('config', '--default=', '--get', 'branch.' + branch + '.card').trim();
-  console.log(`Kit ${field('version')} / ${field('profile')} / ${phase}`);
+  console.log(`${standalone ? 'Cairvio' : 'Kit'} ${field('version')} / ${field('profile')} / ${phase}`);
   console.log('Branch  ' + label);
   if (!minimal) console.log('Cards   ' + (cards ? cards.split(',').map(n => '#' + n).join(', ') : 'none linked'));
   const rawOpen = spec && /^- Open:[ \t]*(.+)$/mi.exec(spec)?.[1]?.trim();
   const open = rawOpen && !/^(?:none|nothing|n\/a)\.?$/i.test(rawOpen) ? rawOpen : '';
+  const specDir = standalone?.specDir ?? 'workflow/specs';
   if (approved) console.log('Plan    approved (' + approved + (cards ? ', on card ' + cards.split(',').map(n => '#' + n).join(', ') : '') + ')');
-  else if (spec) console.log('Spec    workflow/specs/' + branch + '.md (' + (isApproved(spec) ? 'approved' : 'approval pending') + ')');
+  else if (spec) console.log('Spec    ' + specDir + '/' + branch + '.md (' + (isApproved(spec) ? 'approved' : 'approval pending') + ')');
   if (open) console.log('Open    ' + open);
 
   const rows = git('status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all').split('\0').filter(line => line && !/^\?\? node_modules\/?$/.test(line));

@@ -4,6 +4,7 @@
 // never installs packages, and never treats a recommendation as a pass.
 
 import { posix } from 'node:path';
+import { standalone } from './standalone.mjs';
 
 const DOC_EXT = /\.(md|mdx|txt|rst)$/i;
 const UI_EXT = /\.(css|scss|sass|less|html|htm|tsx|jsx|vue|svelte)$/i;
@@ -171,10 +172,18 @@ export function planVerification(input) {
   };
 
   const hasScript = (name) => (scripts ? Boolean(scripts[name]) : true);
-  const scriptCmd = (name, fallback) => (hasScript(name) ? `npm run ${name}` : fallback);
+  const scriptCmd = (name, fallback) => {
+    if (standalone) {
+      if (name === 'gate:ship') return 'cairvio gate --ship';
+      if (name === 'gate') return 'cairvio gate';
+      return `cairvio ${name}`;
+    }
+    return hasScript(name) ? `npm run ${name}` : fallback;
+  };
+  const normalGate = standalone ? 'cairvio gate' : 'npm run gate';
 
   // 1. Preserve mandatory checks first
-  const gateCmd = ship ? scriptCmd('gate:ship', 'node workflow/tools/gate.mjs --ship') : 'npm run gate';
+  const gateCmd = ship ? scriptCmd('gate:ship', 'node workflow/tools/gate.mjs --ship') : normalGate;
   addRequired(
     'gate',
     ship ? 'Ship gate' : 'Normal gate',
@@ -187,11 +196,16 @@ export function planVerification(input) {
   );
 
   if (config?.commands?.typecheck && (kinds.code.length > 0 || kinds.tests.length > 0 || normScope.source === 'unknown')) {
-    addRequired('typecheck', 'Typecheck and lint', 'npm run typecheck', 'Code or test files are in scope.');
+    const tcCmd = standalone ? config.commands.typecheck : 'npm run typecheck';
+    addRequired('typecheck', 'Typecheck and lint', tcCmd, 'Code or test files are in scope.');
   }
 
   for (const chk of [...dueProjectChecks].sort((a, b) => a.name.localeCompare(b.name))) {
-    addRequired(`check:${chk.name}`, `Project check: ${chk.name}`, chk.command, 'Configured project check matches changed files.');
+    let cmd = chk.command;
+    if (standalone && typeof cmd === 'string') {
+      cmd = cmd.replace(/^node\s+workflow\/tools\/([a-z0-9-]+)\.mjs\b/, 'cairvio $1');
+    }
+    addRequired(`check:${chk.name}`, `Project check: ${chk.name}`, cmd, 'Configured project check matches changed files.');
   }
 
   if (sensitiveMatched.length > 0) {
@@ -207,7 +221,7 @@ export function planVerification(input) {
     addRequired(
       'permissions',
       'Authorization refusal coverage',
-      'npm run gate',
+      normalGate,
       `Touches route/permission files (${kinds.boundary.join(', ')}): keep lasting refusal checks (signed-out, other user/tenant, forbidden role).`,
     );
   }
@@ -216,7 +230,7 @@ export function planVerification(input) {
     addRequired(
       'data',
       'Database / migration boundary check',
-      'npm run gate',
+      normalGate,
       `Touches data/migration files (${kinds.data.join(', ')}): verify against real database / round-trip old data.`,
     );
   }
@@ -224,19 +238,27 @@ export function planVerification(input) {
   const smokeWalks = [...(tools.smokeWalks ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const criticalWalks = smokeWalks.filter((w) => w.critical);
   if ((kinds.ui.length > 0 || kinds.boundary.length > 0) && criticalWalks.length > 0) {
-    addRequired(
-      'critical-walks',
-      'Critical browser walks',
-      scriptCmd('starts', 'node workflow/tools/starts.mjs'),
-      `Preserve critical walks: ${criticalWalks.map((w) => w.name).join(', ')}.`,
-    );
+    if (standalone && !tools.browser?.declared) {
+      addUnavailable({
+        tool: 'cairvio starts',
+        declared: false,
+        reason: 'Critical browser walks exist, but the ui module is not enabled in cairvio.json.',
+      });
+    } else {
+      addRequired(
+        'critical-walks',
+        'Critical browser walks',
+        scriptCmd('starts', 'node workflow/tools/starts.mjs'),
+        `Preserve critical walks: ${criticalWalks.map((w) => w.name).join(', ')}.`,
+      );
+    }
   }
 
   if (kinds.docs.length > 0) {
     addRequired(
       'docs',
       'Documentation and reference check',
-      'npm run gate',
+      normalGate,
       'Gate checks documentation links, stale file/script references, and diagrams.',
     );
   }
@@ -295,7 +317,7 @@ export function planVerification(input) {
     if (reusableTests.length > 0 || testSelection.mode === 'suite') {
       addOptional({
         method: 'before-after',
-        tool: tools.measure?.available ? 'npm run measure' : 'existing-runner',
+        tool: tools.measure?.available ? (standalone ? 'cairvio measure' : 'npm run measure') : 'existing-runner',
         reason: 'For an internal rewrite, run existing checks before and after and compare representative outputs if needed.',
         fallback: 'Keep the comparison temporary unless the reference remains useful.',
       });
@@ -346,7 +368,7 @@ export function planVerification(input) {
   if (normScope.source === 'unknown') {
     questions.push('Scope is unknown: pass --files <paths> before editing or re-run after edits.');
   } else if (normScope.provisional) {
-    questions.push('Plan is provisional (pre-edit): re-run npm run verify -- --plan after edits to refresh against the actual diff.');
+    questions.push(`Plan is provisional (pre-edit): re-run ${standalone ? 'cairvio verify --plan' : 'npm run verify -- --plan'} after edits to refresh against the actual diff.`);
   }
 
   if (kinds.core.length > 0 || kinds.boundary.length > 0 || kinds.data.length > 0) {

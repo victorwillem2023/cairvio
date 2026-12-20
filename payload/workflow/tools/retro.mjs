@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { healthMoves, shipping, signsDue, signsDueInProduct, testGrowth } from './lib/retro.mjs'; import { testAndSource } from './lib/testadvice.mjs'; import { lineCount } from './lib/size.mjs'; import { tookLines, trendLines } from './lib/shipped.mjs'; import { shippedRecords } from './lib/codestate.mjs'; import { cardDates, ghRun } from './lib/gh.mjs'; import { MAIN, ORIGIN_MAIN } from './lib/branch.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return null; } };
 process.chdir(git('rev-parse', '--show-toplevel'));
@@ -43,7 +44,8 @@ for (const line of qualityLines(shippedRecords(process.cwd()))) console.log(line
 console.log(trendLines(shippedRecords(process.cwd()), { now, cards: cardDates(config.board?.repo, new Date(now.getTime() - 28 * 86_400_000)) }).join('\n'));
 
 // the board: what can be started, and what waits off it (the board script does the reading; nothing here asks a model)
-const board = spawnSync(process.execPath, ['workflow/tools/board.mjs', '--next', '3'], { encoding: 'utf8', timeout: 60_000 });
+const boardCmd = standalone?.cliBin ? [standalone.cliBin, 'board', '--next', '3'] : ['workflow/tools/board.mjs', '--next', '3'];
+const board = spawnSync(process.execPath, boardCmd, { encoding: 'utf8', timeout: 60_000 });
 // (its lines only: the board's figure is for the answer to "what now?", not for the week's numbers)
 console.log(`Next on the board:\n${String(board.stdout || board.stderr).replace(/^figure:[\s\S]*?^end of figure\n?|^figure: none.*\n?/gm, '').trim().split('\n').filter((l) => !l.startsWith('>')).join('\n')}`);
 

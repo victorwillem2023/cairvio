@@ -37,12 +37,13 @@ import { isRust } from './lib/rustreader.mjs';
 import { troubleParts, troubleText } from './lib/troublemap.mjs';
 import { shippedRecords } from './lib/codestate.mjs';
 import { GENERATED } from './lib/shipped.mjs';
-import { NAMES_FILE, asName, nameProblem, readNames } from './lib/names.mjs';
+import { namesFile, asName, nameProblem, readNames } from './lib/names.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
-const root = git('rev-parse', '--show-toplevel') || process.cwd();
+const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
 process.chdir(root);
 const main = resolve(git('worktree', 'list', '--porcelain').split('\n')[0].replace(/^worktree /, '').trim() || root);
 const args = process.argv.slice(2);
@@ -62,6 +63,7 @@ const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
 const partNames = {}, partDoes = {};
 for (const [k, v] of Object.entries(config.parts ?? {})) { if (typeof v === 'string') partNames[k] = v; else if (v && typeof v === 'object') { if (v.name) partNames[k] = String(v.name); if (v.does) partDoes[k] = String(v.does); } }
 // the project's names (lib/names.mjs): a part by its folder, a file by its path, a setting or a function by its code name
+const NAMES_FILE = namesFile();
 const { names: ownNames, problems: nameProblems } = readNames(read(NAMES_FILE));
 
 // a part with no name of its own or plain one: what its folder's CLAUDE.md says it is ("# src/router: our own router, in Rust")
@@ -110,7 +112,8 @@ if (trouble !== null) {
   process.exit(0);
 }
 
-const spec = read(join(root, 'workflow/specs', topic + '.md')) ?? read(join(main, 'workflow/specs', topic + '.md'));
+const specDir = standalone?.specDir ?? 'workflow/specs';
+const spec = read(join(root, specDir, topic + '.md')) ?? read(join(main, specDir, topic + '.md'));
 let changed = [], fresh = [], links = [], wrong = [], others = [], gone = [], planned = null;
 let isNew = (f) => !existsSync(f), wasDeleted = new Set(), base = '', ownTouched = [];
 const planNamed = new Set();
@@ -281,10 +284,10 @@ function changeData() {
   const own = new Set(nodes.filter((n) => inApp(n.path)).map((n) => n.part));
   parts.sort((x, y) => Number(own.has(y)) - Number(own.has(x)) || layer.get(x) - layer.get(y) || x.localeCompare(y));
   // the review's list (/review step 3): not a .md file, so the gate still finds the one spec in the folder
-  const review = read(join(root, 'workflow/specs', topic + '.review.txt')) ?? read(join(main, 'workflow/specs', topic + '.review.txt'));
+  const review = read(join(root, specDir, topic + '.review.txt')) ?? read(join(main, specDir, topic + '.review.txt'));
   const findings = findingsOf(review, nodes.map((n) => n.path)).map((f) => ({ n: f.n, text: f.text, id: f.path ? idOf.get(f.path) : null, line: f.line }));
   // the top as the builder wrote it for the owner (lib/changetext.mjs briefOf): said when missing or full of code names
-  const briefFile = [join(root, 'workflow/specs', topic + '.brief.txt'), join(main, 'workflow/specs', topic + '.brief.txt')].find(existsSync);
+  const briefFile = [join(root, specDir, topic + '.brief.txt'), join(main, specDir, topic + '.brief.txt')].find(existsSync);
   const brief = briefOf(briefFile ? read(briefFile) : null, spec);
   // no Headline: of the builder's: the title of the card the session was started with (session.mjs keeps it as branch.<topic>.card),
   // before the plan's End state; the board unreachable or no card: as before

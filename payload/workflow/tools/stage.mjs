@@ -15,9 +15,10 @@ import { shipping } from './lib/retro.mjs';
 import { BEFORE_DEPLOY, readRoadmap, stageNudges } from './lib/stage.mjs'; import { MAIN, ORIGIN_MAIN } from './lib/branch.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return null; } };
-process.chdir(git('rev-parse', '--show-toplevel') ?? '.');
+process.chdir(standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') ?? '.'));
 const config = readConfig();
 const board = config.board;
 
@@ -25,6 +26,10 @@ const enterAt = process.argv.indexOf('--enter');
 if (enterAt >= 0) {
   const stage = process.argv[enterAt + 1];
   if (!['run', 'market'].includes(stage)) { console.error('Say which stage: --enter run (where it runs, /launch) or --enter market (/market).'); process.exit(1); }
+  if (standalone) {
+    console.log(`stage: ${stage} is available directly in Cairvio (use cairvio skill guides${stage === 'run' ? ' and cairvio module add deploy|production --scaffold' : ' and /market'}).`);
+    process.exit(0);
+  }
   const mark = existsSync('workflow/record') ? readFileSync('workflow/record', 'utf8') : '';
   // where the kit is on this computer: this clone's git config (workflow.kit, set by the installer); a record from before 2.10 says kit=
   const kit = git('config', 'workflow.kit') || /^kit=(.+)$/m.exec(mark)?.[1]?.trim();

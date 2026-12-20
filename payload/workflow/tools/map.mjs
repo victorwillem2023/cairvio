@@ -22,7 +22,7 @@ import { contractsOf } from './lib/contracts.mjs';
 import { globToRegExp } from './lib/glob.mjs';
 import { readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
 
-const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+const root = standalone?.projectRoot ?? execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
 const config = readConfig();
 const findAt = process.argv.indexOf('--find'), usesAt = process.argv.indexOf('--uses');

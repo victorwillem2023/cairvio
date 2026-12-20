@@ -40,7 +40,7 @@ const HOME = new Map(Object.entries(FILES).flatMap(([file, { keys }]) => keys.ma
 const NAMES = Object.keys(FILES);
 
 /** The file a setting lives in, by its top-level key ("security.egress" -> workflow/config/security.json). */
-export const fileFor = (key) => `${CONFIG_DIR}/${HOME.get(String(key).split('.')[0]) ?? 'project'}.json`;
+export const fileFor = (key) => standalone ? 'cairvio.json' : `${CONFIG_DIR}/${HOME.get(String(key).split('.')[0]) ?? 'project'}.json`;
 /** True for a path (from the project's top, / separated) that holds settings. */
 export const isConfigFile = (path) => path === LEGACY || (path.startsWith(`${CONFIG_DIR}/`) && path.endsWith('.json'));
 /** Every path that may hold settings: the legacy file and the folder's files. */
@@ -145,6 +145,9 @@ export const hasConfigFolder = (root = '.') => NAMES.some((n) => existsSync(join
  * Returns the paths written.
  */
 export function writeConfig(root, next) {
+  if (standalone && resolve(root) === standalone.projectRoot) {
+    return standalone.writeProjectConfig ? standalone.writeProjectConfig(next) : [];
+  }
   if (!hasConfigFolder(root) && existsSync(join(root, LEGACY))) {
     const at = join(root, LEGACY);
     const was = readFileSync(at, 'utf8');

@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { buildGraph, projectAliases } from './lib/graph.mjs';
 import { codeFiles } from './lib/flows.mjs';
 import { configFrom, readConfig, updateConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { changeBase } from './lib/branch.mjs';
 import { globToRegExp } from './lib/glob.mjs';
@@ -110,9 +111,13 @@ if (flag('--where')) {
   updateConfig('.', (c) => ({ ...c, modules: p.map }));
   const notes = writeNotes(p.map);
   if (notes.length) console.log(`the map's part written in ${notes.length} module folders' CLAUDE.md`);
-  if (looser.length) writeFileSync(OK_FILE, acceptText(looser, read(OK_FILE), today));
+  const okFile = standalone ? '.cairvio/loosened-ok.json' : OK_FILE;
+  if (looser.length) {
+    if (standalone) mkdirSync('.cairvio', { recursive: true });
+    writeFileSync(okFile, acceptText(looser, read(okFile), today));
+  }
   writeFileSync(p.path, setState(readFileSync(p.path, 'utf8'), `approved ${today}`));
-  console.log(`approved: the map is in workflow/config/rules.json${looser.length ? `, ${OK_FILE} records what it loosens` : ''}. Then npm run gate -- --update-baseline --allow-growth "proposal ${p.number}" takes the code's departures from it once`);
+  console.log(`approved: the map is in ${standalone ? '.cairvio/arch-modules.json' : 'workflow/config/rules.json'}${looser.length ? `, ${okFile} records what it loosens` : ''}. ${standalone ? 'Run cairvio gate to check against the updated map' : `Then npm run gate -- --update-baseline --allow-growth "proposal ${p.number}" takes the code's departures from it once`}`);
 } else if (flag('--decline')) {
   const p = find(value('--decline'));
   const why = String(args[args.indexOf('--decline') + 2] ?? '').trim();

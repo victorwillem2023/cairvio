@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { reviewContext, reviewFile } from './reviewcontext.mjs';
 import { gatePassOf, shipPassOf, untrackedInputs } from './shippass.mjs';
+import { standalone } from './standalone.mjs';
 
 export const LIMIT = 2;
 export function loadReview(dir) {
@@ -44,7 +45,11 @@ export function recordVerdict(ctx, state, verdict, seconds) {
 export function gatePassed(dir, tree, base) {
   if (shipPassOf(dir) === tree) return true;
   if (base === undefined) return gatePassOf(dir)?.split(' ')[0] === tree;
-  return gatePassOf(dir) === [tree, base, '', untrackedInputs(dir)].join(' ');
+  const recorded = gatePassOf(dir);
+  const inputs = untrackedInputs(dir);
+  if (recorded === [tree, base, '', inputs].join(' ')) return true;
+  if (standalone && recorded === [tree, base, '--all', standalone.passKey ?? '', inputs].join(' ')) return true;
+  return false;
 }
 
 export function requireReview(dir) {

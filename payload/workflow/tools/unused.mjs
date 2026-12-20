@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { standalone } from './lib/standalone.mjs';
 import { compareUnused, unusedFindings } from './lib/unused.mjs';
 
-process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
+process.chdir(standalone?.projectRoot ?? execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
 const FILE = standalone ? '.cairvio/unused-baseline.json' : 'workflow/tools/unused-baseline.json';
 // knip not installed (a fresh clone, a session whose packages are not in yet): say so and how, instead of knip's own error
 if (!existsSync('node_modules/knip/package.json')) {
@@ -29,7 +29,7 @@ try { report = JSON.parse(r.stdout); } catch {
 const now = unusedFindings(report);
 const save = (list) => writeFileSync(FILE, `${JSON.stringify({ note: standalone ? 'Only new unused findings fail.' : 'What knip finds unused that was there before; only new findings fail (node workflow/tools/unused.mjs --update takes today\'s).', unused: list }, null, 2)}\n`);
 // standalone takes its first baseline the same way: `cairvio gate` passes no --update, so a later one is the owner's to record
-if (!existsSync(FILE) || (!standalone && process.argv.includes('--update'))) {
+if (!existsSync(FILE) || process.argv.includes('--update')) {
   if (standalone) mkdirSync('.cairvio', { recursive: true });
   save(now);
   console.log(`unused: ${now.length} found and taken as the baseline (${FILE}); from now on only new ones fail`);

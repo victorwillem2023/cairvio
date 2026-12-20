@@ -11,8 +11,10 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { standalone } from './standalone.mjs';
 
 export const NAMES_FILE = 'workflow/names.json';
+export const namesFile = () => standalone?.namesFile ?? NAMES_FILE;
 export const MAX_NAME_WORDS = 4;
 /** Where a folder's own name sits, and the group the code names sit in. */
 export const FOLDER_NAME = 'name', CODE_GROUP = 'Settings and functions';
@@ -132,7 +134,7 @@ export function usedCodeNames(texts, min = 5) {
 
 /** The names file of the project at root, read: key -> name (no file: none). */
 export function projectNames(root = '.') {
-  try { return readNames(readFileSync(join(root, NAMES_FILE), 'utf8')).names; } catch { return new Map(); }
+  try { return readNames(readFileSync(join(root, namesFile()), 'utf8')).names; } catch { return new Map(); }
 }
 
 /** How to say a path or code name: its own name, and the name of the nearest named folder it sits in ('' when none). */

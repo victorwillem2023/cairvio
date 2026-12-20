@@ -34,6 +34,9 @@
     "docs": { "type": "object" },
     "map": { "type": "object" },
     "security": { "type": "object" },
+    "recovery": { "type": "object" },
+    "session": { "type": "object" },
+    "project": { "type": "object" },
     "licences": { "type": "array" }
   }
 }

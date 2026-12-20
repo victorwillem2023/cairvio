@@ -1,11 +1,43 @@
 // Bind the project before importing any 5.x command with module-level Git or config reads.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
+import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
+import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
+
+let moduleHooksInstalled = false;
+function installModuleResolveHooks(runtimeRoot) {
+  if (moduleHooksInstalled) return;
+  moduleHooksInstalled = true;
+  const modPrefix = resolve(runtimeRoot, 'modules').replaceAll('\\', '/').toLowerCase() + '/';
+  const payloadWorkflow = resolve(runtimeRoot, 'payload', 'workflow');
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL?.startsWith('file:')) {
+        const parentFile = fileURLToPath(context.parentURL);
+        const norm = parentFile.replaceAll('\\', '/').toLowerCase();
+        if (norm.startsWith(modPrefix)) {
+          const direct = resolve(dirname(parentFile), specifier);
+          if (!existsSync(direct)) {
+            const idx = norm.indexOf('/payload/workflow/');
+            if (idx >= 0) {
+              const relFromWorkflow = parentFile.slice(idx + '/payload/workflow/'.length);
+              const fallback = resolve(payloadWorkflow, dirname(relFromWorkflow), specifier);
+              if (existsSync(fallback)) return nextResolve(pathToFileURL(fallback).href, context);
+            }
+          }
+        }
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+}
 
 /** Changes that reach no test, for the gate and its --list preview alike: each legacy settings path where standalone keeps it. */
 const MOVED = { 'workflow/specs/**': '.cairvio/specs/**', 'workflow/config/**': 'cairvio.json', 'workflow/levels.json': '.cairvio/levels.json',
@@ -38,14 +70,116 @@ export function bind(context, project) {
   );
   const commands = { testAll: project.commands?.test, typecheck: project.commands?.typecheck };
   if (project.commands?.build) commands.build = project.commands.build;
-  // Until file-specific runners are configured, always request the application's complete suite.
-  const config = {
-    ...merged, roots: language?.roots ?? DEFAULTS.roots.filter(r => r !== 'workflow'),
-    baseline: '.cairvio/baseline.json', tests: language?.tests ?? 'tests/**/*.test.ts',
-    testPicking: false, commands,
-    checks: language?.checks ?? DEFAULTS.checks.filter(c => enabled[c.name] !== false),
-    ignoreChanged: IGNORE_CHANGED,
+  const baseChecks = language?.checks ?? DEFAULTS.checks.filter(c => enabled[c.name] !== false);
+  const builtInNames = new Set([...QUALITY, ...SAFETY, ...DEFAULTS.checks.map(c => c.name), ...baseChecks.map(c => c.name)]);
+  let checks = baseChecks;
+  if (Array.isArray(project.checks) && project.checks.length) {
+    const custom = [];
+    for (const c of project.checks) {
+      if (builtInNames.has(c?.name)) throw Error(`cairvio.json: checks entry "${c.name}" cannot override a built-in check.`);
+      custom.push(structuredClone(c));
+    }
+    checks = [...baseChecks, ...custom];
+  }
+  const buildEffectiveConfig = (doc, archModules) => {
+    const docLang = languages[doc?.language === 'typescript' ? 'ts' : doc?.language]?.config;
+    const docMerged = doc?.language === project.language
+      ? merged
+      : mergeModuleRuntimeConfig(context.runtimeRoot, doc?.modules ?? project.modules, { ...DEFAULTS, ...structuredClone(docLang ?? {}) });
+    const ic = Array.isArray(doc?.ignoreChanged)
+      ? [...new Set([...IGNORE_CHANGED, ...doc.ignoreChanged])]
+      : IGNORE_CHANGED;
+    const cfg = {
+      ...docMerged,
+      roots: doc?.roots ? structuredClone(doc.roots) : (docLang?.roots ?? DEFAULTS.roots.filter(r => r !== 'workflow')),
+      baseline: '.cairvio/baseline.json',
+      tests: doc?.tests ?? docLang?.tests ?? 'tests/**/*.test.ts',
+      testPicking: false,
+      commands,
+      checks,
+      ignoreChanged: ic,
+    };
+    for (const k of ['skipFiles', 'boundaries', 'licences']) {
+      if (doc?.[k] !== undefined) cfg[k] = structuredClone(doc[k]);
+    }
+    for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project']) {
+      if (doc?.[k] !== undefined) cfg[k] = withDefaults(doc[k], cfg[k] ?? {});
+    }
+    if (cfg.security?.sensitive) {
+      cfg.sensitive = withDefaults(cfg.security.sensitive, cfg.sensitive ?? {});
+    }
+    if (doc?.repo && !cfg.board?.repo) {
+      cfg.board = { ...(cfg.board ?? {}), repo: doc.repo };
+    }
+    if (cfg.board?.repo?.includes('/') && !cfg.board.owner) {
+      cfg.board = { ...cfg.board, owner: cfg.board.repo.split('/')[0] };
+    }
+    if (archModules !== undefined) cfg.modules = structuredClone(archModules);
+    return cfg;
   };
+  const archModulesPath = join(context.projectRoot, '.cairvio', 'arch-modules.json');
+  const archModules = existsSync(archModulesPath) ? JSON.parse(readFileSync(archModulesPath, 'utf8')) : undefined;
+  const config = buildEffectiveConfig(project, archModules);
+  const configAt = (read) => {
+    const raw = read('cairvio.json');
+    if (!raw) return {};
+    const doc = JSON.parse(raw);
+    const rawMod = read('.cairvio/arch-modules.json');
+    const mod = rawMod ? JSON.parse(rawMod) : undefined;
+    return buildEffectiveConfig(doc, mod);
+  };
+  const OBJ_KEYS = ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project'];
+  const VAL_KEYS = ['roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'licences', 'checks'];
+  function diffObj(before, after) {
+    const out = {};
+    for (const [k, v] of Object.entries(after ?? {})) {
+      if (JSON.stringify(v) !== JSON.stringify(before?.[k])) out[k] = structuredClone(v);
+    }
+    return out;
+  }
+  function writeProjectConfig(next) {
+    const cfgPath = join(context.projectRoot, 'cairvio.json');
+    const raw = readFileSync(cfgPath, 'utf8');
+    const doc = JSON.parse(raw);
+    const written = [];
+    let changed = false;
+    if (next?.modules !== undefined && JSON.stringify(next.modules) !== JSON.stringify(config.modules)) {
+      mkdirSync(dirname(archModulesPath), { recursive: true });
+      writeFileSync(archModulesPath, `${JSON.stringify(next.modules, null, 2)}\n`);
+      config.modules = structuredClone(next.modules);
+      written.push('.cairvio/arch-modules.json');
+    }
+    for (const k of OBJ_KEYS) {
+      const delta = diffObj(config[k], next?.[k]);
+      if (Object.keys(delta).length) {
+        doc[k] = { ...(doc[k] ?? {}), ...delta };
+        config[k] = withDefaults(delta, config[k] ?? {});
+        changed = true;
+      }
+    }
+    for (const k of VAL_KEYS) {
+      if (next?.[k] !== undefined && JSON.stringify(next[k]) !== JSON.stringify(config[k])) {
+        if (k === 'checks') {
+          const custom = Array.isArray(next.checks) ? next.checks.filter(c => !builtInNames.has(c?.name)) : [];
+          doc.checks = structuredClone(custom);
+          config.checks = [...baseChecks, ...structuredClone(custom)];
+        } else {
+          doc[k] = structuredClone(next[k]);
+          config[k] = structuredClone(next[k]);
+        }
+        changed = true;
+      }
+    }
+    if (changed) {
+      const updated = rewriteJson(raw, doc);
+      if (updated !== raw) {
+        writeFileSync(cfgPath, updated);
+        written.push('cairvio.json');
+      }
+    }
+    return written;
+  }
+  installModuleResolveHooks(context.runtimeRoot);
   function tool(name, ...args) {
     const r = spawnSync(process.execPath, [join(context.runtimeRoot, 'src/tool.mjs'), name, ...args],
       { cwd: context.projectRoot, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
@@ -65,7 +199,39 @@ export function bind(context, project) {
     }
     return h.digest('hex').slice(0, 24);
   }
-  bindProject({ ...context, config, tool, specDir: '.cairvio/specs', passKey: computePassKey() });
+  bindProject({
+    ...context,
+    version: project.version,
+    config,
+    configAt,
+    writeProjectConfig,
+    tool,
+    specDir: '.cairvio/specs',
+    levelsFile: '.cairvio/levels.json',
+    namesFile: '.cairvio/names.json',
+    baselineFile: '.cairvio/baseline.json',
+    modules: project.modules ?? [],
+    profile: project.profile,
+    language: project.language,
+    cliBin: join(context.runtimeRoot, 'bin/cairvio.mjs'),
+    passKey: computePassKey(),
+  });
+}
+
+export async function runTool(name, context, project, args = []) {
+  bind(context, project);
+  const file = join(context.runtimeRoot, 'payload/workflow/tools', name + '.mjs');
+  process.argv.splice(1, Infinity, file, ...args);
+  await import(pathToFileURL(file).href);
+}
+
+export async function runScript(name, context, project, args = []) {
+  bind(context, project);
+  const { createSessionContext, setSessionContext } = await import('../payload/workflow/scripts/session-core.mjs');
+  setSessionContext(createSessionContext({ ...context, specDir: '.cairvio/specs' }));
+  const file = join(context.runtimeRoot, 'payload/workflow/scripts', name + '.mjs');
+  process.argv.splice(1, Infinity, file, ...args);
+  await import(pathToFileURL(file).href);
 }
 
 export async function gate(context, project, flags) {
@@ -125,6 +291,7 @@ export async function levels(context, project, args) {
 }
 
 export async function phase(context, project, args) {
+  if (args.some(a => a !== '--json')) return runTool('phase', context, project, args);
   const { loadLayeredConfig } = await import('./config.mjs');
   const loaded = loadLayeredConfig(context);
   const active = project.levels.phase;

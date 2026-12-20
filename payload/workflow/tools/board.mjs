@@ -75,11 +75,15 @@ import { codeAdvice, feelLine, filesNamed, shapeEvidence } from './lib/cardcode.
 import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
 import { balanceLine, expired, focusLine, focusState, goalCount, goalLine, healthGoal, HEALTH, labelGoal, proposeBlocks, renderBlocks, renderGoals, renderSweep, roomLines, roomToStart, sourcesFor, suggestGoals, sweepGroups, toSort, upkeepDue, urgentOutside, whereYouWere } from './lib/focus.mjs';
 import { fileFor, readConfig, updateConfig } from './lib/config.mjs';
+import { standalone } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const root = standalone?.projectRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // where a goal is picked and planned: /tidy focus, or the command itself in a lean install without /tidy
-const FOCUS_STEP = existsSync(join(root, '.claude', 'skills', 'tidy')) ? '/tidy focus' : 'npm run board -- --focus';
+const FOCUS_STEP = standalone || existsSync(join(root, '.claude', 'skills', 'tidy')) ? '/tidy focus' : 'npm run board -- --focus';
+const mapLib = (file) => (standalone
+  ? (standalone.modules?.includes('map') ? join(standalone.runtimeRoot, 'modules/map/payload/workflow/tools/lib', file) : '')
+  : join(root, 'workflow', 'tools', 'lib', file));
 const run = (args, input) => ghRun(args, input); // lib/gh.mjs
 
 // The cards each session folder carries (branch.<topic>.card, kept by workflow/scripts/session.mjs), for the limit on work in
@@ -165,14 +169,14 @@ function healthNumbers(config) {
  */
 async function gatherGoals(config, all) {
   const board = config.board;
-  const levels = readJson(join(root, 'workflow/levels.json')) ?? {};
+  const levels = readJson(join(root, standalone?.levelsFile ?? 'workflow/levels.json')) ?? {};
   const sources = sourcesFor(levels.phase ?? levels.preset ?? 'production', levels.direction?.goals);
   const goals = [];
-  const lib = join(root, 'workflow', 'tools', 'lib', 'goals.mjs');
+  const lib = mapLib('goals.mjs');
   let mapped = null;
-  if ((sources.includes('requests') || sources.includes('parts')) && existsSync(lib) && existsSync(join(root, 'docs', 'flow', 'map.js'))) {
+  if ((sources.includes('requests') || sources.includes('parts')) && lib && existsSync(lib) && existsSync(join(root, 'docs', 'flow', 'map.js'))) {
     try {
-      const { loadFlow } = await import(pathToFileURL(join(root, 'workflow', 'tools', 'lib', 'worksheet.mjs')).href);
+      const { loadFlow } = await import(pathToFileURL(mapLib('worksheet.mjs')).href);
       mapped = (await import(pathToFileURL(lib).href)).mapGoals(loadFlow(root), all, { plans: anatomyPlans() });
     } catch { /* a map that cannot be read gives no goals; npm run board -- --map says what is wrong with it */ }
   }
@@ -414,7 +418,7 @@ function cardClaims() {
   try {
     const main = mainOf(root); // the waiting specs are the main folder's, also when the board runs in a session folder
     const never = neverIn(main);
-    const dir = join(main, 'workflow/specs');
+    const dir = join(main, standalone?.specDir ?? 'workflow/specs');
     for (const f of existsSync(dir) ? readdirSync(dir).filter((x) => x.endsWith('.md')) : []) {
       const spec = readFileSync(join(dir, f), 'utf8');
       const line = /^Card:\s*(.+)$/m.exec(spec)?.[1] ?? '';
@@ -694,6 +698,9 @@ async function main() {
   const config = readConfig(root);
   const board = config.board;
   if (!board) throw new BoardError(`${fileFor('board')} has no "board" block.`);
+  if (standalone && !board.repo && !['--labels', '--gaps', '--map', '--stopped'].some((f) => argv.includes(f))) {
+    throw new BoardError('Set repo to owner/name in cairvio.json before using the GitHub board.');
+  }
   // board.wip: how many cards may be in progress at once (2 for one person); board.backlogMax: when the backlog needs pruning
   // the issues tools keep open (Renovate's dashboard, under the title renovate.json gives it) are never inbox items
   let renovateTitle;
@@ -739,14 +746,14 @@ async function main() {
     console.log(`board: https://github.com/${board.owner.includes('/') ? board.owner : 'users/' + board.owner}/projects/${r.project}`);
   } else if (argv.includes('--map')) {
     // the worksheet lives with the app map (the map module): without it there is nothing to map the cards to
-    const lib = join(root, 'workflow', 'tools', 'lib', 'worksheet.mjs');
-    if (!existsSync(lib)) throw new BoardError('--map needs the app map (the kit\'s map module: docs/flow and workflow/tools/lib/worksheet.mjs).');
+    const lib = mapLib('worksheet.mjs');
+    if (!lib || !existsSync(lib)) throw new BoardError('--map needs the app map (the kit\'s map module: docs/flow and workflow/tools/lib/worksheet.mjs).');
     const { loadFlow, worksheet } = await import(pathToFileURL(lib).href);
     console.log(worksheet(loadFlow(root), listCards(board, run), board.columns, { all: argv.includes('--all') }).text);
   } else if (argv.includes('--gaps')) {
     // the app map's `gap` and `weak` ends that no open card is on: what nobody plans yet (/next and /tidy pass them on)
-    const lib = join(root, 'workflow', 'tools', 'lib', 'worksheet.mjs');
-    if (!existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return;
+    const lib = mapLib('worksheet.mjs');
+    if (!lib || !existsSync(lib) || !existsSync(join(root, 'docs', 'flow', 'map.js'))) return;
     const { loadFlow, mapGaps, mapFiles } = await import(pathToFileURL(lib).href);
     const flow = loadFlow(root);
     const gaps = mapGaps(flow, listCards(board, run));

@@ -18,7 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runScenario } from './skilltest.mjs';
+import { runScenario } from './quality/runner.mjs';
 import { updateConfig } from '../payload/workflow/tools/lib/config.mjs';
 import { jsonAt } from './kitreview.mjs';
 import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUNT, WEEK_TOTAL } from './quality/fixtures.mjs';
@@ -307,7 +307,7 @@ export function localScenario(file) {
     // main is the project's code at that commit, whatever the branch was called: the skills compare with main
     git(dir, 'checkout', '-q', '-B', 'main', c.commit);
     git(dir, 'remote', 'remove', 'origin');
-    execFileSync(process.execPath, [join(kit, 'install.mjs'), dir, ...(c.install ?? []), '--update'], { stdio: 'ignore' });
+    execFileSync(process.execPath, [join(kit, 'bin', 'cairvio.mjs'), 'init', ...(c.install ?? [])], { cwd: dir, stdio: 'ignore' });
     git(dir, 'add', '-A'); git(dir, '-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'This kit');
   };
   const points = (c.points ?? []).map((p) => (p.pattern ? { id: p.id, what: p.what ?? p.pattern, test: (t) => new RegExp(p.pattern, 'i').test(t) } : { id: p.id, judge: p.judge }));

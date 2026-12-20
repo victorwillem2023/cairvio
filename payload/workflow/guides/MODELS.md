@@ -1,10 +1,10 @@
 # Choosing models
 
-Run `/models` to set up or change everything on this page by answering questions: it edits `workflow/config/models.json`, validates it with `npm run models` and `npm run doctor`, and can be run again at any time. The JSON remains the source of truth and can still be edited directly.
+Run `/models` to set up or change everything on this page by answering questions: it updates `~/.cairvio/config.json` (via `cairvio config set`), validates it with `cairvio models` and `cairvio doctor`, and can be run again at any time. Personal model routing lives in `~/.cairvio/config.json` (not in legacy `workflow/config/models.json`, which `cairvio doctor` flags as stale).
 
-For workflow commands use `npm run models -- <skill>` when `workflow/config/models.json` exists. Append `complexBuild` for complex builds, `designBoard` or `browserIteration` for /ui, and `independentReview builder=<actual model or role>` for independent reviews. Prefer these over skill model hints. If unavailable, name the handoff. Never claim a switch or independent review that did not happen.
+For workflow commands use `cairvio models <skill>` when models are configured. Append `complexBuild` for complex builds, `designBoard` or `browserIteration` for /ui, and `independentReview builder=<actual model or role>` for independent reviews. Prefer these over skill model hints. If unavailable, name the handoff. Never claim a switch or independent review that did not happen.
 
-Edit `workflow/config/models.json`. The installer keeps this project file across updates. Run `npm run models` to validate and list preferences, including optional modules. Use `npm run models -- build` for one skill, `npm run models -- profiles` to preview all profiles, and add `--profile <name>` or `--json` for one run or machine-readable output. No preview sends code to a provider or buys access.
+Edit `~/.cairvio/config.json` directly or with `cairvio config set`. Run `cairvio models` to validate and list preferences. Use `cairvio models build` for one skill, `cairvio models profiles` to preview all profiles, and add `--profile <name>` or `--json` for one run or machine-readable output. No preview sends code to a provider or buys access.
 
 ## Profiles and routing
 
@@ -41,7 +41,7 @@ Profile overlay example (replace IDs, bindings and availability with values veri
 
 ### Complete local model example
 
-A full `workflow/config/models.json` with an OpenCode local builder, a Pi local builder (same canonical model identity), a cloud/DeepSeek role for routine work and review, a disabled subscription role, two profiles and the local retry/decomposition budgets. Adjust every ID, provider binding, variant and limit to what you verified on your host:
+A full `~/.cairvio/config.json` model section with an OpenCode local builder, a Pi local builder (same canonical model identity), a cloud/DeepSeek role for routine work and review, a disabled subscription role, two profiles and the local retry/decomposition budgets. Adjust every ID, provider binding, variant and limit to what you verified on your host:
 
 ```json
 {
@@ -143,7 +143,33 @@ State lives under the worktree's private Git storage (`git rev-parse --git-path 
 
 ## Build size and availability
 
-`npm run models -- build` recommends `complexBuild` at review size (tracked diff), for sensitive paths (including untracked files), or after two failed fixes (`attempts=2`). Before coding pass `effort=large`; labels needing a spec also qualify. Explicit `complexBuild` wins. Add `"fallbacks": ["secondary"]` for ordered alternatives; local writers never silently fall back to remote roles. Set `"available": false` on unusable roles. For one command append `available=id1,id2` or `--opencode` to limit choices to `opencode models` output; a listing cannot verify quota or a successful request. With no eligible role the command stops. Pass the actual writer identity to review.
+`cairvio models build` recommends `complexBuild` at review size (tracked diff), for sensitive paths (including untracked files), or after two failed fixes (`attempts=2`). Before coding pass `effort=large`; labels needing a spec also qualify. Explicit `complexBuild` wins. Add `"fallbacks": ["secondary"]` for ordered alternatives; local writers never silently fall back to remote roles. Set `"available": false` on unusable roles. For one command append `available=id1,id2` or `--opencode` to limit choices to `opencode models` output; a listing cannot verify quota or a successful request. With no eligible role the command stops. Pass the actual writer identity to review.
+
+## Antigravity and Gemini 4
+
+For Antigravity roles, set `"agent": "antigravity"` (also inferred from `gemini-*` and `orchestrator` IDs) and use canonical Gemini 4 IDs:
+
+- `gemini-4-carbon` — top-tier reasoning for architecture, complex builds, or deep reviews
+- `gemini-4-neon` — balanced daily driver for `/work`, `/build`, and `/spec`
+- `gemini-4-helium` — faster/lighter tier for routine checks, `/next`, and `/docs`
+- `gemini-4-hydrogen` — lightest tier for high-volume or trivial tasks
+- `gemini-4-orchestrator` — multi-step orchestration and planning
+
+Example `~/.cairvio/config.json` snippet:
+
+```json
+{
+  "models": {
+    "neon": { "model": "gemini-4-neon", "agent": "antigravity", "effort": "medium" },
+    "carbon": { "model": "gemini-4-carbon", "agent": "antigravity", "effort": "high" },
+    "helium": { "model": "gemini-4-helium", "agent": "antigravity", "effort": "low" }
+  },
+  "assignments": { "next": "helium", "work": "neon", "build": "neon", "arch": "carbon", "review": "carbon" },
+  "overrides": { "complexBuild": "carbon", "independentReview": "carbon" }
+}
+```
+
+In Antigravity chats, `GEMINI.md` instructions take effect immediately for the active chat, while `invoke_subagent` inherits the current chat model unless `Model` is passed explicitly. For `independentReview`, pick a reviewer with a different canonical `model` from the writer (for example `gemini-4-carbon` or a Codex/Claude role reviewing a `gemini-4-neon` build).
 
 ## Native settings and host registration
 
@@ -153,4 +179,4 @@ Set `agent` per role. For Pi use `"agent": "pi", "pi": "provider/model"`. Pi sta
 
 For OpenCode use `"agent": "opencode", "opencode": "provider/model"`. Define effort and output limits as private `opencode.jsonc` variants and map them in `variants`. Missing required mappings stop dispatch. The adapter uses a private prompt file. Both hosts record sanitized events and enforce timeouts. Set `agent` explicitly with dual bindings and keep the same `model` identity across hosts to prevent self-review.
 
-By default interactive OpenCode commands inherit the chat model; set `harness.opencode.useChatModel: false` in `workflow/config/project.json` and run `npm run harness` to pin command models from `models.json`. The build loop always passes the resolved model explicitly. Add `"opencode"` to a role only with an actually available provider; `"codex": true` pins matching Codex agents. Review `npm run harness -- --check`; existing projects with custom `CLAUDE.md` can copy the first paragraph into it.
+By default interactive OpenCode commands inherit the chat model; run `cairvio harness` to sync generated agent files and confirm with `cairvio harness --check`. The build loop always passes the resolved model explicitly. Add `"opencode"` to a role only with an actually available provider; `"codex": true` pins matching Codex agents.

@@ -9,7 +9,7 @@ export function agentOf(entry) {
   if (entry.codex) return 'codex';
   const m = String(entry.model ?? '').toLowerCase();
   if (/^(gpt-|o[134]($|-))/.test(m)) return 'codex';
-  if (m.startsWith('gemini-')) return 'antigravity';
+  if (/^(gemini[- ]|orchestrator\b)/.test(m)) return 'antigravity';
   if (m.startsWith('claude-')) return 'claude';
   if (entry.opencode) return 'opencode';
   return undefined;

@@ -133,9 +133,34 @@ export async function phase(context, project, args) {
   console.log(`phase: ${active} (${project.profile})`);
 }
 
-export async function models(context, _project, args) {
+export async function models(context, project, args) {
   const { loadLayeredConfig, redactConfig } = await import('./config.mjs');
   const loaded = loadLayeredConfig(context);
+  const userFile = join(context.home, 'config.json');
+  const userDoc = existsSync(userFile) ? JSON.parse(readFileSync(userFile, 'utf8')) : {};
+  const hasModels = Boolean(userDoc.models && Object.keys(userDoc.models).length);
+  const hasRouting = hasModels && Boolean(
+    (userDoc.assignments && Object.keys(userDoc.assignments).length) ||
+    (userDoc.profiles && Object.keys(userDoc.profiles).length),
+  );
+  const hasSubcommand = args.some(a => a !== '--json');
+  if (hasRouting || hasSubcommand) {
+    if (!hasModels) {
+      throw Error('No models configured in ~/.cairvio/config.json (set models and assignments or profiles via cairvio config set, or run /models).');
+    }
+    const { validate, runModelsCli } = await import('../payload/workflow/tools/models.mjs');
+    const raw = {
+      models: userDoc.models,
+      assignments: userDoc.assignments ?? {},
+      overrides: userDoc.overrides ?? {},
+      ...(userDoc.defaultProfile ? { defaultProfile: userDoc.defaultProfile } : {}),
+      ...(userDoc.profiles && Object.keys(userDoc.profiles).length ? { profiles: userDoc.profiles } : {}),
+      ...(userDoc.retry ? { retry: userDoc.retry } : {}),
+      ...(userDoc.localCoding ? { localCoding: userDoc.localCoding } : {}),
+    };
+    const validated = validate(raw);
+    return runModelsCli(validated, args, { levels: project.levels });
+  }
   const data = redactConfig({
     models: loaded.effective.user.models,
     profiles: loaded.effective.user.profiles,

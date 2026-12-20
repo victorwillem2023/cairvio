@@ -36,8 +36,8 @@ export function buildStage(levels, size, effort, { attempts = 0, sensitive = [] 
   return over(size, at) || (effort && needs(levels.process.spec, effort)) ? 'complexBuild' : undefined;
 }
 
-function autoStage(effort, attempts) {
-  const levels = readLevels(readFileSync('workflow/levels.json', 'utf8'));
+function autoStage(effort, attempts, projectLevels) {
+  const levels = projectLevels ?? readLevels(readFileSync('workflow/levels.json', 'utf8'));
   const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
   const head = git('rev-parse', '--verify', 'HEAD').status === 0;
   const diff = git('diff', '--numstat', ...(head ? ['HEAD'] : ['--cached']));
@@ -146,9 +146,7 @@ function profilesOutput(config, available, json) {
   for (const p of profiles) printProfileRoutes(p.name, p.routes, p.default);
 }
 
-function main(args) {
-  const config = readModels();
-  requireValid(config, 'Missing ' + file);
+export function runModelsCli(config, args, { levels } = {}) {
   const [name, ...rest] = args;
   const task = name?.replace(/^\//, '');
   const opts = parseOptions(task === 'profiles' ? undefined : task, rest, config, undefined);
@@ -159,7 +157,7 @@ function main(args) {
   const eff = resolved.effective;
   let stage = opts.stage;
   let { builder, available, effort, attempts } = opts;
-  if (task === 'build' && !stage && Object.hasOwn(eff.overrides, 'complexBuild')) stage = autoStage(effort, attempts);
+  if (task === 'build' && !stage && Object.hasOwn(eff.overrides, 'complexBuild')) stage = autoStage(effort, attempts, levels);
   const results = [];
   function show(key, mode) {
     if (!task && mode === 'independentReview') {
@@ -177,6 +175,12 @@ function main(args) {
     if (!task) for (const mode of Object.keys(eff.overrides)) if (stages[mode] === key) show(key, mode);
   }
   if (opts.json) console.log(JSON.stringify({ version: 1, profile: resolved.name ?? null, profileSource: resolved.source, configDigest: resolved.digest, results }, null, 2));
+}
+
+function main(args) {
+  const config = readModels();
+  requireValid(config, 'Missing ' + file);
+  runModelsCli(config, args);
 }
 
 if (import.meta.main) {

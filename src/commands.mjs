@@ -26,7 +26,7 @@ export const COMMANDS = new Map([
   ['module', { summary: 'List, add, remove or run Cairvio modules', usage: 'module list | add NAME | remove NAME [--scaffold]', status: 'ready' }],
   ['skill', { summary: 'List, show or install thin pointers for skills and guides', usage: 'skill list | show NAME | guides | guide NAME | install', status: 'ready' }],
   ['config', { summary: 'Inspect or edit layered configuration', usage: 'config show | explain | get | set | edit', outsideGit: true, status: 'ready' }],
-  ['models', { summary: 'Show configured model routing and profiles', usage: 'models [--json]', status: 'ready' }],
+  ['models', { summary: 'Show configured model routing and profiles', usage: 'models [<skill>|profiles] [stage] [builder=<id>] [--profile <name>] [--json]', status: 'ready' }],
   ['levels', { summary: 'Show active owner check levels and process thresholds', usage: 'levels [--replies | --needs WHAT EFFORT]', status: 'ready' }],
   ['phase', { summary: 'Show the active project phase', usage: 'phase [--json]', status: 'ready' }],
   ['build:loop', { summary: 'Run the opt-in build loop on an approved card (step 5)', status: 'planned', step: 5 }],

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judge, leaks, QUALITY, runQuality, strip } from '../../scripts/qualitytest.mjs';
-import { runScenario } from '../../scripts/skilltest.mjs';
+import { runScenario } from '../../scripts/quality/runner.mjs';
 
 const node = (f) => [process.execPath, fileURLToPath(new URL(f, import.meta.url))];
 const agent = node('./fake-quality-agent.mjs'), judgeCmd = node('./fake-judge.mjs');

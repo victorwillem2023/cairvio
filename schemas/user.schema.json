@@ -6,6 +6,9 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "models": { "type": "object" },
+    "assignments": { "type": "object" },
+    "overrides": { "type": "object" },
+    "defaultProfile": { "type": "string" },
     "profiles": { "type": "object" },
     "hosts": { "type": "object" },
     "providers": { "type": "object" },

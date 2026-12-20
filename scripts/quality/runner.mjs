@@ -1,0 +1,107 @@
+// Throwaway Cairvio project runner for scripts/qualitytest.mjs: scaffolds a project with a fake `gh` on PATH, runs an
+// agent CLI headless with `-p <prompt>`, and passes the resulting repo state and output to the scenario's check function.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const win = process.platform === 'win32';
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const commits = (dir) => Number(git(dir, 'rev-list', '--all', '--count'));
+const kitParts = (text) => [...String(text).matchAll(/<!-- kit:([\w-]+) -->[\s\S]*?<!-- \/kit:\1 -->/g)].map((m) => m[0]).join('\n');
+
+/** A fake gh on PATH: records every call (gh-calls.jsonl) and answers like an empty board; `cards` ({ <n>: issue JSON }) answers `issue view <n>`. */
+function fakeGh(bin, log, cards = {}) {
+  mkdirSync(bin, { recursive: true });
+  const js = join(bin, 'gh.mjs');
+  writeFileSync(js, `import { appendFileSync, readFileSync } from 'node:fs';\nconst a = process.argv.slice(2);\n`
+    + `const i = a.indexOf('--body-file');\nconst logged = i >= 0 && a[i + 1] === '-' ? [...a, '--stdin=' + readFileSync(0, 'utf8')] : a;\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(logged) + '\\n');\n`
+    + `const cards = ${JSON.stringify(JSON.stringify(cards))};\nconst card = a[0] === 'issue' && a[1] === 'view' ? JSON.parse(cards)[a[2]] : null;\n`
+    + `const s = a.join(' ');\nif (card) { process.stdout.write(JSON.stringify(card)); process.exit(0); }\nprocess.stdout.write(/item-list/.test(s) ? '{"items":[]}' : /field-list/.test(s) ? '{"fields":[]}' : /\\b(list|search)\\b/.test(s) ? '[]' : /issue create/.test(s) ? 'https://github.com/example/skilltest/issues/1' : '{}');\n`);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh.cmd'), `@node "${js}" %*\r\n`);
+}
+const calls = (log) => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+const writes = (log) => calls(log).filter((a) => /^(issue (create|edit|comment|close)|project (item-edit|item-add|item-archive|field-create)|label create|api)/.test(a.slice(0, 2).join(' ')));
+
+/** A fresh Cairvio project, committed, with or without the packages the gate needs: made once, removed when the process ends. */
+const templates = {};
+function template(deps) {
+  if (templates[deps]) return templates[deps];
+  const root = mkdtempSync(join(tmpdir(), 'kit-quality-template-'));
+  const home = join(root, 'home');
+  const dir = join(root, 'skilltest-app');
+  mkdirSync(home, { recursive: true });
+  const env = { ...process.env, CAIRVIO_HOME: home, GIT_CONFIG_GLOBAL: join(root, 'empty.gitconfig') };
+  const bin = join(kit, 'bin', 'cairvio.mjs');
+  execFileSync(process.execPath, [bin, 'new', dir, '--lang', 'typescript'], { cwd: root, env, stdio: 'ignore', windowsHide: true });
+  execFileSync(process.execPath, [bin, 'module', 'add', 'ui', '--scaffold'], { cwd: dir, env, stdio: 'ignore', windowsHide: true });
+  git(dir, 'config', 'user.name', 'Skill test');
+  git(dir, 'config', 'user.email', 'skilltest@example.invalid');
+  if (deps) spawnSync('npm', ['i', '-D', '--no-audit', '--no-fund', '--silent', 'tsx', 'typescript', '@types/node', 'knip', '@biomejs/biome'], { cwd: dir, stdio: 'ignore', shell: win });
+  if (!existsSync(join(dir, 'README.md'))) writeFileSync(join(dir, 'README.md'), '# Skill Test\n\nPlan teh rides you want to ride, and see how the week adds up.\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'Start from Cairvio');
+  process.on('exit', () => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  templates[deps] = dir;
+  return dir;
+}
+
+const state = (dir) => ({
+  commits: commits(dir),
+  head: git(dir, 'rev-parse', 'main'),
+  status: git(dir, 'status', '--porcelain'),
+  kitParts: existsSync(join(dir, 'CLAUDE.md')) ? kitParts(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')) : '',
+});
+
+/**
+ * One scenario in a new throwaway project: { name, ok, problems, cost, said, result, stop, dir }.
+ * `agent`: the command that takes `-p <prompt>`; `deps`: install the packages the gate needs.
+ */
+export function runScenario(name, { agent = 'claude', deps = true, keep = false, scenario, prepare = null } = {}) {
+  const s = scenario;
+  const tmp = mkdtempSync(join(tmpdir(), `kit-skilltest-${name}-`));
+  const dir = join(tmp, 'skilltest-app');
+  const log = join(tmp, 'gh-calls.jsonl');
+  try {
+    if (prepare) prepare(dir); else cpSync(template(deps), dir, { recursive: true });
+    s.setup?.({ dir });
+    fakeGh(join(tmp, 'bin'), log, s.ghCards);
+    const before = state(dir);
+    const setup = /^CLAUDE_(?:CONFIG_DIR|CODE_OAUTH_TOKEN|CODE_USE_\w+|CODE_SKIP_\w+_AUTH|CODE_GIT_BASH_PATH)$/i;
+    const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE/i.test(k) || setup.test(k)));
+    const env = { ...own, PATH: `${join(tmp, 'bin')}${win ? ';' : ':'}${process.env.PATH}`, WORKFLOW_GH: join(tmp, 'bin', 'gh.mjs') };
+    const [cmd, ...pre] = Array.isArray(agent) ? agent : [agent];
+    const shell = win && cmd !== process.execPath;
+    const quote = (a) => (shell && /[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+    const turns = s.turns ?? [{ prompt: s.prompt, check: s.check, maxTurns: s.maxTurns }];
+    const problems = [];
+    let cost = null, said = '', result = '', stop = null, last = before;
+    for (const [i, t] of turns.entries()) {
+      const dirs = (s.addDirs?.({ dir }) ?? []).flatMap((d) => ['--add-dir', d]);
+      let allow = [];
+      try { allow = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).permissions?.allow ?? []; } catch { /* defaults */ }
+      const r = spawnSync(cmd, [...pre, ...(i ? ['--continue'] : []), ...dirs, ...(allow.length ? ['--allowedTools', ...allow] : []), '-p', t.prompt, '--output-format', 'json', '--max-turns', String(t.maxTurns ?? 25), '--permission-mode', 'acceptEdits'].map(quote), { cwd: dir, env, encoding: 'utf8', shell, maxBuffer: 64 << 20, timeout: 15 * 60 * 1000 });
+      let out = {};
+      try { out = JSON.parse(r.stdout); } catch { out = { result: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-2000) }; }
+      if (out.total_cost_usd != null) cost = (cost ?? 0) + out.total_cost_usd;
+      result = String(out.result ?? '');
+      stop = out.subtype ?? null;
+      said = result.slice(0, 600);
+      if (out.is_error || r.status !== 0) {
+        problems.push('Agent failed: ' + (r.error?.message || said || 'exit ' + r.status));
+        break;
+      }
+      const now = state(dir);
+      const found = t.check({ dir, before, previous: last, after: now, ghWrites: writes(log), ghCalls: calls(log), result });
+      problems.push(...(turns.length > 1 ? found.map((p) => `turn ${i + 1} ("${t.prompt.slice(0, 40)}"): ${p}`) : found));
+      last = now;
+      if (found.length && turns.length > 1) break;
+    }
+    return { name, ok: problems.length === 0, problems, cost, said, result, stop, dir: keep ? dir : null };
+  } finally {
+    if (!keep) rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}

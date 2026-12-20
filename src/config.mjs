@@ -8,7 +8,7 @@ import { loadModuleCatalog, validateModuleChange } from './modules.mjs';
 import { isExactVersion } from './versions.mjs';
 
 export const USER_KEYS = [
-  'schemaVersion', 'models', 'profiles', 'hosts', 'providers', 'budgets', 'retry',
+  'schemaVersion', 'models', 'assignments', 'overrides', 'defaultProfile', 'profiles', 'hosts', 'providers', 'budgets', 'retry',
   'localCoding', 'reviewAgent', 'launcher', 'ports', 'editor', 'ascii',
 ];
 export const PROJECT_KEYS = [
@@ -85,6 +85,7 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (doc.schemaVersion !== undefined && doc.schemaVersion !== 1) throw Error(`${loc('schemaVersion')}: expected 1`);
     if (doc.ascii !== undefined && typeof doc.ascii !== 'boolean') throw Error(`${loc('ascii')}: expected boolean`);
     if (doc.editor !== undefined && typeof doc.editor !== 'string') throw Error(`${loc('editor')}: expected string`);
+    if (doc.defaultProfile !== undefined && typeof doc.defaultProfile !== 'string') throw Error(`${loc('defaultProfile')}: expected string`);
     if (doc.reviewAgent !== undefined && typeof doc.reviewAgent !== 'string') throw Error(`${loc('reviewAgent')}: expected string`);
     if (doc.ports !== undefined) {
       if (!isPlainObject(doc.ports)) throw Error(`${loc('ports')}: expected object`);
@@ -93,7 +94,7 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
         if (!Number.isInteger(pv) || pv < 1 || pv > 65535) throw Error(`${loc(pk)}: expected integer port 1..65535`);
       }
     }
-    for (const objKey of ['models', 'profiles', 'hosts', 'providers', 'budgets', 'retry', 'localCoding', 'launcher']) {
+    for (const objKey of ['models', 'assignments', 'overrides', 'profiles', 'hosts', 'providers', 'budgets', 'retry', 'localCoding', 'launcher']) {
       if (doc[objKey] !== undefined && !isPlainObject(doc[objKey])) throw Error(`${loc(objKey)}: expected object`);
     }
   } else if (scope === 'project') {

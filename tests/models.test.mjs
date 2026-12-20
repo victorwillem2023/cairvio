@@ -121,4 +121,60 @@ test('agentOf resolves explicit agent or infers from model name, and rejects inv
   assert.equal(validate(c).models.primary.agent, 'opencode');
   c.models.primary.agent = 'bad agent!';
   assert.throws(() => validate(c), /Invalid agent/);
+  for (const m of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-helium', 'gemini-4-hydrogen', 'gemini-4-orchestrator', 'Orchestrator (Neon)']) {
+    assert.equal(agentOf({ model: m }), 'antigravity');
+  }
+});
+
+test('cairvio models resolves skills, profiles, and independentReview from ~/.cairvio/config.json', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cairvio-models-cli-'));
+  const home = join(root, 'home');
+  const dir = join(root, 'app');
+  const bin = join(process.cwd(), 'bin/cairvio.mjs');
+  const env = { ...process.env, CAIRVIO_HOME: home, GIT_CONFIG_GLOBAL: join(root, 'empty.gitconfig') };
+  const run = (cwd, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd, env, encoding: 'utf8', windowsHide: true });
+  try {
+    mkdirSync(home, { recursive: true });
+    assert.equal(run(root, 'new', dir, '--lang', 'typescript').status, 0);
+    writeFileSync(join(home, 'config.json'), JSON.stringify({
+      schemaVersion: 1,
+      models: {
+        neon: { model: 'gemini-4-neon', agent: 'antigravity', effort: 'medium' },
+        carbon: { model: 'gemini-4-carbon', agent: 'antigravity', effort: 'high' },
+        helium: { model: 'gemini-4-helium', agent: 'antigravity', effort: 'low' },
+      },
+      assignments: { next: 'helium', work: 'neon', build: 'neon', review: 'carbon' },
+      overrides: { complexBuild: 'carbon', independentReview: 'carbon' },
+      defaultProfile: 'balanced',
+      profiles: {
+        balanced: { assignments: { build: 'neon', review: 'carbon' } },
+        deep: { assignments: { build: 'carbon', review: 'neon' }, overrides: { independentReview: 'neon' } },
+      },
+    }, null, 2));
+
+    const buildOut = run(dir, 'models', 'build', '--json');
+    assert.equal(buildOut.status, 0, buildOut.stderr);
+    const buildJson = JSON.parse(buildOut.stdout);
+    assert.equal(buildJson.profile, 'balanced');
+    assert.equal(buildJson.results[0].model, 'gemini-4-neon');
+    assert.equal(buildJson.results[0].agent, 'antigravity');
+
+    const revOut = run(dir, 'models', 'review', 'independentReview', 'builder=neon', '--json');
+    assert.equal(revOut.status, 0, revOut.stderr);
+    assert.equal(JSON.parse(revOut.stdout).results[0].model, 'gemini-4-carbon');
+
+    assert.equal(run(dir, 'models', 'review', 'independentReview').status, 1);
+
+    const profOut = run(dir, 'models', 'profiles', '--json');
+    assert.equal(profOut.status, 0, profOut.stderr);
+    const profJson = JSON.parse(profOut.stdout);
+    assert.equal(profJson.defaultProfile, 'balanced');
+    assert.deepEqual(profJson.profiles.map(p => p.name), ['balanced', 'deep']);
+
+    const deepOut = run(dir, 'models', 'build', '--profile', 'deep', '--json');
+    assert.equal(deepOut.status, 0, deepOut.stderr);
+    assert.equal(JSON.parse(deepOut.stdout).results[0].model, 'gemini-4-carbon');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -78,7 +78,7 @@ export async function merge(topic) {
     console.log('New local work detected. The session, specs and branch are kept.');
   } else {
     gitQuiet(main, 'push', '--force-with-lease=refs/heads/' + topic + ':' + head, 'origin', '--delete', topic);
-    if (existsSync(dir)) { stopServer(dir); if (removeFolder(main, dir) === 'held') console.log(heldMessage(dir)); ensureShortcuts(); }
+    if (existsSync(dir)) { stopServer(dir); if (removeFolder(main, dir, { onRetry: () => stopServer(dir) }) === 'held') console.log(heldMessage(dir)); ensureShortcuts(); }
     gitQuiet(main, 'branch', '-D', topic);
     dropSpecs(topic, [main]);
   }

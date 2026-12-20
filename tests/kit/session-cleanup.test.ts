@@ -147,6 +147,99 @@ describe('cleaning up after a session', () => {
     assert.equal(stopSessionServer(dir, { ...deps('node server.cjs'), cwd: (pid: number) => (pid === 300 ? live : '') }).stopped, 0);
     assert.deepEqual(stopped, [200, 200]);
   });
+
+  it('walks through cmd /c wrappers to stop the whole npm run dev tree, but stops before interactive shells and agents', async () => {
+    const { stopSessionServer } = await import(new URL('../../payload/workflow/scripts/session-stop.mjs', import.meta.url).href);
+    const r = makeRepo();
+    const dir = join(r.root, 'app-wrapped');
+    mkdirSync(dir);
+    writeFileSync(join(dir, '.env'), 'PORT=8961\n');
+    let looks = 0;
+    const stopped: number[] = [];
+    const deps = {
+      listeners: () => (looks++ ? [] : [600]),
+      table: () => [
+        { pid: 100, ppid: 1, name: 'node.exe', cmd: 'node C:\\tools\\claude\\cli.js' },
+        { pid: 200, ppid: 100, name: 'cmd.exe', cmd: 'C:\\Windows\\System32\\cmd.exe /d /s /c npm run dev' },
+        { pid: 300, ppid: 200, name: 'node.exe', cmd: 'node npm-cli.js run dev' },
+        { pid: 400, ppid: 300, name: 'cmd.exe', cmd: 'C:\\Windows\\System32\\cmd.exe /d /s /c tsx watch src/server.ts' },
+        { pid: 500, ppid: 400, name: 'node.exe', cmd: `node "${join(dir, 'node_modules', 'tsx', 'dist', 'cli.mjs')}" watch src/server.ts` },
+        { pid: 600, ppid: 500, name: 'node.exe', cmd: 'node src/server.ts' },
+        // sibling Vite server under the same npm run dev tree
+        { pid: 700, ppid: 300, name: 'node.exe', cmd: `node "${join(dir, 'node_modules', 'vite', 'bin', 'vite.js')}"` },
+      ],
+      stop: (top: number) => stopped.push(top),
+      cwd: () => '',
+    };
+    const out = stopSessionServer(dir, deps);
+    assert.deepEqual(stopped, [300], 'walks through cmd /c into npm-cli.js, and stops before claude');
+    assert.equal(out.stopped, 5, 'stops npm, cmd wrapper, tsx, server, and sibling vite in one tree');
+
+    // Interactive cmd.exe (no /c) between a node parent and the server must NOT be walked through
+    looks = 0;
+    stopped.length = 0;
+    const interactiveOut = stopSessionServer(dir, {
+      listeners: () => (looks++ ? [] : [500]),
+      table: () => [
+        { pid: 300, ppid: 1, name: 'node.exe', cmd: 'node supervisor.js' },
+        { pid: 400, ppid: 300, name: 'cmd.exe', cmd: 'C:\\Windows\\System32\\cmd.exe' },
+        { pid: 500, ppid: 400, name: 'node.exe', cmd: 'node src/server.ts' },
+      ],
+      stop: (top: number) => stopped.push(top),
+      cwd: () => '',
+    });
+    assert.deepEqual(stopped, [500], 'stops at an interactive shell instead of walking through it');
+    assert.equal(interactiveOut.stopped, 1);
+  });
+
+  it('stops a server running from the session folder even when it listens on another port than .env', async () => {
+    const { stopMessage, stopSessionServer } = await import(new URL('../../payload/workflow/scripts/session-stop.mjs', import.meta.url).href);
+    const r = makeRepo();
+    const dir = join(r.root, 'app-otherport');
+    const other = join(r.root, 'app-otherport2');
+    const spaced = join(r.root, 'app-otherport copy');
+    mkdirSync(dir); mkdirSync(other); mkdirSync(spaced);
+    writeFileSync(join(dir, '.env'), 'PORT=8962\n');
+    const stopped: number[] = [];
+    const deps = {
+      listeners: () => [],
+      table: () => [
+        { pid: 200, ppid: 1, name: 'node.exe', cmd: `node "${join(dir, 'node_modules', 'vite', 'bin', 'vite.js')}" --port 5173` },
+        { pid: 201, ppid: 200, name: 'esbuild.exe', cmd: `"${join(dir, 'node_modules', 'esbuild', 'esbuild.exe')}" --service` },
+        // sibling folder with prefix-similar name, quoted folder with space, bare-argument tool, and embedded subpath must NOT be touched
+        { pid: 300, ppid: 1, name: 'node.exe', cmd: `node "${join(other, 'node_modules', 'vite', 'bin', 'vite.js')}" --port 5174` },
+        { pid: 301, ppid: 1, name: 'node.exe', cmd: `node "${join(spaced, 'node_modules', 'vite', 'bin', 'vite.js')}" --port 5175` },
+        { pid: 302, ppid: 1, name: 'python.exe', cmd: `python backup.py "${dir}"` },
+        { pid: 303, ppid: 1, name: 'node.exe', cmd: `node "/mnt${dir.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')}/server.js"` },
+        // runner whose descendant tree includes an AI agent must NOT be killed
+        { pid: 400, ppid: 1, name: 'node.exe', cmd: `node "${join(dir, 'runner.js')}"` },
+        { pid: 401, ppid: 400, name: 'node.exe', cmd: 'node C:\\tools\\claude\\cli.js' },
+      ],
+      stop: (top: number) => stopped.push(top),
+      cwd: () => '',
+    };
+    const out = stopSessionServer(dir, deps);
+    assert.deepEqual(stopped, [200]);
+    assert.equal(out.stopped, 2);
+    assert.match(stopMessage(out), /Stopped the dev server running in the session folder \(2 processes\)\./);
+  });
+
+  it('finishing a session stops a server started in its folder on an unconfigured port and removes the folder', async () => {
+    const r = makeRepo();
+    session(r, 'offport');
+    const script = join(r.wt('offport'), 'offport-server.cjs');
+    commitIn(r.wt('offport'), 'offport-server.cjs', `require('http').createServer((q,s)=>s.end('ok')).listen(0,'127.0.0.1',()=>{const fs=require('fs');fs.writeFileSync(process.argv[2],String(process.pid));});`, 'add offport server');
+    const pidFile = join(r.root, 'offport.pid');
+    const p = spawn(process.execPath, [script, pidFile], { cwd: r.wt('offport'), stdio: 'ignore' });
+    started.push(p.pid!);
+    await waitFor(() => existsSync(pidFile), 'the off-port server to listen');
+    const done = run(r, '--finish', 'offport');
+    assert.ok(done.ok, done.out);
+    assert.match(done.out, /Stopped the dev server running in the session folder/);
+    await waitFor(() => !alive(p.pid!), 'the off-port server to stop');
+    assert.equal(existsSync(r.wt('offport')), false, 'the folder is gone');
+  });
+
   it('the throwaway sessions stay off the real session ports (8788 to 8999) unless WORKFLOW_TEST_PORTS asks for them', () => {
     const r = makeRepo();
     const { session } = JSON.parse(readFileSync(join(r.main, 'workflow/config.json'), 'utf8'));

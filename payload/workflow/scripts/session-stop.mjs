@@ -9,7 +9,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -17,7 +17,15 @@ import { basename, dirname, join, resolve } from 'node:path';
 const PORT_SPAN = 212;
 const WAIT_MS = 3000;
 // Node 26 names its main thread, so on Linux and macOS `ps` shows a node process as "node-MainThread"
-const SERVER_NAMES = /^(node|npm|npx|tsx)(-MainThread)?(\.exe|\.cmd)?$/i;
+const SERVER_NAMES = /^(node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|uvicorn|gunicorn|uv|go|cargo|ruby|php|java)(-MainThread)?(\.exe|\.cmd)?$/i;
+// Non-interactive shell wrappers spawned by npm/yarn/pnpm/concurrently/startHidden (e.g. `cmd.exe /d /s /c ...`, `sh -c ...`)
+const WRAPPER_NAMES = /^(cmd|sh|bash|dash)(\.exe)?$/i;
+const WRAPPER_CMD = /(?:^|\s)(?:\/[a-z]\s+)*\/c\s|\s-c\s/i;
+// Never stop an AI coding agent even when it runs under node (match the agent entry script, never an arbitrary parent folder)
+const AGENT_CMD = /(?:@anthropic-ai[\\/]claude-code|@openai[\\/]codex|(?:^|[\\/"'\s])(?:claude|codex|opencode|antigravity)(?:[\\/](?:bin[\\/])?(?:cli|index))?(?:\.exe|\.cmd|\.mjs|\.js)?(?=["'\s]|$))/i;
+const isAgentProc = (p) => Boolean(p) && AGENT_CMD.test(p.cmd ?? '');
+const isServerProc = (p) => Boolean(p) && SERVER_NAMES.test(p.name) && !isAgentProc(p);
+const isWrapper = (p) => Boolean(p) && WRAPPER_NAMES.test(p.name) && Boolean(p.cmd) && WRAPPER_CMD.test(p.cmd);
 const isWindows = process.platform === 'win32';
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 32 << 20 });
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -88,8 +96,22 @@ function cwdOf(pid) {
   try { return (sh('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn']).split('\n').find((l) => l.startsWith('n')) ?? '').slice(1); } catch { return ''; }
 }
 
-const norm = (s) => { const t = String(s ?? '').replace(/\\/g, '/'); return isWindows ? t.toLowerCase() : t; };
+const norm = (s) => { const t = String(s ?? '').replace(/\\/g, '/').replace(/\/+/g, '/'); return isWindows ? t.toLowerCase() : t; };
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** True when `text` contains path `d` at proper token boundaries (respecting quoted paths with spaces and preventing prefix/suffix collisions). */
+const matchesDir = (text, d) => {
+  const n = norm(text);
+  const p = escapeRe(norm(d));
+  if (!n || !p) return false;
+  return new RegExp(`(["'])${p}(?=[/]|\\1)|(?:^|[=\\s])${p}(?=[/\\s]|$)`).test(n);
+};
+/** True when `text` references a file *inside* `d/` (e.g. `d/node_modules/...` or `d/server.js`), not merely `d` as a bare directory argument. */
+const matchesDirSubpath = (text, d) => {
+  const n = norm(text);
+  const p = escapeRe(norm(d));
+  if (!n || !p) return false;
+  return new RegExp(`(["'])${p}/|(?:^|[=\\s])${p}/`).test(n);
+};
 
 /** The project's other folders beside `dir`: the main folder and the session folders (each holds a .git entry). */
 export function projectFolders(dir) {
@@ -110,7 +132,7 @@ export function ownerOf(pid, top, table, dir, { cwd = cwdOf, folders = [] } = {}
     texts.push(norm(byPid.get(at)?.cmd), norm(cwd(at)));
     if (at === top) break;
   }
-  const names = (d) => { const re = new RegExp(`${escapeRe(norm(d))}(?=[/"' ]|$)`); return texts.some((x) => x && re.test(x)); };
+  const names = (d) => texts.some((x) => matchesDir(x, d));
   if (names(dir)) return 'this';
   return folders.some(names) ? 'other' : 'unknown';
 }
@@ -123,14 +145,33 @@ function ownLine(table) {
   return mine;
 }
 
-/** From the listener up through its node/npm/tsx parents (tsx watch, npm run dev), stopping at a shell, an editor or this script's own line. */
-function topOfServer(pid, table, mine) {
+/** From the listener up through its server/runner parents (and any `cmd /c` / `sh -c` wrappers between them), stopping at an interactive shell, editor, agent, shared multi-session supervisor, or this script's own line. */
+function topOfServer(pid, table, mine, folders = []) {
   const byPid = new Map(table.map((p) => [p.pid, p]));
+  const safeParent = (cand, curTop) => {
+    if (!cand || mine.has(cand.pid) || !isServerProc(cand)) return false;
+    const sub = treeOf(cand.pid, table);
+    if (sub.some((id) => mine.has(id) || isAgentProc(byPid.get(id)))) return false;
+    if (folders.length) {
+      const curTree = new Set(treeOf(curTop, table));
+      const otherBranch = sub.some((id) => id !== cand.pid && !curTree.has(id) && folders.some((f) => matchesDir(byPid.get(id)?.cmd, f)));
+      if (otherBranch) return false;
+    }
+    return true;
+  };
   let top = pid;
   for (let i = 0; i < 20; i++) {
-    const parent = byPid.get(byPid.get(top)?.ppid);
-    if (!parent || mine.has(parent.pid) || !SERVER_NAMES.test(parent.name)) break;
-    top = parent.pid;
+    let parent = byPid.get(byPid.get(top)?.ppid);
+    if (!parent || mine.has(parent.pid)) break;
+    if (safeParent(parent, top)) { top = parent.pid; continue; }
+    // On Windows npm/concurrently/startHidden insert `cmd.exe /d /s /c ...` between node processes; walk through only when a safe server/runner sits above it.
+    let hops = 0;
+    while (parent && !mine.has(parent.pid) && isWrapper(parent) && hops < 3) {
+      parent = byPid.get(parent.ppid);
+      hops++;
+    }
+    if (safeParent(parent, top)) { top = parent.pid; continue; }
+    break;
   }
   return top;
 }
@@ -151,6 +192,12 @@ function stopTree(top, tree) {
 }
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
+/** Waits (up to WAIT_MS) for every stopped process to be gone: on Windows a process that is still exiting holds the folder. */
+function waitUntilGone(pids) {
+  for (let t = 0; t < WAIT_MS / 100 && pids.some(alive); t++) sleep(100);
+  return !pids.some(alive);
+}
+
 /** Waits (up to WAIT_MS) for the port to free and the stopped processes to be gone: a process that is still exiting holds the folder. */
 function waitUntilStopped(port, look, pids) {
   const done = () => !look(port).length && !pids.some(alive);
@@ -164,33 +211,42 @@ function waitUntilStopped(port, look, pids) {
  * the project's ports (`mainPort`, `firstPort`).
  */
 export function stopSessionServer(dir, deps = {}) {
-  const recorded = stopRecorded(dir, deps, pidFileOf(dir)) + stopRecorded(dir, deps, uiLoopPidFileOf(dir));
-  const r = stopByPort(dir, deps);
-  return recorded ? { ...r, stopped: r.stopped + recorded, recorded } : r;
+  const seen = new Set();
+  const recPids = [
+    ...stopRecorded(dir, deps, pidFileOf(dir), seen),
+    ...stopRecorded(dir, deps, uiLoopPidFileOf(dir), seen),
+  ];
+  if (recPids.length && !deps.stop) waitUntilGone(recPids);
+  const r = stopByPort(dir, deps, seen);
+  const folderPids = stopByFolder(dir, deps, seen);
+  if (folderPids.length && !deps.stop) waitUntilGone(folderPids);
+  const extra = recPids.length + folderPids.length;
+  return extra ? { ...r, byPort: r.stopped, stopped: r.stopped + extra, recorded: recPids.length, byFolder: folderPids.length } : { ...r, byPort: r.stopped };
 }
 
 /**
  * Stops the process --serve recorded for this folder, whatever port it listens on (a server that came up on another port than the
  * .env names was never found by its port, and kept the folder busy). The number may be another program's by now, so it is only
- * stopped when it is still a node or npm process that names this folder (on Windows: the kit's own launcher, lib/hidden.mjs).
+ * stopped when it is still a server/runner process that names this folder (on Windows: the kit's own launcher, lib/hidden.mjs).
  */
-function stopRecorded(dir, deps, file = pidFileOf(dir)) {
-  if (!existsSync(file)) return 0;
+function stopRecorded(dir, deps, file = pidFileOf(dir), seen = new Set()) {
+  if (!existsSync(file)) return [];
   const pid = pidOf(readFileSync(file, 'utf8'));
   try { unlinkSync(file); } catch { /* read once is enough */ }
-  if (!pid) return 0;
+  if (!pid || seen.has(pid)) return [];
   const { table = processTable, stop = stopTree, cwd = cwdOf } = deps;
   const all = table();
   const p = all.find((x) => x.pid === pid);
-  if (!p || !SERVER_NAMES.test(p.name) || ownLine(all).has(pid)) return 0;
-  const names = norm(p.cmd).replace(/\/+/g, '/').includes(norm(dir));
-  if (isWindows ? !(names && /hidden\.mjs/.test(p.cmd)) : !(names || norm(cwd(pid)) === norm(dir))) return 0;
+  if (!isServerProc(p) || ownLine(all).has(pid)) return [];
+  const names = matchesDir(p.cmd, dir);
+  if (isWindows ? !(names && /hidden\.mjs/.test(p.cmd)) : !(names || norm(cwd(pid)) === norm(dir))) return [];
   const tree = treeOf(pid, all);
+  for (const x of tree) seen.add(x);
   stop(pid, tree);
-  return tree.length;
+  return tree;
 }
 
-function stopByPort(dir, deps) {
+function stopByPort(dir, deps, seen = new Set()) {
   const port = sessionPort(dir);
   if (port === undefined) return { port, stopped: 0 };
   if (!stoppablePort(port, deps)) return { port, refused: true, stopped: 0 };
@@ -199,28 +255,70 @@ function stopByPort(dir, deps) {
   if (!pids.length) return { port, stopped: 0 };
   const all = table();
   const mine = ownLine(all);
+  const byPid = new Map(all.map((p) => [p.pid, p]));
   // a server that runs from another folder of the project is left alone and named (its own session stops it)
   const others = [];
-  const tops = [...new Set(pids.filter((p) => !mine.has(p)).flatMap((p) => {
-    const top = topOfServer(p, all, mine);
+  const tops = [...new Set(pids.filter((p) => !mine.has(p) && !seen.has(p)).flatMap((p) => {
+    const top = topOfServer(p, all, mine, folders);
+    if (seen.has(top)) return [];
     if (ownerOf(p, top, all, dir, { cwd, folders }) !== 'other') return [top];
     others.push(p);
     return [];
   }))];
   if (!tops.length) return { port, stopped: 0, others };
   const gone = [];
-  for (const top of tops) { const tree = treeOf(top, all); stop(top, tree); gone.push(...tree); }
+  for (const top of tops) {
+    const tree = treeOf(top, all);
+    if (tree.some((x) => mine.has(x) || isAgentProc(byPid.get(x)))) continue;
+    for (const x of tree) seen.add(x);
+    stop(top, tree);
+    gone.push(...tree);
+  }
   const free = waitUntilStopped(port, listeners, deps.stop ? [] : gone);
   return { port, stopped: gone.length, free, others };
+}
+
+/**
+ * Stops any remaining server/watcher/dev process executing a file inside `dir/` (e.g. a Vite/Next/ui-loop server listening on a
+ * different port than `.env`'s PORT, or `hidden.mjs` launched for `dir`). Never touches shells, editors, AI agents, bare-argument
+ * tools (`python backup.py /path/to/dir`), or processes belonging to another folder of the project.
+ */
+function stopByFolder(dir, deps, seen = new Set()) {
+  const { table = processTable, stop = stopTree, cwd = cwdOf, folders = projectFolders(dir) } = deps;
+  let all;
+  try { all = table(); } catch { return []; }
+  const mine = ownLine(all);
+  const byPid = new Map(all.map((p) => [p.pid, p]));
+  const tops = new Set();
+  for (const p of all) {
+    if (mine.has(p.pid) || seen.has(p.pid) || !isServerProc(p)) continue;
+    const isLauncher = /hidden\.mjs/.test(p.cmd ?? '') && matchesDir(p.cmd, dir);
+    if (!isLauncher && !matchesDirSubpath(p.cmd, dir)) continue;
+    const top = topOfServer(p.pid, all, mine, folders);
+    if (seen.has(top) || ownerOf(p.pid, top, all, dir, { cwd, folders }) === 'other') continue;
+    tops.add(top);
+  }
+  if (!tops.size) return [];
+  const gone = [];
+  for (const top of tops) {
+    if (seen.has(top)) continue;
+    const tree = treeOf(top, all);
+    if (tree.some((x) => mine.has(x) || isAgentProc(byPid.get(x)))) continue;
+    for (const x of tree) seen.add(x);
+    stop(top, tree);
+    gone.push(...tree);
+  }
+  return gone;
 }
 
 /** The line the session script prints for what stopSessionServer did ('' when there was nothing to say). */
 export function stopMessage(r) {
   // only the recorded one was stopped (its port was not the session's, or nothing listened there)
   if (r.recorded && (r.refused || r.stopped === r.recorded)) return `Stopped the dev server --serve started (${r.recorded} process${r.recorded === 1 ? '' : 'es'}).`;
-  if (r.refused) return `Port ${r.port} in the session's .env is not a session port, so nothing was stopped.`;
+  if (r.refused && !r.stopped) return `Port ${r.port} in the session's .env is not a session port, so nothing was stopped.`;
   const left = r.others?.length ? `Port ${r.port} is used by a server that runs from another folder (process ${r.others.join(', ')}), so it was left running.` : '';
   if (!r.stopped) return left;
+  if (!r.byPort && r.byFolder) return [`Stopped the dev server running in the session folder (${r.stopped} process${r.stopped === 1 ? '' : 'es'}).`, left].filter(Boolean).join(' ');
   const what = `Stopped the dev server on port ${r.port} (${r.stopped} process${r.stopped === 1 ? '' : 'es'}).`;
   return [r.free === false ? `${what} The port is still in use after ${WAIT_MS / 1000} s.` : what, left].filter(Boolean).join(' ');
 }
@@ -234,22 +332,68 @@ export function unlinkModules(dir) {
   else if (isWindows && st.isDirectory()) { try { rmdirSync(link); } catch { /* a real folder with files: git handles it */ } }
 }
 
-const HELD = /EBUSY|EPERM|Permission denied|resource busy/i;
+const HELD = /EBUSY|EPERM|EACCES|ENOTEMPTY|Permission denied|Access is denied|Directory not empty|resource busy|unlink of file .* failed|failed to delete/i;
+const NOT_WORKTREE = /is not a working tree/i;
+const REMOVE_DELAYS_MS = [250, 500, 750, 1000, 1000];
 
-/** Takes the session folder away: 'removed', or 'held' when another program still has it open (git is made to forget it). */
-export function removeFolder(main, dir) {
+/** Removes a directory only after verifying its `node_modules` junction/link is gone, so main's modules are never touched. */
+function safeRmDir(dir) {
   unlinkModules(dir);
+  const link = join(dir, 'node_modules');
+  const st = lstatSync(link, { throwIfNoEntry: false });
+  if (st?.isSymbolicLink()) return false;
+  rmSync(dir, { recursive: true, force: true });
+  return !existsSync(dir);
+}
+
+/**
+ * Takes the session folder away: 'removed', or 'held' when another program still has it open (git is made to forget it).
+ * Retries transient Windows lock errors (a just-stopped server or antivirus releasing handles) and finishes partial deletions
+ * where git already removed `.git` before hitting a locked file.
+ */
+export function removeFolder(main, dir, { force = false, onRetry, delays = REMOVE_DELAYS_MS } = {}) {
   const git = (...args) => execFileSync('git', args, { cwd: main, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  try {
-    git('worktree', 'remove', dir);
+  const removeArgs = ['worktree', 'remove', ...(force ? ['--force'] : []), dir];
+  const tryOnce = () => {
+    unlinkModules(dir);
+    git(...removeArgs);
     if (process.env.WORKFLOW_HOLD_TEST) { mkdirSync(dir, { recursive: true }); throw new Error(`error: failed to delete '${dir}': Permission denied`); }
-    return 'removed';
+  };
+  try {
+    tryOnce();
+    if (!existsSync(dir)) return 'removed';
   } catch (e) {
     const text = `${e.stderr?.toString() ?? ''}${e.message ?? ''}`;
     if (!HELD.test(text)) throw e;
-    try { git('worktree', 'prune'); } catch { /* git forgets it on the next prune */ }
-    return 'held';
+    if (process.env.WORKFLOW_HOLD_TEST) {
+      try { git('worktree', 'prune'); } catch { /* git forgets it on the next prune */ }
+      return 'held';
+    }
   }
+  // Retry after transient lock errors (handles releasing after server stop). On the first retry, give `onRetry` one chance to stop anything that respawned.
+  for (let i = 0; i < delays.length; i++) {
+    if (i === 0 && onRetry) { try { onRetry(); } catch { /* best effort */ } }
+    if (delays[i] > 0) sleep(delays[i]);
+    if (!existsSync(dir)) { try { git('worktree', 'prune'); } catch { /* ok */ } return 'removed'; }
+    try {
+      tryOnce();
+      if (!existsSync(dir)) return 'removed';
+    } catch (e) {
+      const text = `${e.stderr?.toString() ?? ''}${e.message ?? ''}`;
+      if (NOT_WORKTREE.test(text)) {
+        try {
+          if (safeRmDir(dir)) { try { git('worktree', 'prune'); } catch { /* ok */ } return 'removed'; }
+        } catch (rmErr) {
+          const rmText = `${rmErr.code ?? ''} ${rmErr.message ?? ''}`;
+          if (!HELD.test(rmText)) throw rmErr;
+        }
+        continue;
+      }
+      if (!HELD.test(text)) throw e;
+    }
+  }
+  try { git('worktree', 'prune'); } catch { /* git forgets it on the next prune */ }
+  return existsSync(dir) ? 'held' : 'removed';
 }
 export const heldMessage = (dir) => `../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --clean --yes`;
 

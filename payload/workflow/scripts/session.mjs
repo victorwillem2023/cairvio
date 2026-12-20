@@ -119,7 +119,7 @@ function remove(topic) {
   try { git(main, 'merge-base', '--is-ancestor', topic, MAIN); }
   catch { throw new Error(`Branch "${topic}" is not merged into main yet. Finish it first: node workflow/scripts/session.mjs --finish ${topic}`); }
   stopServer(dir);
-  const held = removeFolder(main, dir) === 'held';
+  const held = removeFolder(main, dir, { onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts(); // a removal that went through the link anyway leaves main without tsc: put back here, not in the next gate
   // -D: "-d" asks whether it is merged into the branch the main folder has checked out, which may be another session's; main was checked above
   try { git(main, 'branch', '-D', topic); } catch (e) { if (!held) throw e; console.log(`Branch "${topic}" is kept: git still sees it in use.`); }
@@ -137,11 +137,10 @@ function drop(topic) {
   const note = join(main, 'docs', 'decisions', `${topic}.md`);
   if (!existsSync(note)) throw new Error(`Write what the spike taught first: docs/decisions/${topic}.md in the main folder (the /spike skill says what goes in it).`);
   stopServer(dir);
-  // the link first, by itself: "worktree remove --force" follows it on Windows and empties the main folder's node_modules/.bin
-  unlinkModules(dir);
-  git(main, 'worktree', 'remove', '--force', dir);
+  const held = removeFolder(main, dir, { force: true, onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts();
   try { git(main, 'branch', '-D', topic); } catch { console.log(`Branch "${topic}" is kept: git still sees it in use.`); }
+  if (held) console.log(`../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --drop ${topic} (or remove the folder once closed).`);
   console.log(`Spike "${topic}" is dropped; what it taught is in docs/decisions/${topic}.md.`);
 }
 

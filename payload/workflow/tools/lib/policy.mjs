@@ -11,7 +11,7 @@ import { SIGNERS, SIGNOFFS, deadPaths, signoffVerdict } from './signoff.mjs';
 import { MAIN } from './branch.mjs';
 import { aiProblems } from './aicheck.mjs';
 import { editedMigrations } from './datacheck.mjs';
-import { configFrom, DEFAULTS, FILES } from './config.mjs';
+import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
 import { standalone } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted } from './loosened.mjs';
 
@@ -88,8 +88,8 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
     // an entry that covers no file guards nothing (a typing mistake, or code that is not written yet): said on every run, never silent
     const dead = deadPaths(config.sensitive.paths, [...git('ls-files', '--cached', '--others', '--exclude-standard').split('\n'), ...all].filter(Boolean), matchesAny);
     // while prototyping the list may name code that is not written yet; once people depend on the product, a guard that guards nothing stops the gate
-    if (dead.length && phase && phase !== 'prototype') return { ok: false, out: `sensitive.paths names ${dead.join(', ')}, which cover${dead.length === 1 ? 's' : ''} no file, so a change there would pass with no sign-off (phase ${phase}). Write the folder as it is in the project (src/accounts/ covers every file under it), or take the entry out of workflow/config/security.json.` };
-    const deadNote = dead.length ? `sensitive.paths: ${dead.join(', ')} cover${dead.length === 1 ? 's' : ''} no file, so nothing there is guarded (a folder is written as src/accounts/; fix it or take it out of workflow/config/security.json)` : '';
+    if (dead.length && phase && phase !== 'prototype') return { ok: false, out: `sensitive.paths names ${dead.join(', ')}, which cover${dead.length === 1 ? 's' : ''} no file, so a change there would pass with no sign-off (phase ${phase}). Write the folder as it is in the project (src/accounts/ covers every file under it), or take the entry out of ${fileFor('sensitive')}.` };
+    const deadNote = dead.length ? `sensitive.paths: ${dead.join(', ')} cover${dead.length === 1 ? 's' : ''} no file, so nothing there is guarded (a folder is written as src/accounts/; fix it or take it out of ${fileFor('sensitive')})` : '';
     const signedNote = v.files.length ? `${v.files.length} signed${localOnly ? ` (by a signer only on the local main: push ${SIGNERS} first, or GitHub's check refuses it)` : ''}` : '';
     return { ok: true, note: [signedNote, deadNote].filter(Boolean).join('; ') };
   }],
@@ -112,7 +112,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   ['ai', () => {
     // every model call goes through the one wrapper file, where the guards live (workflow/guides/AI-SECURITY.md)
     const code = new Map([...files].filter(([f]) => !isTest(f)));
-    const p = aiProblems(code, config.ai?.wrapper);
+    const p = aiProblems(code, config.ai?.wrapper, fileFor('ai'));
     return p.length ? { ok: false, out: p.join('\n') } : { ok: true, note: config.ai?.wrapper ? `models only through ${config.ai.wrapper}` : '' };
   }],
   ];

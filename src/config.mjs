@@ -14,7 +14,7 @@ export const USER_KEYS = [
 export const PROJECT_KEYS = [
   'schemaVersion', 'version', 'profile', 'language', 'modules', 'agents', 'repo', 'commands',
   'checks', 'roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'size', 'budget',
-  'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'licences',
+  'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai', 'licences',
 ];
 export const OWNER_KEYS = ['phase', 'preset', 'replies', 'checks', 'process', 'reach', 'cache'];
 
@@ -138,7 +138,7 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     for (const arrKey of ['checks', 'boundaries', 'licences']) {
       if (doc[arrKey] !== undefined && !Array.isArray(doc[arrKey])) throw Error(`${loc(arrKey)}: expected array`);
     }
-    for (const objKey of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project']) {
+    for (const objKey of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai']) {
       if (doc[objKey] !== undefined && !isPlainObject(doc[objKey])) throw Error(`${loc(objKey)}: expected object`);
     }
   } else if (scope === 'owner') {

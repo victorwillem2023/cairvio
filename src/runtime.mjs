@@ -102,7 +102,7 @@ export function bind(context, project) {
     for (const k of ['skipFiles', 'boundaries', 'licences']) {
       if (doc?.[k] !== undefined) cfg[k] = structuredClone(doc[k]);
     }
-    for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project']) {
+    for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai']) {
       if (doc?.[k] !== undefined) cfg[k] = withDefaults(doc[k], cfg[k] ?? {});
     }
     if (cfg.security?.sensitive) {
@@ -128,7 +128,7 @@ export function bind(context, project) {
     const mod = rawMod ? JSON.parse(rawMod) : undefined;
     return buildEffectiveConfig(doc, mod);
   };
-  const OBJ_KEYS = ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project'];
+  const OBJ_KEYS = ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai'];
   const VAL_KEYS = ['roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'licences', 'checks'];
   function diffObj(before, after) {
     const out = {};

@@ -196,3 +196,25 @@ test('wired 5.x tools run cleanly through cairvio in a standalone repo', t => {
   const resumeOut = ok(repo, 'session', '--resume', 'demo');
   assert.match(resumeOut, /demo/);
 });
+
+test('cairvio.json accepts ai.wrapper and gate reports cairvio.json when missing', t => {
+  const { repo, git, cli, ok } = makeScratch(t);
+  mkdirSync(join(repo, 'src/providers'), { recursive: true });
+  writeFileSync(join(repo, 'src/providers/ai.ts'), "import Anthropic from '@anthropic-ai/sdk';\nexport const client = Anthropic;\n");
+  git(repo, 'add', '-A');
+  git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'add ai provider');
+
+  const missing = cli(repo, 'gate');
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stdout + missing.stderr, /no "ai\.wrapper" is set in cairvio\.json/);
+  assert.doesNotMatch(missing.stdout + missing.stderr, /workflow\/config\/security\.json/);
+
+  const doc = JSON.parse(readFileSync(join(repo, 'cairvio.json'), 'utf8'));
+  doc.ai = { wrapper: 'src/providers/ai.ts' };
+  writeFileSync(join(repo, 'cairvio.json'), JSON.stringify(doc, null, 2) + '\n');
+
+  assert.match(ok(repo, 'config', 'get', 'ai.wrapper'), /src\/providers\/ai\.ts/);
+  const passed = cli(repo, 'gate');
+  assert.equal(passed.status, 0, `cairvio gate failed:\nSTDOUT:\n${passed.stdout}\nSTDERR:\n${passed.stderr}`);
+  assert.match(passed.stdout, /models only through src\/providers\/ai\.ts/);
+});

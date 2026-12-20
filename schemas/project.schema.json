@@ -37,6 +37,7 @@
     "recovery": { "type": "object" },
     "session": { "type": "object" },
     "project": { "type": "object" },
+    "ai": { "type": "object" },
     "licences": { "type": "array" }
   }
 }

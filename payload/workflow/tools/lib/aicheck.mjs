@@ -20,7 +20,7 @@ export function modelUses(path, text) {
 }
 
 /** What breaks the AI rule: [line]. `files`: Map path -> text of the app's code (no tests); `wrapper`: the one file, or none. */
-export function aiProblems(files, wrapper) {
+export function aiProblems(files, wrapper, configFile = 'cairvio.json') {
   const out = [];
   for (const [path, text] of files) {
     if (path === wrapper) continue;
@@ -28,7 +28,7 @@ export function aiProblems(files, wrapper) {
     if (!uses.length) continue;
     out.push(wrapper
       ? `${path} uses ${uses.join(', ')} directly: call the model only through ${wrapper}, where the spend cap, the limits and the guards live (workflow/guides/AI-SECURITY.md)`
-      : `${path} uses ${uses.join(', ')}, and no "ai.wrapper" is set in workflow/config/security.json: put every model call in one file and name it there (workflow/guides/AI-SECURITY.md says what that file must hold)`);
+      : `${path} uses ${uses.join(', ')}, and no "ai.wrapper" is set in ${configFile}: put every model call in one file and name it there (workflow/guides/AI-SECURITY.md says what that file must hold)`);
   }
   return out;
 }

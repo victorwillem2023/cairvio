@@ -61,6 +61,7 @@ export const COMMANDS = new Map([
   ['usage', { summary: 'Show kit usage statistics', status: 'ready', tool: 'usage' }],
   ['cost', { summary: 'Show session cost summary', status: 'ready', tool: 'sessioncost' }],
   ['shipped', { summary: 'Show shipped feature history', status: 'ready', tool: 'shipped' }],
+  ['history', { summary: 'Show local plan history and scope delta (--card N | --session ID)', usage: 'history --card N | --session ID [--json] [--details]', status: 'ready', tool: 'history' }],
   ['coverage', { summary: 'Run test coverage report', status: 'ready', tool: 'coverage' }],
   ['library', { summary: 'Inspect shared library usage', status: 'ready', tool: 'library' }],
   ['licences', { summary: 'Check dependency and data licences', status: 'ready', tool: 'licences' }],

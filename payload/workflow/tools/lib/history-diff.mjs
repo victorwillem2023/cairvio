@@ -1,0 +1,320 @@
+// Offline plan delta, advisory scope comparison, and deterministic report builder for Cairvio history.
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { readConfig } from './config.mjs';
+import { openHistoryStore } from './history-store.mjs';
+import { sessionIdOf } from './history-session.mjs';
+
+const asciiCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+const gitQuiet = (cwd, ...args) => {
+  try {
+    return execFileSync('git', ['--no-optional-locks', ...args], {
+      cwd,
+      encoding: 'utf8',
+      windowsHide: true,
+      maxBuffer: 32 << 20,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trimEnd();
+  } catch {
+    return null;
+  }
+};
+
+/** Computes deterministic multiset line additions and removals between two plan texts. */
+export function diffPlanText(baseText, nextText) {
+  const baseLines = String(baseText ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const nextLines = String(nextText ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const baseCounts = new Map();
+  for (const l of baseLines) baseCounts.set(l, (baseCounts.get(l) ?? 0) + 1);
+  const nextCounts = new Map();
+  for (const l of nextLines) nextCounts.set(l, (nextCounts.get(l) ?? 0) + 1);
+  const added = [];
+  const remBase = new Map(baseCounts);
+  for (const l of nextLines) {
+    const c = remBase.get(l) ?? 0;
+    if (c > 0) remBase.set(l, c - 1);
+    else added.push(l);
+  }
+  const removed = [];
+  const remNext = new Map(nextCounts);
+  for (const l of baseLines) {
+    const c = remNext.get(l) ?? 0;
+    if (c > 0) remNext.set(l, c - 1);
+    else removed.push(l);
+  }
+  return { added, removed };
+}
+
+/** Computes sorted path additions and removals between two normalized path lists. */
+export function diffDeclaredPaths(basePaths = [], nextPaths = []) {
+  const baseSet = new Set(basePaths);
+  const nextSet = new Set(nextPaths);
+  return {
+    added: [...nextSet].filter((p) => !baseSet.has(p)).sort(asciiCmp),
+    removed: [...baseSet].filter((p) => !nextSet.has(p)).sort(asciiCmp),
+  };
+}
+
+function pathMatches(file, declared) {
+  const clean = declared.replace(/\/$/, '');
+  return file === declared || file === clean || file.startsWith(`${clean}/`);
+}
+
+/**
+ * Compares declared paths against actual changed files. Advisory only.
+ * Missing or empty declared scope returns `status: 'unknown'` rather than an empty allowlist.
+ */
+export function compareScope({ originalPaths = [], amendmentPaths = [], changedFiles = null }) {
+  const orig = [...new Set(originalPaths)].sort(asciiCmp);
+  const amend = [...new Set(amendmentPaths)].sort(asciiCmp);
+  if (!orig.length && !amend.length) {
+    return {
+      status: 'unknown',
+      advisory: true,
+      changedCount: Array.isArray(changedFiles) ? changedFiles.length : null,
+      outsideOriginal: [],
+      coveredByAmendment: [],
+      unexplained: [],
+      untouchedPlanned: [],
+    };
+  }
+  if (!Array.isArray(changedFiles)) {
+    return {
+      status: 'unknown',
+      advisory: true,
+      changedCount: null,
+      outsideOriginal: [],
+      coveredByAmendment: [],
+      unexplained: [],
+      untouchedPlanned: [],
+    };
+  }
+  const changed = [...new Set(changedFiles)].sort(asciiCmp);
+  const baseline = orig.length ? orig : amend;
+  const outsideOriginal = changed.filter((f) => !baseline.some((p) => pathMatches(f, p)));
+  const coveredByAmendment = orig.length
+    ? outsideOriginal.filter((f) => amend.some((p) => pathMatches(f, p)))
+    : [];
+  const coveredSet = new Set(coveredByAmendment);
+  const unexplained = outsideOriginal.filter((f) => !coveredSet.has(f));
+  const untouchedPlanned = baseline.filter((p) => !changed.some((f) => pathMatches(f, p)));
+  return {
+    status: 'compared',
+    advisory: true,
+    changedCount: changed.length,
+    outsideOriginal,
+    coveredByAmendment,
+    unexplained,
+    untouchedPlanned,
+  };
+}
+
+function findLiveWorktreeForSession(projectRoot, session) {
+  if (!session.topic) return null;
+  if (sessionIdOf(projectRoot, session.topic) !== session.sessionId) return null;
+  const raw = gitQuiet(projectRoot, 'worktree', 'list', '--porcelain');
+  if (!raw) return null;
+  for (const block of raw.split(/\r?\n\r?\n/)) {
+    const dir = /^worktree (.+)$/m.exec(block)?.[1]?.trim();
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim();
+    if (dir && branch === session.topic && existsSync(dir)) return resolve(dir);
+  }
+  return null;
+}
+
+function resolveChangedFilesAndTree(projectRoot, session) {
+  const liveDir = findLiveWorktreeForSession(projectRoot, session);
+  if (liveDir) {
+    if (!session.startCommit) return { changedFiles: null, currentTree: null, isDirty: false, source: 'unavailable' };
+    const committed = gitQuiet(liveDir, '-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', '-z', session.startCommit);
+    const untracked = gitQuiet(liveDir, '-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '-z');
+    if (committed === null || untracked === null) {
+      return { changedFiles: null, currentTree: null, isDirty: false, source: 'unavailable' };
+    }
+    const files = [...new Set([...committed.split('\0'), ...untracked.split('\0')].filter((f) => f && f !== 'node_modules'))].sort(asciiCmp);
+    // Strictly read-only: never call treeOf() (git add / write-tree) during history reads.
+    const status = gitQuiet(liveDir, 'status', '--porcelain=v1', '-z', '--untracked-files=all') ?? '';
+    const isDirty = status.split('\0').some((l) => l && !/^\?\? node_modules\/?$/.test(l));
+    const currentTree = isDirty ? null : gitQuiet(liveDir, 'rev-parse', 'HEAD^{tree}');
+    return { changedFiles: files, currentTree, isDirty, source: 'live_worktree' };
+  }
+  const targetCommit = session.landedCommit || session.candidateCommit || null;
+  if (session.startCommit && targetCommit) {
+    const diff = gitQuiet(projectRoot, '-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', '-z', session.startCommit, targetCommit);
+    if (diff !== null) {
+      const files = [...new Set(diff.split('\0').filter((f) => f && f !== 'node_modules'))].sort(asciiCmp);
+      const commitTree = gitQuiet(projectRoot, 'rev-parse', `${targetCommit}^{tree}`);
+      return { changedFiles: files, currentTree: commitTree, isDirty: false, source: 'archived_commit' };
+    }
+  }
+  return { changedFiles: null, currentTree: null, isDirty: false, source: 'unavailable' };
+}
+
+function summarizeChecks(checks, currentTree, isDirty, latestRevisionId) {
+  if (!checks.length) {
+    return { status: 'none', gate: null, review: null };
+  }
+  const latestGate = checks.filter((c) => c.kind === 'gate').at(-1) ?? null;
+  const latestReview = checks.filter((c) => c.kind === 'review').at(-1) ?? null;
+  const latest = [latestGate, latestReview].filter(Boolean);
+  const planStale = Boolean(latestRevisionId) && latest.some((c) => c.planRevisionId !== latestRevisionId);
+  const treeStale = Boolean(currentTree) && latest.some((c) => c.candidateTree && c.candidateTree !== currentTree);
+  let status;
+  if (planStale || treeStale) status = 'stale';
+  else if (isDirty || !currentTree) status = 'unknown';
+  else status = 'current';
+  return {
+    status,
+    gate: latestGate ? { status: latestGate.status, candidateTree: latestGate.candidateTree, recordedAt: latestGate.recordedAt } : null,
+    review: latestReview ? { status: latestReview.status, candidateTree: latestReview.candidateTree, reviewKey: latestReview.reviewKey, recordedAt: latestReview.recordedAt } : null,
+  };
+}
+
+function buildSessionView(projectRoot, store, session, focusCard = null) {
+  const targetCard = focusCard
+    ? (session.cards.find((c) => c.boardRepo === focusCard.boardRepo && c.cardNumber === focusCard.cardNumber) ?? session.cards[0] ?? null)
+    : (session.cards[0] ?? null);
+  const cardHistory = targetCard ? store.getCardHistory(targetCard.boardRepo, targetCard.cardNumber) : null;
+  const approvalsByRev = new Map();
+  for (const a of cardHistory?.approvals ?? []) {
+    const list = approvalsByRev.get(a.revisionId) ?? [];
+    list.push(a);
+    approvalsByRev.set(a.revisionId, list);
+  }
+
+  const pinnedRev = targetCard?.pinnedRevisionId
+    ? (cardHistory?.revisions.find((r) => r.revisionId === targetCard.pinnedRevisionId) ?? null)
+    : null;
+  const sessionRevs = session.revisions ?? [];
+  const firstSpec = sessionRevs.find((r) => r.kind === 'working_spec') ?? null;
+  const originalPlan = pinnedRev ?? firstSpec ?? null;
+  const originalApprovals = originalPlan ? (approvalsByRev.get(originalPlan.revisionId) ?? []) : [];
+
+  const amendments = sessionRevs.filter((r) => !originalPlan || r.revisionId !== originalPlan.revisionId);
+  const pendingAmendments = amendments
+    .filter((r) => !(approvalsByRev.get(r.revisionId)?.length))
+    .map((r, idx) => ({
+      version: `v${idx + 2}`,
+      revisionId: r.revisionId,
+      kind: r.kind,
+      provenance: r.provenance,
+      textDelta: diffPlanText(originalPlan?.text ?? '', r.text),
+      pathDelta: diffDeclaredPaths(originalPlan?.paths ?? [], r.paths),
+      createdAt: r.createdAt,
+    }));
+
+  const concurrentPlans = (cardHistory?.revisions ?? [])
+    .filter((r) => r.sessionId === null && (!originalPlan || (r.revisionId !== originalPlan.revisionId && r.seq > originalPlan.seq)))
+    .map((r) => ({
+      revisionId: r.revisionId,
+      kind: r.kind,
+      provenance: r.provenance,
+      approved: Boolean(approvalsByRev.get(r.revisionId)?.length),
+      createdAt: r.createdAt,
+    }));
+
+  const latestRev = amendments.at(-1) ?? originalPlan;
+  const allAmendmentPaths = [...new Set(amendments.flatMap((r) => r.paths))].sort(asciiCmp);
+  const { changedFiles, currentTree, isDirty, source: diffSource } = resolveChangedFilesAndTree(projectRoot, session);
+  const scope = compareScope({
+    originalPaths: originalPlan?.paths ?? [],
+    amendmentPaths: allAmendmentPaths,
+    changedFiles,
+  });
+
+  const checks = summarizeChecks(session.checks ?? [], currentTree, isDirty, latestRev?.revisionId ?? null);
+  const lastDelivery = (session.deliveries ?? []).at(-1) ?? null;
+
+  return {
+    schemaVersion: 1,
+    found: true,
+    mode: 'session',
+    sessionId: session.sessionId,
+    topic: session.topic,
+    cards: session.cards,
+    stackedOn: session.stackedOnTopic ? { topic: session.stackedOnTopic, sessionId: session.stackedOnSessionId } : null,
+    originalPlan: originalPlan ? {
+      revisionId: originalPlan.revisionId,
+      kind: originalPlan.kind,
+      provenance: originalPlan.provenance,
+      paths: originalPlan.paths,
+      digest: originalPlan.digest,
+      approvals: originalApprovals.map((a) => ({ authority: a.authority, approvedAt: a.approvedAt })),
+      text: originalPlan.text,
+    } : null,
+    pendingAmendments,
+    concurrentPlans,
+    scope: { ...scope, diffSource },
+    checks,
+    delivery: {
+      status: lastDelivery?.status ?? (session.status === 'active' ? 'pending' : session.status),
+      candidateCommit: lastDelivery?.candidateCommit ?? session.candidateCommit ?? null,
+      landedCommit: lastDelivery?.landedCommit ?? session.landedCommit ?? null,
+      prUrl: lastDelivery?.prUrl ?? session.prUrl ?? null,
+      note: lastDelivery?.note ?? null,
+    },
+  };
+}
+
+/** Builds an offline, read-only history report for one session ID. */
+export function buildSessionReport(projectRoot, { sessionId, home }) {
+  const store = openHistoryStore(projectRoot, { home, readonly: true });
+  try {
+    if (!store.exists) {
+      return { schemaVersion: 1, found: false, mode: 'session', sessionId, message: 'No plan recorded for this session.' };
+    }
+    const session = store.getSession(sessionId);
+    if (!session) {
+      return { schemaVersion: 1, found: false, mode: 'session', sessionId, message: 'No plan recorded for this session.' };
+    }
+    return buildSessionView(projectRoot, store, session);
+  } finally {
+    store.close();
+  }
+}
+
+/** Builds an offline, read-only history report for a board card. */
+export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
+  const repo = boardRepo ?? (() => { try { return readConfig(projectRoot).board?.repo ?? null; } catch { return null; } })();
+  const card = Number(cardNumber);
+  const store = openHistoryStore(projectRoot, { home, readonly: true });
+  try {
+    if (!store.exists || !repo) {
+      return { schemaVersion: 1, found: false, mode: 'card', boardRepo: repo, cardNumber: card, sessions: [], revisions: [], message: `No plan recorded for card #${card}.` };
+    }
+    const history = store.getCardHistory(repo, card);
+    if (!history.revisions.length && !history.sessions.length) {
+      return { schemaVersion: 1, found: false, mode: 'card', boardRepo: repo, cardNumber: card, sessions: [], revisions: [], message: `No plan recorded for card #${card}.` };
+    }
+    const sessions = history.sessions.map((s) => buildSessionView(projectRoot, store, s, { boardRepo: repo, cardNumber: card }));
+    const approvalsByRev = new Map();
+    for (const a of history.approvals) {
+      const list = approvalsByRev.get(a.revisionId) ?? [];
+      list.push({ authority: a.authority, approvedAt: a.approvedAt });
+      approvalsByRev.set(a.revisionId, list);
+    }
+    const boardRevisions = history.revisions.filter((r) => r.sessionId === null).map((r) => ({
+      revisionId: r.revisionId,
+      kind: r.kind,
+      provenance: r.provenance,
+      paths: r.paths,
+      digest: r.digest,
+      text: r.text,
+      approvals: approvalsByRev.get(r.revisionId) ?? [],
+      createdAt: r.createdAt,
+    }));
+    return {
+      schemaVersion: 1,
+      found: true,
+      mode: 'card',
+      boardRepo: repo,
+      cardNumber: card,
+      revisions: boardRevisions,
+      sessions,
+    };
+  } finally {
+    store.close();
+  }
+}

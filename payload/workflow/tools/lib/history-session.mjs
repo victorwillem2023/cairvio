@@ -1,6 +1,8 @@
 // Session binding, durable session IDs, working spec capture, and gate/review evidence recording.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { readConfig } from './config.mjs';
 import { specFiles } from './claims.mjs';
 import { canonicalizePlan } from './history-plan.mjs';
@@ -33,7 +35,18 @@ export function ensureSessionId(mainDir, topic) {
 }
 
 function boardRepoOf(projectRoot) {
-  try { return readConfig(projectRoot).board?.repo ?? null; } catch { return null; }
+  try {
+    const repo = readConfig(projectRoot).board?.repo;
+    if (repo) return repo;
+  } catch { /* fall through */ }
+  try {
+    const p = join(projectRoot, 'cairvio.json');
+    if (existsSync(p)) {
+      const doc = JSON.parse(readFileSync(p, 'utf8'));
+      return doc?.board?.repo ?? doc?.repo ?? null;
+    }
+  } catch { /* ignore */ }
+  return null;
 }
 
 /** Captures an updated working spec (from standalone `.cairvio/specs` or legacy `workflow/specs`) when changed. */

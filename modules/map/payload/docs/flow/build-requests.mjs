@@ -1,5 +1,5 @@
 // Makes docs/flow/requests.js from the request pages (docs/REQUESTS.md and docs/requests/*.md, or where `map.requests` in
-// workflow/config/ says: { index, folder }), so the app map shows them as its first group. The words come from the index
+// cairvio.json says: { index, folder }), so the app map shows them as its first group. The words come from the index
 // page: the group is its title up to the first comma, the kinds' section its "## The kinds ..." heading, the questions' intro
 // its "The one rule:" line, and a section's map intro an "On the map: ..." line under its heading. The pages stay the one place
 // to edit; run this after changing one:
@@ -9,13 +9,19 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readConfig } from '../../workflow/tools/lib/config.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const read = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
-let places = {};
-try { places = readConfig(root).map?.requests ?? {}; } catch { /* no config: the kit's places */ }
+function readMapRequests(dir) {
+  for (const rel of ['cairvio.json', 'workflow/config/code.json', 'workflow/config.json']) {
+    const file = join(dir, rel);
+    if (!existsSync(file)) continue;
+    try { return JSON.parse(readFileSync(file, 'utf8')).map?.requests ?? {}; } catch { return {}; }
+  }
+  return {};
+}
+const places = readMapRequests(root);
 const indexAt = places.index ?? 'docs/REQUESTS.md';
 const folderAt = (places.folder ?? 'docs/requests/').replace(/\/?$/, '/');
 const STATUS = { built: undefined, decided: 'decided', 'being built': 'building', open: 'open' };

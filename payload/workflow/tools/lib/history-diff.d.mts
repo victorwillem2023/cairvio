@@ -19,6 +19,17 @@ export interface ScopeComparison {
   diffSource?: string;
 }
 
+export interface DecisionSummary {
+  decisionId: string;
+  statement: string;
+  status: string;
+  authority: string;
+  reason: string | null;
+  supersedesDecisionId: string | null;
+  planRevisionId: string | null;
+  updatedAt: string;
+}
+
 export interface SessionHistoryReport {
   schemaVersion: 1;
   found: boolean;
@@ -53,6 +64,7 @@ export interface SessionHistoryReport {
     approved: boolean;
     createdAt: string;
   }[];
+  decisions?: DecisionSummary[];
   scope?: ScopeComparison;
   checks?: {
     status: 'none' | 'current' | 'stale' | 'unknown';
@@ -85,6 +97,7 @@ export interface CardHistoryReport {
     approvals: { authority: string; approvedAt: string }[];
     createdAt: string;
   }[];
+  decisions?: DecisionSummary[];
   sessions: SessionHistoryReport[];
 }
 

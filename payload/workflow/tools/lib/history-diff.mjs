@@ -227,6 +227,31 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
   const checks = summarizeChecks(session.checks ?? [], currentTree, isDirty, latestRev?.revisionId ?? null);
   const lastDelivery = (session.deliveries ?? []).at(-1) ?? null;
 
+  const sessionDecisions = store.listDecisions({ sessionId: session.sessionId });
+  const cardDecisions = targetCard ? store.listDecisions({ boardRepo: targetCard.boardRepo, cardNumber: targetCard.cardNumber }) : [];
+  const decMap = new Map();
+  for (const d of cardDecisions) {
+    // Only include board-level decisions that belong to this session's pinned baseline (not newer concurrent board plans).
+    if (d.sessionId) continue;
+    if (pinnedRev && d.planRevisionId && d.planRevisionId !== pinnedRev.revisionId) continue;
+    if (!pinnedRev && d.planRevisionId) continue;
+    decMap.set(d.decisionId, d);
+  }
+  for (const d of sessionDecisions) {
+    if (focusCard && d.cardNumber != null && (d.boardRepo !== focusCard.boardRepo || d.cardNumber !== focusCard.cardNumber)) continue;
+    decMap.set(d.decisionId, d);
+  }
+  const decisions = [...decMap.values()].sort((a, b) => a.seq - b.seq).map((d) => ({
+    decisionId: d.decisionId,
+    statement: d.statement,
+    status: d.status,
+    authority: d.authority,
+    reason: d.reason,
+    supersedesDecisionId: d.supersedesDecisionId,
+    planRevisionId: d.planRevisionId,
+    updatedAt: d.updatedAt,
+  }));
+
   return {
     schemaVersion: 1,
     found: true,
@@ -246,6 +271,7 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     } : null,
     pendingAmendments,
     concurrentPlans,
+    decisions,
     scope: { ...scope, diffSource },
     checks,
     delivery: {
@@ -305,6 +331,16 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       approvals: approvalsByRev.get(r.revisionId) ?? [],
       createdAt: r.createdAt,
     }));
+    const cardDecisions = store.listDecisions({ boardRepo: repo, cardNumber: card }).map((d) => ({
+      decisionId: d.decisionId,
+      statement: d.statement,
+      status: d.status,
+      authority: d.authority,
+      reason: d.reason,
+      supersedesDecisionId: d.supersedesDecisionId,
+      planRevisionId: d.planRevisionId,
+      updatedAt: d.updatedAt,
+    }));
     return {
       schemaVersion: 1,
       found: true,
@@ -312,6 +348,7 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       boardRepo: repo,
       cardNumber: card,
       revisions: boardRevisions,
+      decisions: cardDecisions,
       sessions,
     };
   } finally {

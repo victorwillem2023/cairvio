@@ -17,6 +17,35 @@ function approvalLabel(plan) {
   return 'no recorded approval';
 }
 
+function renderDecisionLines(decisions, { details = false } = {}) {
+  if (!decisions?.length) return [];
+  const lines = [];
+  const suggestions = decisions.filter((d) => d.status === 'proposed' && d.authority === 'agent_suggestion');
+  const pendingOther = decisions.filter((d) => d.status === 'proposed' && d.authority !== 'agent_suggestion');
+  const confirmed = decisions.filter((d) => d.status === 'approved' && d.authority !== 'agent_suggestion');
+  const rejected = decisions.filter((d) => d.status === 'rejected');
+  const superseded = decisions.filter((d) => d.status === 'superseded');
+  const counts = [
+    confirmed.length ? `${confirmed.length} confirmed` : '',
+    suggestions.length ? `${suggestions.length} agent suggestion${suggestions.length === 1 ? '' : 's'} (pending)` : '',
+    pendingOther.length ? `${pendingOther.length} proposed` : '',
+    rejected.length ? `${rejected.length} rejected` : '',
+    superseded.length ? `${superseded.length} superseded` : '',
+  ].filter(Boolean);
+  lines.push(fit(`Decisions · ${counts.join(', ')}`));
+  const ordered = [...suggestions, ...pendingOther, ...confirmed, ...rejected, ...superseded];
+  const shown = details ? ordered : ordered.slice(0, 3);
+  for (const d of shown) {
+    const tag = d.status === 'proposed' && d.authority === 'agent_suggestion' ? '? [suggestion]'
+      : d.status === 'proposed' ? '? [proposed]'
+      : d.status === 'approved' ? (d.authority === 'imported_board_marker' ? '✓ [imported]' : '✓ [confirmed]')
+      : d.status === 'rejected' ? '✗ [rejected]' : '~ [superseded]';
+    const why = d.reason ? ` — ${d.reason}` : '';
+    lines.push(fit(`  ${tag} ${d.statement}${why}`));
+  }
+  return lines;
+}
+
 function renderSessionBlock(report, { details = false } = {}) {
   const lines = [];
   const cardLabel = report.cards?.length
@@ -59,6 +88,9 @@ function renderSessionBlock(report, { details = false } = {}) {
     const n = report.concurrentPlans.length;
     lines.push(fit(`Concurrent board plan · ${n} newer plan${n === 1 ? '' : 's'} saved on this card (baseline kept)`));
   }
+
+  // Recorded decisions (keeping agent suggestions strictly distinct from confirmed choices)
+  lines.push(...renderDecisionLines(report.decisions, { details }));
 
   // 2. Advisory scope exceptions
   const sc = report.scope;
@@ -131,6 +163,7 @@ export function renderHistoryReport(report, options = {}) {
   const lines = [
     fit(`Card ${report.cardNumber} · no session started yet`),
     fit(`Original plan v1 · ${approvalLabel(latest)}`),
+    ...renderDecisionLines(report.decisions, options),
     fit('Checks · no result recorded for this revision'),
     fit('Delivery · pending'),
   ];

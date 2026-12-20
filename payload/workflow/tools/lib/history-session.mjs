@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readConfig } from './config.mjs';
 import { specFiles } from './claims.mjs';
+import { captureDecisionsFromPlan } from './history-decisions.mjs';
 import { canonicalizePlan } from './history-plan.mjs';
 import { openHistoryStore } from './history-store.mjs';
 import { mainOf, specOf } from './sessionclaims.mjs';
@@ -72,7 +73,7 @@ export function captureWorkingSpec(projectRoot, {
     const last = prevSpecs.at(-1) ?? null;
     if (last && last.digest === canonical.digest) return null;
     const primaryCard = sess.cards[0] ?? null;
-    return store.recordPlanRevision({
+    const rev = store.recordPlanRevision({
       origin,
       boardRepo: primaryCard?.boardRepo ?? null,
       cardNumber: primaryCard?.cardNumber ?? null,
@@ -84,6 +85,18 @@ export function captureWorkingSpec(projectRoot, {
       text: canonical.text,
       paths: canonical.paths,
     });
+    captureDecisionsFromPlan(store, {
+      origin,
+      boardRepo: primaryCard?.boardRepo ?? null,
+      cardNumber: primaryCard?.cardNumber ?? null,
+      sessionId,
+      planRevisionId: rev.revisionId,
+      text: canonical.text,
+      approved: false,
+      imported: false,
+      paths: canonical.paths,
+    });
+    return rev;
   } finally {
     store.close();
   }

@@ -1,5 +1,6 @@
 // Workflow capture helpers for board plan saves, partial-failure deduplication, local amendments, and imported plans.
 import { PLAN_MARK } from './board.mjs';
+import { captureDecisionsFromPlan } from './history-decisions.mjs';
 import { canonicalizePlan } from './history-plan.mjs';
 import { openHistoryStore } from './history-store.mjs';
 
@@ -104,6 +105,18 @@ export function captureBoardPlanSave(projectRoot, {
       });
     }
 
+    captureDecisionsFromPlan(store, {
+      origin,
+      boardRepo,
+      cardNumber: card,
+      sessionId: null,
+      planRevisionId: revision.revisionId,
+      text: canonical.text,
+      approved: Boolean(approvedOn),
+      imported: false,
+      paths: canonical.paths,
+    });
+
     if (partialTouchesError) {
       store.recordCustomEvent({
         kind: 'partial_board_save',
@@ -167,7 +180,7 @@ export function recordLocalAmendment(projectRoot, {
     if (!store.getSession(sessionId)) {
       throw new Error(`Unknown session "${sessionId}". Bind the session before recording a local amendment.`);
     }
-    return store.recordPlanRevision({
+    const rev = store.recordPlanRevision({
       origin,
       boardRepo,
       cardNumber: cardNumber != null ? Number(cardNumber) : null,
@@ -180,6 +193,18 @@ export function recordLocalAmendment(projectRoot, {
       text: canonical.text,
       paths: canonical.paths,
     });
+    captureDecisionsFromPlan(store, {
+      origin,
+      boardRepo,
+      cardNumber: cardNumber != null ? Number(cardNumber) : null,
+      sessionId,
+      planRevisionId: rev.revisionId,
+      text: canonical.text,
+      approved: false,
+      imported: false,
+      paths: canonical.paths,
+    });
+    return rev;
   } finally {
     store.close();
   }
@@ -243,6 +268,20 @@ export function captureImportedBoardPlan(projectRoot, {
           authority: 'imported_board_marker',
         });
       }
+    }
+
+    if (revision.provenance !== 'local_board_save') {
+      captureDecisionsFromPlan(store, {
+        origin,
+        boardRepo,
+        cardNumber: card,
+        sessionId: null,
+        planRevisionId: revision.revisionId,
+        text: canonical.text,
+        approved: Boolean(plan.approvedOn),
+        imported: true,
+        paths: canonical.paths,
+      });
     }
     return { revision, approval };
   } finally {

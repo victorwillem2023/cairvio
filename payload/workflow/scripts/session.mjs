@@ -55,6 +55,7 @@
 import { landed } from '../tools/pilot.mjs';
 import { requireReview } from '../tools/lib/reviewstate.mjs';
 import { captureSessionStart } from '../tools/lib/history-session.mjs';
+import { archivePreCleanup, hasArchivedCandidate, recordSessionDelivery, reconcileLandedSession } from '../tools/lib/history-finish.mjs';
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import '../tools/lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
 import { merge, openPullRequest } from './session-pr.mjs';
@@ -140,6 +141,9 @@ function drop(topic) {
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   const note = join(main, 'docs', 'decisions', `${topic}.md`);
   if (!existsSync(note)) throw new Error(`Write what the spike taught first: docs/decisions/${topic}.md in the main folder (the /spike skill says what goes in it).`);
+  const dropHead = gitQuiet(dir, 'rev-parse', 'HEAD') || null;
+  archivePreCleanup(main, { mainDir: main, worktreeDir: dir, topic, candidateCommit: dropHead, origin: 'session:drop' });
+  recordSessionDelivery(main, { mainDir: main, topic, status: 'abandoned', candidateCommit: dropHead, note: 'spike dropped', origin: 'session:drop' });
   stopServer(dir);
   const held = removeFolder(main, dir, { force: true, onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts();
@@ -193,7 +197,17 @@ async function finish(topic, o) {
   catchUp(mainState(false));
   const base = git(dir, 'merge-base', MAIN, 'HEAD');
   const own = Number(git(dir, 'rev-list', '--count', 'main..HEAD'));
-  if (own === 0) throw new Error(`Nothing to finish: "${topic}" has no commits of its own on top of main.`);
+  if (own === 0) {
+    const headNow = git(dir, 'rev-parse', 'HEAD');
+    if (isAncestor(main, headNow, MAIN) && hasArchivedCandidate(main, { mainDir: main, topic, candidateCommit: headNow })) {
+      reconcileLandedSession(main, { mainDir: main, worktreeDir: dir, topic, candidateCommit: headNow, landedCommit: headNow, partialNote: o.partial?.trim() ?? null, origin: 'session:finish-recover' });
+      dropSpecs(topic, [main, dir]);
+      if (!o.noChecks) { try { remove(topic); } catch (e) { console.log(`${e.message} The feature is already on main; remove the folder later with: node workflow/scripts/session.mjs --remove ${topic}`); } }
+      console.log(`"${topic}" was already on ${MAIN}; reconciled local history without merging again.`);
+      return;
+    }
+    throw new Error(`Nothing to finish: "${topic}" has no commits of its own on top of main.`);
+  }
   const original = git(dir, 'rev-parse', 'HEAD');
   const message = finishMessage(dir, base, o);
   try {
@@ -216,10 +230,23 @@ async function finish(topic, o) {
   requireReview(dir, sat ? { extraBases: [sat] } : undefined);
   const card = cardOf(topic);
   const subject = git(dir, 'log', '-1', '--format=%s');
+  const candidateHead = git(dir, 'rev-parse', 'HEAD');
+  archivePreCleanup(main, { mainDir: main, worktreeDir: dir, topic, candidateCommit: candidateHead, origin: 'session:finish' });
   recordShip(topic, dir, card, subject); // what it took, kept for the retro and the ranking (workflow/tools/shipped.mjs)
   if (FLOW === 'pr') return openPullRequest(topic, dir, card, subject, o);
   if (git(main, 'branch', '--show-current') === MAIN) git(main, 'merge', '--ff-only', topic);
   else git(main, 'fetch', '.', `${topic}:main`); // only the ref moves: the branch checked out in the main folder is left alone
+  const landedCommit = git(main, 'rev-parse', MAIN);
+  recordSessionDelivery(main, {
+    mainDir: main,
+    topic,
+    status: o.partial !== undefined ? 'partial' : 'landed',
+    candidateCommit: candidateHead,
+    landedCommit,
+    note: o.partial?.trim() ?? null,
+    verifyMainAdvanced: true,
+    origin: 'session:finish',
+  });
   landed(main, topic, o.partial !== undefined);
   dropSpecs(topic, [main, dir]); // on main now: the commit says what was built
   // the sessions built on this one leave its old commits behind and sit on main now (or say what is in the way)

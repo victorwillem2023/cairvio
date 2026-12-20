@@ -24,6 +24,7 @@ import { detectAgent } from '../tools/lib/agents.mjs';
 import { readModels, resolve as resolveModel } from '../tools/models.mjs';
 import { runCustomLauncher } from '../tools/lib/launcher.mjs';
 import { captureSessionStart } from '../tools/lib/history-session.mjs';
+import { archivePreCleanup } from '../tools/lib/history-finish.mjs';
 export { detectAgent };
 
 /** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
@@ -105,6 +106,10 @@ export function release() {
   try {
     const dir = hereDir();
     if (sameDir(dir, main)) return;
+    const topic = gitQuiet(dir, 'branch', '--show-current');
+    if (topic && topic !== MAIN) {
+      try { archivePreCleanup(main, { mainDir: main, worktreeDir: dir, topic, candidateCommit: gitQuiet(dir, 'rev-parse', 'HEAD') || null, origin: 'session:release' }); } catch { /* never block release */ }
+    }
     stopServer(dir);
     unlinkModules(dir);
     console.log(`Session folder ${dir} is let go: its dev server is stopped and node_modules is unlinked.`);

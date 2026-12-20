@@ -1,6 +1,7 @@
 // Keep PRs in their original session until GitHub confirms the reviewed commit landed.
 import { landed } from '../tools/pilot.mjs';
 import { requireReview } from '../tools/lib/reviewstate.mjs';
+import { archivePreCleanup, recordSessionDelivery } from '../tools/lib/history-finish.mjs';
 import { existsSync } from 'node:fs';
 import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, cardOf, sayPartial, moveAndSay,
   looseWork, stopServer, ensureShortcuts, dropSpecs, isAncestor } from './session-core.mjs';
@@ -17,6 +18,15 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   const url = seen.status === 0 && seen.stdout.trim() ? seen.stdout.trim() : gh('pr', 'create', '--base', MAIN, '--head', topic, '--fill');
   git(main, 'config', 'branch.' + topic + '.kitPR', url);
   git(main, 'config', 'branch.' + topic + '.kitPartial', o.partial?.trim() ?? '');
+  recordSessionDelivery(main, {
+    mainDir: main,
+    topic,
+    status: 'pr_opened',
+    candidateCommit: git(dir, 'rev-parse', 'HEAD'),
+    prUrl: url,
+    note: o.partial?.trim() ?? null,
+    origin: 'session:pr',
+  });
   if (card && o.partial !== undefined) await sayPartial(card, `Pull request: ${url} (${subject}). Still open: ${o.partial.trim()}`);
   else if (card) await moveAndSay(card, 'Waiting for your check', `Pull request: ${url} (${subject})`);
   orcaNote(dir, 'in-review', `pull request: ${url}`);
@@ -72,6 +82,18 @@ export async function merge(topic) {
   if (!isAncestor(main, pr.mergeCommit.oid, MAIN)) throw new Error('The merge is not on local main yet. Session kept.');
   const card = cardOf(topic);
   const partial = gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPartial');
+  archivePreCleanup(main, { mainDir: main, worktreeDir: existsSync(dir) ? dir : null, topic, candidateCommit: head, origin: 'session:merge' });
+  recordSessionDelivery(main, {
+    mainDir: main,
+    topic,
+    status: partial ? 'partial' : 'landed',
+    candidateCommit: head,
+    landedCommit: pr.mergeCommit.oid,
+    prUrl: pr.url,
+    note: partial || null,
+    verifyMainAdvanced: true,
+    origin: 'session:merge',
+  });
   landed(main, topic, partial);
   const current = gitQuiet(main, 'rev-parse', '--verify', 'refs/heads/' + topic);
   if (current !== head || (existsSync(dir) && (gitQuiet(dir, 'branch', '--show-current') !== topic || looseWork(dir)))) {

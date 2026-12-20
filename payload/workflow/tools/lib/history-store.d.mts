@@ -255,6 +255,8 @@ export interface HistoryStore {
     decisionId?: string | null;
   }): DecisionLinkRecord[];
   listSessions(filter?: { status?: string | null }): SessionHistoryRecord[];
+  exportAllRecords(): Record<string, unknown[]>;
+  importAllRecords(data: Record<string, unknown[]>, options?: { force?: boolean }): Record<string, number>;
   findRevisionByComment(boardRepo: string, cardNumber: number, upstreamCommentId: string): PlanRevisionRecord | null;
   getCardHistory(boardRepo: string, cardNumber: number): CardHistoryRecord;
   getSession(sessionId: string): SessionHistoryRecord | null;

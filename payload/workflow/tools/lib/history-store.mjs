@@ -295,6 +295,11 @@ function createEmptyStore(target) {
     linkDecisions: readonlyErr,
     listDecisionLinks: () => [],
     listSessions: () => [],
+    exportAllRecords: () => ({
+      events: [], planRevisions: [], approvals: [], sessions: [], sessionCards: [],
+      checkEvidence: [], deliveries: [], decisions: [], decisionLinks: [],
+    }),
+    importAllRecords: readonlyErr,
     findRevisionByComment: () => null,
     getCardHistory: () => ({ revisions: [], approvals: [], sessions: [], events: [] }),
     getSession: () => null,
@@ -1131,6 +1136,126 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     return rows.map((r) => getSession(r.session_id)).filter(Boolean);
   }
 
+  function exportAllRecords() {
+    db.exec('BEGIN DEFERRED');
+    try {
+      const snapshot = {
+        events: db.prepare('SELECT * FROM events ORDER BY seq ASC').all().map(mapEvent),
+        planRevisions: db.prepare('SELECT * FROM plan_revisions ORDER BY seq ASC').all().map(mapRevision),
+        approvals: db.prepare('SELECT * FROM approvals ORDER BY seq ASC').all().map(mapApproval),
+        sessions: db.prepare('SELECT * FROM sessions ORDER BY created_at ASC, session_id ASC').all().map((s) => ({
+          sessionId: s.session_id,
+          topic: s.topic,
+          startCommit: s.start_commit,
+          stackedOnSessionId: s.stacked_on_session_id,
+          stackedOnTopic: s.stacked_on_topic,
+          status: s.status,
+          prUrl: s.pr_url,
+          candidateCommit: s.candidate_commit,
+          landedCommit: s.landed_commit,
+          createdAt: s.created_at,
+          updatedAt: s.updated_at,
+        })),
+        sessionCards: db.prepare('SELECT * FROM session_cards ORDER BY session_id, board_repo, card_number').all().map((c) => ({
+          sessionId: c.session_id,
+          boardRepo: c.board_repo,
+          cardNumber: c.card_number,
+          pinnedRevisionId: c.pinned_revision_id,
+        })),
+        checkEvidence: db.prepare('SELECT * FROM check_evidence ORDER BY seq ASC').all().map(mapCheck),
+        deliveries: db.prepare('SELECT * FROM deliveries ORDER BY seq ASC').all().map(mapDelivery),
+        decisions: activeSchemaVersion >= 2 ? db.prepare('SELECT * FROM decisions ORDER BY seq ASC').all().map(mapDecision) : [],
+        decisionLinks: activeSchemaVersion >= 3 ? db.prepare('SELECT * FROM decision_links ORDER BY seq ASC').all().map(mapDecisionLink) : [],
+      };
+      db.exec('COMMIT');
+      return snapshot;
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
+    }
+  }
+
+  function importAllRecords(data, { force = false } = {}) {
+    return inWriteTx(() => {
+      const existingEvents = Number(db.prepare('SELECT COUNT(*) AS n FROM events').get()?.n ?? 0);
+      if (existingEvents > 0 && !force) {
+        throw new HistoryConflictError('History database is not empty. Pass force: true to replace existing history.');
+      }
+      if (existingEvents > 0 && force) {
+        db.exec(`
+          DELETE FROM decision_links;
+          DELETE FROM decisions;
+          DELETE FROM deliveries;
+          DELETE FROM check_evidence;
+          DELETE FROM session_cards;
+          DELETE FROM sessions;
+          DELETE FROM approvals;
+          DELETE FROM plan_revisions;
+          DELETE FROM events;
+        `);
+      }
+
+      const insEvent = db.prepare('INSERT INTO events (seq, event_id, kind, origin, created_at, session_id, board_repo, card_number, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const e of data.events ?? []) {
+        insEvent.run(e.seq, e.eventId, e.kind, e.origin, e.createdAt, e.sessionId ?? null, e.boardRepo ?? null, e.cardNumber ?? null, JSON.stringify(e.payload ?? {}));
+      }
+
+      const insRev = db.prepare('INSERT INTO plan_revisions (revision_id, event_id, board_repo, card_number, session_id, parent_revision_id, kind, provenance, text, paths_json, digest, upstream_comment_id, created_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const r of data.planRevisions ?? []) {
+        const canonical = canonicalizePlan({ text: r.text, paths: r.paths ?? [] });
+        insRev.run(r.revisionId, r.eventId, r.boardRepo ?? null, r.cardNumber ?? null, r.sessionId ?? null, r.parentRevisionId ?? null, r.kind, r.provenance, canonical.text, JSON.stringify(canonical.paths), r.digest ?? canonical.digest, r.upstreamCommentId ?? null, r.createdAt, r.seq);
+      }
+
+      const insApp = db.prepare('INSERT INTO approvals (approval_id, event_id, revision_id, digest, authority, origin, approved_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const a of data.approvals ?? []) {
+        insApp.run(a.approvalId, a.eventId, a.revisionId, a.digest, a.authority, a.origin, a.approvedAt, a.seq);
+      }
+
+      const insSess = db.prepare('INSERT INTO sessions (session_id, topic, start_commit, stacked_on_session_id, stacked_on_topic, status, pr_url, candidate_commit, landed_commit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const s of data.sessions ?? []) {
+        insSess.run(s.sessionId, s.topic, s.startCommit, s.stackedOnSessionId ?? null, s.stackedOnTopic ?? null, s.status, s.prUrl ?? null, s.candidateCommit ?? null, s.landedCommit ?? null, s.createdAt, s.updatedAt);
+      }
+
+      const insCard = db.prepare('INSERT INTO session_cards (session_id, board_repo, card_number, pinned_revision_id) VALUES (?, ?, ?, ?)');
+      for (const c of data.sessionCards ?? []) {
+        insCard.run(c.sessionId, c.boardRepo, c.cardNumber, c.pinnedRevisionId ?? null);
+      }
+
+      const insCheck = db.prepare('INSERT INTO check_evidence (evidence_id, event_id, session_id, kind, plan_revision_id, candidate_tree, candidate_commit, review_key, status, summary_json, recorded_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const c of data.checkEvidence ?? []) {
+        insCheck.run(c.evidenceId, c.eventId, c.sessionId, c.kind, c.planRevisionId ?? null, c.candidateTree ?? null, c.candidateCommit ?? null, c.reviewKey ?? null, c.status, JSON.stringify(c.summary ?? {}), c.recordedAt, c.seq);
+      }
+
+      const insDeliv = db.prepare('INSERT INTO deliveries (delivery_id, event_id, session_id, status, candidate_commit, landed_commit, pr_url, note, recorded_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const d of data.deliveries ?? []) {
+        insDeliv.run(d.deliveryId, d.eventId, d.sessionId, d.status, d.candidateCommit ?? null, d.landedCommit ?? null, d.prUrl ?? null, d.note ?? null, d.recordedAt, d.seq);
+      }
+
+      const insDec = db.prepare('INSERT INTO decisions (decision_id, event_id, board_repo, card_number, session_id, plan_revision_id, statement, status, authority, reason, evidence_json, supersedes_decision_id, created_at, updated_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const d of data.decisions ?? []) {
+        assertValidDecisionAuthority(d.status, d.authority);
+        assertSafePlanText(d.statement);
+        if (d.reason) assertSafePlanText(d.reason);
+        insDec.run(d.decisionId, d.eventId, d.boardRepo ?? null, d.cardNumber ?? null, d.sessionId ?? null, d.planRevisionId ?? null, d.statement, d.status, d.authority, d.reason ?? null, JSON.stringify(d.evidence ?? {}), d.supersedesDecisionId ?? null, d.createdAt, d.updatedAt, d.seq);
+      }
+
+      const insLink = db.prepare('INSERT INTO decision_links (link_id, event_id, from_decision_id, to_decision_id, relation, reason, created_at, seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const l of data.decisionLinks ?? []) {
+        if (l.reason) assertSafePlanText(l.reason);
+        insLink.run(l.linkId, l.eventId, l.fromDecisionId, l.toDecisionId, l.relation, l.reason ?? null, l.createdAt, l.seq);
+      }
+
+      return {
+        events: (data.events ?? []).length,
+        planRevisions: (data.planRevisions ?? []).length,
+        approvals: (data.approvals ?? []).length,
+        sessions: (data.sessions ?? []).length,
+        decisions: (data.decisions ?? []).length,
+        decisionLinks: (data.decisionLinks ?? []).length,
+      };
+    });
+  }
+
   return {
     exists: true,
     readonly,
@@ -1148,6 +1273,8 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     linkDecisions,
     listDecisionLinks,
     listSessions,
+    exportAllRecords,
+    importAllRecords,
     findRevisionByComment,
     getCardHistory,
     getSession,

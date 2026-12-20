@@ -118,6 +118,17 @@ Different checks answer different questions. A boundary check can catch an impor
 
 If a check fails, read the first failing command or file, reproduce the problem, then rerun the check after fixing it. For a configuration failure, use `cairvio doctor`. For a review decision, ask the agent to compare the diff to the acceptance criteria. Use `cairvio levels --needs review medium` to check whether the project calls for review at that effort level.
 
+### Local plan history
+
+Cairvio records explicit plan saves, private local amendments (`cairvio board --plan-amend <card> --session <id> --text "..."`), check evidence, and delivery outcomes locally in `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (default `~/.cairvio`, keyed by a random checkout ID in Git's shared metadata directory). The local history database and private amendments are never added to your repository or uploaded to GitHub (explicit `--plan-save` still posts to your GitHub card as before), and reads work completely offline even after worktree cleanup.
+
+| Command | What it tells you |
+| --- | --- |
+| `cairvio history --card 42` | Original approved plan, pending amendments, advisory scope differences, check freshness, and delivery status for card #42. |
+| `cairvio history --session <id> --json` | Deterministic JSON report for one session (add `--details` in text mode for expanded plan and amendment excerpts). |
+
+History is retained locally until you remove it: delete `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` to clear local history for one project (only delete `<git-common-dir>/cairvio-checkout-id` if you want to reset identity for every subproject in that Git checkout).
+
 ## Before merging
 
 1. Try the change yourself in its task folder. Inspect `git status --short` and `git diff`, including new files. Review and commit the intended changes.

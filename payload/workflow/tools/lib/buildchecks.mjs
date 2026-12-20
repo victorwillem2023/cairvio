@@ -120,12 +120,37 @@ function testsStep(dir, config, timeoutMs) {
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 
-function checksStep(dir, config, paths, timeoutMs) {
+const STANDALONE_TOOL_RE = /^node\s+workflow\/tools\/([a-z0-9-]+)\.mjs(?:\s+([A-Za-z0-9_./:= -]+))?$/i;
+const BUILTIN_TOOLS = new Set([
+  'leaks', 'unused', 'infracheck', 'perfbudget', 'drift', 'speed', 'starts', 'licences',
+  'access', 'map', 'arch', 'names', 'secops', 'setupcheck', 'launchcheck', 'drill', 'load', 'health', 'history',
+]);
+
+export function runStandaloneToolCheck(command, dir, timeoutMs, st = standalone) {
+  if (!st?.runtimeRoot) return null;
+  const trimmed = String(command ?? '').trim();
+  if (/[;&|><`$()"']/.test(trimmed)) return null;
+  const m = STANDALONE_TOOL_RE.exec(trimmed);
+  if (!m) return null;
+  const tool = m[1];
+  if (!BUILTIN_TOOLS.has(tool)) return null;
+  if (existsSync(join(dir, 'workflow/tools', `${tool}.mjs`))) return null;
+  const extra = m[2] ? m[2].trim().split(/\s+/).filter(Boolean) : [];
+  const started = Date.now();
+  const res = spawnSync(process.execPath, [join(st.runtimeRoot, 'bin/cairvio.mjs'), '--project', dir, tool, ...extra], {
+    cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, windowsHide: true,
+    timeout: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
+  });
+  const timedOut = res.error?.code === 'ETIMEDOUT' || res.signal === 'SIGTERM' || res.signal === 'SIGKILL';
+  return { status: res.status, ok: res.status === 0 && !timedOut, out: `${res.stdout ?? ''}${res.stderr ?? ''}`, timedOut, seconds: (Date.now() - started) / 1000 };
+}
+
+export function checksStep(dir, config, paths, timeoutMs) {
   const due = dueChecks(config.checks ?? [], paths, false, false).filter((x) => x.due);
   const results = [], failures = [], executed = [];
   for (const { check } of due) {
     if (!check.command) continue;
-    const r = runCommand(check.command, dir, { timeoutMs });
+    const r = runStandaloneToolCheck(check.command, dir, timeoutMs) ?? runCommand(check.command, dir, { timeoutMs });
     executed.push(check.name);
     const fs = r.ok ? [] : (r.timedOut
       ? [{ check: check.name, file: null, line: null, test: null, code: 'TIMEOUT', message: `${check.name} timed out`, expected: null, actual: null, kind: 'timeout' }]

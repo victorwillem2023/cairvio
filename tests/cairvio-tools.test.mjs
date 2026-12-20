@@ -354,3 +354,22 @@ test('cairvio review and pilot actually execute in standalone mode and gatePasse
   assert.match(finishOut, /On local main, not pushed/);
   assert.match(git(repo, 'log', '-1', '--format=%s'), /Docs: finish test/);
 });
+
+test('buildchecks dispatches built-in workflow/tools checks through standalone cairvio CLI', t => {
+  const { repo, env } = makeScratch(t);
+  const probe = `
+    import { createContext, readProject } from ${JSON.stringify(new URL('../src/project.mjs', import.meta.url).href)};
+    import { bind } from ${JSON.stringify(new URL('../src/runtime.mjs', import.meta.url).href)};
+    import { checksStep } from ${JSON.stringify(new URL('../payload/workflow/tools/lib/buildchecks.mjs', import.meta.url).href)};
+    const repo = process.argv[1];
+    process.chdir(repo);
+    bind(createContext(repo), readProject(repo));
+    const res = checksStep(repo, { checks: [{ name: 'leaks', when: ['src/**'], command: 'node workflow/tools/leaks.mjs' }] }, ['src/value.ts'], 15000);
+    console.log(JSON.stringify({ ok: res.ok, executed: res.executed, failures: res.failures }));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', probe, repo], { cwd: repo, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim());
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.deepEqual(out.executed, ['leaks']);
+});

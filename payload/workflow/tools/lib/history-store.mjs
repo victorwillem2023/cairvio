@@ -214,6 +214,8 @@ function createEmptyStore(target) {
     bindSession: readonlyErr,
     recordCheckEvidence: readonlyErr,
     recordDelivery: readonlyErr,
+    recordCustomEvent: readonlyErr,
+    findRevisionByComment: () => null,
     getCardHistory: () => ({ revisions: [], approvals: [], sessions: [], events: [] }),
     getSession: () => null,
     close: () => {},
@@ -699,6 +701,41 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     return { revisions, approvals, sessions, events };
   }
 
+  function findRevisionByComment(boardRepo, cardNumber, upstreamCommentId) {
+    if (!upstreamCommentId) return null;
+    const row = db.prepare(`
+      SELECT * FROM plan_revisions
+      WHERE board_repo = ? AND card_number = ? AND upstream_comment_id = ?
+      ORDER BY seq DESC LIMIT 1
+    `).get(boardRepo, cardNumber, upstreamCommentId);
+    return row ? mapRevision(row) : null;
+  }
+
+  function recordCustomEvent({
+    eventId = randomUUID(),
+    kind,
+    origin,
+    sessionId = null,
+    boardRepo = null,
+    cardNumber = null,
+    payload = {},
+    createdAt = nowIso(),
+  }) {
+    return inWriteTx(() => {
+      const payloadJson = JSON.stringify(payload);
+      const existing = db.prepare('SELECT * FROM events WHERE event_id = ?').get(eventId);
+      if (existing) {
+        if (existing.kind !== kind || existing.origin !== origin || existing.session_id !== sessionId
+          || existing.board_repo !== boardRepo || existing.card_number !== cardNumber || existing.payload_json !== payloadJson) {
+          throw new HistoryConflictError(`Event ID ${eventId} was reused with a different event payload.`);
+        }
+        return mapEvent(existing);
+      }
+      const seq = appendEvent({ eventId, kind, origin, createdAt, sessionId, boardRepo, cardNumber, payload });
+      return mapEvent(db.prepare('SELECT * FROM events WHERE seq = ?').get(seq));
+    });
+  }
+
   return {
     exists: true,
     readonly,
@@ -709,6 +746,8 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     bindSession,
     recordCheckEvidence,
     recordDelivery,
+    recordCustomEvent,
+    findRevisionByComment,
     getCardHistory,
     getSession,
     close: () => db.close(),

@@ -72,11 +72,12 @@ import { areaFiles, calibrate, comingBack, sizedEffort as sizedEffortOf, smallAr
 import { flowLine, flowsFor, flowsOf } from './lib/flows.mjs';
 import { boardBrief, boardColumns, boardText } from './lib/boardtext.mjs';
 import { codeAdvice, feelLine, filesNamed, shapeEvidence } from './lib/cardcode.mjs'; import { onPhone, surfacesOf } from './lib/surfaces.mjs';
-import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
+import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, looksLikeFile, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
 import { balanceLine, expired, focusLine, focusState, goalCount, goalLine, healthGoal, HEALTH, labelGoal, proposeBlocks, renderBlocks, renderGoals, renderSweep, roomLines, roomToStart, sourcesFor, suggestGoals, sweepGroups, toSort, upkeepDue, urgentOutside, whereYouWere } from './lib/focus.mjs';
 import { fileFor, readConfig, updateConfig } from './lib/config.mjs';
 import { standalone } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
+import { captureBoardPlanSave, findPendingPartialSave, recordLocalAmendment } from './lib/history-capture.mjs';
 
 const root = standalone?.projectRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // where a goal is picked and planned: /tidy focus, or the command itself in a lean install without /tidy
@@ -998,15 +999,80 @@ async function main() {
   } else if (argv.includes('--plan-save')) {
     const ref = cardRef(value('--plan-save'));
     const rawTouches = value('--touches');
-    const touches = rawTouches && !rawTouches.startsWith('--') ? rawTouches.split(/[\s,]+/).filter(Boolean) : [];
+    const touches = rawTouches && !rawTouches.startsWith('--') ? rawTouches.split(/[\s,]+/).filter(looksLikeFile) : [];
     const approvedOn = argv.includes('--approved') ? new Date().toISOString().slice(0, 10) : null;
     const rawText = value('--text'), bodyFile = value('--body-file');
     const text = rawText && !rawText.startsWith('--') ? rawText
       : bodyFile && !bodyFile.startsWith('--') ? readFileSync(bodyFile, 'utf8')
       : !process.stdin.isTTY ? readFileSync(0, 'utf8') : '';
     if (!text.trim()) throw new BoardError(`Pass plan text with --text "...", --body-file <file>, or piped stdin for ${ref.label}.`);
-    const saved = savePlan(ref.board, run, ref.number, { text, touches, approvedOn });
-    console.log(`board: ${ref.label} plan saved${saved.approvedOn ? ` (approved ${saved.approvedOn})` : ''}${saved.touches.length ? ` · touches ${saved.touches.join(', ')}` : ''}`);
+    let pending = null;
+    try { pending = findPendingPartialSave(root, { boardRepo: ref.board.repo, cardNumber: ref.number, text, touches, approvedOn }); } catch { /* best-effort */ }
+    try {
+      const saved = savePlan(ref.board, run, ref.number, {
+        text,
+        touches,
+        approvedOn,
+        skipComment: Boolean(pending?.commentId),
+        existingCommentId: pending?.commentId ?? null,
+        existingCommentUrl: pending?.commentUrl ?? null,
+      });
+      try {
+        captureBoardPlanSave(root, {
+          boardRepo: ref.board.repo,
+          cardNumber: ref.number,
+          text,
+          touches: saved.touches.length ? saved.touches : touches,
+          approvedOn: saved.approvedOn,
+          commentId: saved.commentId,
+          commentUrl: saved.commentUrl,
+        });
+      } catch (err) {
+        console.error(`history warning: ${err.message}`);
+      }
+      console.log(`board: ${ref.label} plan saved${saved.approvedOn ? ` (approved ${saved.approvedOn})` : ''}${saved.touches.length ? ` · touches ${saved.touches.join(', ')}` : ''}`);
+    } catch (err) {
+      if (err instanceof BoardError && err.partialSave) {
+        try {
+          captureBoardPlanSave(root, {
+            boardRepo: ref.board.repo,
+            cardNumber: ref.number,
+            text,
+            touches: err.partialSave.touchesRequested,
+            approvedOn: err.partialSave.approvedOn,
+            commentId: err.partialSave.commentId,
+            commentUrl: err.partialSave.commentUrl,
+            partialTouchesError: err.message,
+          });
+        } catch (capErr) {
+          console.error(`history warning: ${capErr.message}`);
+        }
+      }
+      throw err;
+    }
+  } else if (argv.includes('--plan-amend')) {
+    const ref = cardRef(value('--plan-amend'));
+    const sessionId = value('--session');
+    if (!sessionId || sessionId.startsWith('--')) throw new BoardError(`Pass --session <id> for a local amendment on ${ref.label}.`);
+    const rawTouches = value('--touches');
+    const paths = rawTouches && !rawTouches.startsWith('--') ? rawTouches.split(/[\s,]+/).filter(Boolean) : [];
+    const parentRevisionId = value('--parent') && !value('--parent').startsWith('--') ? value('--parent') : null;
+    const rawText = value('--text'), bodyFile = value('--body-file');
+    const text = rawText && !rawText.startsWith('--') ? rawText
+      : bodyFile && !bodyFile.startsWith('--') ? readFileSync(bodyFile, 'utf8')
+      : !process.stdin.isTTY ? readFileSync(0, 'utf8') : '';
+    if (!text.trim()) throw new BoardError(`Pass amendment text with --text "...", --body-file <file>, or piped stdin for ${ref.label}.`);
+    const rev = recordLocalAmendment(root, {
+      sessionId,
+      boardRepo: ref.board.repo,
+      cardNumber: ref.number,
+      text,
+      paths,
+      parentRevisionId,
+      allowFork: argv.includes('--allow-fork'),
+      origin: 'board:--plan-amend',
+    });
+    console.log(`history: ${ref.label} local amendment saved for session ${sessionId} (${rev.revisionId.slice(0, 8)}, pending approval)`);
   } else if (argv.includes('--plan-show')) {
     const ref = cardRef(value('--plan-show'));
     const plan = readPlan(ref.board, run, ref.number);

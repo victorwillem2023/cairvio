@@ -176,9 +176,16 @@ function itemId(board, run, number, cache) {
   return item.id;
 }
 
-/** Adds a comment to card #number (the text goes in on stdin, never on the command line). */
+function extractCommentId(url) {
+  const m = /#(issuecomment-\d+)\b/.exec(String(url ?? ''));
+  return m ? m[1] : null;
+}
+
+/** Adds a comment to card #number (the text goes in on stdin, never on the command line). Returns { url, commentId } when gh prints the comment URL. */
 export function commentCard(board, run, number, text) {
-  gh(run, `commenting on card #${number}`, ['issue', 'comment', String(number), '--repo', board.repo, '--body-file', '-'], text);
+  const out = gh(run, `commenting on card #${number}`, ['issue', 'comment', String(number), '--repo', board.repo, '--body-file', '-'], text).trim();
+  const url = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || null;
+  return { url, commentId: extractCommentId(url) };
 }
 
 const BLOCKED = 'Blocked';
@@ -263,16 +270,39 @@ export function touchCard(board, run, number, paths) {
 export const PLAN_MARK = '<!-- kit:plan -->';
 
 /** Saves an approved (or draft) plan as a structured comment on card #number and updates its Touches line when paths are given. */
-export function savePlan(board, run, number, { text, touches = [], approvedOn = null }) {
+export function savePlan(board, run, number, { text, touches = [], approvedOn = null, skipComment = false, existingCommentUrl = null, existingCommentId = null }) {
   const bodyText = String(text ?? '').trim();
   if (!bodyText) throw new BoardError(`Plan text is empty for #${number}.`);
   const cleanTouches = [...new Set(touches.map((p) => String(p).trim()).filter(looksLikeFile))];
   const header = approvedOn ? `**Approved plan** (${approvedOn})` : '**Plan** (pending approval)';
   const lines = [PLAN_MARK, header, '', bodyText];
   if (cleanTouches.length && !/^\*\*Touches:\*\*/m.test(bodyText)) lines.push('', `**Touches:** ${cleanTouches.map((p) => `\`${p}\``).join(', ')}`);
-  commentCard(board, run, number, lines.join('\n'));
-  const writtenTouches = cleanTouches.length ? touchCard(board, run, number, cleanTouches) : [];
-  return { number: Number(number), approvedOn, touches: writtenTouches };
+  const body = lines.join('\n');
+  let commentUrl = existingCommentUrl;
+  let commentId = existingCommentId;
+  if (!skipComment) {
+    const posted = commentCard(board, run, number, body);
+    commentUrl = posted.url;
+    commentId = posted.commentId;
+  }
+  let writtenTouches = [];
+  if (cleanTouches.length) {
+    try {
+      writtenTouches = touchCard(board, run, number, cleanTouches);
+    } catch (e) {
+      if (e instanceof BoardError) {
+        e.partialSave = { number: Number(number), approvedOn, commentUrl, commentId, touchesRequested: cleanTouches, touchesWritten: [] };
+      }
+      throw e;
+    }
+  }
+  return {
+    number: Number(number),
+    approvedOn,
+    touches: writtenTouches,
+    ...(commentUrl ? { commentUrl } : {}),
+    ...(commentId ? { commentId } : {}),
+  };
 }
 
 /** Reads the latest kit plan comment saved on card #number, or null when none exists. */
@@ -287,7 +317,8 @@ export function latestPlan(input) {
   if (!plan) return null;
   const body = String(plan.body).trim();
   const approvedOn = /^\*\*Approved plan\*\*\s*\(([^)]+)\)/m.exec(body)?.[1]?.trim() ?? null;
-  return { body, approvedOn, createdAt: plan.createdAt ?? null };
+  const commentId = extractCommentId(plan.url) ?? (typeof plan.id === 'string' && plan.id ? plan.id : null);
+  return { body, approvedOn, createdAt: plan.createdAt ?? null, commentId };
 }
 
 /** Cards (open and closed, at most 20) whose title or text contains the words; the words go to gh as one argument. */

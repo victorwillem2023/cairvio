@@ -166,6 +166,17 @@ export interface HistoryStore {
     note?: string | null;
     recordedAt?: string;
   }): DeliveryRecord;
+  recordCustomEvent(input: {
+    eventId?: string;
+    kind: string;
+    origin: string;
+    sessionId?: string | null;
+    boardRepo?: string | null;
+    cardNumber?: number | null;
+    payload?: Record<string, unknown>;
+    createdAt?: string;
+  }): HistoryEventRecord;
+  findRevisionByComment(boardRepo: string, cardNumber: number, upstreamCommentId: string): PlanRevisionRecord | null;
   getCardHistory(boardRepo: string, cardNumber: number): CardHistoryRecord;
   getSession(sessionId: string): SessionHistoryRecord | null;
   close(): void;

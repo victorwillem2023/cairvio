@@ -30,6 +30,27 @@ export interface DecisionSummary {
   updatedAt: string;
 }
 
+export interface StaleAssumptionSummary {
+  fromDecisionId: string;
+  fromStatement: string;
+  relation: 'assumes' | 'depends_on';
+  targetDecisionId: string;
+  targetStatement: string;
+  targetStatus: string;
+  supersededByDecisionId: string | null;
+  supersededByStatement: string | null;
+  reason: string | null;
+}
+
+export interface ConcurrentOverlapSummary {
+  advisory: true;
+  note: string;
+  sessionId: string;
+  topic: string;
+  cards: number[];
+  sharedPaths: string[];
+}
+
 export interface SessionHistoryReport {
   schemaVersion: 1;
   found: boolean;
@@ -65,6 +86,8 @@ export interface SessionHistoryReport {
     createdAt: string;
   }[];
   decisions?: DecisionSummary[];
+  staleAssumptions?: StaleAssumptionSummary[];
+  concurrentOverlaps?: ConcurrentOverlapSummary[];
   scope?: ScopeComparison;
   checks?: {
     status: 'none' | 'current' | 'stale' | 'unknown';
@@ -98,6 +121,7 @@ export interface CardHistoryReport {
     createdAt: string;
   }[];
   decisions?: DecisionSummary[];
+  staleAssumptions?: StaleAssumptionSummary[];
   sessions: SessionHistoryReport[];
 }
 

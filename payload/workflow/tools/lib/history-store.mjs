@@ -5,10 +5,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { resolveHistoryTarget } from './history-id.mjs';
 import { assertSafePlanText, canonicalizePlan } from './history-plan.mjs';
 
-export const HISTORY_SCHEMA_VERSION = 2;
+export const HISTORY_SCHEMA_VERSION = 3;
 const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 const VALID_DECISION_STATUSES = new Set(['proposed', 'approved', 'rejected', 'superseded']);
 const VALID_DECISION_AUTHORITIES = new Set(['agent_suggestion', 'workflow_recorded', 'imported_board_marker']);
+const VALID_LINK_RELATIONS = new Set(['assumes', 'depends_on', 'related']);
 
 export class HistorySchemaError extends Error {
   constructor(message) {
@@ -147,6 +148,21 @@ const SCHEMA_V2_SQL = `
   CREATE INDEX idx_decisions_rev ON decisions(plan_revision_id, seq);
 `;
 
+const SCHEMA_V3_SQL = `
+  CREATE TABLE decision_links (
+    link_id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    from_decision_id TEXT NOT NULL REFERENCES decisions(decision_id),
+    to_decision_id TEXT NOT NULL REFERENCES decisions(decision_id),
+    relation TEXT NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    seq INTEGER NOT NULL
+  );
+  CREATE INDEX idx_decision_links_from ON decision_links(from_decision_id, seq);
+  CREATE INDEX idx_decision_links_to ON decision_links(to_decision_id, seq);
+`;
+
 const nowIso = () => new Date().toISOString();
 
 function mapRevision(r) {
@@ -247,6 +263,19 @@ function mapDecision(d) {
   };
 }
 
+function mapDecisionLink(l) {
+  return {
+    linkId: l.link_id,
+    eventId: l.event_id,
+    fromDecisionId: l.from_decision_id,
+    toDecisionId: l.to_decision_id,
+    relation: l.relation,
+    reason: l.reason,
+    createdAt: l.created_at,
+    seq: l.seq,
+  };
+}
+
 function createEmptyStore(target) {
   const readonlyErr = () => { throw new Error('History store is read-only.'); };
   return {
@@ -263,6 +292,9 @@ function createEmptyStore(target) {
     recordDecision: readonlyErr,
     transitionDecision: readonlyErr,
     listDecisions: () => [],
+    linkDecisions: readonlyErr,
+    listDecisionLinks: () => [],
+    listSessions: () => [],
     findRevisionByComment: () => null,
     getCardHistory: () => ({ revisions: [], approvals: [], sessions: [], events: [] }),
     getSession: () => null,
@@ -283,6 +315,11 @@ const REQUIRED_SCHEMA_V1 = {
 const REQUIRED_SCHEMA_V2 = {
   ...REQUIRED_SCHEMA_V1,
   decisions: ['decision_id', 'event_id', 'board_repo', 'card_number', 'session_id', 'plan_revision_id', 'statement', 'status', 'authority', 'reason', 'evidence_json', 'supersedes_decision_id', 'created_at', 'updated_at', 'seq'],
+};
+
+const REQUIRED_SCHEMA_V3 = {
+  ...REQUIRED_SCHEMA_V2,
+  decision_links: ['link_id', 'event_id', 'from_decision_id', 'to_decision_id', 'relation', 'reason', 'created_at', 'seq'],
 };
 
 function verifyRequiredTables(db, schema) {
@@ -317,8 +354,12 @@ function verifyAndInitSchema(db, readonly, existedBefore) {
         verifyRequiredTables(db, REQUIRED_SCHEMA_V1);
         return 1;
       }
-      if (ver === HISTORY_SCHEMA_VERSION) {
+      if (ver === 2) {
         verifyRequiredTables(db, REQUIRED_SCHEMA_V2);
+        return 2;
+      }
+      if (ver === HISTORY_SCHEMA_VERSION) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V3);
         return HISTORY_SCHEMA_VERSION;
       }
       throw new HistorySchemaError(existedBefore ? 'History database has an unversioned or damaged schema.' : `Unsupported history database schema version: ${ver}.`);
@@ -337,13 +378,19 @@ function verifyAndInitSchema(db, readonly, existedBefore) {
         }
         db.exec(SCHEMA_V1_SQL);
         db.exec(SCHEMA_V2_SQL);
+        db.exec(SCHEMA_V3_SQL);
         db.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION}`);
       } else if (ver === 1) {
         verifyRequiredTables(db, REQUIRED_SCHEMA_V1);
         db.exec(SCHEMA_V2_SQL);
+        db.exec(SCHEMA_V3_SQL);
+        db.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION}`);
+      } else if (ver === 2) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V2);
+        db.exec(SCHEMA_V3_SQL);
         db.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION}`);
       } else if (ver === HISTORY_SCHEMA_VERSION) {
-        verifyRequiredTables(db, REQUIRED_SCHEMA_V2);
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V3);
       } else {
         throw new HistorySchemaError(`Unsupported history database schema version: ${ver}.`);
       }
@@ -998,6 +1045,92 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     return db.prepare(`SELECT * FROM decisions ${where} ORDER BY seq ASC`).all(...params).map(mapDecision);
   }
 
+  function linkDecisions({
+    eventId = randomUUID(),
+    origin,
+    fromDecisionId,
+    toDecisionId,
+    relation = 'assumes',
+    reason = null,
+    createdAt = nowIso(),
+  }) {
+    if (!VALID_LINK_RELATIONS.has(relation)) {
+      throw new HistoryConflictError(`Unsupported decision link relation: ${relation}`);
+    }
+    if (!fromDecisionId || !toDecisionId || fromDecisionId === toDecisionId) {
+      throw new HistoryConflictError('Decision link requires two distinct decision IDs.');
+    }
+    const cleanReason = reason != null ? String(reason).trim().toWellFormed() : null;
+    if (cleanReason) assertSafePlanText(cleanReason);
+
+    return inWriteTx(() => {
+      const payload = { fromDecisionId, toDecisionId, relation, reason: cleanReason };
+      const existingEvent = db.prepare('SELECT kind, payload_json FROM events WHERE event_id = ?').get(eventId);
+      if (existingEvent) {
+        if (existingEvent.kind !== 'decision_linked') {
+          throw new HistoryConflictError(`Event ID ${eventId} is already used by a ${existingEvent.kind} event.`);
+        }
+        const saved = JSON.parse(existingEvent.payload_json);
+        const { linkId: _ignored, ...savedComparable } = saved;
+        if (JSON.stringify(savedComparable) !== JSON.stringify(payload)) {
+          throw new HistoryConflictError(`Event ID ${eventId} was reused with a different decision link payload.`);
+        }
+        const existing = db.prepare('SELECT * FROM decision_links WHERE event_id = ?').get(eventId);
+        if (!existing) throw new HistoryConflictError(`Event ID ${eventId} has no matching decision link row.`);
+        return mapDecisionLink(existing);
+      }
+
+      const fromRow = db.prepare('SELECT decision_id, session_id, board_repo, card_number FROM decisions WHERE decision_id = ?').get(fromDecisionId);
+      if (!fromRow) throw new HistoryConflictError(`Unknown source decision: ${fromDecisionId}`);
+      const toRow = db.prepare('SELECT decision_id FROM decisions WHERE decision_id = ?').get(toDecisionId);
+      if (!toRow) throw new HistoryConflictError(`Unknown target decision: ${toDecisionId}`);
+
+      const linkId = randomUUID();
+      const seq = appendEvent({
+        eventId,
+        kind: 'decision_linked',
+        origin,
+        createdAt,
+        sessionId: fromRow.session_id,
+        boardRepo: fromRow.board_repo,
+        cardNumber: fromRow.card_number,
+        payload: { linkId, ...payload },
+      });
+      db.prepare(`
+        INSERT INTO decision_links (link_id, event_id, from_decision_id, to_decision_id, relation, reason, created_at, seq)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(linkId, eventId, fromDecisionId, toDecisionId, relation, cleanReason, createdAt, seq);
+      return mapDecisionLink(db.prepare('SELECT * FROM decision_links WHERE link_id = ?').get(linkId));
+    });
+  }
+
+  function listDecisionLinks({ fromDecisionId = null, toDecisionId = null, decisionId = null } = {}) {
+    if (activeSchemaVersion < 3) return [];
+    const clauses = [];
+    const params = [];
+    if (decisionId != null) {
+      clauses.push('(from_decision_id = ? OR to_decision_id = ?)');
+      params.push(decisionId, decisionId);
+    }
+    if (fromDecisionId != null) {
+      clauses.push('from_decision_id = ?');
+      params.push(fromDecisionId);
+    }
+    if (toDecisionId != null) {
+      clauses.push('to_decision_id = ?');
+      params.push(toDecisionId);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    return db.prepare(`SELECT * FROM decision_links ${where} ORDER BY seq ASC`).all(...params).map(mapDecisionLink);
+  }
+
+  function listSessions({ status = null } = {}) {
+    const rows = status
+      ? db.prepare('SELECT session_id FROM sessions WHERE status = ? ORDER BY created_at ASC, session_id ASC').all(status)
+      : db.prepare('SELECT session_id FROM sessions ORDER BY created_at ASC, session_id ASC').all();
+    return rows.map((r) => getSession(r.session_id)).filter(Boolean);
+  }
+
   return {
     exists: true,
     readonly,
@@ -1012,6 +1145,9 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     recordDecision,
     transitionDecision,
     listDecisions,
+    linkDecisions,
+    listDecisionLinks,
+    listSessions,
     findRevisionByComment,
     getCardHistory,
     getSession,

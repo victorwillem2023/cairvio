@@ -1,4 +1,4 @@
-export const HISTORY_SCHEMA_VERSION: 2;
+export const HISTORY_SCHEMA_VERSION: 3;
 
 export class HistorySchemaError extends Error {}
 export class HistoryConflictError extends Error {}
@@ -89,6 +89,19 @@ export interface DecisionRecord {
   supersedesDecisionId: string | null;
   createdAt: string;
   updatedAt: string;
+  seq: number;
+}
+
+export type DecisionLinkRelation = 'assumes' | 'depends_on' | 'related';
+
+export interface DecisionLinkRecord {
+  linkId: string;
+  eventId: string;
+  fromDecisionId: string;
+  toDecisionId: string;
+  relation: DecisionLinkRelation;
+  reason: string | null;
+  createdAt: string;
   seq: number;
 }
 
@@ -227,6 +240,21 @@ export interface HistoryStore {
     cardNumber?: number | null;
     sessionId?: string | null;
   }): DecisionRecord[];
+  linkDecisions(input: {
+    eventId?: string;
+    origin: string;
+    fromDecisionId: string;
+    toDecisionId: string;
+    relation?: DecisionLinkRelation;
+    reason?: string | null;
+    createdAt?: string;
+  }): DecisionLinkRecord;
+  listDecisionLinks(filter?: {
+    fromDecisionId?: string | null;
+    toDecisionId?: string | null;
+    decisionId?: string | null;
+  }): DecisionLinkRecord[];
+  listSessions(filter?: { status?: string | null }): SessionHistoryRecord[];
   findRevisionByComment(boardRepo: string, cardNumber: number, upstreamCommentId: string): PlanRevisionRecord | null;
   getCardHistory(boardRepo: string, cardNumber: number): CardHistoryRecord;
   getSession(sessionId: string): SessionHistoryRecord | null;

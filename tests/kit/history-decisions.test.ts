@@ -36,7 +36,7 @@ function makeRepo(t: { after: (fn: () => void) => void }) {
 describe('history-store (Milestone 2): decision ledger, authority rules, and v1->v2 migration', () => {
   it('records proposed agent suggestions distinctly from workflow-approved, rejected, and superseded decisions', (t) => {
     const { home, repo, head } = makeRepo(t);
-    assert.equal(HISTORY_SCHEMA_VERSION, 2);
+    assert.ok(HISTORY_SCHEMA_VERSION >= 2);
 
     const store = openHistoryStore(repo, { home, readonly: false });
     try {
@@ -195,7 +195,7 @@ describe('history-store (Milestone 2): decision ledger, authority rules, and v1-
     init.close();
 
     const raw = new DatabaseSync(dbPath);
-    raw.exec('DROP TABLE decisions; PRAGMA user_version = 1;');
+    raw.exec('DROP TABLE IF EXISTS decision_links; DROP TABLE decisions; PRAGMA user_version = 1;');
     raw.close();
 
     // Read-only open on v1 DB must succeed and return empty decisions without mutating the file.
@@ -227,7 +227,7 @@ describe('history-store (Milestone 2): decision ledger, authority rules, and v1-
       rw.close();
     }
     const checkV2 = new DatabaseSync(dbPath, { readOnly: true });
-    assert.equal(Number((checkV2.prepare('PRAGMA user_version').get() as any).user_version), 2, 'writable open must advance user_version to 2');
+    assert.equal(Number((checkV2.prepare('PRAGMA user_version').get() as any).user_version), HISTORY_SCHEMA_VERSION, 'writable open must advance user_version to latest schema');
     checkV2.close();
 
     // Future schema v99 is still refused.

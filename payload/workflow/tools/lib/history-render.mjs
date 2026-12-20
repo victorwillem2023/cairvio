@@ -92,6 +92,18 @@ function renderSessionBlock(report, { details = false } = {}) {
   // Recorded decisions (keeping agent suggestions strictly distinct from confirmed choices)
   lines.push(...renderDecisionLines(report.decisions, { details }));
 
+  // Explicitly linked stale assumptions across sessions
+  for (const st of report.staleAssumptions ?? []) {
+    const repl = st.supersededByStatement ? ` → ${st.supersededByStatement}` : '';
+    lines.push(fit(`Stale assumption · ${st.relation} ${st.targetStatus}: ${st.targetStatement}${repl}`));
+  }
+
+  // Advisory concurrent shared-file overlaps (suggests where to look, never proof of contradiction)
+  for (const ov of report.concurrentOverlaps ?? []) {
+    const shown = details ? ov.sharedPaths.join(', ') : ov.sharedPaths.slice(0, 3).join(', ');
+    lines.push(fit(`Concurrent overlap (advisory; where to look) · ${ov.topic} · ${shown}`));
+  }
+
   // 2. Advisory scope exceptions
   const sc = report.scope;
   if (!sc || sc.status === 'unknown') {
@@ -164,6 +176,10 @@ export function renderHistoryReport(report, options = {}) {
     fit(`Card ${report.cardNumber} · no session started yet`),
     fit(`Original plan v1 · ${approvalLabel(latest)}`),
     ...renderDecisionLines(report.decisions, options),
+    ...(report.staleAssumptions ?? []).map((st) => {
+      const repl = st.supersededByStatement ? ` → ${st.supersededByStatement}` : '';
+      return fit(`Stale assumption · ${st.relation} ${st.targetStatus}: ${st.targetStatement}${repl}`);
+    }),
     fit('Checks · no result recorded for this revision'),
     fit('Delivery · pending'),
   ];

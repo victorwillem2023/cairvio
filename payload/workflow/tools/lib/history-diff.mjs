@@ -172,6 +172,100 @@ function summarizeChecks(checks, currentTree, isDirty, latestRevisionId) {
   };
 }
 
+function findStaleAssumptions(store, decisions) {
+  if (!decisions.length) return [];
+  const allDecisions = new Map(store.listDecisions().map((d) => [d.decisionId, d]));
+  const supersededBy = new Map();
+  for (const d of allDecisions.values()) {
+    if (d.supersedesDecisionId && (d.status === 'approved' || d.status === 'superseded')) {
+      supersededBy.set(d.supersedesDecisionId, d);
+    }
+  }
+  const resolveReplacement = (id) => {
+    let cur = supersededBy.get(id) ?? null;
+    const seen = new Set([id]);
+    while (cur && cur.status === 'superseded' && supersededBy.has(cur.decisionId) && !seen.has(cur.decisionId)) {
+      seen.add(cur.decisionId);
+      cur = supersededBy.get(cur.decisionId);
+    }
+    return cur;
+  };
+  const stale = [];
+  for (const dec of decisions) {
+    const links = store.listDecisionLinks({ fromDecisionId: dec.decisionId });
+    for (const link of links) {
+      if (link.relation !== 'assumes' && link.relation !== 'depends_on') continue;
+      const target = allDecisions.get(link.toDecisionId);
+      if (!target) continue;
+      if (target.status !== 'rejected' && target.status !== 'superseded') continue;
+      const replacement = target.status === 'superseded' ? resolveReplacement(target.decisionId) : null;
+      stale.push({
+        fromDecisionId: dec.decisionId,
+        fromStatement: dec.statement,
+        relation: link.relation,
+        targetDecisionId: target.decisionId,
+        targetStatement: target.statement,
+        targetStatus: target.status,
+        supersededByDecisionId: replacement?.decisionId ?? null,
+        supersededByStatement: replacement?.statement ?? null,
+        reason: link.reason,
+      });
+    }
+  }
+  return stale;
+}
+
+function collectDeclaredPathsForSession(store, sess) {
+  const paths = new Set();
+  for (const r of sess.revisions ?? []) for (const p of r.paths ?? []) paths.add(p);
+  for (const c of sess.cards ?? []) {
+    if (!c.pinnedRevisionId) continue;
+    const rev = store.getCardHistory(c.boardRepo, c.cardNumber).revisions.find((r) => r.revisionId === c.pinnedRevisionId);
+    for (const p of rev?.paths ?? []) paths.add(p);
+  }
+  return [...paths].sort(asciiCmp);
+}
+
+const caseInsensitiveFs = process.platform === 'win32' || process.platform === 'darwin';
+const normOverlapPath = (p) => (caseInsensitiveFs ? p.toLowerCase() : p);
+
+function findConcurrentOverlaps(projectRoot, store, session, ownPaths) {
+  if (!ownPaths.length) return [];
+  const activeOthers = store.listSessions({ status: 'active' }).filter((s) => {
+    if (s.sessionId === session.sessionId) return false;
+    // A session that started after this session already finished/closed was not concurrent with it.
+    if (session.status !== 'active' && session.updatedAt && s.createdAt && s.createdAt > session.updatedAt) return false;
+    return true;
+  });
+  const overlaps = [];
+  for (const other of activeOthers) {
+    const otherDeclared = collectDeclaredPathsForSession(store, other);
+    const otherChanged = resolveChangedFilesAndTree(projectRoot, other).changedFiles ?? [];
+    const otherPaths = [...new Set([...otherDeclared, ...otherChanged])].sort(asciiCmp);
+    const shared = new Set();
+    for (const a of ownPaths) {
+      const na = normOverlapPath(a);
+      for (const b of otherPaths) {
+        const nb = normOverlapPath(b);
+        if (pathMatches(na, nb) || pathMatches(nb, na)) {
+          shared.add(a.length >= b.length ? a : b);
+        }
+      }
+    }
+    if (shared.size) {
+      overlaps.push({
+        advisory: true,
+        note: 'shared files suggest where to look (not proof of contradiction)',
+        sessionId: other.sessionId,
+        topic: other.topic,
+        cards: other.cards.map((c) => c.cardNumber),
+        sharedPaths: [...shared].sort(asciiCmp),
+      });
+    }
+  }
+  return overlaps;
+}
+
 function buildSessionView(projectRoot, store, session, focusCard = null) {
   const targetCard = focusCard
     ? (session.cards.find((c) => c.boardRepo === focusCard.boardRepo && c.cardNumber === focusCard.cardNumber) ?? session.cards[0] ?? null)
@@ -228,14 +322,17 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
   const lastDelivery = (session.deliveries ?? []).at(-1) ?? null;
 
   const sessionDecisions = store.listDecisions({ sessionId: session.sessionId });
-  const cardDecisions = targetCard ? store.listDecisions({ boardRepo: targetCard.boardRepo, cardNumber: targetCard.cardNumber }) : [];
+  const cardsToCheck = focusCard && targetCard ? [targetCard] : (session.cards ?? []);
   const decMap = new Map();
-  for (const d of cardDecisions) {
-    // Only include board-level decisions that belong to this session's pinned baseline (not newer concurrent board plans).
-    if (d.sessionId) continue;
-    if (pinnedRev && d.planRevisionId && d.planRevisionId !== pinnedRev.revisionId) continue;
-    if (!pinnedRev && d.planRevisionId) continue;
-    decMap.set(d.decisionId, d);
+  for (const c of cardsToCheck) {
+    const cDecisions = store.listDecisions({ boardRepo: c.boardRepo, cardNumber: c.cardNumber });
+    for (const d of cDecisions) {
+      // Only include board-level decisions belonging to this session's pinned baseline for that card.
+      if (d.sessionId) continue;
+      if (c.pinnedRevisionId && d.planRevisionId && d.planRevisionId !== c.pinnedRevisionId) continue;
+      if (!c.pinnedRevisionId && d.planRevisionId) continue;
+      decMap.set(d.decisionId, d);
+    }
   }
   for (const d of sessionDecisions) {
     if (focusCard && d.cardNumber != null && (d.boardRepo !== focusCard.boardRepo || d.cardNumber !== focusCard.cardNumber)) continue;
@@ -251,6 +348,10 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     planRevisionId: d.planRevisionId,
     updatedAt: d.updatedAt,
   }));
+
+  const staleAssumptions = findStaleAssumptions(store, decisions);
+  const ownPaths = [...new Set([...collectDeclaredPathsForSession(store, session), ...(changedFiles ?? [])])].sort(asciiCmp);
+  const concurrentOverlaps = findConcurrentOverlaps(projectRoot, store, session, ownPaths);
 
   return {
     schemaVersion: 1,
@@ -272,6 +373,8 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     pendingAmendments,
     concurrentPlans,
     decisions,
+    staleAssumptions,
+    concurrentOverlaps,
     scope: { ...scope, diffSource },
     checks,
     delivery: {
@@ -341,6 +444,7 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       approvals: approvalsByRev.get(r.revisionId) ?? [],
       createdAt: r.createdAt,
     }));
+    const staleAssumptions = findStaleAssumptions(store, cardDecisions);
     return {
       schemaVersion: 1,
       found: true,
@@ -349,6 +453,7 @@ export function buildCardReport(projectRoot, { boardRepo, cardNumber, home }) {
       cardNumber: card,
       revisions: boardRevisions,
       decisions: cardDecisions,
+      staleAssumptions,
       sessions,
     };
   } finally {

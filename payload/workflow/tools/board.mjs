@@ -1079,8 +1079,9 @@ async function main() {
     const hasPropose = argv.includes('--propose');
     const hasApprove = argv.includes('--approve');
     const hasReject = argv.includes('--reject');
-    if ([hasPropose, hasApprove, hasReject].filter(Boolean).length !== 1) {
-      throw new BoardError(`Pass exactly one of --propose "<text>", --approve <id>, or --reject <id> for ${ref.label}.`);
+    const hasLink = argv.includes('--link');
+    if ([hasPropose, hasApprove, hasReject, hasLink].filter(Boolean).length !== 1) {
+      throw new BoardError(`Pass exactly one of --propose "<text>", --approve <id>, --reject <id>, or --link <from-id> for ${ref.label}.`);
     }
     const rawReason = value('--reason');
     const reason = rawReason && !rawReason.startsWith('--') ? rawReason : null;
@@ -1089,7 +1090,27 @@ async function main() {
       const cardDecisions = store
         .listDecisions({ boardRepo: ref.board.repo, cardNumber: ref.number })
         .filter((d) => d.boardRepo === ref.board.repo && d.cardNumber === ref.number);
-      if (hasPropose) {
+      if (hasLink) {
+        const fromId = value('--link');
+        if (!fromId || fromId.startsWith('--')) throw new BoardError(`Pass a source decision ID after --link for ${ref.label}.`);
+        if (!cardDecisions.some((d) => d.decisionId === fromId)) {
+          throw new BoardError(`Source decision "${fromId}" not found on ${ref.label}.`);
+        }
+        const relFlagList = argv.filter((a) => a === '--assumes' || a === '--depends-on' || a === '--related');
+        if (relFlagList.length !== 1) throw new BoardError(`Pass exactly one of --assumes <id>, --depends-on <id>, or --related <id> with --link.`);
+        const relFlag = relFlagList[0];
+        const relation = relFlag === '--assumes' ? 'assumes' : relFlag === '--depends-on' ? 'depends_on' : 'related';
+        const toId = value(relFlag);
+        if (!toId || toId.startsWith('--')) throw new BoardError(`Pass a target decision ID after ${relFlag}.`);
+        const link = store.linkDecisions({
+          origin: 'board:--decision',
+          fromDecisionId: fromId,
+          toDecisionId: toId,
+          relation,
+          reason,
+        });
+        console.log(`history: ${ref.label} linked decision ${fromId.slice(0, 8)} ${relation} ${toId.slice(0, 8)} (${link.linkId})`);
+      } else if (hasPropose) {
         const proposeText = value('--propose');
         if (!proposeText || proposeText.startsWith('--')) throw new BoardError(`Pass decision text after --propose for ${ref.label}.`);
         let sessionId = null;

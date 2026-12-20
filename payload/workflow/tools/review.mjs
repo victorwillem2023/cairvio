@@ -8,6 +8,9 @@ import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
 import { gatePassed, loadReview, nextStep, recordVerdict, saveReview } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
+import { captureCheckEvidence } from './lib/history-session.mjs';
+import { mainOf } from './lib/sessionclaims.mjs';
+import { execFileSync } from 'node:child_process';
 
 function run(dir, { shouldRun = false, builder } = {}) {
   const ctx = reviewContext(dir);
@@ -24,6 +27,28 @@ function run(dir, { shouldRun = false, builder } = {}) {
     state = recordVerdict(ctx,state,verdict,Math.ceil((Date.now()-started)/1000));
     saveReview(dir,state);
     step = nextStep(ctx,state);
+    try {
+      let head = null;
+      try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ignore */ }
+      captureCheckEvidence(standalone?.projectRoot ?? dir, {
+        mainDir: mainOf(dir),
+        worktreeDir: dir,
+        topic: ctx.topic,
+        kind: 'review',
+        candidateTree: ctx.tree,
+        candidateCommit: head,
+        reviewKey: ctx.key,
+        status: step,
+        summary: {
+          findings: verdict.findings.length,
+          blocks: verdict.findings.filter((f) => f.action === 'block').length,
+          owners: verdict.findings.filter((f) => f.action === 'owner').length,
+          advice: verdict.findings.filter((f) => f.action === 'advice').length,
+          uncertainty: verdict.uncertainty,
+        },
+        origin: 'review',
+      });
+    } catch { /* best-effort */ }
   }
   const last = state.history.at(-1);
   console.log('Review ' + step + '. Repairs used: ' + state.repairs + '/2.');

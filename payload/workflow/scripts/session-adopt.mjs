@@ -23,6 +23,7 @@ import { readConfig, updateConfig } from '../tools/lib/config.mjs';
 import { detectAgent } from '../tools/lib/agents.mjs';
 import { readModels, resolve as resolveModel } from '../tools/models.mjs';
 import { runCustomLauncher } from '../tools/lib/launcher.mjs';
+import { captureSessionStart } from '../tools/lib/history-session.mjs';
 export { detectAgent };
 
 /** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
@@ -90,6 +91,9 @@ export async function adopt(card, approved = false) {
   }
   if (approved) git(main, 'config', `branch.${topic}.kitApproved`, new Date().toISOString().slice(0, 10));
   const cards = card ?? before;
+  try {
+    captureSessionStart(main, { mainDir: main, worktreeDir: dir, topic, cards: cards ?? '', stackedOnTopic: gitQuiet(main, 'config', '--get', `branch.${topic}.kitOn`) || null, origin: 'session:adopt' });
+  } catch (e) { console.log(`History warning: ${e.message}`); }
   if (fresh) await checkClaims(topic, cards, gitQuiet(main, 'config', '--get', `branch.${topic}.kitOn`) || undefined, 'adopted'); // made by the orchestrator: said, never refused
   orcaNote(dir, 'in-progress', sessionNote(cards, port));
   if (card !== undefined && card !== before) orcaCards(dir, card);

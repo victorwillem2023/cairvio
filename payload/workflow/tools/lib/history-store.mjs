@@ -532,11 +532,19 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
         `).run(topic, stackedOnSessionId, stackedOnTopic, createdAt, sessionId);
       }
 
+      const keepKeys = new Set(cards.map((c) => `${c.boardRepo}\0${c.cardNumber}`));
+      const existingCards = db.prepare('SELECT board_repo, card_number FROM session_cards WHERE session_id = ?').all(sessionId);
+      const delCard = db.prepare('DELETE FROM session_cards WHERE session_id = ? AND board_repo = ? AND card_number = ?');
+      for (const ec of existingCards) {
+        if (!keepKeys.has(`${ec.board_repo}\0${ec.card_number}`)) {
+          delCard.run(sessionId, ec.board_repo, ec.card_number);
+        }
+      }
       const upsertCard = db.prepare(`
         INSERT INTO session_cards (session_id, board_repo, card_number, pinned_revision_id)
         VALUES (?, ?, ?, ?)
         ON CONFLICT(session_id, board_repo, card_number)
-        DO UPDATE SET pinned_revision_id = COALESCE(excluded.pinned_revision_id, session_cards.pinned_revision_id)
+        DO UPDATE SET pinned_revision_id = COALESCE(session_cards.pinned_revision_id, excluded.pinned_revision_id)
       `);
       for (const c of cards) {
         upsertCard.run(sessionId, c.boardRepo, c.cardNumber, c.pinnedRevisionId ?? null);

@@ -208,9 +208,9 @@ export function captureImportedBoardPlan(projectRoot, {
     const boardRevs = history.revisions.filter((r) => r.sessionId === null);
     let revision = commentId ? boardRevs.findLast((r) => r.upstreamCommentId === commentId && r.digest === canonical.digest) ?? null : null;
     if (!revision) {
-      const sameDigest = boardRevs.findLast((r) => r.digest === canonical.digest);
-      if (sameDigest) {
-        revision = sameDigest;
+      const latestBoard = boardRevs.at(-1) ?? null;
+      if (latestBoard && latestBoard.digest === canonical.digest) {
+        revision = latestBoard;
       } else {
         revision = store.recordPlanRevision({
           eventId: `import-plan:${boardRepo}#${card}:${commentId ?? 'none'}:${canonical.digest.slice(0, 12)}`,

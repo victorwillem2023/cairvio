@@ -52,6 +52,7 @@ import { grownShapes, newShapes, optionalCounts, shapeEntries } from './lib/type
 import { wideFolders, widened } from './lib/width.mjs';
 import { addedDependencies, removedDependencies, unnamedDependencies } from './lib/deps.mjs';
 import { changeSize, outgrewLine, reviewLine } from './lib/reviewdue.mjs'; import { parseNumstat } from './lib/shipped.mjs'; import { reviewContext } from './lib/reviewcontext.mjs';
+import { captureCheckEvidence } from './lib/history-session.mjs';
 import { unlisted } from './lib/envcheck.mjs';
 import { nodeOutOfStep, tofuUnpinned, unpinnedTools } from './lib/versions.mjs';
 import { namingProblems } from './lib/naming.mjs';
@@ -786,6 +787,7 @@ function runSteps(steps) {
   if (flag('--ship')) console.log(`ship: phase ${levels.phase}, so ${wholeSuite ? 'the whole suite ran' : 'the tests this change reaches ran (the whole suite runs on GitHub after the push)'}`);
 }
 const started = Date.now();
+const gateStartTree = (() => { try { return treeOf('.'); } catch { return null; } })();
 const stepSeconds = {}; // each step's seconds, kept with the gate:ship pass (lib/shippass.mjs recordShipTime)
 runSteps(steps);
 // green: --finish and the next gate:ship know these files passed (a write that fails only costs a run)
@@ -863,4 +865,20 @@ if (shipTree) {
   } catch { /* not recorded */ }
 }
 if (quickKey) { try { recordGatePass('.', quickKey, said); } catch { /* not recorded */ } }
+try {
+  const topic = gitOk('branch', '--show-current') ?? '';
+  if (topic && topic !== MAIN) {
+    captureCheckEvidence(root, {
+      mainDir: mainOf('.'),
+      worktreeDir: process.cwd(),
+      topic,
+      kind: 'gate',
+      candidateTree: gateStartTree ?? treeOf('.'),
+      candidateCommit: gitOk('rev-parse', 'HEAD') || null,
+      status: 'passed',
+      summary: { base: resolvedBase, ship: flag('--ship') },
+      origin: 'gate',
+    });
+  }
+} catch { /* best-effort */ }
 console.log(`gate passed in ${((Date.now() - started) / 1000).toFixed(1)}s, ${changed.length} changed files`);

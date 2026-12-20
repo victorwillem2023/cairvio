@@ -7,6 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir } from './session-core.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { standalone } from '../tools/lib/standalone.mjs';
+import { captureWorkingSpec } from '../tools/lib/history-session.mjs';
 
 /**
  * What a session's folder holds: 'uncommitted' (loose files), 'merged' (its branch is on main, the very thing --remove accepts)
@@ -87,7 +88,10 @@ export function resume(topic, card) {
   if (card !== undefined && !/^[1-9]\d*$/.test(card)) throw new Error('--resume --card needs one card number.');
   const all = sessions({ resumeOnly: true, topic, card });
   const active = all.filter(s => s.state !== 'merged');
-  for (const s of active) console.log(resumeLine(s, Boolean(topic || card || active.length === 1)));
+  for (const s of active) {
+    try { captureWorkingSpec(main, { mainDir: main, worktreeDir: s.dir, topic: s.branch, origin: 'session:resume' }); } catch { /* best-effort */ }
+    console.log(resumeLine(s, Boolean(topic || card || active.length === 1)));
+  }
   const finished = all.length - active.length;
   if (finished) console.log(finished + (finished === 1 ? ' merged session' : ' merged sessions') + ': preview cleanup with node workflow/scripts/session.mjs --clean');
   if (!all.length) console.log('No matching kit session.');

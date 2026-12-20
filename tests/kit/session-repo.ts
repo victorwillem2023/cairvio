@@ -60,7 +60,7 @@ export function makeRepo({ prefix = 'app' }: { prefix?: string } = {}): Repo {
   writeFileSync(join(main,'workflow/tools/lib/reviewstate.mjs'), 'export function requireReview() {}\n');
   writeFileSync(join(main,'workflow/tools/pilot.mjs'), 'export function landed() {}\n');
   // the board library and what it imports (a missing one fails every card move in these repos, silently: the board is only a warning)
-  for (const lib of ['endstate.mjs', 'board.mjs', 'cardgraph.mjs', 'branch.mjs', 'gh.mjs', 'shippass.mjs', 'nowindow.mjs', 'hidden.mjs', 'frommain.mjs', 'signoff.mjs', 'folderenv.mjs', 'stopped.mjs', 'sessionfiles.mjs', 'sessioncost.mjs', 'orca.mjs', 'launcher.mjs', 'claims.mjs', 'sessionclaims.mjs', 'scope.mjs', 'glob.mjs', 'config.mjs', 'standalone.mjs', 'jsonlayout.mjs', 'config-defaults.json', 'workspace.mjs', 'release.mjs', 'agents.mjs', 'levels.mjs', 'reviewdue.mjs', 'shipped.mjs']) copyFileSync(resolve(WF, 'tools', 'lib', lib), join(main, 'workflow', 'tools', 'lib', lib));
+  for (const lib of ['endstate.mjs', 'board.mjs', 'cardgraph.mjs', 'branch.mjs', 'gh.mjs', 'shippass.mjs', 'nowindow.mjs', 'hidden.mjs', 'frommain.mjs', 'signoff.mjs', 'folderenv.mjs', 'stopped.mjs', 'sessionfiles.mjs', 'sessioncost.mjs', 'orca.mjs', 'launcher.mjs', 'claims.mjs', 'sessionclaims.mjs', 'scope.mjs', 'glob.mjs', 'config.mjs', 'standalone.mjs', 'jsonlayout.mjs', 'config-defaults.json', 'workspace.mjs', 'release.mjs', 'agents.mjs', 'levels.mjs', 'reviewdue.mjs', 'shipped.mjs', 'secrets.mjs', 'history-id.mjs', 'history-plan.mjs', 'history-store.mjs', 'history-capture.mjs', 'history-session.mjs']) copyFileSync(resolve(WF, 'tools', 'lib', lib), join(main, 'workflow', 'tools', 'lib', lib));
   // the project's own settings (as one workflow/config.json), with the session folders named app-<topic> whatever the project calls its own
   const config = { ...DEFAULTS, ...readConfig() };
   const board = { repo: 'example/app', owner: 'example', ...(config.board ?? {}) };
@@ -74,7 +74,7 @@ export function makeRepo({ prefix = 'app' }: { prefix?: string } = {}): Repo {
   git(main, 'add', '-A'); git(main, 'commit', '-m', 'start'); git(main, 'push', '-u', 'origin', 'main');
   const ghLog = join(root, 'gh.log'); const checkLog = join(root, 'check.log');
   return { root, main, origin, wt: (t) => join(root, `${prefix}-${t}`), ghLog, checkLog,
-    env: { WORKFLOW_GH: join(root, 'fake-gh.cjs'), GH_LOG: ghLog, CHECK_LOG: checkLog } };
+    env: { WORKFLOW_GH: join(root, 'fake-gh.cjs'), GH_LOG: ghLog, CHECK_LOG: checkLog, CAIRVIO_HOME: join(root, 'cairvio-home') } };
 }
 export const run = (r: Repo, ...args: string[]) => {
   try { return { ok: true, out: execFileSync('node', [join(r.main, 'workflow', 'scripts', 'session.mjs'), ...args], { cwd: r.main, env: { ...ENV, ...r.env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }

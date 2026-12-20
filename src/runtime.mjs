@@ -439,5 +439,9 @@ export async function session(context, project, topic) {
   if (existsSync(dir)) throw Error('Session folder already exists: ' + dir);
   // Only create a local worktree. No fetch, .env copying, package installation or agent launch.
   git(ctx.main, 'worktree', 'add', '-b', topic, dir, 'HEAD');
+  try {
+    const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+    captureSessionStart(context.projectRoot, { mainDir: ctx.main, worktreeDir: dir, topic, cards: [], origin: 'cairvio:work' });
+  } catch { /* best-effort */ }
   console.log('Session ' + topic + ' is ready.\n  folder: ' + dir);
 }

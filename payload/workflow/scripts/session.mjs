@@ -54,6 +54,7 @@
 // WORKFLOW_GH (tests): a node script that stands in for the gh command.
 import { landed } from '../tools/pilot.mjs';
 import { requireReview } from '../tools/lib/reviewstate.mjs';
+import { captureSessionStart } from '../tools/lib/history-session.mjs';
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import '../tools/lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
 import { merge, openPullRequest } from './session-pr.mjs';
@@ -103,6 +104,9 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   }
   if (approved) git(main, 'config', `branch.${topic}.kitApproved`, new Date().toISOString().slice(0, 10));
   if (security) git(main, 'config', `branch.${topic}.kitSecurity`, '1');
+  try {
+    captureSessionStart(main, { mainDir: main, worktreeDir: dir, topic, cards: card ?? '', stackedOnTopic: from !== MAIN ? from : null, origin: 'session:make' });
+  } catch (e) { console.log(`History warning: ${e.message}`); }
   const stacked = from !== MAIN ? `\n  on:     ${from} (built on top of it; when "${from}" is finished this one moves onto main by itself)` : '';
   // no link here: whether there is anything to open depends on the change (a screen, or rules with nothing to see yet)
   console.log(`Session "${topic}" is ready.\n  folder: ${dir}\n  branch: ${topic}${stacked}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);

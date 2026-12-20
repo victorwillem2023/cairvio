@@ -1,0 +1,239 @@
+// Decision ledger: durable decision IDs, lifecycle states, authority separation, and v1->v2 schema migration (Milestone 2A).
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  openHistoryStore,
+  HISTORY_SCHEMA_VERSION,
+  HistoryConflictError,
+  HistorySchemaError,
+} from '../../payload/workflow/tools/lib/history-store.mjs';
+import { HistorySecretError } from '../../payload/workflow/tools/lib/history-plan.mjs';
+
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+function makeRepo(t: { after: (fn: () => void) => void }) {
+  const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio-m2-')));
+  t.after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const home = join(temp, 'home');
+  const repo = join(temp, 'app');
+  mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'config', 'user.name', 'Test');
+  git(repo, 'config', 'user.email', 'test@example.com');
+  writeFileSync(join(repo, 'README.md'), '# m2\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'init');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  return { temp, home, repo, head };
+}
+
+describe('history-store (Milestone 2): decision ledger, authority rules, and v1->v2 migration', () => {
+  it('records proposed agent suggestions distinctly from workflow-approved, rejected, and superseded decisions', (t) => {
+    const { home, repo, head } = makeRepo(t);
+    assert.equal(HISTORY_SCHEMA_VERSION, 2);
+
+    const store = openHistoryStore(repo, { home, readonly: false });
+    try {
+      const rev = store.recordPlanRevision({
+        origin: 'board:--plan-save',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        text: 'Plan v1',
+        paths: ['src/store.ts'],
+      });
+      store.bindSession({
+        origin: 'session:make',
+        sessionId: 'sess-42',
+        topic: 'device',
+        startCommit: head,
+        cards: [{ boardRepo: 'someone/app', cardNumber: 42, pinnedRevisionId: rev.revisionId }],
+      });
+
+      // Agent suggestion starts as proposed; cannot self-approve with agent_suggestion authority.
+      assert.throws(() => store.recordDecision({
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        sessionId: 'sess-42',
+        planRevisionId: rev.revisionId,
+        statement: 'Replace stored data when ID is reused',
+        status: 'approved',
+        authority: 'agent_suggestion',
+        reason: 'Simpler code',
+      }), HistoryConflictError);
+
+      const d1 = store.recordDecision({
+        eventId: 'ev-d1',
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        sessionId: 'sess-42',
+        planRevisionId: rev.revisionId,
+        statement: 'Replace stored data when ID is reused',
+        status: 'proposed',
+        authority: 'agent_suggestion',
+        reason: 'Avoid duplicate ID rows',
+        evidence: { files: ['src/store.ts'] },
+      });
+      // Idempotent retry with identical eventId returns the same decision.
+      const d1Retry = store.recordDecision({
+        eventId: 'ev-d1',
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        sessionId: 'sess-42',
+        planRevisionId: rev.revisionId,
+        statement: 'Replace stored data when ID is reused',
+        status: 'proposed',
+        authority: 'agent_suggestion',
+        reason: 'Avoid duplicate ID rows',
+        evidence: { files: ['src/store.ts'] },
+      });
+      assert.equal(d1Retry.decisionId, d1.decisionId);
+      assert.equal(d1.status, 'proposed');
+      assert.equal(d1.authority, 'agent_suggestion');
+
+      // Workflow-recorded approval transitions d1 to approved; agent_suggestion cannot approve it.
+      assert.throws(() => store.transitionDecision({
+        origin: 'agent:plan',
+        decisionId: d1.decisionId,
+        status: 'approved',
+        authority: 'agent_suggestion',
+        reason: 'Auto-approved',
+      }), HistoryConflictError);
+
+      const d1Approved = store.transitionDecision({
+        eventId: 'ev-d1-approve',
+        origin: 'board:--plan-save',
+        decisionId: d1.decisionId,
+        status: 'approved',
+        authority: 'workflow_recorded',
+        reason: 'Owner approved in /work',
+      });
+      assert.equal(d1Approved.status, 'approved');
+      assert.equal(d1Approved.authority, 'workflow_recorded');
+
+      // A newer decision supersedes d1 and marks d1 as superseded automatically.
+      const d2 = store.recordDecision({
+        origin: 'board:--plan-save',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        sessionId: 'sess-42',
+        planRevisionId: rev.revisionId,
+        statement: 'Reject duplicate IDs with a conflict error instead of replacing',
+        status: 'approved',
+        authority: 'workflow_recorded',
+        reason: 'Prevent silent data loss',
+        supersedesDecisionId: d1.decisionId,
+        evidence: { files: ['src/store.ts'] },
+      });
+      assert.equal(d2.supersedesDecisionId, d1.decisionId);
+
+      // A rejected suggestion stays recorded with its reason.
+      const d3 = store.recordDecision({
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        sessionId: 'sess-42',
+        statement: 'Drop old rows after 7 days',
+        status: 'proposed',
+        authority: 'agent_suggestion',
+        reason: 'Keep table small',
+      });
+      const d3Rejected = store.transitionDecision({
+        origin: 'board:--decision',
+        decisionId: d3.decisionId,
+        status: 'rejected',
+        authority: 'workflow_recorded',
+        reason: 'Users need long-term history',
+      });
+      assert.equal(d3Rejected.status, 'rejected');
+
+      const decisions = store.listDecisions({ boardRepo: 'someone/app', cardNumber: 42 });
+      assert.equal(decisions.length, 3);
+      assert.equal(decisions.find((d) => d.decisionId === d1.decisionId)?.status, 'superseded');
+      assert.equal(decisions.find((d) => d.decisionId === d2.decisionId)?.status, 'approved');
+      assert.equal(decisions.find((d) => d.decisionId === d3.decisionId)?.status, 'rejected');
+
+      // Secrets in decision statement or reason are rejected without echoing.
+      const secret = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
+      assert.throws(() => store.recordDecision({
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 42,
+        statement: `Use token ${secret}`,
+        status: 'proposed',
+        authority: 'agent_suggestion',
+      }), (err: unknown) => {
+        assert.ok(err instanceof HistorySecretError);
+        assert.equal(err.message.includes(secret), false);
+        return true;
+      });
+    } finally {
+      store.close();
+    }
+  });
+
+  it('reads existing v1 databases read-only without error and upgrades v1->v2 cleanly on writable open', (t) => {
+    const { home, repo } = makeRepo(t);
+    // Create a v2 DB, then downgrade it to simulate a real Milestone 1 v1 DB (no decisions table, user_version=1).
+    const init = openHistoryStore(repo, { home, readonly: false });
+    const dbPath = init.dbPath!;
+    const rev = init.recordPlanRevision({
+      origin: 'board:--plan-save',
+      boardRepo: 'someone/app',
+      cardNumber: 7,
+      text: 'Legacy v1 plan',
+      paths: ['src/a.ts'],
+    });
+    init.close();
+
+    const raw = new DatabaseSync(dbPath);
+    raw.exec('DROP TABLE decisions; PRAGMA user_version = 1;');
+    raw.close();
+
+    // Read-only open on v1 DB must succeed and return empty decisions without mutating the file.
+    const ro = openHistoryStore(repo, { home, readonly: true });
+    try {
+      assert.equal(ro.getCardHistory('someone/app', 7).revisions[0].revisionId, rev.revisionId);
+      assert.deepEqual(ro.listDecisions({ boardRepo: 'someone/app', cardNumber: 7 }), []);
+    } finally {
+      ro.close();
+    }
+    const checkV1 = new DatabaseSync(dbPath, { readOnly: true });
+    assert.equal(Number((checkV1.prepare('PRAGMA user_version').get() as any).user_version), 1, 'readonly open must not upgrade v1');
+    checkV1.close();
+
+    // Writable open migrates v1 -> v2 while preserving existing v1 revisions.
+    const rw = openHistoryStore(repo, { home, readonly: false });
+    try {
+      assert.equal(rw.getCardHistory('someone/app', 7).revisions[0].revisionId, rev.revisionId);
+      const dec = rw.recordDecision({
+        origin: 'agent:plan',
+        boardRepo: 'someone/app',
+        cardNumber: 7,
+        statement: 'Keep legacy compatibility',
+        status: 'proposed',
+        authority: 'agent_suggestion',
+      });
+      assert.equal(dec.status, 'proposed');
+    } finally {
+      rw.close();
+    }
+    const checkV2 = new DatabaseSync(dbPath, { readOnly: true });
+    assert.equal(Number((checkV2.prepare('PRAGMA user_version').get() as any).user_version), 2, 'writable open must advance user_version to 2');
+    checkV2.close();
+
+    // Future schema v99 is still refused.
+    const future = new DatabaseSync(dbPath);
+    future.exec('PRAGMA user_version = 99;');
+    future.close();
+    assert.throws(() => openHistoryStore(repo, { home, readonly: true }), HistorySchemaError);
+  });
+});

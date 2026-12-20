@@ -1,4 +1,4 @@
-export const HISTORY_SCHEMA_VERSION: 1;
+export const HISTORY_SCHEMA_VERSION: 2;
 
 export class HistorySchemaError extends Error {}
 export class HistoryConflictError extends Error {}
@@ -68,6 +68,27 @@ export interface DeliveryRecord {
   prUrl: string | null;
   note: string | null;
   recordedAt: string;
+  seq: number;
+}
+
+export type DecisionStatus = 'proposed' | 'approved' | 'rejected' | 'superseded';
+export type DecisionAuthority = 'agent_suggestion' | 'workflow_recorded' | 'imported_board_marker';
+
+export interface DecisionRecord {
+  decisionId: string;
+  eventId: string;
+  boardRepo: string | null;
+  cardNumber: number | null;
+  sessionId: string | null;
+  planRevisionId: string | null;
+  statement: string;
+  status: DecisionStatus;
+  authority: DecisionAuthority;
+  reason: string | null;
+  evidence: Record<string, unknown>;
+  supersedesDecisionId: string | null;
+  createdAt: string;
+  updatedAt: string;
   seq: number;
 }
 
@@ -176,6 +197,36 @@ export interface HistoryStore {
     payload?: Record<string, unknown>;
     createdAt?: string;
   }): HistoryEventRecord;
+  recordDecision(input: {
+    eventId?: string;
+    origin: string;
+    boardRepo?: string | null;
+    cardNumber?: number | null;
+    sessionId?: string | null;
+    planRevisionId?: string | null;
+    statement: string;
+    status?: DecisionStatus;
+    authority?: DecisionAuthority;
+    reason?: string | null;
+    evidence?: Record<string, unknown>;
+    supersedesDecisionId?: string | null;
+    createdAt?: string;
+  }): DecisionRecord;
+  transitionDecision(input: {
+    eventId?: string;
+    origin: string;
+    decisionId: string;
+    status: DecisionStatus;
+    authority: DecisionAuthority;
+    reason?: string | null;
+    evidence?: Record<string, unknown>;
+    transitionedAt?: string;
+  }): DecisionRecord;
+  listDecisions(filter?: {
+    boardRepo?: string | null;
+    cardNumber?: number | null;
+    sessionId?: string | null;
+  }): DecisionRecord[];
   findRevisionByComment(boardRepo: string, cardNumber: number, upstreamCommentId: string): PlanRevisionRecord | null;
   getCardHistory(boardRepo: string, cardNumber: number): CardHistoryRecord;
   getSession(sessionId: string): SessionHistoryRecord | null;

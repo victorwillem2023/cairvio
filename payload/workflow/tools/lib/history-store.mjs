@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { resolveHistoryTarget } from './history-id.mjs';
-import { canonicalizePlan } from './history-plan.mjs';
+import { assertSafePlanText, canonicalizePlan } from './history-plan.mjs';
 
-export const HISTORY_SCHEMA_VERSION = 1;
+export const HISTORY_SCHEMA_VERSION = 2;
 const DEFAULT_BUSY_TIMEOUT_MS = 5000;
+const VALID_DECISION_STATUSES = new Set(['proposed', 'approved', 'rejected', 'superseded']);
+const VALID_DECISION_AUTHORITIES = new Set(['agent_suggestion', 'workflow_recorded', 'imported_board_marker']);
 
 export class HistorySchemaError extends Error {
   constructor(message) {
@@ -122,6 +124,29 @@ const SCHEMA_V1_SQL = `
   CREATE INDEX idx_deliveries_session ON deliveries(session_id, seq);
 `;
 
+const SCHEMA_V2_SQL = `
+  CREATE TABLE decisions (
+    decision_id TEXT PRIMARY KEY,
+    event_id TEXT NOT NULL UNIQUE,
+    board_repo TEXT,
+    card_number INTEGER,
+    session_id TEXT REFERENCES sessions(session_id),
+    plan_revision_id TEXT REFERENCES plan_revisions(revision_id),
+    statement TEXT NOT NULL,
+    status TEXT NOT NULL,
+    authority TEXT NOT NULL,
+    reason TEXT,
+    evidence_json TEXT NOT NULL,
+    supersedes_decision_id TEXT REFERENCES decisions(decision_id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    seq INTEGER NOT NULL
+  );
+  CREATE INDEX idx_decisions_card ON decisions(board_repo, card_number, seq);
+  CREATE INDEX idx_decisions_session ON decisions(session_id, seq);
+  CREATE INDEX idx_decisions_rev ON decisions(plan_revision_id, seq);
+`;
+
 const nowIso = () => new Date().toISOString();
 
 function mapRevision(r) {
@@ -202,6 +227,26 @@ function mapDelivery(d) {
   };
 }
 
+function mapDecision(d) {
+  return {
+    decisionId: d.decision_id,
+    eventId: d.event_id,
+    boardRepo: d.board_repo,
+    cardNumber: d.card_number,
+    sessionId: d.session_id,
+    planRevisionId: d.plan_revision_id,
+    statement: d.statement,
+    status: d.status,
+    authority: d.authority,
+    reason: d.reason,
+    evidence: JSON.parse(d.evidence_json),
+    supersedesDecisionId: d.supersedes_decision_id,
+    createdAt: d.created_at,
+    updatedAt: d.updated_at,
+    seq: d.seq,
+  };
+}
+
 function createEmptyStore(target) {
   const readonlyErr = () => { throw new Error('History store is read-only.'); };
   return {
@@ -215,6 +260,9 @@ function createEmptyStore(target) {
     recordCheckEvidence: readonlyErr,
     recordDelivery: readonlyErr,
     recordCustomEvent: readonlyErr,
+    recordDecision: readonlyErr,
+    transitionDecision: readonlyErr,
+    listDecisions: () => [],
     findRevisionByComment: () => null,
     getCardHistory: () => ({ revisions: [], approvals: [], sessions: [], events: [] }),
     getSession: () => null,
@@ -222,7 +270,7 @@ function createEmptyStore(target) {
   };
 }
 
-const REQUIRED_SCHEMA = {
+const REQUIRED_SCHEMA_V1 = {
   events: ['seq', 'event_id', 'kind', 'origin', 'created_at', 'session_id', 'board_repo', 'card_number', 'payload_json'],
   plan_revisions: ['revision_id', 'event_id', 'board_repo', 'card_number', 'session_id', 'parent_revision_id', 'kind', 'provenance', 'text', 'paths_json', 'digest', 'upstream_comment_id', 'created_at', 'seq'],
   approvals: ['approval_id', 'event_id', 'revision_id', 'digest', 'authority', 'origin', 'approved_at', 'seq'],
@@ -232,11 +280,16 @@ const REQUIRED_SCHEMA = {
   deliveries: ['delivery_id', 'event_id', 'session_id', 'status', 'candidate_commit', 'landed_commit', 'pr_url', 'note', 'recorded_at', 'seq'],
 };
 
-function verifyRequiredTables(db) {
+const REQUIRED_SCHEMA_V2 = {
+  ...REQUIRED_SCHEMA_V1,
+  decisions: ['decision_id', 'event_id', 'board_repo', 'card_number', 'session_id', 'plan_revision_id', 'statement', 'status', 'authority', 'reason', 'evidence_json', 'supersedes_decision_id', 'created_at', 'updated_at', 'seq'],
+};
+
+function verifyRequiredTables(db, schema) {
   const existing = new Set(
     db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name),
   );
-  for (const [name, cols] of Object.entries(REQUIRED_SCHEMA)) {
+  for (const [name, cols] of Object.entries(schema)) {
     if (!existing.has(name)) {
       throw new HistorySchemaError(`History database is missing required table "${name}".`);
     }
@@ -260,11 +313,15 @@ function verifyAndInitSchema(db, readonly, existedBefore) {
       if (ver > HISTORY_SCHEMA_VERSION) {
         throw new HistorySchemaError(`History database schema v${ver} is newer than supported v${HISTORY_SCHEMA_VERSION}.`);
       }
-      if (ver !== HISTORY_SCHEMA_VERSION) {
-        throw new HistorySchemaError(existedBefore ? 'History database has an unversioned or damaged schema.' : `Unsupported history database schema version: ${ver}.`);
+      if (ver === 1) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V1);
+        return 1;
       }
-      verifyRequiredTables(db);
-      return;
+      if (ver === HISTORY_SCHEMA_VERSION) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V2);
+        return HISTORY_SCHEMA_VERSION;
+      }
+      throw new HistorySchemaError(existedBefore ? 'History database has an unversioned or damaged schema.' : `Unsupported history database schema version: ${ver}.`);
     }
 
     db.exec('BEGIN IMMEDIATE');
@@ -279,13 +336,19 @@ function verifyAndInitSchema(db, readonly, existedBefore) {
           throw new HistorySchemaError('History database has an unversioned, empty, or damaged schema.');
         }
         db.exec(SCHEMA_V1_SQL);
+        db.exec(SCHEMA_V2_SQL);
         db.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION}`);
-      } else if (ver !== HISTORY_SCHEMA_VERSION) {
-        throw new HistorySchemaError(`Unsupported history database schema version: ${ver}.`);
+      } else if (ver === 1) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V1);
+        db.exec(SCHEMA_V2_SQL);
+        db.exec(`PRAGMA user_version = ${HISTORY_SCHEMA_VERSION}`);
+      } else if (ver === HISTORY_SCHEMA_VERSION) {
+        verifyRequiredTables(db, REQUIRED_SCHEMA_V2);
       } else {
-        verifyRequiredTables(db);
+        throw new HistorySchemaError(`Unsupported history database schema version: ${ver}.`);
       }
       db.exec('COMMIT');
+      return HISTORY_SCHEMA_VERSION;
     } catch (err) {
       try { db.exec('ROLLBACK'); } catch { /* ignore */ }
       throw err;
@@ -308,11 +371,12 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
   if (!readonly) mkdirSync(target.projectDir, { recursive: true, mode: 0o700 });
 
   let db;
+  let activeSchemaVersion = HISTORY_SCHEMA_VERSION;
   try {
     db = new DatabaseSync(target.dbPath, { readOnly: readonly });
     db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.trunc(busyTimeoutMs))};`);
     db.exec('PRAGMA foreign_keys = ON;');
-    verifyAndInitSchema(db, readonly, existedBefore);
+    activeSchemaVersion = verifyAndInitSchema(db, readonly, existedBefore);
     if (!readonly) db.exec('PRAGMA journal_mode = WAL;');
   } catch (err) {
     try { db?.close(); } catch { /* ignore */ }
@@ -744,6 +808,196 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     });
   }
 
+  function assertValidDecisionAuthority(status, authority) {
+    if (!VALID_DECISION_STATUSES.has(status)) {
+      throw new HistoryConflictError(`Unsupported decision status: ${status}`);
+    }
+    if (!VALID_DECISION_AUTHORITIES.has(authority)) {
+      throw new HistoryConflictError(`Unsupported decision authority: ${authority}`);
+    }
+    if (authority === 'agent_suggestion' && status !== 'proposed') {
+      throw new HistoryConflictError('Agent suggestions must remain proposed and cannot self-approve, reject, or supersede decisions.');
+    }
+  }
+
+  function recordDecision({
+    eventId = randomUUID(),
+    origin,
+    boardRepo = null,
+    cardNumber = null,
+    sessionId = null,
+    planRevisionId = null,
+    statement,
+    status = 'proposed',
+    authority = 'agent_suggestion',
+    reason = null,
+    evidence = {},
+    supersedesDecisionId = null,
+    createdAt = nowIso(),
+  }) {
+    assertValidDecisionAuthority(status, authority);
+    const cleanStatement = String(statement ?? '').trim().toWellFormed();
+    if (!cleanStatement) throw new HistoryConflictError('Decision statement cannot be empty.');
+    assertSafePlanText(cleanStatement);
+    const cleanReason = reason != null ? String(reason).trim().toWellFormed() : null;
+    if (cleanReason) assertSafePlanText(cleanReason);
+    const evidenceJson = JSON.stringify(evidence ?? {});
+
+    return inWriteTx(() => {
+      const creationPayload = {
+        statement: cleanStatement,
+        status,
+        authority,
+        reason: cleanReason,
+        boardRepo,
+        cardNumber,
+        sessionId,
+        planRevisionId,
+        supersedesDecisionId,
+        evidence: evidence ?? {},
+      };
+      const existingEvent = db.prepare('SELECT kind, payload_json FROM events WHERE event_id = ?').get(eventId);
+      if (existingEvent) {
+        if (existingEvent.kind !== 'decision_recorded') {
+          throw new HistoryConflictError(`Event ID ${eventId} is already used by a ${existingEvent.kind} event.`);
+        }
+        const saved = JSON.parse(existingEvent.payload_json);
+        const { decisionId: _ignored, ...savedComparable } = saved;
+        if (JSON.stringify(savedComparable) !== JSON.stringify(creationPayload)) {
+          throw new HistoryConflictError(`Event ID ${eventId} was reused with a different decision payload.`);
+        }
+        const existing = db.prepare('SELECT * FROM decisions WHERE event_id = ?').get(eventId);
+        if (!existing) throw new HistoryConflictError(`Event ID ${eventId} has no matching decision row.`);
+        return mapDecision(existing);
+      }
+
+      if (supersedesDecisionId) {
+        const target = db.prepare('SELECT decision_id FROM decisions WHERE decision_id = ?').get(supersedesDecisionId);
+        if (!target) throw new HistoryConflictError(`Unknown superseded decision: ${supersedesDecisionId}`);
+      }
+
+      const decisionId = randomUUID();
+      const seq = appendEvent({
+        eventId,
+        kind: 'decision_recorded',
+        origin,
+        createdAt,
+        sessionId,
+        boardRepo,
+        cardNumber,
+        payload: { decisionId, ...creationPayload },
+      });
+      db.prepare(`
+        INSERT INTO decisions (
+          decision_id, event_id, board_repo, card_number, session_id, plan_revision_id,
+          statement, status, authority, reason, evidence_json, supersedes_decision_id,
+          created_at, updated_at, seq
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        decisionId, eventId, boardRepo, cardNumber, sessionId, planRevisionId,
+        cleanStatement, status, authority, cleanReason, evidenceJson, supersedesDecisionId,
+        createdAt, createdAt, seq,
+      );
+
+      if (status === 'approved' && supersedesDecisionId) {
+        db.prepare(`
+          UPDATE decisions
+          SET status = 'superseded',
+              authority = CASE WHEN authority = 'agent_suggestion' THEN ? ELSE authority END,
+              updated_at = ?
+          WHERE decision_id = ?
+        `).run(authority, createdAt, supersedesDecisionId);
+      }
+      return mapDecision(db.prepare('SELECT * FROM decisions WHERE decision_id = ?').get(decisionId));
+    });
+  }
+
+  function transitionDecision({
+    eventId = randomUUID(),
+    origin,
+    decisionId,
+    status,
+    authority,
+    reason = null,
+    evidence = undefined,
+    transitionedAt = nowIso(),
+  }) {
+    if (authority === 'agent_suggestion') {
+      throw new HistoryConflictError('Agent suggestions cannot transition existing decisions.');
+    }
+    assertValidDecisionAuthority(status, authority);
+    const cleanReason = reason != null ? String(reason).trim().toWellFormed() : null;
+    if (cleanReason) assertSafePlanText(cleanReason);
+
+    return inWriteTx(() => {
+      const payload = { decisionId, status, authority, reason: cleanReason, ...(evidence !== undefined ? { evidence } : {}) };
+      const existingEvent = db.prepare('SELECT kind, payload_json FROM events WHERE event_id = ?').get(eventId);
+      if (existingEvent) {
+        if (existingEvent.kind !== 'decision_transitioned' || existingEvent.payload_json !== JSON.stringify(payload)) {
+          throw new HistoryConflictError(`Event ID ${eventId} was reused with a different decision transition.`);
+        }
+        const cur = db.prepare('SELECT * FROM decisions WHERE decision_id = ?').get(decisionId);
+        if (!cur) throw new HistoryConflictError(`Unknown decision: ${decisionId}`);
+        return mapDecision(cur);
+      }
+
+      const target = db.prepare('SELECT * FROM decisions WHERE decision_id = ?').get(decisionId);
+      if (!target) throw new HistoryConflictError(`Unknown decision: ${decisionId}`);
+
+      appendEvent({
+        eventId,
+        kind: 'decision_transitioned',
+        origin,
+        createdAt: transitionedAt,
+        sessionId: target.session_id,
+        boardRepo: target.board_repo,
+        cardNumber: target.card_number,
+        payload,
+      });
+
+      const nextEvidenceJson = evidence !== undefined ? JSON.stringify(evidence) : target.evidence_json;
+      const nextReason = cleanReason !== null ? cleanReason : target.reason;
+      db.prepare(`
+        UPDATE decisions
+        SET status = ?, authority = ?, reason = ?, evidence_json = ?, updated_at = ?
+        WHERE decision_id = ?
+      `).run(status, authority, nextReason, nextEvidenceJson, transitionedAt, decisionId);
+
+      if (status === 'approved' && target.supersedes_decision_id) {
+        db.prepare(`
+          UPDATE decisions
+          SET status = 'superseded',
+              authority = CASE WHEN authority = 'agent_suggestion' THEN ? ELSE authority END,
+              updated_at = ?
+          WHERE decision_id = ?
+        `).run(authority, transitionedAt, target.supersedes_decision_id);
+      }
+      return mapDecision(db.prepare('SELECT * FROM decisions WHERE decision_id = ?').get(decisionId));
+    });
+  }
+
+  function listDecisions({ boardRepo = null, cardNumber = null, sessionId = null } = {}) {
+    if (activeSchemaVersion < 2) return [];
+    const clauses = [];
+    const params = [];
+    if (sessionId != null) {
+      clauses.push('session_id = ?');
+      params.push(sessionId);
+    }
+    if (boardRepo != null && cardNumber != null) {
+      clauses.push('((board_repo = ? AND card_number = ?) OR session_id IN (SELECT session_id FROM session_cards WHERE board_repo = ? AND card_number = ?))');
+      params.push(boardRepo, Number(cardNumber), boardRepo, Number(cardNumber));
+    } else if (boardRepo != null) {
+      clauses.push('board_repo = ?');
+      params.push(boardRepo);
+    } else if (cardNumber != null) {
+      clauses.push('card_number = ?');
+      params.push(Number(cardNumber));
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    return db.prepare(`SELECT * FROM decisions ${where} ORDER BY seq ASC`).all(...params).map(mapDecision);
+  }
+
   return {
     exists: true,
     readonly,
@@ -755,6 +1009,9 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
     recordCheckEvidence,
     recordDelivery,
     recordCustomEvent,
+    recordDecision,
+    transitionDecision,
+    listDecisions,
     findRevisionByComment,
     getCardHistory,
     getSession,

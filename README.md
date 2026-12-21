@@ -2,7 +2,7 @@
 
 # Cairvio
 
-Cairvio helps you work with a coding agent in a Git repository. It records how to test the project, gives each task its own working folder, and runs checks before you bring changes back to `main`.
+Cairvio helps you work with a coding agent in a Git repository. It records how to test the project, gives each task its own working folder, tracks local plan history and product decisions privately, and runs checks before you bring changes back to `main`.
 
 [Feature guide](docs/FEATURES.md) · [Configuration](GUIDE.md) · [Installation and troubleshooting](docs/CAIRVIO-GUIDE.md) · [Release history](CHANGELOG.md)
 
@@ -59,7 +59,7 @@ To start an empty app instead, run `cairvio new my-app --lang typescript --agent
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.0.0
+  Cairvio v6.2.4
   ✓ Installation complete
 
   Where to next?
@@ -87,4 +87,5 @@ Run `cairvio help` for available commands or `cairvio session --list` to find yo
 
 - [Choose an agent skill](docs/FEATURES.md#agent-skills) for planning, building, reviewing or debugging.
 - [Understand checks and review](docs/FEATURES.md#checks-and-review) before you merge a change.
+- [Track plan history and decisions](docs/FEATURES.md#local-plan-history-and-decisions) offline across sessions and worktrees.
 - [Compare the optional modules](docs/FEATURES.md#optional-modules) for UI, testing, security and deployment.

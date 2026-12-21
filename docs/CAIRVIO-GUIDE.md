@@ -19,7 +19,7 @@ Check `node -v` and `git --version`. Use Node.js **26 or newer**. If you use a N
 From a trusted Cairvio source checkout, run `npm run pack:cairvio`. This creates a release archive and a matching `.sha256` file in `dist-cairvio/`. If you already have both files, skip packing and substitute your archive path below.
 
 ```sh
-npm install --global ./dist-cairvio/cairvio-6.1.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.2.4.tgz
 cairvio --version
 cairvio setup
 ```
@@ -28,10 +28,10 @@ cairvio setup
 
 ### Offline or missing version
 
-Keep the archive and its checksum together. For a project pinned to 6.1.0, run this from its folder with the actual archive path.
+Keep the archive and its checksum together. For a project pinned to 6.2.4, run this from its folder with the actual archive path.
 
 ```sh
-cairvio setup --version 6.1.0 --from /path/to/cairvio-6.1.0.tgz
+cairvio setup --version 6.2.4 --from /path/to/cairvio-6.2.4.tgz
 cairvio doctor
 ```
 
@@ -80,10 +80,11 @@ Use `claude`, `codex`, `opencode` or `antigravity`, separated by commas for more
 | Owner setting refused | Ask the owner to run the command in their own terminal. |
 | `work` refuses to start | Return to the main working folder on `main`. Check for uncommitted settings and agent files. Run `cairvio session --list` to locate existing sessions. |
 | `gate --list` prints “no tests reached” | No affected tests were selected. Run `cairvio gate --all` for a full check. |
+| Review, handover or PR merge blocked by decisions or a newer plan | Run `cairvio history --card N` (or `--session ID`) to see what needs a decision. Approve or reject proposals with `cairvio board --decision`, adopt a newer board plan with `cairvio board --plan-adopt`, or acknowledge a build-loop hold with `cairvio build:loop --resume --ack-hold <holdId>`. |
 
 ## Updates and recovery
 
 - **Update one project.** Start with a clean working tree. Preview `cairvio update --to X.Y.Z --from /path/to/releases --dry-run` with an actual release number. Review the pin and integration changes. Remove `--dry-run` to apply, then run `cairvio doctor` and `cairvio gate --all`.
 - **Recover an interrupted operation.** Check `cairvio restore --status` and `cairvio restore --dry-run`. Verify the backup matches the operation you want to undo and protect newer work before running `cairvio restore`.
 - **Remove Cairvio from one project.** Preview `cairvio eject --dry-run`. Check which edited files will remain. Run `cairvio eject` when ready, then inspect `git status --short`. This leaves the machine-wide CLI installed.
-- **Clear local plan history.** Local plan history lives privately under `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (`~/.cairvio` by default, never in tracked repo files). Delete that file to remove local history for one project; only delete `<git-common-dir>/cairvio-checkout-id` when resetting all Cairvio subprojects in that checkout.
+- **Back up, restore or clear local plan history.** Local plan history lives privately under `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (`~/.cairvio` by default, never in tracked repo files). Use `cairvio history --export <file>` and `cairvio history --restore <file> [--force]` for checksummed local backups. Delete `history.sqlite` to remove local history for one project; only delete `<git-common-dir>/cairvio-checkout-id` when resetting all Cairvio subprojects in that checkout.

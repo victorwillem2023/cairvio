@@ -58,7 +58,7 @@ cairvio doctor
 | `user` | `~/.cairvio/config.json` | Your editor, model profiles, budgets and ports across repos |
 | `owner` | `.cairvio/levels.json` | Project phase, check severity, review thresholds and reply detail. Only the owner changes these. |
 
-Use `cairvio config explain owner.replies` to see whether a value comes from a file or a default. `CAIRVIO_HOME` changes the personal settings and runtime location. Keep credentials out of tracked files.
+Use `cairvio config explain owner.replies` to see whether a value comes from a file or a default. `CAIRVIO_HOME` changes the personal settings, runtime, and private local plan history (`~/.cairvio/projects/<project-id>/history.sqlite`) location. Keep credentials out of tracked files.
 
 ### I want different replies or checks
 
@@ -97,4 +97,4 @@ Run `cairvio module list` to see available modules. To try the UI module, previe
 
 ## 4. Start working
 
-Review and commit the settings you want to share before starting a session. Leave personal settings on your machine. [Try a small change](README.md#try-one-small-change) or ask your agent to explain `cairvio gate --list` for work already in progress.
+Review and commit the settings you want to share before starting a session. Leave personal settings on your machine. [Try a small change](README.md#try-one-small-change), explore [local plan history and decisions](docs/FEATURES.md#local-plan-history-and-decisions), or ask your agent to explain `cairvio gate --list` for work already in progress.

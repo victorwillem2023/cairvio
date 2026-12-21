@@ -7,7 +7,7 @@ This file is never installed (projects receive a managed `<!-- cairvio:rules -->
 - **Scripts first, checks that fit the risk**: run `npm run test:quick` (seconds) and `node scripts/text-sizes.mjs` before judging by hand. Pick the smallest reliable check for each risk; test behaviour rather than grepping prompt wording. Text agents read may not grow without a reason: `node scripts/text-sizes.mjs`
   says which grew and how to record why (`--accept <file> "<why>"`). Shorten first.
 - **Kit and module unit tests** (`tests/kit/` and `tests/modules/`): run `npm run test:kit:repo` directly from this repo (1,050+ tests). A change to a `.ts` or `.d.mts` file: `npm run typecheck` (`scripts/typecheck.mjs`, about 15 s once its packages
-  are cached) installs every module, checks runtime `.d.mts` declarations, and runs typecheck. The full self-test (`npm test`) runs all quick tests, kit tests, slow skill scenarios, and a full 5.x install/update cycle.
+  are cached) installs every module, checks runtime `.d.mts` declarations, and runs typecheck. The full self-test (`npm test`) runs all quick tests, kit tests, slow skill scenarios, and fresh Cairvio project setups.
 - **Review before every commit**: `npm run review` (`scripts/kitreview.mjs`) hands the uncommitted change to a fresh agent that
   had no part in it and looks for bugs only. Fix each finding, or tell the owner in plain words why it is not one. Say what it
   found in the report, even when it found nothing.

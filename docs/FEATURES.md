@@ -11,6 +11,7 @@
 | Pick up an issue | [Find work on GitHub](#find-work-on-github) |
 | Work on two changes at once | [Task folders](#task-folders) |
 | Check a change or understand a failure | [Checks and review](#checks-and-review) |
+| Track plans, decisions and scope changes | [Local plan history and decisions](#local-plan-history-and-decisions) |
 | Finish work safely | [Before merging](#before-merging) |
 | Change settings or agent permissions | [Settings and hooks](#settings-and-hooks) |
 | Add UI, testing or deployment tools | [Optional modules](#optional-modules) |
@@ -118,26 +119,53 @@ Different checks answer different questions. A boundary check can catch an impor
 
 If a check fails, read the first failing command or file, reproduce the problem, then rerun the check after fixing it. For a configuration failure, use `cairvio doctor`. For a review decision, ask the agent to compare the diff to the acceptance criteria. Use `cairvio levels --needs review medium` to check whether the project calls for review at that effort level.
 
-### Local plan history
+Independent review (`cairvio review --run` or `cairvio build:loop`) also checks your changes against the approved decisions recorded in [local plan history](#local-plan-history-and-decisions).
 
-Cairvio records explicit plan saves, private local amendments (`cairvio board --plan-amend <card> --session <id> --text "..."`), check evidence, and delivery outcomes locally in `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (default `~/.cairvio`, keyed by a random checkout ID in Git's shared metadata directory). The local history database and private amendments are never added to your repository or uploaded to GitHub (explicit `--plan-save` still posts to your GitHub card as before), and reads work completely offline even after worktree cleanup.
+## Local plan history and decisions
 
-| Command | What it tells you |
+Cairvio keeps a private local record of your plans, product decisions, check evidence, and delivery outcomes in `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (default `~/.cairvio`, keyed by a random checkout ID in `<git-common-dir>/cairvio-checkout-id`).
+
+- **Private by default.** The SQLite database, private local amendments, and builder proposals are never added to tracked repository files or uploaded to GitHub. Explicit `cairvio board --plan-save` still posts to your GitHub card as before.
+- **Offline and durable.** History reads work completely offline across languages, linked worktrees, and subprojects, and survive worktree cleanup.
+
+### Inspect history, graphs and backups
+
+| Command | What it does |
 | --- | --- |
-| `cairvio history --card 42` | Original approved plan, pending amendments, recorded decisions, advisory scope differences, check freshness, and delivery status for card #42. |
-| `cairvio history --session <id> --json` | Deterministic JSON report for one session (add `--details` in text mode for expanded plan, decision, and amendment excerpts). |
-| `cairvio history --graph [--card 42]` | Human-facing product decision graph with Before/After supersession views and affected assumptions (`--export <file>` and `--restore <file>` support checksummed local backup/restore). |
-| `cairvio board --decision 42 --propose "..."` | Record a local decision proposal (`--approve <id>` / `--reject <id>` / `--supersedes <id>` / `--location <file:line>` / `--idea` / `--input-file <json>` / `--stdin` / `--link <from-id> --assumes\|--depends-on\|--related <to-id>` / `--reason "..."` manage lifecycle and cross-session links locally without calling GitHub; explicit `## Decisions` bullets in plans are also captured automatically). |
+| `cairvio history --card 42` | Shows the original approved plan, pending local amendments, recorded decisions, advisory scope differences, check freshness, and delivery status for card #42 (add `--repo owner/name` if needed). |
+| `cairvio history --session <id>` | Shows a deterministic report for one session, including per-card views in combined multi-card sessions. Add `--details` for expanded excerpts or `--json` for machine-readable output. |
+| `cairvio history --graph [--card 42]` | Prints the product decision graph with Before/After supersession views, cross-session links, and flagged stale assumptions. Supports `--details` and `--json`. |
+| `cairvio history --export <file>` | Writes a SHA-256 checksummed local backup bundle of your project history. |
+| `cairvio history --restore <file>` | Restores a local backup bundle after verifying its checksum (pass `--force` to replace existing data). |
 
-During independent review (`cairvio review --run` or `cairvio build:loop`), reviewable approved decisions are passed to the reviewer with stable references (`D1`, `D2`, …) while builder proposals and private local rules stay withheld so undisclosed product-rule changes are caught independently. If a newer approved board plan arrives after a session started, adopt it explicitly with `cairvio board --plan-adopt <card> --session <id> --revision <rev-id>`. At handover (`session --handover`), direct finish, and PR completion, Cairvio prints a compact local decision summary and keeps cards with unresolved material departures out of *Waiting for your check* until the owner resolves them.
+### Record and manage decisions locally
 
-History is retained locally until you remove it: delete `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` to clear local history for one project (only delete `<git-common-dir>/cairvio-checkout-id` if you want to reset identity for every subproject in that Git checkout).
+Explicit `## Decisions` bullets (`- Choice — reason`) in saved plans, amendments, and working specs are captured automatically. Pending agent proposals stay strictly separate from owner-approved decisions.
+
+| Command | What it does |
+| --- | --- |
+| `cairvio board --decision 42 --propose "..."` | Records a local decision proposal without calling GitHub. Supports `--reason "..."`, `--location <file:line>`, `--supersedes <id>`, `--idea` (marks an optional suggestion instead of a material departure), and private JSON input via `--input-file <file>` or `--stdin`. |
+| `cairvio board --decision 42 --approve <id>` / `--reject <id>` | Resolves a pending proposal locally. Session-local replacements stay isolated to their session without mutating sibling sessions. |
+| `cairvio board --decision 42 --link <from-id> --assumes <to-id>` | Links decisions across sessions (`--assumes`, `--depends-on`, or `--related`, with optional `--reason "..."`). When a referenced decision is rejected or superseded, Cairvio flags affected assumptions (including transitive chains). |
+| `cairvio board --plan-amend 42 --session <id> --text "..."` | Saves a private local amendment for an active session without posting to GitHub. |
+| `cairvio board --plan-adopt 42 --session <id> --revision <rev-id>` | Explicitly adopts a newer approved GitHub board plan that arrived after the session started. |
+
+### How decisions gate review, build loops, handover and PR merges
+
+- **Independent review (`cairvio review --run` / `cairvio build:loop`).** Reviewable approved decisions are passed to the independent reviewer with stable references (`D1`, `D2`, …), while builder proposals and private local rules stay withheld so undisclosed product-rule changes are caught independently.
+- **Build-loop holds.** If an automated builder returns a malformed decision report or a proposal fails to record, `cairvio build:loop` pauses with a hold ID. Inspect the unverified candidate, then resume explicitly with `cairvio build:loop --resume --ack-hold <holdId>`.
+- **Handover and delivery.** At `cairvio session --handover`, direct finish, and PR completion, Cairvio prints a compact decision summary (one clean line when nothing changed; concrete owner questions with approve/reject commands when disputed) and keeps cards with unresolved material departures out of *Waiting for your check* until you resolve them.
+- **Tracked PR merges.** Open PR merges on tracked sessions require the verified clean local session worktree, a passing independent review, and resolved decisions before merging.
+
+### Retention and cleanup
+
+History stays on your machine until you remove it. Delete `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` to clear local history for one project. Only delete `<git-common-dir>/cairvio-checkout-id` if you want to reset history identity for every Cairvio subproject in that Git checkout.
 
 ## Before merging
 
 1. Try the change yourself in its task folder. Inspect `git status --short` and `git diff`, including new files. Review and commit the intended changes.
 2. Run `cairvio ship --check` from the linked task folder. It checks that both working folders are clean, the task has new commits, and the task branch contains the current local `main`. It runs the shipping checks and checks the branches again.
-3. A successful result means Git can move local `main` forward to the task commit. Follow your team's merge or pull request process. The check leaves both branches and the remote untouched.
+3. A successful result means Git can move local `main` forward to the task commit. Follow your team's merge or pull request process. Tracked PR merges also verify the local session worktree, passing review, and resolved decisions. The check leaves both branches and the remote untouched.
 
 If another task reached `main` first, bring those changes into your branch using your team's normal Git workflow, resolve conflicts and repeat the check.
 

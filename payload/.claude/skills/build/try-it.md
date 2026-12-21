@@ -7,7 +7,7 @@ Used by `/build` step 5, `/work` step 4, `/ui` stage 2, and every feedback round
 Before every handover, catch up with main (`node workflow/scripts/session.mjs --catch-up <topic>`). In the session run the gate then `node workflow/tools/review.mjs --run [builder]`. It uses the review model and agent from `workflow/config/models.json` (including `overrides.independentReview`); pass the actual writer model or role whenever the reviewer could match a writer (the run fails closed if independence is not established). If the configured agent is unavailable, stop and name it. Never submit your own verdict.
 - Ready or skipped: continue. If inputs change, repeat before handover. Include fixes, observed checks and uncertainty in plain words.
 - Repair (exit 2): send all evidenced blockers to the builder together. Fix within plan, add regression protection, rerun gate and review. Two repair rounds maximum. Never relax checks, expectations, limits or sign-offs.
-- Owner (3), scope change, disputed evidence or unavailable review: stop and explain the decision or blocker. Resume with updated approved requirements. Advice alone never blocks.
+- Owner (3), scope change, disputed evidence or unavailable review: stop and explain the decision or blocker (handover prints the decision summary and holds *Waiting for your check* until resolved). Resume with updated requirements. Advice never blocks.
 
 ## 1. Make it ready to try
 

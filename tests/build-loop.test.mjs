@@ -678,7 +678,7 @@ test('the real reviewer launch excludes the writer model and chooses the distinc
 process.stdin.resume();
 process.stdin.on('end', () => {
   writeFileSync(${JSON.stringify(trace)}, process.argv.slice(2).join('\\n'));
-  process.stdout.write(JSON.stringify({ requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'ok', findings: [] }));
+  process.stdout.write(JSON.stringify({ requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'ok', decisionAssessment: [], findings: [] }));
 });
 `);
   if (process.platform === 'win32') writeFileSync(join(root, 'opencode.cmd'), `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);

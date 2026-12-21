@@ -80,6 +80,7 @@ export function taskPrompt(card, scope, tasks, index) {
     'Only edit these files: ' + files.join(', '),
     'Earlier tasks are already on disk. Read only the relevant excerpts. Preserve prior changes.',
     'Implement only your part of the shared requirements. Follow repository rules. Do not commit, push, delegate or run a build loop.',
+    'Never silently change an approved rule; if a material departure is required, stop and emit a ```cairvio-decision-report``` fenced JSON block: {"proposals":[{"statement":"...","reason":"...","location":"file:line","kind":"departure"}]}.',
     'The runner checks the combined result. Stop when this task is complete.',
     taskBrief(scope, files),
   ].join('\n');

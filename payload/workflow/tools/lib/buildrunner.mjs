@@ -5,7 +5,9 @@ import { readModels, resolveRoute, resolveProfile, effectiveConfig, preflightDis
 import { readConfig } from './config.mjs';
 import { reviewContext } from './reviewcontext.mjs';
 import { launchReview } from './reviewer.mjs';
-import { loadReview, saveReview } from './reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, loadReview } from './reviewstate.mjs';
+import { parseBuilderProposalResponse, proposeDecision } from './history-decisions.mjs';
+import { sessionIdOf } from './history-session.mjs';
 import { mainOf, specOf, changedIn } from './sessionclaims.mjs';
 import { specFiles, looksLikeFile } from './claims.mjs';
 import { specPaths } from './scope.mjs';
@@ -196,12 +198,16 @@ function defaultReview({ dir, profile, writers, previous }) {
   const verdict = launchReview(dir, ctx, previous, undefined, { profile, writers });
   return { verdict, ctx, seconds: Math.ceil((Date.now() - started) / 1000) };
 }
-function recordFinalReview(dir, ctx, verdict, seconds) {
-  try {
-    const old = loadReview(dir);
-    const entry = { ...verdict, key: ctx.key, tree: ctx.tree, scope: ctx.scope, seconds, recheck: false };
-    saveReview(dir, { history: [...(old.history ?? []), entry], repairs: old.repairs ?? 0 });
-  } catch { /* final review record is best effort; the loop state holds the history */ }
+function recordFinalReview(dir, ctx, verdict, seconds, { skipFreshnessCheck = false } = {}) {
+  return finalizeReviewPass(dir, {
+    ctx,
+    state: loadReview(dir),
+    verdict,
+    seconds,
+    origin: 'build-loop:review',
+    skipFreshnessCheck,
+    appendDirectly: true,
+  });
 }
 
 function stopReport(state, report, reason, extra = {}) {
@@ -228,15 +234,23 @@ async function doReview({ dir, state, profile, policy, checks, report, deps, cfg
     const res = deps.review ? await deps.review({ dir, profile, writers, previous, state, config: cfg }) : defaultReview({ dir, profile, writers, previous });
     const verdict = res.verdict;
     const ctx = res.ctx ?? null;
-    const entry = { at: Date.now(), action: (verdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (verdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: verdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? verdict.model ?? null, host: res.host ?? verdict.host ?? null };
+    let effectiveVerdict = verdict;
+    let evidenceWarning = null;
+    if (ctx) {
+      const finalized = recordFinalReview(dir, ctx, verdict, res.seconds ?? 0, { skipFreshnessCheck: Boolean(deps.review) });
+      if (finalized?.entry) effectiveVerdict = finalized.entry;
+      if (finalized && finalized.evidenceRecorded === false && finalized.evidenceError) {
+        evidenceWarning = finalized.evidenceError;
+      }
+    }
+    const entry = { at: Date.now(), action: (effectiveVerdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (effectiveVerdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: effectiveVerdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? effectiveVerdict.model ?? null, host: res.host ?? effectiveVerdict.host ?? null, ...(effectiveVerdict.decisionAssessment ? { decisionAssessment: effectiveVerdict.decisionAssessment } : {}), ...(evidenceWarning ? { evidenceError: evidenceWarning } : {}) };
     state.reviewHistory.push(entry);
     state.lastReview = { tree: entry.tree, findings: entry.findings };
-    if (entry.action === 'owner') return { stop: 'ownerDecision', detail: 'Review raised an owner decision.' };
+    if (entry.action === 'owner') return { stop: 'ownerDecision', detail: 'Review raised an owner decision.', verdict: effectiveVerdict, entry, ctx };
     if (entry.action === 'pass') {
-      if (ctx) recordFinalReview(dir, ctx, verdict, res.seconds ?? 0);
-      return { pass: true, verdict, entry, ctx };
+      return { pass: true, verdict: effectiveVerdict, entry, ctx };
     }
-    return { block: true, verdict, entry, ctx };
+    return { block: true, verdict: effectiveVerdict, entry, ctx };
   } catch (error) {
     nodeError(error);
     const fail = reviewVerdictError(error);
@@ -402,6 +416,7 @@ async function runLocked(ctx) {
       prompt = [
         `You are the implementation builder for approved card #${card} in this session worktree (${topic}).`,
         'Implement the approved plan/spec below. Work only in the approved scope; follow repository rules; do not run /build or start another repair loop; do not commit or push.',
+        'Never silently change an approved rule; if a material departure is required, stop and emit a ```cairvio-decision-report``` fenced JSON block: {"proposals":[{"statement":"...","reason":"...","location":"file:line","kind":"departure"}]}.',
         '', `Approved scope: ${state.allowedPaths?.length ? state.allowedPaths.join(', ') : 'the approved plan (protected files stay untouched)'}`,
         '', 'Approved plan/spec:', taskText.slice(0, 60000),
         '', 'After implementation stop and let the runner validate.',
@@ -473,6 +488,66 @@ async function runLocked(ctx) {
     }
     let afterSnap;
     try { afterSnap = snapshotWorkspace(dir, state.baseSha); } catch (e) { return stopReport(state, reportBase(), /Symlink|Unsafe|escapes|Only regular/.test(e.message) ? 'unsafe-access' : 'snapshot-failed'); }
+    const proposalResp = parseBuilderProposalResponse(result.decisionReport ?? result.proposals);
+    state.history.at(-1).proposalResponse = {
+      status: proposalResp.status,
+      count: proposalResp.proposals.length,
+      ...(proposalResp.error ? { error: proposalResp.error } : {}),
+    };
+    const recordBuilderProposals = () => {
+      if (proposalResp.status !== 'present') return { recorded: [], hasDeparture: false, errors: [] };
+      const boardRepo = appConfig.board?.repo ?? appConfig.repo ?? null;
+      const mainDir = mainOf(dir);
+      const sessId = sessionIdOf(mainDir, topic);
+      const recorded = [];
+      const errors = [];
+      if (boardRepo && Number.isSafeInteger(Number(card)) && Number(card) > 0) {
+        for (const item of proposalResp.proposals) {
+          try {
+            const res = proposeDecision(mainDir, {
+              mainDir,
+              worktreeDir: dir,
+              boardRepo,
+              cardNumber: Number(card),
+              sessionId: sessId,
+              statement: item.statement,
+              reason: item.reason,
+              supersedesDecisionId: item.supersedesDecisionId,
+              location: item.location,
+              kind: item.kind,
+              reportedBy: 'builder',
+              origin: 'build-loop:proposal',
+            });
+            recorded.push(res.decision.decisionId);
+          } catch (err) {
+            errors.push(err.message);
+          }
+        }
+      }
+      return { recorded, hasDeparture: proposalResp.proposals.some((p) => p.kind === 'departure'), errors };
+    };
+    const diffCheck = changedBetween(beforeSnap, afterSnap);
+    if (proposalResp.status === 'malformed') {
+      state.status = 'stopped';
+      state.stopReason = 'ownerDecision';
+      saveState(dir, state);
+      return stopReport(state, reportBase(), 'ownerDecision', {
+        detail: `Builder returned a malformed decision report (${proposalResp.error}). Inspect before proceeding.`,
+        decisionSummary: checkDecisionReadiness(dir).summaryText || null,
+      });
+    }
+    if (!diffCheck.changed.length && proposalResp.status === 'present' && proposalResp.proposals.some((p) => p.kind === 'departure')) {
+      const prop = recordBuilderProposals();
+      state.status = 'stopped';
+      state.stopReason = 'ownerDecision';
+      saveState(dir, state);
+      return stopReport(state, reportBase(), 'ownerDecision', {
+        detail: 'Builder reported a material departure that requires an owner decision before continuing.',
+        recordedProposals: prop.recorded,
+        decisionSummary: checkDecisionReadiness(dir).summaryText || null,
+        ...(prop.errors.length ? { proposalErrors: prop.errors } : {}),
+      });
+    }
     if (initial) {
       const sc = validateInitialScope({ before: beforeSnap, after: afterSnap, config: appConfig, allowedPaths: files ?? state.allowedPaths, protectedPaths: PROTECTED_GLOBS, baselineTestFiles: new Set(state.baselineTests), generatedTests: new Set(state.generatedTests) });
       if (files && sc.ok && sc.changed.some(path => !files.includes(path)))
@@ -504,6 +579,20 @@ async function runLocked(ctx) {
     state.generatedTests = unique(state.generatedTests);
     const changed = changedBetween(beforeSnap, afterSnap).changed;
     state.writerHistory.at(-1).editKind = changed.some((f) => !isTestFile(f, appConfig)) ? 'code' : changed.some((f) => isTestFile(f, appConfig)) ? 'test' : 'none';
+    if (proposalResp.status === 'present') {
+      const prop = recordBuilderProposals();
+      if (prop.hasDeparture) {
+        state.status = 'stopped';
+        state.stopReason = 'ownerDecision';
+        saveState(dir, state);
+        return stopReport(state, reportBase(), 'ownerDecision', {
+          detail: 'Builder reported a material departure that requires an owner decision before continuing.',
+          recordedProposals: prop.recorded,
+          decisionSummary: checkDecisionReadiness(dir).summaryText || null,
+          ...(prop.errors.length ? { proposalErrors: prop.errors } : {}),
+        });
+      }
+    }
     if (files && state.taskIndex + 1 < state.tasks.length) {
       state.taskIndex++;
       state.nextAction = { action: 'task' };
@@ -542,7 +631,7 @@ async function runLocked(ctx) {
         saveState(dir, state);
         return stopReport(state, { ...reportBase(), review: rv.entry, exactCandidateTree: rv.ctx?.tree ?? null }, 'passed', { ok: true });
       }
-      if (rv.stop) { state.status = 'stopped'; state.stopReason = rv.stop; saveState(dir, state); return stopReport(state, reportBase(), rv.stop, { detail: rv.detail ?? null }); }
+      if (rv.stop) { state.status = 'stopped'; state.stopReason = rv.stop; saveState(dir, state); return stopReport(state, reportBase(), rv.stop, { detail: rv.detail ?? null, ...(rv.stop === 'ownerDecision' ? { decisionSummary: checkDecisionReadiness(dir).summaryText || null } : {}) }); }
       // review block: one targeted production repair within the remaining budget
       const rfs = reviewFailures(rv.verdict);
       const tc = policy.retry.targeted;

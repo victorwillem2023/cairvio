@@ -58,15 +58,53 @@ export function sanitizeEvent(ev, at = Date.now()) {
   return out;
 }
 
+const DECISION_FENCE_RE = /```cairvio-decision-report\s*\r?\n([\s\S]{1,16384}?)\r?\n```/g;
+
+/** Extracts the last explicit `cairvio-decision-report` fenced JSON block from bounded assistant text, if present. */
+export function extractDecisionReportFence(text) {
+  let last = null;
+  for (const m of String(text ?? '').matchAll(DECISION_FENCE_RE)) last = m[1];
+  if (last === null) return undefined;
+  try {
+    return JSON.parse(last.trim());
+  } catch {
+    return { __malformed: true };
+  }
+}
+
+function assistantTextFromEvent(ev) {
+  if (!ev || typeof ev !== 'object') return '';
+  const type = String(ev.type ?? ev.event ?? '');
+  const role = String(ev.role ?? ev.message?.role ?? '').toLowerCase();
+  if (/reason|think|user|tool|system|input/i.test(type)) return '';
+  if (role && role !== 'assistant') return '';
+  if (!role && !/assistant|text|delta|message/i.test(type)) return '';
+  if (typeof ev.text === 'string') return ev.text;
+  if (typeof ev.part?.text === 'string' && !/reason|think|tool|user/i.test(String(ev.part?.type ?? ''))) return ev.part.text;
+  if (typeof ev.delta === 'string') return ev.delta;
+  if (typeof ev.content === 'string') return ev.content;
+  if (Array.isArray(ev.message?.content)) {
+    return ev.message.content
+      .filter((p) => p && p.type === 'text' && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('\n');
+  }
+  if (typeof ev.message?.content === 'string') return ev.message.content;
+  return '';
+}
+
 /** Parses JSON-lines stdout into sanitized event metadata plus wire observations. */
 export function parseStream(stdout) {
   const events = [];
   let nonJsonLines = 0;
+  let assistantBuf = '';
   for (const line of String(stdout ?? '').split(/\r?\n/)) {
     const t = line.trim();
     if (!t) continue;
     try {
       const parsed = JSON.parse(t);
+      const chunk = assistantTextFromEvent(parsed);
+      if (chunk) assistantBuf = (assistantBuf + chunk).slice(-32768);
       const s = sanitizeEvent(parsed);
       if (s) events.push(s);
     } catch { nonJsonLines++; }
@@ -77,7 +115,8 @@ export function parseStream(stdout) {
   const observedCap = [...events].reverse().find((e) => typeof e.observedCap === 'number')?.observedCap ?? null;
   const reasoningLimit = events.some((e) => e.reasoningLimit === true || /reasoning.*limit/i.test(String(e.error ?? '')));
   const stepStarts = events.filter((e) => e.stepStart).length;
-  return { events, nonJsonLines, finishReason: finish, error, observedModel, observedCap, reasoningLimit, stepStarts };
+  const decisionReport = extractDecisionReportFence(assistantBuf);
+  return { events, nonJsonLines, finishReason: finish, error, observedModel, observedCap, reasoningLimit, stepStarts, ...(decisionReport !== undefined ? { decisionReport } : {}) };
 }
 
 export function providerFailure({ timedOut, exitCode, signal, stderr, stdout, parsed }) {
@@ -190,6 +229,7 @@ export function runOpencode({ cwd, prompt, request, timeoutMs, title, onEvent, b
         ok: !failure && !truncated, exitCode: code, signal: signal ?? null, timedOut, failure, finishReason,
         truncated, events: allEvents, observedModel: parsed.observedModel, observedCap: parsed.observedCap,
         reasoningLimit: parsed.reasoningLimit, stepStarts: parsed.stepStarts, usage: allEvents.filter((e) => e.usage).map((e) => e.usage),
+        ...(parsed.decisionReport !== undefined ? { decisionReport: parsed.decisionReport } : {}),
         error: error ? String(error.code ?? error.message).slice(0, 120) : null, stderrTail: redactSecrets(String(stderr).slice(-500)),
         seconds: (Date.now() - started) / 1000,
       });

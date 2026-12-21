@@ -13,6 +13,13 @@ import {
   HistorySchemaError,
 } from '../../payload/workflow/tools/lib/history-store.mjs';
 import { HistorySecretError } from '../../payload/workflow/tools/lib/history-plan.mjs';
+import {
+  parseBuilderProposalResponse,
+  proposeDecision,
+  resolveDecision,
+} from '../../payload/workflow/tools/lib/history-decisions.mjs';
+import { captureBoardPlanSave, recordLocalAmendment } from '../../payload/workflow/tools/lib/history-capture.mjs';
+import { captureSessionStart, readSessionView } from '../../payload/workflow/tools/lib/history-session.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -235,5 +242,116 @@ describe('history-store (Milestone 2): decision ledger, authority rules, and v1-
     future.exec('PRAGMA user_version = 99;');
     future.close();
     assert.throws(() => openHistoryStore(repo, { home, readonly: true }), HistorySchemaError);
+  });
+
+  it('deduplicates repeated builder departure proposals on retry while keeping old decision in force', (t) => {
+    const { home, repo } = makeRepo(t);
+    writeFileSync(join(repo, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.1.0', repo: 'someone/app', board: { repo: 'someone/app' } }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'add cairvio.json');
+
+    captureBoardPlanSave(repo, {
+      home,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      text: 'Refactor route storage.\n\n## Decisions\n- Keep the saved route when a duplicate ID arrives',
+      touches: ['src/store.ts'],
+      approvedOn: '2026-12-21',
+      commentId: 'c-42',
+    });
+
+    git(repo, 'checkout', '-q', '-b', 'route-store');
+    const sess = captureSessionStart(repo, {
+      home,
+      mainDir: repo,
+      worktreeDir: repo,
+      topic: 'route-store',
+      cards: [42],
+    })!;
+
+    const store0 = openHistoryStore(repo, { home, readonly: true });
+    const oldDec = store0.listDecisions({ boardRepo: 'someone/app', cardNumber: 42 })[0];
+    store0.close();
+    assert.equal(oldDec.status, 'approved');
+
+    // First report during build
+    const first = proposeDecision(repo, {
+      home,
+      mainDir: repo,
+      worktreeDir: repo,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      sessionId: sess.sessionId,
+      statement: 'Replace an existing route on a duplicate ID',
+      reason: 'Allow edits',
+      supersedesDecisionId: oldDec.decisionId,
+      location: 'src/store.ts:38',
+      kind: 'departure',
+      reportedBy: 'builder',
+    });
+    assert.equal(first.deduplicated, false);
+    assert.equal(first.decision.status, 'proposed');
+    assert.equal(first.decision.authority, 'agent_suggestion');
+
+    // Same rule reported again during a retry -> single pending proposal, old decision still approved
+    const retry = proposeDecision(repo, {
+      home,
+      mainDir: repo,
+      worktreeDir: repo,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      sessionId: sess.sessionId,
+      statement: 'Replace an existing route on a duplicate ID',
+      reason: 'Allow edits',
+      supersedesDecisionId: oldDec.decisionId,
+      location: 'src/store.ts:38',
+      kind: 'departure',
+      reportedBy: 'builder',
+    });
+    assert.equal(retry.deduplicated, true);
+    assert.equal(retry.decision.decisionId, first.decision.decisionId);
+
+    // Separate local amendment stays untouched when the decision is approved
+    const amend = recordLocalAmendment(repo, {
+      home,
+      sessionId: sess.sessionId,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      text: 'Revised storage plan with extra cleanup.\n\n## Decisions\n- Proposed: Replace an existing route on a duplicate ID',
+      paths: ['src/store.ts', 'src/cleanup.ts'],
+    });
+    assert.ok(amend.revisionId);
+
+    const viewBefore = readSessionView(repo, { home, sessionId: sess.sessionId })!;
+    assert.equal(viewBefore.cardViews.length, 1);
+    const cv = viewBefore.cardViews[0];
+    assert.equal(cv.effectiveDecisions.length, 1);
+    assert.equal(cv.effectiveDecisions[0].decisionId, oldDec.decisionId);
+    assert.equal(cv.pendingProposals.length, 1);
+    assert.equal(cv.pendingProposals[0].decisionId, first.decision.decisionId);
+    assert.equal(cv.pendingProposals[0].kind, 'departure');
+    assert.equal(cv.pendingAmendments.length, 1);
+
+    // Approving the decision supersedes the old rule and leaves the separate amendment pending
+    resolveDecision(repo, {
+      home,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      decisionId: first.decision.decisionId,
+      status: 'approved',
+      reason: 'Owner agreed to allow edits',
+    });
+    const viewAfter = readSessionView(repo, { home, sessionId: sess.sessionId })!;
+    assert.equal(viewAfter.cardViews[0].pendingProposals.length, 0);
+    assert.equal(viewAfter.cardViews[0].effectiveDecisions.length, 1);
+    assert.equal(viewAfter.cardViews[0].effectiveDecisions[0].decisionId, first.decision.decisionId);
+    assert.equal(viewAfter.cardViews[0].pendingAmendments.length, 1, 'approving a decision must not approve a separate amendment');
+
+    // Structured builder response distinguishes none / present / absent / malformed
+    assert.equal(parseBuilderProposalResponse(undefined).status, 'absent');
+    assert.equal(parseBuilderProposalResponse({ status: 'none' }).status, 'none');
+    assert.equal(parseBuilderProposalResponse({ proposals: [] }).status, 'none');
+    assert.equal(parseBuilderProposalResponse({ proposals: [{ statement: 'Change default', kind: 'departure' }] }).status, 'present');
+    assert.equal(parseBuilderProposalResponse({ proposals: [{ reason: 'missing statement' }] }).status, 'malformed');
   });
 });

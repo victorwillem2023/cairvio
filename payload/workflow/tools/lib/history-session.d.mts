@@ -1,4 +1,68 @@
-import type { CheckEvidenceRecord, PlanRevisionRecord, SessionHistoryRecord } from './history-store.mjs';
+import type { CheckEvidenceRecord, HistoryStore, PlanRevisionRecord, SessionHistoryRecord } from './history-store.mjs';
+import type { ProposalKind } from './history-decisions.mjs';
+
+export interface SessionDecisionSummary {
+  decisionId: string;
+  boardRepo: string | null;
+  cardNumber: number | null;
+  sessionId: string | null;
+  statement: string;
+  status: string;
+  authority: string;
+  reason: string | null;
+  supersedesDecisionId: string | null;
+  planRevisionId: string | null;
+  kind: ProposalKind;
+  location: string | null;
+  reportedBy: string | null;
+  updatedAt: string;
+}
+
+export interface SessionPlanSummary {
+  revisionId: string;
+  digest: string;
+  kind: string;
+  provenance: string;
+  paths: string[];
+  text: string;
+  approvals: { authority: string; approvedAt: string }[];
+  isApproved: boolean;
+  createdAt: string;
+}
+
+export interface SessionCardView {
+  boardRepo: string;
+  cardNumber: number;
+  pinnedRevision: SessionPlanSummary | null;
+  latestBoardPlan: (SessionPlanSummary & { isNewerThanPinned: boolean; needsReconciliation: boolean }) | null;
+  latestApprovedBoardPlan: SessionPlanSummary | null;
+  effectiveDecisions: SessionDecisionSummary[];
+  pendingProposals: SessionDecisionSummary[];
+  pendingAmendments: SessionPlanSummary[];
+  staleAssumptions: Array<{
+    fromDecisionId: string;
+    fromStatement: string;
+    relation: string;
+    targetDecisionId: string;
+    targetStatement: string;
+    targetStatus: string;
+    supersededByDecisionId: string | null;
+    supersededByStatement: string | null;
+    reason: string | null;
+  }>;
+}
+
+export interface SessionView {
+  sessionId: string;
+  topic: string;
+  status: string;
+  cardViews: SessionCardView[];
+  sessionLevel: {
+    pendingAmendments: SessionPlanSummary[];
+    pendingProposals: SessionDecisionSummary[];
+    decisions: SessionDecisionSummary[];
+  };
+}
 
 export function sessionIdOf(mainDir: string, topic: string): string | null;
 export function ensureSessionId(mainDir: string, topic: string): string;
@@ -44,3 +108,6 @@ export function captureCheckEvidence(
     origin?: string;
   },
 ): CheckEvidenceRecord | null;
+
+export function buildSessionCardViews(store: HistoryStore, session: SessionHistoryRecord): SessionView;
+export function readSessionView(projectRoot: string, input: { sessionId: string; home?: string }): SessionView | null;

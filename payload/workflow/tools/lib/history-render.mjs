@@ -92,6 +92,17 @@ function renderSessionBlock(report, { details = false } = {}) {
   // Recorded decisions (keeping agent suggestions strictly distinct from confirmed choices)
   lines.push(...renderDecisionLines(report.decisions, { details }));
 
+  // Reviewer decision findings (shown in full when --details is requested so hidden items are always inspectable)
+  const reviewerItems = (report.decisionSummary?.items ?? []).filter((i) => i.source === 'reviewer');
+  if (reviewerItems.length) {
+    lines.push(fit(`Reviewer decision findings · ${reviewerItems.length}`));
+    for (const item of details ? reviewerItems : reviewerItems.slice(0, 3)) {
+      const loc = item.location ? ` (${item.location})` : item.unavailableReason ? ` (${item.unavailableReason})` : '';
+      const orig = item.originalStatement ? ` vs "${item.originalStatement}"` : '';
+      lines.push(fit(`  ! [${item.assessment}] ${item.effect}${orig}${loc}`));
+    }
+  }
+
   // Explicitly linked stale assumptions across sessions
   for (const st of report.staleAssumptions ?? []) {
     const repl = st.supersededByStatement ? ` → ${st.supersededByStatement}` : '';
@@ -183,5 +194,99 @@ export function renderHistoryReport(report, options = {}) {
     fit('Checks · no result recorded for this revision'),
     fit('Delivery · pending'),
   ];
+  return lines.join('\n');
+}
+
+/**
+ * Renders the compact handover decision summary (<= 100 chars wide) for a session report.
+ * Keeps clean cases to one line, surfaces pending decisions first, and never leaks private amendment text.
+ */
+export function renderHandoverSummary(report, { details = false, reviewSkipped = false } = {}) {
+  if (!report?.found || report.mode !== 'session') return '';
+  const ds = report.decisionSummary;
+  if (!ds) return '';
+  const cardNums = (report.cards ?? []).map((c) => c.cardNumber);
+  const cardLabel = cardNums.length ? `Card ${cardNums.join(',')}` : `Session ${report.sessionId.slice(0, 8)}`;
+  const fullId = report.sessionId;
+  const effectiveSkipped = reviewSkipped || ds.reviewStatus === 'skipped';
+
+  if (!ds.needsOwnerDecision) {
+    const lines = [];
+    if (effectiveSkipped) {
+      lines.push(fit(`${cardLabel} · Decisions: review skipped (no independent check of silent edits).`));
+    } else if (ds.reviewStatus === 'reviewed' && ds.supportedCount > 0) {
+      const plural = ds.supportedCount === 1 ? 'approved choice' : 'approved choices';
+      lines.push(fit(`${cardLabel} · Decisions: the reviewer found no change to the ${ds.supportedCount} ${plural}.`));
+    } else if (ds.reviewStatus === 'reviewed') {
+      lines.push(fit(`${cardLabel} · Decisions: the reviewer found no undisclosed product-rule changes.`));
+    } else {
+      lines.push(fit(`${cardLabel} · Decisions: no pending departures recorded (no independent review yet).`));
+    }
+    if (ds.gaps?.length) {
+      for (const g of details ? ds.gaps : ds.gaps.slice(0, 2)) lines.push(fit(`Gap · ${g}`));
+    }
+    if (ds.privateAmendmentCount > 0) {
+      lines.push(fit(`Private amendments · ${ds.privateAmendmentCount} local (cairvio history --session ${fullId} --details)`));
+    }
+    return lines.join('\n');
+  }
+
+  const lines = [];
+  const count = ds.items.length;
+  const heading = count === 1
+    ? `${cardLabel} · One decision needs your attention`
+    : `${cardLabel} · ${count} decisions need your attention`;
+  lines.push(fit(heading));
+
+  const shown = details ? ds.items : ds.items.slice(0, 3);
+  for (const item of shown) {
+    const itemCard = item.cardNumber ?? cardNums[0] ?? null;
+    if (item.originalStatement) {
+      lines.push(fit(`You approved: ${item.originalStatement}.`));
+    }
+    if (item.source === 'reviewer') {
+      lines.push(fit(`The reviewer found: ${item.effect}`));
+      const locNote = item.location
+        ? ` See ${item.location}.`
+        : item.unavailableReason
+          ? ` (${item.unavailableReason})`
+          : '';
+      if (!item.builderReported) {
+        lines.push(fit(`The builder did not flag this change.${locNote}`));
+      } else {
+        lines.push(fit(`Builder also reported a departure (${item.linkedProposalId.slice(0, 8)}).${locNote}`));
+      }
+    } else {
+      const why = item.reason ? ` — ${item.reason}` : '';
+      const locNote = item.location ? ` See ${item.location}.` : '';
+      lines.push(fit(`The builder proposed: ${item.effect}${why}.${locNote}`));
+    }
+    if (item.affectedAssumptions?.length) {
+      lines.push(fit(`Affects linked choice: ${item.affectedAssumptions[0]}`));
+    }
+    if (item.originalStatement) {
+      lines.push(fit('Should this build keep the original rule or adopt the change?'));
+    } else {
+      lines.push(fit('Should this build adopt this new behavior?'));
+    }
+    if (item.proposalId && itemCard != null) {
+      lines.push(fit(`Approve: cairvio board --decision ${itemCard} --approve ${item.proposalId}`));
+      lines.push(fit(`Reject:  cairvio board --decision ${itemCard} --reject ${item.proposalId}`));
+    }
+  }
+
+  if (!details && ds.items.length > shown.length) {
+    lines.push(fit(`... +${ds.items.length - shown.length} more (cairvio history --session ${fullId} --details)`));
+  }
+  for (const g of details ? (ds.gaps ?? []) : (ds.gaps ?? []).slice(0, 2)) {
+    lines.push(fit(`Gap · ${g}`));
+  }
+  if (ds.privateAmendmentCount > 0) {
+    lines.push(fit(`Private amendments · ${ds.privateAmendmentCount} local (cairvio history --session ${fullId} --details)`));
+  }
+  const outside = report.scope?.outsideOriginal ?? [];
+  if (outside.length) {
+    lines.push(fit(`Scope · ${outside.length} path${outside.length === 1 ? '' : 's'} outside original plan: ${outside.slice(0, 3).join(', ')}`));
+  }
   return lines.join('\n');
 }

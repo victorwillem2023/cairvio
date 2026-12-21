@@ -1,6 +1,6 @@
 // One fresh Pi process per attempt. Only retain counters and model identity from its JSON stream.
 import { fileURLToPath } from 'node:url';
-import { providerFailure, startProcess } from './host-opencode.mjs';
+import { extractDecisionReportFence, providerFailure, startProcess } from './host-opencode.mjs';
 
 export function piArgs(request) {
   return ['--mode', 'json', '--print', '--no-session', '--no-extensions', '--no-mcp', '--no-skills', '--no-prompt-templates',
@@ -11,7 +11,7 @@ export function piArgs(request) {
 
 export function runPi({ cwd, prompt, request, timeoutMs, onEvent, bin = 'pi', env = process.env }) {
   const started = Date.now(), events = [], usage = [];
-  let line = '', stderr = '', stepStarts = 0, observedModel, finishReason, error = '', mismatch = false;
+  let line = '', stderr = '', stepStarts = 0, observedModel, finishReason, error = '', mismatch = false, decisionReport;
   function consume(raw) {
     if (!raw.trim()) return;
     let data;
@@ -27,6 +27,13 @@ export function runPi({ cwd, prompt, request, timeoutMs, onEvent, bin = 'pi', en
       mismatch ||= observedModel !== request.modelRef;
       finishReason = ['stop', 'length', 'toolUse', 'error', 'aborted'].includes(m.stopReason) ? m.stopReason : null;
       error = String(m.errorMessage ?? '');
+      const text = typeof m.content === 'string'
+        ? m.content
+        : Array.isArray(m.content)
+          ? m.content.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text).join('\n')
+          : '';
+      const foundReport = extractDecisionReportFence(text);
+      if (foundReport !== undefined) decisionReport = foundReport;
       const counts = {};
       for (const key of ['input', 'output', 'cacheRead', 'cacheWrite', 'totalTokens']) {
         if (Number.isSafeInteger(m.usage?.[key])) counts[key] = m.usage[key];
@@ -50,7 +57,9 @@ export function runPi({ cwd, prompt, request, timeoutMs, onEvent, bin = 'pi', en
       const failure = providerFailure({ timedOut, exitCode, signal, stderr: exitCode !== 0 ? stderr : '', parsed: { error, events } })
         ?? (mismatch ? 'model-mismatch' : !finishReason ? 'malformed' : truncated || finishReason === 'stop' ? null : 'hostFailure');
       resolve({ ok: !failure && !truncated, exitCode, signal, timedOut, failure, finishReason, truncated, events,
-        observedModel: mismatch ? null : observedModel, stepStarts, usage, seconds: (Date.now() - started) / 1000 });
+        observedModel: mismatch ? null : observedModel, stepStarts, usage,
+        ...(decisionReport !== undefined ? { decisionReport } : {}),
+        seconds: (Date.now() - started) / 1000 });
     }
     const kill = startProcess(bin, piArgs(request), { cwd, env: { ...env, KIT_PI_CAP: String(request.outputCap ?? ''), KIT_PI_FILES: JSON.stringify(request.taskFiles ?? null) }, input: prompt }, {
       stdout(chunk) {

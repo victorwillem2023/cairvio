@@ -23,7 +23,7 @@ Give file, line and a concrete failure or rule violation. Test one plausible edg
 Security trigger, answer the first three groups only.
 
 **Does it do the job, and only the job?**
-- **Does it do what the plan says the user sees?** Name anything missing, and anything built that was not asked for (related in-scope fixes count as asked).
+- **Does it do what the plan says the user sees?** Name anything missing or unasked (related in-scope fixes count as asked). Check each approved decision (`supported`/`contradicted`/`unclear`) and flag undisclosed material behavior changes (`new_choice`).
 - For a planned reshape, trace every affected caller to the agreed rule. Flag surviving duplicates, skipped callers or missing regression coverage.
 - **Is anything unrelated touched?** Flag edits outside the planned area that belong in their own card.
 - **Does it contradict a session beside it?** A rule this change decides otherwise than a session `--beside` names is a finding, unless the spec's "Beside:" line says the owner chose it.

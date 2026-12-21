@@ -214,6 +214,7 @@ export function buildRepairPrompt({ taskText, target, maxFeedbackChars = 4000, r
     '',
     'Preserved behaviour and constraints:',
     '- Keep all existing passing behavior and acceptance criteria; never weaken, skip or delete tests or checks.',
+    '- Never silently change an approved rule; if a material departure is needed, stop and emit a ```cairvio-decision-report``` fenced JSON block: {"proposals":[{"statement":"...","reason":"...","location":"file:line","kind":"departure"}]}.',
   ];
   if (target.kind === 'generatedTest') {
     lines.push(

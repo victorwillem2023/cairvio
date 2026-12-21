@@ -34,7 +34,7 @@ Run `/shape <n>` first when the card has no *Pitch* comment and either `npm run 
 
 ## 3. Save the plan on the card and stop for a yes
 
-Present the plan per `replies` in `workflow/levels.json` (`workflow/guides/WORDS.md`), ending with `Needed from you:`. Keep `## Files that change`, `## Decisions` (`- Choice — reason`), checks/outcomes, and docs in the saved plan (show in chat for `technical`/`detailed`). Optional recommendations may be adjusted with a reason; mandatory checks cannot be waived.
+Present the plan per `replies` in `workflow/levels.json` (`workflow/guides/WORDS.md`), naming consequential choices even in plain mode and ending with `Needed from you:`. Save `## Files that change`, `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), checks, and docs (`technical`/`detailed` shows all). Optional checks may be adjusted with a reason; mandatory checks cannot be waived.
 
 On the owner's yes, save the approved plan to the GitHub card:
 `npm run board -- --plan-save <n> --touches "<files>" --approved --text "<concise plan>"` (or `--body-file <file>`), and move the card to *Ready* (`npm run board -- --move <n> "Ready"`). If saving a draft before approval, omit `--approved` and leave the card in its current column.

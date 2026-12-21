@@ -37,8 +37,8 @@ Do **not** write a local `workflow/specs/*.md` file — the GitHub card holds th
 - Route special types: `ui` → `/ui <n>`; `spike` → `/spike <n>`; plan-only request (no build yet) → `/spec <n>`.
 - With a module map (`npm run arch`), confirm each touched file fits (`npm run arch -- --where <file>`) or propose a map change first (`--propose`). Run `npm run verify -- --plan --files <paths>` before choosing checks (`workflow/guides/TESTING.md`).
 - **How the plan reads** (match `replies` in `workflow/levels.json`, per `workflow/guides/WORDS.md`, *Reply level*, or an inline `"plain"`/`"tech"`/`"detailed"` override):
-  1. What goes wrong or is missing with one real example, what it looks like once built, and any real risk, reshape, or trade-off (resolve reversible details yourself).
-  2. Save `## Files that change` with one backticked path and goal per bullet in dependency order, `## Decisions` (one `- Choice — reason` bullet per key trade-off or rejected option), then checks and expected outcomes. Show details only for `technical`/`detailed`.
+  1. What goes wrong or is missing with one example, what it looks like once built, and any consequential choice, risk, or trade-off (even in plain mode; resolve reversible details yourself).
+  2. Save `## Files that change` (backticked path + goal), `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), then checks and outcomes (`technical`/`detailed` shows all).
   3. For multiple cards: state once whether they run combined, stacked, or side by side.
   4. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning.
   5. End with `Needed from you:` and one clear ask (or numbered choices).
@@ -65,7 +65,7 @@ On approval, stay in **this same chat** (no chat hopping):
      - Work ONLY in `<folder>` (never edit main or another session).
      - Run `node workflow/scripts/session.mjs --beside <topic>` and read `CLAUDE.md` of touched folders first.
      - Refresh `npm run verify -- --plan` once affected paths are known. Follow the planned verification method (lasting tests first in the feature's test file when required, or reuse/run the chosen check), fix related in-scope issues, and run `npm run gate` until green (a failing `signoff` check on sensitive files is the owner's step: leave it failing and report it, never run `npm run signoff` or edit `SIGNOFFS.md`).
-     - Report what changed, observed check results and any gaps, any questions/unrelated findings, and **never commit or push**.
+     - Report what changed, check results/gaps, questions, and **never commit or push**. On a material departure, run `cairvio board --decision <n> --propose "<rule>" --reason "<why>" --location <file:line>` (`--supersedes <id>` if replacing) and stop for the owner.
    - *(If the owner explicitly wants a separate Orca tab/chat for a card, `/build <topic>` still works standalone.)*
 
 ## 4. Hand over and handle feedback (same chat)

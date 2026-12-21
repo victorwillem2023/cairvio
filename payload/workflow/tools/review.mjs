@@ -6,52 +6,44 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
-import { gatePassed, loadReview, nextStep, recordVerdict, saveReview } from './lib/reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, gatePassed, loadReview, nextStep } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
-import { captureCheckEvidence } from './lib/history-session.mjs';
-import { mainOf } from './lib/sessionclaims.mjs';
-import { execFileSync } from 'node:child_process';
 
 function run(dir, { shouldRun = false, builder } = {}) {
   const ctx = reviewContext(dir);
   let state = loadReview(dir);
   let step = nextStep(ctx,state);
   if (!gatePassed(dir,ctx.tree,ctx.base)) throw Error(standalone ? 'Run cairvio gate on the current files first.' : 'Run npm run gate on the current files first.');
-  if (step === 'skip') return console.log('Review skipped. No required trigger.');
+  if (step === 'skip') {
+    console.log('Review skipped. No required trigger.');
+    const readiness = checkDecisionReadiness(dir, { reviewSkipped: true });
+    if (readiness.summaryText) console.log(readiness.summaryText);
+    return;
+  }
   if (step === 'review' || step === 'recheck') {
     console.log('Independent ' + step + ' required. ' + ctx.why.join(', '));
     if (!shouldRun) throw Error(standalone ? 'Run cairvio review --run [builder] in the session.' : 'Run node workflow/tools/review.mjs --run [builder] in the session.');
     const started = Date.now();
     const verdict = launchReview(dir,ctx,state.history.at(-1),builder);
-    if (reviewContext(dir).key !== ctx.key) throw Error('The review inputs changed. Run checks again.');
-    state = recordVerdict(ctx,state,verdict,Math.ceil((Date.now()-started)/1000));
-    saveReview(dir,state);
-    step = nextStep(ctx,state);
-    try {
-      let head = null;
-      try { head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch { /* ignore */ }
-      captureCheckEvidence(standalone?.projectRoot ?? dir, {
-        mainDir: mainOf(dir),
-        worktreeDir: dir,
-        topic: ctx.topic,
-        kind: 'review',
-        candidateTree: ctx.tree,
-        candidateCommit: head,
-        reviewKey: ctx.key,
-        status: step,
-        summary: {
-          findings: verdict.findings.length,
-          blocks: verdict.findings.filter((f) => f.action === 'block').length,
-          owners: verdict.findings.filter((f) => f.action === 'owner').length,
-          advice: verdict.findings.filter((f) => f.action === 'advice').length,
-          uncertainty: verdict.uncertainty,
-        },
-        origin: 'review',
-      });
-    } catch { /* best-effort */ }
+    const finalized = finalizeReviewPass(dir, {
+      ctx,
+      state,
+      verdict,
+      seconds: Math.ceil((Date.now() - started) / 1000),
+      origin: 'review',
+    });
+    state = finalized.state;
+    step = finalized.step;
+    if (!finalized.evidenceRecorded) {
+      console.error(`Warning: review passed locally, but saving local history evidence failed (${finalized.evidenceError}). Retry saving evidence before finish.`);
+    }
   }
   const last = state.history.at(-1);
   console.log('Review ' + step + '. Repairs used: ' + state.repairs + '/2.');
+  if (step === 'owner') {
+    const readiness = checkDecisionReadiness(dir);
+    if (readiness.summaryText) console.log(readiness.summaryText);
+  }
   console.log(JSON.stringify(last,null,2));
   if (step !== 'ready') process.exitCode = step === 'repair' ? 2 : 3;
 }

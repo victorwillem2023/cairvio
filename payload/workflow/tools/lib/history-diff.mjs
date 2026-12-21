@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readConfig } from './config.mjs';
 import { openHistoryStore } from './history-store.mjs';
-import { sessionIdOf } from './history-session.mjs';
+import { buildSessionCardViews, sessionIdOf } from './history-session.mjs';
 
 const asciiCmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -152,14 +152,21 @@ function resolveChangedFilesAndTree(projectRoot, session) {
   return { changedFiles: null, currentTree: null, isDirty: false, source: 'unavailable' };
 }
 
-function summarizeChecks(checks, currentTree, isDirty, latestRevisionId) {
+function summarizeChecks(checks, currentTree, isDirty, latestRevisionId, focusCard = null) {
   if (!checks.length) {
     return { status: 'none', gate: null, review: null };
   }
   const latestGate = checks.filter((c) => c.kind === 'gate').at(-1) ?? null;
   const latestReview = checks.filter((c) => c.kind === 'review').at(-1) ?? null;
   const latest = [latestGate, latestReview].filter(Boolean);
-  const planStale = Boolean(latestRevisionId) && latest.some((c) => c.planRevisionId !== latestRevisionId);
+  const focusKey = focusCard ? `${focusCard.boardRepo}#${focusCard.cardNumber}` : null;
+  const recordedRevFor = (c) => {
+    if (focusKey && c.summary?.cardRevisions && Object.prototype.hasOwnProperty.call(c.summary.cardRevisions, focusKey)) {
+      return c.summary.cardRevisions[focusKey];
+    }
+    return c.planRevisionId;
+  };
+  const planStale = Boolean(latestRevisionId) && latest.some((c) => recordedRevFor(c) !== latestRevisionId);
   const treeStale = Boolean(currentTree) && latest.some((c) => c.candidateTree && c.candidateTree !== currentTree);
   let status;
   if (planStale || treeStale) status = 'stale';
@@ -286,7 +293,13 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
   const originalPlan = pinnedRev ?? firstSpec ?? null;
   const originalApprovals = originalPlan ? (approvalsByRev.get(originalPlan.revisionId) ?? []) : [];
 
-  const amendments = sessionRevs.filter((r) => !originalPlan || r.revisionId !== originalPlan.revisionId);
+  const amendments = sessionRevs.filter((r) => {
+    if (originalPlan && r.revisionId === originalPlan.revisionId) return false;
+    if (focusCard && r.cardNumber != null && (r.boardRepo !== focusCard.boardRepo || r.cardNumber !== focusCard.cardNumber)) {
+      return false;
+    }
+    return true;
+  });
   const pendingAmendments = amendments
     .filter((r) => !(approvalsByRev.get(r.revisionId)?.length))
     .map((r, idx) => ({
@@ -294,6 +307,8 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
       revisionId: r.revisionId,
       kind: r.kind,
       provenance: r.provenance,
+      boardRepo: r.boardRepo ?? null,
+      cardNumber: r.cardNumber ?? null,
       textDelta: diffPlanText(originalPlan?.text ?? '', r.text),
       pathDelta: diffDeclaredPaths(originalPlan?.paths ?? [], r.paths),
       createdAt: r.createdAt,
@@ -318,7 +333,7 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     changedFiles,
   });
 
-  const checks = summarizeChecks(session.checks ?? [], currentTree, isDirty, latestRev?.revisionId ?? null);
+  const checks = summarizeChecks(session.checks ?? [], currentTree, isDirty, latestRev?.revisionId ?? null, focusCard);
   const lastDelivery = (session.deliveries ?? []).at(-1) ?? null;
 
   const sessionDecisions = store.listDecisions({ sessionId: session.sessionId });
@@ -340,18 +355,40 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
   }
   const decisions = [...decMap.values()].sort((a, b) => a.seq - b.seq).map((d) => ({
     decisionId: d.decisionId,
+    boardRepo: d.boardRepo ?? null,
+    cardNumber: d.cardNumber ?? null,
     statement: d.statement,
     status: d.status,
     authority: d.authority,
     reason: d.reason,
     supersedesDecisionId: d.supersedesDecisionId,
     planRevisionId: d.planRevisionId,
+    kind: d.evidence?.kind === 'departure' ? 'departure' : 'idea',
+    location: typeof d.evidence?.location === 'string' ? d.evidence.location : null,
+    reportedBy: typeof d.evidence?.reportedBy === 'string' ? d.evidence.reportedBy : null,
     updatedAt: d.updatedAt,
   }));
 
+  const partitioned = buildSessionCardViews(store, session);
   const staleAssumptions = findStaleAssumptions(store, decisions);
   const ownPaths = [...new Set([...collectDeclaredPathsForSession(store, session), ...(changedFiles ?? [])])].sort(asciiCmp);
   const concurrentOverlaps = findConcurrentOverlaps(projectRoot, store, session, ownPaths);
+  const latestReview = (session.checks ?? []).filter((c) => c.kind === 'review').at(-1) ?? null;
+  const focusKey = focusCard ? `${focusCard.boardRepo}#${focusCard.cardNumber}` : null;
+  const latestReviewRev = latestReview
+    ? ((focusKey && latestReview.summary?.cardRevisions && Object.prototype.hasOwnProperty.call(latestReview.summary.cardRevisions, focusKey))
+      ? latestReview.summary.cardRevisions[focusKey]
+      : latestReview.planRevisionId)
+    : null;
+  const reviewIsStale = Boolean(latestReview) && (
+    (Boolean(latestRev?.revisionId) && latestReviewRev !== latestRev.revisionId) ||
+    (Boolean(currentTree) && Boolean(latestReview.candidateTree) && latestReview.candidateTree !== currentTree)
+  );
+  const decisionSummary = buildDecisionSummary(partitioned, session.checks ?? [], staleAssumptions, { focusCard, reviewIsStale });
+
+  const scopedCardViews = focusCard
+    ? partitioned.cardViews.filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
+    : partitioned.cardViews;
 
   return {
     schemaVersion: 1,
@@ -360,6 +397,9 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     sessionId: session.sessionId,
     topic: session.topic,
     cards: session.cards,
+    cardViews: scopedCardViews,
+    sessionLevel: focusCard ? { pendingAmendments: [], pendingProposals: [], decisions: [] } : partitioned.sessionLevel,
+    decisionSummary,
     stackedOn: session.stackedOnTopic ? { topic: session.stackedOnTopic, sessionId: session.stackedOnSessionId } : null,
     originalPlan: originalPlan ? {
       revisionId: originalPlan.revisionId,
@@ -384,6 +424,122 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
       prUrl: lastDelivery?.prUrl ?? session.prUrl ?? null,
       note: lastDelivery?.note ?? null,
     },
+  };
+}
+
+function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard = null, reviewIsStale = false } = {}) {
+  const latestReview = (checks ?? []).filter((c) => c.kind === 'review').at(-1) ?? null;
+  const rawReviewAssessments = !reviewIsStale && Array.isArray(latestReview?.summary?.decisionAssessment)
+    ? latestReview.summary.decisionAssessment
+    : [];
+  const reviewAssessments = focusCard
+    ? rawReviewAssessments.filter((a) => a.card == null || a.card === focusCard.cardNumber)
+    : rawReviewAssessments;
+  const unavailableLocalDecisions = !reviewIsStale ? (Number(latestReview?.summary?.unavailableLocalDecisions ?? 0) || 0) : 0;
+
+  const filteredCardViews = focusCard
+    ? (partitioned.cardViews ?? []).filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
+    : (partitioned.cardViews ?? []);
+  const allPendingProposals = [
+    ...filteredCardViews.flatMap((cv) => cv.pendingProposals ?? []),
+    ...(focusCard ? [] : (partitioned.sessionLevel?.pendingProposals ?? [])),
+  ];
+  const pendingDepartures = allPendingProposals.filter((p) => p.kind === 'departure');
+  const optionalIdeaCount = allPendingProposals.filter((p) => p.kind !== 'departure').length;
+  const privateAmendmentCount =
+    filteredCardViews.reduce((n, cv) => n + (cv.pendingAmendments?.length ?? 0), 0) +
+    (focusCard ? 0 : (partitioned.sessionLevel?.pendingAmendments?.length ?? 0));
+
+  const effectiveById = new Map();
+  for (const cv of filteredCardViews) {
+    for (const d of cv.effectiveDecisions ?? []) effectiveById.set(d.decisionId, d);
+  }
+
+  const items = [];
+  const gaps = [];
+  let supportedCount = 0;
+
+  if (reviewIsStale) {
+    gaps.push('Previous independent review is stale after later edits; re-run review to verify decisions');
+  }
+
+  for (const a of reviewAssessments) {
+    if (a.assessment === 'supported') {
+      supportedCount++;
+      continue;
+    }
+    if (a.assessment === 'unclear') {
+      const refLabel = a.originalStatement || a.ref;
+      gaps.push(`Unclear decision (${refLabel}): ${a.effect}${a.unavailableReason ? ` (${a.unavailableReason})` : ''}`);
+      continue;
+    }
+    if (a.assessment === 'contradicted' || a.assessment === 'new_choice') {
+      const linkedStale = (staleAssumptions ?? []).filter(
+        (st) => st.targetDecisionId === a.decisionId || (a.linkedProposalId && st.fromDecisionId === a.linkedProposalId),
+      );
+      // Keep reviewer observations distinct from builder proposals: sharing a superseded decision does not prove equivalence.
+      items.push({
+        source: 'reviewer',
+        raisedBy: a.builderReported ? 'builder+reviewer' : 'reviewer',
+        cardNumber: a.card ?? null,
+        ref: a.ref,
+        assessment: a.assessment,
+        decisionId: a.decisionId ?? null,
+        proposalId: null,
+        originalStatement: a.originalStatement ?? null,
+        effect: a.effect,
+        location: a.location ?? null,
+        unavailableReason: a.unavailableReason ?? null,
+        builderReported: Boolean(a.builderReported),
+        linkedProposalId: a.linkedProposalId ?? null,
+        affectedAssumptions: linkedStale.map((st) => st.fromStatement),
+      });
+    }
+  }
+
+  for (const p of pendingDepartures) {
+    const orig = p.supersedesDecisionId ? (effectiveById.get(p.supersedesDecisionId) ?? null) : null;
+    const linkedStale = (staleAssumptions ?? []).filter(
+      (st) => st.targetDecisionId === p.supersedesDecisionId || st.fromDecisionId === p.decisionId,
+    );
+    items.push({
+      source: 'builder',
+      raisedBy: 'builder',
+      cardNumber: p.cardNumber ?? null,
+      ref: null,
+      assessment: p.supersedesDecisionId ? 'contradicted' : 'new_choice',
+      decisionId: p.supersedesDecisionId ?? null,
+      proposalId: p.decisionId,
+      originalStatement: orig?.statement ?? null,
+      effect: p.statement,
+      reason: p.reason ?? null,
+      location: p.location ?? null,
+      unavailableReason: null,
+      builderReported: true,
+      linkedProposalId: p.decisionId,
+      affectedAssumptions: linkedStale.map((st) => st.fromStatement),
+    });
+  }
+
+  if (unavailableLocalDecisions > 0) {
+    gaps.push(`${unavailableLocalDecisions} private local rule${unavailableLocalDecisions === 1 ? '' : 's'} not shared with the reviewer`);
+  }
+
+  const reviewStatus = !latestReview
+    ? 'none'
+    : latestReview.status === 'skip'
+      ? 'skipped'
+      : 'reviewed';
+
+  return {
+    needsOwnerDecision: items.length > 0,
+    items,
+    supportedCount,
+    optionalIdeaCount,
+    privateAmendmentCount,
+    unavailableLocalDecisions,
+    reviewStatus,
+    gaps,
   };
 }
 

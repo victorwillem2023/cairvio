@@ -79,13 +79,13 @@ test('two linked worktrees on different configs and pins use their own settings'
 
   const pinnedDir = join(temp, 'multi-pin');
   git(main, 'worktree', 'add', '-b', 'pin-branch', pinnedDir, 'HEAD');
-  writeFileSync(join(pinnedDir, 'cairvio.json'), JSON.stringify({ ...baseDoc, version: '6.1.0' }, null, 2));
+  writeFileSync(join(pinnedDir, 'cairvio.json'), JSON.stringify({ ...baseDoc, version: '6.99.0' }, null, 2));
 
   assert.match(cli(outside, '--project', main, 'status').stdout, /\/ solo \//);
   assert.match(cli(outside, '--project', teamDir, 'status').stdout, /\/ team \//);
   const badPin = cli(outside, '--project', pinnedDir, 'status');
   assert.equal(badPin.status, 1);
-  assert.match(badPin.stderr, /Project requires Cairvio 6\.1\.0/);
+  assert.match(badPin.stderr, /Project requires Cairvio 6\.99\.0/);
 });
 
 test('createContext handles nested packages, never inherits parent repos, and detects legacy layouts', t => {

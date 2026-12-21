@@ -9,7 +9,8 @@ import { captureBoardPlanSave, recordLocalAmendment } from '../../payload/workfl
 import { captureSessionStart, captureCheckEvidence } from '../../payload/workflow/tools/lib/history-session.mjs';
 import { openHistoryStore } from '../../payload/workflow/tools/lib/history-store.mjs';
 import { compareScope, buildCardReport, buildSessionReport } from '../../payload/workflow/tools/lib/history-diff.mjs';
-import { renderHistoryReport } from '../../payload/workflow/tools/lib/history-render.mjs';
+import { renderHandoverSummary, renderHistoryReport } from '../../payload/workflow/tools/lib/history-render.mjs';
+import { proposeDecision, resolveDecision } from '../../payload/workflow/tools/lib/history-decisions.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
@@ -173,5 +174,133 @@ describe('history-diff & history-render: end-to-end offline card & session repor
     assert.equal(report.found, false);
     const text = renderHistoryReport(report);
     assert.match(text, /no plan recorded/i);
+  });
+
+  it('renders compact handover decision summaries (disputed vs clean) within 100 chars and separates ideas from departures', (t) => {
+    const { home, repo } = makeRepo(t);
+    captureBoardPlanSave(repo, {
+      home,
+      boardRepo: 'someone/app',
+      cardNumber: 42,
+      text: 'Refactor route storage.\n\n## Decisions\n- Keep the saved route when a duplicate ID arrives',
+      touches: ['src/store.ts'],
+      approvedOn: '2026-12-21',
+      commentId: 'c-42',
+    });
+
+    git(repo, 'checkout', '-q', '-b', 'route-store');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'route-store', cards: [42] })!;
+    const store0 = openHistoryStore(repo, { home, readonly: true });
+    const oldDec = store0.listDecisions({ boardRepo: 'someone/app', cardNumber: 42 })[0];
+    store0.close();
+
+    // Disputed case: reviewer found an undisclosed overwrite
+    captureCheckEvidence(repo, {
+      home,
+      mainDir: repo,
+      worktreeDir: repo,
+      topic: 'route-store',
+      kind: 'review',
+      candidateTree: git(repo, 'rev-parse', 'HEAD^{tree}'),
+      reviewKey: 'rev-key-1',
+      status: 'owner',
+      summary: {
+        reviewContractVersion: 2,
+        findings: 1,
+        blocks: 0,
+        owners: 1,
+        advice: 0,
+        uncertainty: 'low',
+        decisionAssessment: [{
+          card: 42,
+          ref: 'D1',
+          decisionId: oldDec.decisionId,
+          originalStatement: oldDec.statement,
+          assessment: 'contradicted',
+          effect: 'Replaces the saved route instead of keeping it.',
+          location: 'src/store.ts:38',
+          unavailableReason: null,
+          origin: 'reviewer',
+          builderReported: false,
+          linkedProposalId: null,
+          matchConfidence: 'none',
+          unconfirmedFinding: true,
+        }],
+      },
+    });
+
+    const disputedReport = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(disputedReport.decisionSummary?.needsOwnerDecision, true);
+    assert.equal(disputedReport.decisionSummary?.items.length, 1);
+    const disputedText = renderHandoverSummary(disputedReport);
+    assert.match(disputedText, /Card 42/);
+    assert.match(disputedText, /Keep the saved route when a duplicate ID arrives/);
+    assert.match(disputedText, /Replaces the saved route instead of keeping it/);
+    assert.match(disputedText, /builder did not flag/i);
+    assert.match(disputedText, /src\/store\.ts:38/);
+    for (const line of disputedText.split('\n')) {
+      assert.ok(line.length <= 100, `handover line exceeds 100 chars: ${line}`);
+    }
+
+    // Optional idea alone must NOT trigger needsOwnerDecision
+    proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sess.sessionId, statement: 'Consider caching route lookups later', kind: 'idea',
+    });
+    // Simulate clean review after fix
+    captureCheckEvidence(repo, {
+      home,
+      mainDir: repo,
+      worktreeDir: repo,
+      topic: 'route-store',
+      kind: 'review',
+      candidateTree: git(repo, 'rev-parse', 'HEAD^{tree}'),
+      reviewKey: 'rev-key-2',
+      status: 'ready',
+      summary: {
+        reviewContractVersion: 2,
+        findings: 0,
+        blocks: 0,
+        owners: 0,
+        advice: 0,
+        uncertainty: 'low',
+        decisionAssessment: [{
+          card: 42,
+          ref: 'D1',
+          decisionId: oldDec.decisionId,
+          originalStatement: oldDec.statement,
+          assessment: 'supported',
+          effect: 'Duplicate-ID guard preserved.',
+          location: 'src/store.ts:12',
+          unavailableReason: null,
+          origin: 'reviewer',
+          builderReported: false,
+          linkedProposalId: null,
+          matchConfidence: 'none',
+          unconfirmedFinding: false,
+        }],
+      },
+    });
+    const cleanReport = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(cleanReport.decisionSummary?.needsOwnerDecision, false, 'optional idea must not block handover');
+    const cleanText = renderHandoverSummary(cleanReport);
+    assert.equal(cleanText.split('\n').length, 1, 'clean handover decision summary should be one short line');
+    assert.match(cleanText, /no change/i);
+
+    // Material departure reported by builder DOES block until resolved
+    const dep = proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sess.sessionId, statement: 'Replace saved route on duplicate ID', reason: 'Allow edits',
+      supersedesDecisionId: oldDec.decisionId, location: 'src/store.ts:38', kind: 'departure',
+    });
+    const depReport = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(depReport.decisionSummary?.needsOwnerDecision, true);
+
+    resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: dep.decision.decisionId,
+      status: 'rejected', reason: 'Keep original rule',
+    });
+    const afterReject = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(afterReject.decisionSummary?.needsOwnerDecision, false);
   });
 });

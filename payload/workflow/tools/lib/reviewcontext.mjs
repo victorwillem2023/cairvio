@@ -1,4 +1,4 @@
-// Decide once for gate, handover and finish. Identity includes ignored plans and the actual Git tree.
+// Decide once for gate, handover and finish. Identity includes ignored plans, reviewable decisions and the actual Git tree.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,7 +17,11 @@ import { latestPlan } from './board.mjs';
 import { comingBack, parseNumstat } from './shipped.mjs';
 import { shippedRecords } from './codestate.mjs';
 import { changeSize, reviewDue, securityYes } from './reviewdue.mjs';
+import { extractDecisionsFromText } from './history-decisions.mjs';
+import { readSessionView, sessionIdOf } from './history-session.mjs';
+import { openHistoryStore } from './history-store.mjs';
 
+export const REVIEW_CONTRACT_VERSION = 2;
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const read = p => existsSync(p) ? readFileSync(p, 'utf8') : '';
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore','pipe','pipe'] }).trimEnd();
@@ -26,20 +30,219 @@ export const reviewFile = dir => resolve(dir, git(dir, 'rev-parse', '--git-path'
 function requirements(repo, cards, legacy) {
   if (cards.length && !repo && !legacy) throw Error('A linked card requires a board repository or a legacy plan.');
   const efforts = ['small','medium','large'];
-  const plans = [], labels = [];
+  const plans = [], labels = [], cardPlans = [];
   for (const n of repo ? cards : []) {
     const r = ghRun(['issue','view',String(n),'--repo',repo,'--json','comments,labels'], undefined, {timeout: 20000});
     if (r.status !== 0) throw Error('Cannot verify the current plan for #' + n + '. Retry when the board is available.');
     const issue = JSON.parse(r.stdout);
     const plan = latestPlan(issue.comments);
     if (plan ? !plan.approvedOn : !legacy) throw Error('An approved plan is required for #' + n + '.');
-    if (plan) plans.push('#' + n + '\n' + plan.body);
+    if (plan) {
+      plans.push('#' + n + '\n' + plan.body);
+      cardPlans.push({ cardNumber: n, body: plan.body });
+    }
     for (const l of issue.labels ?? []) labels.push(/^effort:\s*(\w+)/i.exec(l.name)?.[1]?.toLowerCase());
   }
-  return { plans, effort: efforts.findLast(e => labels.includes(e)) ?? null };
+  return { plans, cardPlans, effort: efforts.findLast(e => labels.includes(e)) ?? null };
 }
 
-export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
+/**
+ * Collects reviewable approved decisions and deterministic freshness inputs from local history (read-only, zero-allocation).
+ * Never exposes private local amendments, unapproved builder proposals, or other sessions to the reviewer prompt.
+ */
+function reviewDecisionInputs(dir, { topic, cards, boardRepo, cardPlans, legacy, home }) {
+  const mainDir = mainOf(dir);
+  const sessionId = sessionIdOf(mainDir, topic);
+  const projectRoot = standalone?.projectRoot ?? mainDir;
+  const decisionRefs = [];
+  let unavailableLocalDecisions = 0;
+  let baselineSig = [];
+  let declarationSig = [];
+  let resolutionSig = [];
+  let linkSig = [];
+
+  const view = sessionId ? readSessionView(projectRoot, { sessionId, home }) : null;
+  const decisionResolutions = {};
+  if (view) {
+    let idx = 0;
+    const seenCardNums = new Set();
+    const cardsWithRecordedDecisions = new Set();
+    const privateRevIds = new Set();
+    const store = openHistoryStore(projectRoot, { home, readonly: true });
+    try {
+      if (store.exists) {
+        const sess = store.getSession(sessionId);
+        for (const r of sess?.revisions ?? []) {
+          if (r.kind === 'local_amendment' || r.provenance === 'local_amendment') {
+            privateRevIds.add(r.revisionId);
+          }
+        }
+        for (const cv of view.cardViews) {
+          const allCardDecs = store
+            .listDecisions({ boardRepo: cv.boardRepo, cardNumber: cv.cardNumber })
+            .filter((d) => d.boardRepo === cv.boardRepo && d.cardNumber === cv.cardNumber && (!d.sessionId || d.sessionId === sessionId));
+          if (allCardDecs.some((d) => d.status !== 'proposed')) {
+            cardsWithRecordedDecisions.add(cv.cardNumber);
+          }
+          for (const d of allCardDecs) {
+            if (d.status === 'approved' || d.status === 'rejected' || d.status === 'superseded') {
+              const kind = d.evidence?.kind === 'departure' ? 'departure' : 'idea';
+              resolutionSig.push([cv.cardNumber, d.decisionId, d.status, d.authority, kind, d.supersedesDecisionId ?? null]);
+              decisionResolutions[d.decisionId] = {
+                status: d.status,
+                cardNumber: cv.cardNumber,
+                kind,
+                supersedesDecisionId: d.supersedesDecisionId ?? null,
+                location: typeof d.evidence?.location === 'string' ? d.evidence.location : null,
+              };
+            }
+          }
+        }
+      }
+    } finally {
+      store.close();
+    }
+
+    for (const cv of view.cardViews) {
+      seenCardNums.add(cv.cardNumber);
+      baselineSig.push({
+        boardRepo: cv.boardRepo,
+        cardNumber: cv.cardNumber,
+        pinnedRevId: cv.pinnedRevision?.revisionId ?? null,
+        pinnedDigest: cv.pinnedRevision?.digest ?? null,
+        pinnedApproved: cv.pinnedRevision?.isApproved ?? false,
+        latestApprovedRevId: cv.latestApprovedBoardPlan?.revisionId ?? null,
+      });
+      // If a newer approved board plan exists than the pinned baseline, review against that newer approved plan's decisions.
+      const useNewerApproved = Boolean(cv.latestBoardPlan?.isNewerThanPinned && cv.latestBoardPlan.isApproved && cv.latestApprovedBoardPlan);
+      if (useNewerApproved) {
+        for (const item of extractDecisionsFromText(cv.latestApprovedBoardPlan.text)) {
+          if (item.hintStatus !== 'approved') continue;
+          idx++;
+          decisionRefs.push({
+            ref: `D${idx}`,
+            cardNumber: cv.cardNumber,
+            decisionId: null,
+            statement: item.statement,
+            reason: item.reason,
+          });
+        }
+      } else for (const d of cv.effectiveDecisions) {
+        // Never share decisions extracted from a private local_amendment with an external reviewer.
+        if (d.planRevisionId && privateRevIds.has(d.planRevisionId)) {
+          unavailableLocalDecisions++;
+          continue;
+        }
+        if (d.sessionId && !d.planRevisionId && d.authority !== 'workflow_recorded') {
+          unavailableLocalDecisions++;
+          continue;
+        }
+        idx++;
+        decisionRefs.push({
+          ref: `D${idx}`,
+          cardNumber: cv.cardNumber,
+          decisionId: d.decisionId,
+          statement: d.statement,
+          reason: d.reason,
+        });
+      }
+      // Track declarations and resolutions in freshness digest without leaking private text into prompts.
+      for (const p of cv.pendingProposals) {
+        declarationSig.push([cv.cardNumber, p.decisionId, p.status, p.kind, p.supersedesDecisionId ?? null]);
+      }
+      for (const am of cv.pendingAmendments) {
+        declarationSig.push([cv.cardNumber, am.revisionId, am.digest]);
+      }
+      for (const st of cv.staleAssumptions) {
+        linkSig.push([st.fromDecisionId, st.relation, st.targetDecisionId, st.targetStatus]);
+      }
+    }
+
+    // Fall back to approved plan text ONLY for cards with zero recorded decisions in SQLite (never resurrect rejected ones).
+    for (const cp of cardPlans) {
+      if (cardsWithRecordedDecisions.has(cp.cardNumber)) continue;
+      if (seenCardNums.has(cp.cardNumber) && decisionRefs.some((r) => r.cardNumber === cp.cardNumber)) continue;
+      for (const item of extractDecisionsFromText(cp.body)) {
+        if (item.hintStatus !== 'approved') continue;
+        idx++;
+        decisionRefs.push({
+          ref: `D${idx}`,
+          cardNumber: cp.cardNumber,
+          decisionId: null,
+          statement: item.statement,
+          reason: item.reason,
+        });
+      }
+    }
+    // Also fall back to legacy spec when a tracked session has no board plans and no recorded decisions yet.
+    if (!cardPlans.length && legacy && decisionRefs.length === 0 && cardsWithRecordedDecisions.size === 0) {
+      for (const item of extractDecisionsFromText(legacy)) {
+        if (item.hintStatus !== 'approved') continue;
+        idx++;
+        decisionRefs.push({
+          ref: `D${idx}`,
+          cardNumber: cards[0] ?? null,
+          decisionId: null,
+          statement: item.statement,
+          reason: item.reason,
+        });
+      }
+    }
+  } else {
+    let idx = 0;
+    for (const cp of cardPlans) {
+      for (const item of extractDecisionsFromText(cp.body)) {
+        if (item.hintStatus !== 'approved') continue;
+        idx++;
+        decisionRefs.push({
+          ref: `D${idx}`,
+          cardNumber: cp.cardNumber,
+          decisionId: null,
+          statement: item.statement,
+          reason: item.reason,
+        });
+      }
+    }
+    if (!cardPlans.length && legacy) {
+      for (const item of extractDecisionsFromText(legacy)) {
+        if (item.hintStatus !== 'approved') continue;
+        idx++;
+        decisionRefs.push({
+          ref: `D${idx}`,
+          cardNumber: cards[0] ?? null,
+          decisionId: null,
+          statement: item.statement,
+          reason: item.reason,
+        });
+      }
+    }
+  }
+
+  // Exclude timestamps, check events, report outputs, and findings from the freshness digest.
+  const decisionInputDigest = digest({
+    v: REVIEW_CONTRACT_VERSION,
+    sessionId,
+    boardRepo,
+    baselineSig,
+    decisionRefs: decisionRefs.map((r) => [r.ref, r.cardNumber, r.decisionId, r.statement]),
+    declarationSig,
+    resolutionSig,
+    linkSig,
+    unavailableLocalDecisions,
+  });
+  const decisionResolutionDigest = digest(resolutionSig);
+
+  return {
+    sessionId,
+    decisionRefs,
+    unavailableLocalDecisions,
+    decisionInputDigest,
+    decisionResolutionDigest,
+    decisionResolutions,
+  };
+}
+
+export function reviewContext(dir, { tree = treeOf(dir), base, home } = {}) {
   const config = readConfig(dir);
   const levelsPath = join(dir, standalone?.levelsFile ?? FILE);
   const levels = readLevels(existsSync(levelsPath) ? readFileSync(levelsPath, 'utf8') : null, (config.checks ?? []).map(c => c.name));
@@ -55,7 +258,7 @@ export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
   const size = changeSize(parseNumstat(git(dir,'diff','--no-renames','--numstat',base,tree)));
   const cards = (setting('card') ?? '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
   const legacy = specOf(mainOf(dir), topic, dir);
-  const {plans, effort} = requirements(config.board?.repo, cards, legacy);
+  const { plans, cardPlans, effort } = requirements(config.board?.repo, cards, legacy);
   if (legacy) plans.push(legacy);
   const sensitive = sensitiveFiles(names, config.sensitive?.paths ?? [], matchesAny);
   const security = !!setting('kitSecurity') || plans.some(securityYes);
@@ -64,6 +267,8 @@ export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
     at: levels.reviewAt, back: names.filter(f => hot.has(f)), security, sensitive, names,
     shared: names.filter(f => matchesAny(f, config.review?.shared ?? []))});
   const scope = digest([topic, cards, plans]);
+  const boardRepo = config.board?.repo ?? config.repo ?? null;
+  const decInputs = reviewDecisionInputs(dir, { topic, cards, boardRepo, cardPlans, legacy, home });
   let modelsText = read(join(dir, 'workflow/config/models.json'));
   if (!modelsText && standalone?.home) {
     const rawUser = read(join(standalone.home, 'config.json'));
@@ -82,6 +287,21 @@ export function reviewContext(dir, { tree = treeOf(dir), base } = {}) {
       } catch { modelsText = rawUser; }
     }
   }
-  const key = digest([1, base, tree, scope, decision, effort, security, sensitive, modelsText]);
-  return { ...decision, key, scope, base, tree, topic, plans, size, effort, security: security || !!sensitive.length };
+  const key = digest([REVIEW_CONTRACT_VERSION, base, tree, scope, decision, effort, security, sensitive, modelsText, decInputs.decisionInputDigest]);
+  return {
+    ...decision,
+    key,
+    scope,
+    base,
+    tree,
+    topic,
+    cards,
+    boardRepo,
+    plans,
+    size,
+    effort,
+    security: security || !!sensitive.length,
+    reviewContractVersion: REVIEW_CONTRACT_VERSION,
+    ...decInputs,
+  };
 }

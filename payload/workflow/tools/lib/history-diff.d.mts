@@ -1,3 +1,5 @@
+import type { SessionCardView, SessionDecisionSummary, SessionPlanSummary } from './history-session.mjs';
+
 export interface TextDelta {
   added: string[];
   removed: string[];
@@ -21,12 +23,17 @@ export interface ScopeComparison {
 
 export interface DecisionSummary {
   decisionId: string;
+  boardRepo?: string | null;
+  cardNumber?: number | null;
   statement: string;
   status: string;
   authority: string;
   reason: string | null;
   supersedesDecisionId: string | null;
   planRevisionId: string | null;
+  kind?: 'departure' | 'idea';
+  location?: string | null;
+  reportedBy?: string | null;
   updatedAt: string;
 }
 
@@ -51,6 +58,35 @@ export interface ConcurrentOverlapSummary {
   sharedPaths: string[];
 }
 
+export interface DecisionSummaryItem {
+  source: 'reviewer' | 'builder';
+  raisedBy: 'reviewer' | 'builder' | 'builder+reviewer';
+  cardNumber: number | null;
+  ref: string | null;
+  assessment: 'contradicted' | 'new_choice';
+  decisionId: string | null;
+  proposalId: string | null;
+  originalStatement: string | null;
+  effect: string;
+  reason?: string | null;
+  location: string | null;
+  unavailableReason: string | null;
+  builderReported: boolean;
+  linkedProposalId: string | null;
+  affectedAssumptions: string[];
+}
+
+export interface SessionDecisionSummaryBlock {
+  needsOwnerDecision: boolean;
+  items: DecisionSummaryItem[];
+  supportedCount: number;
+  optionalIdeaCount: number;
+  privateAmendmentCount: number;
+  unavailableLocalDecisions: number;
+  reviewStatus: 'none' | 'skipped' | 'reviewed';
+  gaps: string[];
+}
+
 export interface SessionHistoryReport {
   schemaVersion: 1;
   found: boolean;
@@ -59,6 +95,13 @@ export interface SessionHistoryReport {
   message?: string;
   topic?: string;
   cards?: { boardRepo: string; cardNumber: number; pinnedRevisionId: string | null }[];
+  cardViews?: SessionCardView[];
+  sessionLevel?: {
+    pendingAmendments: SessionPlanSummary[];
+    pendingProposals: SessionDecisionSummary[];
+    decisions: SessionDecisionSummary[];
+  };
+  decisionSummary?: SessionDecisionSummaryBlock;
   stackedOn?: { topic: string; sessionId: string | null } | null;
   originalPlan?: {
     revisionId: string;

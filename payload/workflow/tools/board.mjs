@@ -78,6 +78,7 @@ import { fileFor, readConfig, updateConfig } from './lib/config.mjs';
 import { standalone } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
 import { captureBoardPlanSave, findPendingPartialSave, recordLocalAmendment } from './lib/history-capture.mjs';
+import { proposeDecision, resolveDecision } from './lib/history-decisions.mjs';
 import { openHistoryStore } from './lib/history-store.mjs';
 
 const root = standalone?.projectRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1076,21 +1077,21 @@ async function main() {
     console.log(`history: ${ref.label} local amendment saved for session ${sessionId} (${rev.revisionId.slice(0, 8)}, pending approval)`);
   } else if (argv.includes('--decision')) {
     const ref = cardRef(value('--decision'));
-    const hasPropose = argv.includes('--propose');
+    const hasPropose = argv.includes('--propose') || argv.includes('--input-file') || argv.includes('--stdin');
     const hasApprove = argv.includes('--approve');
     const hasReject = argv.includes('--reject');
     const hasLink = argv.includes('--link');
     if ([hasPropose, hasApprove, hasReject, hasLink].filter(Boolean).length !== 1) {
-      throw new BoardError(`Pass exactly one of --propose "<text>", --approve <id>, --reject <id>, or --link <from-id> for ${ref.label}.`);
+      throw new BoardError(`Pass exactly one of --propose "<text>" (or --input-file/--stdin), --approve <id>, --reject <id>, or --link <from-id> for ${ref.label}.`);
     }
     const rawReason = value('--reason');
     const reason = rawReason && !rawReason.startsWith('--') ? rawReason : null;
-    const store = openHistoryStore(root, { readonly: false });
-    try {
-      const cardDecisions = store
-        .listDecisions({ boardRepo: ref.board.repo, cardNumber: ref.number })
-        .filter((d) => d.boardRepo === ref.board.repo && d.cardNumber === ref.number);
-      if (hasLink) {
+    if (hasLink) {
+      const store = openHistoryStore(root, { readonly: false });
+      try {
+        const cardDecisions = store
+          .listDecisions({ boardRepo: ref.board.repo, cardNumber: ref.number })
+          .filter((d) => d.boardRepo === ref.board.repo && d.cardNumber === ref.number);
         const fromId = value('--link');
         if (!fromId || fromId.startsWith('--')) throw new BoardError(`Pass a source decision ID after --link for ${ref.label}.`);
         if (!cardDecisions.some((d) => d.decisionId === fromId)) {
@@ -1110,58 +1111,68 @@ async function main() {
           reason,
         });
         console.log(`history: ${ref.label} linked decision ${fromId.slice(0, 8)} ${relation} ${toId.slice(0, 8)} (${link.linkId})`);
-      } else if (hasPropose) {
-        const proposeText = value('--propose');
-        if (!proposeText || proposeText.startsWith('--')) throw new BoardError(`Pass decision text after --propose for ${ref.label}.`);
-        let sessionId = null;
-        if (argv.includes('--session')) {
-          const rawSess = value('--session');
-          if (!rawSess || rawSess.startsWith('--')) throw new BoardError(`Pass a session ID after --session for ${ref.label}.`);
-          const sess = store.getSession(rawSess);
-          if (!sess) throw new BoardError(`Unknown session "${rawSess}" for ${ref.label}.`);
-          if (!sess.cards.some((c) => c.boardRepo === ref.board.repo && c.cardNumber === ref.number)) {
-            throw new BoardError(`Session "${rawSess}" is not bound to ${ref.label}.`);
-          }
-          sessionId = rawSess;
-        }
-        let supersedesDecisionId = null;
-        if (argv.includes('--supersedes')) {
-          const rawSup = value('--supersedes');
-          if (!rawSup || rawSup.startsWith('--')) throw new BoardError(`Pass a decision ID after --supersedes for ${ref.label}.`);
-          if (!cardDecisions.some((d) => d.decisionId === rawSup)) {
-            throw new BoardError(`Superseded decision "${rawSup}" not found on ${ref.label}.`);
-          }
-          supersedesDecisionId = rawSup;
-        }
-        const dec = store.recordDecision({
-          origin: 'board:--decision',
-          boardRepo: ref.board.repo,
-          cardNumber: ref.number,
-          sessionId,
-          statement: proposeText,
-          status: 'proposed',
-          authority: 'agent_suggestion',
-          reason,
-          supersedesDecisionId,
-        });
-        console.log(`history: ${ref.label} decision proposed (${dec.decisionId}) — agent_suggestion`);
-      } else {
-        const targetId = hasApprove ? value('--approve') : value('--reject');
-        if (!targetId || targetId.startsWith('--')) throw new BoardError(`Pass a decision ID for ${ref.label}.`);
-        const existing = cardDecisions.find((d) => d.decisionId === targetId);
-        if (!existing) throw new BoardError(`Decision "${targetId}" not found on ${ref.label}.`);
-        const status = hasApprove ? 'approved' : 'rejected';
-        const dec = store.transitionDecision({
-          origin: 'board:--decision',
-          decisionId: targetId,
-          status,
-          authority: 'workflow_recorded',
-          reason,
-        });
-        console.log(`history: ${ref.label} decision ${dec.status} (${dec.decisionId}) — workflow_recorded`);
+      } finally {
+        store.close();
       }
-    } finally {
-      store.close();
+    } else if (hasPropose) {
+      let payload = null;
+      if (argv.includes('--input-file')) {
+        const inputFile = value('--input-file');
+        if (!inputFile || inputFile.startsWith('--')) throw new BoardError(`Pass a JSON file path after --input-file for ${ref.label}.`);
+        try { payload = JSON.parse(readFileSync(inputFile, 'utf8')); } catch (err) { throw new BoardError(`Could not parse --input-file JSON: ${err.message}`); }
+      } else if (argv.includes('--stdin')) {
+        try { payload = JSON.parse(readFileSync(0, 'utf8')); } catch (err) { throw new BoardError(`Could not parse --stdin JSON: ${err.message}`); }
+      }
+      const proposeText = payload ? payload.statement : value('--propose');
+      if (!proposeText || String(proposeText).startsWith('--')) throw new BoardError(`Pass decision text after --propose for ${ref.label}.`);
+      let sessionId = undefined;
+      if (argv.includes('--session')) {
+        const rawSess = value('--session');
+        if (!rawSess || rawSess.startsWith('--')) throw new BoardError(`Pass a session ID after --session for ${ref.label}.`);
+        sessionId = rawSess;
+      } else if (payload && payload.sessionId !== undefined) {
+        sessionId = payload.sessionId;
+      }
+      let supersedesDecisionId = payload?.supersedesDecisionId ?? null;
+      if (argv.includes('--supersedes')) {
+        const rawSup = value('--supersedes');
+        if (!rawSup || rawSup.startsWith('--')) throw new BoardError(`Pass a decision ID after --supersedes for ${ref.label}.`);
+        supersedesDecisionId = rawSup;
+      }
+      let location = payload?.location ?? null;
+      if (argv.includes('--location')) {
+        const rawLoc = value('--location');
+        if (!rawLoc || rawLoc.startsWith('--')) throw new BoardError(`Pass a relative path or file:line after --location for ${ref.label}.`);
+        location = rawLoc;
+      }
+      const kind = argv.includes('--idea') ? 'idea' : (payload?.kind ?? 'departure');
+      const { decision: dec, deduplicated } = proposeDecision(root, {
+        boardRepo: ref.board.repo,
+        cardNumber: ref.number,
+        sessionId,
+        statement: proposeText,
+        reason: payload?.reason ?? reason,
+        supersedesDecisionId,
+        location,
+        kind,
+        reportedBy: payload?.reportedBy ?? 'builder',
+        origin: 'board:--decision',
+      });
+      const dupNote = deduplicated ? ' (already recorded)' : '';
+      console.log(`history: ${ref.label} decision proposed (${dec.decisionId}) — agent_suggestion${dupNote}`);
+    } else {
+      const targetId = hasApprove ? value('--approve') : value('--reject');
+      if (!targetId || targetId.startsWith('--')) throw new BoardError(`Pass a decision ID for ${ref.label}.`);
+      const status = hasApprove ? 'approved' : 'rejected';
+      const { decision: dec } = resolveDecision(root, {
+        boardRepo: ref.board.repo,
+        cardNumber: ref.number,
+        decisionId: targetId,
+        status,
+        reason,
+        origin: 'board:--decision',
+      });
+      console.log(`history: ${ref.label} decision ${dec.status} (${dec.decisionId}) — workflow_recorded`);
     }
   } else if (argv.includes('--plan-show')) {
     const ref = cardRef(value('--plan-show'));

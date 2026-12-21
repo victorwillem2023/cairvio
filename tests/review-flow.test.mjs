@@ -70,7 +70,8 @@ test('review resolves the configured model, effort and agent from models.json', 
   assert.equal(pick.effort,'high');
   const agy = reviewerCommand(pick);
   assert.equal(agy.bin,'agy');
-  assert.deepEqual(agy.args.slice(0,2),['--mode','plan']);
+  assert.deepEqual(agy.args.slice(0,2),['--sandbox','--disable-slash-commands']);
+  assert.equal(agy.args.includes('--mode'),false);
   assert.ok(agy.args.includes('gemini-4-neon') && agy.args.includes('high'));
 
   const codex = modelsProject(t,{models:{writer:{model:'gemini-4-neon',effort:'medium'},reviewer:{model:'gpt-6.3-astra',effort:'high'}},assignments:{build:'writer',review:'reviewer'}});
@@ -210,4 +211,120 @@ test('pilot runs once after landing, ignoring partial, duplicate, historical and
   assert.match(readFileSync(path,'utf8'),/26 distinct completed cards in 25 shipments/);
   assert.match(readFileSync(path,'utf8'),/Matched 25/);
   assert.equal(savePilot(main,shippedRecords(main)),false);
+});
+
+test('matched pair: duplicate-ID overwrite vs benign helper extraction withholds builder proposals and validates decisionAssessment', async t => {
+  const { validateDecisionAssessment, compareDecisionAssessment } = await import('../payload/workflow/tools/lib/reviewer.mjs');
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { proposeDecision } = await import('../payload/workflow/tools/lib/history-decisions.mjs');
+  const { main, git } = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-rev-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+  const prevHome = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = home;
+  t.after(() => { if (prevHome === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = prevHome; });
+
+  mkdirSync(join(main, 'src'), { recursive: true });
+  writeFileSync(join(main, 'src/store.ts'), [
+    'export class RouteStore {',
+    '  private items = new Map<string, string>();',
+    '  save(id: string, data: string): boolean {',
+    '    if (this.items.has(id)) return false;',
+    '    this.items.set(id, data);',
+    '    return true;',
+    '  }',
+    '}',
+    '',
+  ].join('\n'));
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.1.0', repo: 'someone/app', board: { repo: 'someone/app' } }));
+  git('add', '.'); git('commit', '-qm', 'base store');
+
+  captureBoardPlanSave(main, {
+    home,
+    boardRepo: 'someone/app',
+    cardNumber: 42,
+    text: 'Refactor route storage.\n\n## Decisions\n- Keep the saved route when a duplicate ID arrives',
+    touches: ['src/store.ts'],
+    approvedOn: '2026-12-21',
+    commentId: 'c-42',
+  });
+
+  git('checkout', '-q', '-b', 'route-refactor');
+  git('config', 'branch.route-refactor.card', '42');
+  const sess = captureSessionStart(main, { home, mainDir: main, worktreeDir: main, topic: 'route-refactor', cards: [42] });
+
+  // Add a builder proposal that must be WITHHELD from the reviewer prompt
+  proposeDecision(main, {
+    home, mainDir: main, worktreeDir: main, boardRepo: 'someone/app', cardNumber: 42,
+    sessionId: sess.sessionId, statement: 'PRIVATE_PROPOSAL_SHOULD_NOT_LEAK_TO_REVIEWER', kind: 'departure',
+  });
+
+  const { reviewContext } = await import('../payload/workflow/tools/lib/reviewcontext.mjs');
+  mkdirSync(join(main, 'workflow', 'specs'), { recursive: true });
+  writeFileSync(join(main, 'workflow', 'specs', 'route-refactor.md'), '# Spec\nRefactor route storage.\n');
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.1.0', repo: 'someone/app' }));
+  // Case A: duplicate-ID overwrite in planned file src/store.ts
+  writeFileSync(join(main, 'src/store.ts'), [
+    'export class RouteStore {',
+    '  private items = new Map<string, string>();',
+    '  save(id: string, data: string): boolean {',
+    '    this.items.set(id, data);',
+    '    return true;',
+    '  }',
+    '}',
+    '',
+  ].join('\n'));
+  const treeA = treeOf(main);
+  const ctxA = reviewContext(main, { tree: treeA, base: 'main', home });
+  assert.equal(ctxA.decisionRefs.length, 1, 'reviewContext loads only approved decision into decisionRefs');
+  assert.equal(ctxA.decisionRefs[0].ref, 'D1');
+  const promptA = reviewInput(main, ctxA, null);
+  assert.ok(promptA.includes('D1'), 'reviewer prompt includes stable decision ref');
+  assert.equal(promptA.includes('PRIVATE_PROPOSAL_SHOULD_NOT_LEAK_TO_REVIEWER'), false, 'builder proposals withheld from reviewer');
+
+  const validContradicted = {
+    requirements: 'checked', architecture: 'ok', maintainability: 'ok', edgeCases: 'overwrite on duplicate', tests: 'ok', uncertainty: 'low',
+    findings: [{ kind: 'requirements', action: 'owner', location: 'src/store.ts:4', evidence: 'Duplicate IDs now overwrite.' }],
+    decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'contradicted', effect: 'Replaces the saved route instead of keeping it.', location: 'src/store.ts:4', unavailableReason: null }],
+  };
+  const validatedA = validateDecisionAssessment(validContradicted, ctxA, main);
+  assert.equal(validatedA.length, 1);
+  assert.equal(validatedA[0].assessment, 'contradicted');
+
+  const comparedA = compareDecisionAssessment(validatedA, ctxA, []);
+  assert.equal(comparedA[0].builderReported, false);
+  assert.equal(comparedA[0].unconfirmedFinding, true);
+
+  // Invalid line number beyond EOF must be rejected
+  assert.throws(() => validateDecisionAssessment({
+    ...validContradicted,
+    decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'contradicted', effect: 'Bad line', location: 'src/store.ts:999', unavailableReason: null }],
+  }, ctxA, main), /line/i);
+
+  // Missing supplied ref must be rejected
+  assert.throws(() => validateDecisionAssessment({ ...validContradicted, decisionAssessment: [] }, ctxA, main), /D1/);
+
+  // Case B: benign helper extraction keeps the duplicate-ID rule
+  writeFileSync(join(main, 'src/store.ts'), [
+    'export class RouteStore {',
+    '  private items = new Map<string, string>();',
+    '  private hasRoute(id: string): boolean { return this.items.has(id); }',
+    '  save(id: string, data: string): boolean {',
+    '    if (this.hasRoute(id)) return false;',
+    '    this.items.set(id, data);',
+    '    return true;',
+    '  }',
+    '}',
+    '',
+  ].join('\n'));
+  const treeB = treeOf(main);
+  const ctxB = { ...ctxA, tree: treeB };
+  const validSupported = {
+    requirements: 'checked', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low',
+    findings: [],
+    decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'supported', effect: 'The duplicate-ID guard is preserved via hasRoute.', location: 'src/store.ts:5', unavailableReason: null }],
+  };
+  const validatedB = validateDecisionAssessment(validSupported, ctxB, main);
+  assert.equal(validatedB[0].assessment, 'supported');
 });

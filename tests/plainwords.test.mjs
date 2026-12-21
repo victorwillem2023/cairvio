@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { CAIRVIO_RULES_BODY } from '../src/glue.mjs';
 
 const root = join(import.meta.dirname, '..');
 // the first table only: the one after it shows how a report reads, not kit words
@@ -72,7 +73,13 @@ for (const { file, lines } of all) {
     const labelled = lines.filter((l, i) => !(i === 0 && /^\*\*.*\*\*/.test(l)) && LABEL.test(l) && !l.startsWith('Needed from you:') && !/^(?:Open|Try this|Not in this card|Goal):/.test(l));
     assert.deepEqual(labelled, [], 'a line that starts with a label: say it as a sentence');
     assert.ok(!lines.some((l) => /→|->/.test(l)), 'no arrows: say where it goes in words, or leave it to the page');
-    const paths = lines.filter((l) => /(?:^|[\s`(])[\w.-]+\/[\w./-]*\.[a-z]{1,4}\b|`[\w-]+\.(?:m?[jt]sx?|py|rs|go|css|html)`/.test(l) && !/^(?:Open|Try this):/.test(l));
+    const paths = lines.filter((l) => /(?:^|[\s`(])[\w.-]+\/[\w./-]*\.[a-z]{1,4}\b|(?:^|[\s`(])[\w-]+\.(?:m?[jt]sx?|py|rs|go|css|html|json|ya?ml)\b/.test(l) && !/^(?:Open|Try this):/.test(l));
     assert.deepEqual(paths, [], 'a file by its name in workflow/names.json, not its path (npm run names -- --say)');
   });
 }
+
+test('standalone rules block carries the plain-reply contract', () => {
+  assert.match(CAIRVIO_RULES_BODY, /cairvio levels --replies/);
+  assert.match(CAIRVIO_RULES_BODY, /cairvio skill guide WORDS/);
+  assert.match(CAIRVIO_RULES_BODY, /Files that change/);
+});

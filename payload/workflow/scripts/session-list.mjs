@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { keptPort } from './session-adopt.mjs';
 import { specOf } from '../tools/lib/sessionclaims.mjs';
 import { isApproved } from '../tools/lib/endstate.mjs';
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir } from './session-core.mjs';
+import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir, MAIN_PORT, FLOW, usedPorts, mainState, waiting } from './session-core.mjs';
+import { removeEmptyStrangers } from './session-stop.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { standalone } from '../tools/lib/standalone.mjs';
 import { captureWorkingSpec } from '../tools/lib/history-session.mjs';
@@ -105,5 +106,49 @@ function strangers(known) {
 }
 
 const strangerNote = (dirs) => (dirs.length ? `\nFolders next to ${basename(main)} that git does not know as sessions (not touched; check them by hand):\n${dirs.map((d) => `  ${d}`).join('\n')}` : '');
+
+/** Without --yes: says which sessions it would remove. With --yes: removes them, one by one, through remove() and its checks. */
+export function clean(yes, remove) {
+  const all = sessions();
+  const todo = all.filter((s) => !s.isMain && s.state === 'merged');
+  if (!todo.length) console.log('No finished session to remove (a session is removed when its branch is on main and it has no uncommitted work).');
+  else if (!yes) {
+    console.log(`Would remove ${todo.length} finished session${todo.length === 1 ? '' : 's'}:\n${todo.map((s) => `  ${s.branch}  (${s.dir})`).join('\n')}\nRemoves nothing yet. Run: node workflow/scripts/session.mjs --clean --yes`);
+  } else {
+    for (const s of todo) {
+      try { remove(s.branch); } catch (e) { console.log(`Kept "${s.branch}": ${(e.stderr?.toString().trim() || e.message).split('\n')[0]}`); }
+    }
+  }
+  let odd = strangers(all);
+  if (yes) {
+    const { removed, kept } = removeEmptyStrangers(odd);
+    for (const d of removed) console.log(`Removed the empty leftover folder ${d}.`);
+    odd = kept;
+  }
+  if (!yes && odd.length) console.log('With --yes, empty leftover folders below are removed. Folders with files or links stay.');
+  console.log(strangerNote(odd).trimStart());
+}
+
+export function list({ onOf, claimLines }) {
+  const ports = usedPorts();
+  const all = sessions();
+  const claimed = claimLines();
+  for (const s of all) {
+    const env = join(s.dir, '.env');
+    const port = s.isMain || !existsSync(env) ? undefined : /^PORT=(\d+)\s*$/m.exec(readFileSync(env, 'utf8'))?.[1];
+    const cards = s.cards;
+    const on = s.branch && port ? onOf(s.branch) : '';
+    const mark = s.isMain ? '' : s.state === 'locked' ? '  locked' : s.state === 'spec saved' ? '  merged with a local spec' : s.state === 'merged' ? '  finished (merged)' : s.state === 'uncommitted' ? '  uncommitted work' : '';
+    const shown = cards.length ? `  card${cards.length > 1 ? 's' : ''} ${cards.map((c) => `#${c}`).join(', ')}` : '';
+    console.log(`${s.row}${port ? `  port ${port}` : ''}${shown}${on ? `  on ${on}` : ''}${mark}${claimed.get(s.branch) ? `\n${claimed.get(s.branch)}` : ''}`);
+  }
+  const odd = strangers(all);
+  if (odd.length) console.log(strangerNote(odd));
+  if (all.some((s) => !s.isMain && s.state === 'merged')) console.log('\nFinished sessions can be taken away: node workflow/scripts/session.mjs --clean');
+  console.log(`\nPorts in use by sessions: ${[...ports].sort().join(', ') || 'none'} (main uses ${MAIN_PORT}, see ${basename(main)}/.env)`);
+  const s = mainState(false);
+  if (FLOW === 'pr') { console.log('Pull request flow: review and merge each PR separately.'); return; }
+  console.log(s.ahead.length ? `${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');
+}
 
 export { sessions, strangers, strangerNote };

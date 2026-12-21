@@ -27,7 +27,7 @@ Before every handover, catch up with main (`node workflow/scripts/session.mjs --
 
 ## 2. The message: open, try, done
 
-Aim for a one-minute check. Use examples and plain words without file or function names (`workflow/guides/WORDS.md`). Include only these parts.
+Aim for a one-minute check. Use everyday product words without file paths, code/symbol/flag names, or test filenames (`workflow/guides/WORDS.md`; strip code names before sending). Include only these parts.
 
 1. **Open**: the link, or the one command to paste.
 2. **Try this**: one action and its expected result for a simple fix. For multiple cases or risk, give two or three numbered steps. Each gives exactly what to type

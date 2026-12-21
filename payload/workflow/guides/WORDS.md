@@ -41,8 +41,8 @@ Read the report aloud. Write as you would speak to a colleague.
 - **A name from `workflow/names.json` is said like a noun**, so it can start a sentence: "Map around the start",
   "Bike rides", "The app's connection"; not a caption like "Map loaded round start" or "Link to the app".
 - **A file, folder or setting by its name, never its path**: "Routing a way up", not `src/pipeline/climb/route-up.ts`.
-  `npm run names -- --say <paths or code names>` gives each; one with no name yet: add it to `workflow/names.json` first.
-  The path comes only when they ask for details.
+  `npm run names -- --say <paths>` gives each; add missing ones to `workflow/names.json`.
+  Paths and code names stay in the saved plan or on `"details"`, never in chat prose.
 
 | Reads like a form | Reads like a person |
 | --- | --- |
@@ -53,8 +53,8 @@ Read the report aloud. Write as you would speak to a colleague.
 
 ## Reply level
 
-`replies` in `workflow/levels.json` sets chat detail (override per turn with `"plain"`, `"technical"`, or `"detailed"`). Technical specifics still go into the saved GitHub card plan for the builder.
+`npm run levels -- --replies` (`workflow/levels.json`) sets chat detail (override per turn with `"plain"`, `"technical"`, or `"detailed"`). Technical specifics belong in the saved GitHub plan for the builder — never dump them into a `plain` chat reply.
 
-- **`plain`** *(default)*: Everyday language, one app example, what changes, any risk/trade-off, `Needed from you:`. No file paths, symbol dumps, or test filenames; ≤ 120 words (`"details"` expands).
-- **`technical`**: Short plain-English lead, then touched files, key symbols, and concrete pass/fail tests.
-- **`detailed`**: Full walkthrough — behaviour, edge cases, files, tests, trade-offs, and rejected options (no 120-word cap).
+- **`plain`** *(default)*: Everyday product English only — one app example, what changes, what stays working, any real choice/risk/trade-off, and `Needed from you:`. **Never** put file paths, code/symbol/flag/env names, storage keys, CLI/test commands, `Files that change`/`Checks` lists, or "design holds" churn audits in chat; strip backticked code names or filenames before sending. Aim for ≤ 150 words plus choices (`"details"` expands).
+- **`technical`**: Plain-English lead with no inline code pills in prose, then touched areas grouped by count (not a flat wall of links), key rules, and main checks.
+- **`detailed`**: Full walkthrough — behaviour, edge cases, full file list, tests, trade-offs, and rejected options.

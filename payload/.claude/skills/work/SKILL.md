@@ -27,7 +27,7 @@ Run `node workflow/scripts/session.mjs --sync; npm run updates -- --short`.
   - **To sort**: picking it is the yes (`npm run board -- --accept <n>`).
   - **Missing type / effort**: infer type from intent (ask only if it changes what gets built); set missing effort with `npm run board -- --rate <n> effort <small|medium|large>`.
   - **Untested legacy code**: start with characterization tests pinning current behaviour (`workflow/guides/TAKEOVER.md`).
-  - **Flagged churn (`step back:` / `code:`)**: inspect recent changes, rule, callers, and tests once. If one design flaw drives recurring fixes, lead with a failing example and concrete reshape before the fix; if the design holds, say why in one sentence (record `npm run anatomy -- --kept "<part>"` after approval).
+  - **Flagged churn (`step back:` / `code:`)**: inspect recent changes, rule, callers, and tests once. If one design flaw drives recurring fixes, lead with a failing example and concrete reshape before the fix; if the design holds, record `npm run anatomy -- --kept "<part>"` after approval and omit the internal audit from a `plain` reply.
   - **Dependencies (`needs first:`)**: follow `together.md` (stack on a built base, combine if close, or offer the prerequisite card first). Record newly discovered dependencies with `--depends <n> <m>`.
 
 ## 2. Plan once, then stop for a yes
@@ -35,17 +35,18 @@ Run `node workflow/scripts/session.mjs --sync; npm run updates -- --short`.
 Do **not** write a local `workflow/specs/*.md` file — the GitHub card holds the plan.
 
 - Route special types: `ui` → `/ui <n>`; `spike` → `/spike <n>`; plan-only request (no build yet) → `/spec <n>`.
+- **Keep planning reads lean**: start from `git grep -l` or `docs/MAP.md` and read only files that shape the plan — never dump truncated search output files or read whole-repo inventories. If you delegate research to a subagent, give it one narrow question and wait for its result: never duplicate its reads in parallel, poll its status, or kill it mid-run.
 - With a module map (`npm run arch`), confirm each touched file fits (`npm run arch -- --where <file>`) or propose a map change first (`--propose`). Run `npm run verify -- --plan --files <paths>` before choosing checks (`workflow/guides/TESTING.md`).
-- **How the plan reads** (match `replies` in `workflow/levels.json`, per `workflow/guides/WORDS.md`, *Reply level*, or an inline `"plain"`/`"tech"`/`"detailed"` override):
-  1. What goes wrong or is missing with one example, what it looks like once built, and any consequential choice, risk, or trade-off (even in plain mode; resolve reversible details yourself).
-  2. Save `## Files that change` (backticked path + goal), `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), then checks and outcomes (`technical`/`detailed` shows all).
+- **How the plan reads** (check `npm run levels -- --replies`, per `workflow/guides/WORDS.md`, or an inline `"plain"`/`"tech"`/`"detailed"` override):
+  1. **Chat (`plain`, default)**: everyday product English only — one example of what changes, what stays working, and any consequential choice, risk, or trade-off (resolve reversible details yourself). **Never** put file paths, code/symbol/flag/env names, `Files that change`, `Checks`, or "design holds" churn notes in chat; strip backticked code names or filenames before sending.
+  2. **Saved GitHub plan (Step 3; in chat only for `technical`/`detailed` or `"details"`)**: `## Files that change` (backticked path + goal), `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), and checks/outcomes. In `technical`, keep the lead plain with no inline code pills and group large file lists by area.
   3. For multiple cards: state once whether they run combined, stacked, or side by side.
   4. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning.
-  5. End with `Needed from you:` and one clear ask (or numbered choices).
+  5. End with `Needed from you:` and one clear ask (or numbered choices, recommendation first).
 
 > **#42: the receipt shows a different total than the basket** (small bug)
 > Three shirts on the "3 for 2" deal cost 54 euros in the basket but 81 on the receipt. That happens because the receipt
-> adds up the prices itself and never sees the deal. I'd have it use the basket's total (in basket.ts), so both say 54,
+> adds up the prices itself and never sees the deal. I'd have it use the basket's total, so both say 54,
 > and test the deal on both screens.
 > Needed from you: a yes to this fix.
 

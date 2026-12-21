@@ -2,12 +2,49 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { ALIASES, COMMANDS } from './commands.mjs';
 import { knownModuleNames } from './modules.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 const SAFE_FILE = /^[a-z0-9][a-z0-9._-]*\.md$/i;
 const THIN_MARKER = '<!-- cairvio:thin-skill -->';
+
+const KNOWN_COMMANDS = new Set([...COMMANDS.keys(), ...ALIASES.keys()]);
+const TOOL_TO_VERB = new Map();
+const SCRIPT_TO_VERB = new Map([['session', 'session']]);
+const MODULE_SCRIPT_COMMANDS = new Map([
+  ['look', 'cairvio module run ui look'],
+  ['ui-loop', 'cairvio module run ui ui:loop'],
+]);
+for (const [verb, spec] of COMMANDS) {
+  if (spec.tool) TOOL_TO_VERB.set(spec.tool, verb);
+  else if (spec.script) SCRIPT_TO_VERB.set(spec.script, verb);
+  else if (!spec.outsideGit && !TOOL_TO_VERB.has(verb)) TOOL_TO_VERB.set(verb, verb);
+}
+
+/** Rewrites legacy 5.x skill/guide commands and paths into standalone Cairvio 6.x CLI commands. */
+export function renderSkillText(text) {
+  return String(text)
+    .replace(/\bnpm run ([a-z][a-z0-9:_-]*)(?: --(?=\s|[`"'),;]|$))?/g, (match, cmd) =>
+      KNOWN_COMMANDS.has(cmd) ? `cairvio ${cmd}` : match
+    )
+    .replace(/\bnode workflow\/scripts\/([a-z0-9_-]+)\.mjs\b/g, (match, name) => {
+      if (SCRIPT_TO_VERB.has(name)) return `cairvio ${SCRIPT_TO_VERB.get(name)}`;
+      if (MODULE_SCRIPT_COMMANDS.has(name)) return MODULE_SCRIPT_COMMANDS.get(name);
+      return match;
+    })
+    .replace(/\bnode workflow\/tools\/([a-z0-9_-]+)\.mjs\b/g, (match, name) =>
+      TOOL_TO_VERB.has(name) ? `cairvio ${TOOL_TO_VERB.get(name)}` : match
+    )
+    .replace(/`session\.mjs\b/g, '`cairvio session')
+    .replace(/\bworkflow\/levels\.json\b/g, '.cairvio/levels.json')
+    .replace(/\bworkflow\/names\.json\b/g, '.cairvio/names.json')
+    .replace(/\bworkflow\/guides\/([A-Z0-9_-]+)\.md\b/g, 'cairvio skill guide $1')
+    .replace(/\.claude\/skills\/([a-z0-9-]+)\/([a-z0-9._-]+\.md)\b/gi, (_, skill, file) =>
+      file.toLowerCase() === 'skill.md' ? `cairvio skill show ${skill}` : `cairvio skill show ${skill} --file ${file}`
+    );
+}
 
 function skillsDir(runtimeRoot) {
   const moved = join(runtimeRoot, 'skills');
@@ -53,7 +90,7 @@ export function readSkill(runtimeRoot, name, companion = 'SKILL.md', modules = [
   if (!SAFE_FILE.test(companion)) throw Error('Invalid skill file name: ' + JSON.stringify(companion));
   for (const dir of [skillsDir(runtimeRoot), ...moduleSkillDirs(runtimeRoot, modules)]) {
     const file = join(dir, name, companion);
-    if (existsSync(file)) return readFileSync(file, 'utf8');
+    if (existsSync(file)) return renderSkillText(readFileSync(file, 'utf8'));
   }
   throw Error(`Skill "${name}" (${companion}) not found in pinned Cairvio runtime.`);
 }
@@ -76,7 +113,7 @@ export function readGuide(runtimeRoot, name, modules = []) {
     const direct = join(dir, clean + '.md');
     const upper = join(dir, clean.toUpperCase() + '.md');
     const file = existsSync(direct) ? direct : (existsSync(upper) ? upper : null);
-    if (file) return readFileSync(file, 'utf8');
+    if (file) return renderSkillText(readFileSync(file, 'utf8'));
   }
   throw Error(`Guide "${name}" not found in pinned Cairvio runtime.`);
 }

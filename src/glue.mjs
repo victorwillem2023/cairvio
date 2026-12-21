@@ -81,6 +81,7 @@ export const CAIRVIO_RULES_BODY = [
   '- **Skills & guides (loaded from the pinned runtime, never copied into the repo)**: run `cairvio skill list`, `cairvio skill show <name>` (for example `next`, `work`, `spec`, `build`, `review`, `ship`), and `cairvio skill guides` / `cairvio skill guide <name>`.',
   '- **Checks & gate**: run `cairvio gate --list` to preview affected tests and `cairvio gate --all` before finishing.',
   '- **Config & modules**: inspect with `cairvio config show`, `cairvio module list`, and `cairvio doctor`.',
+  '- **Owner replies**: match `cairvio levels --replies` (`plain` default, `technical`, or `detailed`; `cairvio skill guide WORDS`). In `plain` mode, write everyday product English only — never put file paths, code/symbol/flag names, CLI/test commands, or `Files that change`/`Checks` lists in chat (keep those in the saved GitHub plan; show only on `"details"`).',
   '- **Owner controls (stop points)**: never commit, push, merge, or edit `.cairvio/levels.json` without explicit owner approval.',
 ].join('\n');
 

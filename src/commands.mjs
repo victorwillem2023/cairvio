@@ -99,8 +99,10 @@ export const ALIASES = new Map([
 export function resolveCommand(rawArgs) {
   if (!rawArgs.length) return { verb: 'help', args: [], spec: COMMANDS.get('help') };
   const [first, ...rest] = rawArgs;
+  // Tolerate npm-style `cairvio <cmd> -- ...` so commands copied from `npm run <cmd> -- ...` still work.
+  const cleanRest = rest[0] === '--' && rest.length > 1 ? rest.slice(1) : rest;
   const expanded = ALIASES.get(first);
-  const full = expanded ? [...expanded, ...rest] : rawArgs;
+  const full = expanded ? [...expanded, ...cleanRest] : [first, ...cleanRest];
   const [verb, ...args] = full;
   return { verb, args, spec: COMMANDS.get(verb) ?? null };
 }

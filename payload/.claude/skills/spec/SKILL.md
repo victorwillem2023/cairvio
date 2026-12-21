@@ -18,6 +18,7 @@ Run `/shape <n>` first when the card has no *Pitch* comment and either `npm run 
 - `spike` cards go to `/spike`; `ui` cards go to `/ui`.
 - Check `node workflow/tools/pilot.mjs --trends` for repeated problems in the area.
 - Check the flow (`docs/anatomy/<flow>.md` if installed), relevant seam (`seams` in `workflow/config/code.json`, plus `tests/contracts/`), `docs/ARCHITECTURE.md` (*Rules and where each lives*), search `docs/MAP.md` (`--find` / `--uses`), and run `npm run verify -- --plan --files <paths>` before choosing checks (`workflow/guides/TESTING.md`).
+- **Keep planning reads lean**: start from `git grep -l` or `docs/MAP.md` and read only decision-shaping files (never dump truncated search output files). If using a research subagent, scope it to one narrow question and wait for it — never duplicate its reads in parallel, poll its status, or kill it mid-run.
 
 ## 2. End state first, then owner questions
 
@@ -34,7 +35,7 @@ Run `/shape <n>` first when the card has no *Pitch* comment and either `npm run 
 
 ## 3. Save the plan on the card and stop for a yes
 
-Present the plan per `replies` in `workflow/levels.json` (`workflow/guides/WORDS.md`), naming consequential choices even in plain mode and ending with `Needed from you:`. Save `## Files that change`, `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), checks, and docs (`technical`/`detailed` shows all). Optional checks may be adjusted with a reason; mandatory checks cannot be waived.
+Present the plan in chat per `npm run levels -- --replies` (`workflow/guides/WORDS.md`), naming consequential choices even in `plain` mode and ending with `Needed from you:`. In `plain` mode, write everyday product English only — never put file paths, code/symbol/flag names, `Files that change`, or `Checks` in chat (strip code names before sending; expand on `"details"`). Put `## Files that change`, `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), checks, and docs into the saved GitHub plan (`technical`/`detailed` shows them in chat, with a plain lead and grouped areas in `technical`). Optional checks may be adjusted with a reason; mandatory checks cannot be waived.
 
 On the owner's yes, save the approved plan to the GitHub card:
 `npm run board -- --plan-save <n> --touches "<files>" --approved --text "<concise plan>"` (or `--body-file <file>`), and move the card to *Ready* (`npm run board -- --move <n> "Ready"`). If saving a draft before approval, omit `--approved` and leave the card in its current column.

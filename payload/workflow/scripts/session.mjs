@@ -59,11 +59,11 @@ import { archivePreCleanup, hasArchivedCandidate, recordSessionDelivery, reconci
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import '../tools/lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
 import { merge, openPullRequest } from './session-pr.mjs';
-import { resume, sessions, strangers, strangerNote } from './session-list.mjs';
+import { clean, list, resume } from './session-list.mjs';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { heldMessage, removeEmptyStrangers, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
-import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, sameDir, MAIN_PORT, FLOW, usedPorts, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
+import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
+import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 
 async function make(topic, card, on, start, anyway, approved = false, security = false) {
@@ -314,50 +314,6 @@ function notePushed() {
   try { markPushed(join(resolve(main, git(main, 'rev-parse', '--git-common-dir')), STOPPED_FILE)); } catch { /* a note is never a reason to fail a push */ }
 }
 
-/** Without --yes: says which sessions it would remove. With --yes: removes them, one by one, through remove() and its checks. */
-function clean(yes) {
-  const all = sessions();
-  const todo = all.filter((s) => !s.isMain && s.state === 'merged');
-  if (!todo.length) console.log('No finished session to remove (a session is removed when its branch is on main and it has no uncommitted work).');
-  else if (!yes) {
-    console.log(`Would remove ${todo.length} finished session${todo.length === 1 ? '' : 's'}:\n${todo.map((s) => `  ${s.branch}  (${s.dir})`).join('\n')}\nRemoves nothing yet. Run: node workflow/scripts/session.mjs --clean --yes`);
-  } else {
-    for (const s of todo) {
-      try { remove(s.branch); } catch (e) { console.log(`Kept "${s.branch}": ${(e.stderr?.toString().trim() || e.message).split('\n')[0]}`); }
-    }
-  }
-  let odd = strangers(all);
-  if (yes) {
-    const { removed, kept } = removeEmptyStrangers(odd);
-    for (const d of removed) console.log(`Removed the empty leftover folder ${d}.`);
-    odd = kept;
-  }
-  if (!yes && odd.length) console.log('With --yes, empty leftover folders below are removed. Folders with files or links stay.');
-  console.log(strangerNote(odd).trimStart());
-}
-
-function list() {
-  const ports = usedPorts();
-  const all = sessions();
-  const claimed = claimLines();
-  for (const s of all) {
-    const env = join(s.dir, '.env');
-    const port = s.isMain || !existsSync(env) ? undefined : /^PORT=(\d+)\s*$/m.exec(readFileSync(env, 'utf8'))?.[1];
-    const cards = s.cards;
-    const on = s.branch && port ? onOf(s.branch) : '';
-    const mark = s.isMain ? '' : s.state === 'locked' ? '  locked' : s.state === 'spec saved' ? '  merged with a local spec' : s.state === 'merged' ? '  finished (merged)' : s.state === 'uncommitted' ? '  uncommitted work' : '';
-    const shown = cards.length ? `  card${cards.length > 1 ? 's' : ''} ${cards.map((c) => `#${c}`).join(', ')}` : '';
-    console.log(`${s.row}${port ? `  port ${port}` : ''}${shown}${on ? `  on ${on}` : ''}${mark}${claimed.get(s.branch) ? `\n${claimed.get(s.branch)}` : ''}`);
-  }
-  const odd = strangers(all);
-  if (odd.length) console.log(strangerNote(odd));
-  if (all.some((s) => !s.isMain && s.state === 'merged')) console.log('\nFinished sessions can be taken away: node workflow/scripts/session.mjs --clean');
-  console.log(`\nPorts in use by sessions: ${[...ports].sort().join(', ') || 'none'} (main uses ${MAIN_PORT}, see ${basename(main)}/.env)`);
-  const s = mainState(false);
-  if (FLOW === 'pr') { console.log('Pull request flow: review and merge each PR separately.'); return; }
-  console.log(s.ahead.length ? `${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');
-}
-
 /** --beside with no topic: the session this folder is. */
 function besideTopic() {
   const t = gitQuiet(process.cwd(), 'branch', '--show-current');
@@ -375,9 +331,9 @@ const textOf = (flag) => { const v = valueOf(flag); return v === undefined ? und
 const promptOf = (flag) => asTyped(textOf(flag));
 try {
   getSessionContext();
-  if (a === '--list') list();
+  if (a === '--list') list({ onOf, claimLines });
   else if (a === '--resume') resume(textOf('--resume'), textOf('--card'));
-  else if (a === '--clean') clean(has('--yes'));
+  else if (a === '--clean') clean(has('--yes'), remove);
   else if (a === '--check-main') checkMain();
   else if (a === '--sync') sync();
   else if (a === '--commit-notes') commitNotes(textOf('--commit-notes'));

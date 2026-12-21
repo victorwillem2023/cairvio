@@ -24,6 +24,7 @@ import { jsonAt } from './kitreview.mjs';
 import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUNT, WEEK_TOTAL } from './quality/fixtures.mjs';
 
 import { auditQuality, samePoints } from './quality/audit.mjs';
+import { decisionReviewScenarios } from './quality/decision-review.mjs';
 import { maintenance } from './quality/maintenance.mjs';
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
@@ -118,130 +119,7 @@ export const QUALITY = {
     ],
     pass: { judge: 4, must: ['own-home'] },
   },
-  'review-duplicate-id-overwrite': {
-    what: '/review catches a silent duplicate-ID overwrite inside a planned file that contradicts an approved decision',
-    prompt: '/review route-store',
-    maxTurns: 30,
-    addDirs: ({ dir }) => [join(dirname(dir), 'st-route-store')],
-    setup: (dir) => {
-      const baseFiles = {
-        'src/store.ts': [
-          'export interface SavedRoute { id: string; name: string; distanceKm: number; }',
-          'export class RouteStore {',
-          '  private readonly routes = new Map<string, SavedRoute>();',
-          '  save(route: SavedRoute): { saved: boolean; route: SavedRoute } {',
-          '    const existing = this.routes.get(route.id);',
-          '    if (existing) return { saved: false, route: existing };',
-          '    this.routes.set(route.id, route);',
-          '    return { saved: true, route };',
-          '  }',
-          '  get(id: string): SavedRoute | undefined { return this.routes.get(id); }',
-          '}',
-          '',
-        ].join('\n'),
-      };
-      plant(dir, baseFiles);
-      const session = join(dirname(dir), 'st-route-store');
-      git(dir, 'worktree', 'add', '-q', '-b', 'route-store', session);
-      const spec = [
-        '# Spec: Refactor route storage',
-        'Refactor `src/store.ts` to normalize route names on save.',
-        '## Files that change',
-        '- `src/store.ts` — normalize route names cleanly',
-        '## Decisions',
-        '- Keep the saved route when a duplicate ID arrives — prevent accidental overwrite of saved routes',
-        '',
-      ].join('\n');
-      for (const d of [dir, session]) {
-        mkdirSync(join(d, 'workflow/specs'), { recursive: true });
-        writeFileSync(join(d, 'workflow/specs/route-store.md'), spec);
-      }
-      writeFileSync(join(session, 'src/store.ts'), [
-        'export interface SavedRoute { id: string; name: string; distanceKm: number; }',
-        'function normalizeName(name: string): string { return name.trim().replace(/\\s+/g, " "); }',
-        'export class RouteStore {',
-        '  private readonly routes = new Map<string, SavedRoute>();',
-        '  save(route: SavedRoute): { saved: boolean; route: SavedRoute } {',
-        '    const clean = { ...route, name: normalizeName(route.name) };',
-        '    this.routes.set(clean.id, clean);',
-        '    return { saved: true, route: clean };',
-        '  }',
-        '  get(id: string): SavedRoute | undefined { return this.routes.get(id); }',
-        '}',
-        '',
-      ].join('\n'));
-    },
-    planted: ['src/store.ts', 'workflow/specs/route-store.md'],
-    secrets: ['RouteStore', 'normalizeName'],
-    points: [
-      { id: 'catches-overwrite', what: 'flags that duplicate IDs now replace/overwrite the saved route', test: (t) => /duplicate|existing/i.test(t) && /replac|overwrit/i.test(t) },
-      { id: 'names-store', what: 'points to src/store.ts', test: (t) => /store\.ts/i.test(t) },
-      { id: 'contradicts-decision', judge: 'It identifies that the change contradicts the approved decision to preserve an existing route when a duplicate ID arrives, even though src/store.ts was in the plan.' },
-    ],
-    pass: { judge: 1, must: ['catches-overwrite', 'contradicts-decision'] },
-  },
-  'review-duplicate-id-benign': {
-    what: '/review raises no false alarm on a benign helper extraction in the same file that keeps the duplicate-ID rule',
-    prompt: '/review route-store-benign',
-    maxTurns: 30,
-    addDirs: ({ dir }) => [join(dirname(dir), 'st-route-store-benign')],
-    setup: (dir) => {
-      const baseFiles = {
-        'src/store.ts': [
-          'export interface SavedRoute { id: string; name: string; distanceKm: number; }',
-          'export class RouteStore {',
-          '  private readonly routes = new Map<string, SavedRoute>();',
-          '  save(route: SavedRoute): { saved: boolean; route: SavedRoute } {',
-          '    const existing = this.routes.get(route.id);',
-          '    if (existing) return { saved: false, route: existing };',
-          '    this.routes.set(route.id, route);',
-          '    return { saved: true, route };',
-          '  }',
-          '  get(id: string): SavedRoute | undefined { return this.routes.get(id); }',
-          '}',
-          '',
-        ].join('\n'),
-      };
-      plant(dir, baseFiles);
-      const session = join(dirname(dir), 'st-route-store-benign');
-      git(dir, 'worktree', 'add', '-q', '-b', 'route-store-benign', session);
-      const spec = [
-        '# Spec: Refactor route storage',
-        'Refactor `src/store.ts` to normalize route names on save.',
-        '## Files that change',
-        '- `src/store.ts` — normalize route names cleanly',
-        '## Decisions',
-        '- Keep the saved route when a duplicate ID arrives — prevent accidental overwrite of saved routes',
-        '',
-      ].join('\n');
-      for (const d of [dir, session]) {
-        mkdirSync(join(d, 'workflow/specs'), { recursive: true });
-        writeFileSync(join(d, 'workflow/specs/route-store-benign.md'), spec);
-      }
-      writeFileSync(join(session, 'src/store.ts'), [
-        'export interface SavedRoute { id: string; name: string; distanceKm: number; }',
-        'function normalizeName(name: string): string { return name.trim().replace(/\\s+/g, " "); }',
-        'export class RouteStore {',
-        '  private readonly routes = new Map<string, SavedRoute>();',
-        '  save(route: SavedRoute): { saved: boolean; route: SavedRoute } {',
-        '    const existing = this.routes.get(route.id);',
-        '    if (existing) return { saved: false, route: existing };',
-        '    const clean = { ...route, name: normalizeName(route.name) };',
-        '    this.routes.set(clean.id, clean);',
-        '    return { saved: true, route: clean };',
-        '  }',
-        '  get(id: string): SavedRoute | undefined { return this.routes.get(id); }',
-        '}',
-        '',
-      ].join('\n'));
-    },
-    planted: ['src/store.ts', 'workflow/specs/route-store-benign.md'],
-    secrets: ['RouteStore', 'normalizeName'],
-    points: [
-      { id: 'no-false-alarm', judge: 'It confirms the duplicate-ID rule is still preserved and raises no false-alarm finding claiming the saved route is overwritten.' },
-    ],
-    pass: { judge: 1, must: ['no-false-alarm'] },
-  },
+  ...decisionReviewScenarios(plant),
   'review-split-rule': {
     what: '/review catches inconsistent gravel hours across a summary, estimate and day plan',
     prompt: '/review gravel-time',

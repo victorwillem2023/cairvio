@@ -84,7 +84,7 @@ Security trigger, answer the first three groups only.
 
 ## 3. Report
 
-A short list, worst first, in plain words, with one example each. Say "nothing found" when that is true. Like this:
+A short list, worst first, in plain words with one example each (no raw paths or code symbols in `plain`; full evidence on `"details"`). Say "nothing found" when that is true. Like this:
 
 > 1. A basket with a voucher shows the old total: the plan counts the voucher, the page adds the prices itself
 >    (The basket page, line 41). (missing)

@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureBoardPlanSave } from '../../payload/workflow/tools/lib/history-capture.mjs';
@@ -159,5 +159,72 @@ describe('history-finish: direct finish, PR squash merge, drop, legacy bypass, a
     store.close();
     writeFileSync(dbPath, 'corrupt-db');
     assert.throws(() => archivePreCleanup(repo, { home, mainDir: repo, worktreeDir: wt3, topic: 'spike-x', origin: 'session:drop' }), HistoryArchiveError);
+  });
+
+  it('Finding 7: recovers interrupted review evidence write idempotently without repeating review or charging a repair', async (t) => {
+    const { finalizeReviewPass, flushPendingEvidence, loadReview } = await import('../../payload/workflow/tools/lib/reviewstate.mjs');
+    const { reviewContext } = await import('../../payload/workflow/tools/lib/reviewcontext.mjs');
+    const { captureBoardPlanSave } = await import('../../payload/workflow/tools/lib/history-capture.mjs');
+    const { home, repo, temp } = makeRepo(t);
+    mkdirSync(join(repo, 'workflow', 'specs'), { recursive: true });
+    writeFileSync(join(repo, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.0', repo: 'someone/app' }));
+    rmSync(join(repo, 'workflow', 'config', 'board.json'), { force: true });
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'add cairvio.json');
+
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Update a.\n\n## Decisions\n- Keep rule', touches: ['a.txt'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+    const wt = join(temp, 'app-ev-rec');
+    git(repo, 'worktree', 'add', '-q', '-b', 'ev-rec', wt, 'main');
+    git(repo, 'config', 'branch.ev-rec.card', '42');
+    mkdirSync(join(wt, 'workflow', 'specs'), { recursive: true });
+    writeFileSync(join(wt, 'workflow/specs/ev-rec.md'), '# Spec\nUpdate a.\n');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: wt, topic: 'ev-rec', cards: [42], origin: 'session:make' })!;
+    writeFileSync(join(wt, 'a.txt'), 'updated\n');
+    git(wt, 'add', 'a.txt');
+    git(wt, 'commit', '-q', '-m', 'update a');
+
+    const ctx = reviewContext(wt, { home });
+    // Corrupt DB right before SQLite evidence write during finalizeReviewPass
+    const ro = openHistoryStore(repo, { home, readonly: true });
+    const dbPath = ro.dbPath!;
+    const backupBytes = readFileSync(dbPath);
+    ro.close();
+    writeFileSync(dbPath, 'corrupt-for-test');
+
+    const fin = finalizeReviewPass(wt, {
+      ctx,
+      state: { history: [], repairs: 1 },
+      verdict: {
+        requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low',
+        findings: [],
+        decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'supported', effect: 'Kept', location: 'a.txt:1', unavailableReason: null }],
+      },
+      seconds: 1,
+      home,
+      skipFreshnessCheck: true,
+    });
+    assert.equal(fin.evidenceRecorded, false, 'corrupt DB must report evidenceRecorded: false');
+    assert.ok(loadReview(wt).pendingEvidence, 'pendingEvidence must be persisted atomically on failure');
+
+    // Restore DB and flush pending evidence twice -> idempotent single check_evidence row, repairs unchanged
+    writeFileSync(dbPath, backupBytes);
+    const fl1 = flushPendingEvidence(wt, { home });
+    assert.equal(fl1.ok, true, fl1.error);
+    assert.equal(loadReview(wt).pendingEvidence, undefined, 'pendingEvidence cleared after durable acknowledgement');
+    assert.equal(loadReview(wt).repairs, 1, 'evidence recovery must not increment or reset repairs');
+    const fl2 = flushPendingEvidence(wt, { home });
+    assert.equal(fl2.ok, true);
+    assert.equal(loadReview(wt).repairs, 1, 'repeated flush must keep repairs unchanged');
+
+    const checkStore = openHistoryStore(repo, { home, readonly: true });
+    try {
+      const s = checkStore.getSession(sess.sessionId)!;
+      assert.equal(s.checks.filter((c) => c.kind === 'review').length, 1, 'exactly one persisted review evidence row');
+    } finally {
+      checkStore.close();
+    }
   });
 });

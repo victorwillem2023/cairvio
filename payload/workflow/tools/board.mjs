@@ -79,6 +79,7 @@ import { standalone } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
 import { captureBoardPlanSave, findPendingPartialSave, recordLocalAmendment } from './lib/history-capture.mjs';
 import { proposeDecision, resolveDecision } from './lib/history-decisions.mjs';
+import { adoptBoardPlanRevision } from './lib/history-session.mjs';
 import { openHistoryStore } from './lib/history-store.mjs';
 
 const root = standalone?.projectRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -1052,6 +1053,20 @@ async function main() {
       }
       throw err;
     }
+  } else if (argv.includes('--plan-adopt')) {
+    const ref = cardRef(value('--plan-adopt'));
+    const sessionId = value('--session');
+    const revisionId = value('--revision');
+    if (!sessionId || sessionId.startsWith('--')) throw new BoardError(`Pass --session <full-id> for --plan-adopt on ${ref.label}.`);
+    if (!revisionId || revisionId.startsWith('--')) throw new BoardError(`Pass --revision <revision-id> for --plan-adopt on ${ref.label}.`);
+    const res = adoptBoardPlanRevision(root, {
+      sessionId,
+      boardRepo: ref.board.repo,
+      cardNumber: ref.number,
+      expectedRevisionId: revisionId,
+      origin: 'board:--plan-adopt',
+    });
+    console.log(`history: ${ref.label} adopted approved board plan ${res.adoptedRevisionId.slice(0, 8)} for session ${sessionId}`);
   } else if (argv.includes('--plan-amend')) {
     const ref = cardRef(value('--plan-amend'));
     const sessionId = value('--session');

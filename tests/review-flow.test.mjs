@@ -328,3 +328,110 @@ test('matched pair: duplicate-ID overwrite vs benign helper extraction withholds
   const validatedB = validateDecisionAssessment(validSupported, ctxB, main);
   assert.equal(validatedB[0].assessment, 'supported');
 });
+
+test('Finding 2: private local proposal statements, reasons and amendments never leak into provider prompts or default handover output', async t => {
+  const { reviewContext } = await import('../payload/workflow/tools/lib/reviewcontext.mjs');
+  const { captureBoardPlanSave, recordLocalAmendment } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { proposeDecision, resolveDecision } = await import('../payload/workflow/tools/lib/history-decisions.mjs');
+  const { buildSessionReport } = await import('../payload/workflow/tools/lib/history-diff.mjs');
+  const { renderHandoverSummary } = await import('../payload/workflow/tools/lib/history-render.mjs');
+  const { main, git } = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-priv-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+
+  mkdirSync(join(main, 'src'), { recursive: true });
+  mkdirSync(join(main, 'workflow', 'specs'), { recursive: true });
+  writeFileSync(join(main, 'src/store.ts'), 'export const x = 1;\n');
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.0', repo: 'someone/app' }));
+  git('add', '.'); git('commit', '-qm', 'init');
+
+  captureBoardPlanSave(main, {
+    home, boardRepo: 'someone/app', cardNumber: 42,
+    text: 'Store refactor.\n\n## Decisions\n- Keep saved route on duplicate ID',
+    touches: ['src/store.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+  });
+  git('checkout', '-q', '-b', 'priv-a');
+  git('config', 'branch.priv-a.card', '42');
+  writeFileSync(join(main, 'workflow/specs/priv-a.md'), '# Spec\nStore refactor.\n');
+  const sessA = captureSessionStart(main, { home, mainDir: main, worktreeDir: main, topic: 'priv-a', cards: [42] });
+
+  const M_STMT = 'PRIVATE_MARKER_STATEMENT_9911';
+  const M_REASON = 'PRIVATE_MARKER_REASON_8822';
+  const M_AMEND = 'PRIVATE_MARKER_AMENDMENT_7733';
+
+  const prop = proposeDecision(main, {
+    home, mainDir: main, worktreeDir: main, boardRepo: 'someone/app', cardNumber: 42,
+    sessionId: sessA.sessionId, statement: M_STMT, reason: M_REASON, location: 'src/store.ts:1', kind: 'departure',
+  });
+  recordLocalAmendment(main, {
+    home, sessionId: sessA.sessionId, boardRepo: 'someone/app', cardNumber: 42,
+    text: `Local note: ${M_AMEND}`, paths: ['src/store.ts'],
+  });
+
+  // Pending state: default handover must NOT echo private statement/reason/amendment
+  const pendingSummary = renderHandoverSummary(buildSessionReport(main, { home, sessionId: sessA.sessionId }));
+  assert.equal(pendingSummary.includes(M_STMT), false, 'default handover must not leak private proposal statement');
+  assert.equal(pendingSummary.includes(M_REASON), false, 'default handover must not leak private proposal reason');
+  assert.equal(pendingSummary.includes(M_AMEND), false, 'default handover must not leak private amendment');
+
+  // Approve the local proposal -> STILL must NOT leak into provider prompt even though approved and sharing planRevisionId!
+  resolveDecision(main, {
+    home, boardRepo: 'someone/app', cardNumber: 42, decisionId: prop.decision.decisionId,
+    sessionId: sessA.sessionId, status: 'approved', reason: 'Local approval',
+  });
+  writeFileSync(join(main, 'src/store.ts'), 'export const x = 2;\n');
+  const ctxA = reviewContext(main, { tree: treeOf(main), base: 'main', home });
+  const promptA = reviewInput(main, ctxA, null);
+  assert.equal(promptA.includes(M_STMT), false, 'approved local proposal must not leak into external reviewer prompt');
+  assert.equal(promptA.includes(M_REASON), false, 'approved local reason must not leak into external reviewer prompt');
+  assert.equal(promptA.includes(M_AMEND), false, 'private amendment must not leak into external reviewer prompt');
+  assert.ok(ctxA.unavailableLocalDecisions >= 1, 'private approved local decision must be counted as unavailableLocalDecisions');
+});
+
+test('Finding 6: supported assessment without location is rejected', async t => {
+  const { validateDecisionAssessment } = await import('../payload/workflow/tools/lib/reviewer.mjs');
+  const { main, git } = project(t);
+  mkdirSync(join(main, 'src'), { recursive: true });
+  writeFileSync(join(main, 'src/store.ts'), 'export const x = 1;\n');
+  git('add', '.'); git('commit', '-qm', 'init');
+  const ctx = {
+    base: 'main', tree: treeOf(main), cards: [42],
+    decisionRefs: [{ ref: 'D1', cardNumber: 42, decisionId: 'd1', statement: 'Keep saved route', reason: null }],
+  };
+  assert.throws(() => validateDecisionAssessment({
+    requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low',
+    findings: [],
+    decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'supported', effect: 'Looks fine', location: null, unavailableReason: 'Cannot access the changed file' }],
+  }, ctx, main), /location/i);
+});
+
+test('Finding 9: scope change after spending both repairs preserves spent repair count and blocks new repairs on persisting blocker', async () => {
+  const { nextStep, recordVerdict } = await import('../payload/workflow/tools/lib/reviewstate.mjs');
+  const blocker = { kind: 'missing', action: 'block', location: 'src/a.ts:1', evidence: 'Still missing validation' };
+  const owner = { kind: 'requirements', action: 'owner', location: 'src/store.ts:4', evidence: 'Rule changed', decisionRef: 'D1' };
+  let state = { history: [], repairs: 0 };
+  const ctx1 = { key: 'k1', tree: 't1', scope: 's1', due: true };
+  state = recordVerdict(ctx1, state, { findings: [blocker], uncertainty: 'low' }, 1);
+  // Repair 1
+  const ctx2 = { key: 'k2', tree: 't2', scope: 's1', due: true };
+  state = recordVerdict(ctx2, state, { findings: [blocker], uncertainty: 'low' }, 1);
+  assert.equal(state.repairs, 1);
+  // Repair 2 (limit reached)
+  const ctx3 = { key: 'k3', tree: 't3', scope: 's1', due: true };
+  state = recordVerdict(ctx3, state, { findings: [blocker, owner], uncertainty: 'low' }, 1);
+  assert.equal(state.repairs, 2);
+  assert.equal(nextStep(ctx3, state), 'owner');
+
+  // Adopt a new approved plan (scope changes s1 -> s2) -> permits fresh assessment, MUST NOT reset repairs to 0!
+  const ctx4 = { key: 'k4', tree: 't4', scope: 's2', due: true };
+  assert.equal(nextStep(ctx4, state), 'review');
+  state = recordVerdict(ctx4, state, { findings: [blocker], uncertainty: 'low' }, 1);
+  assert.equal(state.repairs, 2, 'scope change must preserve spent repair count');
+  assert.equal(nextStep(ctx4, state), 'owner', 'persisting blocker at repair limit must stop for owner, not grant new repair');
+
+  // Genuinely corrected candidate (0 blockers) under new scope -> passes ready
+  const ctx5 = { key: 'k5', tree: 't5', scope: 's3', due: true };
+  state = recordVerdict(ctx5, state, { findings: [], uncertainty: 'low' }, 1);
+  assert.equal(nextStep(ctx5, state), 'ready');
+});

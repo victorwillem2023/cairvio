@@ -303,4 +303,65 @@ describe('history-diff & history-render: end-to-end offline card & session repor
     const afterReject = buildSessionReport(repo, { home, sessionId: sess.sessionId });
     assert.equal(afterReject.decisionSummary?.needsOwnerDecision, false);
   });
+
+  it('Finding 8: combined multi-card session compares scope against the union of all active cards approved paths', (t) => {
+    const { home, repo } = makeRepo(t);
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Card 42 updates a.ts', touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 43,
+      text: 'Card 43 updates b.ts', touches: ['src/b.ts'], approvedOn: '2026-12-21', commentId: 'c-43',
+    });
+
+    git(repo, 'checkout', '-q', '-b', 'combined');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'combined', cards: [42, 43] })!;
+    writeFileSync(join(repo, 'src/a.ts'), 'export const a = 1;\n');
+    writeFileSync(join(repo, 'src/b.ts'), 'export const b = 1;\n');
+
+    const rep1 = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(rep1.scope?.status, 'compared');
+    assert.deepEqual(rep1.scope?.unexplained, [], 'both a.ts and b.ts are approved across the combined session');
+
+    // Add an unplanned file c.ts -> ONLY c.ts is unexplained
+    writeFileSync(join(repo, 'src/c.ts'), 'export const c = 1;\n');
+    const rep2 = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.deepEqual(rep2.scope?.unexplained, ['src/c.ts']);
+  });
+
+  it('Finding 6: dirty uncommitted edit, committed edit, or untracked file suppresses old clean handover message', (t) => {
+    const { home, repo } = makeRepo(t);
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Store.\n\n## Decisions\n- Keep saved route on duplicate ID',
+      touches: ['src/server.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+    git(repo, 'checkout', '-q', '-b', 'clean-then-dirty');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'clean-then-dirty', cards: [42] })!;
+    const headTree = git(repo, 'rev-parse', 'HEAD^{tree}');
+    captureCheckEvidence(repo, {
+      home, mainDir: repo, worktreeDir: repo, topic: 'clean-then-dirty',
+      kind: 'review', candidateTree: headTree, reviewKey: 'rk-clean', status: 'ready',
+      summary: {
+        reviewContractVersion: 2, findings: 0, blocks: 0, owners: 0, advice: 0, uncertainty: 'low',
+        decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'supported', effect: 'Guard kept', location: 'src/server.ts:1', unavailableReason: null }],
+      },
+    });
+    // Clean committed state -> clean 1-line summary
+    const cleanText = renderHandoverSummary(buildSessionReport(repo, { home, sessionId: sess.sessionId }));
+    assert.match(cleanText, /no change to the 1 approved choice/i);
+
+    // Uncommitted edit -> MUST NOT repeat clean result!
+    writeFileSync(join(repo, 'src/server.ts'), 'export const s = 2; // guard removed\n');
+    const dirtyText = renderHandoverSummary(buildSessionReport(repo, { home, sessionId: sess.sessionId }));
+    assert.equal(/no change to the 1 approved choice/i.test(dirtyText), false, 'dirty worktree must suppress old clean message');
+
+    // Commit the edit -> tree changed -> stale -> MUST NOT repeat clean result!
+    git(repo, 'add', 'src/server.ts');
+    git(repo, 'commit', '-q', '-m', 'remove guard');
+    const staleText = renderHandoverSummary(buildSessionReport(repo, { home, sessionId: sess.sessionId }));
+    assert.equal(/no change to the 1 approved choice/i.test(staleText), false, 'committed edit must suppress old clean message');
+    assert.match(staleText, /stale/i);
+  });
 });

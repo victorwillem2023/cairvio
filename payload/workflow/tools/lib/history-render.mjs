@@ -214,6 +214,10 @@ export function renderHandoverSummary(report, { details = false, reviewSkipped =
     const lines = [];
     if (effectiveSkipped) {
       lines.push(fit(`${cardLabel} · Decisions: review skipped (no independent check of silent edits).`));
+    } else if (ds.reviewStatus === 'stale') {
+      lines.push(fit(`${cardLabel} · Decisions: previous review is stale after later edits (re-run review).`));
+    } else if (ds.reviewStatus === 'unknown') {
+      lines.push(fit(`${cardLabel} · Decisions: review freshness unknown (uncommitted or untracked edits).`));
     } else if (ds.reviewStatus === 'reviewed' && ds.supportedCount > 0) {
       const plural = ds.supportedCount === 1 ? 'approved choice' : 'approved choices';
       lines.push(fit(`${cardLabel} · Decisions: the reviewer found no change to the ${ds.supportedCount} ${plural}.`));
@@ -227,6 +231,10 @@ export function renderHandoverSummary(report, { details = false, reviewSkipped =
     }
     if (ds.privateAmendmentCount > 0) {
       lines.push(fit(`Private amendments · ${ds.privateAmendmentCount} local (cairvio history --session ${fullId} --details)`));
+    }
+    const outside = report.scope?.outsideOriginal ?? [];
+    if (outside.length) {
+      lines.push(fit(`Scope · ${outside.length} path${outside.length === 1 ? '' : 's'} outside original plan: ${outside.slice(0, 3).join(', ')}`));
     }
     return lines.join('\n');
   }
@@ -257,9 +265,11 @@ export function renderHandoverSummary(report, { details = false, reviewSkipped =
         lines.push(fit(`Builder also reported a departure (${item.linkedProposalId.slice(0, 8)}).${locNote}`));
       }
     } else {
-      const why = item.reason ? ` — ${item.reason}` : '';
+      // Finding 2: never echo private local proposal statements or reasons in default handover output.
       const locNote = item.location ? ` See ${item.location}.` : '';
-      lines.push(fit(`The builder proposed: ${item.effect}${why}.${locNote}`));
+      const idNote = item.proposalId ? ` (${item.proposalId.slice(0, 8)})` : '';
+      lines.push(fit(`A local builder departure proposal is pending${idNote}.${locNote}`));
+      lines.push(fit(`Inspect locally: cairvio history --session ${fullId} --details`));
     }
     if (item.affectedAssumptions?.length) {
       lines.push(fit(`Affects linked choice: ${item.affectedAssumptions[0]}`));

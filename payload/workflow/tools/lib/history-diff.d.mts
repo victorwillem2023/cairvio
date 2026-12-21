@@ -83,7 +83,7 @@ export interface SessionDecisionSummaryBlock {
   optionalIdeaCount: number;
   privateAmendmentCount: number;
   unavailableLocalDecisions: number;
-  reviewStatus: 'none' | 'skipped' | 'reviewed';
+  reviewStatus: 'none' | 'skipped' | 'reviewed' | 'stale' | 'unknown';
   gaps: string[];
 }
 

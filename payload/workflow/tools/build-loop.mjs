@@ -28,6 +28,11 @@ function human(r) {
   const lines = [];
   lines.push(`build:loop ${r.status}${r.reason ? ' (' + r.reason + ')' : ''}${r.profile ? ' - profile ' + r.profile : ''}`);
   if (r.message) lines.push('  ' + r.message);
+  if (r.detail) lines.push('  ' + r.detail);
+  if (r.decisionSummary) {
+    for (const l of String(r.decisionSummary).split(/\r?\n/)) lines.push('  ' + l);
+  }
+  if (r.proposalErrors?.length) lines.push('  proposal recording errors: ' + r.proposalErrors.join('; '));
   if (r.tasks) r.tasks.forEach((files, i) => lines.push('  task ' + (i + 1) + '  ' + files.join(', ')));
   if (r.dryRun) {
     for (const [name, route] of Object.entries(r.routes ?? {})) {

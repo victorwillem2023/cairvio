@@ -282,6 +282,12 @@ export function proposeDecision(projectRoot, {
       if (!target) {
         throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" not found on ${boardRepo}#${card}.`);
       }
+      if (target.status !== 'approved') {
+        throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" is "${target.status}" (must be an active approved decision).`);
+      }
+      if (target.sessionId != null && target.sessionId !== resolvedSessionId) {
+        throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" belongs to another session.`);
+      }
       cleanSupersedes = target.decisionId;
     }
 

@@ -105,35 +105,27 @@ function reviewDecisionInputs(dir, { topic, cards, boardRepo, cardPlans, legacy,
 
     for (const cv of view.cardViews) {
       seenCardNums.add(cv.cardNumber);
+      const activeRev = cv.activeRevision ?? cv.pinnedRevision ?? null;
+      // Finding 4: never silently switch to a newer approved board plan; require explicit reconciliation.
+      if (cv.latestBoardPlan?.needsReconciliation && cv.latestBoardPlan.isApproved) {
+        throw Error(
+          `Board plan for #${cv.cardNumber} changed (${activeRev?.revisionId?.slice(0, 8) ?? 'none'} -> ${cv.latestBoardPlan.revisionId.slice(0, 8)}). ` +
+          `Reconcile explicitly before review or delivery: cairvio board --plan-adopt ${cv.cardNumber} --session ${sessionId} --revision ${cv.latestBoardPlan.revisionId}`,
+        );
+      }
       baselineSig.push({
         boardRepo: cv.boardRepo,
         cardNumber: cv.cardNumber,
         pinnedRevId: cv.pinnedRevision?.revisionId ?? null,
-        pinnedDigest: cv.pinnedRevision?.digest ?? null,
-        pinnedApproved: cv.pinnedRevision?.isApproved ?? false,
+        activeRevId: activeRev?.revisionId ?? null,
+        activeDigest: activeRev?.digest ?? null,
+        activeApproved: activeRev?.isApproved ?? false,
         latestApprovedRevId: cv.latestApprovedBoardPlan?.revisionId ?? null,
       });
-      // If a newer approved board plan exists than the pinned baseline, review against that newer approved plan's decisions.
-      const useNewerApproved = Boolean(cv.latestBoardPlan?.isNewerThanPinned && cv.latestBoardPlan.isApproved && cv.latestApprovedBoardPlan);
-      if (useNewerApproved) {
-        for (const item of extractDecisionsFromText(cv.latestApprovedBoardPlan.text)) {
-          if (item.hintStatus !== 'approved') continue;
-          idx++;
-          decisionRefs.push({
-            ref: `D${idx}`,
-            cardNumber: cv.cardNumber,
-            decisionId: null,
-            statement: item.statement,
-            reason: item.reason,
-          });
-        }
-      } else for (const d of cv.effectiveDecisions) {
-        // Never share decisions extracted from a private local_amendment with an external reviewer.
-        if (d.planRevisionId && privateRevIds.has(d.planRevisionId)) {
-          unavailableLocalDecisions++;
-          continue;
-        }
-        if (d.sessionId && !d.planRevisionId && d.authority !== 'workflow_recorded') {
+      // Finding 2: only share authorized public board-plan decisions (sessionId === null AND backed by a public planRevisionId).
+      // Local card-level or session-level proposals (even if approved) stay private and increment unavailableLocalDecisions.
+      for (const d of cv.effectiveDecisions) {
+        if (d.sessionId != null || !d.planRevisionId || privateRevIds.has(d.planRevisionId)) {
           unavailableLocalDecisions++;
           continue;
         }

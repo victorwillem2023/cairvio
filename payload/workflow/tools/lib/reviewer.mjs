@@ -145,6 +145,9 @@ export function validateDecisionAssessment(verdict, ctx, dir = null) {
         }
       }
     } else {
+      if (assessment === 'supported') {
+        throw Error(`Invalid decisionAssessment for ${ref}: "supported" requires a valid location in the reviewed snapshot.`);
+      }
       const reason = typeof entry.unavailableReason === 'string' ? entry.unavailableReason.trim() : '';
       if (!reason || reason.length > 300) {
         throw Error(`Invalid decisionAssessment for ${ref}: require location or unavailableReason.`);

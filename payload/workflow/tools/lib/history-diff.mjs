@@ -273,7 +273,7 @@ function findConcurrentOverlaps(projectRoot, store, session, ownPaths) {
   return overlaps;
 }
 
-function buildSessionView(projectRoot, store, session, focusCard = null) {
+function buildSessionView(projectRoot, store, session, focusCard = null, { expectedReviewKey = null } = {}) {
   const targetCard = focusCard
     ? (session.cards.find((c) => c.boardRepo === focusCard.boardRepo && c.cardNumber === focusCard.cardNumber) ?? session.cards[0] ?? null)
     : (session.cards[0] ?? null);
@@ -324,11 +324,27 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
       createdAt: r.createdAt,
     }));
 
+  const partitioned = buildSessionCardViews(store, session);
+  const scopedViewsForScope = focusCard
+    ? partitioned.cardViews.filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
+    : partitioned.cardViews;
+  // Finding 8: in a combined multi-card session, compare against the deduplicated union of all active cards' approved paths.
+  // If any bound card lacks declared paths, report scope as unknown rather than falsely marking its files unexplained.
+  let approvedScopePaths;
+  if (scopedViewsForScope.length > 0) {
+    const anyMissing = scopedViewsForScope.some((cv) => !((cv.activeRevision ?? cv.pinnedRevision)?.paths?.length));
+    approvedScopePaths = anyMissing
+      ? []
+      : [...new Set(scopedViewsForScope.flatMap((cv) => (cv.activeRevision ?? cv.pinnedRevision)?.paths ?? []))].sort(asciiCmp);
+  } else {
+    approvedScopePaths = originalPlan?.paths ?? [];
+  }
+
   const latestRev = amendments.at(-1) ?? originalPlan;
   const allAmendmentPaths = [...new Set(amendments.flatMap((r) => r.paths))].sort(asciiCmp);
   const { changedFiles, currentTree, isDirty, source: diffSource } = resolveChangedFilesAndTree(projectRoot, session);
   const scope = compareScope({
-    originalPaths: originalPlan?.paths ?? [],
+    originalPaths: approvedScopePaths,
     amendmentPaths: allAmendmentPaths,
     changedFiles,
   });
@@ -369,7 +385,6 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
     updatedAt: d.updatedAt,
   }));
 
-  const partitioned = buildSessionCardViews(store, session);
   const staleAssumptions = findStaleAssumptions(store, decisions);
   const ownPaths = [...new Set([...collectDeclaredPathsForSession(store, session), ...(changedFiles ?? [])])].sort(asciiCmp);
   const concurrentOverlaps = findConcurrentOverlaps(projectRoot, store, session, ownPaths);
@@ -380,11 +395,18 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
       ? latestReview.summary.cardRevisions[focusKey]
       : latestReview.planRevisionId)
     : null;
-  const reviewIsStale = Boolean(latestReview) && (
+  const liveKeyMatches = Boolean(expectedReviewKey) && Boolean(latestReview?.reviewKey) && latestReview.reviewKey === expectedReviewKey;
+  const reviewIsStale = Boolean(latestReview) && !liveKeyMatches && (
     (Boolean(latestRev?.revisionId) && latestReviewRev !== latestRev.revisionId) ||
-    (Boolean(currentTree) && Boolean(latestReview.candidateTree) && latestReview.candidateTree !== currentTree)
+    (Boolean(currentTree) && Boolean(latestReview.candidateTree) && latestReview.candidateTree !== currentTree) ||
+    (Boolean(expectedReviewKey) && Boolean(latestReview.reviewKey) && latestReview.reviewKey !== expectedReviewKey)
   );
-  const decisionSummary = buildDecisionSummary(partitioned, session.checks ?? [], staleAssumptions, { focusCard, reviewIsStale });
+  const reviewFreshnessUnknown = Boolean(latestReview) && !liveKeyMatches && !reviewIsStale && (isDirty || !currentTree);
+  const decisionSummary = buildDecisionSummary(partitioned, session.checks ?? [], staleAssumptions, {
+    focusCard,
+    reviewIsStale,
+    reviewFreshnessUnknown,
+  });
 
   const scopedCardViews = focusCard
     ? partitioned.cardViews.filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
@@ -427,15 +449,16 @@ function buildSessionView(projectRoot, store, session, focusCard = null) {
   };
 }
 
-function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard = null, reviewIsStale = false } = {}) {
+function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard = null, reviewIsStale = false, reviewFreshnessUnknown = false } = {}) {
   const latestReview = (checks ?? []).filter((c) => c.kind === 'review').at(-1) ?? null;
-  const rawReviewAssessments = !reviewIsStale && Array.isArray(latestReview?.summary?.decisionAssessment)
+  const reviewUsable = Boolean(latestReview) && !reviewIsStale && !reviewFreshnessUnknown;
+  const rawReviewAssessments = reviewUsable && Array.isArray(latestReview?.summary?.decisionAssessment)
     ? latestReview.summary.decisionAssessment
     : [];
   const reviewAssessments = focusCard
     ? rawReviewAssessments.filter((a) => a.card == null || a.card === focusCard.cardNumber)
     : rawReviewAssessments;
-  const unavailableLocalDecisions = !reviewIsStale ? (Number(latestReview?.summary?.unavailableLocalDecisions ?? 0) || 0) : 0;
+  const unavailableLocalDecisions = reviewUsable ? (Number(latestReview?.summary?.unavailableLocalDecisions ?? 0) || 0) : 0;
 
   const filteredCardViews = focusCard
     ? (partitioned.cardViews ?? []).filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
@@ -499,6 +522,8 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
 
   for (const p of pendingDepartures) {
     const orig = p.supersedesDecisionId ? (effectiveById.get(p.supersedesDecisionId) ?? null) : null;
+    // Finding 2: only surface public board-plan statements in default handover originalStatement.
+    const publicOriginal = orig && orig.sessionId == null && orig.planRevisionId != null ? orig.statement : null;
     const linkedStale = (staleAssumptions ?? []).filter(
       (st) => st.targetDecisionId === p.supersedesDecisionId || st.fromDecisionId === p.decisionId,
     );
@@ -510,7 +535,7 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
       assessment: p.supersedesDecisionId ? 'contradicted' : 'new_choice',
       decisionId: p.supersedesDecisionId ?? null,
       proposalId: p.decisionId,
-      originalStatement: orig?.statement ?? null,
+      originalStatement: publicOriginal,
       effect: p.statement,
       reason: p.reason ?? null,
       location: p.location ?? null,
@@ -527,9 +552,13 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
 
   const reviewStatus = !latestReview
     ? 'none'
-    : latestReview.status === 'skip'
-      ? 'skipped'
-      : 'reviewed';
+    : reviewIsStale
+      ? 'stale'
+      : reviewFreshnessUnknown
+        ? 'unknown'
+        : latestReview.status === 'skip'
+          ? 'skipped'
+          : 'reviewed';
 
   return {
     needsOwnerDecision: items.length > 0,
@@ -544,7 +573,7 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
 }
 
 /** Builds an offline, read-only history report for one session ID. */
-export function buildSessionReport(projectRoot, { sessionId, home }) {
+export function buildSessionReport(projectRoot, { sessionId, home, expectedReviewKey = null }) {
   const store = openHistoryStore(projectRoot, { home, readonly: true });
   try {
     if (!store.exists) {
@@ -554,7 +583,7 @@ export function buildSessionReport(projectRoot, { sessionId, home }) {
     if (!session) {
       return { schemaVersion: 1, found: false, mode: 'session', sessionId, message: 'No plan recorded for this session.' };
     }
-    return buildSessionView(projectRoot, store, session);
+    return buildSessionView(projectRoot, store, session, null, { expectedReviewKey });
   } finally {
     store.close();
   }

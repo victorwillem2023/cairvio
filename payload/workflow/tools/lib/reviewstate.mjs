@@ -1,5 +1,6 @@
 // Worktree-local evidence. Unfinished repairs survive chat changes and cannot be reset by changing a file.
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { reviewContext, reviewFile } from './reviewcontext.mjs';
 import { compareDecisionAssessment, validateDecisionAssessment } from './reviewer.mjs';
@@ -113,7 +114,8 @@ export function recordVerdict(ctx, state, verdict, seconds) {
     seconds,
     recheck: step === 'recheck',
   };
-  return { history:[...state.history,entry], repairs:entry.recheck ? state.repairs + 1 : 0 };
+  // Finding 9: never reset spent repairs to 0 across scope changes; preserve state.repairs.
+  return { history:[...state.history,entry], repairs:entry.recheck ? state.repairs + 1 : state.repairs };
 }
 
 function ensureMaterialDecisionOwnerFindings(verdict, compared) {
@@ -156,7 +158,10 @@ export function finalizeReviewPass(dir, {
   const validated = validateDecisionAssessment(verdict, ctx, dir);
   const mainDir = mainOf(dir);
   const projectRoot = standalone?.projectRoot ?? mainDir;
-  const view = ctx.sessionId ? readSessionView(projectRoot, { sessionId: ctx.sessionId, home }) : null;
+  let view = null;
+  if (ctx.sessionId) {
+    try { view = readSessionView(projectRoot, { sessionId: ctx.sessionId, home }); } catch { view = null; }
+  }
   const pendingProposals = view
     ? [
         ...view.cardViews.flatMap((cv) => cv.pendingProposals),
@@ -194,67 +199,118 @@ export function finalizeReviewPass(dir, {
   } else {
     nextState = recordVerdict(ctx, state, enrichedVerdict, seconds);
   }
-  saveReview(dir, nextState);
   const step = nextStep(ctx, nextState);
   const entry = nextState.history.at(-1);
 
   let evidenceRecorded = true;
   let evidenceError = null;
   if (ctx.sessionId) {
+    let head = null;
     try {
-      let head = null;
-      try {
-        head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      } catch { /* ignore */ }
-      // Prioritize non-supported assessments (contradicted, new_choice, unclear) so truncation can never hide a blocker.
-      const orderedAssessments = [...compared].sort((a, b) => {
-        const rank = (x) => (x.assessment === 'supported' ? 1 : 0);
-        return rank(a) - rank(b);
-      });
-      const sanitizedAssessments = orderedAssessments.slice(0, 30).map((a) => ({
-        card: a.card,
-        ref: a.ref,
-        decisionId: a.decisionId,
-        originalStatement: a.originalStatement,
-        assessment: a.assessment,
-        effect: a.effect,
-        location: a.location,
-        unavailableReason: a.unavailableReason,
-        origin: a.origin,
-        builderReported: a.builderReported,
-        linkedProposalId: a.linkedProposalId,
-        matchConfidence: a.matchConfidence,
-        unconfirmedFinding: a.unconfirmedFinding,
-      }));
-      captureCheckEvidence(projectRoot, {
+      head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    } catch { /* ignore */ }
+    // Prioritize non-supported assessments (contradicted, new_choice, unclear) so truncation can never hide a blocker.
+    const orderedAssessments = [...compared].sort((a, b) => {
+      const rank = (x) => (x.assessment === 'supported' ? 1 : 0);
+      return rank(a) - rank(b);
+    });
+    const sanitizedAssessments = orderedAssessments.slice(0, 30).map((a) => ({
+      card: a.card,
+      ref: a.ref,
+      decisionId: a.decisionId,
+      originalStatement: a.originalStatement,
+      assessment: a.assessment,
+      effect: a.effect,
+      location: a.location,
+      unavailableReason: a.unavailableReason,
+      origin: a.origin,
+      builderReported: a.builderReported,
+      linkedProposalId: a.linkedProposalId,
+      matchConfidence: a.matchConfidence,
+      unconfirmedFinding: a.unconfirmedFinding,
+    }));
+    const frozenCardRevisions = view
+      ? Object.fromEntries(view.cardViews.map((cv) => [`${cv.boardRepo}#${cv.cardNumber}`, (cv.activeRevision ?? cv.pinnedRevision)?.revisionId ?? null]))
+      : undefined;
+    const frozenPlanRevId = view?.cardViews?.map((cv) => (cv.activeRevision ?? cv.pinnedRevision)?.revisionId).find(Boolean) ?? null;
+    const pendingEvidence = {
+      eventId: `review-evidence:${randomUUID()}`,
+      sessionId: ctx.sessionId,
+      topic: ctx.topic,
+      kind: 'review',
+      planRevisionId: frozenPlanRevId,
+      candidateTree: ctx.tree,
+      candidateCommit: head,
+      reviewKey: ctx.key,
+      status: step,
+      summary: {
+        reviewContractVersion: ctx.reviewContractVersion ?? 2,
+        findings: mergedFindings.length,
+        blocks: mergedFindings.filter((f) => f.action === 'block').length,
+        owners: mergedFindings.filter((f) => f.action === 'owner').length,
+        advice: mergedFindings.filter((f) => f.action === 'advice').length,
+        uncertainty: verdict.uncertainty,
+        unavailableLocalDecisions: ctx.unavailableLocalDecisions ?? 0,
+        decisionAssessment: sanitizedAssessments,
+        ...(frozenCardRevisions && Object.keys(frozenCardRevisions).length ? { cardRevisions: frozenCardRevisions } : {}),
+      },
+      origin,
+    };
+    // Finding 7: atomically persist verdict + pendingEvidence BEFORE SQLite write; clear only after durable ack.
+    nextState = { ...nextState, pendingEvidence };
+    saveReview(dir, nextState);
+    try {
+      const saved = captureCheckEvidence(projectRoot, {
         home,
         mainDir,
         worktreeDir: dir,
-        topic: ctx.topic,
-        kind: 'review',
-        candidateTree: ctx.tree,
-        candidateCommit: head,
-        reviewKey: ctx.key,
-        status: step,
-        summary: {
-          reviewContractVersion: ctx.reviewContractVersion ?? 2,
-          findings: mergedFindings.length,
-          blocks: mergedFindings.filter((f) => f.action === 'block').length,
-          owners: mergedFindings.filter((f) => f.action === 'owner').length,
-          advice: mergedFindings.filter((f) => f.action === 'advice').length,
-          uncertainty: verdict.uncertainty,
-          unavailableLocalDecisions: ctx.unavailableLocalDecisions ?? 0,
-          decisionAssessment: sanitizedAssessments,
-        },
-        origin,
+        ...pendingEvidence,
       });
+      if (!saved) {
+        evidenceRecorded = false;
+        evidenceError = `Tracked session "${ctx.sessionId}" was not found in local history store.`;
+      } else {
+        const { pendingEvidence: _cleared, ...cleanState } = nextState;
+        nextState = cleanState;
+        saveReview(dir, nextState);
+      }
     } catch (err) {
       evidenceRecorded = false;
       evidenceError = err instanceof Error ? err.message : String(err);
     }
+  } else {
+    saveReview(dir, nextState);
   }
 
   return { state: nextState, step, entry, compared, evidenceRecorded, evidenceError };
+}
+
+/**
+ * Finding 7: retries a pending review evidence write using its exact frozen event ID and payload,
+ * without re-running the reviewer, recharging a repair, or attaching the verdict to a newer candidate.
+ */
+export function flushPendingEvidence(dir, { home } = {}) {
+  const state = loadReview(dir);
+  const pending = state.pendingEvidence;
+  if (!pending) return { ok: true, flushed: false };
+  const mainDir = mainOf(dir);
+  const projectRoot = standalone?.projectRoot ?? mainDir;
+  try {
+    const saved = captureCheckEvidence(projectRoot, {
+      home,
+      mainDir,
+      worktreeDir: dir,
+      ...pending,
+    });
+    if (!saved) {
+      return { ok: false, flushed: false, error: `Tracked session "${pending.sessionId}" was not found in local history store.` };
+    }
+    const { pendingEvidence: _cleared, ...cleanState } = state;
+    saveReview(dir, cleanState);
+    return { ok: true, flushed: true };
+  } catch (err) {
+    return { ok: false, flushed: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
@@ -290,14 +346,14 @@ export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
  * Shared readiness check for handover, direct finish, and PR completion.
  * Zero-allocation when no history exists; optional ideas and advisory overlaps never block.
  */
-export function checkDecisionReadiness(dir, { home, reviewSkipped = false } = {}) {
+export function checkDecisionReadiness(dir, { home, reviewSkipped = false, expectedReviewKey = null } = {}) {
   try {
     const topic = execFileSync('git', ['branch', '--show-current'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     if (!topic) return { ready: true, needsOwnerDecision: false, summaryText: '', report: null };
     const mainDir = mainOf(dir);
     const sessionId = sessionIdOf(mainDir, topic);
     const projectRoot = standalone?.projectRoot ?? mainDir;
-    const report = sessionId ? buildSessionReport(projectRoot, { sessionId, home }) : null;
+    const report = sessionId ? buildSessionReport(projectRoot, { sessionId, home, expectedReviewKey }) : null;
     if (report?.found) {
       const needsOwnerDecision = Boolean(report.decisionSummary?.needsOwnerDecision);
       const summaryText = renderHandoverSummary(report, { reviewSkipped });
@@ -346,10 +402,15 @@ export function checkDecisionReadiness(dir, { home, reviewSkipped = false } = {}
 }
 
 export function requireReview(dir, opts) {
-  const ctx = reviewContext(dir);
+  // Finding 7: retry any interrupted evidence write before reusing a pass or delivering.
+  const flushed = flushPendingEvidence(dir, { home: opts?.home });
+  if (!flushed.ok) {
+    throw Error(`Pending review evidence write could not be saved (${flushed.error}). Fix local history and retry before handover or finish.`);
+  }
+  const ctx = reviewContext(dir, opts?.tree ? { tree: opts.tree, home: opts?.home } : { home: opts?.home });
   const state = loadReview(dir);
   const step = nextStep(ctx,state);
-  const readiness = checkDecisionReadiness(dir, { home: opts?.home, reviewSkipped: step === 'skip' });
+  const readiness = checkDecisionReadiness(dir, { home: opts?.home, reviewSkipped: step === 'skip', expectedReviewKey: ctx.key });
   if (!gatePassed(dir,ctx.tree,ctx.base,opts)) {
     if (readiness.summaryText) console.log(readiness.summaryText);
     throw Error('Run the gate on the current files before handover or finish. Review pending.');

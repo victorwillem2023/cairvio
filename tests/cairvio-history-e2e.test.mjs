@@ -298,8 +298,8 @@ test('decision review end-to-end: multi-card isolation, freshness invalidation, 
   const ctxAfterEvidence = reviewContext(repo, { home });
   assert.equal(ctxAfterEvidence.key, ctx1.key, 'recording check evidence must not invalidate review key');
 
-  // Readiness blocks while owner decision is unresolved
-  assert.equal(checkDecisionReadiness(repo, { home }).ready, false);
+  // Readiness blocks while owner decision is unresolved (passing live review key for the dirty candidate)
+  assert.equal(checkDecisionReadiness(repo, { home, expectedReviewKey: ctx1.key }).ready, false);
 
   // Builder proposes the departure and owner rejects it -> ctx.key changes & nextStep permits recheck while preserving repairs=1
   const store = openHistoryStore(repo, { home, readonly: true });

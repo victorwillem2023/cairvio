@@ -354,4 +354,61 @@ describe('history-store (Milestone 2): decision ledger, authority rules, and v1-
     assert.equal(parseBuilderProposalResponse({ proposals: [{ statement: 'Change default', kind: 'departure' }] }).status, 'present');
     assert.equal(parseBuilderProposalResponse({ proposals: [{ reason: 'missing statement' }] }).status, 'malformed');
   });
+
+  it('Finding 1: isolates session-local replacements, rejects superseding sibling/pending/already-superseded targets, and handles concurrent approval race', (t) => {
+    const { home, repo } = makeRepo(t);
+    writeFileSync(join(repo, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.0', repo: 'someone/app', board: { repo: 'someone/app' } }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'init');
+
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Route store.\n\n## Decisions\n- Keep saved route on duplicate ID',
+      touches: ['src/store.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+
+    // Session A and Session B on card 42
+    git(repo, 'checkout', '-q', '-b', 'sess-a');
+    const sessA = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'sess-a', cards: [42] })!;
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'checkout', '-q', '-b', 'sess-b');
+    const sessB = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'sess-b', cards: [42] })!;
+
+    const ro = openHistoryStore(repo, { home, readonly: true });
+    const sharedDec = ro.listDecisions({ boardRepo: 'someone/app', cardNumber: 42 })[0];
+    ro.close();
+
+    // A proposes a replacement
+    const propA = proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sessA.sessionId, statement: 'Replace route in A', supersedesDecisionId: sharedDec.decisionId, kind: 'departure',
+    });
+
+    // B tries to supersede A's pending proposal -> MUST be rejected, leaving A still blocked
+    assert.throws(() => proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sessB.sessionId, statement: 'Hijack A proposal', supersedesDecisionId: propA.decision.decisionId, kind: 'departure',
+    }), HistoryConflictError);
+    assert.equal(readSessionView(repo, { home, sessionId: sessA.sessionId })!.cardViews[0].pendingProposals.length, 1);
+
+    // Race two proposals in A against the same effective target -> only first approval may succeed
+    const propA2 = proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sessA.sessionId, statement: 'Merge route in A', supersedesDecisionId: sharedDec.decisionId, kind: 'departure',
+    });
+    resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: propA.decision.decisionId,
+      sessionId: sessA.sessionId, status: 'approved', reason: 'Owner approved first',
+    });
+    assert.throws(() => resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: propA2.decision.decisionId,
+      sessionId: sessA.sessionId, status: 'approved', reason: 'Second racing approval',
+    }), HistoryConflictError);
+
+    // Session A sees its local replacement effective; Session B STILL sees the original shared approved baseline unchanged!
+    const viewA = readSessionView(repo, { home, sessionId: sessA.sessionId })!;
+    const viewB = readSessionView(repo, { home, sessionId: sessB.sessionId })!;
+    assert.deepEqual(viewA.cardViews[0].effectiveDecisions.map((d) => d.statement), ['Replace route in A']);
+    assert.deepEqual(viewB.cardViews[0].effectiveDecisions.map((d) => d.statement), ['Keep saved route on duplicate ID']);
+  });
 });

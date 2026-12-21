@@ -6,10 +6,12 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, gatePassed, loadReview, nextStep } from './lib/reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
 
 function run(dir, { shouldRun = false, builder } = {}) {
+  const flushed = flushPendingEvidence(dir);
+  if (!flushed.ok) throw Error(`Pending review evidence write could not be saved (${flushed.error}). Fix local history and retry.`);
   const ctx = reviewContext(dir);
   let state = loadReview(dir);
   let step = nextStep(ctx,state);

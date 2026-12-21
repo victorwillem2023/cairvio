@@ -177,6 +177,9 @@ export function captureCheckEvidence(projectRoot, {
   mainDir = mainOf(projectRoot),
   worktreeDir = projectRoot,
   topic,
+  sessionId = undefined,
+  eventId = undefined,
+  planRevisionId: explicitPlanRevisionId = undefined,
   kind,
   candidateTree = null,
   candidateCommit = null,
@@ -185,16 +188,20 @@ export function captureCheckEvidence(projectRoot, {
   summary = {},
   origin = kind,
 }) {
-  if (!topic) return null;
-  const sessionId = sessionIdOf(mainDir, topic);
-  if (!sessionId) return null;
-  try { captureWorkingSpec(projectRoot, { home, mainDir, worktreeDir, topic, sessionId, origin }); } catch { /* best-effort */ }
+  if (!topic && !sessionId) return null;
+  const resolvedSessionId = sessionId ?? sessionIdOf(mainDir, topic);
+  if (!resolvedSessionId) return null;
+  if (topic && explicitPlanRevisionId === undefined) {
+    try { captureWorkingSpec(projectRoot, { home, mainDir, worktreeDir, topic, sessionId: resolvedSessionId, origin }); } catch { /* best-effort */ }
+  }
   const store = openHistoryStore(projectRoot, { home, readonly: false });
   try {
-    const sess = store.getSession(sessionId);
+    const sess = store.getSession(resolvedSessionId);
     if (!sess) return null;
-    const planRevisionId = sess.revisions.at(-1)?.revisionId ?? sess.cards.find((c) => c.pinnedRevisionId)?.pinnedRevisionId ?? null;
-    const cardRevisions = Object.fromEntries(
+    const planRevisionId = explicitPlanRevisionId !== undefined
+      ? explicitPlanRevisionId
+      : (sess.revisions.at(-1)?.revisionId ?? sess.cards.find((c) => c.pinnedRevisionId)?.pinnedRevisionId ?? null);
+    const cardRevisions = summary?.cardRevisions ?? Object.fromEntries(
       sess.cards.map((c) => {
         const cardSessionRev = (sess.revisions ?? [])
           .filter((r) => (r.boardRepo === c.boardRepo && r.cardNumber === c.cardNumber) || (sess.cards.length === 1 && r.cardNumber == null))
@@ -203,8 +210,9 @@ export function captureCheckEvidence(projectRoot, {
       }),
     );
     return store.recordCheckEvidence({
+      ...(eventId ? { eventId } : {}),
       origin,
-      sessionId,
+      sessionId: resolvedSessionId,
       kind,
       planRevisionId,
       candidateTree,
@@ -218,19 +226,19 @@ export function captureCheckEvidence(projectRoot, {
   }
 }
 
-function staleAssumptionsFor(store, decisions) {
+function staleAssumptionsFor(store, decisions, locallySupersededBy = new Map()) {
   if (!decisions.length) return [];
   const allDecisions = new Map(store.listDecisions().map((d) => [d.decisionId, d]));
-  const supersededBy = new Map();
+  const supersededBy = new Map(locallySupersededBy);
   for (const d of allDecisions.values()) {
-    if (d.supersedesDecisionId && (d.status === 'approved' || d.status === 'superseded')) {
+    if (d.supersedesDecisionId && (d.status === 'approved' || d.status === 'superseded') && !supersededBy.has(d.supersedesDecisionId)) {
       supersededBy.set(d.supersedesDecisionId, d);
     }
   }
   const resolveReplacement = (id) => {
     let cur = supersededBy.get(id) ?? null;
     const seen = new Set([id]);
-    while (cur && cur.status === 'superseded' && supersededBy.has(cur.decisionId) && !seen.has(cur.decisionId)) {
+    while (cur && (cur.status === 'superseded' || locallySupersededBy.has(cur.decisionId)) && supersededBy.has(cur.decisionId) && !seen.has(cur.decisionId)) {
       seen.add(cur.decisionId);
       cur = supersededBy.get(cur.decisionId);
     }
@@ -241,15 +249,18 @@ function staleAssumptionsFor(store, decisions) {
     for (const link of store.listDecisionLinks({ fromDecisionId: dec.decisionId })) {
       if (link.relation !== 'assumes' && link.relation !== 'depends_on') continue;
       const target = allDecisions.get(link.toDecisionId);
-      if (!target || (target.status !== 'rejected' && target.status !== 'superseded')) continue;
-      const replacement = target.status === 'superseded' ? resolveReplacement(target.decisionId) : null;
+      if (!target) continue;
+      const isLocallySuperseded = locallySupersededBy.has(target.decisionId);
+      const effectiveTargetStatus = isLocallySuperseded ? 'superseded' : target.status;
+      if (effectiveTargetStatus !== 'rejected' && effectiveTargetStatus !== 'superseded') continue;
+      const replacement = effectiveTargetStatus === 'superseded' ? resolveReplacement(target.decisionId) : null;
       stale.push({
         fromDecisionId: dec.decisionId,
         fromStatement: dec.statement,
         relation: link.relation,
         targetDecisionId: target.decisionId,
         targetStatement: target.statement,
-        targetStatus: target.status,
+        targetStatus: effectiveTargetStatus,
         supersededByDecisionId: replacement?.decisionId ?? null,
         supersededByStatement: replacement?.statement ?? null,
         reason: link.reason,
@@ -315,26 +326,39 @@ export function buildSessionCardViews(store, session) {
     const pinnedRev = c.pinnedRevisionId
       ? (cardHistory.revisions.find((r) => r.revisionId === c.pinnedRevisionId) ?? null)
       : null;
+    const adoptedEvents = (cardHistory.events ?? []).filter(
+      (e) => e.kind === 'plan_adopted' && e.sessionId === session.sessionId && e.boardRepo === c.boardRepo && e.cardNumber === c.cardNumber,
+    );
+    const latestAdoptedId = adoptedEvents.at(-1)?.payload?.adoptedRevisionId ?? null;
+    const adoptedRev = latestAdoptedId
+      ? (cardHistory.revisions.find((r) => r.revisionId === latestAdoptedId) ?? null)
+      : null;
+    const activeRev = adoptedRev ?? pinnedRev;
     const latestBoardRev = boardRevs.at(-1) ?? null;
     const latestApprovedBoardRev = [...boardRevs].reverse().find((r) => (approvalsByRev.get(r.revisionId)?.length ?? 0) > 0) ?? null;
     const isNewerThanPinned = Boolean(
       latestBoardRev && (!pinnedRev || (latestBoardRev.revisionId !== pinnedRev.revisionId && latestBoardRev.seq > pinnedRev.seq)),
     );
+    const isNewerThanActive = Boolean(
+      latestBoardRev && (!activeRev || (latestBoardRev.revisionId !== activeRev.revisionId && latestBoardRev.seq > activeRev.seq)),
+    );
 
     const decMap = new Map();
     const allCardDecisions = store.listDecisions({ boardRepo: c.boardRepo, cardNumber: c.cardNumber });
+    const activeRevId = activeRev?.revisionId ?? null;
     for (const d of allCardDecisions) {
       if (d.sessionId) continue;
-      if (c.pinnedRevisionId && d.planRevisionId && d.planRevisionId !== c.pinnedRevisionId) continue;
-      if (!c.pinnedRevisionId && d.planRevisionId) continue;
+      if (activeRevId && d.planRevisionId && d.planRevisionId !== activeRevId) continue;
+      if (!activeRevId && d.planRevisionId) continue;
       decMap.set(d.decisionId, d);
     }
-    // Include approved replacement decisions that superseded a decision in this card's baseline chain.
+    // Include board-level approved replacement decisions that superseded a decision in this card's active baseline chain.
     let grew = true;
     while (grew) {
       grew = false;
       for (const d of allCardDecisions) {
         if (decMap.has(d.decisionId)) continue;
+        if (d.sessionId != null) continue;
         if (d.boardRepo !== c.boardRepo || d.cardNumber !== c.cardNumber) continue;
         if (d.status !== 'approved' && d.status !== 'superseded') continue;
         if (d.authority === 'agent_suggestion') continue;
@@ -350,8 +374,15 @@ export function buildSessionCardViews(store, session) {
       }
     }
     const cardDecisions = [...decMap.values()].sort((a, b) => a.seq - b.seq);
+    // Session-scoped supersession (transitive): any approved or later-superseded local replacement in this session supersedes its target within this session.
+    const locallySupersededBy = new Map();
+    for (const d of cardDecisions) {
+      if (d.sessionId === session.sessionId && (d.status === 'approved' || d.status === 'superseded') && d.authority !== 'agent_suggestion' && d.supersedesDecisionId) {
+        locallySupersededBy.set(d.supersedesDecisionId, d);
+      }
+    }
     const effectiveDecisions = cardDecisions
-      .filter((d) => d.status === 'approved' && d.authority !== 'agent_suggestion')
+      .filter((d) => d.status === 'approved' && d.authority !== 'agent_suggestion' && !locallySupersededBy.has(d.decisionId))
       .map(summarizeDecision);
     const pendingProposals = cardDecisions
       .filter((d) => d.status === 'proposed')
@@ -364,10 +395,12 @@ export function buildSessionCardViews(store, session) {
       boardRepo: c.boardRepo,
       cardNumber: c.cardNumber,
       pinnedRevision: summarizePlanRevision(pinnedRev, pinnedRev ? (approvalsByRev.get(pinnedRev.revisionId) ?? []) : []),
+      activeRevision: summarizePlanRevision(activeRev, activeRev ? (approvalsByRev.get(activeRev.revisionId) ?? []) : []),
       latestBoardPlan: latestBoardRev ? {
         ...summarizePlanRevision(latestBoardRev, approvalsByRev.get(latestBoardRev.revisionId) ?? []),
         isNewerThanPinned,
-        needsReconciliation: isNewerThanPinned,
+        isNewerThanActive,
+        needsReconciliation: isNewerThanActive,
       } : null,
       latestApprovedBoardPlan: summarizePlanRevision(
         latestApprovedBoardRev,
@@ -376,7 +409,7 @@ export function buildSessionCardViews(store, session) {
       effectiveDecisions,
       pendingProposals,
       pendingAmendments,
-      staleAssumptions: staleAssumptionsFor(store, cardDecisions),
+      staleAssumptions: staleAssumptionsFor(store, cardDecisions, locallySupersededBy),
     });
   }
 
@@ -398,6 +431,87 @@ export function buildSessionCardViews(store, session) {
     cardViews,
     sessionLevel,
   };
+}
+
+/**
+ * Explicitly adopts a newer approved board plan revision for one session and card, preserving the original pin.
+ * Rejects unapproved drafts, unknown revisions, and stale confirmations if an even newer approved board plan arrived.
+ */
+export function adoptBoardPlanRevision(projectRoot, {
+  home,
+  sessionId,
+  boardRepo,
+  cardNumber,
+  expectedRevisionId,
+  origin = 'board:--plan-adopt',
+}) {
+  if (!sessionId || !boardRepo || !Number.isSafeInteger(Number(cardNumber)) || Number(cardNumber) <= 0 || !expectedRevisionId) {
+    throw new Error('Plan adoption requires sessionId, boardRepo, cardNumber, and expectedRevisionId.');
+  }
+  const card = Number(cardNumber);
+  const store = openHistoryStore(projectRoot, { home, readonly: false });
+  try {
+    const session = store.getSession(sessionId);
+    if (!session) throw new Error(`Unknown session "${sessionId}".`);
+    const binding = session.cards.find((c) => c.boardRepo === boardRepo && c.cardNumber === card);
+    if (!binding) throw new Error(`Session "${sessionId}" is not bound to ${boardRepo}#${card}.`);
+
+    const cardHistory = store.getCardHistory(boardRepo, card);
+    const boardRevs = cardHistory.revisions.filter((r) => r.sessionId === null);
+    const targetRev = boardRevs.find((r) => r.revisionId === expectedRevisionId);
+    if (!targetRev) throw new Error(`Board plan revision "${expectedRevisionId}" not found on ${boardRepo}#${card}.`);
+    const approvals = cardHistory.approvals.filter((a) => a.revisionId === targetRev.revisionId);
+    if (!approvals.length) {
+      throw new Error(`Board plan revision "${expectedRevisionId}" is a draft with no recorded approval and cannot be adopted.`);
+    }
+    const latestApproved = [...boardRevs].reverse().find((r) => cardHistory.approvals.some((a) => a.revisionId === r.revisionId));
+    if (latestApproved && latestApproved.revisionId !== targetRev.revisionId) {
+      throw new Error(`Stale confirmation: newer approved board plan "${latestApproved.revisionId}" arrived after "${expectedRevisionId}".`);
+    }
+
+    const view = buildSessionCardViews(store, session);
+    const cv = view.cardViews.find((v) => v.boardRepo === boardRepo && v.cardNumber === card);
+    const prevRev = cv?.activeRevision ?? cv?.pinnedRevision ?? null;
+    if (prevRev?.revisionId === targetRev.revisionId) {
+      return {
+        sessionId,
+        boardRepo,
+        cardNumber: card,
+        previousRevisionId: prevRev.revisionId,
+        adoptedRevisionId: targetRev.revisionId,
+        adoptedDigest: targetRev.digest,
+      };
+    }
+
+    store.recordCustomEvent({
+      eventId: `plan-adopt:${sessionId}:${boardRepo}#${card}:${targetRev.revisionId}`,
+      kind: 'plan_adopted',
+      origin,
+      sessionId,
+      boardRepo,
+      cardNumber: card,
+      payload: {
+        sessionId,
+        boardRepo,
+        cardNumber: card,
+        previousRevisionId: prevRev?.revisionId ?? null,
+        previousDigest: prevRev?.digest ?? null,
+        adoptedRevisionId: targetRev.revisionId,
+        adoptedDigest: targetRev.digest,
+        authority: 'workflow_recorded',
+      },
+    });
+    return {
+      sessionId,
+      boardRepo,
+      cardNumber: card,
+      previousRevisionId: prevRev?.revisionId ?? null,
+      adoptedRevisionId: targetRev.revisionId,
+      adoptedDigest: targetRev.digest,
+    };
+  } finally {
+    store.close();
+  }
 }
 
 /**

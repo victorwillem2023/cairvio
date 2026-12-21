@@ -2,7 +2,10 @@
 import { landed } from '../tools/pilot.mjs';
 import { requireReview } from '../tools/lib/reviewstate.mjs';
 import { archivePreCleanup, recordSessionDelivery } from '../tools/lib/history-finish.mjs';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { treeOf } from '../tools/lib/shippass.mjs';
+import { sessionIdOf } from '../tools/lib/history-session.mjs';
 import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, cardOf, sayPartial, moveAndSay,
   looseWork, stopServer, ensureShortcuts, dropSpecs, isAncestor } from './session-core.mjs';
 import { readConfig } from '../tools/lib/config.mjs';
@@ -62,6 +65,41 @@ function requestMerge(pr, head, team) {
   gh('pr', 'merge', id, '--squash', '--match-head-commit', head);
 }
 
+function verifyOpenPullRequestWorktree(dir, topic, head) {
+  if (!existsSync(dir)) {
+    throw new Error(`Session folder "${dir}" is missing for open pull request "${topic}". Restore the worktree (git worktree add "${dir}" "${topic}"), run gate and review, then rerun --merge ${topic}.`);
+  }
+  const norm = (p) => {
+    const r = (realpathSync.native ?? realpathSync)(p);
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  const mainCommon = gitQuiet(main, 'rev-parse', '--git-common-dir');
+  const dirCommon = gitQuiet(dir, 'rev-parse', '--git-common-dir');
+  if (!mainCommon || !dirCommon || norm(resolve(main, mainCommon)) !== norm(resolve(dir, dirCommon))) {
+    throw new Error(`Session folder "${dir}" does not belong to this Git repository. Restore the real worktree for "${topic}" before merging.`);
+  }
+  if (gitQuiet(dir, 'branch', '--show-current') !== topic) {
+    throw new Error(`Session folder "${dir}" is not on branch "${topic}". Check out "${topic}" and rerun --merge ${topic}.`);
+  }
+  const expectedSession = sessionIdOf(main, topic);
+  const actualSession = sessionIdOf(dir, topic);
+  if (expectedSession && actualSession !== expectedSession) {
+    throw new Error(`Session folder "${dir}" does not match the recorded session for "${topic}".`);
+  }
+  if (looseWork(dir)) {
+    throw new Error(`Session folder "${dir}" has uncommitted changes. Commit or clean them, rerun gate and review, then rerun --merge ${topic}.`);
+  }
+  const wtHead = gitQuiet(dir, 'rev-parse', 'HEAD');
+  if (wtHead !== head) {
+    throw new Error(`Session folder "${dir}" is at ${wtHead || 'unknown'} instead of pull request head ${head}. Sync the worktree and rerun --merge ${topic}.`);
+  }
+  const headTree = git(dir, 'rev-parse', `${head}^{tree}`);
+  if (treeOf(dir) !== headTree) {
+    throw new Error(`Session folder "${dir}" tree does not match pull request head ${head}.`);
+  }
+  requireReview(dir, { tree: headTree });
+}
+
 export async function merge(topic) {
   if (FLOW !== 'pr') throw new Error('This project sends features straight to main (node workflow/scripts/session.mjs --push).');
   if (topic === MAIN || topic.startsWith('-')) throw new Error('Name the session branch to merge.');
@@ -70,7 +108,7 @@ export async function merge(topic) {
   const ref = gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPR') || topic;
   let pr = pullRequest(ref, topic, head);
   if (pr.state !== 'MERGED') {
-    if (existsSync(dir)) requireReview(dir);
+    verifyOpenPullRequestWorktree(dir, topic, head);
     requestMerge(pr, head, readConfig(main).project?.audience === 'team');
     pr = pullRequest(pr.url, topic, head);
   }

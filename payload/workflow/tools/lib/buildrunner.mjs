@@ -5,7 +5,7 @@ import { readModels, resolveRoute, resolveProfile, effectiveConfig, preflightDis
 import { readConfig } from './config.mjs';
 import { reviewContext } from './reviewcontext.mjs';
 import { launchReview } from './reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, loadReview } from './reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, loadReview } from './reviewstate.mjs';
 import { parseBuilderProposalResponse, proposeDecision } from './history-decisions.mjs';
 import { sessionIdOf } from './history-session.mjs';
 import { mainOf, specOf, changedIn } from './sessionclaims.mjs';
@@ -331,7 +331,19 @@ async function runLocked(ctx) {
       const v = verifyWorkspace(dir, state.baseSha, cur);
       if (!v.ok) return stopReport(state, reportBase(), v.reason === 'workspace-changed' ? 'workspace-changed' : v.reason, { message: 'The worktree does not match the recorded candidate; preserving both.' });
     }
-    if (state.status === 'passed') return stopReport(state, reportBase(), 'passed');
+    if (state.status === 'passed') {
+      const flushed = flushPendingEvidence(dir);
+      if (!flushed.ok) return stopReport(state, reportBase(), 'evidence-pending', { detail: `Pending review evidence could not be saved (${flushed.error}). Retry before delivery.` });
+      const readiness = checkDecisionReadiness(dir);
+      if (!readiness.ready) {
+        state.ownerHold = { reason: 'ownerDecision', at: now() };
+        state.status = 'stopped';
+        state.stopReason = 'ownerDecision';
+        saveState(dir, state);
+        return stopReport(state, reportBase(), 'ownerDecision', { detail: 'An unresolved owner decision was recorded after the previous pass.', decisionSummary: readiness.summaryText || null });
+      }
+      return stopReport(state, reportBase(), 'passed');
+    }
     const wanted = options.profile ?? (state.profile && config.profiles?.[state.profile] ? state.profile : profileName);
     const newChain = effectiveFor(config, wanted);
     if (!newChain.prof.retry) return stopReport(state, reportBase(), 'retry-disabled');
@@ -391,6 +403,44 @@ async function runLocked(ctx) {
   // Loop
   for (let guard = 0; guard < 12 + (state.tasks?.length ?? 0); guard++) {
     const t = now();
+    // Finding 5 & 7: flush pending review evidence and verify decision readiness before EVERY dispatch (initial, resume, repair).
+    const flushedBefore = flushPendingEvidence(dir);
+    if (!flushedBefore.ok) {
+      state.status = 'stopped';
+      state.stopReason = 'evidence-pending';
+      saveState(dir, state);
+      return stopReport(state, reportBase(), 'evidence-pending', { detail: `Pending review evidence could not be saved (${flushedBefore.error}). Retry before continuing.` });
+    }
+    if (state.ownerHold?.reason === 'malformed-proposal' || state.ownerHold?.reason === 'proposal-write-failed') {
+      if (!options.resume) {
+        state.status = 'stopped';
+        state.stopReason = 'ownerDecision';
+        saveState(dir, state);
+        return stopReport(state, reportBase(), 'ownerDecision', {
+          detail: state.ownerHold.detail ?? 'Previous builder response requires owner inspection before resuming.',
+          decisionSummary: checkDecisionReadiness(dir).summaryText || null,
+          ...(state.ownerHold.errors?.length ? { proposalErrors: state.ownerHold.errors } : {}),
+        });
+      }
+      // On explicit --resume after inspection/repair, clear the transient/malformed hold and let decision readiness gate below decide.
+      delete state.ownerHold;
+      saveState(dir, state);
+    }
+    const readinessBefore = checkDecisionReadiness(dir);
+    if (!readinessBefore.ready) {
+      state.ownerHold = { reason: 'ownerDecision', at: t };
+      state.status = 'stopped';
+      state.stopReason = 'ownerDecision';
+      saveState(dir, state);
+      return stopReport(state, reportBase(), 'ownerDecision', {
+        detail: 'Unresolved owner decision blocks automated writer dispatches. Resolve it before resuming.',
+        decisionSummary: readinessBefore.summaryText || null,
+      });
+    }
+    if (state.ownerHold) {
+      delete state.ownerHold;
+      saveState(dir, state);
+    }
     let action = state.nextAction ?? { action: 'initial' };
     if (['stop', 'diagnose'].includes(action.action)) return stopReport(state, reportBase(), action.reason ?? 'stopped', { detail: action.detail ?? null });
     if (state.counters.dispatches > 0 && t >= state.limits.deadlineAt) return stopReport(state, reportBase(), 'deadline');
@@ -528,16 +578,38 @@ async function runLocked(ctx) {
     };
     const diffCheck = changedBetween(beforeSnap, afterSnap);
     if (proposalResp.status === 'malformed') {
+      // Finding 5: if edits happened alongside a malformed proposal, validate scope & protected files first!
+      if (diffCheck.changed.length > 0) {
+        const sc = initial
+          ? validateInitialScope({ before: beforeSnap, after: afterSnap, config: appConfig, allowedPaths: files ?? state.allowedPaths, protectedPaths: PROTECTED_GLOBS, baselineTestFiles: new Set(state.baselineTests), generatedTests: new Set(state.generatedTests) })
+          : validateRepairScope({ before: beforeSnap, after: afterSnap, target, config: appConfig, generatedTests: new Set(state.generatedTests), baselineTestFiles: new Set(state.baselineTests), protectedPaths: PROTECTED_GLOBS, maxFiles: policy.retry.targeted?.maxFiles ?? 1, allowGeneratedTestRepair: policy.retry.targeted?.allowGeneratedTestRepair === true });
+        if (!sc.ok) {
+          // Revert ALL changed files (including any unsafe/protected edits) before restoring currentId.
+          try { restorePaths(dir, state.baseSha, beforeSnap, diffCheck.changed); state.currentId = beforeId; state.currentDigest = beforeDigest; state.writerHistory.at(-1).editKind = 'reverted'; } catch { /* preserve both */ }
+          saveState(dir, state);
+          return stopReport(state, reportBase(), sc.reason === 'protected-file' ? 'protected-file' : sc.reason, { files: sc.files ?? [], detail: `Malformed decision report (${proposalResp.error}) accompanied an unsafe edit.` });
+        }
+        // Allowed edits preserved as an unverified candidate so external edits remain detectable.
+        const unverifiedId = `unverified-${attempt}`;
+        writeSnapshot(dir, unverifiedId, afterSnap);
+        state.currentId = unverifiedId;
+        state.currentDigest = snapshotDigest(afterSnap);
+      }
+      const detail = `Builder returned a malformed decision report (${proposalResp.error}). Inspect the unverified candidate before proceeding.`;
+      state.ownerHold = { reason: 'malformed-proposal', detail, at: now() };
       state.status = 'stopped';
       state.stopReason = 'ownerDecision';
       saveState(dir, state);
       return stopReport(state, reportBase(), 'ownerDecision', {
-        detail: `Builder returned a malformed decision report (${proposalResp.error}). Inspect before proceeding.`,
+        detail,
         decisionSummary: checkDecisionReadiness(dir).summaryText || null,
       });
     }
     if (!diffCheck.changed.length && proposalResp.status === 'present' && proposalResp.proposals.some((p) => p.kind === 'departure')) {
       const prop = recordBuilderProposals();
+      state.ownerHold = prop.errors.length
+        ? { reason: 'proposal-write-failed', detail: 'Failed to record builder departure proposal in local history.', errors: prop.errors, at: now() }
+        : { reason: 'ownerDecision', pendingIds: prop.recorded, at: now() };
       state.status = 'stopped';
       state.stopReason = 'ownerDecision';
       saveState(dir, state);
@@ -581,7 +653,10 @@ async function runLocked(ctx) {
     state.writerHistory.at(-1).editKind = changed.some((f) => !isTestFile(f, appConfig)) ? 'code' : changed.some((f) => isTestFile(f, appConfig)) ? 'test' : 'none';
     if (proposalResp.status === 'present') {
       const prop = recordBuilderProposals();
-      if (prop.hasDeparture) {
+      if (prop.hasDeparture || prop.errors.length) {
+        state.ownerHold = prop.errors.length
+          ? { reason: 'proposal-write-failed', detail: 'Failed to record builder departure proposal in local history.', errors: prop.errors, at: now() }
+          : { reason: 'ownerDecision', pendingIds: prop.recorded, at: now() };
         state.status = 'stopped';
         state.stopReason = 'ownerDecision';
         saveState(dir, state);

@@ -698,3 +698,87 @@ process.stdin.on('end', () => {
   assert.equal(report.reviewHistory[0].model, 'flash-model');
   assert.equal(report.reviewHistory[0].host, 'opencode');
 });
+
+test('Finding 5: stops automated writers on pending departure across --resume until resolved, and blocks cached pass when a new departure arrives', async (t) => {
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { proposeDecision, resolveDecision } = await import('../payload/workflow/tools/lib/history-decisions.mjs');
+  const p = makeProject(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-bl-f5-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+  const prevHome = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = home;
+  t.after(() => { if (prevHome === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = prevHome; });
+
+  // Bind card 12 in local history (set board.repo in both main and worktree)
+  for (const targetDir of [p.main, p.dir]) {
+    const cfg = JSON.parse(readFileSync(join(targetDir, 'workflow/config.json'), 'utf8'));
+    cfg.board = { repo: 'someone/app', owner: 'someone', project: 1 };
+    writeFileSync(join(targetDir, 'workflow/config.json'), JSON.stringify(cfg));
+    execFileSync('git', ['add', 'workflow/config.json'], { cwd: targetDir, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-q', '-m', 'add board repo'], { cwd: targetDir, stdio: 'ignore' });
+  }
+
+  captureBoardPlanSave(p.main, {
+    home, boardRepo: 'someone/app', cardNumber: 12,
+    text: 'Update calc.\n\n## Decisions\n- Keep integer addition', touches: ['src/calc.ts'], approvedOn: '2026-12-21', commentId: 'c-12',
+  });
+  const sess = captureSessionStart(p.main, { home, mainDir: p.main, worktreeDir: p.dir, topic: 'topic', cards: [12] });
+
+  let writerCalls = 0;
+  const host = async ({ request }) => {
+    writerCalls++;
+    writeCalc(p, 'return a + b; /* built */');
+    return {
+      ...okResult(request),
+      decisionReport: {
+        proposals: [{ statement: 'Round sum to 2 decimals', reason: 'Currency display', location: 'src/calc.ts:1', kind: 'departure' }],
+      },
+    };
+  };
+  const review = async () => ({
+    verdict: { requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low', decisionAssessment: [], findings: [] },
+    ctx: null,
+    seconds: 1,
+  });
+
+  // First run: builder proposes departure -> stops with ownerDecision, 1 writer call
+  const r1 = await runBuildLoop({ dir: p.dir, card: '12', deps: { host, review } });
+  assert.equal(r1.status, 'stopped');
+  assert.equal(r1.reason, 'ownerDecision');
+  assert.equal(writerCalls, 1);
+  assert.ok(r1.recordedProposals?.length === 1);
+
+  // Resume twice with NO resolution -> writerCalls MUST remain 1!
+  const r2 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, deps: { host, review } });
+  assert.equal(r2.status, 'stopped');
+  assert.equal(r2.reason, 'ownerDecision');
+  assert.equal(writerCalls, 1, 'first resume without resolution must not dispatch writer');
+
+  const r3 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, deps: { host, review } });
+  assert.equal(r3.status, 'stopped');
+  assert.equal(r3.reason, 'ownerDecision');
+  assert.equal(writerCalls, 1, 'second resume without resolution must not dispatch writer');
+
+  // Resolve the exact proposal -> now resume may proceed and pass
+  resolveDecision(p.main, {
+    home, boardRepo: 'someone/app', cardNumber: 12, decisionId: r1.recordedProposals[0],
+    sessionId: sess.sessionId, status: 'approved', reason: 'Owner agreed',
+  });
+  const hostClean = async ({ request }) => {
+    writerCalls++;
+    writeCalc(p, 'return Math.round((a + b) * 100) / 100;');
+    return { ...okResult(request), decisionReport: { status: 'none' } };
+  };
+  const r4 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, deps: { host: hostClean, review } });
+  assert.equal(r4.status, 'passed', JSON.stringify(r4));
+
+  // Add a NEW pending departure AFTER the cached pass -> cached pass MUST NOT be returned as passed!
+  proposeDecision(p.main, {
+    home, mainDir: p.main, worktreeDir: p.dir, boardRepo: 'someone/app', cardNumber: 12,
+    sessionId: sess.sessionId, statement: 'Throw on negative inputs', reason: 'Safety', kind: 'departure',
+  });
+  const r5 = await runBuildLoop({ dir: p.dir, card: '12', deps: { host: hostClean, review } });
+  assert.equal(r5.status, 'stopped', 'pending departure after cached pass must block cached pass');
+  assert.equal(r5.reason, 'ownerDecision');
+});

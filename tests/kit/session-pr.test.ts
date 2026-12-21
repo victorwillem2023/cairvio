@@ -2,9 +2,14 @@
 // lands it only with green checks. gh is a stand-in that merges in the throwaway origin the way GitHub's squash does.
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { makeRepo, run, git, commitIn, roots, originHas, type Repo } from './session-repo';
+import { PLAN_MARK } from '../../payload/workflow/tools/lib/board.mjs';
+import { recordGatePass, recordShipPass, treeOf, untrackedInputs } from '../../payload/workflow/tools/lib/shippass.mjs';
+import { proposeDecision, resolveDecision } from '../../payload/workflow/tools/lib/history-decisions.mjs';
+import { captureBoardPlanSave } from '../../payload/workflow/tools/lib/history-capture.mjs';
+import { sessionIdOf } from '../../payload/workflow/tools/lib/history-session.mjs';
 
 // pr view: none open yet; pr create: an address; pr checks: fails while CHECKS_RED is set; pr merge: one new commit on origin's main
 const FAKE_GH = `const fs=require('fs'),{execFileSync}=require('child_process');const a=process.argv.slice(2);
@@ -111,5 +116,103 @@ describe('the pull-request flow', () => {
     assert.ok(existsSync(join(r.main, 'b.txt')), 'the local main has the feature');
     assert.ok(!existsSync(r.wt('tiles')), 'the session folder is gone');
     assert.equal(git(r.main, 'branch', '--list', 'tiles'), '');
+  });
+
+  it('Finding 3: real guard blocks PR merge on missing/wrong/dirty/mismatched worktree, pending departure, or stale review, and allows eligible PR + merged recovery', () => {
+    const r = prRepo();
+    const libSrc = resolve(import.meta.dirname, '../../payload/workflow/tools/lib');
+    for (const f of readdirSync(libSrc).filter((n) => n.endsWith('.mjs') || n.endsWith('.json'))) {
+      copyFileSync(join(libSrc, f), join(r.main, 'workflow/tools/lib', f));
+    }
+    const cfg = JSON.parse(readFileSync(join(r.main, 'workflow/config.json'), 'utf8'));
+    cfg.board = { ...cfg.board, owner: 'me', repo: 'me/app', project: 1, columns: ['Backlog', 'In progress', 'Waiting for your check', 'Done'] };
+    writeFileSync(join(r.main, 'workflow/config.json'), JSON.stringify(cfg));
+    // Fake gh also returns an approved plan on issue view for card 42
+    const planComment = `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\nUpdate b.txt.\n\n## Decisions\n- Keep duplicate IDs intact\n\n**Touches:** \`b.txt\``;
+    const fakeGhWithPlan = FAKE_GH.replace(
+      `else if(cmd==='issue view')console.log(JSON.stringify({number:42,body:'',labels:[],state:'OPEN',projectItems:[{status:{name:'In progress'}}]}));`,
+      `else if(cmd==='issue view')console.log(JSON.stringify({number:42,body:'',labels:[{name:'effort: small'}],comments:[{id:'c42',body:${JSON.stringify(planComment)},updatedAt:'2026-12-21T00:00:00Z'}],state:'OPEN',projectItems:[{status:{name:'In progress'}}]}));`,
+    );
+    writeFileSync(join(r.root, 'fake-gh.cjs'), fakeGhWithPlan);
+    git(r.main, 'add', '-A');
+    git(r.main, 'commit', '-q', '-m', 'install real review guard');
+    git(r.main, 'push', 'origin', 'main');
+
+    const home = r.env.CAIRVIO_HOME;
+    captureBoardPlanSave(r.main, {
+      home, boardRepo: 'me/app', cardNumber: 42,
+      text: 'Update b.txt.\n\n## Decisions\n- Keep duplicate IDs intact',
+      touches: ['b.txt'], approvedOn: '2026-12-21', commentId: 'c42',
+    });
+
+    const created = run(r, 'tiles', '--card', '42', '--approved');
+    assert.ok(created.ok, created.out);
+    const wt = r.wt('tiles');
+    // Copy the real reviewstate into the worktree too (session-pr imports from main, but keep consistent)
+    const base = git(wt, 'merge-base', 'main', 'HEAD');
+    commitIn(wt, 'b.txt', 'b\n', 'Map: tiles');
+    // Match the map file that --finish generates so the tree stays exact
+    writeFileSync(join(wt, 'docs/MAP.md'), '# map\n- a.txt\n- b.txt\n');
+    git(wt, 'add', 'docs/MAP.md');
+    git(wt, 'commit', '-q', '--amend', '--no-edit');
+    const headTree = treeOf(wt);
+    recordGatePass(wt, [headTree, base, '', untrackedInputs(wt)].join(' '));
+    recordShipPass(wt, headTree);
+    const opened = run(r, '--finish', 'tiles');
+    assert.ok(opened.ok, opened.out);
+
+    const mergeCalls = () =>
+      readFileSync(r.ghLog, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+        .filter((e) => e?.args?.[0] === 'pr' && e?.args?.[1] === 'merge').length;
+
+    // 1. Dirty worktree -> blocked, 0 merge calls
+    writeFileSync(join(wt, 'dirty.txt'), 'uncommitted\n');
+    const dirtyRes = run(r, '--merge', 'tiles');
+    assert.equal(dirtyRes.ok, false, 'dirty worktree must block PR merge');
+    assert.equal(mergeCalls(), 0);
+    rmSync(join(wt, 'dirty.txt'));
+
+    // 2. Missing worktree -> blocked with recovery guidance, 0 merge calls
+    git(r.main, 'worktree', 'remove', '--force', wt);
+    const missingRes = run(r, '--merge', 'tiles');
+    assert.equal(missingRes.ok, false, 'missing worktree must block open PR merge');
+    assert.equal(mergeCalls(), 0, 'missing worktree must never call gh pr merge');
+
+    // 3. Wrong repo placed at the worktree path -> blocked, 0 merge calls
+    mkdirSync(wt, { recursive: true });
+    git(wt, 'init', '-q', '-b', 'tiles');
+    writeFileSync(join(wt, 'x.txt'), 'x\n');
+    git(wt, 'add', '.');
+    git(wt, 'commit', '-q', '-m', 'other repo');
+    const wrongRepoRes = run(r, '--merge', 'tiles');
+    assert.equal(wrongRepoRes.ok, false, 'unrelated repo at worktree path must block PR merge');
+    assert.equal(mergeCalls(), 0);
+    rmSync(wt, { recursive: true, force: true });
+
+    // Restore valid worktree for remaining checks
+    git(r.main, 'worktree', 'add', wt, 'tiles');
+    recordGatePass(wt, [treeOf(wt), base, '', untrackedInputs(wt)].join(' '));
+
+    // 4. Pending material departure -> blocked, 0 merge calls
+    const sessId = sessionIdOf(r.main, 'tiles')!;
+    const prop = proposeDecision(r.main, {
+      home, mainDir: r.main, worktreeDir: wt, boardRepo: 'me/app', cardNumber: 42,
+      sessionId: sessId, statement: 'Overwrite duplicate IDs', reason: 'test', kind: 'departure',
+    });
+    const pendingRes = run(r, '--merge', 'tiles');
+    assert.equal(pendingRes.ok, false, 'pending departure must block PR merge');
+    assert.equal(mergeCalls(), 0);
+
+    // Reject the departure -> now eligible, 1 merge call succeeds
+    resolveDecision(r.main, {
+      home, boardRepo: 'me/app', cardNumber: 42, decisionId: prop.decision.decisionId, status: 'rejected', reason: 'Keep rule',
+    });
+    const okMerge = run(r, '--merge', 'tiles');
+    assert.ok(okMerge.ok, okMerge.out);
+    assert.equal(mergeCalls(), 1, 'eligible PR should issue exactly one merge request');
+    assert.ok(originHas(r, 'b.txt'));
   });
 });

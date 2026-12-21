@@ -8,10 +8,12 @@ import { join } from 'node:path';
 import { captureBoardPlanSave } from '../../payload/workflow/tools/lib/history-capture.mjs';
 import { openHistoryStore } from '../../payload/workflow/tools/lib/history-store.mjs';
 import {
+  adoptBoardPlanRevision,
   ensureSessionId,
   captureSessionStart,
   captureWorkingSpec,
   captureCheckEvidence,
+  readSessionView,
 } from '../../payload/workflow/tools/lib/history-session.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -175,5 +177,55 @@ describe('history-session: durable IDs, combined/stacked/parallel sessions, spec
     } finally {
       store.close();
     }
+  });
+
+  it('Finding 4: requires explicit plan adoption per session when a newer approved board plan arrives and rejects stale confirmations', (t) => {
+    const { home, repo } = makeRepoWithBoard(t);
+    const v1 = captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Plan v1.\n\n## Decisions\n- Keep saved route on duplicate ID',
+      touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-v1',
+    });
+
+    git(repo, 'checkout', '-q', '-b', 'topic-a');
+    const sessA = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'topic-a', cards: [42] })!;
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'checkout', '-q', '-b', 'topic-b');
+    const sessB = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'topic-b', cards: [42] })!;
+
+    const v2 = captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Plan v2.\n\n## Decisions\n- Replace route on duplicate ID',
+      touches: ['src/a.ts', 'src/b.ts'], approvedOn: '2026-12-21', commentId: 'c-v2',
+    });
+
+    const viewA0 = readSessionView(repo, { home, sessionId: sessA.sessionId })!;
+    const viewB0 = readSessionView(repo, { home, sessionId: sessB.sessionId })!;
+    assert.equal(viewA0.cardViews[0].activeRevision?.revisionId, v1.revision.revisionId);
+    assert.equal(viewA0.cardViews[0].latestBoardPlan?.needsReconciliation, true);
+    assert.equal(viewB0.cardViews[0].activeRevision?.revisionId, v1.revision.revisionId);
+    assert.equal(viewB0.cardViews[0].latestBoardPlan?.needsReconciliation, true);
+
+    adoptBoardPlanRevision(repo, {
+      home, sessionId: sessA.sessionId, boardRepo: 'someone/app', cardNumber: 42,
+      expectedRevisionId: v2.revision.revisionId,
+    });
+    const viewA1 = readSessionView(repo, { home, sessionId: sessA.sessionId })!;
+    const viewB1 = readSessionView(repo, { home, sessionId: sessB.sessionId })!;
+    assert.equal(viewA1.cardViews[0].pinnedRevision?.revisionId, v1.revision.revisionId, 'original pin preserved');
+    assert.equal(viewA1.cardViews[0].activeRevision?.revisionId, v2.revision.revisionId);
+    assert.equal(viewA1.cardViews[0].latestBoardPlan?.needsReconciliation, false);
+    assert.equal(viewB1.cardViews[0].activeRevision?.revisionId, v1.revision.revisionId);
+    assert.equal(viewB1.cardViews[0].latestBoardPlan?.needsReconciliation, true);
+
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Plan v3.\n\n## Decisions\n- Reject duplicate IDs',
+      touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-v3',
+    });
+    assert.throws(() => adoptBoardPlanRevision(repo, {
+      home, sessionId: sessB.sessionId, boardRepo: 'someone/app', cardNumber: 42,
+      expectedRevisionId: v2.revision.revisionId,
+    }), /newer|latest|stale/i);
   });
 });

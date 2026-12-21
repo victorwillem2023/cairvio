@@ -34,7 +34,8 @@ export interface SessionCardView {
   boardRepo: string;
   cardNumber: number;
   pinnedRevision: SessionPlanSummary | null;
-  latestBoardPlan: (SessionPlanSummary & { isNewerThanPinned: boolean; needsReconciliation: boolean }) | null;
+  activeRevision: SessionPlanSummary | null;
+  latestBoardPlan: (SessionPlanSummary & { isNewerThanPinned: boolean; isNewerThanActive: boolean; needsReconciliation: boolean }) | null;
   latestApprovedBoardPlan: SessionPlanSummary | null;
   effectiveDecisions: SessionDecisionSummary[];
   pendingProposals: SessionDecisionSummary[];
@@ -98,7 +99,10 @@ export function captureCheckEvidence(
     home?: string;
     mainDir?: string;
     worktreeDir?: string;
-    topic: string;
+    topic?: string;
+    sessionId?: string | null;
+    eventId?: string;
+    planRevisionId?: string | null;
     kind: string;
     candidateTree?: string | null;
     candidateCommit?: string | null;
@@ -111,3 +115,21 @@ export function captureCheckEvidence(
 
 export function buildSessionCardViews(store: HistoryStore, session: SessionHistoryRecord): SessionView;
 export function readSessionView(projectRoot: string, input: { sessionId: string; home?: string }): SessionView | null;
+export function adoptBoardPlanRevision(
+  projectRoot: string,
+  input: {
+    home?: string;
+    sessionId: string;
+    boardRepo: string;
+    cardNumber: number;
+    expectedRevisionId: string;
+    origin?: string;
+  },
+): {
+  sessionId: string;
+  boardRepo: string;
+  cardNumber: number;
+  previousRevisionId: string | null;
+  adoptedRevisionId: string;
+  adoptedDigest: string;
+};

@@ -30,7 +30,7 @@ You need Git and Node.js 26 or newer. To install from this source checkout, run 
 
 ```sh
 npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.1.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.2.0.tgz
 cairvio setup
 ```
 

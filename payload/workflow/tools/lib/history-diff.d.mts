@@ -80,6 +80,8 @@ export interface SessionDecisionSummaryBlock {
   needsOwnerDecision: boolean;
   items: DecisionSummaryItem[];
   supportedCount: number;
+  unclearCount?: number;
+  incompleteEvidence?: boolean;
   optionalIdeaCount: number;
   privateAmendmentCount: number;
   unavailableLocalDecisions: number;

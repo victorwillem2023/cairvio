@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { runBuildLoop } from './lib/buildrunner.mjs';
 
 function parse(args) {
-  const opts = { dryRun: false, json: false, resume: false, confirmRemote: false, allowRedBaseline: false, profile: undefined, card: undefined };
+  const opts = { dryRun: false, json: false, resume: false, confirmRemote: false, allowRedBaseline: false, profile: undefined, card: undefined, ackHold: undefined };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--dry-run') opts.dryRun = true;
@@ -14,6 +14,8 @@ function parse(args) {
     else if (a === '--resume') opts.resume = true;
     else if (a === '--confirm-remote') opts.confirmRemote = true;
     else if (a === '--allow-red-baseline') opts.allowRedBaseline = true;
+    else if (a === '--ack-hold') { const v = args[++i]; if (!v || v.startsWith('--')) throw new Error('--ack-hold needs a hold ID'); opts.ackHold = v; }
+    else if (a.startsWith('--ack-hold=') && a.length > 11) opts.ackHold = a.slice(11);
     else if (a === '--profile') { const v = args[++i]; if (!v || v.startsWith('--')) throw new Error('--profile needs a profile name'); opts.profile = v; }
     else if (a.startsWith('--profile=') && a.length > 10) opts.profile = a.slice(10);
     else if (a.startsWith('--')) throw new Error('Unknown option ' + a);
@@ -33,6 +35,7 @@ function human(r) {
     for (const l of String(r.decisionSummary).split(/\r?\n/)) lines.push('  ' + l);
   }
   if (r.proposalErrors?.length) lines.push('  proposal recording errors: ' + r.proposalErrors.join('; '));
+  if (r.holdId) lines.push('  hold ID: ' + r.holdId + ' (resume after inspection with --resume --ack-hold ' + r.holdId + ')');
   if (r.tasks) r.tasks.forEach((files, i) => lines.push('  task ' + (i + 1) + '  ' + files.join(', ')));
   if (r.dryRun) {
     for (const [name, route] of Object.entries(r.routes ?? {})) {

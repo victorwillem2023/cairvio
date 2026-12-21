@@ -13,11 +13,12 @@ import { sensitiveFiles } from './signoff.mjs';
 import { matchesAny } from './glob.mjs';
 import { ghRun } from './gh.mjs';
 import { envFiles } from './secrets.mjs';
-import { latestPlan } from './board.mjs';
+import { latestPlan, PLAN_MARK } from './board.mjs';
 import { comingBack, parseNumstat } from './shipped.mjs';
 import { shippedRecords } from './codestate.mjs';
 import { changeSize, reviewDue, securityYes } from './reviewdue.mjs';
 import { extractDecisionsFromText } from './history-decisions.mjs';
+import { canonicalizePlan } from './history-plan.mjs';
 import { readSessionView, sessionIdOf } from './history-session.mjs';
 import { openHistoryStore } from './history-store.mjs';
 
@@ -26,6 +27,20 @@ export const digest = value => createHash('sha256').update(JSON.stringify(value)
 const read = p => existsSync(p) ? readFileSync(p, 'utf8') : '';
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore','pipe','pipe'] }).trimEnd();
 export const reviewFile = dir => resolve(dir, git(dir, 'rev-parse', '--git-path', 'workflow-review.json'));
+
+function unwrapBoardPlan(body) {
+  let text = String(body ?? '').trim();
+  const touchesMatch = /\n+\*\*Touches:\*\*\s*([^\n]*)$/.exec(text);
+  const touches = touchesMatch
+    ? touchesMatch[1].split(/[,\s]+/).map((p) => p.replace(/^`|`$/g, '').trim()).filter(Boolean)
+    : [];
+  if (text.startsWith(PLAN_MARK)) {
+    text = text.slice(PLAN_MARK.length).trimStart();
+    text = text.replace(/^\*\*(?:Approved plan|Plan)\*\*[^\n]*\n+/, '');
+  }
+  text = text.replace(/\n+\*\*Touches:\*\*[^\n]*$/, '');
+  return { text: text.trim(), touches };
+}
 
 function requirements(repo, cards, legacy) {
   if (cards.length && !repo && !legacy) throw Error('A linked card requires a board repository or a legacy plan.');
@@ -39,7 +54,8 @@ function requirements(repo, cards, legacy) {
     if (plan ? !plan.approvedOn : !legacy) throw Error('An approved plan is required for #' + n + '.');
     if (plan) {
       plans.push('#' + n + '\n' + plan.body);
-      cardPlans.push({ cardNumber: n, body: plan.body });
+      const unwrapped = unwrapBoardPlan(plan.body);
+      cardPlans.push({ cardNumber: n, body: plan.body, unwrappedText: unwrapped.text, touches: unwrapped.touches, approvedOn: plan.approvedOn, commentId: plan.commentId ?? null });
     }
     for (const l of issue.labels ?? []) labels.push(/^effort:\s*(\w+)/i.exec(l.name)?.[1]?.toLowerCase());
   }
@@ -112,6 +128,21 @@ function reviewDecisionInputs(dir, { topic, cards, boardRepo, cardPlans, legacy,
           `Board plan for #${cv.cardNumber} changed (${activeRev?.revisionId?.slice(0, 8) ?? 'none'} -> ${cv.latestBoardPlan.revisionId.slice(0, 8)}). ` +
           `Reconcile explicitly before review or delivery: cairvio board --plan-adopt ${cv.cardNumber} --session ${sessionId} --revision ${cv.latestBoardPlan.revisionId}`,
         );
+      }
+      // Finding 4 (6.2.1): also compare the live GitHub board plan against the active local revision,
+      // even if the newer board revision has not been captured into local SQLite yet.
+      const liveCardPlan = cardPlans.find((cp) => cp.cardNumber === cv.cardNumber);
+      if (liveCardPlan && activeRev) {
+        const liveCanonical = canonicalizePlan({
+          text: liveCardPlan.unwrappedText || String(liveCardPlan.body ?? '').trim(),
+          paths: liveCardPlan.touches ?? [],
+        });
+        if (liveCanonical.digest !== activeRev.digest) {
+          throw Error(
+            `Live board plan for #${cv.cardNumber} differs from active local revision ${activeRev.revisionId.slice(0, 8)} (uncaptured board update). ` +
+            `Capture the updated board plan and reconcile explicitly with cairvio board --plan-adopt ${cv.cardNumber} --session ${sessionId} --revision <new-rev-id>.`,
+          );
+        }
       }
       baselineSig.push({
         boardRepo: cv.boardRepo,

@@ -113,6 +113,15 @@ export function captureCheckEvidence(
   },
 ): CheckEvidenceRecord | null;
 
+export function findTrackedSessionForBranch(
+  projectRoot: string,
+  input?: { home?: string; topic?: string | null; prUrl?: string | null },
+): {
+  status: 'none' | 'matched' | 'ambiguous';
+  session: SessionHistoryRecord | null;
+  sessions: SessionHistoryRecord[];
+};
+
 export function buildSessionCardViews(store: HistoryStore, session: SessionHistoryRecord): SessionView;
 export function readSessionView(projectRoot: string, input: { sessionId: string; home?: string }): SessionView | null;
 export function adoptBoardPlanRevision(

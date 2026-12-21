@@ -258,7 +258,7 @@ export function proposeDecision(projectRoot, {
 
   const store = openHistoryStore(projectRoot, { home, readonly: false });
   try {
-    let pinnedRevisionId = null;
+    let activeRevisionId = null;
     if (resolvedSessionId != null) {
       if (typeof resolvedSessionId !== 'string' || !SESSION_ID_RE.test(resolvedSessionId)) {
         throw new HistoryConflictError(`Invalid session ID "${resolvedSessionId}". Pass the full session ID.`);
@@ -269,7 +269,12 @@ export function proposeDecision(projectRoot, {
       if (!binding) {
         throw new HistoryConflictError(`Session "${resolvedSessionId}" is not bound to ${boardRepo}#${card}.`);
       }
-      pinnedRevisionId = binding.pinnedRevisionId ?? null;
+      // Finding 1 (6.2.1): stamp the session's current active revision (adopted if any, else pinned).
+      const cardHistory = store.getCardHistory(boardRepo, card);
+      const adopted = (cardHistory.events ?? [])
+        .filter((e) => e.kind === 'plan_adopted' && e.sessionId === resolvedSessionId && e.boardRepo === boardRepo && e.cardNumber === card)
+        .at(-1);
+      activeRevisionId = adopted?.payload?.adoptedRevisionId ?? binding.pinnedRevisionId ?? null;
     }
 
     const cardDecisions = store
@@ -288,16 +293,20 @@ export function proposeDecision(projectRoot, {
       if (target.sessionId != null && target.sessionId !== resolvedSessionId) {
         throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" belongs to another session.`);
       }
+      if (resolvedSessionId != null && activeRevisionId != null && target.sessionId == null && target.planRevisionId != null && target.planRevisionId !== activeRevisionId) {
+        throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" belongs to an older plan revision (${target.planRevisionId.slice(0, 8)}), not active revision ${activeRevisionId.slice(0, 8)}.`);
+      }
       cleanSupersedes = target.decisionId;
     }
 
-    // Retry-safe deduplication: same (session, card, normalized statement, supersedes, kind) already proposed.
+    // Retry-safe deduplication: same (session, card, normalized statement, supersedes, kind, activeRevision) already proposed.
     const existingScope = resolvedSessionId
       ? store.listDecisions({ sessionId: resolvedSessionId })
       : cardDecisions.filter((d) => d.sessionId === null);
     const sameProposalKey = (d) =>
       d.boardRepo === boardRepo &&
       d.cardNumber === card &&
+      (d.planRevisionId ?? null) === (activeRevisionId ?? null) &&
       normStatement(d.statement) === normStatement(cleanStatement) &&
       (d.supersedesDecisionId ?? null) === cleanSupersedes &&
       (d.evidence?.kind === 'departure' ? 'departure' : 'idea') === kind;
@@ -313,6 +322,7 @@ export function proposeDecision(projectRoot, {
         resolvedSessionId ?? 'card',
         boardRepo,
         card,
+        activeRevisionId ?? '',
         normStatement(cleanStatement),
         cleanSupersedes ?? '',
         kind,
@@ -337,7 +347,7 @@ export function proposeDecision(projectRoot, {
       boardRepo,
       cardNumber: card,
       sessionId: resolvedSessionId ?? null,
-      planRevisionId: pinnedRevisionId,
+      planRevisionId: activeRevisionId,
       statement: cleanStatement,
       status: 'proposed',
       authority: 'agent_suggestion',

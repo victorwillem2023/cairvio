@@ -411,4 +411,80 @@ describe('history-store (Milestone 2): decision ledger, authority rules, and v1-
     assert.deepEqual(viewA.cardViews[0].effectiveDecisions.map((d) => d.statement), ['Replace route in A']);
     assert.deepEqual(viewB.cardViews[0].effectiveDecisions.map((d) => d.statement), ['Keep saved route on duplicate ID']);
   });
+
+  it('Finding 1 (6.2.1): rejects approving stale v1 proposal after adopting v2, allows rejecting it, and stamps post-adoption proposals with v2', async (t) => {
+    const { adoptBoardPlanRevision } = await import('../../payload/workflow/tools/lib/history-session.mjs');
+    const { home, repo } = makeRepo(t);
+    writeFileSync(join(repo, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.1', repo: 'someone/app', board: { repo: 'someone/app' } }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'init');
+
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Plan v1.\n\n## Decisions\n- Keep saved route on duplicate ID',
+      touches: ['src/store.ts'], approvedOn: '2026-12-21', commentId: 'c-v1',
+    });
+    git(repo, 'checkout', '-q', '-b', 'sess-v1');
+    const sessA = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'sess-v1', cards: [42] })!;
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'checkout', '-q', '-b', 'sess-v1-b');
+    const sessB = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'sess-v1-b', cards: [42] })!;
+
+    const ro0 = openHistoryStore(repo, { home, readonly: true });
+    const d1v1 = ro0.listDecisions({ boardRepo: 'someone/app', cardNumber: 42 })[0];
+    ro0.close();
+
+    // Propose a replacement against v1's D1
+    const staleProp = proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sessA.sessionId, statement: 'Old v1 replacement', supersedesDecisionId: d1v1.decisionId, kind: 'departure',
+    });
+
+    // Save and explicitly adopt v2 in session A
+    const v2 = captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Plan v2.\n\n## Decisions\n- Reject duplicate IDs with error',
+      touches: ['src/store.ts'], approvedOn: '2026-12-21', commentId: 'c-v2',
+    });
+    adoptBoardPlanRevision(repo, {
+      home, sessionId: sessA.sessionId, boardRepo: 'someone/app', cardNumber: 42,
+      expectedRevisionId: v2.revision.revisionId,
+    });
+
+    // Attempting to approve the stale v1 proposal MUST fail!
+    assert.throws(() => resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: staleProp.decision.decisionId,
+      sessionId: sessA.sessionId, status: 'approved', reason: 'Stale approval',
+    }), HistoryConflictError);
+    assert.deepEqual(
+      readSessionView(repo, { home, sessionId: sessA.sessionId })!.cardViews[0].effectiveDecisions.map((d) => d.statement),
+      ['Reject duplicate IDs with error'],
+    );
+
+    // Rejecting the stale v1 proposal succeeds cleanly
+    resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: staleProp.decision.decisionId,
+      sessionId: sessA.sessionId, status: 'rejected', reason: 'Superseded by v2',
+    });
+
+    // Adversarial: post-adoption proposal against v2 stamps v2 revisionId and leaves session B on v1 untouched
+    const v2Rule = readSessionView(repo, { home, sessionId: sessA.sessionId })!.cardViews[0].effectiveDecisions[0];
+    const v2Prop = proposeDecision(repo, {
+      home, mainDir: repo, worktreeDir: repo, boardRepo: 'someone/app', cardNumber: 42,
+      sessionId: sessA.sessionId, statement: 'Merge duplicate IDs in v2', supersedesDecisionId: v2Rule.decisionId, kind: 'departure',
+    });
+    assert.equal(v2Prop.decision.planRevisionId, v2.revision.revisionId, 'post-adoption proposal must stamp active v2 revisionId');
+    resolveDecision(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42, decisionId: v2Prop.decision.decisionId,
+      sessionId: sessA.sessionId, status: 'approved', reason: 'Owner approved on v2',
+    });
+    assert.deepEqual(
+      readSessionView(repo, { home, sessionId: sessA.sessionId })!.cardViews[0].effectiveDecisions.map((d) => d.statement),
+      ['Merge duplicate IDs in v2'],
+    );
+    assert.deepEqual(
+      readSessionView(repo, { home, sessionId: sessB.sessionId })!.cardViews[0].effectiveDecisions.map((d) => d.statement),
+      ['Keep saved route on duplicate ID'],
+    );
+  });
 });

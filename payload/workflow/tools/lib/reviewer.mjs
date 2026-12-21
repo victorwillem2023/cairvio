@@ -199,7 +199,6 @@ export function compareDecisionAssessment(assessments = [], ctx = {}, pendingPro
       origin: 'reviewer',
       builderReported: Boolean(firstLinked),
       linkedProposalId: firstLinked?.decisionId ?? null,
-      linkedProposalStatement: firstLinked?.statement ?? null,
       matchConfidence: firstLinked ? 'explicit_supersedes_unverified_text' : 'none',
       unconfirmedFinding: isMaterial && !firstLinked,
     };

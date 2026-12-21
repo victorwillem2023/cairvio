@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { reviewContext, reviewFile } from './reviewcontext.mjs';
 import { compareDecisionAssessment, validateDecisionAssessment } from './reviewer.mjs';
-import { captureCheckEvidence, readSessionView, sessionIdOf } from './history-session.mjs';
+import { captureCheckEvidence, findTrackedSessionForBranch, readSessionView, sessionIdOf } from './history-session.mjs';
 import { buildSessionReport } from './history-diff.mjs';
 import { renderHandoverSummary } from './history-render.mjs';
 import { openHistoryStore } from './history-store.mjs';
@@ -14,6 +14,23 @@ import { gatePassOf, shipPassOf, untrackedInputs } from './shippass.mjs';
 import { standalone } from './standalone.mjs';
 
 export const LIMIT = 2;
+/**
+ * Finding 2 (6.2.1): strips any private proposal/amendment text fields (including legacy 6.2.1 `linkedProposalStatement`)
+ * before printing or forwarding a review verdict entry.
+ */
+export function sanitizeReviewEntryForOutput(entry) {
+  if (!entry || typeof entry !== 'object') return entry;
+  if (!Array.isArray(entry.decisionAssessment)) return entry;
+  return {
+    ...entry,
+    decisionAssessment: entry.decisionAssessment.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const { linkedProposalStatement: _lps, proposalStatement: _ps, proposalReason: _pr, ...safe } = item;
+      return safe;
+    }),
+  };
+}
+
 export function loadReview(dir) {
   const file = reviewFile(dir);
   if (!existsSync(file)) return {history:[], repairs:0};
@@ -353,11 +370,58 @@ export function checkDecisionReadiness(dir, { home, reviewSkipped = false, expec
     const mainDir = mainOf(dir);
     const sessionId = sessionIdOf(mainDir, topic);
     const projectRoot = standalone?.projectRoot ?? mainDir;
+    const prUrl = (() => {
+      try { return execFileSync('git', ['config', '--get', `branch.${topic}.kitPR`], { cwd: mainDir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim() || null; } catch { return null; }
+    })();
+    const tracked = findTrackedSessionForBranch(projectRoot, { home, topic, prUrl });
+    if (tracked.status === 'ambiguous') {
+      return {
+        ready: false,
+        needsOwnerDecision: true,
+        summaryText: `Decisions · ambiguous tracked history sessions (${tracked.sessions.length}) for branch "${topic}". Reconcile local history before proceeding.`,
+        report: null,
+      };
+    }
+    if (tracked.status === 'matched') {
+      if (!sessionId) {
+        return {
+          ready: false,
+          needsOwnerDecision: true,
+          summaryText: `Decisions · branch "${topic}" is missing its tracked session ID (${tracked.session.sessionId}). Restore: git config branch.${topic}.kitSessionId ${tracked.session.sessionId}`,
+          report: null,
+        };
+      }
+      if (sessionId !== tracked.session.sessionId) {
+        return {
+          ready: false,
+          needsOwnerDecision: true,
+          summaryText: `Decisions · branch "${topic}" session ID (${sessionId}) does not match tracked session (${tracked.session.sessionId}).`,
+          report: null,
+        };
+      }
+    }
     const report = sessionId ? buildSessionReport(projectRoot, { sessionId, home, expectedReviewKey }) : null;
     if (report?.found) {
+      if (report.topic && report.topic !== topic) {
+        return {
+          ready: false,
+          needsOwnerDecision: true,
+          summaryText: `Decisions · branch "${topic}" session ID (${sessionId}) belongs to topic "${report.topic}".`,
+          report: null,
+        };
+      }
       const needsOwnerDecision = Boolean(report.decisionSummary?.needsOwnerDecision);
       const summaryText = renderHandoverSummary(report, { reviewSkipped });
       return { ready: !needsOwnerDecision, needsOwnerDecision, summaryText, report };
+    }
+    if (sessionId) {
+      // Branch carries a kitSessionId that does not exist in local history; never silently fall back to card-only checks.
+      return {
+        ready: false,
+        needsOwnerDecision: true,
+        summaryText: `Decisions · branch "${topic}" references unknown session ID (${sessionId}). Restore or reconcile local history before proceeding.`,
+        report: null,
+      };
     }
     // Legacy branch or missing session record: still check for card-level pending departures if a history DB exists.
     const cardRaw = (() => {
@@ -380,7 +444,8 @@ export function checkDecisionReadiness(dir, { home, reviewSkipped = false, expec
       const lines = [
         `Card ${cards.join(',')} · ${pendingDeps.length === 1 ? 'One decision needs' : `${pendingDeps.length} decisions need`} your attention`,
         ...pendingDeps.slice(0, 3).flatMap((d) => [
-          `The builder proposed: ${d.statement}${d.reason ? ` — ${d.reason}` : ''}.`,
+          `A local builder departure proposal is pending (${d.decisionId.slice(0, 8)}).`,
+          `Inspect locally: cairvio history --card ${d.cardNumber} --details`,
           `Approve: cairvio board --decision ${d.cardNumber} --approve ${d.decisionId}`,
           `Reject:  cairvio board --decision ${d.cardNumber} --reject ${d.decisionId}`,
         ]),

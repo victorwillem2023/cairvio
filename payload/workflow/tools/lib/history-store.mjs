@@ -923,9 +923,27 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
         return mapDecision(existing);
       }
 
+      const activeRevForSessionCard = (sid, repo, cardNum) => {
+        if (!sid || !repo || cardNum == null) return null;
+        const adopted = db.prepare(
+          "SELECT payload_json FROM events WHERE kind = 'plan_adopted' AND session_id = ? AND board_repo = ? AND card_number = ? ORDER BY seq DESC LIMIT 1",
+        ).get(sid, repo, Number(cardNum));
+        if (adopted) {
+          try {
+            const p = JSON.parse(adopted.payload_json);
+            if (p?.adoptedRevisionId) return p.adoptedRevisionId;
+          } catch { /* fall through */ }
+        }
+        const pin = db.prepare(
+          'SELECT pinned_revision_id FROM session_cards WHERE session_id = ? AND board_repo = ? AND card_number = ?',
+        ).get(sid, repo, Number(cardNum));
+        return pin?.pinned_revision_id ?? null;
+      };
+
       let supersededRow = null;
+      const activeRevId = activeRevForSessionCard(sessionId, boardRepo, cardNumber);
       if (supersedesDecisionId) {
-        supersededRow = db.prepare('SELECT decision_id, board_repo, card_number, session_id, status FROM decisions WHERE decision_id = ?').get(supersedesDecisionId);
+        supersededRow = db.prepare('SELECT decision_id, board_repo, card_number, session_id, plan_revision_id, status FROM decisions WHERE decision_id = ?').get(supersedesDecisionId);
         if (!supersededRow) throw new HistoryConflictError(`Unknown superseded decision: ${supersedesDecisionId}`);
         if (supersededRow.status !== 'approved') {
           throw new HistoryConflictError(`Cannot supersede decision ${supersedesDecisionId} because its status is "${supersededRow.status}" (expected "approved").`);
@@ -938,6 +956,9 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
         }
         if (supersededRow.session_id != null && supersededRow.session_id !== sessionId) {
           throw new HistoryConflictError(`Cannot supersede decision ${supersedesDecisionId} belonging to another session.`);
+        }
+        if (sessionId != null && activeRevId != null && supersededRow.session_id == null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
+          throw new HistoryConflictError(`Superseded decision ${supersedesDecisionId} belongs to an obsolete plan revision (${supersededRow.plan_revision_id.slice(0, 8)}); session active revision is ${activeRevId.slice(0, 8)}.`);
         }
         if (status === 'approved' && sessionId != null && supersededRow.session_id == null) {
           const alreadyLocal = db.prepare(
@@ -1022,24 +1043,52 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
         throw new HistoryConflictError(`Decision ${decisionId} is already "${target.status}" and cannot be transitioned to "${status}".`);
       }
 
+      const activeRevForSessionCard = (sid, repo, cardNum) => {
+        if (!sid || !repo || cardNum == null) return null;
+        const adopted = db.prepare(
+          "SELECT payload_json FROM events WHERE kind = 'plan_adopted' AND session_id = ? AND board_repo = ? AND card_number = ? ORDER BY seq DESC LIMIT 1",
+        ).get(sid, repo, Number(cardNum));
+        if (adopted) {
+          try {
+            const p = JSON.parse(adopted.payload_json);
+            if (p?.adoptedRevisionId) return p.adoptedRevisionId;
+          } catch { /* fall through */ }
+        }
+        const pin = db.prepare(
+          'SELECT pinned_revision_id FROM session_cards WHERE session_id = ? AND board_repo = ? AND card_number = ?',
+        ).get(sid, repo, Number(cardNum));
+        return pin?.pinned_revision_id ?? null;
+      };
+
       let supersededRow = null;
-      if (status === 'approved' && target.supersedes_decision_id) {
-        supersededRow = db.prepare('SELECT decision_id, board_repo, card_number, session_id, status FROM decisions WHERE decision_id = ?').get(target.supersedes_decision_id);
-        if (!supersededRow) {
-          throw new HistoryConflictError(`Unknown superseded decision: ${target.supersedes_decision_id}`);
+      if (status === 'approved') {
+        const activeRevId = activeRevForSessionCard(target.session_id, target.board_repo, target.card_number);
+        if (activeRevId != null && target.plan_revision_id != null && target.plan_revision_id !== activeRevId) {
+          throw new HistoryConflictError(
+            `Cannot approve stale proposal ${decisionId} from plan revision ${target.plan_revision_id.slice(0, 8)} (active revision is ${activeRevId.slice(0, 8)}). Reject the stale proposal or re-propose against the active revision.`,
+          );
         }
-        if (supersededRow.status !== 'approved') {
-          throw new HistoryConflictError(`Superseded decision ${target.supersedes_decision_id} is no longer active (status: "${supersededRow.status}").`);
-        }
-        if (supersededRow.session_id != null && supersededRow.session_id !== target.session_id) {
-          throw new HistoryConflictError(`Cannot supersede decision ${target.supersedes_decision_id} belonging to another session.`);
-        }
-        if (target.session_id != null && supersededRow.session_id == null) {
-          const alreadyLocal = db.prepare(
-            "SELECT decision_id FROM decisions WHERE session_id = ? AND supersedes_decision_id = ? AND status = 'approved' AND decision_id != ?",
-          ).get(target.session_id, target.supersedes_decision_id, decisionId);
-          if (alreadyLocal) {
-            throw new HistoryConflictError(`Decision ${target.supersedes_decision_id} is already superseded in session ${target.session_id}.`);
+        if (target.supersedes_decision_id) {
+          supersededRow = db.prepare('SELECT decision_id, board_repo, card_number, session_id, plan_revision_id, status FROM decisions WHERE decision_id = ?').get(target.supersedes_decision_id);
+          if (!supersededRow) {
+            throw new HistoryConflictError(`Unknown superseded decision: ${target.supersedes_decision_id}`);
+          }
+          if (supersededRow.status !== 'approved') {
+            throw new HistoryConflictError(`Superseded decision ${target.supersedes_decision_id} is no longer active (status: "${supersededRow.status}").`);
+          }
+          if (supersededRow.session_id != null && supersededRow.session_id !== target.session_id) {
+            throw new HistoryConflictError(`Cannot supersede decision ${target.supersedes_decision_id} belonging to another session.`);
+          }
+          if (activeRevId != null && supersededRow.session_id == null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
+            throw new HistoryConflictError(`Superseded decision ${target.supersedes_decision_id} is no longer part of active plan revision ${activeRevId.slice(0, 8)}.`);
+          }
+          if (target.session_id != null && supersededRow.session_id == null) {
+            const alreadyLocal = db.prepare(
+              "SELECT decision_id FROM decisions WHERE session_id = ? AND supersedes_decision_id = ? AND status = 'approved' AND decision_id != ?",
+            ).get(target.session_id, target.supersedes_decision_id, decisionId);
+            if (alreadyLocal) {
+              throw new HistoryConflictError(`Decision ${target.supersedes_decision_id} is already superseded in session ${target.session_id}.`);
+            }
           }
         }
       }

@@ -212,12 +212,16 @@ export function renderHandoverSummary(report, { details = false, reviewSkipped =
 
   if (!ds.needsOwnerDecision) {
     const lines = [];
+    const hasIncomplete = Boolean(ds.incompleteEvidence || ds.gaps?.length || ds.unavailableLocalDecisions > 0);
     if (effectiveSkipped) {
       lines.push(fit(`${cardLabel} · Decisions: review skipped (no independent check of silent edits).`));
     } else if (ds.reviewStatus === 'stale') {
       lines.push(fit(`${cardLabel} · Decisions: previous review is stale after later edits (re-run review).`));
     } else if (ds.reviewStatus === 'unknown') {
       lines.push(fit(`${cardLabel} · Decisions: review freshness unknown (uncommitted or untracked edits).`));
+    } else if (hasIncomplete) {
+      // Finding 6 (6.2.1): never print a clean claim when any assessment is unclear or gaps exist.
+      lines.push(fit(`${cardLabel} · Decisions: review incomplete — could not confirm all approved choices.`));
     } else if (ds.reviewStatus === 'reviewed' && ds.supportedCount > 0) {
       const plural = ds.supportedCount === 1 ? 'approved choice' : 'approved choices';
       lines.push(fit(`${cardLabel} · Decisions: the reviewer found no change to the ${ds.supportedCount} ${plural}.`));
@@ -241,9 +245,11 @@ export function renderHandoverSummary(report, { details = false, reviewSkipped =
 
   const lines = [];
   const count = ds.items.length;
-  const heading = count === 1
-    ? `${cardLabel} · One decision needs your attention`
-    : `${cardLabel} · ${count} decisions need your attention`;
+  const heading = count === 0
+    ? `${cardLabel} · Review incomplete — missing evidence needs your attention`
+    : count === 1
+      ? `${cardLabel} · One decision needs your attention`
+      : `${cardLabel} · ${count} decisions need your attention`;
   lines.push(fit(heading));
 
   const shown = details ? ds.items : ds.items.slice(0, 3);

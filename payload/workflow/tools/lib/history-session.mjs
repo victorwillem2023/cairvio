@@ -515,6 +515,35 @@ export function adoptBoardPlanRevision(projectRoot, {
 }
 
 /**
+ * Finds the durable tracked history session(s) bound to a PR URL or active branch topic.
+ * Read-only and zero-allocation when no history store exists.
+ */
+export function findTrackedSessionForBranch(projectRoot, { home, topic = null, prUrl = null } = {}) {
+  const store = openHistoryStore(projectRoot, { home, readonly: true });
+  try {
+    if (!store.exists) return { status: 'none', session: null, sessions: [] };
+    const all = store.listSessions();
+    if (prUrl) {
+      const byPr = all.filter(
+        (s) => s.prUrl === prUrl || (s.deliveries ?? []).some((d) => d.prUrl === prUrl),
+      );
+      if (byPr.length === 1) return { status: 'matched', session: byPr[0], sessions: byPr };
+      if (byPr.length > 1) return { status: 'ambiguous', session: null, sessions: byPr };
+    }
+    if (topic) {
+      const byTopic = all.filter(
+        (s) => s.topic === topic && (s.status === 'active' || s.status === 'pr_opened'),
+      );
+      if (byTopic.length === 1) return { status: 'matched', session: byTopic[0], sessions: byTopic };
+      if (byTopic.length > 1) return { status: 'ambiguous', session: null, sessions: byTopic };
+    }
+    return { status: 'none', session: null, sessions: [] };
+  } finally {
+    store.close();
+  }
+}
+
+/**
  * Read-only shared view of a session, partitioned per (boardRepo, cardNumber) with session-level items separated.
  * Returns null if no history store exists or the session is unknown (zero-allocation when absent).
  */

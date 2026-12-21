@@ -5,7 +5,7 @@ import { archivePreCleanup, recordSessionDelivery } from '../tools/lib/history-f
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { treeOf } from '../tools/lib/shippass.mjs';
-import { sessionIdOf } from '../tools/lib/history-session.mjs';
+import { findTrackedSessionForBranch, readSessionView, sessionIdOf } from '../tools/lib/history-session.mjs';
 import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, cardOf, sayPartial, moveAndSay,
   looseWork, stopServer, ensureShortcuts, dropSpecs, isAncestor } from './session-core.mjs';
 import { readConfig } from '../tools/lib/config.mjs';
@@ -65,7 +65,7 @@ function requestMerge(pr, head, team) {
   gh('pr', 'merge', id, '--squash', '--match-head-commit', head);
 }
 
-function verifyOpenPullRequestWorktree(dir, topic, head) {
+function verifyOpenPullRequestWorktree(dir, topic, head, pr) {
   if (!existsSync(dir)) {
     throw new Error(`Session folder "${dir}" is missing for open pull request "${topic}". Restore the worktree (git worktree add "${dir}" "${topic}"), run gate and review, then rerun --merge ${topic}.`);
   }
@@ -81,10 +81,23 @@ function verifyOpenPullRequestWorktree(dir, topic, head) {
   if (gitQuiet(dir, 'branch', '--show-current') !== topic) {
     throw new Error(`Session folder "${dir}" is not on branch "${topic}". Check out "${topic}" and rerun --merge ${topic}.`);
   }
-  const expectedSession = sessionIdOf(main, topic);
-  const actualSession = sessionIdOf(dir, topic);
-  if (expectedSession && actualSession !== expectedSession) {
-    throw new Error(`Session folder "${dir}" does not match the recorded session for "${topic}".`);
+  const branchSession = sessionIdOf(main, topic);
+  const tracked = findTrackedSessionForBranch(main, { topic, prUrl: pr?.url ?? null });
+  if (tracked.status === 'ambiguous') {
+    throw new Error(`Ambiguous tracked sessions (${tracked.sessions.length}) for "${topic}" (${pr?.url ?? 'PR'}). Reconcile local history before merging.`);
+  }
+  if (tracked.status === 'matched') {
+    if (!branchSession) {
+      throw new Error(`Tracked session identity is missing on branch "${topic}" (expected ${tracked.session.sessionId}). Restore with: git config branch.${topic}.kitSessionId ${tracked.session.sessionId}`);
+    }
+    if (branchSession !== tracked.session.sessionId) {
+      throw new Error(`Session ID mismatch on branch "${topic}": branch has ${branchSession}, but PR is bound to ${tracked.session.sessionId}.`);
+    }
+  } else if (branchSession) {
+    const view = readSessionView(main, { sessionId: branchSession });
+    if (view && view.topic !== topic) {
+      throw new Error(`Session ID mismatch on branch "${topic}": ${branchSession} belongs to topic "${view.topic}".`);
+    }
   }
   if (looseWork(dir)) {
     throw new Error(`Session folder "${dir}" has uncommitted changes. Commit or clean them, rerun gate and review, then rerun --merge ${topic}.`);
@@ -108,7 +121,7 @@ export async function merge(topic) {
   const ref = gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPR') || topic;
   let pr = pullRequest(ref, topic, head);
   if (pr.state !== 'MERGED') {
-    verifyOpenPullRequestWorktree(dir, topic, head);
+    verifyOpenPullRequestWorktree(dir, topic, head, pr);
     requestMerge(pr, head, readConfig(main).project?.audience === 'team');
     pr = pullRequest(pr.url, topic, head);
   }

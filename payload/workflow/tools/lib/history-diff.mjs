@@ -69,7 +69,8 @@ function pathMatches(file, declared) {
 export function compareScope({ originalPaths = [], amendmentPaths = [], changedFiles = null }) {
   const orig = [...new Set(originalPaths)].sort(asciiCmp);
   const amend = [...new Set(amendmentPaths)].sort(asciiCmp);
-  if (!orig.length && !amend.length) {
+  // Finding 8 (6.2.1): amendment paths are advisory overlays only and must NEVER act as an approved baseline.
+  if (!orig.length) {
     return {
       status: 'unknown',
       advisory: true,
@@ -92,7 +93,7 @@ export function compareScope({ originalPaths = [], amendmentPaths = [], changedF
     };
   }
   const changed = [...new Set(changedFiles)].sort(asciiCmp);
-  const baseline = orig.length ? orig : amend;
+  const baseline = orig;
   const outsideOriginal = changed.filter((f) => !baseline.some((p) => pathMatches(f, p)));
   const coveredByAmendment = orig.length
     ? outsideOriginal.filter((f) => amend.some((p) => pathMatches(f, p)))
@@ -328,16 +329,19 @@ function buildSessionView(projectRoot, store, session, focusCard = null, { expec
   const scopedViewsForScope = focusCard
     ? partitioned.cardViews.filter((cv) => cv.boardRepo === focusCard.boardRepo && cv.cardNumber === focusCard.cardNumber)
     : partitioned.cardViews;
-  // Finding 8: in a combined multi-card session, compare against the deduplicated union of all active cards' approved paths.
-  // If any bound card lacks declared paths, report scope as unknown rather than falsely marking its files unexplained.
+  // Finding 8 (6.2.1): only include paths from APPROVED active revisions.
+  // If any bound card has an unapproved draft revision or lacks declared paths, report scope as unknown.
   let approvedScopePaths;
   if (scopedViewsForScope.length > 0) {
-    const anyMissing = scopedViewsForScope.some((cv) => !((cv.activeRevision ?? cv.pinnedRevision)?.paths?.length));
-    approvedScopePaths = anyMissing
+    const anyMissingOrDraft = scopedViewsForScope.some((cv) => {
+      const rev = cv.activeRevision ?? cv.pinnedRevision;
+      return !rev?.isApproved || !(rev.paths?.length);
+    });
+    approvedScopePaths = anyMissingOrDraft
       ? []
       : [...new Set(scopedViewsForScope.flatMap((cv) => (cv.activeRevision ?? cv.pinnedRevision)?.paths ?? []))].sort(asciiCmp);
   } else {
-    approvedScopePaths = originalPlan?.paths ?? [];
+    approvedScopePaths = originalApprovals.length > 0 ? (originalPlan?.paths ?? []) : [];
   }
 
   const latestRev = amendments.at(-1) ?? originalPlan;
@@ -481,6 +485,8 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
   const items = [];
   const gaps = [];
   let supportedCount = 0;
+  let unclearCount = 0;
+  let unclearMissingLocation = 0;
 
   if (reviewIsStale) {
     gaps.push('Previous independent review is stale after later edits; re-run review to verify decisions');
@@ -492,6 +498,8 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
       continue;
     }
     if (a.assessment === 'unclear') {
+      unclearCount++;
+      if (!a.location) unclearMissingLocation++;
       const refLabel = a.originalStatement || a.ref;
       gaps.push(`Unclear decision (${refLabel}): ${a.effect}${a.unavailableReason ? ` (${a.unavailableReason})` : ''}`);
       continue;
@@ -560,10 +568,13 @@ function buildDecisionSummary(partitioned, checks, staleAssumptions, { focusCard
           ? 'skipped'
           : 'reviewed';
 
+  const incompleteEvidence = unclearCount > 0 || unavailableLocalDecisions > 0 || gaps.length > 0;
   return {
-    needsOwnerDecision: items.length > 0,
+    needsOwnerDecision: items.length > 0 || unclearMissingLocation > 0,
     items,
     supportedCount,
+    unclearCount,
+    incompleteEvidence,
     optionalIdeaCount,
     privateAmendmentCount,
     unavailableLocalDecisions,

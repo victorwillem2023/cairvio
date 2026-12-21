@@ -782,3 +782,92 @@ test('Finding 5: stops automated writers on pending departure across --resume un
   assert.equal(r5.status, 'stopped', 'pending departure after cached pass must block cached pass');
   assert.equal(r5.reason, 'ownerDecision');
 });
+
+test('Finding 5 (6.2.1): keeps proposal-write-failed blocked on --resume until explicitly acknowledged, and preserves dirty reviewer findings via live review key', async (t) => {
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { reviewContext } = await import('../payload/workflow/tools/lib/reviewcontext.mjs');
+  const { finalizeReviewPass } = await import('../payload/workflow/tools/lib/reviewstate.mjs');
+  const { PLAN_MARK } = await import('../payload/workflow/tools/lib/board.mjs');
+  const p = makeProject(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-bl-f5-621-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+  const prevHome = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = home;
+  t.after(() => { if (prevHome === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = prevHome; });
+  const fakeGh = join(home, 'fake-gh.mjs');
+  mkdirSync(home, { recursive: true });
+  const planBody = `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\nUpdate calc.\n\n## Decisions\n- Keep integer addition\n\n**Touches:** \`src/calc.js\``;
+  writeFileSync(fakeGh, `process.stdout.write(${JSON.stringify(JSON.stringify({ labels: [{ name: 'effort: small' }], comments: [{ id: 'c-12', body: planBody }] }))});`);
+  const prevGh = process.env.WORKFLOW_GH;
+  process.env.WORKFLOW_GH = fakeGh;
+  t.after(() => { if (prevGh === undefined) delete process.env.WORKFLOW_GH; else process.env.WORKFLOW_GH = prevGh; });
+
+  for (const targetDir of [p.main, p.dir]) {
+    const cfg = JSON.parse(readFileSync(join(targetDir, 'workflow/config.json'), 'utf8'));
+    cfg.board = { repo: 'someone/app', owner: 'someone', project: 1 };
+    writeFileSync(join(targetDir, 'workflow/config.json'), JSON.stringify(cfg));
+    execFileSync('git', ['add', 'workflow/config.json'], { cwd: targetDir, stdio: 'ignore' });
+    execFileSync('git', ['commit', '-q', '-m', 'add board repo'], { cwd: targetDir, stdio: 'ignore' });
+  }
+  captureBoardPlanSave(p.main, {
+    home, boardRepo: 'someone/app', cardNumber: 12,
+    text: 'Update calc.\n\n## Decisions\n- Keep integer addition', touches: ['src/calc.js'], approvedOn: '2026-12-21', commentId: 'c-12',
+  });
+  captureSessionStart(p.main, { home, mainDir: p.main, worktreeDir: p.dir, topic: 'topic', cards: [12] });
+
+  let writerCalls = 0;
+  const hostBadSup = async ({ request }) => {
+    writerCalls++;
+    writeCalc(p, 'return a + b; /* built */');
+    return {
+      ...okResult(request),
+      decisionReport: {
+        proposals: [{ statement: 'Change rule', supersedesDecisionId: 'nonexistent-uuid', kind: 'departure' }],
+      },
+    };
+  };
+  const reviewPass = async () => ({
+    verdict: { requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low', decisionAssessment: [], findings: [] },
+    ctx: null,
+    seconds: 1,
+  });
+
+  // 1. Builder emits departure referencing unknown supersedesDecisionId -> stops with proposalErrors and holdId
+  const r1 = await runBuildLoop({ dir: p.dir, card: '12', deps: { host: hostBadSup, review: reviewPass } });
+  assert.equal(r1.status, 'stopped');
+  assert.equal(r1.reason, 'ownerDecision');
+  assert.ok(r1.proposalErrors?.length > 0, 'must report proposal recording error');
+  assert.ok(r1.holdId, 'must return stable holdId');
+  assert.equal(writerCalls, 1);
+
+  // 2. Plain --resume WITHOUT acknowledging holdId MUST stay blocked and keep writerCalls === 1!
+  const r2 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, deps: { host: hostBadSup, review: reviewPass } });
+  assert.equal(r2.status, 'stopped');
+  assert.equal(r2.reason, 'ownerDecision');
+  assert.equal(writerCalls, 1, 'plain --resume must not clear proposal-write-failed hold');
+
+  // 3. Adversarial: wrong holdId MUST stay blocked
+  const r3 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, ackHold: 'wrong-hold-id', deps: { host: hostBadSup, review: reviewPass } });
+  assert.equal(r3.status, 'stopped');
+  assert.equal(writerCalls, 1, 'wrong ackHold must not clear hold');
+
+  // 4. Explicit ackHold with exact holdId + dirty reviewer contradiction -> live review key keeps loop blocked with reviewer finding visible
+  const ctxDirty = reviewContext(p.dir, { home });
+  finalizeReviewPass(p.dir, {
+    ctx: ctxDirty,
+    state: { history: [], repairs: 0 },
+    verdict: {
+      requirements: 'checked', architecture: 'ok', maintainability: 'ok', edgeCases: 'rule changed', tests: 'ok', uncertainty: 'low',
+      findings: [{ kind: 'requirements', action: 'owner', location: 'src/calc.js:1', evidence: 'Changed addition rule.', decisionRef: 'D1' }],
+      decisionAssessment: [{ card: 12, ref: 'D1', assessment: 'contradicted', effect: 'Changed addition rule.', location: 'src/calc.js:1', unavailableReason: null }],
+    },
+    seconds: 1,
+    home,
+  });
+  const r4 = await runBuildLoop({ dir: p.dir, card: '12', resume: true, ackHold: r1.holdId, deps: { host: hostBadSup, review: reviewPass } });
+  assert.equal(r4.status, 'stopped', 'dirty reviewer contradiction must remain blocking after ackHold');
+  assert.equal(r4.reason, 'ownerDecision');
+  assert.match(r4.decisionSummary ?? '', /Changed addition rule/);
+  assert.equal(writerCalls, 1);
+});

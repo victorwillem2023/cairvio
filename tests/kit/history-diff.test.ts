@@ -364,4 +364,71 @@ describe('history-diff & history-render: end-to-end offline card & session repor
     assert.equal(/no change to the 1 approved choice/i.test(staleText), false, 'committed edit must suppress old clean message');
     assert.match(staleText, /stale/i);
   });
+
+  it('Finding 6 (6.2.1): unclear or incomplete review assessment never emits a clean headline and blocks when mandatory evidence is missing', (t) => {
+    const { home, repo } = makeRepo(t);
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Store.\n\n## Decisions\n- Keep saved route on duplicate ID\n- Log warnings to stderr',
+      touches: ['src/server.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+    git(repo, 'checkout', '-q', '-b', 'unclear-check');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'unclear-check', cards: [42] })!;
+    const headTree = git(repo, 'rev-parse', 'HEAD^{tree}');
+
+    // 1. One unclear assessment with no evidence location -> MUST NOT emit clean claim AND keeps needsOwnerDecision=true
+    captureCheckEvidence(repo, {
+      home, mainDir: repo, worktreeDir: repo, topic: 'unclear-check',
+      kind: 'review', candidateTree: headTree, reviewKey: 'rk-unclear-1', status: 'ready',
+      summary: {
+        reviewContractVersion: 2, findings: 0, blocks: 0, owners: 0, advice: 0, uncertainty: 'high',
+        decisionAssessment: [
+          { card: 42, ref: 'D1', assessment: 'unclear', effect: 'Could not verify duplicate-ID branch', location: null, unavailableReason: 'Diff truncated' },
+        ],
+      },
+    });
+    const rep1 = buildSessionReport(repo, { home, sessionId: sess.sessionId, expectedReviewKey: 'rk-unclear-1' });
+    const txt1 = renderHandoverSummary(rep1);
+    assert.equal(/no change to|no undisclosed product-rule changes/i.test(txt1), false, 'unclear review must never print clean claim');
+    assert.equal(rep1.decisionSummary?.needsOwnerDecision, true, 'unclear with missing location must keep stop');
+
+    // 2. Adversarial: one supported (with location) + one unclear (with location) -> STILL must not claim all choices are clean
+    captureCheckEvidence(repo, {
+      home, mainDir: repo, worktreeDir: repo, topic: 'unclear-check',
+      kind: 'review', candidateTree: headTree, reviewKey: 'rk-unclear-2', status: 'ready',
+      summary: {
+        reviewContractVersion: 2, findings: 0, blocks: 0, owners: 0, advice: 0, uncertainty: 'medium',
+        decisionAssessment: [
+          { card: 42, ref: 'D1', assessment: 'supported', effect: 'Guard kept', location: 'src/server.ts:1', unavailableReason: null },
+          { card: 42, ref: 'D2', assessment: 'unclear', effect: 'Logging path indirect', location: 'src/server.ts:1', unavailableReason: null },
+        ],
+      },
+    });
+    const rep2 = buildSessionReport(repo, { home, sessionId: sess.sessionId, expectedReviewKey: 'rk-unclear-2' });
+    const txt2 = renderHandoverSummary(rep2);
+    assert.equal(/no change to|no undisclosed product-rule changes/i.test(txt2), false, 'mixed supported+unclear must not print clean claim');
+    assert.match(txt2, /incomplete|unclear/i);
+  });
+
+  it('Finding 8 (6.2.1): unapproved draft card paths and amendment-only paths never count as approved scope baseline', (t) => {
+    // 1. compareScope with empty originalPaths and non-empty amendmentPaths MUST return unknown
+    const amendOnly = compareScope({ originalPaths: [], amendmentPaths: ['src/b.ts'], changedFiles: ['src/b.ts'] });
+    assert.equal(amendOnly.status, 'unknown', 'amendment paths must never substitute for an approved baseline');
+
+    // 2. Approved card 42 (src/a.ts) + unapproved DRAFT card 43 (src/b.ts) -> editing src/b.ts must yield status: 'unknown'
+    const { home, repo } = makeRepo(t);
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 42,
+      text: 'Approved card 42', touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+    });
+    captureBoardPlanSave(repo, {
+      home, boardRepo: 'someone/app', cardNumber: 43,
+      text: 'Draft card 43 (NOT approved)', touches: ['src/b.ts'], approvedOn: null, commentId: 'c-43-draft',
+    });
+    git(repo, 'checkout', '-q', '-b', 'mixed-draft');
+    const sess = captureSessionStart(repo, { home, mainDir: repo, worktreeDir: repo, topic: 'mixed-draft', cards: [42, 43] })!;
+    writeFileSync(join(repo, 'src/b.ts'), 'export const b = 1;\n');
+    const rep = buildSessionReport(repo, { home, sessionId: sess.sessionId });
+    assert.equal(rep.scope?.status, 'unknown', 'draft card paths must never count as approved scope');
+  });
 });

@@ -435,3 +435,115 @@ test('Finding 9: scope change after spending both repairs preserves spent repair
   state = recordVerdict(ctx5, state, { findings: [], uncertainty: 'low' }, 1);
   assert.equal(nextStep(ctx5, state), 'ready');
 });
+
+test('Finding 2 (6.2.1): strips private proposal text from finalized verdicts, legacy saved verdicts, and card-only fallback summaries', async t => {
+  const { compareDecisionAssessment } = await import('../payload/workflow/tools/lib/reviewer.mjs');
+  const { checkDecisionReadiness, sanitizeReviewEntryForOutput } = await import('../payload/workflow/tools/lib/reviewstate.mjs');
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { proposeDecision } = await import('../payload/workflow/tools/lib/history-decisions.mjs');
+  const { main, git } = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-f2-621-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+
+  const SECRET_STMT = 'PRIVATE_PROPOSAL_TEXT_5544';
+  const SECRET_REASON = 'PRIVATE_REASON_TEXT_6633';
+
+  // 1. compareDecisionAssessment must NOT attach linkedProposalStatement
+  const compared = compareDecisionAssessment(
+    [{ card: 42, ref: 'D1', decisionId: 'dec-1', originalStatement: 'Public rule', assessment: 'contradicted', effect: 'Changed', location: 'src/a.ts:1', unavailableReason: null }],
+    {},
+    [{ decisionId: 'prop-1', supersedesDecisionId: 'dec-1', statement: SECRET_STMT, reason: SECRET_REASON }],
+  );
+  assert.equal(JSON.stringify(compared).includes(SECRET_STMT), false, 'compared assessment must not contain linkedProposalStatement');
+  assert.equal(compared[0].linkedProposalId, 'prop-1');
+
+  // 2. Adversarial: legacy 6.2.1 workflow-review.json containing linkedProposalStatement must be stripped by sanitizer
+  const legacyEntry = {
+    findings: [],
+    decisionAssessment: [{ card: 42, ref: 'D1', assessment: 'contradicted', effect: 'Changed', linkedProposalStatement: 'PRIVATE_LEGACY_MARKER' }],
+  };
+  const sanitized = sanitizeReviewEntryForOutput(legacyEntry);
+  assert.equal(JSON.stringify(sanitized).includes('PRIVATE_LEGACY_MARKER'), false, 'legacy linkedProposalStatement must be stripped before printing');
+
+  // 3. Adversarial: card-only legacy fallback in checkDecisionReadiness must not leak private statement or reason
+  mkdirSync(join(main, 'workflow', 'config'), { recursive: true });
+  writeFileSync(join(main, 'workflow/config/board.json'), JSON.stringify({ board: { repo: 'someone/app', owner: 'someone', project: 1 } }));
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.1', repo: 'someone/app', board: { repo: 'someone/app' } }));
+  git('add', '.'); git('commit', '-qm', 'init');
+  captureBoardPlanSave(main, {
+    home, boardRepo: 'someone/app', cardNumber: 42,
+    text: 'Plan.\n\n## Decisions\n- Keep rule', touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-42',
+  });
+  git('checkout', '-q', '-b', 'legacy-no-sess');
+  git('config', 'branch.legacy-no-sess.card', '42');
+  proposeDecision(main, {
+    home, mainDir: main, worktreeDir: main, boardRepo: 'someone/app', cardNumber: 42,
+    sessionId: null, statement: SECRET_STMT, reason: SECRET_REASON, kind: 'departure',
+  });
+  const readiness = checkDecisionReadiness(main, { home });
+  assert.equal(readiness.ready, false);
+  assert.equal(readiness.summaryText.includes(SECRET_STMT), false, 'card-only fallback must not leak private statement');
+  assert.equal(readiness.summaryText.includes(SECRET_REASON), false, 'card-only fallback must not leak private reason');
+  assert.match(readiness.summaryText, /cairvio board --decision 42 --approve/);
+  assert.match(readiness.summaryText, /cairvio history --card 42 --details/);
+});
+
+test('Finding 4 (6.2.1): stops when live GitHub board plan differs from active local revision even if uncaptured locally (prose or paths-only)', async t => {
+  const { reviewContext } = await import('../payload/workflow/tools/lib/reviewcontext.mjs');
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { PLAN_MARK } = await import('../payload/workflow/tools/lib/board.mjs');
+  const { main, git } = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-f4-621-'));
+  const binDir = mkdtempSync(join(tmpdir(), 'kit-f4-gh-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => rmSync(binDir, { recursive: true, force: true, maxRetries: 5 }));
+
+  mkdirSync(join(main, 'src'), { recursive: true });
+  mkdirSync(join(main, 'workflow', 'config'), { recursive: true });
+  writeFileSync(join(main, 'src/a.ts'), 'export const a = 1;\n');
+  writeFileSync(join(main, 'workflow/config/board.json'), JSON.stringify({ board: { repo: 'someone/app', owner: 'someone', project: 1 } }));
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.1', repo: 'someone/app', board: { repo: 'someone/app' } }));
+  git('add', '.'); git('commit', '-qm', 'init');
+
+  // Pin approved v1 locally
+  captureBoardPlanSave(main, {
+    home, boardRepo: 'someone/app', cardNumber: 42,
+    text: 'Plan v1.\n\n## Decisions\n- Keep saved route',
+    touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-v1',
+  });
+  git('checkout', '-q', '-b', 'live-drift');
+  git('config', 'branch.live-drift.card', '42');
+  captureSessionStart(main, { home, mainDir: main, worktreeDir: main, topic: 'live-drift', cards: [42] });
+
+  // Fake gh CLI via WORKFLOW_GH returning an uncaptured live v2 (and later paths-only drift)
+  const ghStateFile = join(binDir, 'issue.json');
+  const ghScript = join(binDir, 'fake-gh.mjs');
+  writeFileSync(ghScript, `import { readFileSync } from 'node:fs'; process.stdout.write(readFileSync(${JSON.stringify(ghStateFile)}, 'utf8'));`);
+  const prevGh = process.env.WORKFLOW_GH;
+  process.env.WORKFLOW_GH = ghScript;
+  t.after(() => { if (prevGh === undefined) delete process.env.WORKFLOW_GH; else process.env.WORKFLOW_GH = prevGh; });
+
+  // 1. Live board returns uncaptured approved v2 (different prose) -> MUST stop, never mix v2 body with v1 D1
+  writeFileSync(ghStateFile, JSON.stringify({
+    labels: [{ name: 'effort: small' }],
+    comments: [{ id: 'c-v2', body: `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\nPlan v2.\n\n## Decisions\n- Replace saved route\n\n**Touches:** \`src/a.ts\`` }],
+  }));
+  assert.throws(() => reviewContext(main, { home }), /reconcile|differs|plan-adopt/i);
+
+  // 2. Adversarial: same prose, different declared paths only -> MUST stop
+  writeFileSync(ghStateFile, JSON.stringify({
+    labels: [{ name: 'effort: small' }],
+    comments: [{ id: 'c-v2p', body: `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\nPlan v1.\n\n## Decisions\n- Keep saved route\n\n**Touches:** \`src/a.ts\`, \`src/extra.ts\`` }],
+  }));
+  assert.throws(() => reviewContext(main, { home }), /reconcile|differs|plan-adopt/i);
+
+  // 3. Matching live v1 -> succeeds cleanly
+  writeFileSync(ghStateFile, JSON.stringify({
+    labels: [{ name: 'effort: small' }],
+    comments: [{ id: 'c-v1', body: `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\nPlan v1.\n\n## Decisions\n- Keep saved route\n\n**Touches:** \`src/a.ts\`` }],
+  }));
+  const okCtx = reviewContext(main, { home });
+  assert.equal(okCtx.decisionRefs.length, 1);
+  assert.equal(okCtx.decisionRefs[0].statement, 'Keep saved route');
+});

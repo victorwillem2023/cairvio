@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep } from './lib/reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
 
 function run(dir, { shouldRun = false, builder } = {}) {
@@ -46,7 +46,7 @@ function run(dir, { shouldRun = false, builder } = {}) {
     const readiness = checkDecisionReadiness(dir);
     if (readiness.summaryText) console.log(readiness.summaryText);
   }
-  console.log(JSON.stringify(last,null,2));
+  console.log(JSON.stringify(sanitizeReviewEntryForOutput(last),null,2));
   if (step !== 'ready') process.exitCode = step === 'repair' ? 2 : 3;
 }
 

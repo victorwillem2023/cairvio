@@ -206,7 +206,22 @@ describe('the pull-request flow', () => {
     assert.equal(pendingRes.ok, false, 'pending departure must block PR merge');
     assert.equal(mergeCalls(), 0);
 
-    // Reject the departure -> now eligible, 1 merge call succeeds
+    // 5. Adversarial (Finding 3): deleting branch.tiles.kitSessionId must NOT bypass pending session departure
+    git(r.main, 'config', '--unset', 'branch.tiles.kitSessionId');
+    const unsetRes = run(r, '--merge', 'tiles');
+    assert.equal(unsetRes.ok, false, 'deleting kitSessionId on a tracked PR must block merge');
+    assert.equal(mergeCalls(), 0, 'deleting kitSessionId must never reach gh pr merge');
+
+    // 6. Adversarial (Finding 3): swapping branch.tiles.kitSessionId to a different session (with no pending departures) must block merge
+    assert.ok(run(r, 'other-topic').ok);
+    const otherSessId = sessionIdOf(r.main, 'other-topic')!;
+    git(r.main, 'config', 'branch.tiles.kitSessionId', otherSessId);
+    const swappedRes = run(r, '--merge', 'tiles');
+    assert.equal(swappedRes.ok, false, 'swapping kitSessionId to another session must block merge');
+    assert.equal(mergeCalls(), 0, 'swapped kitSessionId must never reach gh pr merge');
+
+    // Restore original session ID and reject the departure -> now eligible, 1 merge call succeeds
+    git(r.main, 'config', 'branch.tiles.kitSessionId', sessId);
     resolveDecision(r.main, {
       home, boardRepo: 'me/app', cardNumber: 42, decisionId: prop.decision.decisionId, status: 'rejected', reason: 'Keep rule',
     });

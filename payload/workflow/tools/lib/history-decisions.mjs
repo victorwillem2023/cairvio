@@ -293,7 +293,7 @@ export function proposeDecision(projectRoot, {
       if (target.sessionId != null && target.sessionId !== resolvedSessionId) {
         throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" belongs to another session.`);
       }
-      if (resolvedSessionId != null && activeRevisionId != null && target.sessionId == null && target.planRevisionId != null && target.planRevisionId !== activeRevisionId) {
+      if (resolvedSessionId != null && activeRevisionId != null && target.planRevisionId != null && target.planRevisionId !== activeRevisionId) {
         throw new HistoryConflictError(`Superseded decision "${supersedesDecisionId}" belongs to an older plan revision (${target.planRevisionId.slice(0, 8)}), not active revision ${activeRevisionId.slice(0, 8)}.`);
       }
       cleanSupersedes = target.decisionId;

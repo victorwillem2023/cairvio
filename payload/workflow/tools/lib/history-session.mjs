@@ -374,15 +374,17 @@ export function buildSessionCardViews(store, session) {
       }
     }
     const cardDecisions = [...decMap.values()].sort((a, b) => a.seq - b.seq);
-    // Session-scoped supersession (transitive): any approved or later-superseded local replacement in this session supersedes its target within this session.
+    // Session-scoped supersession (transitive): only include session-scoped decisions matching the active revision
+    // (or unpinned decisions with null planRevisionId); keep stale pending proposals visible in pendingProposals so owners can reject them.
+    const matchesActiveRev = (d) => activeRevId == null || d.planRevisionId == null || d.planRevisionId === activeRevId;
     const locallySupersededBy = new Map();
     for (const d of cardDecisions) {
-      if (d.sessionId === session.sessionId && (d.status === 'approved' || d.status === 'superseded') && d.authority !== 'agent_suggestion' && d.supersedesDecisionId) {
+      if (d.sessionId === session.sessionId && matchesActiveRev(d) && (d.status === 'approved' || d.status === 'superseded') && d.authority !== 'agent_suggestion' && d.supersedesDecisionId) {
         locallySupersededBy.set(d.supersedesDecisionId, d);
       }
     }
     const effectiveDecisions = cardDecisions
-      .filter((d) => d.status === 'approved' && d.authority !== 'agent_suggestion' && !locallySupersededBy.has(d.decisionId))
+      .filter((d) => d.status === 'approved' && d.authority !== 'agent_suggestion' && !locallySupersededBy.has(d.decisionId) && (d.sessionId == null || matchesActiveRev(d)))
       .map(summarizeDecision);
     const pendingProposals = cardDecisions
       .filter((d) => d.status === 'proposed')

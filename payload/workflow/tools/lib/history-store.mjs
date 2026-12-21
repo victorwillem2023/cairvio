@@ -957,7 +957,7 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
         if (supersededRow.session_id != null && supersededRow.session_id !== sessionId) {
           throw new HistoryConflictError(`Cannot supersede decision ${supersedesDecisionId} belonging to another session.`);
         }
-        if (sessionId != null && activeRevId != null && supersededRow.session_id == null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
+        if (sessionId != null && activeRevId != null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
           throw new HistoryConflictError(`Superseded decision ${supersedesDecisionId} belongs to an obsolete plan revision (${supersededRow.plan_revision_id.slice(0, 8)}); session active revision is ${activeRevId.slice(0, 8)}.`);
         }
         if (status === 'approved' && sessionId != null && supersededRow.session_id == null) {
@@ -1079,7 +1079,7 @@ export function openHistoryStore(projectRoot, { home, readonly = false, busyTime
           if (supersededRow.session_id != null && supersededRow.session_id !== target.session_id) {
             throw new HistoryConflictError(`Cannot supersede decision ${target.supersedes_decision_id} belonging to another session.`);
           }
-          if (activeRevId != null && supersededRow.session_id == null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
+          if (activeRevId != null && supersededRow.plan_revision_id != null && supersededRow.plan_revision_id !== activeRevId) {
             throw new HistoryConflictError(`Superseded decision ${target.supersedes_decision_id} is no longer part of active plan revision ${activeRevId.slice(0, 8)}.`);
           }
           if (target.session_id != null && supersededRow.session_id == null) {

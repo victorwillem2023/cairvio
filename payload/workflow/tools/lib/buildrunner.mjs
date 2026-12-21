@@ -6,7 +6,7 @@ import { readModels, resolveRoute, resolveProfile, effectiveConfig, preflightDis
 import { readConfig } from './config.mjs';
 import { reviewContext } from './reviewcontext.mjs';
 import { launchReview } from './reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, loadReview } from './reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, loadReview, sanitizeReviewEntryForOutput } from './reviewstate.mjs';
 import { parseBuilderProposalResponse, proposeDecision } from './history-decisions.mjs';
 import { sessionIdOf } from './history-session.mjs';
 import { mainOf, specOf, changedIn } from './sessionclaims.mjs';
@@ -247,7 +247,8 @@ async function doReview({ dir, state, profile, policy, checks, report, deps, cfg
         evidenceWarning = finalized.evidenceError;
       }
     }
-    const entry = { at: Date.now(), action: (effectiveVerdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (effectiveVerdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: effectiveVerdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? effectiveVerdict.model ?? null, host: res.host ?? effectiveVerdict.host ?? null, ...(effectiveVerdict.decisionAssessment ? { decisionAssessment: effectiveVerdict.decisionAssessment } : {}), ...(evidenceWarning ? { evidenceError: evidenceWarning } : {}) };
+    const sanitizedVerdict = sanitizeReviewEntryForOutput(effectiveVerdict);
+    const entry = sanitizeReviewEntryForOutput({ at: Date.now(), action: (sanitizedVerdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (sanitizedVerdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: sanitizedVerdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? sanitizedVerdict.model ?? null, host: res.host ?? sanitizedVerdict.host ?? null, ...(sanitizedVerdict.decisionAssessment ? { decisionAssessment: sanitizedVerdict.decisionAssessment } : {}), ...(evidenceWarning ? { evidenceError: evidenceWarning } : {}) });
     state.reviewHistory.push(entry);
     state.lastReview = { tree: entry.tree, findings: entry.findings };
     if (entry.action === 'owner') return { stop: 'ownerDecision', detail: 'Review raised an owner decision.', verdict: effectiveVerdict, entry, ctx };
@@ -717,7 +718,7 @@ async function runLocked(ctx) {
       if (rv.pass) {
         state.status = 'passed'; state.stopReason = 'passed';
         saveState(dir, state);
-        return stopReport(state, { ...reportBase(), review: rv.entry, exactCandidateTree: rv.ctx?.tree ?? null }, 'passed', { ok: true });
+        return stopReport(state, { ...reportBase(), review: sanitizeReviewEntryForOutput(rv.entry), exactCandidateTree: rv.ctx?.tree ?? null }, 'passed', { ok: true });
       }
       if (rv.stop) { state.status = 'stopped'; state.stopReason = rv.stop; saveState(dir, state); return stopReport(state, reportBase(), rv.stop, { detail: rv.detail ?? null, ...(rv.stop === 'ownerDecision' ? { decisionSummary: checkDecisionReadiness(dir, { expectedReviewKey: rv.ctx?.key ?? liveReviewKeyOf(dir) }).summaryText || null } : {}) }); }
       // review block: one targeted production repair within the remaining budget

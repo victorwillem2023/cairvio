@@ -871,3 +871,29 @@ test('Finding 5 (6.2.1): keeps proposal-write-failed blocked on --resume until e
   assert.match(r4.decisionSummary ?? '', /Changed addition rule/);
   assert.equal(writerCalls, 1);
 });
+
+test('Finding 2 (6.2.2): buildrunner sanitizes returned review entry so legacy linkedProposalStatement never leaks in report JSON', async (t) => {
+  const p = makeProject(t);
+  const host = async ({ request }) => {
+    writeCalc(p, 'return a + b; /* built */');
+    return okResult(request);
+  };
+  const review = async () => ({
+    verdict: {
+      requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low',
+      findings: [],
+      decisionAssessment: [{
+        card: 12, ref: 'D1', assessment: 'supported', effect: 'Rule kept', location: 'src/calc.js:1',
+        linkedProposalId: 'prop-123',
+        linkedProposalStatement: 'PRIVATE_621_MARKER',
+      }],
+    },
+    ctx: null,
+    seconds: 1,
+  });
+  const report = await runBuildLoop({ dir: p.dir, card: '12', deps: { host, review } });
+  assert.equal(report.status, 'passed', JSON.stringify(report));
+  const serialized = JSON.stringify(report);
+  assert.equal(serialized.includes('PRIVATE_621_MARKER'), false, 'returned build-loop report must strip linkedProposalStatement');
+  assert.equal(report.review?.decisionAssessment?.[0]?.linkedProposalId, 'prop-123');
+});

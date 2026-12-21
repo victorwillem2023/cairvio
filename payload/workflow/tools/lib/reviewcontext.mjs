@@ -30,16 +30,23 @@ export const reviewFile = dir => resolve(dir, git(dir, 'rev-parse', '--git-path'
 
 function unwrapBoardPlan(body) {
   let text = String(body ?? '').trim();
-  const touchesMatch = /\n+\*\*Touches:\*\*\s*([^\n]*)$/.exec(text);
-  const touches = touchesMatch
-    ? touchesMatch[1].split(/[,\s]+/).map((p) => p.replace(/^`|`$/g, '').trim()).filter(Boolean)
-    : [];
   if (text.startsWith(PLAN_MARK)) {
     text = text.slice(PLAN_MARK.length).trimStart();
     text = text.replace(/^\*\*(?:Approved plan|Plan)\*\*[^\n]*\n+/, '');
   }
-  text = text.replace(/\n+\*\*Touches:\*\*[^\n]*$/, '');
-  return { text: text.trim(), touches };
+  const parseTouches = (raw) => raw.split(/[,\s]+/).map((p) => p.replace(/^`|`$/g, '').trim()).filter(Boolean);
+  const trailing = /\n+\*\*Touches:\*\*\s*([^\n]*)$/.exec(text);
+  if (trailing) {
+    return {
+      text: text.replace(/\n+\*\*Touches:\*\*[^\n]*$/, '').trim(),
+      touches: parseTouches(trailing[1]),
+    };
+  }
+  const midBody = /^\*\*Touches:\*\*\s*([^\n]*)$/m.exec(text);
+  return {
+    text: text.trim(),
+    touches: midBody ? parseTouches(midBody[1]) : [],
+  };
 }
 
 function requirements(repo, cards, legacy) {

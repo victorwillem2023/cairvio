@@ -547,3 +547,63 @@ test('Finding 4 (6.2.1): stops when live GitHub board plan differs from active l
   assert.equal(okCtx.decisionRefs.length, 1);
   assert.equal(okCtx.decisionRefs[0].statement, 'Keep saved route');
 });
+
+test('Finding 4 (6.2.2): unwrapBoardPlan handles mid-body **Touches:** lines without false-positive drift and still catches mid-body path edits', async t => {
+  const { reviewContext } = await import('../payload/workflow/tools/lib/reviewcontext.mjs');
+  const { captureBoardPlanSave } = await import('../payload/workflow/tools/lib/history-capture.mjs');
+  const { captureSessionStart } = await import('../payload/workflow/tools/lib/history-session.mjs');
+  const { PLAN_MARK } = await import('../payload/workflow/tools/lib/board.mjs');
+  const { main, git } = project(t);
+  const home = mkdtempSync(join(tmpdir(), 'kit-f4-622-'));
+  const binDir = mkdtempSync(join(tmpdir(), 'kit-f4-622-gh-'));
+  t.after(() => rmSync(home, { recursive: true, force: true, maxRetries: 5 }));
+  t.after(() => rmSync(binDir, { recursive: true, force: true, maxRetries: 5 }));
+
+  mkdirSync(join(main, 'src'), { recursive: true });
+  mkdirSync(join(main, 'workflow', 'config'), { recursive: true });
+  writeFileSync(join(main, 'src/a.ts'), 'export const a = 1;\n');
+  writeFileSync(join(main, 'workflow/config/board.json'), JSON.stringify({ board: { repo: 'someone/app', owner: 'someone', project: 1 } }));
+  writeFileSync(join(main, 'cairvio.json'), JSON.stringify({ schemaVersion: 1, version: '6.2.2', repo: 'someone/app', board: { repo: 'someone/app' } }));
+  git('add', '.'); git('commit', '-qm', 'init');
+
+  const midBodyPlan = [
+    'Plan with mid-body touches.',
+    '',
+    '**Touches:** `src/a.ts`',
+    '',
+    '## Decisions',
+    '- Keep saved route',
+  ].join('\n');
+
+  captureBoardPlanSave(main, {
+    home, boardRepo: 'someone/app', cardNumber: 42,
+    text: midBodyPlan, touches: ['src/a.ts'], approvedOn: '2026-12-21', commentId: 'c-mid',
+  });
+  git('checkout', '-q', '-b', 'mid-touches');
+  git('config', 'branch.mid-touches.card', '42');
+  captureSessionStart(main, { home, mainDir: main, worktreeDir: main, topic: 'mid-touches', cards: [42] });
+
+  const ghStateFile = join(binDir, 'issue.json');
+  const ghScript = join(binDir, 'fake-gh.mjs');
+  writeFileSync(ghScript, `import { readFileSync } from 'node:fs'; process.stdout.write(readFileSync(${JSON.stringify(ghStateFile)}, 'utf8'));`);
+  const prevGh = process.env.WORKFLOW_GH;
+  process.env.WORKFLOW_GH = ghScript;
+  t.after(() => { if (prevGh === undefined) delete process.env.WORKFLOW_GH; else process.env.WORKFLOW_GH = prevGh; });
+
+  // 1. Exact matching savePlan() output (no trailing **Touches:** appended because mid-body line exists) -> MUST succeed!
+  writeFileSync(ghStateFile, JSON.stringify({
+    labels: [{ name: 'effort: small' }],
+    comments: [{ id: 'c-mid', body: `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\n${midBodyPlan}` }],
+  }));
+  const okCtx = reviewContext(main, { home });
+  assert.equal(okCtx.decisionRefs.length, 1);
+  assert.equal(okCtx.decisionRefs[0].statement, 'Keep saved route');
+
+  // 2. Changing one path inside the mid-body **Touches:** line without local capture -> MUST still stop for reconciliation!
+  const driftedPlan = midBodyPlan.replace('**Touches:** `src/a.ts`', '**Touches:** `src/a.ts`, `src/b.ts`');
+  writeFileSync(ghStateFile, JSON.stringify({
+    labels: [{ name: 'effort: small' }],
+    comments: [{ id: 'c-mid-2', body: `${PLAN_MARK}\n**Approved plan** (2026-12-21)\n\n${driftedPlan}` }],
+  }));
+  assert.throws(() => reviewContext(main, { home }), /reconcile|differs|plan-adopt/i);
+});

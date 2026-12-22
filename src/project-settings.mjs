@@ -72,10 +72,10 @@ export const PROJECT_SETTINGS = {
   failTailLines: 'number',
 };
 
-/** Keys from payload/workflow/tools/lib/config.mjs (FILES / DEFAULTS) intentionally excluded from cairvio.json. */
+/** Keys from lib/config.mjs (FILES / DEFAULTS) intentionally excluded from cairvio.json. */
 export const PROJECT_OMITTED_KEYS = {
-  kitTests: 'kit-internal setting only used by legacy 5.x workflow/tests/** self-tests',
-  kitMachinery: 'kit-internal setting only used by legacy 5.x workflow/ machinery checks',
+  kitTests: 'kit-internal setting only used by legacy 5.x self-tests',
+  kitMachinery: 'kit-internal setting only used by legacy 5.x machinery checks',
   harness: 'superseded in standalone Cairvio by agents and cairvio sync / cairvio harness',
   baseline: 'standalone Cairvio always stores the baseline at .cairvio/baseline.json',
   testPicking: 'derived by bind() from language support and commands.testFiles',

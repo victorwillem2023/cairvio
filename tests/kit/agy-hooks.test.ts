@@ -128,7 +128,9 @@ describe('Antigravity stop-point hooks (.agents/hooks.json)', () => {
     assert.equal(ide.decision, 'deny', 'supports IDE TargetFile argument name too');
 
     assert.deepEqual(edit(join(dir, 'docs', 'GUIDE.md')), { decision: 'allow' });
-    assert.deepEqual(edit(join(dir, '.agents', 'hooks.json')), { decision: 'allow' });
+    const hooksEdit = edit(join(dir, '.agents', 'hooks.json'));
+    assert.equal(hooksEdit.decision, 'deny');
+    assert.match(hooksEdit.reason ?? '', /stop-point hooks/);
     assert.deepEqual(edit(join(wtDir, 'src', 'app.ts')), { decision: 'allow' }, 'code edit in sibling session worktree is allowed');
 
     // parent/non-repo input.cwd still resolves the repo and refuses main-folder code edits

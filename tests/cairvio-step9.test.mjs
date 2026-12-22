@@ -197,7 +197,7 @@ test('step 9: explicit --scaffold, add twice, remove twice, edit preservation, a
   const res1 = JSON.parse(add1.stdout);
   assert.deepEqual(res1.added, ['ui']);
   assert.deepEqual(res1.scaffolded, []);
-  assert.deepEqual(res1.addedScripts.sort(), ['look', 'ui:loop']);
+  assert.deepEqual(res1.addedScripts.sort(), ['look', 'memory', 'shots', 'smooth', 'ui:loop', 'weigh']);
   assert.equal(existsSync(join(repo, 'docs/STYLE.md')), false);
   assert.equal(existsSync(join(repo, 'workflow')), false);
 
@@ -232,7 +232,7 @@ test('step 9: explicit --scaffold, add twice, remove twice, edit preservation, a
   assert.equal(rem1.status, 0, rem1.stderr);
   const rem1Res = JSON.parse(rem1.stdout);
   assert.deepEqual(rem1Res.removed, ['ui']);
-  assert.deepEqual(rem1Res.removedScripts, ['ui:loop']);
+  assert.deepEqual(rem1Res.removedScripts.sort(), ['memory', 'shots', 'smooth', 'ui:loop', 'weigh']);
   assert.deepEqual(rem1Res.retainedScripts, ['look']);
   const pkgAfter = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   assert.equal(pkgAfter.scripts.look, 'node custom-look.mjs');

@@ -18,7 +18,8 @@
       "properties": {
         "test": { "type": "string", "minLength": 1 },
         "typecheck": { "type": "string", "minLength": 1 },
-        "build": { "type": "string", "minLength": 1 }
+        "build": { "type": "string", "minLength": 1 },
+        "testFiles": { "type": "string", "minLength": 1 }
       }
     },
     "name": { "type": "string" },

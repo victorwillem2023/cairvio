@@ -346,7 +346,9 @@ export function gatePassed(dir, tree, base, { extraBases = [] } = {}) {
         if (!recorded.startsWith(prefix)) continue;
         const flagStr = recorded.slice(prefix.length, recorded.length - suffix.length);
         const tokens = flagStr.split(' ').filter(Boolean);
-        let ok = tokens.includes('--all');
+        // Never accept a partial gate where the phase requires a full suite before shipping.
+        const needFull = standalone.levels?.ship === 'all' && standalone.config?.testPicking !== false;
+        let ok = !needFull || tokens.includes('--all') || tokens.includes('--ship');
         for (let i = 0; ok && i < tokens.length; i++) {
           if (tokens[i] === '--all' || tokens[i] === '--ship') continue;
           if (tokens[i] === '--base' && tokens[i + 1] === b) { i++; continue; }

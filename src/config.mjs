@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LEGACY_MARKERS, runtimeRoot } from './project.mjs';
-import { PROJECT_ALLOWED_KEYS, validateProjectSettingValue } from './project-settings.mjs';
+import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 import { loadModuleCatalog, validateModuleChange } from './modules.mjs';
 import { isExactVersion } from './versions.mjs';
 
@@ -121,7 +121,7 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (doc.commands !== undefined) {
       if (!isPlainObject(doc.commands)) throw Error(`${loc('commands')}: expected object`);
       for (const [ck, cv] of Object.entries(doc.commands)) {
-        if (!['test', 'typecheck', 'build'].includes(ck) || typeof cv !== 'string' || !cv.trim()) {
+        if (!PROJECT_COMMAND_KEYS.includes(ck) || typeof cv !== 'string' || !cv.trim()) {
           throw Error(`${loc(ck)}: invalid commands.${ck}`);
         }
       }

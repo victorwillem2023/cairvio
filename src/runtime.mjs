@@ -79,6 +79,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
   const resolveCommands = (doc) => {
     const out = { testAll: doc?.commands?.test, typecheck: doc?.commands?.typecheck };
     if (doc?.commands?.build) out.build = doc.commands.build;
+    if (doc?.commands?.testFiles) out.testFiles = doc.commands.testFiles;
     return out;
   };
   const resolveChecks = (doc, docBaseChecks = baseChecks) => {
@@ -106,12 +107,13 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     const ic = Array.isArray(doc?.ignoreChanged)
       ? [...new Set([...IGNORE_CHANGED, ...doc.ignoreChanged])]
       : IGNORE_CHANGED;
+    const langSupportsPicking = docLang?.testPicking !== false;
     const cfg = {
       ...docMerged,
       roots: doc?.roots ? structuredClone(doc.roots) : (docLang?.roots ?? DEFAULTS.roots.filter(r => r !== 'workflow')),
       baseline: '.cairvio/baseline.json',
       tests: doc?.tests ?? docLang?.tests ?? 'tests/**/*.test.ts',
-      testPicking: false,
+      testPicking: langSupportsPicking && Boolean(doc?.commands?.testFiles),
       commands: resolveCommands(doc),
       checks: resolveChecks(doc, docBaseChecks),
       ignoreChanged: ic,
@@ -236,6 +238,10 @@ export function bind(context, project, { noRecordPass = false } = {}) {
       return computePassKeyFor(dir, targetProject, targetConfig);
     } catch { return passKey; }
   }
+  const langSupportsPicking = language?.testPicking !== false;
+  const testPickingReason = config.testPicking
+    ? null
+    : (langSupportsPicking ? 'commands.testFiles not set in cairvio.json' : `${project.language} runs the full suite`);
   bindProject({
     ...context,
     version: project.version,
@@ -245,11 +251,14 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     tool,
     specDir: '.cairvio/specs',
     levelsFile: '.cairvio/levels.json',
+    levels: project.levels,
     namesFile: '.cairvio/names.json',
     baselineFile: '.cairvio/baseline.json',
     modules: project.modules ?? [],
     profile: project.profile,
     language: project.language,
+    langSupportsPicking,
+    testPickingReason,
     cliBin: join(context.runtimeRoot, 'bin/cairvio.mjs'),
     passKey,
     passKeyFor,
@@ -273,6 +282,12 @@ export async function runScript(name, context, project, args = []) {
   await import(pathToFileURL(file).href);
 }
 
+export async function gateList(context, project) {
+  bind(context, project, { noRecordPass: true });
+  process.argv.splice(2, Infinity, '--list');
+  await import('../payload/workflow/tools/gate.mjs');
+}
+
 export async function gate(context, project, flags, opts = {}) {
   if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
   if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
@@ -281,7 +296,7 @@ export async function gate(context, project, flags, opts = {}) {
     (await import('./hooks.mjs')).harness('--check', context, project);
   }
   bind(context, project, opts);
-  process.argv.splice(2, Infinity, ...new Set([...flags, '--all']));
+  process.argv.splice(2, Infinity, ...flags);
   await import('../payload/workflow/tools/gate.mjs');
 }
 

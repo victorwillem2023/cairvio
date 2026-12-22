@@ -82,6 +82,8 @@ export const PROJECT_OMITTED_KEYS = {
   sensitive: 'configured under security.sensitive in cairvio.json',
 };
 
+export const PROJECT_COMMAND_KEYS = ['test', 'typecheck', 'build', 'testFiles'];
+
 export const PROJECT_ALLOWED_KEYS = Object.keys(PROJECT_SETTINGS);
 
 export const PROJECT_OBJECT_KEYS = PROJECT_ALLOWED_KEYS.filter(

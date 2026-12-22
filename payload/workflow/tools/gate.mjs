@@ -461,7 +461,7 @@ const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : change
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
 const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
 // a language whose tests the gate cannot pick by file (`testPicking: false`): the whole suite, unless only docs changed
-if (config.testPicking === false) { reach.all = forTests.some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
+if (config.testPicking === false && (!flag('--list') || !standalone?.langSupportsPicking)) { reach.all = forTests.some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
 // which tests run (lib/testplan.mjs): the kit's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
 const plan = testPlan({ whole: wholeSuite, unknown: reach.all, reached: reach.tests, allTests: [...graph.files.keys()].filter(isTest), changed: forTests,
   forced: Boolean(process.env.WORKFLOW_KIT_TESTS && process.env.WORKFLOW_KIT_TESTS !== '0') || flag('--kit'), matches: matchesAny,
@@ -716,6 +716,9 @@ const steps = [
     const exec = () => runTests({ config, plan, graph, changed, levels, isTest, run, readIf, paths: testPaths, fresh: !!standalone || flag('--fresh') });
     const { r, seconds, crowded } = process.env.CI || !testPaths.heavy ? exec() : withLock(testPaths.heavy, exec, { waitMs: 300_000, staleMs: 600_000, pollMs: 200 });
     if (seconds) { suiteSeconds = seconds; suiteCrowded = crowded; }
+    if (r.ok && !wholeSuite && config.testPicking === false && standalone?.testPickingReason) {
+      r.note = `${r.note ? r.note + '; ' : ''}${standalone.testPickingReason}`;
+    }
     return r;
   }],
   // a test line this change adds that waits a fixed time holds on an idle computer and fails on a busy one (lib/waits.mjs); the

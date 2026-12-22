@@ -17,12 +17,26 @@ function detectLanguage(root) {
   return 'typescript';
 }
 
+function detectNodeTestFiles(testScript) {
+  if (typeof testScript !== 'string' || !/\bnode\b[^\n]*--test\b/.test(testScript)) return null;
+  // Strip trailing glob/path arguments after --test so Cairvio can append specific test files.
+  const idx = testScript.indexOf('--test');
+  const prefix = testScript.slice(0, idx + '--test'.length);
+  const tail = testScript.slice(idx + '--test'.length).trim();
+  const extraFlags = tail.split(/\s+/).filter(tok => tok.startsWith('-'));
+  return [prefix, ...extraFlags].join(' ');
+}
+
 function detectCommands(root, language) {
   if (language === 'typescript' && existsSync(join(root, 'package.json'))) {
     try {
       const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
       const out = {};
-      if (scripts.test && !/no test specified/.test(scripts.test)) out.test = 'npm test';
+      if (scripts.test && !/no test specified/.test(scripts.test)) {
+        out.test = 'npm test';
+        const tf = detectNodeTestFiles(scripts.test);
+        if (tf) out.testFiles = tf;
+      }
       if (scripts.typecheck) out.typecheck = 'npm run typecheck';
       if (scripts.build) out.build = 'npm run build';
       return out;

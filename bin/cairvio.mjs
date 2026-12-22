@@ -137,7 +137,7 @@ async function main(rawArgs) {
   if (verb === 'skill') return (await import('../src/skills.mjs')).runSkillCli(rest, context, project);
   if (verb === 'module') return (await import('../src/modules.mjs')).runModuleCli(rest, context, project);
   if (verb === 'gate' && rest.length === 1 && rest[0] === '--list') {
-    return (await import('../src/preview.mjs')).run('gate --list', context, project);
+    return (await import('../src/runtime.mjs')).gateList(context, project);
   }
 
   if (spec.requireWorktreeRoot || verb === 'gate') {

@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 import { knownModuleNames } from './modules.mjs';
-import { PROJECT_ALLOWED_KEYS, validateProjectSettingValue } from './project-settings.mjs';
+import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
 
 export const runtimeRoot = dirname(import.meta.dirname);
@@ -93,7 +93,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   if (doc.commands !== undefined) {
     requireField(object(doc.commands), 'commands');
     for (const [k, v] of Object.entries(doc.commands)) {
-      requireField(['test', 'typecheck', 'build'].includes(k) && typeof v === 'string' && v.trim(), 'commands.' + k);
+      requireField(PROJECT_COMMAND_KEYS.includes(k) && typeof v === 'string' && v.trim(), 'commands.' + k);
     }
   }
   for (const [k, v] of Object.entries(doc)) {

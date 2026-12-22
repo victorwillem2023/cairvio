@@ -20,6 +20,13 @@ export function needsWord(command) {
 // by whether it could name it there
 const OWN_AT = { 'SIGNOFFS.md': 'docs/company/SIGNOFFS.md', 'SIGNERS.md': 'docs/company/SIGNERS.md', 'workflow-said.json': '.git/workflow-said.json', 'levels.json': 'workflow/levels.json', 'loosened-ok.json': 'workflow/loosened-ok.json' };
 const OWN = Object.keys(OWN_AT);
+const GUARD_PATHS = [
+  '.claude/settings.json',
+  '.codex/hooks.json',
+  '.agents/hooks.json',
+  '.opencode/plugins/stop-points.js',
+  '.cairvio/glue.json',
+];
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
 const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append)File(?:Sync)?\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
 // one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
@@ -46,6 +53,13 @@ function ownNamed(command) {
     : basename(w).toLowerCase() === name.toLowerCase())));
 }
 
+function guardNamed(command) {
+  const words = String(command ?? '').split(/[\s"'`;&|<>()=,]+/).filter(Boolean).map((w) => w.replace(/\\/g, '/').replace(/^\.\//, ''));
+  return GUARD_PATHS.filter((gp) => words.some((w) => (/[*?]/.test(w)
+    ? globNames(w, gp)
+    : w.toLowerCase() === gp || w.toLowerCase().endsWith('/' + gp))));
+}
+
 /**
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
  * signers or this script's note (the settings deny only the Edit and Write tools there). Its reason, or null.
@@ -54,6 +68,11 @@ export function ownersOnly(command) {
   const c = String(command ?? '');
   // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
+  const intoGuard = guardNamed(redirected.join(' '));
+  const guards = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
+  if (guards.length) {
+    return `${guards.join(' and ')} holds Cairvio's stop-point hooks and cannot be modified by an agent (ask the owner or run cairvio sync)`;
+  }
   const intoOwn = ownNamed(redirected.join(' '));
   const named = intoOwn.length ? intoOwn : WRITES.test(c) ? ownNamed(c) : [];
   if (!named.length) return null;
@@ -174,9 +193,17 @@ export function deniedShell(command) {
       return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
-    const isCairvio = toks.some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t));
-    if (isCairvio && toks.includes('--ok-loosened')) {
-      return '`--ok-loosened` runs only in the owner\'s own terminal';
+    const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t));
+    if (cairvioIdx >= 0) {
+      if (toks.includes('--ok-loosened')) {
+        return '`--ok-loosened` runs only in the owner\'s own terminal';
+      }
+      let subIdx = cairvioIdx + 1;
+      if (toks[subIdx] === '--project') subIdx += 2;
+      const sub = toks[subIdx];
+      if (sub === 'eject' || sub === 'restore') {
+        return `\`cairvio ${sub}\` runs only in the owner's own terminal; ask the owner to run it`;
+      }
     }
     const cfgAt = toks.indexOf('config');
     if (cfgAt > 0 && ['set', 'edit'].includes(toks[cfgAt + 1])

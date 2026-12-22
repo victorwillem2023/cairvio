@@ -62,10 +62,18 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
   if (/(?:^|\/)\.git\/workflow-said\.json$/i.test(at)) {
     return 'Refused: the stop points\' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (workflow/scripts/stop-points.mjs)';
   }
+  const GUARD_FILES = new Set([
+    '.claude/settings.json',
+    '.codex/hooks.json',
+    '.agents/hooks.json',
+    '.opencode/plugins/stop-points.js',
+    '.cairvio/glue.json',
+  ]);
   for (const dir of [...worktrees, worktree, main]) {
     const r = relIn(dir)?.toLowerCase();
     if (!r) continue;
     if (r === '.cairvio/levels.json' || r === '.cairvio/loosened-ok.json') return 'Refused: ' + r + ' is owner-controlled.';
+    if (GUARD_FILES.has(r)) return `Refused: ${relIn(dir)} holds Cairvio's stop-point hooks and is protected. Ask the owner to change it or run cairvio sync.`;
     if (r === 'docs/company/signoffs.md' || r === 'docs/company/signers.md') return `Refused: ${relIn(dir)} is written only by \`npm run signoff\`, in the owner's own terminal. (workflow/scripts/stop-points.mjs)`;
     if (r === 'workflow/levels.json') return 'Refused: workflow/levels.json is the owner\'s (how strict the gate is). Propose the change and let the owner make it. (workflow/scripts/stop-points.mjs)';
     if (r === 'workflow/loosened-ok.json') return 'Refused: workflow/loosened-ok.json is the owner\'s (the rule loosenings they accepted, written by `npm run gate -- --ok-loosened` in their own terminal). (workflow/scripts/stop-points.mjs)';

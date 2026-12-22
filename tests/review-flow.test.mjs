@@ -607,3 +607,36 @@ test('Finding 4 (6.2.2): unwrapBoardPlan handles mid-body **Touches:** lines wit
   }));
   assert.throws(() => reviewContext(main, { home }), /reconcile|differs|plan-adopt/i);
 });
+
+test('reviewInput excludes lockfiles and inlines only incremental diff on re-review while still blocking earlier secrets', t => {
+  const { main, git } = project(t);
+  writeFileSync(join(main, 'a.ts'), 'export const a = 1;\n');
+  writeFileSync(join(main, 'b.ts'), 'export const b = 1;\n');
+  writeFileSync(join(main, 'package-lock.json'), '{"name":"app","lockfileVersion":3}\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD').toString().trim();
+
+  // Pass 1: change a.ts + noisy package-lock.json
+  writeFileSync(join(main, 'a.ts'), 'export const a = 2; // FIRST_PASS_CHANGE\n');
+  writeFileSync(join(main, 'package-lock.json'), '{"name":"app","lockfileVersion":3,"noise":"LOCKFILE_NOISE_MARKER"}\n');
+  const tree1 = treeOf(main);
+  const pass1 = reviewInput(main, { base, tree: tree1, plans: [], security: false }, null);
+  assert.ok(pass1.includes('FIRST_PASS_CHANGE'), 'pass 1 must inline code diff');
+  assert.equal(pass1.includes('LOCKFILE_NOISE_MARKER'), false, 'lockfile churn must be excluded from inline diff');
+
+  // Pass 2 (re-review): change only b.ts with same scope -> should inline only previous..tree delta, not re-inline base..tree
+  writeFileSync(join(main, 'b.ts'), 'export const b = 2; // SECOND_PASS_CHANGE\n');
+  const tree2 = treeOf(main);
+  const pass2 = reviewInput(main, { base, tree: tree2, scope: 's1', plans: [], security: false }, { tree: tree1, scope: 's1', findings: [] });
+  assert.ok(pass2.includes('SECOND_PASS_CHANGE'), 're-review must inline incremental diff');
+  assert.equal(pass2.includes('FIRST_PASS_CHANGE'), false, 're-review should not re-inline unchanged first-pass diff');
+  assert.ok(pass2.includes(`Full change diff available via: git diff ${base} ${tree2}`));
+
+  // Secret added in pass 1 must STILL be caught on pass 2 even though only incremental diff is inlined
+  writeFileSync(join(main, 'a.ts'), 'export const k = "ghp_' + 'a'.repeat(36) + '";\n');
+  const treeSecret1 = treeOf(main);
+  writeFileSync(join(main, 'b.ts'), 'export const b = 3;\n');
+  const treeSecret2 = treeOf(main);
+  assert.throws(() => reviewInput(main, { base, tree: treeSecret2, scope: 's1', plans: [], security: false }, { tree: treeSecret1, scope: 's1', findings: [] }), /Possible secret/);
+});

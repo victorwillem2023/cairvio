@@ -13,8 +13,8 @@ import './lib/nowindow.mjs'; // no console window per child process on Windows (
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { answerUse, costLines, kitLines, sumUse, unusedLines, usedIn, useByKit } from './lib/sessioncost.mjs'; import { MAIN } from './lib/branch.mjs';
-import { recordFiles } from './lib/sessionfiles.mjs';
+import { answerUse, costLines, kitLines, loopEventUse, sumUse, unusedLines, usedIn, useByKit } from './lib/sessioncost.mjs'; import { MAIN } from './lib/branch.mjs';
+import { loopEventFiles, recordFiles } from './lib/sessionfiles.mjs';
 import { shippedRecords } from './lib/codestate.mjs';
 import { efficiency, readCounts } from './lib/efficiency.mjs';
 import { readConfig } from './lib/config.mjs';
@@ -34,6 +34,7 @@ const reads = process.argv.includes('--efficiency') ? readCounts() : null;
 const answers = [];
 const used = { skills: new Set(), scripts: new Set() };
 const files = recordFiles(main, since);
+const loopFiles = loopEventFiles(main, since, common);
 if (unused && !files.length) { console.log(`No chats recorded for this project in the last ${days} days: nothing to say is unused.`); process.exit(0); }
 for (const f of files) { // lib/sessionfiles.mjs: Claude Code's folders for this project and its session folders
   for (const text of readFileSync(f, 'utf8').split('\n')) {
@@ -45,6 +46,23 @@ for (const f of files) { // lib/sessionfiles.mjs: Claude Code's folders for this
     }
     if (!text.includes('"usage"')) continue;
     try { const a = answerUse(JSON.parse(text)); if (a) answers.push(a); } catch { /* a line being written */ }
+  }
+}
+for (const { file, session } of loopFiles) {
+  for (const text of readFileSync(file, 'utf8').split('\n')) {
+    if (!text.includes('"usage"') && !(unused && text.includes('"dispatch-start"'))) continue;
+    try {
+      const ev = JSON.parse(text);
+      if (unused && ev?.type === 'dispatch-start') {
+        const at = typeof ev.at === 'number' ? new Date(ev.at) : (typeof ev.at === 'string' ? new Date(ev.at) : null);
+        if (!at || at >= since) used.scripts.add('build:loop');
+      }
+      const a = loopEventUse(ev, session);
+      if (a) {
+        answers.push(a);
+        if (unused && (!a.at || new Date(a.at) >= since)) used.scripts.add('build:loop');
+      }
+    } catch { /* a line being written */ }
   }
 }
 if (reads) {

@@ -46,11 +46,15 @@ export function sanitizeEvent(ev, at = Date.now()) {
   if (ev.type === 'error' && typeof ev.message === 'string') out.error = redactSecrets(ev.message).slice(0, 300);
   const cap = ev.maxOutputTokens ?? ev.max_output_tokens ?? ev.maxTokens ?? ev.max_tokens ?? ev.outputLimit;
   if (typeof cap === 'number' && Number.isFinite(cap)) out.observedCap = cap;
-  const usage = ev.usage ?? ev.tokens;
+  const usage = ev.usage ?? ev.tokens ?? ev.part?.usage ?? ev.part?.tokens;
   if (usage && typeof usage === 'object') {
     const nums = {};
-    for (const k of ['input', 'output', 'reasoning', 'input_tokens', 'output_tokens', 'reasoning_tokens']) {
+    for (const k of ['input', 'output', 'reasoning', 'cacheRead', 'cacheWrite', 'total', 'totalTokens', 'input_tokens', 'output_tokens', 'reasoning_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'total_tokens']) {
       if (typeof usage[k] === 'number' && Number.isFinite(usage[k])) nums[k] = usage[k];
+    }
+    if (usage.cache && typeof usage.cache === 'object') {
+      if (typeof usage.cache.read === 'number' && Number.isFinite(usage.cache.read) && nums.cacheRead === undefined) nums.cacheRead = usage.cache.read;
+      if (typeof usage.cache.write === 'number' && Number.isFinite(usage.cache.write) && nums.cacheWrite === undefined) nums.cacheWrite = usage.cache.write;
     }
     if (Object.keys(nums).length) out.usage = nums;
   }

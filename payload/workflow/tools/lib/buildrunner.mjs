@@ -55,11 +55,71 @@ function sanitizeRequest(req) {
 function summarizeFailures(failures = []) {
   return (failures ?? []).slice(0, 20).map((f) => ({ check: f.check, file: f.file ?? null, line: f.line ?? null, test: f.test ?? null, code: f.code ?? null, message: redactSecrets(f.message ?? '').slice(0, 300), expected: f.expected ?? null, actual: f.actual ?? null, kind: f.kind ?? null }));
 }
+const USAGE_ZERO = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 0 });
+/** Normalizes and sums token usage objects from OpenCode, Pi, or Claude into one deterministic counter object. */
+export function normalizeUsage(raw) {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const out = USAGE_ZERO();
+  let seen = false;
+  for (const u of list) {
+    if (!u || typeof u !== 'object') continue;
+    const input = Number.isFinite(u.input) ? u.input : Number.isFinite(u.input_tokens) ? u.input_tokens : 0;
+    const output = Number.isFinite(u.output) ? u.output : Number.isFinite(u.output_tokens) ? u.output_tokens : 0;
+    const cacheRead = Number.isFinite(u.cacheRead) ? u.cacheRead : Number.isFinite(u.cache_read_input_tokens) ? u.cache_read_input_tokens : 0;
+    const cacheWrite = Number.isFinite(u.cacheWrite) ? u.cacheWrite : Number.isFinite(u.cache_creation_input_tokens) ? u.cache_creation_input_tokens : 0;
+    const reasoning = Number.isFinite(u.reasoning) ? u.reasoning : Number.isFinite(u.reasoning_tokens) ? u.reasoning_tokens : 0;
+    const explicitTotal = Number.isFinite(u.totalTokens) ? u.totalTokens : Number.isFinite(u.total) ? u.total : Number.isFinite(u.total_tokens) ? u.total_tokens : null;
+    const sum = input + output + cacheRead + cacheWrite + reasoning;
+    if (sum > 0 || (explicitTotal != null && explicitTotal > 0)) seen = true;
+    out.input += input;
+    out.output += output;
+    out.cacheRead += cacheRead;
+    out.cacheWrite += cacheWrite;
+    out.reasoning += reasoning;
+    out.total += explicitTotal != null && explicitTotal > sum ? explicitTotal : sum;
+  }
+  return seen ? out : null;
+}
+function usagePartial(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return false;
+  let measured = 0, unmeasured = 0;
+  for (const u of raw) {
+    if (normalizeUsage(u)) measured++;
+    else unmeasured++;
+  }
+  return measured > 0 && unmeasured > 0;
+}
+function recordStateUsage(state, kind, usage, promptChars = 0, { partial = false } = {}) {
+  state.usage ??= { ...USAGE_ZERO(), promptChars: 0, measuredCalls: 0, unmeasuredCalls: 0, byKind: {} };
+  const pChars = Number.isFinite(promptChars) && promptChars > 0 ? promptChars : 0;
+  state.usage.promptChars = (state.usage.promptChars ?? 0) + pChars;
+  const bucket = state.usage.byKind[kind] ?? { ...USAGE_ZERO(), promptChars: 0, calls: 0, measuredCalls: 0, unmeasuredCalls: 0 };
+  bucket.promptChars += pChars;
+  bucket.calls += 1;
+  if (usage) {
+    if (partial) {
+      state.usage.unmeasuredCalls = (state.usage.unmeasuredCalls ?? 0) + 1;
+      bucket.unmeasuredCalls += 1;
+    } else {
+      state.usage.measuredCalls = (state.usage.measuredCalls ?? 0) + 1;
+      bucket.measuredCalls += 1;
+    }
+    for (const k of ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'total']) {
+      state.usage[k] = (state.usage[k] ?? 0) + (usage[k] ?? 0);
+      bucket[k] = (bucket[k] ?? 0) + (usage[k] ?? 0);
+    }
+  } else {
+    state.usage.unmeasuredCalls = (state.usage.unmeasuredCalls ?? 0) + 1;
+    bucket.unmeasuredCalls += 1;
+  }
+  state.usage.byKind[kind] = bucket;
+}
 function resultSummary(r) {
+  const usage = normalizeUsage(r.usage);
   return {
     ok: !!r.ok, exitCode: r.exitCode ?? null, timedOut: !!r.timedOut, failure: r.failure ?? null, finishReason: r.finishReason ?? null,
     truncated: !!r.truncated, observedModel: r.observedModel ?? null, observedCap: r.observedCap ?? null, stepStarts: r.stepStarts ?? 0,
-    seconds: r.seconds ?? null, reasoningLimit: !!r.reasoningLimit, events: (r.events ?? []).slice(0, 80),
+    seconds: r.seconds ?? null, reasoningLimit: !!r.reasoningLimit, ...(usage ? { usage } : {}), events: (r.events ?? []).slice(0, 80),
   };
 }
 function observedMatches(observed, request) {
@@ -225,6 +285,7 @@ function stopReport(state, report, reason, extra = {}) {
   return {
     ...report, ok: state.status === 'passed', status: state.status, reason: state.stopReason,
     counters: state.counters, limits: state.limits, remaining: remaining(state, Date.now()), writerHistory: state.writerHistory,
+    ...(state.usage ? { usage: state.usage } : {}),
     recentFailures: summarizeFailures(state.lastFailures ?? []), history: state.history,
     reviewHistory: (state.reviewHistory ?? []).map((r) => ({ action: r.action, findings: r.findings?.length ?? 0, kinds: (r.findings ?? []).map((f) => `${f.action}:${f.kind}`), tree: r.tree ?? null, model: r.model ?? null, host: r.host ?? null })),
     escalationHistory: state.escalationHistory ?? [], ...extra,
@@ -238,6 +299,11 @@ async function doReview({ dir, state, profile, policy, checks, report, deps, cfg
     const res = deps.review ? await deps.review({ dir, profile, writers, previous, state, config: cfg }) : defaultReview({ dir, profile, writers, previous });
     const verdict = res.verdict;
     const ctx = res.ctx ?? null;
+    const reviewUsage = normalizeUsage(verdict?.usage ?? res.usage);
+    recordStateUsage(state, 'review', reviewUsage, verdict?.promptChars ?? res.promptChars ?? 0);
+    if (reviewUsage) {
+      appendEvent(dir, { type: 'review-end', at: Date.now(), modelRef: res.model ?? verdict?.model ?? 'review', usage: reviewUsage });
+    }
     let effectiveVerdict = verdict;
     let evidenceWarning = null;
     if (ctx) {
@@ -248,15 +314,16 @@ async function doReview({ dir, state, profile, policy, checks, report, deps, cfg
       }
     }
     const sanitizedVerdict = sanitizeReviewEntryForOutput(effectiveVerdict);
-    const entry = sanitizeReviewEntryForOutput({ at: Date.now(), action: (sanitizedVerdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (sanitizedVerdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: sanitizedVerdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? sanitizedVerdict.model ?? null, host: res.host ?? sanitizedVerdict.host ?? null, ...(sanitizedVerdict.decisionAssessment ? { decisionAssessment: sanitizedVerdict.decisionAssessment } : {}), ...(evidenceWarning ? { evidenceError: evidenceWarning } : {}) });
+    const entry = sanitizeReviewEntryForOutput({ at: Date.now(), action: (sanitizedVerdict.findings ?? []).some((f) => f.action === 'owner') ? 'owner' : (sanitizedVerdict.findings ?? []).some((f) => f.action === 'block') ? 'block' : 'pass', findings: sanitizedVerdict.findings ?? [], tree: ctx?.tree ?? null, model: res.model ?? sanitizedVerdict.model ?? null, host: res.host ?? sanitizedVerdict.host ?? null, ...(reviewUsage ? { usage: reviewUsage } : {}), ...(Number.isFinite(effectiveVerdict?.promptChars) ? { promptChars: effectiveVerdict.promptChars } : {}), ...(sanitizedVerdict.decisionAssessment ? { decisionAssessment: sanitizedVerdict.decisionAssessment } : {}), ...(evidenceWarning ? { evidenceError: evidenceWarning } : {}) });
     state.reviewHistory.push(entry);
-    state.lastReview = { tree: entry.tree, findings: entry.findings };
+    state.lastReview = { tree: entry.tree, scope: ctx?.scope ?? null, findings: entry.findings };
     if (entry.action === 'owner') return { stop: 'ownerDecision', detail: 'Review raised an owner decision.', verdict: effectiveVerdict, entry, ctx };
     if (entry.action === 'pass') {
       return { pass: true, verdict: effectiveVerdict, entry, ctx };
     }
     return { block: true, verdict: effectiveVerdict, entry, ctx };
   } catch (error) {
+    recordStateUsage(state, 'review', null, 0);
     nodeError(error);
     const fail = reviewVerdictError(error);
     return { stop: fail.reason, detail: fail.detail };
@@ -466,7 +533,8 @@ async function runLocked(ctx) {
     try { pick = resolveRoute(config, routeReq); }
     catch (error) { return stopReport(state, reportBase(), 'no-available-route', { message: error.message }); }
     const files = initial ? state.tasks?.[state.taskIndex] : undefined;
-    const taskText = taskBrief(scope, state.tasks ? files ?? action.target?.files : undefined);
+    const briefFiles = state.tasks ? (files ?? action.target?.files) : (!initial && action.target?.files?.length ? action.target.files : undefined);
+    const taskText = taskBrief(scope, briefFiles);
     let prompt, target = action.target ?? null;
     if (files) {
       prompt = taskPrompt(card, scope, state.tasks, state.taskIndex);
@@ -497,9 +565,9 @@ async function runLocked(ctx) {
     const attempt = state.counters.dispatches;
     state.writerHistory.push({ role: pick.role, model: pick.model, ...(pick.pi ? { pi: pick.pi } : {}), opencode: pick.opencode ?? null, local: pick.local === true, attempt, kind: action.action, editKind: null });
     state.pending = { attempt, kind: action.action, role: pick.role, model: pick.model, target: target ?? null, request: sanitizeRequest(pre.request) };
-    state.history.push({ type: 'dispatch', ...(files ? { task: state.taskIndex + 1, files } : {}), at: now(), attempt, kind: action.action, role: pick.role, model: pick.model, host: pre.request.modelRef, effort: pre.request.effort, effectiveEffort: pre.request.effectiveEffort, cap: pre.request.outputCap, capReason: pre.request.outputCapReason, difficult: !!action.difficult, triggers: action.triggers ?? [], reason: action.reason ?? action.action, target: target ? { kind: target.kind, files: target.files, testName: target.testName ?? null } : null });
+    state.history.push({ type: 'dispatch', ...(files ? { task: state.taskIndex + 1, files } : {}), at: now(), attempt, kind: action.action, role: pick.role, model: pick.model, host: pre.request.modelRef, effort: pre.request.effort, effectiveEffort: pre.request.effectiveEffort, cap: pre.request.outputCap, capReason: pre.request.outputCapReason, difficult: !!action.difficult, triggers: action.triggers ?? [], reason: action.reason ?? action.action, promptChars: prompt.length, target: target ? { kind: target.kind, files: target.files, testName: target.testName ?? null } : null });
     saveState(dir, state);
-    appendEvent(dir, { type: 'dispatch-start', at: now(), attempt, kind: action.action, role: pick.role, modelRef: pre.request.modelRef, cap: pre.request.outputCap ?? null, difficult: !!action.difficult });
+    appendEvent(dir, { type: 'dispatch-start', at: now(), attempt, kind: action.action, role: pick.role, modelRef: pre.request.modelRef, cap: pre.request.outputCap ?? null, promptChars: prompt.length, difficult: !!action.difficult });
     const onEvent = (ev) => appendEvent(dir, { ...ev, attempt });
     let result;
     try {
@@ -508,7 +576,9 @@ async function runLocked(ctx) {
     } catch (error) {
       result = { ok: false, failure: 'hostFailure', error: error.message, events: [], seconds: 0, timedOut: false };
     }
-    appendEvent(dir, { type: 'dispatch-end', at: now(), attempt, ok: !!result.ok, failure: result.failure ?? null, finishReason: result.finishReason ?? null, truncated: !!result.truncated, timedOut: !!result.timedOut, seconds: result.seconds ?? null, stepStarts: result.stepStarts ?? 0 });
+    const dispatchUsage = normalizeUsage(result.usage);
+    recordStateUsage(state, action.action, dispatchUsage, prompt.length, { partial: usagePartial(result.usage) });
+    appendEvent(dir, { type: 'dispatch-end', at: now(), attempt, kind: action.action, modelRef: pre.request.modelRef, ok: !!result.ok, failure: result.failure ?? null, finishReason: result.finishReason ?? null, truncated: !!result.truncated, timedOut: !!result.timedOut, seconds: result.seconds ?? null, stepStarts: result.stepStarts ?? 0, ...(dispatchUsage ? { usage: dispatchUsage } : {}) });
     state.pending = null;
     state.history.at(-1).result = resultSummary(result);
     const rejectWithRestore = (reason, extra = {}) => {
@@ -806,13 +876,16 @@ async function runEscalation({ dir, state, config, policy, profileName, deps, ho
     const after = snapshotWorkspace(dir, state.baseSha);
     if (changedBetween(before, after).changed.length) { restoreSnapshot(dir, state.baseSha, before, after); edited = true; }
   } catch { /* preserve both when comparison is unsafe */ }
+  const escalationUsage = normalizeUsage(result.usage);
+  recordStateUsage(state, 'escalation', escalationUsage, prompt.length, { partial: usagePartial(result.usage) });
   const entry = {
     at: now(), role: pick.role, model: pick.model, ...(pick.pi ? { pi: pick.pi } : {}), opencode: pick.opencode ?? null, local: pick.local === true,
     ran: true, failure: result.failure ?? null, timedOut: !!result.timedOut, seconds: result.seconds ?? null, editedAndReverted: edited,
+    promptChars: prompt.length, ...(escalationUsage ? { usage: escalationUsage } : {}),
     events: resultSummary(result).events,
   };
   state.escalationHistory = [...(state.escalationHistory ?? []), entry];
-  appendEvent(dir, { type: 'escalation-end', at: now(), ok: !!result.ok, failure: result.failure ?? null, editedAndReverted: edited });
+  appendEvent(dir, { type: 'escalation-end', at: now(), modelRef: pre.request.modelRef, ok: !!result.ok, failure: result.failure ?? null, editedAndReverted: edited, ...(escalationUsage ? { usage: escalationUsage } : {}) });
   return entry;
 }
 

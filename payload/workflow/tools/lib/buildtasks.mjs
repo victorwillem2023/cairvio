@@ -64,8 +64,8 @@ export function taskBrief(scope, files) {
         const depth = line.search(/\S/);
         if (depth > indent) return !skip;
         indent = depth;
-        const first = bulletPath(line);
-        const paths = first ? [first] : specFiles('## Files that change\n' + line);
+        const plainPaths = line.replace(/^[\s*-+]+/, '').split(/[\s,]+/).map(tok => tok.replace(/^[`"'(]+|[`"'),.;:]+$/g, '')).filter(tok => /^(?:[A-Za-z0-9_.-]+\/)+[A-Za-z_][A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]{0,5}$/.test(tok) || /^(?:Dockerfile|Makefile|LICENSE|LICENCE|Procfile)$/i.test(tok));
+        const paths = [...new Set([bulletPath(line), ...specFiles('## Files that change\n' + line), ...plainPaths].filter(Boolean))];
         skip = paths.length > 0 && !paths.some(path => files.includes(path));
       } else if (/^\S/.test(line)) skip = false;
       return !skip;

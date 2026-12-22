@@ -18,6 +18,35 @@ export function answerUse(line) {
   };
 }
 
+/** One build-loop dispatch, escalation, or review event's token use from `workflow-build-loop/events.jsonl`, or null if no usage. */
+export function loopEventUse(event, session = null) {
+  if (!event || !['dispatch-end', 'escalation-end', 'review-end'].includes(event.type) || !event.usage || typeof event.usage !== 'object') return null;
+  const u = event.usage;
+  const input = Number.isFinite(u.input) ? u.input : 0;
+  const output = (Number.isFinite(u.output) ? u.output : 0) + (Number.isFinite(u.reasoning) ? u.reasoning : 0);
+  const cacheWrite = Number.isFinite(u.cacheWrite) ? u.cacheWrite : 0;
+  const cacheRead = Number.isFinite(u.cacheRead) ? u.cacheRead : 0;
+  const explicitTotal = Number.isFinite(u.total) ? u.total : (Number.isFinite(u.totalTokens) ? u.totalTokens : 0);
+  const sum = input + output + cacheWrite + cacheRead;
+  const unclassified = explicitTotal > sum ? explicitTotal - sum : 0;
+  if (sum + unclassified <= 0) return null;
+  const at = typeof event.at === 'number' && Number.isFinite(event.at) ? new Date(event.at).toISOString() : (typeof event.at === 'string' ? event.at : null);
+  const sess = (typeof event.session === 'string' && event.session) ? event.session : (session ?? 'build-loop');
+  return {
+    id: `loop:${sess}:${event.type}:${event.attempt ?? event.type}:${event.at ?? ''}`,
+    at,
+    model: typeof event.modelRef === 'string' && event.modelRef ? event.modelRef : 'build-loop',
+    skill: 'build:loop',
+    session: sess,
+    side: true,
+    input,
+    output,
+    cacheWrite,
+    cacheRead,
+    ...(unclassified > 0 ? { unclassified } : {}),
+  };
+}
+
 /** The answers with each one once (the last of its lines); a line without an id stays as it is. */
 export function onePerAnswer(answers) {
   const byId = new Map();
@@ -30,12 +59,16 @@ export function onePerAnswer(answers) {
   return out;
 }
 
-const add = (a, b) => ({ input: a.input + b.input, output: a.output + b.output, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, answers: a.answers + 1 });
-const ZERO = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, answers: 0 };
+const add = (a, b) => ({ input: a.input + b.input, output: a.output + b.output, cacheWrite: a.cacheWrite + b.cacheWrite, cacheRead: a.cacheRead + b.cacheRead, unclassified: (a.unclassified ?? 0) + (b.unclassified ?? 0), answers: a.answers + 1 });
+const ZERO = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, unclassified: 0, answers: 0 };
 
 /** The money for a use, from prices per million tokens ({ input, output, cacheWrite, cacheRead }), or null without prices. */
 export function money(use, price) {
-  if (!price) return null;
+  if (!price || (use.unclassified ?? 0) > 0) return null;
+  if (use.input > 0 && !Number.isFinite(price.input)) return null;
+  if (use.output > 0 && !Number.isFinite(price.output)) return null;
+  if (use.cacheRead > 0 && !Number.isFinite(price.cacheRead)) return null;
+  if (use.cacheWrite > 0 && !Number.isFinite(price.cacheWrite ?? price.input)) return null;
   return ((use.input * (price.input ?? 0)) + (use.output * (price.output ?? 0)) + (use.cacheWrite * (price.cacheWrite ?? price.input ?? 0)) + (use.cacheRead * (price.cacheRead ?? 0))) / 1e6;
 }
 
@@ -67,9 +100,9 @@ export function useByKit(answers, periods, { min = 3 } = {}) {
     if (!a.skill || !a.at) continue;
     const kit = kitAt(a.at);
     if (!kit) continue;
-    const key = `${a.skill}|${a.session ?? 'unknown'}`;
+    const key = `${a.skill}|${kit}|${a.session ?? 'unknown'}`;
     const u = uses.get(key) ?? { skill: `/${a.skill}`, kit, tokens: 0 };
-    u.tokens += a.input + a.output + a.cacheWrite + a.cacheRead;
+    u.tokens += a.input + a.output + a.cacheWrite + a.cacheRead + (a.unclassified ?? 0);
     uses.set(key, u);
   }
   const mid = (list) => { const s = [...list].sort((x, y) => x - y); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
@@ -97,16 +130,17 @@ export const cacheShare = (u) => { const input = u.input + u.cacheWrite + u.cach
 
 /** The report's lines. `prices`: { [model]: { input, output, cacheWrite, cacheRead } } or null; `checked`: when they were. */
 export function costLines(sum, { prices = null, checked = null, label = 'the last 7 days' } = {}) {
-  const all = (u) => u.input + u.output + u.cacheWrite + u.cacheRead;
+  const all = (u) => u.input + u.output + u.cacheWrite + u.cacheRead + (u.unclassified ?? 0);
   const priced = (rows) => rows.map(([k, u, model]) => {
     const m = prices ? money(u, prices[model ?? k]) : null;
     return `  ${k}: ${tokens(all(u))} tokens (${tokens(u.output)} written, ${tokens(u.cacheRead)} read again from the cache), ${u.answers} answers${m != null ? `, about ${m.toFixed(2)}` : ''}`;
   });
   if (!sum.total.answers) return [`No AI answers recorded for this project in ${label}.`];
   const byModel = [...sum.byModel].sort(([, a], [, b]) => all(b) - all(a));
-  const totalMoney = prices ? byModel.reduce((s, [model, u]) => s + (money(u, prices[model]) ?? 0), 0) : null;
+  const modelPrices = prices ? byModel.map(([model, u]) => money(u, prices[model])) : null;
+  const totalMoney = modelPrices && modelPrices.every((m) => m != null) ? modelPrices.reduce((s, m) => s + m, 0) : null;
   return [
-    `AI use in ${label}: ${tokens(all(sum.total))} tokens over ${sum.total.answers} answers, ${cacheShare(sum.total)}${totalMoney != null ? `, about ${totalMoney.toFixed(2)} (prices checked ${checked ?? 'on an unknown date'})` : ' (no prices set: session.prices in workflow/config/sessions.json turns tokens into money)'}.`,
+    `AI use in ${label}: ${tokens(all(sum.total))} tokens over ${sum.total.answers} answers, ${cacheShare(sum.total)}${totalMoney != null ? `, about ${totalMoney.toFixed(2)} (prices checked ${checked ?? 'on an unknown date'})` : prices ? ' (total money incomplete: some models or events lack rates or token breakdown)' : ' (no prices set: session.prices in workflow/config/sessions.json turns tokens into money)'}.`,
     'By model:', ...priced(byModel.map(([k, u]) => [k, u, k])),
     // (a command's answers can come from several models, so it gets tokens, not money)
     'By command (the skill that answered):', ...[...sum.bySkill].sort(([, a], [, b]) => all(b) - all(a)).slice(0, 8)

@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative, resolve } from 'node:path';
-import { approvalScope, remoteRoles, runBuildLoop } from '../payload/workflow/tools/lib/buildrunner.mjs';
+import { approvalScope, normalizeUsage, remoteRoles, runBuildLoop } from '../payload/workflow/tools/lib/buildrunner.mjs';
 import {
   acquireLoopLock, assertSafePath, headSha, loadState, loopPaths, restoreSnapshot, saveState, snapshotDigest, snapshotWorkspace, writeSnapshot,
 } from '../payload/workflow/tools/lib/buildstate.mjs';
@@ -896,4 +896,63 @@ test('Finding 2 (6.2.2): buildrunner sanitizes returned review entry so legacy l
   const serialized = JSON.stringify(report);
   assert.equal(serialized.includes('PRIVATE_621_MARKER'), false, 'returned build-loop report must strip linkedProposalStatement');
   assert.equal(report.review?.decisionAssessment?.[0]?.linkedProposalId, 'prop-123');
+});
+
+test('build:loop aggregates token usage and promptChars across initial, repair, and review; repair strips unrelated file bullets', async (t) => {
+  const spec = [
+    '# Spec: loop',
+    '',
+    'Owner approval: approved on 2026-12-21',
+    'End state: keep addition accurate.',
+    '',
+    '## Files that change',
+    '- `src/shared.js` and `src/calc.js`: add numbers accurately',
+    '- `src/other.js`: UNRELATED_OTHER_FILE_BULLET_SHOULD_NOT_BE_IN_REPAIR',
+  ].join('\n');
+  const p = makeProject(t, { spec });
+  const prompts = [];
+  let calls = 0;
+  const host = async ({ request, prompt }) => {
+    calls++;
+    prompts.push(prompt);
+    if (calls === 1) {
+      writeCalc(p, 'return a - b; /* intentional bug for repair */');
+      return { ...okResult(request), usage: [{ input: 1000, output: 200, reasoning: 50 }] };
+    }
+    writeCalc(p, 'return a + b; /* fixed */');
+    return { ...okResult(request), usage: [{ input_tokens: 600, output_tokens: 150, cache_read_input_tokens: 400 }] };
+  };
+  const review = async () => ({
+    verdict: {
+      requirements: 'ok', architecture: 'ok', maintainability: 'ok', edgeCases: 'ok', tests: 'ok', uncertainty: 'low',
+      findings: [],
+      promptChars: 1234,
+      usage: { input: 500, output: 100, cacheRead: 200, cacheWrite: 0 },
+    },
+    ctx: null,
+    seconds: 1,
+  });
+  const report = await runBuildLoop({ dir: p.dir, card: '12', deps: { host, review } });
+  assert.equal(report.status, 'passed', JSON.stringify(report));
+  assert.equal(calls, 2);
+  // Targeted repair prompt should keep shared requirement AND multi-file target bullet while stripping unrelated bullet
+  assert.ok(prompts[1].includes('keep addition accurate'));
+  assert.ok(prompts[1].includes('add numbers accurately'), 'multi-file bullet mentioning target second must survive');
+  assert.equal(prompts[1].includes('UNRELATED_OTHER_FILE_BULLET_SHOULD_NOT_BE_IN_REPAIR'), false);
+  // Aggregated token usage across initial + repair + review
+  assert.equal(report.usage?.input, 2100);
+  assert.equal(report.usage?.output, 450);
+  assert.equal(report.usage?.cacheRead, 600);
+  assert.equal(report.usage?.reasoning, 50);
+  assert.equal(report.usage?.total, 3200);
+  assert.equal(report.usage?.byKind?.initial?.calls, 1);
+  assert.equal(report.usage?.byKind?.initial?.promptChars, prompts[0].length);
+  assert.equal(report.usage?.byKind?.repair?.calls, 1);
+  assert.equal(report.usage?.byKind?.repair?.promptChars, prompts[1].length);
+  assert.equal(report.usage?.byKind?.review?.calls, 1);
+  assert.equal(report.usage?.byKind?.review?.promptChars, 1234);
+  assert.equal(report.usage?.promptChars, prompts[0].length + prompts[1].length + 1234);
+  // Pure normalizeUsage handles empty/invalid inputs cleanly
+  assert.equal(normalizeUsage([]), null);
+  assert.deepEqual(normalizeUsage({ input: 10, output: 5, totalTokens: 20 }), { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0, total: 20 });
 });

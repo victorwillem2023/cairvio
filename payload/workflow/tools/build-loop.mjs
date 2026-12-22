@@ -50,6 +50,19 @@ function human(r) {
     if (r.dirtyFiles?.length) lines.push('  dirty workspace files: ' + r.dirtyFiles.join(', '));
   }
   if (r.counters) lines.push(`  attempts: dispatches=${r.counters.dispatches} repairs=${r.counters.repairs} raised=${r.counters.raised} compilerCorrections=${r.counters.compilerCorrections}`);
+  if (r.usage) {
+    const fmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
+    if (r.usage.total > 0) {
+      const parts = [`${fmt(r.usage.input)} in`, `${fmt(r.usage.output)} out`];
+      if (r.usage.cacheRead > 0) parts.push(`${fmt(r.usage.cacheRead)} cache-read`);
+      if (r.usage.cacheWrite > 0) parts.push(`${fmt(r.usage.cacheWrite)} cache-write`);
+      if (r.usage.reasoning > 0) parts.push(`${fmt(r.usage.reasoning)} reasoning`);
+      const unmeasured = r.usage.unmeasuredCalls > 0 ? `; ${r.usage.unmeasuredCalls} call(s) unmeasured` : '';
+      lines.push(`  tokens: ${fmt(r.usage.total)} ${unmeasured ? 'measured' : 'total'} (${parts.join(', ')}${unmeasured})`);
+    } else if (r.usage.promptChars > 0) {
+      lines.push(`  prompts: ~${fmt(Math.round(r.usage.promptChars / 4))} est. tokens (${fmt(r.usage.promptChars)} chars; host reported no token counts)`);
+    }
+  }
   if (r.remaining) lines.push(`  remaining: repairs=${r.remaining.repairs} raised=${r.remaining.raised} timeMs=${r.remaining.timeMs}`);
   if (r.reviewHistory?.length) lines.push(`  reviews: ${r.reviewHistory.map((x) => x.action).join(', ')}`);
   if (r.status === 'passed') lines.push('  Owner verification is required before commit, push or ship.');

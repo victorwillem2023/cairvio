@@ -502,10 +502,17 @@ export function requireReview(dir, opts) {
 export function reviewMetrics(state) {
   const {history} = state;
   const findings = history.flatMap(h => h.findings);
+  const promptChars = history.reduce((s,h) => s + (Number.isFinite(h.promptChars) ? h.promptChars : 0), 0);
+  const tokenTotal = (u) => u ? (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0) + (u.reasoning ?? 0) : null;
+  const tokens = history.length && history.every(h => tokenTotal(h.usage) != null)
+    ? history.reduce((s,h) => s + tokenTotal(h.usage), 0)
+    : null;
   return {
     reviews:history.length, repairs:history.filter(h => h.recheck).length,
     seconds:history.reduce((s,h) => s+h.seconds,0),
     cost:history.length && history.every(h => Number.isFinite(h.cost)) ? history.reduce((s,h) => s+h.cost,0) : null,
+    ...(promptChars > 0 ? { promptChars } : {}),
+    ...(tokens != null ? { tokens } : {}),
     blocks:findings.filter(f => f.action === 'block').length,
     advice:findings.filter(f => f.action === 'advice').length,
     owners:findings.filter(f => f.action === 'owner').length,

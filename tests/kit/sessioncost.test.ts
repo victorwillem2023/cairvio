@@ -2,7 +2,7 @@
 // only from prices the project wrote down.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerUse, cacheShare, costLines, money, onePerAnswer, sumUse, unusedLines, usedIn } from '../../payload/workflow/tools/lib/sessioncost.mjs';
+import { answerUse, cacheShare, costLines, loopEventUse, money, onePerAnswer, sumUse, unusedLines, usedIn } from '../../payload/workflow/tools/lib/sessioncost.mjs';
 
 const line = (o: Record<string, unknown>) => ({ type: 'assistant', timestamp: '2026-11-16T10:00:00Z', sessionId: 's1', message: { model: 'opus', usage: { input_tokens: 10, output_tokens: 100, cache_creation_input_tokens: 1000, cache_read_input_tokens: 10000 } }, ...o });
 
@@ -72,5 +72,45 @@ describe('what the AI sessions used', () => {
     assert.equal(out[1], '  skills: /launch, /market');
     assert.equal(out[2], '  npm scripts: retro');
     assert.equal(unusedLines({ skills: ['work'], scripts: [], used, days: 14 }).length, 3, 'no advice when everything was used');
+  });
+  it('reads build-loop dispatch and escalation events into /build:loop totals', () => {
+    const ev = { type: 'dispatch-end', at: Date.parse('2026-12-21T10:00:00Z'), attempt: 1, modelRef: 'local/coder', usage: { input: 1200, output: 300, reasoning: 100, cacheRead: 400, cacheWrite: 50 } };
+    const esc = { type: 'escalation-end', at: Date.parse('2026-12-21T10:05:00Z'), modelRef: 'vendor/flash', usage: { total: 500 } };
+    const parsed = loopEventUse(ev, 'topic-12');
+    const parsedEsc = loopEventUse(esc, 'topic-12');
+    assert.deepEqual(parsed, {
+      id: `loop:topic-12:dispatch-end:1:${ev.at}`,
+      at: '2026-12-21T10:00:00.000Z',
+      model: 'local/coder',
+      skill: 'build:loop',
+      session: 'topic-12',
+      side: true,
+      input: 1200,
+      output: 400,
+      cacheWrite: 50,
+      cacheRead: 400,
+    });
+    assert.deepEqual(parsedEsc, {
+      id: `loop:topic-12:escalation-end:escalation-end:${esc.at}`,
+      at: '2026-12-21T10:05:00.000Z',
+      model: 'vendor/flash',
+      skill: 'build:loop',
+      session: 'topic-12',
+      side: true,
+      input: 0,
+      output: 0,
+      cacheWrite: 0,
+      cacheRead: 0,
+      unclassified: 500,
+    });
+    const sum = sumUse([parsed!, parsedEsc!]);
+    assert.equal(sum.total.answers, 2);
+    assert.equal(sum.total.input, 1200);
+    assert.equal(sum.total.output, 400);
+    assert.equal(sum.total.unclassified, 500);
+    assert.equal(money(parsedEsc!, { input: 1, output: 5 }), null, 'unclassified totals must not be billed at input rate');
+    assert.equal(sum.bySkill.get('/build:loop')?.answers, 2);
+    assert.equal(loopEventUse({ type: 'dispatch-start', at: ev.at }), null);
+    assert.equal(loopEventUse({ type: 'dispatch-end', at: ev.at, usage: { input: 0, output: 0 } }), null);
   });
 });

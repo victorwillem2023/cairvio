@@ -69,7 +69,16 @@ export function saveState(dir, state) {
 }
 export function appendEvent(dir, event) {
   const p = ensureLoopDir(dir);
-  writeFileSync(p.events, JSON.stringify(event) + '\n', { flag: 'a', mode: 0o600 });
+  const isUsageEvent = Boolean(event?.usage && ['dispatch-end', 'escalation-end', 'review-end'].includes(event.type));
+  const session = isUsageEvent ? (event.session ?? (gitOk(dir, 'branch', '--show-current') || 'main')) : undefined;
+  const record = isUsageEvent ? { ...event, session } : event;
+  writeFileSync(p.events, JSON.stringify(record) + '\n', { flag: 'a', mode: 0o600 });
+  if (isUsageEvent) {
+    try {
+      const common = resolve(dir, git(dir, 'rev-parse', '--git-common-dir'));
+      writeFileSync(join(common, 'workflow-build-loop-usage.jsonl'), JSON.stringify(record) + '\n', { flag: 'a', mode: 0o600 });
+    } catch { /* best effort mirror into shared git dir */ }
+  }
 }
 
 /** A relative path is safe when it stays inside the worktree and no component is a symlink escape. */

@@ -235,15 +235,48 @@ export function brief(ctx, previous) {
   ].join('\n');
 }
 
+const DIFF_EXCLUDES = [':!package-lock.json', ':!pnpm-lock.yaml', ':!yarn.lock', ':!bun.lockb'];
+const EXCLUDED_FILES = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb'];
+
 // Supply gated text directly when practical so a sandbox without shell access can still inspect it.
-export function reviewInput(dir, ctx, previous) {
+export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {}) {
   const skill = join(dir,'.claude/skills/review/SKILL.md');
   const notes = join(dir,'.claude/project/review.md');
   const parts = [brief(ctx,previous)], plain = [brief(ctx,previous)], added = new Map();
   if (existsSync(skill)) { const t = readFileSync(skill,'utf8').split(/^## 3\./m)[0].split(/^## 2\./m).at(-1); parts.push('Review criteria:',t); plain.push(t); }
   if (existsSync(notes)) { const t = readFileSync(notes,'utf8'); parts.push('Project criteria:',t); plain.push(t); }
-  for (const from of new Set([ctx.base,previous?.tree].filter(Boolean))) {
-    const diff = spawnSync('git',['diff','--no-ext-diff','--no-textconv','--unified=8',from,ctx.tree], {
+  // On re-review with unchanged scope, changed tree, and a tool-capable reviewer, inline only the incremental diff.
+  // Tool-less reviewers (e.g. Pi --no-tools) receive both base..tree and previous..tree without lockfile exclusions.
+  const sameScope = Boolean(previous?.scope && ctx.scope && previous.scope === ctx.scope);
+  const incrementalOnly = !inlineFullDiff && previous?.tree && previous.tree !== ctx.base && previous.tree !== ctx.tree && sameScope;
+  const fromList = inlineFullDiff
+    ? [...new Set([ctx.base, previous?.tree].filter(Boolean))]
+    : [incrementalOnly ? previous.tree : ctx.base];
+  if (incrementalOnly) parts.push('Full change diff available via: git diff ' + ctx.base + ' ' + ctx.tree);
+  const excludes = inlineFullDiff ? [] : DIFF_EXCLUDES;
+  if (!inlineFullDiff) {
+    const excludedHit = spawnSync('git',['diff','--no-renames','--name-only',fromList[0],ctx.tree,'--',...EXCLUDED_FILES], {
+      cwd:dir,encoding:'utf8',windowsHide:true,maxBuffer:160000
+    });
+    const skippedFiles = excludedHit.status === 0 ? String(excludedHit.stdout ?? '').split(/\r?\n/).filter(Boolean) : [];
+    if (skippedFiles.length) parts.push('Excluded lockfile diffs (inspect via git diff if needed): ' + skippedFiles.join(', '));
+  }
+  // Scan the full base..tree added lines locally for secrets (including nested lockfiles); fail closed if scan fails.
+  const secretBase = spawnSync('git',['-c','core.quotePath=false','diff','--no-ext-diff','--no-textconv','--unified=0',ctx.base,ctx.tree], {
+    cwd:dir,encoding:'utf8',windowsHide:true,maxBuffer:16 << 20
+  });
+  if (secretBase.status !== 0) {
+    throw Error(secretBase.error?.code === 'ENOBUFS'
+      ? 'Full diff exceeds 16 MiB secret-scan limit. Inspect or split the change before automated review.'
+      : 'Could not scan full diff for secrets. No review sent.');
+  }
+  for (const [file, lines] of addedLines(secretBase.stdout)) {
+    const base = file.split('/').pop();
+    const scanKey = EXCLUDED_FILES.includes(base) || /\.lock$/i.test(base) ? 'lockfile-scan.txt' : file;
+    added.set(scanKey, [...(added.get(scanKey) ?? []), ...lines]);
+  }
+  for (const from of fromList) {
+    const diff = spawnSync('git',['-c','core.quotePath=false','diff','--no-ext-diff','--no-textconv','--unified=3',from,ctx.tree,...(excludes.length ? ['--','.',...excludes] : [])], {
       cwd:dir,encoding:'utf8',windowsHide:true,maxBuffer:160000
     });
     if (diff.status === 0) {
@@ -326,7 +359,7 @@ function runCli(bin, args, opts) {
 export function launchReview(dir, ctx, previous, builder, options = {}) {
   const pick = reviewTarget(dir, builder, options);
   const cmd = reviewerCommand(pick);
-  const input = reviewInput(dir, ctx, previous);
+  const input = reviewInput(dir, ctx, previous, { inlineFullDiff: pick.agent === 'pi' });
   const timeout = Number.isFinite(pick.timeoutSeconds) && pick.timeoutSeconds > 0 ? pick.timeoutSeconds * 1000 : 600000;
   const opts = { cwd: dir, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 16 << 20 };
   let cleanup = null;
@@ -346,10 +379,19 @@ export function launchReview(dir, ctx, previous, builder, options = {}) {
     if (result.is_error) throw Error('Reviewer failed. No pass recorded.');
     const parsed = parseVerdict(result.result, ctx.security);
     const decisionAssessment = validateDecisionAssessment(parsed, ctx, dir);
+    const { usage: _ignoredUsage, promptChars: _ignoredPromptChars, ...safeParsed } = parsed;
+    const rawUsage = result.usage && typeof result.usage === 'object' ? result.usage : null;
+    const usage = rawUsage ? {
+      input: Number.isFinite(rawUsage.input_tokens) ? rawUsage.input_tokens : 0,
+      output: Number.isFinite(rawUsage.output_tokens) ? rawUsage.output_tokens : 0,
+      cacheRead: Number.isFinite(rawUsage.cache_read_input_tokens) ? rawUsage.cache_read_input_tokens : 0,
+      cacheWrite: Number.isFinite(rawUsage.cache_creation_input_tokens) ? rawUsage.cache_creation_input_tokens : 0,
+    } : null;
     return {
-      ...parsed,
+      ...safeParsed,
       ...(decisionAssessment.length || parsed.decisionAssessment !== undefined ? { decisionAssessment } : {}),
       host: pick.agent, model: pick.model, role: pick.role, cost: result.total_cost_usd,
+      promptChars: input.length, ...(usage ? { usage } : {}),
     };
   } finally { cleanup?.(); }
 }

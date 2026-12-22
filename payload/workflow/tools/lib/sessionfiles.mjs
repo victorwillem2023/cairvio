@@ -28,3 +28,22 @@ export function recordFiles(main, since = null, env = process.env) {
     .filter((f) => { try { return !since || statSync(f).mtime >= since; } catch { return false; } });
 }
 
+/** Build-loop event logs in the shared git dir (survives worktree removal) plus active worktrees. */
+export function loopEventFiles(main, since = null, commonDir = join(main, '.git')) {
+  const candidates = [
+    { file: join(commonDir, 'workflow-build-loop-usage.jsonl'), session: null },
+    { file: join(commonDir, 'workflow-build-loop', 'events.jsonl'), session: 'main' },
+  ];
+  const wtDir = join(commonDir, 'worktrees');
+  if (existsSync(wtDir)) {
+    try {
+      for (const name of readdirSync(wtDir)) {
+        candidates.push({ file: join(wtDir, name, 'workflow-build-loop', 'events.jsonl'), session: name });
+      }
+    } catch { /* ignore unreadable worktrees dir */ }
+  }
+  return candidates.filter(({ file }) => {
+    try { return existsSync(file) && (!since || statSync(file).mtime >= since); } catch { return false; }
+  });
+}
+

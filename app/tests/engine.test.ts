@@ -1,0 +1,386 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { askFrom } from '../src/engine/ask';
+import { firstLine, toCards, whyNot } from '../src/engine/cards';
+import { readChanges, readPatch } from '../src/engine/changes';
+import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
+import { readChecks, readReview } from '../src/engine/report';
+import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/session';
+import { readCommand, stepFor, summary } from '../src/engine/steps';
+import { Store } from '../src/engine/store';
+import { applyLine, empty, typed } from '../src/engine/timeline';
+import type { Changes, SessionInfo } from '../src/shared/types';
+
+const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
+
+/** A session on the practice agent, keeping every message that went to the agent. */
+function begin(more: Partial<SessionInfo> = {}, tools: Partial<Tools> = {}) {
+  const sent: SDKUserMessage[] = [];
+  const real = tools.query ?? practice(0);
+  const query: AgentQuery = ({ prompt, options }) => real({
+    prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(),
+    ...(options ? { options } : {}),
+  });
+  const s = new Session(info(more), { history: async () => [], signIn: practiceSignIn, changed: () => {}, ...tools, query });
+  return { s, sent };
+}
+const until = (s: Session, ok: (v: ReturnType<Session['view']>) => boolean) => vi.waitFor(() => { if (!ok(s.view())) throw Error(JSON.stringify(s.view().question)); }, { timeout: 20_000, interval: 5 });
+const press = (s: Session, key: string) => s.answer(s.view().question!.id, [key]);
+
+// Starting git takes up to a second per call on Windows, and some tests call it a dozen times.
+vi.setConfig({ testTimeout: 60_000 });
+afterEach(() => { vi.useRealTimers(); });
+
+describe('one card, from plan to done', () => {
+  it('stops for a yes at every step, and shows a stage only after its command worked', async () => {
+    const { s, sent } = begin({ card: 1 });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.view()).toMatchObject({ state: 'needs-you', stages: [], account: 'plan' });
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(s.view().stages).toEqual(['plan', 'build']);
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.choices[0]?.key === 'done');
+    expect(s.view().stages).toEqual(['plan', 'build', 'check']);
+    await press(s, 'done');
+    await until(s, (v) => v.question?.choices[0]?.key === 'push');
+    await press(s, 'push');
+    await until(s, (v) => v.state === 'quiet');
+    expect(s.view().stages).toEqual(['plan', 'build', 'check', 'commit', 'push']);
+    expect(sent.map((m) => m.message.content)).toEqual(['/work 1', 'yes', 'done', 'push']);
+    expect(sent.every((m) => m.origin?.kind === 'human')).toBe(true);
+  });
+
+  it('answers a question once: a second press of an old button does nothing', async () => {
+    const { s, sent } = begin();
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    const { id } = s.view().question!;
+    await s.answer(id, ['yes']);
+    await s.answer(id, ['yes']);
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(sent).toHaveLength(2);
+  });
+
+  it('says no to the agent when the person types instead of choosing', async () => {
+    const { s } = begin();
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow');
+    s.say('use another package');
+    await vi.waitFor(() => {
+      const steps = s.view().items.flatMap((i) => (i.kind === 'work' ? i.steps : []));
+      expect(steps.find((x) => x.label === 'Install a package')?.state).toBe('failed');
+    });
+  });
+});
+
+describe('the cards in the timeline', () => {
+  const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-'));
+
+  it('shows the plan, the real change from git, the checks, the pictures and the review', async () => {
+    const project = practiceProject(join(temp(), 'app'));
+    const { s } = begin({ card: 1, project }, { look: readChanges });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.view().items.at(-1)).toMatchObject({ kind: 'plan', state: 'open' });
+    expect(JSON.stringify(s.view().items.at(-1))).not.toContain('Needed from you');
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow');
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.choices[0]?.key === 'done' && v.items.some((i) => i.kind === 'changes'));
+    const items = s.view().items;
+    expect(items.find((i) => i.kind === 'plan')).toMatchObject({ state: 'approved' });
+    expect(items.find((i) => i.kind === 'checks')).toMatchObject({ tries: 2 });
+    expect(items.filter((i) => i.kind === 'checks')).toHaveLength(1);
+    expect(items.flatMap((i) => (i.kind === 'work' ? i.steps : [])).filter((x) => x.state === 'failed')).toEqual([]);
+    expect(items.find((i) => i.kind === 'review')).toMatchObject({ rounds: [{ result: 'repair', findings: [{ action: 'block' }] }, { result: 'ready', findings: [] }] });
+    const pictures = items.find((i) => i.kind === 'pictures');
+    expect(pictures?.kind === 'pictures' && s.picture(pictures.pictures[0]!.id)).toMatch(/^data:image/);
+    const change = items.find((i) => i.kind === 'changes');
+    if (change?.kind !== 'changes') throw Error('no changes');
+    expect(change.changes.areas.map((a) => a.name)).toEqual(['The route planner', 'The server', 'The screens', 'The tests']);
+    expect(change.changes.areas.flatMap((a) => a.files).filter((f) => f.unplanned).map((f) => f.path)).toEqual(['src/server/app.ts']);
+    expect(await readPatch(project, change.changes, 'src/routes/options.ts')).toContain('+const MAX_IN_CITY = 5;');
+    await expect(readPatch(project, change.changes, 'src/core/geo.ts')).rejects.toThrow('not part of the change');
+  });
+
+  it('leaves the session folder and its index as they were', async () => {
+    const project = practiceProject(join(temp(), 'app'));
+    const { s } = begin({ project });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    await press(s, 'yes');
+    await vi.waitFor(() => expect(existsSync(`${project}-city-options/tests/options.test.ts`)).toBe(true), { timeout: 20_000 });
+    const index = () => readFileSync(join(project, '.git/worktrees/app-city-options/index')).toString('hex');
+    const before = index();
+    expect((await readChanges(project, 'city-options', []))?.areas.flatMap((a) => a.files).some((f) => f.unplanned)).toBe(false);
+    expect(index()).toBe(before);
+    expect(await readChanges(project, 'no-such-session', [])).toBeNull();
+  });
+
+  /** The timeline after these runs of the gate, one after the other. */
+  const gates = (...runs: { out: string; bad?: boolean; command?: string }[]) => {
+    const running = new Map();
+    const line = (type: 'assistant' | 'user', content: unknown) => ({ type, parent_tool_use_id: null, message: { content: [content] } });
+    return runs.reduce((t, r, i) => applyLine(
+      applyLine(t, line('assistant', { type: 'tool_use', id: `${i}`, name: 'Bash', input: { command: r.command ?? 'cairvio gate' } }), running),
+      line('user', { type: 'tool_result', tool_use_id: `${i}`, content: r.out, is_error: r.bad ?? false }), running), empty());
+  };
+  const green = { out: 'ok   size (0.1s)\ngate passed in 0.2s, 1 changed files' };
+
+  it('does not call checks passed when the gate was cut short by a pipe', () => {
+    const t = gates({ command: 'cairvio gate | tail -20', out: 'ok   size (0.1s)\nFAIL tests (3.0s)\n3 is not 5' });
+    expect(t.stages).toEqual([]);
+    expect(t.items.find((i) => i.kind === 'checks')).toMatchObject({ checks: [{ state: 'ok' }, { label: 'Tests', state: 'failed', note: '3 is not 5' }] });
+    expect(gates({ command: 'cairvio gate | tail -1', out: '3 is not 5' }).stages).toEqual([]);
+    expect(gates({ command: 'cairvio gate | tail -1', out: 'gate passed in 0.2s, 1 changed files' }).stages).toEqual(['check']);
+  });
+
+  it('does not call checks passed when the gate stopped before its end', () => {
+    const t = gates({ out: 'ok   size (0.1s)', bad: true });
+    expect(t.stages).toEqual([]);
+    expect(t.items).toMatchObject([{ kind: 'work', steps: [{ state: 'failed' }] }, { kind: 'checks', checks: [{ state: 'ok' }, { name: 'unfinished', state: 'failed' }] }]);
+  });
+
+  it('takes the green away when a later run of the checks fails', () => {
+    expect(gates(green).stages).toEqual(['check']);
+    expect(gates(green, { out: 'FAIL tests (2.0s)', bad: true }).stages).toEqual([]);
+    expect(gates(green, { out: 'FAIL tests (2.0s)', bad: true }, green).stages).toEqual(['check']);
+  });
+
+  it('writes nothing in a project the practice did not make', async () => {
+    const project = join(temp(), 'real');
+    mkdirSync(project);
+    execFileSync('git', ['init', '-b', 'main'], { cwd: project, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '--allow-empty', '-m', 'x'], { cwd: project, stdio: 'ignore' });
+    const { s } = begin({ project });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(existsSync(`${project}-city-options`)).toBe(false);
+  });
+
+  it('knows a planned folder from one whose name only starts the same', async () => {
+    const project = practiceProject(join(temp(), 'app'));
+    const folder = `${project}-hooks`;
+    execFileSync('git', ['worktree', 'add', '-b', 'hooks', folder], { cwd: project, stdio: 'ignore' });
+    mkdirSync(join(folder, 'src/webhook'));
+    writeFileSync(join(folder, 'src/webhook/key.ts'), 'x\n');
+    writeFileSync(join(folder, 'src/web/list.ts'), 'x\n');
+    const unplanned = async (touches: string) => (await readChanges(project, 'hooks', [touches]))!.areas.flatMap((a) => a.files).filter((f) => f.unplanned).map((f) => f.path);
+    expect(await unplanned('src/web/**')).toEqual(['src/webhook/key.ts']);
+    expect(await unplanned('src/web*')).toEqual([]);
+  });
+
+  it('takes the change away when the agent undid it, and keeps it when the work is on main', async () => {
+    const change: Changes = { topic: 'city-options', base: 'a', tree: 't1', map: [], areas: [{ path: 'src', name: 'Src', files: [] }] };
+    for (const [base, left] of [['a', 0], ['b', 1]] as const) {
+      let now = change;
+      const { s } = begin({}, { look: async () => now });
+      s.say('/work 1');
+      await until(s, (v) => v.question?.kind === 'reply');
+      await press(s, 'yes');
+      await until(s, (v) => v.question?.kind === 'allow' && v.items.some((i) => i.kind === 'changes'));
+      now = { ...change, base, tree: 't0', areas: [] };
+      await press(s, 'yes');
+      await until(s, (v) => v.question?.choices[0]?.key === 'done');
+      await vi.waitFor(() => expect(s.info.changes).toHaveLength(left));
+      expect(s.view().items.filter((i) => i.kind === 'changes')).toHaveLength(left);
+    }
+  });
+
+  it('reads what the gate and the review print', () => {
+    expect(readChecks('adv  docs (0.1s) - would fail, not your change\noff  map (.cairvio/levels.json)\nall fine').map((c) => c.state)).toEqual(['advice', 'off']);
+    expect(readReview('Review skipped. No required trigger.')).toEqual({ result: 'skipped', findings: [] });
+    expect(readReview('Independent review required. {odd}\nReview owner. Repairs used: 0/2.\n{"findings":[{"kind":"safety","action":"owner","location":"a:1","evidence":"x"}]}\nbye')).toMatchObject({ result: 'owner', findings: [{ label: 'A safety problem' }] });
+    expect(readReview('something else')).toBeNull();
+  });
+});
+
+describe('bad days', () => {
+  it('waits for the plan to open again, and the message it sends then is no approval', async () => {
+    const { s, sent } = begin();
+    s.say('/work 3');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    expect(s.view().question!.choices.map((c) => c.key)).toEqual(['go-on', 'later']);
+    vi.useFakeTimers();
+    await press(s, 'later');
+    expect(s.view()).toMatchObject({ state: 'waiting', question: null });
+    await vi.advanceTimersByTimeAsync(5400_000 + 5000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(sent.at(-1)!.message.content).toBe(GO_ON));
+    expect(sent.at(-1)!.origin).toBeUndefined();
+  });
+
+  it('reads the earlier conversation back when it goes on by itself after a restart', async () => {
+    const { s, sent } = begin({ agentId: 'a', state: 'waiting', wakeAt: 1 }, { history: async () => [
+      { type: 'user', parent_tool_use_id: null, message: { content: 'make it blue' } },
+    ] });
+    await vi.waitFor(() => expect(sent.map((m) => m.message.content)).toEqual([GO_ON]), { timeout: 5000 });
+    await s.load();
+    expect(s.view().items[0]).toMatchObject({ kind: 'you', text: 'make it blue' });
+    s.close();
+  });
+
+  it('shows a stop halfway, marks the open step as unfinished, and resumes the same agent session', async () => {
+    const seen: (string | undefined)[] = [];
+    const agent = practice(0);
+    const { s } = begin({}, { query: (p) => { seen.push(p.options?.resume); return agent(p); } });
+    s.say('/work 4');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    expect(s.view().question!.title).toBe('It stopped halfway');
+    expect(s.view().items.flatMap((i) => (i.kind === 'work' ? i.steps : [])).at(-1)!.state).toBe('failed');
+    const id = s.view().agentId;
+    await press(s, 'go-on');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(seen).toEqual([undefined, id]);
+  });
+
+  it('goes on with a fresh agent after signing in', async () => {
+    const { s, sent } = begin();
+    s.say('/work 5');
+    await until(s, (v) => v.question?.title === 'Claude needs you to sign in');
+    await press(s, 'sign-in');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(sent.at(-1)!.message.content).toBe(GO_ON);
+  });
+
+  it('keeps the question when signing in did not work', async () => {
+    const { s } = begin({}, { signIn: async () => false });
+    s.say('/work 5');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    await press(s, 'sign-in');
+    expect(s.view().question!.title).toBe('Claude needs you to sign in');
+  });
+
+  it('calls a lost connection by its name', async () => {
+    const { s } = begin({}, { query: () => Object.assign((async function* () { throw Error('getaddrinfo ENOTFOUND api.anthropic.com'); })(), { interrupt: async () => undefined }) as never });
+    s.say('hi');
+    await until(s, (v) => v.question?.title === 'No connection to Claude');
+  });
+
+  it('treats a session that was busy when the program closed as stopped halfway', () => {
+    expect(begin({ state: 'working', agentId: 'a' }).s.view().question!.title).toBe('It stopped halfway');
+  });
+});
+
+describe('questions from the agent', () => {
+  it('asks them one by one, and hands every answer back at once', async () => {
+    let got: unknown;
+    const query: AgentQuery = ({ options }) => Object.assign((async function* () {
+      got = await options!.canUseTool!('AskUserQuestion', { questions: [
+        { question: 'Which city?', options: [{ label: 'Gent' }, { label: 'Brugge' }] },
+        { question: 'Which sports?', multiSelect: true, options: [{ label: 'Run' }, { label: 'Ride' }] },
+      ] }, { signal: new AbortController().signal } as never);
+    })(), { interrupt: async () => undefined }) as never;
+    const { s } = begin({}, { query });
+    s.say('hi');
+    await until(s, (v) => v.question?.title === 'Which city?');
+    await press(s, 'Gent');
+    expect(s.view().question).toMatchObject({ title: 'Which sports?', many: true, nth: 2, of: 2 });
+    await s.answer(s.view().question!.id, ['Run', 'Ride']);
+    await vi.waitFor(() => expect(got).toMatchObject({ behavior: 'allow', updatedInput: { answers: { 'Which city?': 'Gent', 'Which sports?': 'Run, Ride' } } }));
+  });
+});
+
+describe('the question at the end of a turn', () => {
+  const keys = (text: string) => askFrom(text, 'q')?.choices.map((c) => c.key);
+  it('offers only the words Cairvio waits for', () => {
+    expect(keys('Plan.\n\n> **Needed from you:** a yes to this fix.')).toEqual(['yes']);
+    expect(keys('Needed from you: look at it, then say "done".')).toEqual(['done']);
+    expect(keys('Needed from you: say “done” to commit, or "push" to send it too.')).toEqual(['done', 'push']);
+    expect(keys('Needed from you: tell me the colour.')).toEqual([]);
+  });
+  it('asks for a yes as a question', () => {
+    expect(askFrom('Needed from you: a yes to this plan.', 'q')).toMatchObject({ title: 'Say yes to this plan?' });
+  });
+  it('turns numbered choices into buttons', () => {
+    expect(askFrom('Needed from you: which one?\n1. Five routes\n2. Ten routes', 'q')).toMatchObject({ title: 'which one?', choices: [{ key: '1', label: 'Five routes' }, { key: '2' }] });
+  });
+  it('sees numbers beside "say done" as questions, not as buttons', () => {
+    expect(keys('Needed from you:\n1. Is 5 enough?\n2. Also in towns?\nThen say **done** when it works.')).toEqual(['done']);
+  });
+  it('shows a plain closing question without buttons, and nothing when nothing is asked', () => {
+    expect(askFrom('All good. Shall I go on?', 'q')).toMatchObject({ title: 'Shall I go on?', choices: [] });
+    expect(askFrom('All done.', 'q')).toBeNull();
+  });
+});
+
+describe('steps and stages', () => {
+  const stageFor = (command: string) => readCommand(command).stage;
+  it('reads a stage from the command that ran, not from words in it', () => {
+    expect(stageFor('git add -A && git commit -m "x"')).toBe('commit');
+    expect(stageFor('git -C ../a push origin main')).toBe('push');
+    expect(stageFor('npm run gate')).toBe('check');
+    expect(stageFor('echo "git push later"')).toBeNull();
+    expect(stageFor('echo git push')).toBeNull();
+    expect(stageFor('if true; then GIT_TRACE=0 git push; fi')).toBe('push');
+    expect(stageFor('git push --dry-run')).toBeNull();
+    expect(stageFor('git log --grep commit-ish; ls')).toBeNull();
+  });
+  it('knows Cairvio’s own commands by both names', () => {
+    expect(stageFor('cairvio board --plan-save 4 --touches "a.ts" --approved --text "x"')).toBe('plan');
+    expect(readCommand('cairvio session city-runs --card 4 --approved')).toMatchObject({ stage: 'build', topic: 'city-runs' });
+    expect(stageFor('cairvio session --finish city-runs')).toBe('commit');
+    expect(stageFor('node workflow/scripts/session.mjs --push')).toBe('push');
+    expect(stageFor('cd ../app-city && cairvio gate --ship')).toBe('check');
+    expect(stageFor('cairvio gate --list')).toBeNull();
+    expect(readCommand('cairvio session --resume --card 42').topic).toBeUndefined();
+    expect(readCommand('cairvio session --handover city-runs').topic).toBe('city-runs');
+    expect(readCommand('x --touches "src/a.ts, src/web/**"').touches).toEqual(['src/a.ts', 'src/web/**']);
+  });
+  it('does not reach a stage when its command failed', () => {
+    const running = new Map();
+    let t = applyLine(empty(), { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: '1', name: 'Bash', input: { command: 'npm run gate' } }] } }, running);
+    t = applyLine(t, { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: '1', is_error: true, content: 'red' }] } }, running);
+    expect(t.stages).toEqual([]);
+  });
+  it('says in one line what happened', () => {
+    expect(summary([stepFor('1', 'Read', { file_path: 'a/b/c.ts' }), stepFor('2', 'Read', {}), stepFor('3', 'Edit', {})])).toBe('Read 2 files, changed a file');
+    expect(stepFor('1', 'Read', { file_path: 'C:\\x\\src\\a.ts' }).label).toBe('src/a.ts');
+  });
+});
+
+describe('a saved session', () => {
+  it('shows what the person typed, and leaves out what Claude Code wrote itself', () => {
+    expect(typed('<command-message>work</command-message>\n<command-name>/work</command-name>\n<command-args>42</command-args>')).toBe('/work 42');
+    expect(typed('<system-reminder>x</system-reminder>')).toBeNull();
+    expect(typed('make it blue')).toBe('make it blue');
+  });
+  it('comes back with its open question', async () => {
+    const { s } = begin({ agentId: 'a', state: 'needs-you' }, { history: async () => [
+      { type: 'user', parent_tool_use_id: null, message: { content: '/work 1' } },
+      { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Needed from you: a yes.' }] } },
+    ] });
+    await s.load();
+    expect(s.view().items.map((i) => i.kind)).toEqual(['you', 'plan']);
+    expect(s.view().question!.choices[0]!.key).toBe('yes');
+  });
+});
+
+describe('cards and memory', () => {
+  it('reads cards from gh, and says in plain words why it can’t', () => {
+    expect(toCards('[{"number":3,"title":"A","body":"<!-- x -->\\n## Goal\\n- **Runners** want more loops.","labels":[{"name":"bug"}]}]')).toEqual([{ number: 3, title: 'A', labels: ['bug'], summary: 'Runners want more loops.' }]);
+    expect(firstLine('')).toBe('');
+    expect(whyNot('spawn gh ENOENT')).toContain('not installed');
+  });
+  it('keeps projects and sessions, and puts an unreadable file aside', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    const file = join(dir, 'c.json');
+    const a = new Store(file);
+    a.addProject(dir);
+    a.addSession(info());
+    expect(new Store(file).projects[0]).toMatchObject({ path: dir, cairvio: false });
+    expect(new Store(file).sessions).toHaveLength(1);
+    writeFileSync(file, '{oops');
+    expect(new Store(file).sessions).toEqual([]);
+  });
+});

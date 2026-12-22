@@ -1,0 +1,101 @@
+import type { Stage, Step, StepKind } from '../shared/types';
+
+type Input = Record<string, unknown>;
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+const tail = (path: string) => path.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
+const short = (text: string, max = 90) => {
+  const line = text.trim().split('\n')[0] ?? '';
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+};
+
+const MAX_PATCH = 6000;
+const signed = (sign: string, text: string) => text.split('\n').map((l) => sign + l).join('\n');
+function patchOf(input: Input): { patch?: string } {
+  const edits = Array.isArray(input.edits) ? (input.edits as Input[]) : [input];
+  const parts = edits.map((e) => [str(e.old_string) && signed('-', str(e.old_string)), str(e.new_string ?? e.content) && signed('+', str(e.new_string ?? e.content))].filter(Boolean).join('\n'));
+  const patch = parts.filter(Boolean).join('\n \n').slice(0, MAX_PATCH);
+  return patch ? { patch } : {};
+}
+
+/** One tool call in plain words. */
+export function stepFor(id: string, tool: string, input: Input): Step {
+  const step = (kind: StepKind, label: string, detail?: string): Step => ({
+    id, kind, label, state: 'busy', ...(detail ? { detail } : {}),
+  });
+  switch (tool) {
+    case 'Read': return step('read', tail(str(input.file_path)));
+    case 'Glob':
+    case 'Grep': return step('search', short(str(input.pattern)));
+    case 'Edit':
+    case 'MultiEdit':
+    case 'Write': return { ...step('change', tail(str(input.file_path))), ...patchOf(input) };
+    case 'NotebookEdit': return step('change', tail(str(input.notebook_path)));
+    case 'Bash':
+    case 'PowerShell': return step('run', short(str(input.description) || str(input.command)), str(input.command));
+    case 'WebFetch': return step('web', short(str(input.url)));
+    case 'WebSearch': return step('web', short(str(input.query)));
+    case 'Agent':
+    case 'Task': return step('helper', short(str(input.description) || 'A helper'));
+    case 'Skill': return step('other', `/${str(input.skill)}`);
+    default: return step('other', tool.replace(/^mcp__/, '').replaceAll('_', ' '));
+  }
+}
+
+/** Leaves out quoted words, so a message about a commit is not taken for the commit itself. */
+const bare = (command: string) => command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '""');
+
+/** Where a command can start: at the front, after ; & | ( { or a new line, or after a word like "then"; settings like A=1 may come first. */
+const START = String.raw`(?:^|[;&|({!\n]|\b(?:then|do|else|time|sudo|command|exec|env)\s)\s*(?:\w+=\S*\s+)*`;
+
+/** Whether a git command itself ran, not a command that only mentions its name. */
+const ran = (command: string, git: 'push' | 'commit') => new RegExp(String.raw`${START}git(?:\s+(?:-[cC]\s+\S+|--?\S+))*\s+${git}(?![\w-])`).test(command);
+
+/** Cairvio's own commands, by both of their names: `cairvio session` in a project, `session.mjs` in an older one. */
+const SESSION = String.raw`(?:\bcairvio\b[^&|;]*?\bsession\b|\bsession\.mjs\b|\bnpm run session\b)`;
+const session = (flag: string) => new RegExp(String.raw`${SESSION}[^&|;]*?--${flag}\b`);
+const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|\bcairvio\b[^&|;]*?\bwork)\s+([a-z0-9][\w-]*)(?=\s|$)`);
+const isGate = (c: string) => /\b(?:npm run gate|cairvio\b[^&|;]*?\bgate|gate\.mjs)\b/.test(c) && !/--(?:list|update-baseline|unrecorded|ok-loosened)\b/.test(c);
+
+export interface Command { stage: Stage | null; gate: boolean; review: boolean; topic?: string; touches?: string[] }
+
+/**
+ * What a command means for the timeline. Only what really ran counts: a stage is never guessed from what the agent says.
+ */
+export function readCommand(command: string): Command {
+  const c = bare(command);
+  const gate = isGate(c);
+  const topic = TOPIC.exec(c)?.[1];
+  const touches = /--touches[\s=]+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(command);
+  return {
+    stage: stageOf(c, gate), gate, review: /\b(?:cairvio\b[^&|;]*?\breview|review\.mjs)\b[^&|;]*--run\b/.test(c),
+    ...(topic ? { topic } : {}),
+    ...(touches ? { touches: (touches[1] ?? touches[2] ?? touches[3] ?? '').split(/[,\n]+/).map((t) => t.trim()).filter(Boolean) } : {}),
+  };
+}
+
+function stageOf(c: string, gate: boolean): Stage | null {
+  if ((ran(c, 'push') && !/--dry-run/.test(c)) || session('push').test(c)) return 'push';
+  if ((ran(c, 'commit') && !/--dry-run/.test(c)) || session('finish').test(c)) return 'commit';
+  if (gate) return 'check';
+  if (session('approved').test(c)) return 'build';
+  if (/--plan-save\b.*--approved\b/.test(c)) return 'plan';
+  return null;
+}
+
+export const WORDS: Record<StepKind, [one: string, many: string]> = {
+  read: ['Read a file', 'Read # files'],
+  search: ['Searched once', 'Searched # times'],
+  change: ['Changed a file', 'Made # changes'],
+  run: ['Ran a command', 'Ran # commands'],
+  web: ['Looked something up', 'Looked up # things'],
+  helper: ['Sent a helper', 'Sent # helpers'],
+  other: ['Used a tool', 'Used # tools'],
+};
+
+/** "Read 6 files, made 2 changes": a row of steps in one line. */
+export function summary(steps: Step[]): string {
+  const count = new Map<StepKind, number>();
+  for (const s of steps) count.set(s.kind, (count.get(s.kind) ?? 0) + 1);
+  const parts = [...count].map(([kind, n]) => (n === 1 ? WORDS[kind][0] : WORDS[kind][1].replace('#', String(n))));
+  return parts.map((p, i) => (i ? p[0]!.toLowerCase() + p.slice(1) : p)).join(', ');
+}

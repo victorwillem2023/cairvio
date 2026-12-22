@@ -1,0 +1,194 @@
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { basename } from 'node:path/posix';
+import type { Changes, Check, Item, Picture, ReviewRound, Stage, Step } from '../shared/types';
+import { askFrom, withoutAsk } from './ask';
+import { gateChecks, gatePassed, readReview } from './report';
+import { readCommand, stepFor, type Command } from './steps';
+
+export interface Timeline {
+  items: Item[];
+  live: string;
+  stages: Stage[];
+  /** The sessions this work runs in: each has its own folder and branch. */
+  topics: string[];
+  /** What the approved plan said it would touch. */
+  touches: string[];
+  /** The pictures themselves, by id. The timeline holds only their names, because it is sent to the window often. */
+  album: Map<string, string>;
+}
+
+export const empty = (): Timeline => ({ items: [], live: '', stages: [], topics: [], touches: [], album: new Map() });
+
+interface Block { type: string; [key: string]: unknown }
+/** What the timeline reads from a message, live or from a saved session. */
+export type Line = Pick<Extract<SDKMessage, { type: 'user' | 'assistant' }>, 'type'> & {
+  uuid?: string;
+  message: unknown;
+  parent_tool_use_id: string | null;
+};
+
+const MAX_OUTPUT = 4000;
+/** Tools that become a question above the chat instead of a step. */
+const QUESTIONS = new Set(['AskUserQuestion', 'ExitPlanMode']);
+
+const blocksOf = (message: unknown): Block[] => {
+  const content = (message as { content?: unknown } | null)?.content;
+  if (typeof content === 'string') return [{ type: 'text', text: content }];
+  return Array.isArray(content) ? (content as Block[]) : [];
+};
+
+const textOf = (content: unknown): string =>
+  typeof content === 'string' ? content : blocksOf({ content }).filter((b) => b.type === 'text').map((b) => String(b.text ?? '')).join('\n');
+
+/** What a person typed, out of a saved session; null for lines Claude Code wrote itself. */
+export function typed(text: string): string | null {
+  const name = /<command-name>\/?([\w:-]+)<\/command-name>/.exec(text)?.[1];
+  if (name) return `/${name} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? ''}`.trim();
+  if (/^\s*(?:<[a-z][\w-]*[\s>]|Caveat: The messages below|This session is being continued|\[Request interrupted)/.test(text)) return null;
+  return text.trim() || null;
+}
+
+const newId = (() => { let n = 0; return (p: string) => `${p}${++n}`; })();
+
+export function add(t: Timeline, item: Item): Timeline {
+  return { ...t, live: '', items: [...t.items, item] };
+}
+
+export const youSaid = (t: Timeline, text: string) => add(t, { id: newId('y'), kind: 'you', text });
+
+function withStep(t: Timeline, step: Step): Timeline {
+  const last = t.items.at(-1);
+  if (last?.kind !== 'work') return add(t, { id: newId('w'), kind: 'work', steps: [step] });
+  return { ...t, live: '', items: [...t.items.slice(0, -1), { ...last, steps: [...last.steps, step] }] };
+}
+
+function patch(t: Timeline, id: string, change: (s: Step) => Step): Timeline {
+  return {
+    ...t,
+    items: t.items.map((it) => (it.kind === 'work' && it.steps.some((s) => s.id === id)
+      ? { ...it, steps: it.steps.map((s) => (s.id === id ? change(s) : s)) } : it)),
+  };
+}
+
+/** A card that keeps one place while the work goes round: it is renewed there until the person says something. */
+function renew<K extends Item['kind']>(t: Timeline, kind: K, make: (old: Extract<Item, { kind: K }> | null) => Item, same: (it: Extract<Item, { kind: K }>) => boolean = () => true): Timeline {
+  for (let i = t.items.length - 1; i >= 0 && t.items[i]!.kind !== 'you'; i--) {
+    const it = t.items[i]!;
+    if (it.kind === kind && same(it as Extract<Item, { kind: K }>)) return { ...t, items: t.items.with(i, { ...make(it as Extract<Item, { kind: K }>), id: it.id }) };
+  }
+  return add(t, make(null));
+}
+
+const withChecks = (t: Timeline, checks: Check[]) => renew(t, 'checks', (old) => ({ id: newId('c'), kind: 'checks', checks, tries: (old?.tries ?? 0) + 1 }));
+const withRound = (t: Timeline, round: ReviewRound) => renew(t, 'review', (old) => ({ id: newId('r'), kind: 'review', rounds: [...(old?.rounds ?? []), round] }));
+
+export function withChanges(t: Timeline, changes: Changes): Timeline {
+  const last = t.items.findLast((it) => it.kind === 'changes' && it.changes.topic === changes.topic);
+  if (last?.kind === 'changes' && last.changes.tree === changes.tree && last.changes.base === changes.base) return t;
+  const live = t.live;
+  return { ...renew(t, 'changes', () => ({ id: newId('d'), kind: 'changes', changes }), (it) => it.changes.topic === changes.topic), live };
+}
+
+/** Takes the card away when the agent undid everything on it. */
+export function withoutChanges(t: Timeline, topic: string): Timeline {
+  const at = t.items.findLastIndex((it) => it.kind === 'changes' && it.changes.topic === topic);
+  return at < 0 ? t : { ...t, items: t.items.toSpliced(at, 1) };
+}
+
+function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
+  const pictures: Picture[] = [];
+  for (const b of blocks) {
+    const source = b.source as { type?: string; media_type?: string; data?: string } | undefined;
+    if (b.type !== 'image' || source?.type !== 'base64' || !source.data || !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(source.media_type ?? '')) continue;
+    const id = newId('p');
+    t.album.set(id, `data:${source.media_type};base64,${source.data}`);
+    pictures.push({ id, name: basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') });
+  }
+  if (!pictures.length) return t;
+  return renew(t, 'pictures', (old) => ({ id: newId('g'), kind: 'pictures', pictures: [...(old?.pictures ?? []), ...pictures] }));
+}
+
+function reach(t: Timeline, stage: Stage): Timeline {
+  if (t.stages.includes(stage)) return t;
+  const next = { ...t, stages: [...t.stages, stage] };
+  // The plan and the checks have a card of their own that says it.
+  const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open');
+  if (stage === 'plan' && plan >= 0) return { ...next, items: t.items.with(plan, { ...(t.items[plan] as Extract<Item, { kind: 'plan' }>), state: 'approved' }) };
+  if (stage === 'check' && t.items.some((it) => it.kind === 'checks')) return next;
+  return add(next, { id: newId('s'), kind: 'stage', stage });
+}
+
+function said(t: Timeline, text: string): Timeline {
+  const asks = !t.stages.length && askFrom(text, '')?.choices.some((c) => c.key === 'yes');
+  if (!asks) return add(t, { id: newId('a'), kind: 'say', text });
+  const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
+  return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
+}
+
+/** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
+export type Running = Map<string, { command: Command | null; path: string }>;
+
+/** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
+function proved(command: Command, output: string, failed: boolean): Stage | null {
+  if (command.stage === 'check') return gatePassed(output) ? 'check' : null;
+  if (failed || (command.stage === 'push' && /Nothing to push/.test(output))) return null;
+  return command.stage;
+}
+
+function finished(t: Timeline, call: { command: Command | null; path: string }, content: unknown, failed: boolean): Timeline {
+  t = withPictures(t, blocksOf({ content }), call.path);
+  const { command } = call;
+  if (!command) return t;
+  const output = textOf(content);
+  const checks = command.gate ? gateChecks(output) : [];
+  if (checks.length) t = withChecks(t, checks);
+  // The last run counts: checks that passed before a new edit prove nothing about it.
+  if (command.gate && !gatePassed(output) && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
+  const round = command.review ? readReview(output) : null;
+  if (round) t = withRound(t, round);
+  if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };
+  if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
+  const stage = proved(command, output, failed);
+  return stage ? reach(t, stage) : t;
+}
+
+export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
+  const helper = m.parent_tool_use_id;
+  for (const b of blocksOf(m.message)) {
+    if (m.type === 'assistant') {
+      if (b.type === 'text' && !helper && String(b.text ?? '').trim()) {
+        t = said(t, String(b.text));
+      } else if (b.type === 'tool_use') {
+        const input = (b.input ?? {}) as Record<string, unknown>;
+        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, path: typeof input.file_path === 'string' ? input.file_path : '' });
+        if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
+        else if (!QUESTIONS.has(String(b.name))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
+      }
+    } else if (b.type === 'tool_result') {
+      const id = String(b.tool_use_id);
+      const failed = b.is_error === true;
+      t = patch(t, id, (s) => ({ ...s, state: failed ? 'failed' : 'ok', output: textOf(b.content).slice(0, MAX_OUTPUT) }));
+      const call = running.get(id);
+      running.delete(id);
+      if (!call) continue;
+      const cards = t.items;
+      t = finished(t, call, b.content, failed);
+      // A check or a review that found something did its work: its card says what it found.
+      if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
+    } else if (b.type === 'text' && !helper) {
+      const text = typed(String(b.text ?? ''));
+      if (text) t = youSaid(t, text);
+    }
+  }
+  return t;
+}
+
+/** Steps that never got an answer, after a stop: they did not finish. */
+export function cut(t: Timeline): Timeline {
+  return {
+    ...t,
+    live: '',
+    items: t.items.map((it) => (it.kind === 'work' && it.steps.some((s) => s.state === 'busy')
+      ? { ...it, steps: it.steps.map((s) => (s.state === 'busy' ? { ...s, state: 'failed' as const } : s)) } : it)),
+  };
+}

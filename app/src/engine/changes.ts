@@ -1,0 +1,119 @@
+import { execFile } from 'node:child_process';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import type { Area, ChangedFile, Changes } from '../shared/types';
+
+type Names = { [key: string]: string | Names };
+
+const git = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<string>((done, fail) => {
+  execFile('git', ['-c', 'core.quotepath=off', ...args], {
+    cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
+  }, (error, out) => (error ? fail(error) : done(out)));
+});
+
+/** The folder of a session: the worktree of this project on the branch with the session's name. */
+export async function folderOf(project: string, topic: string): Promise<string | null> {
+  const list = await git(project, ['worktree', 'list', '--porcelain']);
+  for (const block of list.split(/\r?\n\r?\n/)) {
+    if (new RegExp(`^branch refs/heads/${topic}$`, 'm').test(block)) return /^worktree (.+)$/m.exec(block)?.[1]?.trim() ?? null;
+  }
+  return null;
+}
+
+/** The files as they are now, uncommitted ones too, as a git tree. It uses a copy of the index, so the session's own stays as it is. */
+async function treeOf(folder: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    await copyFile(resolve(folder, (await git(folder, ['rev-parse', '--git-path', 'index'])).trim()), env.GIT_INDEX_FILE);
+    await git(folder, ['add', '-A', '--', '.', ':(exclude,top)node_modules'], env);
+    return (await git(folder, ['write-tree'], env)).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** What a session changed since it left main, read from git and never from what the agent says. No areas: nothing differs; null: no folder. */
+export async function readChanges(project: string, topic: string, touches: string[]): Promise<Changes | null> {
+  const folder = await folderOf(project, topic);
+  if (!folder) return null;
+  const main = (await git(project, ['rev-parse', 'HEAD'])).trim();
+  const [base, tree] = await Promise.all([git(folder, ['merge-base', 'HEAD', main]).then((s) => s.trim()), treeOf(folder)]);
+  const [numbers, kinds, parts, names] = await Promise.all([
+    git(folder, ['diff', '--numstat', '--no-renames', '-z', base, tree]),
+    git(folder, ['diff', '--name-status', '--no-renames', '-z', base, tree]),
+    git(folder, ['ls-tree', '-d', '--name-only', '-z', tree, 'src/']).catch(() => ''),
+    namesIn(folder),
+  ]);
+  const kind = new Map<string, ChangedFile['kind']>();
+  const words = kinds.split('\0');
+  for (let i = 0; i + 1 < words.length; i += 2) kind.set(words[i + 1]!, words[i] === 'A' ? 'new' : words[i] === 'D' ? 'gone' : 'changed');
+  const areas = new Map<string, Area>();
+  for (const line of numbers.split('\0').filter(Boolean)) {
+    const [added, removed, path] = line.split('\t') as [string, string, string];
+    const area = areaOf(path, names);
+    if (!areas.has(area.path)) areas.set(area.path, { ...area, files: [] });
+    areas.get(area.path)!.files.push({
+      path, name: nameOf(path, names), kind: kind.get(path) ?? 'changed', added: Number(added) || 0, removed: Number(removed) || 0,
+      ...(touches.length && !planned(path, touches) ? { unplanned: true } : {}),
+    });
+  }
+  const map = parts.split('\0').filter(Boolean).map((path) => ({
+    name: titleOf(path, names), touched: [...areas.values()].some((a) => a.files.some((f) => f.path.startsWith(`${path}/`))),
+  }));
+  return { topic, base, tree, map, areas: [...areas.values()].sort((a, b) => rank(a.path) - rank(b.path)) };
+}
+
+/** One file's change. The tree stays in the project's git, so this works after the session's folder is gone. */
+export async function readPatch(project: string, c: Changes, path: string): Promise<string> {
+  if (!c.areas.some((a) => a.files.some((f) => f.path === path))) throw Error('This file is not part of the change.');
+  const out = await git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, '--', `:(top,literal)${path}`]);
+  const from = out.indexOf('\n@@');
+  return from < 0 ? '' : out.slice(from + 1, from + 200_000);
+}
+
+/** App parts first, then tests and docs, then settings. */
+const rank = (area: string) => (area.startsWith('src') ? 0 : /^tests?\b/.test(area) ? 1 : /^docs?\b/.test(area) ? 2 : area ? 3 : 4);
+
+async function namesIn(folder: string): Promise<Names> {
+  for (const file of ['.cairvio/names.json', 'workflow/names.json']) {
+    try { return JSON.parse(await readFile(join(folder, file), 'utf8')) as Names; } catch { /* no names there */ }
+  }
+  return {};
+}
+
+const words = (s: string) => { const t = s.replace(/\.(?:test|spec)(?=\.)/, ' test').replace(/\.[^.]+$/, '').replace(/[-_.]+/g, ' ').trim(); return t ? t[0]!.toUpperCase() + t.slice(1) : s; };
+
+function at(path: string, names: Names): string | Names | undefined {
+  let here: string | Names | undefined = names;
+  for (const part of path.split('/')) here = typeof here === 'object' ? here[part] : undefined;
+  return here;
+}
+const nameOf = (path: string, names: Names) => { const n = at(path, names); return typeof n === 'string' ? n : words(basename(path)); };
+
+function titleOf(folder: string, names: Names): string {
+  const own = at(folder, names);
+  if (typeof own === 'object' && typeof own.name === 'string') return own.name;
+  return ({ tests: 'The tests', docs: 'The docs', '.': 'Project files' } as Record<string, string>)[folder] ?? words(basename(folder));
+}
+
+/** The nearest folder the project has a name for; without one, the first two folders. */
+function areaOf(path: string, names: Names): { path: string; name: string } {
+  for (let dir = dirname(path); dir !== '.'; dir = dirname(dir)) {
+    const n = at(dir, names);
+    if (typeof n === 'object' && typeof n.name === 'string') return { path: dir, name: n.name };
+  }
+  const parts = dirname(path).split('/');
+  const dir = parts[0] === 'src' ? parts.slice(0, 2).join('/') : parts[0]!;
+  return { path: dir === '.' ? '' : dir, name: titleOf(dir, names) };
+}
+
+/** Tests, docs and the project's own lists follow from a change, so they never count as unplanned. */
+const FOLLOWS = /^(?:tests?|docs?|\.cairvio|workflow)\/|(?:^|\/)(?:package-lock\.json|[^/]+\.(?:md|test\.\w+))$/;
+function planned(path: string, touches: string[]): boolean {
+  return FOLLOWS.test(path) || touches.some((t) => {
+    const clean = t.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/?\*\*?.*$/, '').replace(/\/$/, '');
+    return clean === '' ? t.includes('*') : path === clean || path.startsWith(`${clean}/`) || (/^[^*]*[^/*]\*/.test(t.replaceAll('\\', '/')) && path.startsWith(clean));
+  });
+}

@@ -142,7 +142,7 @@ that matches the answer to question 17, saying why. Where to look, by the shape 
   accounts. Count it in the price.
 Say what the free plan does not do (sleeps when idle, a limit on data or build minutes), so the first bill is not a surprise.
 With the deploy module: pick a host where deploying and going back are one command each. `npm run deploy` then proves the new version runs, or puts the old one
-back; the app's part is `GET /health` answering with its version (`docs/run/DEPLOY.md`).
+back; the app's part is `GET /health` answering with its version (`docs/run/DEPLOY.md`, scaffolded from the deploy module template).
 
 ## 6b. AI inside the app (only when question 9 says so)
 Every call goes through one file of our own (model name, prompt, limits), so the model can be swapped in a line; name it

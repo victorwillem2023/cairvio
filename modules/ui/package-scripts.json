@@ -1,4 +1,8 @@
 {
   "look": "node workflow/scripts/look.mjs",
-  "ui:loop": "node workflow/scripts/ui-loop.mjs"
+  "ui:loop": "node workflow/scripts/ui-loop.mjs",
+  "shots": "node workflow/scripts/shots.mjs",
+  "memory": "node workflow/scripts/memory.mjs",
+  "weigh": "node workflow/scripts/weigh.mjs",
+  "smooth": "node workflow/scripts/smooth.mjs"
 }

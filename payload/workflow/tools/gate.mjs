@@ -62,7 +62,7 @@ import { dueChecks, missingPartners } from './lib/checks.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
-import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
+import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { cmd, standalone } from './lib/standalone.mjs';
 import { OK_FILE as LEGACY_OK, acceptText, loosenedSince, notAccepted } from './lib/loosened.mjs';
 import { takeParts, unrecorded, withParts } from './lib/baselineparts.mjs';
 
@@ -267,7 +267,7 @@ if (flag('--update-baseline') || listing) {
   // --take: only these parts are checked and written, the rest of the baseline stays as it was (lib/baselineparts.mjs)
   const taken = flag('--take') && !listing ? takeParts(args[args.indexOf('--take') + 1]) : null;
   if (taken?.error) { console.log(taken.error); process.exit(1); }
-  if (taken && !('cycles' in baseline)) { console.log('--take: the first baseline takes every part at once: node workflow/tools/gate.mjs --update-baseline'); process.exit(1); }
+  if (taken && !('cycles' in baseline)) { console.log(`--take: the first baseline takes every part at once: ${cmd('gate --update-baseline')}`); process.exit(1); }
   const want = (part) => !taken || taken.parts.has(part);
   const reasonFor = (part) => (want(part) ? reason : reason ?? 'not taken'); // a part not taken is still counted, never refused
   // the very first baseline of a project takes what is there (a framework starter's long demo function, say); after that only shrinking is free
@@ -299,7 +299,7 @@ if (flag('--update-baseline') || listing) {
   if (moduleMap) {
     // the first count after a map is approved takes the code's departures once, and only with a reason (`--allow-growth "proposal <n>"`)
     if (want('modules') && !('modules' in baseline) && 'cycles' in baseline && moduleBreaks.length && !owned) {
-      console.log(`baseline not written: ${moduleBreaks.length} imports depart from the module map, with no count of them yet. Take them once with --allow-growth "proposal <n>" (the one that set the map), after reading them: npm run gate`);
+      console.log(`baseline not written: ${moduleBreaks.length} imports depart from the module map, with no count of them yet. Take them once with --allow-growth "proposal <n>" (the one that set the map), after reading them: ${cmd('gate')}`);
       process.exit(1);
     }
     next.modules = moduleBreaks.map((v) => v.key).sort();
@@ -380,7 +380,7 @@ if (flag('--update-baseline') || listing) {
   mkdirSync(dirname(baselineFile), { recursive: true });
   writeFileSync(baselineFile, JSON.stringify(written, null, 2) + '\n');
   const left = taken ? unrecorded(written, next, groupKey).length : 0; // what --take left out
-  console.log(taken ? `baseline written, only ${[...taken.parts].join(', ')}${left ? `; ${left} other exceptions stay unrecorded (npm run health lists them)` : ''}`
+  console.log(taken ? `baseline written, only ${[...taken.parts].join(', ')}${left ? `; ${left} other exceptions stay unrecorded (${cmd('health')} lists them)` : ''}`
     : `baseline written: ${written.boundaries.length} layer exceptions, ${Object.keys(written.sizes).length} big files, ${written.docs.length} stale doc references`);
   process.exit(0);
 }
@@ -394,7 +394,7 @@ function sizeProblem(x) {
     : ALLOW.allowance ? `more than its allowance of ${ALLOW.allowance} a card` : 'a big file may not grow';
   const name = x.file.split('/').pop();
   return [`${x.file} grew ${x.was} -> ${x.lines} lines that hold work: ${why}. Of the lines this change adds, ${added.length - plumbing} hold work and ${plumbing} are plumbing (imports, fields, one-line pass-throughs; not counted).`,
-    `  next: its split card, if there is one (npm run board -- --search "${name}"); none: make it (/idea split ${x.file} along what changes together) and do it first, or move the new work into a file of its own. A pure refactor: --update-baseline --allow-growth "<reason>".`].join('\n');
+    `  next: its split card, if there is one (${cmd(`board --search "${name}"`)}); none: make it (/idea split ${x.file} along what changes together) and do it first, or move the new work into a file of its own. A pure refactor: ${cmd('gate --update-baseline --allow-growth "<reason>"')}.`].join('\n');
 }
 
 function adviceLines() {
@@ -501,14 +501,14 @@ const steps = [
   moduleMap && ['modules', () => {
     const bad = mapProblems(moduleMap);
     if (bad.length) return { ok: false, out: bad.map((l) => `module map (workflow/config/rules.json, modules): ${l}`).join('\n') };
-    if (!('modules' in baseline)) return { ok: true, note: `${moduleBreaks.length} imports depart from the map, no baseline yet: npm run gate -- --update-baseline` };
+    if (!('modules' in baseline)) return { ok: true, note: `${moduleBreaks.length} imports depart from the map, no baseline yet: ${cmd('gate --update-baseline')}` };
     const fresh = newViolations(moduleBreaks, baseline.modules);
     const again = ownsCounts ? risen(ownsCounts, baseline.owns) : [];
     // each module folder's CLAUDE.md says what the map says (an agent reads it with every file there)
     const notes = staleNotes(moduleMap, (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null));
-    if (notes.length) return { ok: false, out: `${notes.map((x) => x.file).join(', ')}: ${notes.length === 1 ? 'does' : 'do'} not say what the module map says: npm run arch -- --notes` };
+    if (notes.length) return { ok: false, out: `${notes.map((x) => x.file).join(', ')}: ${notes.length === 1 ? 'does' : 'do'} not say what the module map says: ${cmd('arch --notes')}` };
     if (fresh.length || again.length || newShape.length) return { ok: false, out: [...fresh.map((v) => moduleLine(v, moduleMap)), ...again.map((x) => `${x.name}: written again outside the module that owns it (${x.now} copies, the baseline is ${x.was}). Call it from its module instead`), ...newShape.map((k) => shapeLine(k, moduleMap))].join('\n') };
-    const shapeNote = !('moduleShape' in baseline) ? `; ${shape.length} places where the folders differ from the map, not counted yet: npm run gate -- --update-baseline` : shape.length ? `; ${shape.length} known places where the folders differ from the map (npm run arch lists them)` : '';
+    const shapeNote = !('moduleShape' in baseline) ? `; ${shape.length} places where the folders differ from the map, not counted yet: ${cmd('gate --update-baseline')}` : shape.length ? `; ${shape.length} known places where the folders differ from the map (${cmd('arch')} lists them)` : '';
     return { ok: true, note: `${moduleMap.list.length} modules, ${moduleBreaks.length} known departures${shapeNote}` };
   }],
   ['size', () => {
@@ -534,20 +534,20 @@ const steps = [
     const up = risen(seamCounts, baseline.seams);
     if (up.length) return { ok: false, out: up.map((x) => `${x.name}: asked about ${x.now} times outside its kinds' own files, the baseline is ${x.was}. Put what differs in the kind's own file`).join('\n') };
     const fresh = Object.keys(seamCounts).filter((n) => !(n in (baseline.seams ?? {})));
-    return { ok: true, note: Object.entries(seamCounts).map(([k, n]) => `${k} ${n}`).join(', ') + (fresh.length ? ` (no baseline yet for ${fresh.join(', ')}: npm run gate -- --update-baseline)` : '') };
+    return { ok: true, note: Object.entries(seamCounts).map(([k, n]) => `${k} ${n}`).join(', ') + (fresh.length ? ` (no baseline yet for ${fresh.join(', ')}: ${cmd('gate --update-baseline')})` : '') };
   }],
   shapes && ['shapes', () => {
-    if (shapes.missing.length) return { ok: false, out: shapes.missing.map((e) => `shapes: ${e} names no file or type the gate reads: fix the entry in workflow/config/rules.json`).join('\n') };
-    if (!baseline.shapes) return { ok: true, note: `${Object.keys(shapes.counts).length} types, no baseline yet: npm run gate -- --update-baseline` };
+    if (shapes.missing.length) return { ok: false, out: shapes.missing.map((e) => `shapes: ${e} names no file or type the gate reads: fix the entry in ${standalone ? 'cairvio.json' : 'workflow/config/rules.json'}`).join('\n') };
+    if (!baseline.shapes) return { ok: true, note: `${Object.keys(shapes.counts).length} types, no baseline yet: ${cmd('gate --update-baseline')}` };
     const up = grownShapes(shapes.counts, baseline.shapes);
     if (up.length) return { ok: false, out: up.map((x) => `${x.name} has ${x.now} optional fields, the baseline is ${x.was}. A field only one kind fills belongs to that kind's type`).join('\n') };
     const fresh = newShapes(shapes.counts, baseline.shapes);
     return { ok: true, note: `${Object.keys(shapes.counts).length} types, no optional field added${fresh.length ? `; new since the baseline: ${fresh.map((x) => `${x.name} (${x.now} optional)`).join(', ')}, held from the next --update-baseline` : ''}` };
   }],
   wide && ['width', () => {
-    if (!('width' in baseline)) return { ok: true, note: `${Object.keys(wide).length} folders over ${config.width.max ?? 25} files, no baseline yet: npm run gate -- --update-baseline` };
+    if (!('width' in baseline)) return { ok: true, note: `${Object.keys(wide).length} folders over ${config.width.max ?? 25} files, no baseline yet: ${cmd('gate --update-baseline')}` };
     const up = widened(wide, baseline.width);
-    if (up.length) return { ok: false, out: up.map((x) => `${x.folder} holds ${x.now} files directly${x.was ? ` (was ${x.was})` : `, the limit is ${config.width.max ?? 25}`}. Group them by job in a sub-folder with a front door (npm run move -- <files> <folder> --door <folder> --job "<what it does>")`).join('\n') };
+    if (up.length) return { ok: false, out: up.map((x) => `${x.folder} holds ${x.now} files directly${x.was ? ` (was ${x.was})` : `, the limit is ${config.width.max ?? 25}`}. Group them by job in a sub-folder with a front door (${cmd('move <files> <folder> --door <folder> --job "<what it does>"')})`).join('\n') };
     return { ok: true, note: `${Object.keys(wide).length} wide folders, none wider` };
   }],
   contracts && (contracts.results.length || contracts.loose.length || contracts.uncovered.length || contracts.lumped.length) && ['contracts', () => {
@@ -568,7 +568,7 @@ const steps = [
     const loops = 'folderCycles' in baseline ? folderLoops.filter((l) => !known(baseline.folderCycles, l.folders.join(' <-> '))) : [];
     const say = (l) => `${l.folders.join(' <-> ')} import each other in a circle through their files (${l.through.slice(0, 4).join('; ')}${l.through.length > 4 ? '; ...' : ''}): move what both need into a folder both import, or make them one folder`;
     if (fresh.length || loops.length) return { ok: false, out: [...fresh.map((k) => `${k} import each other in a circle: move what they share into a file both import`), ...loops.map(say)].join('\n') };
-    const folders = 'folderCycles' in baseline ? `, ${folderLoops.length} between folders` : folderLoops.length ? `; ${folderLoops.length} between folders, no baseline yet: npm run gate -- --update-baseline` : '';
+    const folders = 'folderCycles' in baseline ? `, ${folderLoops.length} between folders` : folderLoops.length ? `; ${folderLoops.length} between folders, no baseline yet: ${cmd('gate --update-baseline')}` : '';
     return { ok: true, note: `${cycles.length} known${folders}` };
   }],
   untested && ['untested', () => {
@@ -790,7 +790,7 @@ function runSteps(steps) {
     if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); process.exit(1); }
     console.log(`ok   ${name} (${secs}s)${r.note ? ' - ' + r.note : ''}`);
   }
-  if (notMine) advised.push(`(${notMine} advice line${notMine === 1 ? '' : 's'} about files this change did not touch left out while prototyping: npm run gate:all says ${notMine === 1 ? 'it' : 'them'})`);
+  if (notMine) advised.push(`(${notMine} advice line${notMine === 1 ? '' : 's'} about files this change did not touch left out while prototyping: ${cmd('gate:all')} says ${notMine === 1 ? 'it' : 'them'})`);
   for (const line of advised) { console.log(line); said.push(line); }
   console.log(loosenedLine(levels, LEVELS_FILE));
   if (flag('--ship')) console.log(`ship: phase ${levels.phase}, so ${wholeSuite ? 'the whole suite ran' : 'the tests this change reaches ran (the whole suite runs on GitHub after the push)'}`);
@@ -861,7 +861,7 @@ function sizeLinesNow() {
 // a long rule row from before (lib/rulerows.mjs): said when the change touches the doc
 const ruleLines = changed.includes('docs/ARCHITECTURE.md') ? ruleRows.filter((r) => !newRuleRows.includes(r)).map((r) => `advice: ${longRowLine('docs/ARCHITECTURE.md', r, ruleMax)}`) : [];
 // a baseline from before 4.80 has no rule rows yet: the ratchet starts once --update-baseline writes them
-if (ruleText && !('ruleRows' in baseline)) ruleLines.push('advice: the rules table has no baseline yet, so a long row does not fail: run node workflow/tools/gate.mjs --update-baseline to start it (--allow-growth "<why>" if it refuses over doc paths found today)');
+if (ruleText && !('ruleRows' in baseline)) ruleLines.push(`advice: the rules table has no baseline yet, so a long row does not fail: run ${cmd('gate --update-baseline')} to start it (--allow-growth "<why>" if it refuses over doc paths found today)`);
 for (const line of [...flakyNow(testPaths), ...specAdvice, ...ruleLines, ...adviceLines(), ...depsLines(), ...guardLines(), ...slowLines(), ...mapLines, ...besideLines(), ...sizeLines(), ...(shipTree ? [reviewAdvice()] : [])]) { console.log(line); said.push(line); }
 // recorded after every line is said, so a run that is skipped says them all again (the review: and outgrew: lines too)
 // (after the allowance is written: the pass is on the files as they are now, so --finish does not check them again)

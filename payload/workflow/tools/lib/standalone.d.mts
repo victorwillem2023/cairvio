@@ -10,3 +10,4 @@ type RuntimeContext = {
 };
 export const standalone: RuntimeContext | undefined;
 export function bindProject(context: RuntimeContext): void;
+export function cmd(command: string): string;

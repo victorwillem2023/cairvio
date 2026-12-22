@@ -16,6 +16,10 @@ const SCRIPT_TO_VERB = new Map([['session', 'session']]);
 const MODULE_SCRIPT_COMMANDS = new Map([
   ['look', 'cairvio module run ui look'],
   ['ui-loop', 'cairvio module run ui ui:loop'],
+  ['shots', 'cairvio module run ui shots'],
+  ['memory', 'cairvio module run ui memory'],
+  ['weigh', 'cairvio module run ui weigh'],
+  ['smooth', 'cairvio module run ui smooth'],
 ]);
 for (const [verb, spec] of COMMANDS) {
   if (spec.tool) TOOL_TO_VERB.set(spec.tool, verb);
@@ -40,6 +44,19 @@ export function renderSkillText(text) {
     .replace(/`session\.mjs\b/g, '`cairvio session')
     .replace(/\bworkflow\/levels\.json\b/g, '.cairvio/levels.json')
     .replace(/\bworkflow\/names\.json\b/g, '.cairvio/names.json')
+    .replace(/\bworkflow\/loosened-ok\.json\b/g, '.cairvio/loosened-ok.json')
+    .replace(/\bworkflow\/tools\/baseline\.json\b/g, '.cairvio/baseline.json')
+    .replace(/\bworkflow\/tools\/templates\/spec\.md\b/g, '`cairvio skill template spec`')
+    .replace(/\bworkflow\/tools\/README\.md\b/g, '`cairvio help`')
+    .replace(/\bworkflow\/config\/models\.json\b/g, '~/.cairvio/config.json')
+    .replace(/\bworkflow\/config\/[a-z0-9_-]+\.json\b/g, 'cairvio.json')
+    .replace(/\bworkflow\/config\/?/g, 'cairvio.json')
+    .replace(/\bworkflow\/specs\//g, '.cairvio/specs/')
+    .replace(/\bworkflow\/scripts\/browser\.mjs\b/g, 'the ui module headless browser')
+    .replace(/\bworkflow\/scripts\/session\.mjs\b/g, 'cairvio session')
+    .replace(/\bworkflow\/tools\/lib\/focus\.mjs\b/g, 'the gate focus helper')
+    .replace(/\bworkflow\/tools\/lib\/quiet-reporter\.mjs\b/g, 'the quiet test reporter')
+    .replace(/\bworkflow\/tools\//g, 'Cairvio tools (`cairvio help`)')
     .replace(/\bworkflow\/guides\/([A-Z0-9_-]+)\.md\b/g, 'cairvio skill guide $1')
     .replace(/\.claude\/skills\/([a-z0-9-]+)\/([a-z0-9._-]+\.md)\b/gi, (_, skill, file) =>
       file.toLowerCase() === 'skill.md' ? `cairvio skill show ${skill}` : `cairvio skill show ${skill} --file ${file}`
@@ -65,13 +82,36 @@ function moduleSkillDirs(runtimeRoot, modules = []) {
   return dirs;
 }
 
-function moduleGuideDirs(runtimeRoot, modules = []) {
-  const dirs = [];
-  for (const mod of modules ?? []) {
-    const d = join(runtimeRoot, 'modules', mod, 'payload/docs/run');
-    if (existsSync(d)) dirs.push(d);
+function walkMarkdownFiles(dir, relPrefix = '') {
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, e.name);
+    const rel = relPrefix ? `${relPrefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...walkMarkdownFiles(full, rel));
+    else if (e.isFile() && e.name.endsWith('.md')) out.push({ name: e.name.slice(0, -3), file: full, rel });
   }
-  return dirs;
+  return out;
+}
+
+function guideSources(runtimeRoot, modules = []) {
+  const entries = [];
+  const add = (dir, template, prefix) => {
+    for (const item of walkMarkdownFiles(dir)) {
+      if (template && item.name.toUpperCase() === 'README') continue;
+      entries.push({ ...item, template, label: `${prefix}/${item.rel}` });
+    }
+  };
+  add(guidesDir(runtimeRoot), false, 'payload/workflow/guides');
+  add(join(runtimeRoot, 'payload/docs'), false, 'payload/docs');
+  for (const mod of modules ?? []) {
+    add(join(runtimeRoot, 'modules', mod, 'payload/docs'), false, `modules/${mod}/payload/docs`);
+  }
+  add(join(runtimeRoot, 'starter/docs'), true, 'starter/docs');
+  for (const mod of modules ?? []) {
+    add(join(runtimeRoot, 'modules', mod, 'starter/docs'), true, `modules/${mod}/starter/docs`);
+  }
+  return entries;
 }
 
 export function listSkills(runtimeRoot, modules = []) {
@@ -97,25 +137,31 @@ export function readSkill(runtimeRoot, name, companion = 'SKILL.md', modules = [
 
 export function listGuides(runtimeRoot, modules = []) {
   const found = new Set();
-  for (const dir of [guidesDir(runtimeRoot), ...moduleGuideDirs(runtimeRoot, modules)]) {
-    if (!existsSync(dir)) continue;
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      if (e.isFile() && e.name.endsWith('.md')) found.add(e.name.slice(0, -3));
-    }
-  }
+  for (const entry of guideSources(runtimeRoot, modules)) found.add(entry.name);
   return [...found].sort();
 }
 
 export function readGuide(runtimeRoot, name, modules = []) {
   const clean = String(name ?? '').replace(/\.md$/i, '');
   if (!SAFE_NAME.test(clean)) throw Error('Invalid guide name: ' + JSON.stringify(name));
-  for (const dir of [guidesDir(runtimeRoot), ...moduleGuideDirs(runtimeRoot, modules)]) {
-    const direct = join(dir, clean + '.md');
-    const upper = join(dir, clean.toUpperCase() + '.md');
-    const file = existsSync(direct) ? direct : (existsSync(upper) ? upper : null);
-    if (file) return renderSkillText(readFileSync(file, 'utf8'));
+  const sources = guideSources(runtimeRoot, modules);
+  const hit = sources.find(e => e.name === clean) ?? sources.find(e => e.name.toUpperCase() === clean.toUpperCase());
+  if (hit) {
+    const body = renderSkillText(readFileSync(hit.file, 'utf8'));
+    if (hit.template) {
+      return `<!-- Template (${hit.label}): copy and fill this in for your project; it is not your project's own document. -->\n\n${body}`;
+    }
+    return body;
   }
   throw Error(`Guide "${name}" not found in pinned Cairvio runtime.`);
+}
+
+export function readTemplate(runtimeRoot, name) {
+  const clean = String(name ?? '').replace(/\.md$/i, '');
+  if (!SAFE_NAME.test(clean)) throw Error('Invalid template name: ' + JSON.stringify(name));
+  const file = join(runtimeRoot, 'payload/workflow/tools/templates', clean + '.md');
+  if (existsSync(file)) return renderSkillText(readFileSync(file, 'utf8'));
+  throw Error(`Template "${name}" not found in pinned Cairvio runtime.`);
 }
 
 function extractSkillDescription(text) {
@@ -262,5 +308,10 @@ export function runSkillCli(args, context, project = null) {
     process.stdout.write(readGuide(context.runtimeRoot, pos[0], modules));
     return;
   }
-  throw Error('Usage: cairvio skill <list | show <name> [--file FILE] | guides | guide <name> | install [--agents ...] [--user | --dir DIR]>');
+  if (sub === 'template') {
+    if (pos.length !== 1 || json || companion !== 'SKILL.md') throw Error('Usage: cairvio skill template <name>');
+    process.stdout.write(readTemplate(context.runtimeRoot, pos[0]));
+    return;
+  }
+  throw Error('Usage: cairvio skill <list | show <name> [--file FILE] | guides | guide <name> | template <name> | install [--agents ...] [--user | --dir DIR]>');
 }

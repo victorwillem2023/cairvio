@@ -80,7 +80,7 @@ and what moving costs. Never change it without a yes: it becomes a card.
 ## When the production module is installed
 
 There is a `docs/PRODUCTION.md`.
-- Fill the first rows of `docs/company/PRIVACY.md` from the product answers (what is kept, why, where; "not decided" where it is
+- Write `docs/company/PRIVACY.md` (a project-authored document; Cairvio has no built-in privacy guide) from the product answers (what is kept, why, where; "not decided" where it is
   not), and the logger's `personal` list from them.
 - Do not ask about hosts, clusters or queues now: `workflow/guides/LIFECYCLE.md` says `/launch` decides them when the first deploy
   card comes.

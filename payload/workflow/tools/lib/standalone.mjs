@@ -5,3 +5,10 @@ export function bindProject(context) {
   if (standalone) throw Error('A project is already bound to this command.');
   standalone = context;
 }
+
+/** Names a workflow command for the active mode: `cairvio <command>` in standalone, `npm run <verb> [-- <args>]` in 5.x. */
+export function cmd(command) {
+  if (standalone) return `cairvio ${command}`;
+  const m = /^(\S+)\s+(.+)$/.exec(command);
+  return m ? `npm run ${m[1]} -- ${m[2]}` : `npm run ${command}`;
+}

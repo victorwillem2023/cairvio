@@ -23,7 +23,14 @@ import type { z } from 'zod';
 /** What a provider is asked: instructions, the user's turn (with the marked untrusted parts), the answer's schema, limits. */
 export type ModelCall = { model: string; system: string; user: string; schema: z.ZodType; maxTokens: number; signal: AbortSignal };
 /** What it answers: the checked data (null when it did not fit the schema), the tokens used, and whether it refused. */
-export type ModelAnswer = { data: unknown | null; text: string; inputTokens: number; outputTokens: number; refused: boolean };
+export type ModelAnswer = {
+  data: unknown | null;
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  refused: boolean;
+  schemaFailed?: boolean;
+};
 export type Provider = (call: ModelCall) => Promise<ModelAnswer>;
 
 /** The model's prices per million tokens, in US dollars, from the settings (the provider's page, read the day you set them). */
@@ -207,9 +214,19 @@ async function callModel(s: AiSettings, q: Ask<z.ZodType>, model: string, canary
   const signal = AbortSignal.timeout(s.timeoutMs ?? 30_000);
   const call = { model, system, user, schema: q.schema, maxTokens: s.maxOutputTokens ?? 2_000, signal };
   const retries = s.retries ?? 2;
+  let billedIn = 0;
+  let billedOut = 0;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await s.provider(call);
+      const a = await s.provider(call);
+      billedIn += a.inputTokens;
+      billedOut += a.outputTokens;
+      if (a.schemaFailed && !signal.aborted && attempt < retries) {
+        const base = s.backoffMs ?? 500;
+        await pause(base * 2 ** attempt + Math.random() * base, signal).catch(() => undefined);
+        if (!signal.aborted) continue;
+      }
+      return { ...a, inputTokens: billedIn, outputTokens: billedOut };
     } catch (e) {
       const timeout = signal.aborted || (e as Error)?.name === 'TimeoutError' || (e as Error)?.name === 'AbortError';
       if (!timeout && attempt < retries && transient(e)) {
@@ -217,10 +234,9 @@ async function callModel(s: AiSettings, q: Ask<z.ZodType>, model: string, canary
         await pause(base * 2 ** attempt + Math.random() * base, signal).catch(() => undefined);
         if (!signal.aborted) continue;
       }
-      return refuse(done, timeout || signal.aborted ? 'timeout' : 'failed', 'This did not work just now. Try again in a moment.', {
-        error: (e as Error)?.name,
-        attempts: attempt + 1,
-      });
+      const err = new AiRefused(timeout || signal.aborted ? 'timeout' : 'failed', 'This did not work just now. Try again in a moment.');
+      done(err.reason, { error: (e as Error)?.name, attempts: attempt + 1, ...(billedIn || billedOut ? { inputTokens: billedIn, outputTokens: billedOut } : {}) });
+      throw Object.assign(err, { billedIn, billedOut });
     }
   }
 }
@@ -304,8 +320,9 @@ export function createAi(s: AiSettings) {
       // a canary in the instructions: if it ever appears in an answer, the instructions leaked
       const canary = `cnry-${randomBytes(6).toString('hex')}`;
       const a = await callModel(s, q, model, canary, done).catch(async (e) => {
-        // a refused call costs nothing and is given back; one that timed out may still be billed, so its worst case stays counted
-        if ((e as AiRefused).reason !== 'timeout') await settle(0);
+        // a refused call with no billed attempts costs nothing; settle any tokens already billed on earlier schema-failure retries
+        const billed = e as AiRefused & { billedIn?: number; billedOut?: number };
+        if (billed.reason !== 'timeout') await settle(cost(billed.billedIn ?? 0, billed.billedOut ?? 0));
         throw e;
       });
       const usd = cost(a.inputTokens, a.outputTokens);
@@ -332,13 +349,15 @@ export function anthropicProvider(client = new Anthropic({ maxRetries: 0 })): Pr
       },
       { signal: c.signal },
     );
+    const schemaFailed = (r.stop_reason as string) === 'schema_enforcement_failed';
     const text = r.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
     return {
-      data: r.parsed_output ?? null,
+      data: schemaFailed ? null : (r.parsed_output ?? null),
       text,
       inputTokens: r.usage.input_tokens,
       outputTokens: r.usage.output_tokens,
       refused: r.stop_reason === 'refusal',
+      schemaFailed,
     };
   };
 }

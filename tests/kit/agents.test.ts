@@ -26,6 +26,7 @@ describe('agent detection, command formatting, and neutral tiers', () => {
     assert.equal(skillTier({ tier: 'plan' }), 'plan');
     assert.equal(skillTier({ tier: 'fast' }), 'fast');
     assert.equal(skillTier({ model: 'opus' }), 'plan');
+    assert.equal(skillTier({ model: 'fable' }), 'plan');
     assert.equal(skillTier({ model: 'haiku' }), 'fast');
     assert.equal(skillTier({ model: 'sonnet' }), 'build');
 

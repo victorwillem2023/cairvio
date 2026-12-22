@@ -10,6 +10,7 @@ import {
   AiRefused,
   type AiSettings,
   aiSettingsFromEnv,
+  anthropicProvider,
   createAi,
   fakeProvider,
   fileSpend,
@@ -203,6 +204,50 @@ describe('the hard stop, retries and the rate limit', () => {
     };
     await refusal(ask(make({ provider: wrong, spend, now: () => new Date('2026-11-16T10:00:00Z') })));
     assert.equal(await spend.spent('month:2026-11'), 0);
+  });
+  it('retries when Anthropic reports schema_enforcement_failed and counts tokens from every attempt', async () => {
+    let calls = 0;
+    const spend = memorySpend();
+    const fakeClient = {
+      messages: {
+        parse: async () => {
+          calls++;
+          if (calls === 1) {
+            return {
+              content: [],
+              parsed_output: null,
+              usage: { input_tokens: 1_000_000, output_tokens: 0 },
+              stop_reason: 'schema_enforcement_failed',
+            };
+          }
+          return {
+            content: [{ type: 'text', text: '{"summary":"ok"}' }],
+            parsed_output: { summary: 'ok' },
+            usage: { input_tokens: 1_000_000, output_tokens: 0 },
+            stop_reason: 'end_turn',
+          };
+        },
+      },
+    } as unknown as Parameters<typeof anthropicProvider>[0];
+    const now = () => new Date('2026-11-16T10:00:00Z');
+    assert.deepEqual(await ask(make({ provider: anthropicProvider(fakeClient), spend, now, backoffMs: 1 })), { summary: 'ok' });
+    assert.equal(calls, 2);
+    assert.equal(Math.round((await spend.spent('month:2026-11')) * 100) / 100, 0.2, 'both attempts billed ($0.10 each)');
+
+    // exhausted schema_enforcement_failed retries still bill every attempt and refuse with bad-answer
+    const spendFail = memorySpend();
+    const alwaysFail = {
+      messages: {
+        parse: async () => ({
+          content: [],
+          parsed_output: null,
+          usage: { input_tokens: 1_000_000, output_tokens: 0 },
+          stop_reason: 'schema_enforcement_failed',
+        }),
+      },
+    } as unknown as Parameters<typeof anthropicProvider>[0];
+    assert.equal(await refusal(ask(make({ provider: anthropicProvider(alwaysFail), spend: spendFail, now, retries: 1, backoffMs: 1 }))), 'bad-answer');
+    assert.equal(Math.round((await spendFail.spent('month:2026-11')) * 100) / 100, 0.2, 'failed retries stay billed');
   });
   it('stops one user past their calls a minute, and not the others', async () => {
     const ai = make({ provider: fakeProvider(() => ({ summary: 'ok' })), userCallsPerMinute: 2 });

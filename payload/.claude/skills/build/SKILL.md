@@ -32,7 +32,7 @@ For several topics at once (`/build a b c`) or multi-package specs, read `.claud
   3. Follow the planned verification method (`workflow/guides/TESTING.md`): write lasting tests first in the feature's existing test file when required, or reuse existing checks / run the planned one-off check.
   4. Fix related in-scope problems in the same change; list unrelated findings separately.
   5. After two failed attempts on the same issue, run `node workflow/tools/models.mjs build attempts=2` and report any recommended handoff.
-  6. Run `npm run gate` until green (leave any failing `signoff` on sensitive files for the owner; never run `signoff` or edit `SIGNOFFS.md`, and never re-run hoping a flaky test passes).
+  6. Run affected tests once per edit and `npm run gate` once at the end until green — skip redundant re-runs or benchmarks unless asked (check deeper only for hard-to-reproduce bugs or risky changes). Leave any failing `signoff` on sensitive files for the owner; never run `signoff` or edit `SIGNOFFS.md`, and never re-run hoping a flaky test passes.
   7. On a material departure from an approved rule, record `cairvio board --decision <n> --propose "<rule>" --reason "<why>" --location <file:line>` (`--supersedes <id>` when replacing one) and stop for the owner; never commit or push.
 
 ## 4. Independent review before each handover

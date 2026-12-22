@@ -73,8 +73,8 @@ law and its article, a contract clause, a price list with its date, a file in `d
 the owner, never a value from memory.
 
 ## Suggested model for the build
-One line: **Sonnet** (OpenCode `model` / Antigravity Neon Medium, `inherit`) by default: the plan decides every seam, file and test name, so the build is coding;
-**Opus** (Antigravity Neon High, `pro`) when the build still needs a design decision (unclear seam, new shared type, tricky algorithm) or touches a sensitive
+One line: **Opus 5.6 (medium)** or **Sonnet 5.6** (OpenCode `model` / Antigravity Neon Medium, `inherit`) by default: the plan decides every seam, file and test name, so the build is coding;
+**Opus 5.6 (high)** (Antigravity Neon High, `pro`) when the build still needs a design decision (unclear seam, new shared type, tricky algorithm) or touches a sensitive
 file. Neon Low (or a fast model) only for docs and copy that are easy to check. Add one reason.
 
 ## Out of scope

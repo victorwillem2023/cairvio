@@ -19,7 +19,7 @@
     "payload/.claude/skills/arch/design.md": 5209,
     "payload/.claude/skills/arch/SKILL.md": 1815,
     "payload/.claude/skills/build/several.md": 2061,
-    "payload/.claude/skills/build/SKILL.md": 3314,
+    "payload/.claude/skills/build/SKILL.md": 3626,
     "payload/.claude/skills/build/try-it.md": 6779,
     "payload/.claude/skills/check/SKILL.md": 1654,
     "payload/.claude/skills/debug/SKILL.md": 4447,
@@ -55,7 +55,7 @@
     "payload/workflow/guides/FRONTEND.md": 7114,
     "payload/workflow/guides/LICENCES.md": 3424,
     "payload/workflow/guides/LIFECYCLE.md": 15444,
-    "payload/workflow/guides/MODELS.md": 19808,
+    "payload/workflow/guides/MODELS.md": 20591,
     "payload/workflow/guides/ORCHESTRATOR.md": 7584,
     "payload/workflow/guides/PERMISSIONS.md": 8031,
     "payload/workflow/guides/SCREENS.md": 8430,
@@ -70,7 +70,7 @@
     "payload/workflow/guides/WORDS.md": 5227,
     "payload/workflow/guides/WORKFLOW.md": 2545,
     "payload/workflow/tools/README.md": 94313,
-    "starter/CLAUDE.md": 10778,
+    "starter/CLAUDE.md": 11095,
     "starter/src/core/CLAUDE.md": 625
   },
   "reasons": {
@@ -85,7 +85,7 @@
     "payload/.claude/skills/anatomy/SKILL.md": "4.90.1: a part another app could use may become its own package: one line pointing at the split guide",
     "payload/.claude/skills/arch/design.md": "4.98.0: each module one folder held by the gate, and the move into them as the first card",
     "payload/.claude/skills/arch/SKILL.md": "4.100.0: solo projects now have /arch without /advise: the skill says what it does there",
-    "payload/.claude/skills/build/SKILL.md": "5.4.1: delegates to the opt-in build:loop runner when retry is enabled",
+    "payload/.claude/skills/build/SKILL.md": "6.2.5: Cap Opus 5.6 redundant test re-runs in build skill",
     "payload/.claude/skills/build/try-it.md": "6.1.0: Explain handover decision summary and Waiting-for-check hold",
     "payload/.claude/skills/debug/SKILL.md": "4.105.0: linked multi-repo workspace guidance (project.repos, route#12, --link)",
     "payload/.claude/skills/docs/SKILL.md": "4.74.0: /docs names now covers the settings and functions many files use and the nested, folder-by-folder names file",
@@ -106,7 +106,7 @@
     "payload/workflow/guides/COMMON.md": "4.20.0: When an outside service fails: the one home of the failure-plan rule; read by the section (4.21)",
     "payload/workflow/guides/FRONTEND.md": "4.19.0: the shape of a web app: the table /setup picks from and the loading rules every shape keeps (4.20); read by the section",
     "payload/workflow/guides/LICENCES.md": "4.99.1: read when a plan brings in data or a service someone else made, and when the licences check speaks: how to read a licence and what to do when it forbids a product for others",
-    "payload/workflow/guides/MODELS.md": "6.0.0: Update MODELS.md to ~/.cairvio/config.json, cairvio models CLI, and Antigravity Gemini 4 lineup",
+    "payload/workflow/guides/MODELS.md": "6.2.5: Document Claude 5.6 and Fable 5.2 roles and effort guidance",
     "payload/workflow/guides/ORCHESTRATOR.md": "4.12.0: the /next answer opening its chat in Orca",
     "payload/workflow/guides/SCREENS.md": "4.23.0: one state for the computer and the phone: the plan says what the phone shows, so no view is built twice",
     "payload/workflow/guides/SPLIT.md": "4.90.1: library guide: when a part pays as its own package, when to wait, what it costs, the cards; read from /anatomy and /setup",
@@ -116,6 +116,6 @@
     "payload/workflow/guides/WORDS.md": "6.2.3: Add decision-review and offline history terminology (6.2.x)",
     "payload/workflow/guides/WORKFLOW.md": "5.4.0: a symptom-to-command overview: what the owner notices and which existing command already covers it",
     "payload/workflow/tools/README.md": "5.4.0: Document review outcomes, evidence reuse and the local 25-card evaluation.",
-    "starter/CLAUDE.md": "6.2.3: Document decision-change pause and review workflow (6.2.x)"
+    "starter/CLAUDE.md": "6.2.5: Add Opus 5.6 testing cap and independent agent verification rule"
   }
 }

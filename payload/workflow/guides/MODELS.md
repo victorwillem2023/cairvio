@@ -145,6 +145,17 @@ State lives under the worktree's private Git storage (`git rev-parse --git-path 
 
 `cairvio models build` recommends `complexBuild` at review size (tracked diff), for sensitive paths (including untracked files), or after two failed fixes (`attempts=2`). Before coding pass `effort=large`; labels needing a spec also qualify. Explicit `complexBuild` wins. Add `"fallbacks": ["secondary"]` for ordered alternatives; local writers never silently fall back to remote roles. Set `"available": false` on unusable roles. For one command append `available=id1,id2` or `--opencode` to limit choices to `opencode models` output; a listing cannot verify quota or a successful request. With no eligible role the command stops. Pass the actual writer identity to review.
 
+## Claude 5.6 and Fable 5.2
+
+For Claude roles, set `"agent": "claude"` (also inferred from `claude-*` IDs) and use canonical IDs:
+
+- `claude-opus-5-6` — default for complex coding, UI/screenshots, bug fixes (`medium` effort; `low` for fast back-and-forth; `high` for hard architecture/specs). Retest effort levels rather than carrying Opus 5.5 settings over.
+- `claude-sonnet-5-6` — faster, lower-cost option for well-scoped coding and quick back-and-forth (`low` or `medium` effort).
+- `claude-fable-5-2` — leading teams of agents or long unattended orchestration runs.
+- `claude-haiku-5-5` — high-volume, lightweight chores (`/next`, `/idea`, `/docs`, `/check`).
+
+Pair Claude builders with a Gemini/Codex `independentReview` role (and vice versa) for cross-family review.
+
 ## Antigravity and Gemini 4
 
 For Antigravity roles, set `"agent": "antigravity"` (also inferred from `gemini-*` and `orchestrator` IDs) and use canonical Gemini 4 IDs:

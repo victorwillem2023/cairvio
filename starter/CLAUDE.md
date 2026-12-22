@@ -10,14 +10,14 @@ In interactive OpenCode commands keep the chat model and skip the initial lookup
 - **Stages** ("ready to deploy", "what now?"): read `/next` (`workflow/tools/stage.mjs` and `workflow/guides/WORKFLOW.md`). Stage commands (`/setup`, `/launch`, `/market`, `/advise`, `/arch`, `/secops`) are typed by the owner: suggest, never run.
 - **Stack & licences**: `docs/STACK.md` is decided. Propose new libraries, services, or third-party data/APIs with their licence (`workflow/guides/LICENCES.md`) in the plan first; flag any non-commercial restriction upfront.
 - **Plan before code** for anything bigger than a small fix (`/work <n>`), and wait for the owner's yes.
-- **Verify to fit the change**: Run `npm run verify -- --plan` first; pick the smallest reliable check (`workflow/guides/TESTING.md`). Tests first for core rules, bugs, permissions, sensitive, and data; a planned check is never a pass.
+- **Verify to fit the change**: Run `npm run verify -- --plan` first; pick the smallest reliable check (`workflow/guides/TESTING.md`). Run affected tests once per edit and `npm run gate` once at the end — don't re-run passing tests or benchmark unless asked (check deeper only for hard-to-reproduce bugs or risky changes like migrations). Tests first for core rules, bugs, permissions, sensitive, and data; a planned check is never a pass.
 - **Docs in the same commit**: update `README.md`, guide parts (or `/docs catch-up` when allowed), `docs/ARCHITECTURE.md` (layers/flow), `docs/code/<folder>.md` (moved parts), any `<!-- covers: ... -->` doc, and `npm run map`.
 - **Backlog is GitHub**: read one card (`npm run board -- --show <n>`), never the whole list. Use `--block <n> "<reason>"`, `--focus`, and `--stopped "<line>"`.
 - **Stay in scope**: fix a related finding in the same part/flow within the card's size (note `Also fixed:` in the spec and report). Propose a card for unrelated work; ask if a related finding makes the card much bigger.
 - **End state over quick patch**: design cleanly, extend existing rules instead of adding special cases or duplicates, and refactor first when needed (`/spec` step 2).
 - **Fit `project.audience`** (`me`, `team`, `customers`): for `me`, skip launch/market/access/privacy advice; all beyond the gate is optional.
 - **Scripts**: app-specific scripts stay in the project (run by hand, never by the gate); general workflow scripts belong in the kit. Measuring: `workflow/guides/TESTING.md`.
-- **Settle what you can**: verify open questions via code/tests before reporting; present remaining choices ready to apply with your recommendation.
+- **Settle what you can**: verify open questions and other agents' claims via code/tests before acting or reporting (approved plans, stop-points, and evidenced review blockers remain binding); present remaining choices ready to apply with your recommendation.
 - **Fewer turns**: batch independent commands (`a; b`) and repetitive edits into one call.
 <!-- /kit:how-we-work -->
 

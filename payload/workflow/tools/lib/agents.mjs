@@ -39,7 +39,7 @@ export function skillTier({ tier = '', model = '' } = {}) {
   const t = String(tier).trim().toLowerCase();
   if (t === 'plan' || t === 'build' || t === 'fast') return t;
   const m = String(model).trim().toLowerCase();
-  if (m === 'opus') return 'plan';
+  if (m === 'opus' || m === 'fable') return 'plan';
   if (m === 'haiku') return 'fast';
   return 'build';
 }

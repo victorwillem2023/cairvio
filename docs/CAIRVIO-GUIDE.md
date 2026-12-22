@@ -19,7 +19,7 @@ Check `node -v` and `git --version`. Use Node.js **26 or newer**. If you use a N
 From a trusted Cairvio source checkout, run `npm run pack:cairvio`. This creates a release archive and a matching `.sha256` file in `dist-cairvio/`. If you already have both files, skip packing and substitute your archive path below.
 
 ```sh
-npm install --global ./dist-cairvio/cairvio-6.2.6.tgz
+npm install --global ./dist-cairvio/cairvio-6.3.0.tgz
 cairvio --version
 cairvio setup
 ```
@@ -28,10 +28,10 @@ cairvio setup
 
 ### Offline or missing version
 
-Keep the archive and its checksum together. For a project pinned to 6.2.6, run this from its folder with the actual archive path.
+Keep the archive and its checksum together. For a project pinned to 6.3.0, run this from its folder with the actual archive path.
 
 ```sh
-cairvio setup --version 6.2.6 --from /path/to/cairvio-6.2.6.tgz
+cairvio setup --version 6.3.0 --from /path/to/cairvio-6.3.0.tgz
 cairvio doctor
 ```
 

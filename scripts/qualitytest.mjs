@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Quality scenarios for the skills: not whether an agent keeps the kit's promises (scripts/skilltest.mjs) but whether its answer
+// Quality scenarios for the skills: grades whether an agent's answer on a planted project
 // is good. Each plants a small project with a known flaw (scripts/quality/fixtures.mjs, never installed into a project), runs
 // the skill headless and grades the answer against points written beforehand: by a script where a script can tell (it names
 // both copies of the list), by a second model only where it cannot (the end state gives the kind a home of its own), each
@@ -88,8 +88,17 @@ function routeHistory(files) {
   return (dir) => {
     plant(dir, files);
     writeFileSync(join(dir, '.git', 'workflow-shipped.jsonl'), FINISH_TWICE_SHIPS);
-    updateConfig(dir, (config) => ({ ...config, board: { ...config.board, labels: { ...config.board?.labels, areas: ['area: Routes'] } },
-      anatomy: { flows: { 'one-way': { files: ['src/day/**', 'src/trip/**'] } } } }));
+    const cfgPath = join(dir, 'cairvio.json');
+    if (existsSync(cfgPath)) {
+      const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+      cfg.repo = cfg.repo ?? 'example/skilltest';
+      cfg.board = { ...(cfg.board ?? {}), labels: { ...(cfg.board?.labels ?? {}), areas: ['area: Routes'] } };
+      cfg.anatomy = { flows: { 'one-way': { files: ['src/day/**', 'src/trip/**'] } } };
+      writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+    } else {
+      updateConfig(dir, (config) => ({ ...config, board: { ...config.board, labels: { ...config.board?.labels, areas: ['area: Routes'] } },
+        anatomy: { flows: { 'one-way': { files: ['src/day/**', 'src/trip/**'] } } } }));
+    }
     git(dir, 'add', '-A'); git(dir, '-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', 'commit', '-q', '-m', 'The board areas and the flows');
   };
 }

@@ -1,5 +1,7 @@
 // The stop points held by hooks (workflow/scripts/stop-points.mjs): the owner's own words allow a commit or a push for a few hours; an
 // agent's command that commits or pushes without them is refused with a reason.
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { deniedShell, editVerdict, HOLDS_MS, needsWord, nextNote, notedFromTranscript, saidInPrompt, siblingShell, typedPrint, verdict } from '../../payload/workflow/scripts/stop-points.mjs';
@@ -275,13 +277,14 @@ describe('PR waiver labels and sibling session worktrees', () => {
   });
 
   it('refuses editing or mutating a sibling session worktree from inside another session worktree', () => {
-    const main = 'C:\\work\\app';
-    const wtA = 'C:\\work\\app-alpha';
-    const wtB = 'C:\\work\\app-beta';
+    const base = join(tmpdir(), 'work');
+    const main = join(base, 'app');
+    const wtA = join(base, 'app-alpha');
+    const wtB = join(base, 'app-beta');
     const wts = [main, wtA, wtB];
-    assert.match(editVerdict(main, `${wtB}\\src\\a.ts`, { worktree: wtA, worktrees: wts }) ?? '', /another session folder \(app-beta\)/);
-    assert.equal(editVerdict(main, `${wtA}\\src\\a.ts`, { worktree: wtA, worktrees: wts }), null, 'own worktree allowed');
-    assert.equal(editVerdict(main, `${wtB}\\src\\a.ts`, { worktree: main, worktrees: wts }), null, 'from main allowed');
+    assert.match(editVerdict(main, join(wtB, 'src', 'a.ts'), { worktree: wtA, worktrees: wts }) ?? '', /another session folder \(app-beta\)/);
+    assert.equal(editVerdict(main, join(wtA, 'src', 'a.ts'), { worktree: wtA, worktrees: wts }), null, 'own worktree allowed');
+    assert.equal(editVerdict(main, join(wtB, 'src', 'a.ts'), { worktree: main, worktrees: wts }), null, 'from main allowed');
 
     assert.match(siblingShell('git merge ../app-beta', { main, worktree: wtA, worktrees: wts }) ?? '', /another session folder \(app-beta\)/);
     assert.match(siblingShell('cp x.ts ../app-beta/src/x.ts', { main, worktree: wtA, worktrees: wts }) ?? '', /another session folder \(app-beta\)/);

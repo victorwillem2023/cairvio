@@ -5,6 +5,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { knownModuleNames } from '../../src/modules.mjs';
+import { listSkills } from '../../src/skills.mjs';
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const win = process.platform === 'win32';
@@ -79,7 +81,13 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
     const turns = s.turns ?? [{ prompt: s.prompt, check: s.check, maxTurns: s.maxTurns }];
     const problems = [];
     let cost = null, said = '', result = '', stop = null, last = before;
+    const installedSkills = new Set(listSkills(kit, knownModuleNames(kit)));
     for (const [i, t] of turns.entries()) {
+      const slash = /^\/([a-z0-9-]+)(?:\s|$)/i.exec(String(t.prompt ?? '').trim());
+      if (slash && !installedSkills.has(slash[1]) && !existsSync(join(dir, '.claude', 'skills', slash[1], 'SKILL.md'))) {
+        problems.push(`/${slash[1]} is not installed`);
+        break;
+      }
       const dirs = (s.addDirs?.({ dir }) ?? []).flatMap((d) => ['--add-dir', d]);
       let allow = [];
       try { allow = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).permissions?.allow ?? []; } catch { /* defaults */ }

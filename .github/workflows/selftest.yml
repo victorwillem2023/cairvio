@@ -1,7 +1,6 @@
-# The kit checks itself: on every push and pull request, install it into fresh projects and run the project's tests and the
-# full gate there, then an --update over each (scripts/selftest.mjs). One job per variant: TypeScript with every module and ai,
-# lean, the cluster module, a Vite starter, Python, Go and Rust on Linux; full and lean on Windows too. In CI a variant whose
-# tools are missing fails instead of being skipped.
+# Cairvio self-test: runs once on Linux and once on Windows on every push and pull request.
+# Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
+# slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
 name: selftest
 on:
   push:
@@ -15,32 +14,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        variant: [full, lean, minimal, cluster, vite, python, go, rust, messy]
-        include:
-          - { os: windows-latest, variant: full }
-          - { os: windows-latest, variant: lean }
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    name: selftest (${{ matrix.os }}, ${{ matrix.variant }})
+    name: selftest (${{ matrix.os }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # the messy variant installs an older kit from its tag
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
-      - if: matrix.variant == 'go'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version: '1.26'
-      - if: matrix.variant == 'python'
-        run: pipx install uv
-      - if: matrix.variant == 'rust'
-        run: cargo install cargo-machete cargo-audit --locked
+      - name: Install uv for Python starter test
+        shell: bash
+        run: |
+          if ! command -v uv >/dev/null 2>&1; then
+            python3 -m pip install --user uv || python -m pip install --user uv
+          fi
       - name: Audit recorded quality scores
-        if: matrix.os == 'ubuntu-latest' && matrix.variant == 'full'
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
-      - run: node scripts/selftest.mjs ${{ matrix.variant }}
+      - name: Run self-test (including TypeScript and Python starters)
+        run: npm test

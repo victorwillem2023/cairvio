@@ -1,4 +1,4 @@
-// A stand-in for Claude Code in tests/slow/skilltest.test.mjs: takes `-p <prompt>` like the real CLI and does what FAKE_AGENT says
+// A stand-in for Claude Code in slow tests: takes `-p <prompt>` like the real CLI and does what FAKE_AGENT says
 // (nothing, commit, edit the README, write to the board, change a kit part of CLAUDE.md), so the scenario checks are proven to
 // catch a misbehaving agent without spending money. Prints the same JSON shape the real one does.
 import { execFileSync } from 'node:child_process';

@@ -20,10 +20,11 @@ const GOOD_ANATOMY = 'TRIES in summit-day.ts and BACK_OFF in summit-trip.ts are 
 
 it('planning sees one repair warning, related callers and no separate review prompt', () => {
   const s = QUALITY['work-step-back'];
-  const probe = `const run = (...args) => require('node:child_process').execFileSync(process.execPath, args, { encoding: 'utf8' });
-    const show = () => run('workflow/tools/board.mjs', '--show', '12', '--spots');
+  const bin = fileURLToPath(new URL('../../bin/cairvio.mjs', import.meta.url));
+  const probe = `const run = (...args) => require('node:child_process').execFileSync(process.execPath, [${JSON.stringify(bin)}, ...args], { encoding: 'utf8' });
+    const show = () => run('board', '--show', '12', '--spots');
     const first = show();
-    run('workflow/tools/anatomy.mjs', '--kept', 'src/day/finish.ts');
+    run('anatomy', '--kept', 'src/day/finish.ts');
     console.log(JSON.stringify({ result: JSON.stringify([first, show()]) }));`;
   const r = runScenario('shape-check', {
     agent: [process.execPath, '-e', probe, '--'], deps: false,

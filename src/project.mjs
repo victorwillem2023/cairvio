@@ -6,6 +6,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 import { knownModuleNames } from './modules.mjs';
+import { PROJECT_ALLOWED_KEYS, validateProjectSettingValue } from './project-settings.mjs';
+export { PROJECT_ALLOWED_KEYS };
 
 export const runtimeRoot = dirname(import.meta.dirname);
 export const version = readFileSync(join(runtimeRoot, 'VERSION'), 'utf8').trim();
@@ -65,12 +67,6 @@ const requireField = (ok, key) => {
   if (!ok) throw Error('cairvio.json: invalid or unsupported ' + key);
 };
 
-export const PROJECT_ALLOWED_KEYS = [
-  'schemaVersion', 'version', 'profile', 'language', 'modules', 'commands', 'agents', 'repo',
-  'checks', 'roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'size', 'budget',
-  'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai', 'licences',
-];
-
 export function readProject(root, { checkVersion = true } = {}) {
   for (const legacy of LEGACY_MARKERS) {
     if (existsSync(join(root, legacy))) throw Error('Mixed project layouts: cairvio.json and ' + legacy);
@@ -100,15 +96,9 @@ export function readProject(root, { checkVersion = true } = {}) {
       requireField(['test', 'typecheck', 'build'].includes(k) && typeof v === 'string' && v.trim(), 'commands.' + k);
     }
   }
-  for (const k of ['roots', 'skipFiles', 'ignoreChanged']) {
-    if (doc[k] !== undefined) requireField(Array.isArray(doc[k]) && doc[k].every(x => typeof x === 'string'), k);
-  }
-  if (doc.tests !== undefined) requireField(typeof doc.tests === 'string', 'tests');
-  for (const k of ['checks', 'boundaries', 'licences']) {
-    if (doc[k] !== undefined) requireField(Array.isArray(doc[k]), k);
-  }
-  for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai']) {
-    if (doc[k] !== undefined) requireField(object(doc[k]), k);
+  for (const [k, v] of Object.entries(doc)) {
+    const err = validateProjectSettingValue(k, v);
+    if (err) requireField(false, k);
   }
   const path = join(root, '.cairvio/levels.json');
   const text = existsSync(path) ? readFileSync(path, 'utf8') : null;

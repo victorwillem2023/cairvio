@@ -195,3 +195,49 @@ export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defa
   const smoke = smokeFiles.flatMap((p) => looserSmoke(show(p), readText(p), p));
   return [...rules, ...grown, ...smoke];
 }
+
+/**
+ * Counted rules or a module map recorded in `.cairvio/baseline.json` that the project settings no longer contain.
+ * Catches rules silently dropped during a migration or edit; intentional removals go through `--ok-loosened`.
+ */
+export function orphanedBaselineRules(baseline, config) {
+  const out = [];
+  if (!isObj(baseline) || !isObj(config)) return out;
+  if (isObj(baseline.ratchets)) {
+    const known = new Set((config.ratchets ?? []).map((r) => r?.name).filter(Boolean));
+    for (const name of Object.keys(baseline.ratchets)) {
+      if (!known.has(name)) out.push(`baseline ratchets > ${name}: recorded in baseline but missing from settings`);
+    }
+  }
+  if (isObj(baseline.seams)) {
+    const known = new Set((config.seams ?? []).map((s) => s?.name).filter(Boolean));
+    for (const name of Object.keys(baseline.seams)) {
+      if (!known.has(name)) out.push(`baseline seams > ${name}: recorded in baseline but missing from settings`);
+    }
+  }
+  if (isObj(baseline.shapes)) {
+    const entries = [...(config.shapes ?? []), ...(config.seams ?? []).map((s) => s?.interface).filter(Boolean)];
+    for (const key of Object.keys(baseline.shapes)) {
+      const file = key.split('#')[0];
+      if (!entries.some((e) => e === key || e === file)) {
+        out.push(`baseline shapes > ${key}: recorded in baseline but missing from settings`);
+      }
+    }
+  }
+  const hasMap = Boolean(config.modules?.list?.length);
+  const hasBaselineMap = 'modules' in baseline || 'moduleShape' in baseline || (isObj(baseline.owns) && Object.keys(baseline.owns).length > 0);
+  if (hasBaselineMap && !hasMap) {
+    out.push('baseline modules: module map recorded in baseline but missing from settings (.cairvio/arch-modules.json)');
+  } else if (hasMap && isObj(baseline.owns)) {
+    const ownNames = new Set((config.modules.list ?? []).flatMap((m) =>
+      (m.owns ?? []).filter((o) => isObj(o) && (Array.isArray(o.patterns) ? o.patterns.length : o.patterns)).map((o) => `${o.rule} (${m.name})`),
+    ));
+    for (const name of Object.keys(baseline.owns)) {
+      if (!ownNames.has(name)) out.push(`baseline owns > ${name}: recorded in baseline but missing from settings`);
+    }
+  }
+  if (isObj(baseline.quality) && typeof baseline.quality.pass === 'number' && !config.quality?.command) {
+    out.push('baseline quality: recorded in baseline but missing from settings');
+  }
+  return out;
+}

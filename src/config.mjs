@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { LEGACY_MARKERS, runtimeRoot } from './project.mjs';
+import { PROJECT_ALLOWED_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 import { loadModuleCatalog, validateModuleChange } from './modules.mjs';
 import { isExactVersion } from './versions.mjs';
 
@@ -11,11 +12,7 @@ export const USER_KEYS = [
   'schemaVersion', 'models', 'assignments', 'overrides', 'defaultProfile', 'profiles', 'hosts', 'providers', 'budgets', 'retry',
   'localCoding', 'reviewAgent', 'launcher', 'ports', 'editor', 'ascii',
 ];
-export const PROJECT_KEYS = [
-  'schemaVersion', 'version', 'profile', 'language', 'modules', 'agents', 'repo', 'commands',
-  'checks', 'roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'size', 'budget',
-  'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai', 'licences',
-];
+export const PROJECT_KEYS = PROJECT_ALLOWED_KEYS;
 export const OWNER_KEYS = ['phase', 'preset', 'replies', 'checks', 'process', 'reach', 'cache'];
 
 const PHASES = ['prototype', 'pilot', 'production'];
@@ -129,17 +126,9 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
         }
       }
     }
-    for (const arrKey of ['roots', 'skipFiles', 'ignoreChanged']) {
-      if (doc[arrKey] !== undefined && (!Array.isArray(doc[arrKey]) || !doc[arrKey].every(x => typeof x === 'string'))) {
-        throw Error(`${loc(arrKey)}: expected array of strings`);
-      }
-    }
-    if (doc.tests !== undefined && typeof doc.tests !== 'string') throw Error(`${loc('tests')}: expected string`);
-    for (const arrKey of ['checks', 'boundaries', 'licences']) {
-      if (doc[arrKey] !== undefined && !Array.isArray(doc[arrKey])) throw Error(`${loc(arrKey)}: expected array`);
-    }
-    for (const objKey of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai']) {
-      if (doc[objKey] !== undefined && !isPlainObject(doc[objKey])) throw Error(`${loc(objKey)}: expected object`);
+    for (const [k, v] of Object.entries(doc)) {
+      const err = validateProjectSettingValue(k, v);
+      if (err) throw Error(`${loc(k)}: ${err}`);
     }
   } else if (scope === 'owner') {
     const phase = doc.phase ?? doc.preset;

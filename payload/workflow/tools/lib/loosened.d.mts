@@ -11,3 +11,4 @@ export function loosenedSince(o: {
   baselineFile: string; defaultBaseline?: string; show: (path: string) => string | null; readText: (path: string) => string | null;
   smokeFiles?: string[];
 }): string[];
+export function orphanedBaselineRules(baseline: Record<string, unknown> | null | undefined, config: Record<string, unknown> | null | undefined): string[];

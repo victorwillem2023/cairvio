@@ -13,7 +13,7 @@ import { aiProblems } from './aicheck.mjs';
 import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
 import { standalone } from './standalone.mjs';
-import { OK_FILE, loosenedSince, notAccepted } from './loosened.mjs';
+import { OK_FILE, loosenedSince, notAccepted, orphanedBaselineRules } from './loosened.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
 
@@ -34,16 +34,23 @@ export function unacceptedLoosenings({ config, gitOk, base, readText }) {
     for (const { name } of config.ratchets ?? []) before.ratchets[name] ??= 0;
     return JSON.stringify(before);
   };
-  return notAccepted(loosenedSince({
-    configFrom: standalone?.configAt ?? configFrom,
-    ruleKeys: FILES.rules.keys,
-    config,
-    baselineFile: config.baseline,
-    defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
-    show,
-    readText,
-    smokeFiles,
-  }), readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
+  const currentBaseline = (() => {
+    try { const t = readText(config.baseline); return t ? JSON.parse(t) : null; } catch { return null; }
+  })();
+  const orphaned = standalone && currentBaseline ? orphanedBaselineRules(currentBaseline, config) : [];
+  return notAccepted([
+    ...loosenedSince({
+      configFrom: standalone?.configAt ?? configFrom,
+      ruleKeys: FILES.rules.keys,
+      config,
+      baselineFile: config.baseline,
+      defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
+      show,
+      readText,
+      smokeFiles,
+    }),
+    ...orphaned,
+  ], readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
 }
 
 /** The steps, from what the gate already knows: the config, git, the base commit, the code files, the docs. */

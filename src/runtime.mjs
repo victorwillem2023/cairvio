@@ -11,6 +11,7 @@ import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
 import { readProject } from './project.mjs';
+import { PROJECT_DIRECT_VALUE_KEYS, PROJECT_OBJECT_KEYS, PROJECT_VALUE_KEYS } from './project-settings.mjs';
 
 let moduleHooksInstalled = false;
 function installModuleResolveHooks(runtimeRoot) {
@@ -115,11 +116,17 @@ export function bind(context, project, { noRecordPass = false } = {}) {
       checks: resolveChecks(doc, docBaseChecks),
       ignoreChanged: ic,
     };
-    for (const k of ['skipFiles', 'boundaries', 'licences']) {
-      if (doc?.[k] !== undefined) cfg[k] = structuredClone(doc[k]);
+    for (const k of PROJECT_DIRECT_VALUE_KEYS) {
+      if (doc?.[k] !== undefined) {
+        if (doc[k] === null) delete cfg[k];
+        else cfg[k] = structuredClone(doc[k]);
+      }
     }
-    for (const k of ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai']) {
-      if (doc?.[k] !== undefined) cfg[k] = withDefaults(doc[k], cfg[k] ?? {});
+    for (const k of PROJECT_OBJECT_KEYS) {
+      if (doc?.[k] !== undefined) {
+        if (doc[k] === null) delete cfg[k];
+        else cfg[k] = withDefaults(doc[k], cfg[k] ?? {});
+      }
     }
     if (cfg.security?.sensitive) {
       cfg.sensitive = withDefaults(cfg.security.sensitive, cfg.sensitive ?? {});
@@ -147,8 +154,8 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     const docEnabled = enabledFor(new Set(doc?.modules ?? []), has, readPkg);
     return buildEffectiveConfig(doc, mod, docEnabled);
   };
-  const OBJ_KEYS = ['size', 'budget', 'deploy', 'board', 'docs', 'map', 'security', 'recovery', 'session', 'project', 'ai'];
-  const VAL_KEYS = ['roots', 'skipFiles', 'tests', 'ignoreChanged', 'boundaries', 'licences', 'checks'];
+  const OBJ_KEYS = PROJECT_OBJECT_KEYS;
+  const VAL_KEYS = PROJECT_VALUE_KEYS;
   function diffObj(before, after) {
     const out = {};
     for (const [k, v] of Object.entries(after ?? {})) {
@@ -411,6 +418,19 @@ export async function doctor(context, project) {
     (await import('./hooks.mjs')).harness('--check', context, project);
   }
   if (staleLegacy.length) throw Error('Stale legacy workflow paths found: ' + staleLegacy.join(', '));
+  const baselinePath = join(context.projectRoot, '.cairvio/baseline.json');
+  if (existsSync(baselinePath)) {
+    const { orphanedBaselineRules, notAccepted } = await import('../payload/workflow/tools/lib/loosened.mjs');
+    const okPath = join(context.projectRoot, '.cairvio/loosened-ok.json');
+    const okText = existsSync(okPath) ? readFileSync(okPath, 'utf8') : null;
+    const baseData = JSON.parse(readFileSync(baselinePath, 'utf8'));
+    bind(context, project);
+    const { readConfig } = await import('../payload/workflow/tools/lib/config.mjs');
+    const orphaned = notAccepted(orphanedBaselineRules(baseData, readConfig(context.projectRoot)), okText);
+    if (orphaned.length) {
+      throw Error(`Baseline records rules no longer in settings:\n  ${orphaned.join('\n  ')}\nRestore them in cairvio.json / .cairvio/arch-modules.json, or accept the removal with cairvio gate --ok-loosened in your own terminal.`);
+    }
+  }
   console.log('Doctor checks passed.');
 }
 

@@ -234,7 +234,7 @@ export function isAgentEnvironment(env = process.env) {
 
 /** Redacts secret keys and token-shaped values for display. */
 export function redactConfig(value, keyName = '') {
-  if (/token|secret|password|apikey|api_key|authorization|credential|privatekey/i.test(keyName)) {
+  if (!/tokens$/i.test(keyName) && /token|secret|password|apikey|api_key|authorization|credential|privatekey/i.test(keyName)) {
     return typeof value === 'string' && value.length === 0 ? '' : '[REDACTED]';
   }
   if (typeof value === 'string') {

@@ -34,12 +34,32 @@ export const RELEASE_ALLOWLIST = [
   'payload/workflow/scripts',
 ];
 
+/** Fails if README.md or docs/CAIRVIO-GUIDE.md references a Cairvio 6.x version other than `ver`. */
+export function checkReleaseDocVersions(root, ver) {
+  const mismatches = [];
+  for (const rel of ['README.md', 'docs/CAIRVIO-GUIDE.md']) {
+    const abs = join(root, rel);
+    if (!existsSync(abs)) continue;
+    const text = readFileSync(abs, 'utf8');
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      for (const m of lines[i].matchAll(/\b(6\.\d+\.\d+)\b/g)) {
+        if (m[1] !== ver) mismatches.push(`${rel}:${i + 1} names ${m[1]} (expected ${ver})`);
+      }
+    }
+  }
+  if (mismatches.length) {
+    throw Error('Release docs name another Cairvio version:\n  ' + mismatches.join('\n  '));
+  }
+}
+
 /** Stages a clean Cairvio release tree into `stageDir` with explicit metadata and VERSION. */
 export function stageRelease({ root = kitRoot, stageDir, versionOverride } = {}) {
   const ver = versionOverride ?? readFileSync(join(root, 'VERSION'), 'utf8').trim();
   if (!/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(ver)) {
     throw Error('Invalid release version: ' + ver);
   }
+  if (!versionOverride) checkReleaseDocVersions(root, ver);
   mkdirSync(stageDir, { recursive: true });
   writeFileSync(join(stageDir, 'VERSION'), ver + '\n');
   for (const rel of RELEASE_ALLOWLIST) {

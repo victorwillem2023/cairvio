@@ -126,6 +126,7 @@ export function runInitCli(args, context) {
     return;
   }
   console.log(`Initialized Cairvio ${bundledVersion} (${language}, ${opts.profile}).`);
+  console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
 }

@@ -59,7 +59,7 @@ To start an empty app instead, run `cairvio new my-app --lang typescript --agent
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.2.5
+  Cairvio v6.2.6
   ✓ Installation complete
 
   Where to next?

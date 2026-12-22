@@ -31,6 +31,15 @@ const env = { ...process.env, CAIRVIO_HOME: home, GIT_CONFIG_GLOBAL: join(tmp, '
 try {
   const bin = join(kit, 'bin/cairvio.mjs');
   run(process.execPath, [bin, 'new', dir, '--lang', 'typescript'], tmp, env);
+
+  // Test the starter as created, using only its own package.json, before adding extra packages or modules.
+  run('npm', ['install', '--silent', '--no-audit', '--no-fund'], dir, env);
+  run('npm', ['run', 'typecheck', '--silent'], dir, env);
+  run('npm', ['test', '--silent'], dir, env);
+  console.log('typecheck: starter clean (cairvio new as created)');
+  rmSync(join(dir, 'node_modules'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(join(dir, 'package-lock.json'), { force: true });
+
   run(process.execPath, [bin, 'module', 'add', ...MODULES, '--scaffold'], dir, env);
 
   const cache = join(tmpdir(), `cairvio-typecheck-deps-${depKey}`);

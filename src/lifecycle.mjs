@@ -175,8 +175,13 @@ export function runNewCli(args, context) {
           test: 'node --import ./tests/block-network.mjs --test "tests/**/*.test.ts"',
           typecheck: 'tsc --noEmit',
         },
+        devDependencies: {
+          '@types/node': '^26.0.0',
+          typescript: '^5.8.0',
+        },
       }, null, 2) + '\n',
     },
+    { kind: 'write', path: '.gitignore', owner: 'project', content: 'node_modules/\ndist/\n' },
     { kind: 'write', path: 'tsconfig.json', owner: 'project', content: standaloneTsconfig },
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/index.ts', owner: 'project', content: 'export function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n' },
@@ -193,7 +198,27 @@ export function runNewCli(args, context) {
       ].join('\n'),
     },
   ] : [
-    { kind: 'write', path: 'pyproject.toml', owner: 'project', content: `[project]\nname = "${name}"\nversion = "0.1.0"\nrequires-python = ">=3.12"\n` },
+    {
+      kind: 'write', path: 'pyproject.toml', owner: 'project',
+      content: [
+        '[project]',
+        `name = "${name}"`,
+        'version = "0.1.0"',
+        'requires-python = ">=3.12"',
+        'dependencies = []',
+        '',
+        '[dependency-groups]',
+        'dev = ["pytest", "mypy", "ruff", "deptry", "vulture", "pip-audit"]',
+        '',
+        '[tool.pytest.ini_options]',
+        'pythonpath = ["."]',
+        '',
+        '[tool.mypy]',
+        'mypy_path = "src"',
+        '',
+      ].join('\n'),
+    },
+    { kind: 'write', path: '.gitignore', owner: 'project', content: '.venv/\n__pycache__/\n.pytest_cache/\n.mypy_cache/\n.ruff_cache/\n' },
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/__init__.py', owner: 'project', content: 'def greet(name: str) -> str:\n    return f"Hello, {name}!"\n' },
     { kind: 'write', path: 'tests/test_index.py', owner: 'project', content: 'from src import greet\n\n\ndef test_greet() -> None:\n    assert greet("Cairvio") == "Hello, Cairvio!"\n' },
@@ -220,6 +245,10 @@ export function runNewCli(args, context) {
   });
   applyPlan(scaffoldPlan);
   runInitCli(initArgs, newCtx);
+  if (!opts.json) {
+    const installCmd = language === 'python' ? 'uv sync' : 'npm install';
+    console.log(`Next: cd ${targetArg} && ${installCmd}`);
+  }
 }
 
 export function runEjectCli(args, context) {

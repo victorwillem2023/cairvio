@@ -17,13 +17,16 @@ export const SUPPORTED_AGENTS = [...ADAPTERS.keys()];
 
 export const SUPPORT_MATRIX = SUPPORTED_AGENTS.map(name => ADAPTERS.get(name).META);
 
-/** Preserves the project's canonical rules file choice: AGENTS.md when non-shim, else CLAUDE.md. */
-export function canonicalRulesFile(root) {
-  const agents = join(root, 'AGENTS.md');
-  if (existsSync(agents)) {
-    const text = readFileSync(agents, 'utf8').trim();
-    if (text && !/^@?CLAUDE\.md$/i.test(text)) return 'AGENTS.md';
-  }
+/** Chooses the canonical rules file: preserves existing managed blocks and non-shim AGENTS.md; uses AGENTS.md for non-Claude agents. */
+export function canonicalRulesFile(root, agents = []) {
+  const agentsPath = join(root, 'AGENTS.md');
+  const claudePath = join(root, 'CLAUDE.md');
+  const agentsText = existsSync(agentsPath) ? readFileSync(agentsPath, 'utf8') : '';
+  const claudeText = existsSync(claudePath) ? readFileSync(claudePath, 'utf8') : '';
+  if (agentsText.includes('<!-- cairvio:rules -->')) return 'AGENTS.md';
+  if (claudeText.includes('<!-- cairvio:rules -->')) return 'CLAUDE.md';
+  if (agentsText.trim() && !/^@?CLAUDE\.md$/i.test(agentsText.trim())) return 'AGENTS.md';
+  if ((agents ?? []).some(a => a !== 'claude')) return 'AGENTS.md';
   return 'CLAUDE.md';
 }
 

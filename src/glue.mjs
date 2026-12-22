@@ -179,6 +179,16 @@ export function findHandEditedManagedBlocks(root) {
   return edited;
 }
 
+export const CLAUDE_POINTER_CONTENT = '@AGENTS.md\n';
+
+function shouldManageClaudePointer(root, rulesFile, agents, existingGlue) {
+  if (rulesFile !== 'AGENTS.md' || !agents.includes('claude') || !agents.some(a => a !== 'claude')) return false;
+  if (existingGlue?.managed?.some(m => m.path === 'CLAUDE.md' && m.kind === 'file')) return true;
+  const claudeAbs = join(root, 'CLAUDE.md');
+  if (!existsSync(claudeAbs)) return true;
+  return readFileSync(claudeAbs, 'utf8').replace(/\r\n/g, '\n') === CLAUDE_POINTER_CONTENT;
+}
+
 /** Computes canonical expected `.cairvio/glue.json` entries without reading user hook files. */
 export function expectedGlueEntries(context, project, { includeCi = null } = {}) {
   const root = context.worktreeRoot;
@@ -195,9 +205,12 @@ export function expectedGlueEntries(context, project, { includeCi = null } = {})
 
   const agents = [...new Set(project.agents ?? [])].sort();
   if (agents.length) {
-    const rulesFile = canonicalRulesFile(root);
+    const rulesFile = canonicalRulesFile(root, agents);
     const rulesBlock = `<!-- cairvio:rules -->\n${CAIRVIO_RULES_BODY}\n<!-- /cairvio:rules -->`;
     managed.push({ path: rulesFile, kind: 'md-block', blockId: 'rules', hash: sha256(rulesBlock) });
+    if (shouldManageClaudePointer(root, rulesFile, agents, existingGlue)) {
+      managed.push({ path: 'CLAUDE.md', kind: 'file', hash: sha256(CLAUDE_POINTER_CONTENT) });
+    }
   }
   for (const agent of agents) {
     const adapter = ADAPTERS.get(agent);
@@ -247,11 +260,15 @@ export function computeManagedState(context, project, { includeCi = null } = {})
   // 3) Configured agent adapters + canonical rules file block
   const agents = [...new Set(project.agents ?? [])].sort();
   if (agents.length) {
-    const rulesFile = canonicalRulesFile(root);
+    const existingGlue = readGlueSafe(root);
+    const rulesFile = canonicalRulesFile(root, agents);
     const rulesAbs = join(root, rulesFile);
     const rulesExisting = existsSync(rulesAbs) ? readFileSync(rulesAbs, 'utf8') : '';
     const mergedRules = mergeMarkedBlock(rulesExisting, 'rules', CAIRVIO_RULES_BODY);
     operations.push({ kind: 'write', path: rulesFile, owner: 'integration', content: mergedRules.text });
+    if (shouldManageClaudePointer(root, rulesFile, agents, existingGlue)) {
+      operations.push({ kind: 'write', path: 'CLAUDE.md', owner: 'integration', content: CLAUDE_POINTER_CONTENT });
+    }
   }
   for (const agent of agents) {
     const adapter = ADAPTERS.get(agent);

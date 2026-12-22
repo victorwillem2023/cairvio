@@ -56,10 +56,10 @@ export function bind(context, project, { noRecordPass = false } = {}) {
       unused: !!deps.knip || has('knip.json'),
       audit: has('package-lock.json'),
       // Browser checks belong to the UI module.
-      starts: false,
+      starts: mods.has('ui'),
       'page weight': mods.has('ui') && has('src/web'),
-      speed: false,
-      'style drift': false,
+      speed: mods.has('ui'),
+      'style drift': mods.has('ui'),
       infra: (mods.has('deploy') || mods.has('cluster') || has('infra')) && (has('infra') || has('deploy/helm')),
     };
   };

@@ -185,6 +185,10 @@ async function main(args) {
   const { servers, notes } = at >= 0 ? { servers: [{ name: args[at + 1], label: 'app', url: args[at + 1] }], notes: [] } : serversOf(config, flag('--no-build'));
   const started = Date.now();
   let bad = failed.length;
+  if (walks.length && !servers.length) {
+    bad++;
+    console.log('starts FAILED: this project has critical walks but no command to start the app (set "starts.dev" or "starts.built" in cairvio.json, or a "dev"/"start" script in package.json)');
+  }
   for (const server of servers) {
     const say = (why) => { bad++; console.log(`starts FAILED on ${server.name}${server.command ? ` (${server.command})` : ''}: ${why}`); };
     if (server.build) { const b = buildApp(); if (!b.ok && !b.none) { say(`the build failed\n${b.tail}`); continue; } }

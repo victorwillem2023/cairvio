@@ -734,12 +734,17 @@ const steps = [
   ...dueChecks(config.checks, changed, wholeSuite, flag('--ship')).map(({ check, due, why }) => [check.name, () => {
     if (!due) return { ok: true, note: why };
     const kitTool = /^node\s+(workflow\/tools\/[\w./-]+\.mjs)\b/.exec(check.command)?.[1];
-    if (kitTool && standalone) return standalone.tool(kitTool.slice('workflow/tools/'.length, -4));
-    if (kitTool && !existsSync(kitTool)) return { ok: true, note: 'not installed for this profile/surface' };
+    if (kitTool && !standalone && !existsSync(kitTool)) return { ok: true, note: 'not installed for this profile/surface' };
     // `setup` (installing a browser, say) runs on GitHub only; on your own computer it is installed once by hand
-    if (check.setup && process.env.CI) { const s = run(check.setup); if (!s.ok) return s; }
-    const r = run(check.command);
-    if (r.ok) specAdvice.push(...r.out.split(/\r?\n/).filter((l) => l.startsWith('advice: ')));
+    if (!standalone && check.setup && process.env.CI) { const s = run(check.setup); if (!s.ok) return s; }
+    const r = kitTool && standalone ? standalone.tool(kitTool.slice('workflow/tools/'.length, -4)) : run(check.command);
+    if (r.ok) {
+      specAdvice.push(...(r.out ?? '').split(/\r?\n/).filter((l) => l.startsWith('advice: ')));
+      if (!r.note) {
+        const opened = /^starts:\s*(the app opens on .+)$/m.exec(r.out ?? '')?.[1];
+        if (opened) r.note = opened;
+      }
+    }
     return r;
   }]),
   config.quality?.command && ['quality', () => {

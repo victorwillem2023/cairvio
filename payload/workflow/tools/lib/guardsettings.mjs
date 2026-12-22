@@ -38,10 +38,21 @@ const hasGuards = (s) => (Array.isArray(s.sensitive) && s.sensitive.length > 0) 
 export function guardRemovals(state, baseState, record) {
   const out = [];
   const gone = (what, before) => {
-    const after = what === 'sensitive.paths' ? state.sensitive : state.naming;
-    const had = what === 'sensitive.paths' ? Array.isArray(before?.sensitive) && before.sensitive.length > 0 : before?.naming != null;
-    const now = what === 'sensitive.paths' ? Array.isArray(after) && after.length > 0 : after != null;
-    if (had && !now) out.push(`${what}: taken out (the guard is gone from the settings)`);
+    if (what === 'sensitive.paths') {
+      const prev = Array.isArray(before?.sensitive) ? before.sensitive : [];
+      const cur = new Set(Array.isArray(state.sensitive) ? state.sensitive : []);
+      if (prev.length > 0 && cur.size === 0) {
+        out.push('sensitive.paths: taken out (the guard is gone from the settings)');
+      } else {
+        for (const p of prev) {
+          if (!cur.has(p)) out.push(`sensitive.paths: "${p}" taken out (the guard is gone from the settings)`);
+        }
+      }
+      return;
+    }
+    const had = before?.naming != null;
+    const now = state.naming != null;
+    if (had && !now) out.push('naming: taken out (the guard is gone from the settings)');
   };
   if (baseState) { gone('sensitive.paths', baseState); gone('naming', baseState); }
   if (record) { gone('sensitive.paths', record); gone('naming', record); }

@@ -44,7 +44,7 @@
     "ui": { "type": ["object", "null"] },
     "boundaries": { "type": "array", "items": { "type": "object" } },
     "naming": { "type": ["object", "null"] },
-    "size": { "type": ["object", "null"] },
+    "size": { "type": "object" },
     "functions": { "type": ["object", "null"] },
     "width": { "type": ["object", "null"] },
     "untested": { "type": ["object", "null"] },

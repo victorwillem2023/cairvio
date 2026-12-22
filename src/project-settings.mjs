@@ -26,7 +26,7 @@ export const PROJECT_SETTINGS = {
   docs: 'object',
   ui: 'object|null',
   naming: 'object|null',
-  size: 'object|null',
+  size: 'object',
   functions: 'object|null',
   width: 'object|null',
   untested: 'object|null',

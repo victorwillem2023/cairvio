@@ -205,7 +205,7 @@ const inSource = (f) => matchesAny(f, config.width?.include ?? config.size?.incl
 const folderLoops = folderCycles(new Map([...graph.imports].filter(([f]) => inSource(f)).map(([f, tos]) => [f, tos.filter(inSource)])));
 const known = (list, k) => (list ?? []).some((b) => groupKey(b) === groupKey(k)); // a baseline line in another order, after a move, is the same
 // source files no test reaches (only when `untested` is set, and only where the gate can follow imports into the tests)
-const untested = config.untested && config.testPicking !== false ? untestedFiles(graph, (f) => matchesAny(f, config.untested.include) && !matchesAny(f, config.untested.ignore ?? []), isTest) : null;
+const untested = config.untested && (config.testPicking !== false || standalone?.langSupportsPicking) ? untestedFiles(graph, (f) => matchesAny(f, config.untested.include) && !matchesAny(f, config.untested.ignore ?? []), isTest) : null;
 // functions with the same body in two places (only when `copies` is set): one line per group, a new line fails
 const copies = config.copies ? copiedFunctions(new Map([...files].filter(([f]) => matchesAny(f, config.copies.include ?? config.functions?.include ?? config.size.include))), config.copies.minLines ?? 6).map((g) => [...g].sort().join(' = '))
   .concat(config.copies.tests ? copiedTests(only(config.copies.tests), config.copies.minLines ?? 6).map((g) => g.join(' ~ ')) : []).sort() : null;

@@ -253,7 +253,7 @@ describe('the hard stop, retries and the rate limit', () => {
       ['partial text', { content: [{ type: 'text', text: '{"summary":"cut off' }], usage, stop_reason: 'end_turn' }],
       ['wrong fields', { content: [{ type: 'text', text: '{"wrong":42}' }], usage, stop_reason: 'end_turn' }],
       ['empty answer', { content: [], usage, stop_reason: 'end_turn' }],
-      ['max_tokens', { content: [{ type: 'text', text: '{"summary":"cut' }], usage, stop_reason: 'max_tokens' }],
+      ['max_tokens', { content: [{ type: 'text', text: '{"summary":"ok"}' }], usage, stop_reason: 'max_tokens' }],
     ];
     for (const [label, reply] of badCases) {
       const spend = memorySpend();

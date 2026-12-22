@@ -34,7 +34,7 @@ function makeProject(t, extraConfig = {}) {
   };
   writeFileSync(join(app, 'cairvio.json'), JSON.stringify(cfg, null, 2) + '\n');
   writeFileSync(join(app, 'src/index.ts'), 'export const ok = 1;\n');
-  writeFileSync(join(app, 'tests/index.test.ts'), 'export {};\n');
+  writeFileSync(join(app, 'tests/index.test.ts'), "import { ok } from '../src/index.ts';\nvoid ok;\n");
   const commit = (msg = 'commit') => {
     git('add', '-A');
     git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', msg);
@@ -109,13 +109,14 @@ test('restored project settings are accepted and actively enforced by cairvio ga
   assert.match(failFn.stdout, /FAIL functions/);
 
   // Fixing function, violating naming fails the gate
-  writeFileSync(join(app, 'src/index.ts'), 'export const ok = 1;\n');
   writeFileSync(join(app, 'src/BadName.ts'), 'export const bad = 1;\n');
+  writeFileSync(join(app, 'src/index.ts'), "import { bad } from './BadName.ts';\nexport const ok = bad;\n");
   const failName = cli(['gate']);
   assert.notEqual(failName.status, 0, failName.stdout + failName.stderr);
   assert.match(failName.stdout, /FAIL naming/);
 
   // Clean up BadName.ts, test data.migrations protection
+  writeFileSync(join(app, 'src/index.ts'), 'export const ok = 1;\n');
   rmSync(join(app, 'src/BadName.ts'));
   mkdirSync(join(app, 'migrations'), { recursive: true });
   writeFileSync(join(app, 'migrations/001.sql'), 'CREATE TABLE t (id INT);\n');

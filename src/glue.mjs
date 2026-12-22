@@ -181,9 +181,8 @@ export function findHandEditedManagedBlocks(root) {
 
 export const CLAUDE_POINTER_CONTENT = '@AGENTS.md\n';
 
-function shouldManageClaudePointer(root, rulesFile, agents, existingGlue) {
+function shouldManageClaudePointer(root, rulesFile, agents) {
   if (rulesFile !== 'AGENTS.md' || !agents.includes('claude') || !agents.some(a => a !== 'claude')) return false;
-  if (existingGlue?.managed?.some(m => m.path === 'CLAUDE.md' && m.kind === 'file')) return true;
   const claudeAbs = join(root, 'CLAUDE.md');
   if (!existsSync(claudeAbs)) return true;
   return readFileSync(claudeAbs, 'utf8').replace(/\r\n/g, '\n') === CLAUDE_POINTER_CONTENT;

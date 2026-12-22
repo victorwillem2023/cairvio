@@ -19,12 +19,18 @@ function detectLanguage(root) {
 
 function detectNodeTestFiles(testScript) {
   if (typeof testScript !== 'string' || !/\bnode\b[^\n]*--test\b/.test(testScript)) return null;
-  // Strip trailing glob/path arguments after --test so Cairvio can append specific test files.
-  const idx = testScript.indexOf('--test');
-  const prefix = testScript.slice(0, idx + '--test'.length);
-  const tail = testScript.slice(idx + '--test'.length).trim();
-  const extraFlags = tail.split(/\s+/).filter(tok => tok.startsWith('-'));
-  return [prefix, ...extraFlags].join(' ');
+  // Strip only trailing test path/glob arguments so option values (e.g. --test-concurrency 2) stay intact.
+  const tokens = testScript.trim().match(/(?:"[^"]*"|'[^']*'|\S+)/g) ?? [];
+  const testIdx = tokens.indexOf('--test');
+  if (testIdx < 0) return null;
+  let end = tokens.length;
+  while (end > testIdx + 1) {
+    const raw = tokens[end - 1].replace(/^['"]|['"]$/g, '');
+    if (raw.startsWith('-')) break;
+    if (/[*?[\]/\\]|\.(?:[cm]?[jt]s)$/i.test(raw)) end--;
+    else break;
+  }
+  return tokens.slice(0, end).join(' ');
 }
 
 function detectCommands(root, language) {
@@ -84,7 +90,12 @@ export function runInitCli(args, context) {
   const root = context.worktreeRoot;
   const language = opts.language ?? detectLanguage(root);
   const commands = detectCommands(root, language);
-  if (opts.testCmd) commands.test = opts.testCmd;
+  if (opts.testCmd) {
+    commands.test = opts.testCmd;
+    const tf = detectNodeTestFiles(opts.testCmd);
+    if (tf) commands.testFiles = tf;
+    else delete commands.testFiles;
+  }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
 
   const projectDoc = {

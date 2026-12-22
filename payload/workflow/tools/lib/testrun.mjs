@@ -123,7 +123,7 @@ export function runTests(ctx) {
   try {
     // a runner that takes no file list (Go: `go test ./...`, testPicking false) runs its whole suite; else the files go in batches
     // of 300 (a command line holds no more), each batch's files side by side, stopping at the first that fails
-    if (!skipping && (plan.mode === 'suite' || config.testPicking === false)) { r = run(config.commands.testAll, undefined, env); ran.push(...files); }
+    if (!skipping && (plan.mode === 'suite' || plan.whole || config.testPicking === false)) { r = run(config.commands.testAll, undefined, env); ran.push(...files); }
     else {
       for (let i = 0; i < files.length && r.ok; i += 300) {
         const batch = files.slice(i, i + 300);

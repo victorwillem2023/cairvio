@@ -196,7 +196,7 @@ export function deniedShell(command, { standalone = false } = {}) {
       return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
-    const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t));
+    const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs)?$/i.test(t));
     if (cairvioIdx >= 0) {
       if (toks.includes('--ok-loosened')) {
         return '`--ok-loosened` runs only in the owner\'s own terminal';
@@ -213,7 +213,7 @@ export function deniedShell(command, { standalone = false } = {}) {
     }
     const cfgAt = toks.indexOf('config');
     if (cfgAt > 0 && ['set', 'edit'].includes(toks[cfgAt + 1])
-      && toks.slice(0, cfgAt).some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t))) {
+      && toks.slice(0, cfgAt).some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs)?$/i.test(t))) {
       const rest = toks.slice(cfgAt + 2);
       const targetsOwner = rest.some((t, i) => t === '--scope=owner' || (t === '--scope' && rest[i + 1] === 'owner')
         || t.startsWith('owner.') || /^(?:phase|preset|replies|process|reach|cache)(?:\.|$)/.test(t));

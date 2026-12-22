@@ -75,7 +75,7 @@ import { codeAdvice, feelLine, filesNamed, shapeEvidence } from './lib/cardcode.
 import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, looksLikeFile, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
 import { balanceLine, expired, focusLine, focusState, goalCount, goalLine, healthGoal, HEALTH, labelGoal, proposeBlocks, renderBlocks, renderGoals, renderSweep, roomLines, roomToStart, sourcesFor, suggestGoals, sweepGroups, toSort, upkeepDue, urgentOutside, whereYouWere } from './lib/focus.mjs';
 import { fileFor, readConfig, updateConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
 import { captureBoardPlanSave, findPendingPartialSave, recordLocalAmendment } from './lib/history-capture.mjs';
 import { proposeDecision, resolveDecision } from './lib/history-decisions.mjs';
@@ -217,7 +217,7 @@ async function focusCommand(config, all) {
   const now = readFocus();
   if (word === '--clear') { rmSync(focusFile(), { force: true }); console.log(now ? `board: the focus "${now.theme}" is dropped; --next offers every card again` : 'board: no focus was picked'); return; }
   if (word === '--add') {
-    if (!now) throw new BoardError('No focus is picked yet: npm run board -- --focus shows what to pick from.');
+    if (!now) throw new BoardError(`No focus is picked yet: ${cmd('board --focus')} shows what to pick from.`);
     // one card or several: --focus --add 590 or --focus --add 590,593,595
     const ns = String(argv[at + 2] ?? '').split(',').map(cardNumber);
     const shut = ns.filter((n) => !all.some((c) => c.number === n && c.state === 'open'));
@@ -234,7 +234,7 @@ async function focusCommand(config, all) {
     return;
   }
   if (word === '--not') {
-    if (!now?.goal) throw new BoardError('No goal is picked, so no card can be left out of one: npm run board -- --focus shows what to pick from.');
+    if (!now?.goal) throw new BoardError(`No goal is picked, so no card can be left out of one: ${cmd('board --focus')} shows what to pick from.`);
     const ns = String(argv[at + 2] ?? '').split(',').map(cardNumber);
     const no = notThis();
     writeFileSync(notThisFile(), JSON.stringify({ ...no, [now.goal]: [...new Set([...(no[now.goal] ?? []), ...ns])] }, null, 2) + '\n');
@@ -245,7 +245,7 @@ async function focusCommand(config, all) {
   const blocks = proposeBlocks(all, focusOptions(board));
   if (word === '--gather' || word === '--split') {
     const f = now?.goal ? focusNow(board, all, goals) : null;
-    if (!f) throw new BoardError('No goal is picked: npm run board -- --focus shows what to pick from (/tidy focus).');
+    if (!f) throw new BoardError(`No goal is picked: ${cmd('board --focus')} shows what to pick from (/tidy focus).`);
     if (word === '--gather') console.log(gatherLines(await gathered(board, all, goals, f), now.theme, { shown: argv.includes('--all') ? Infinity : 15 }).join('\n'));
     else await splitCommand(board, all, now, f, argv.slice(at + 2));
     return;
@@ -263,7 +263,7 @@ async function focusCommand(config, all) {
       if (others.length && !argv.includes('--areas')) console.log(`after this one:\n${renderGoals(suggestGoals(others), others).split('\n').filter((l) => !l.startsWith('(')).join('\n')}`);
       else console.log(`after this one:\n${renderBlocks(blocks.filter((b) => b.theme !== now.theme), upkeepOf(board, all), { health: board.health ?? HEALTH, show: 4 })}`);
     }
-    console.log(`(${argv.includes('--all') ? '' : 'what comes after it: --focus --all; '}another one now: npm run board -- --focus "<goal or theme>"; none: --focus --clear)`);
+    console.log(`(${argv.includes('--all') ? '' : 'what comes after it: --focus --all; '}another one now: ${cmd('board --focus "<goal or theme>"')}; none: --focus --clear)`);
     return;
   }
   if (f) console.log(`focus: "${now.theme}" is done${f.state.check.length ? ` (#${f.state.check.map((c) => c.number).join(', #')} still wait for you to try)` : ''}. Pick the next one:`);
@@ -576,7 +576,7 @@ const goalOf = (focus) => (focus.goal ? { ...focus.goal, ranked: focus.ranked } 
 /** --plan --finish "<what must work>": the goal's finish line, written before the board is read (it needs no board). */
 function saveFinish() {
   const now = readFocus();
-  if (!now) throw new BoardError('No goal is picked: npm run board -- --focus shows what to pick from (/tidy focus).');
+  if (!now) throw new BoardError(`No goal is picked: ${cmd('board --focus')} shows what to pick from (/tidy focus).`);
   if (!argv.includes('--finish')) return;
   const finish = value('--finish');
   if (!String(finish ?? '').trim() || String(finish).startsWith('--')) throw new BoardError('--finish needs the finish line: what must work when the goal is done.');
@@ -648,9 +648,9 @@ async function withinFocus(config, all, ranked) {
   const was = whereYouWere(all);
   const room = roomToStart(all, board.wip ?? 2, sessionCards());
   const before = [...stoppedLine(all), ...unlockedLines(all), ...(was ? [`you were on: ${was}`] : []),
-    ...(room.room ? [] : [`STOP: ${room.count} pieces of work are in progress and the limit is ${room.limit}: finish or park one before starting another (park: npm run board -- --move <n> "Ready")`])];
+    ...(room.room ? [] : [`STOP: ${room.count} pieces of work are in progress and the limit is ${room.limit}: finish or park one before starting another (park: ${cmd('board --move <n> "Ready"')})`])];
   const waiting = toSort(all, TO_SORT).length;
-  const sort = waiting ? [`(${waiting} card${waiting === 1 ? '' : 's'} made along the way wait${waiting === 1 ? 's' : ''} for your yes before ${waiting === 1 ? 'it is' : 'they are'} offered: npm run board -- --unsorted)`] : [];
+  const sort = waiting ? [`(${waiting} card${waiting === 1 ? '' : 's'} made along the way wait${waiting === 1 ? 's' : ''} for your yes before ${waiting === 1 ? 'it is' : 'they are'} offered: ${cmd('board --unsorted')})`] : [];
   const goals = await gatherGoals(config, all);
   const f = focusNow(board, all, goals);
   const dueGoals = goals.filter((g) => g.due && g.left > 0 && g.id !== readFocus()?.goal);
@@ -776,7 +776,7 @@ async function main() {
       problems.push(`${untyped.length} open card(s) have no type label (${board.types.join(', ')}):`,
         ...untyped.map((c) => `  #${c.number} ${c.title}`));
     }
-    if (unknownLabels.length) problems.push(`The config names labels the repo does not have (npm run board -- --init makes them): ${unknownLabels.join(', ')}.`);
+    if (unknownLabels.length) problems.push(`The config names labels the repo does not have (${cmd('board --init')} makes them): ${unknownLabels.join(', ')}.`);
     if (problems.length) throw new BoardError(problems.join('\n'));
     console.log(`board: project ${board.project} of ${board.owner} has all ${board.columns.length} columns` +
       (board.types?.length ? ', and every open card has a type label' : '') + '; every label the config names exists');
@@ -803,7 +803,7 @@ async function main() {
     const prefix = localTarget ? '' : `${repos.find((r) => sameRepo(r.repo, targetBoard.repo))?.alias ?? targetBoard.repo}`;
     const cardLabel = `${prefix}#${card.number}`;
     const lacks = missingLabels(targetBoard, card.number, labels).map((l) => (prefix ? l.replace(`--rate ${card.number} `, `--rate ${cardLabel} `) : l));
-    console.log(`board: ${cardLabel} made in ${value('--column') ?? targetBoard.columns[0]}${unsorted ? ', waiting for the owner\'s yes before it is offered (npm run board -- --accept ' + cardLabel + ')' : ''}: ${card.url}${sizing.say}${lacks.length ? `; ${lacks.join(', ')}` : ''}`);
+    console.log(`board: ${cardLabel} made in ${value('--column') ?? targetBoard.columns[0]}${unsorted ? `, waiting for the owner's yes before it is offered (${cmd(`board --accept ${cardLabel}`)})` : ''}: ${card.url}${sizing.say}${lacks.length ? `; ${lacks.join(', ')}` : ''}`);
   } else if (argv.includes('--move')) {
     const ref = cardRef(value('--move'));
     const column = argv[argv.indexOf('--move') + 2];
@@ -826,13 +826,13 @@ async function main() {
     let part = null;
     // the step back that is showing; else one found while its part is quiet: a better reason, or a second card
     try { const c = readCard(board, run, number); part = (stepBackOf(config, c) ?? stepBackOf(config, c, { quiet: false }))?.part ?? null; } catch { /* the records cannot be read: no step back to skip */ }
-    if (!part) throw new BoardError(`no step back falls on #${number} now (npm run board -- --show ${number}): nothing to skip`);
+    if (!part) throw new BoardError(`no step back falls on #${number} now (${cmd(`board --show ${number}`)}): nothing to skip`);
     // skipped again and again, a part never gets its look: after MAX_SKIPS the next card there waits for the short round
     const before = readSkipsSinceLook(root, part, shippedRecords(root), { health: config.board.health ?? HEALTH });
-    if (before.length >= MAX_SKIPS && !before.some((x) => x.card === Number(number))) throw new BoardError(`${part}: its step back was skipped ${before.length} times since its shape was last looked at (${before.slice(-MAX_SKIPS).map((x) => `#${x.card} on ${String(x.at).slice(0, 10)}`).join(', ')}). #${number} waits for the short round: npm run anatomy -- --short "${part}", then the owner picks: keep the shape (npm run anatomy -- --kept "${part}") or a reshape card first.`);
+    if (before.length >= MAX_SKIPS && !before.some((x) => x.card === Number(number))) throw new BoardError(`${part}: its step back was skipped ${before.length} times since its shape was last looked at (${before.slice(-MAX_SKIPS).map((x) => `#${x.card} on ${String(x.at).slice(0, 10)}`).join(', ')}). #${number} waits for the short round: ${cmd(`anatomy --short "${part}"`)}, then the owner picks: keep the shape (${cmd(`anatomy --kept "${part}"`)}) or a reshape card first.`);
     commentCard(board, run, number, `Step back skipped by the owner: ${reason}`);
     addSkip(root, { card: number, part, reason });
-    console.log(`board: #${number}: the step back is skipped, the reason kept on the card ("${reason}"); ${part} stays quiet until a new bug or code health fix lands there; npm run health counts it`);
+    console.log(`board: #${number}: the step back is skipped, the reason kept on the card ("${reason}"); ${part} stays quiet until a new bug or code health fix lands there; ${cmd('health')} counts it`);
   } else if (argv.includes('--block')) {
     const ref = cardRef(value('--block'));
     blockCard(ref.board, run, ref.number, argv[argv.indexOf('--block') + 2]);
@@ -903,16 +903,16 @@ async function main() {
     for (const c of shown) console.log(`${tied.has(c.number) ? '= ' : ''}${cardTag(c.number)} ${c.title} | ${c.column} | ${c.why} (score ${c.score})${code.has(c.number) ? `\n  ${code.get(c.number)}` : ''}`);
     // the graph first: cards that wait for an open card are not offered, but said, with what they wait for
     const { waiting: held, loops, elsewhere: away } = waitingCards(all, { columns: board.columns.filter((c) => STARTABLE.includes(c)) });
-    if (held.length) console.log(`(waiting for other cards: ${held.map((c) => `${cardTag(c.number)} for ${c.waitsFor.map(cardTag).join(', ')}`).join('; ')}; the tree: npm run board -- --graph)`);
+    if (held.length) console.log(`(waiting for other cards: ${held.map((c) => `${cardTag(c.number)} for ${c.waitsFor.map(cardTag).join(', ')}`).join('; ')}; the tree: ${cmd('board --graph')})`);
     // a card waiting on one in another repo that is still open there (lib/board.mjs reads it): not offered, said
     if (away.length) console.log(`(waiting on another repo until it is closed there: ${away.map((c) => `${cardTag(c.number)} for ${c.on.join(', ')}`).join('; ')})`);
     for (const l of loops) console.log(`(LOOP: ${l.map(cardTag).join(' -> ')} -> ${cardTag(l[0])} wait for each other, so none can start)`);
     const noEdges = all.filter((c) => c.state === 'open' && c.column).every((c) => !c.body);
-    if (noEdges && ranked.length > 1) console.log('(no card says what it depends on: a card that needs another first gets "Depends on: #n" (npm run board -- --depends <n> <m>), or the order can start one too early)');
+    if (noEdges && ranked.length > 1) console.log(`(no card says what it depends on: a card that needs another first gets "Depends on: #n" (${cmd('board --depends <n> <m>')}), or the order can start one too early)`);
     const unvalued = ranked.filter((c) => /value not set/.test(c.why) && !tied.has(c.number)).length;
     if (unvalued) console.log(`(${unvalued} startable card${unvalued === 1 ? ' has' : 's have'} no value label: set one, the order is only as good as the labels)`);
     const waiting = inbox(all, undefined, toolIssues).length;
-    if (waiting) console.log(`(${waiting} open issue${waiting === 1 ? ' is' : 's are'} not on the board yet: npm run board -- --inbox)`);
+    if (waiting) console.log(`(${waiting} open issue${waiting === 1 ? ' is' : 's are'} not on the board yet: ${cmd('board --inbox')})`);
     // today's plan first (lib/today.mjs), then which of the cards to start go together (lib/together.mjs)
     const plan = ranked.length ? await todayFor(board, all, ranked) : null;
     if (plan) for (const l of todayLines(plan)) console.log(l);
@@ -934,7 +934,7 @@ async function main() {
     const waiting = toSort(listCards(board, run), TO_SORT);
     if (!waiting.length) console.log('board: no card waits for your yes');
     for (const c of waiting) console.log(`#${c.number} ${c.title} [${c.labels.filter((l) => l !== TO_SORT).join(', ')}]`);
-    if (waiting.length) console.log('Let them in: npm run board -- --accept <n,m> (or --accept all); drop one: npm run board -- --close <n> "<reason>".');
+    if (waiting.length) console.log(`Let them in: ${cmd('board --accept <n,m>')} (or --accept all); drop one: ${cmd('board --close <n> "<reason>"')}.`);
   } else if (argv.includes('--accept')) {
     const word = value('--accept');
     if (word === 'all') {
@@ -959,7 +959,7 @@ async function main() {
     const old = expired(listCards(board, run), { days: board.expireDays ?? 56, firstVersion: board.labels?.milestone?.[0] });
     if (!old.length) { console.log('board: no card is old enough to let go'); return; }
     for (const c of old) console.log(`#${c.number} ${c.title} | untouched ${c.days} days`);
-    if (!argv.includes('--yes')) { console.log(`${old.length} card${old.length === 1 ? '' : 's'} to let go. Close them: npm run board -- --expire --yes (each can be reopened).`); return; }
+    if (!argv.includes('--yes')) { console.log(`${old.length} card${old.length === 1 ? '' : 's'} to let go. Close them: ${cmd('board --expire --yes')} (each can be reopened).`); return; }
     for (const c of old) closeCard(board, run, c.number, `Closed after ${c.days} days untouched, in a backlog clean-up: reopen it if it matters again.`);
     console.log(`board: ${old.length} closed`);
   } else if (argv.includes('--together')) {
@@ -979,7 +979,7 @@ async function main() {
     // work, not cards: the cards one session carries count once (lib/focus.mjs roomToStart)
     const r = roomToStart(workspaceCards(), board.wip ?? 2, sessionCards());
     if (r.room) { console.log([`board: ${r.count} in progress, the limit is ${r.limit}: room for ${r.room} more`, ...roomLines(r)].join('\n')); return; }
-    console.log(`board: STOP, ${r.count} pieces of work are in progress and the limit is ${r.limit}:\n${roomLines(r).join('\n')}\nFinish one, or park one (npm run board -- --move <n> "Ready"), before starting another.`);
+    console.log(`board: STOP, ${r.count} pieces of work are in progress and the limit is ${r.limit}:\n${roomLines(r).join('\n')}\nFinish one, or park one (${cmd('board --move <n> "Ready"')}), before starting another.`);
     process.exitCode = 3;
   } else if (argv.includes('--stopped')) {
     const text = String(value('--stopped') ?? '').trim();
@@ -988,7 +988,7 @@ async function main() {
     // a card the note names that is done already: the note likely points at the wrong next card; say so while it is written
     let stale = [];
     if (/#\d+/.test(text)) { try { stale = staleCards(text, listCards(board, run).filter(isDone).map((c) => c.number)); } catch { /* no board: kept as it is */ } }
-    console.log(stale.length ? `board: kept, but #${stale.join(', #')} ${stale.length === 1 ? 'is' : 'are'} done already: check the next card (npm run board -- --next 3) and write the note again` : 'board: kept; the next "what now" starts with it');
+    console.log(stale.length ? `board: kept, but #${stale.join(', #')} ${stale.length === 1 ? 'is' : 'are'} done already: check the next card (${cmd('board --next 3')}) and write the note again` : 'board: kept; the next "what now" starts with it');
   } else if (argv.includes('--sweep')) {
     // every open card for a full clean-up (/sweep): the themes with their counts, or one theme's cards, 25 at a time
     const theme = value('--sweep');
@@ -1258,7 +1258,7 @@ async function main() {
     const waiting = inbox(listCards(board, run), undefined, toolIssues);
     if (!waiting.length) console.log('board: every open issue is on the board');
     for (const c of waiting) console.log(`#${c.number} ${c.title}${c.labels.length ? ` [${c.labels.join(', ')}]` : ''}`);
-    if (waiting.length) console.log('Put one on the board: npm run board -- --adopt <number> --label <type> [--label <name>]...; or close it with a reply.');
+    if (waiting.length) console.log(`Put one on the board: ${cmd('board --adopt <number> --label <type> [--label <name>]...')}; or close it with a reply.`);
   } else if (argv.includes('--adopt')) {
     const number = cardNumber(value('--adopt'));
     adoptCard(board, run, number, { labels: values('--label'), column: value('--column') ?? board.columns[0] });

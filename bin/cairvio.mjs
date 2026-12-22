@@ -93,19 +93,24 @@ async function main(rawArgs) {
   // Resolve exact project pin before loading runtime code. Never silently substitute latest.
   // Keep doctor and update usable even when the pinned runtime is not installed locally yet.
   const project = readProject(context.projectRoot, { checkVersion: false });
-  if (verb === 'doctor' && !rest.length) {
-    process.chdir(context.projectRoot);
-    return (await import('../src/runtime.mjs')).doctor(context, project);
-  }
   if (verb === 'update') {
     return (await import('../src/update.mjs')).runUpdateCli(rest, context, project);
   }
-  const resolved = resolveRuntime({
-    pinnedVersion: project.version,
-    bundledVersion: version,
-    bundledRoot: runtimeRoot,
-    home: context.home,
-  });
+  let resolved;
+  try {
+    resolved = resolveRuntime({
+      pinnedVersion: project.version,
+      bundledVersion: version,
+      bundledRoot: runtimeRoot,
+      home: context.home,
+    });
+  } catch (err) {
+    if (verb === 'doctor' && !rest.length) {
+      process.chdir(context.projectRoot);
+      return (await import('../src/runtime.mjs')).doctor(context, project);
+    }
+    throw err;
+  }
   if (resolved.root !== runtimeRoot) {
     if (process.env.CAIRVIO_DISPATCHED === resolved.version) {
       throw Error('Recursive runtime dispatch detected for Cairvio ' + resolved.version);

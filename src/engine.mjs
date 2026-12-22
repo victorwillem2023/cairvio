@@ -216,6 +216,40 @@ function persistManifest(path, manifest) {
   if (check.id !== manifest.id) throw Error('Recovery manifest verification failed.');
 }
 
+/** Merges two consecutive manifests into the second so one `cairvio restore` undoes both operations. */
+export function combineManifests({ home, worktreeRoot, firstManifestPath, secondManifestPath, command }) {
+  const release = acquireWorktreeLock(home, worktreeRoot);
+  try {
+    const first = JSON.parse(readFileSync(firstManifestPath, 'utf8'));
+    const second = JSON.parse(readFileSync(secondManifestPath, 'utf8'));
+    const keyOf = e => (e.kind === 'git-config' ? `git:${e.key.toLowerCase()}` : `${e.scope}:${win ? e.path.toLowerCase() : e.path}`);
+    const byKey = new Map();
+    const entries = [];
+    for (const e of first.entries) {
+      const copy = structuredClone(e);
+      byKey.set(keyOf(copy), copy);
+      entries.push(copy);
+    }
+    for (const e of second.entries) {
+      const k = keyOf(e);
+      if (byKey.has(k)) {
+        const prev = byKey.get(k);
+        if (e.kind === 'git-config') { prev.newValue = e.newValue; prev.applied = e.applied; }
+        else { prev.afterHash = e.afterHash; prev.afterMode = e.afterMode; prev.kind = e.kind; prev.applied = e.applied; }
+      } else {
+        const copy = structuredClone(e);
+        byKey.set(k, copy);
+        entries.push(copy);
+      }
+    }
+    const merged = { ...second, command: command ?? first.command, entries };
+    persistManifest(secondManifestPath, merged);
+    return merged;
+  } finally {
+    release();
+  }
+}
+
 /**
  * Applies a validated plan with worktree locking, pre-write durable recovery manifest,
  * apply-time hash verification, per-step progress durability and post-apply verification.

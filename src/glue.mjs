@@ -120,6 +120,24 @@ function readGlueSafe(root) {
   catch { return null; }
 }
 
+/** Finds managed blocks (.gitignore or markdown) whose content differs from the last synced hash in .cairvio/glue.json. */
+export function findHandEditedManagedBlocks(root) {
+  const glue = readGlueSafe(root);
+  if (!glue?.managed) return [];
+  const edited = [];
+  for (const item of glue.managed) {
+    if (item.kind !== 'block' && item.kind !== 'md-block') continue;
+    const abs = join(root, item.path);
+    if (!existsSync(abs)) continue;
+    const raw = readFileSync(abs, 'utf8');
+    const blk = item.kind === 'block' ? extractGitignoreBlock(raw) : extractMarkdownBlock(raw, item.blockId);
+    if (blk && sha256(blk) !== item.hash) {
+      edited.push({ path: item.path, blockId: item.blockId, content: blk });
+    }
+  }
+  return edited;
+}
+
 /** Computes canonical expected `.cairvio/glue.json` entries without reading user hook files. */
 export function expectedGlueEntries(context, project, { includeCi = null } = {}) {
   const root = context.worktreeRoot;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Opt-in build loop: one approved implementation turn, deterministic validation, targeted repairs and independent review.
 import './lib/nowindow.mjs';
+import { cmd } from './lib/standalone.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runBuildLoop } from './lib/buildrunner.mjs';
@@ -22,7 +23,7 @@ function parse(args) {
     else if (opts.card === undefined) opts.card = a;
     else throw new Error('Unexpected argument ' + a);
   }
-  if (opts.card === undefined) throw new Error('Usage: npm run build:loop -- <approved-card> [--profile <name>] [--dry-run] [--json] [--resume] [--confirm-remote]');
+  if (opts.card === undefined) throw new Error(`Usage: ${cmd('build:loop <approved-card> [--profile <name>] [--dry-run] [--json] [--resume] [--confirm-remote]')}`);
   return opts;
 }
 

@@ -7,6 +7,7 @@
 //                                      only on the owner's yes, and committed with the change that needed it
 // The skills that plan big parts (/advise, /arch, /launch, /market) look here before proposing one.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { cmd } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +21,7 @@ const mark = existsSync('workflow/record') ? readFileSync('workflow/record', 'ut
 const taken = libraryTaken(/^library=(.*)$/m.exec(mark)?.[1], (f) => existsSync(f));
 const args = process.argv.slice(2);
 const named = (flag) => { const n = args[args.indexOf(flag) + 1]; return n && n in LIBRARY ? n : null; };
-const unknown = (flag) => { console.error(`library: say which guide: ${flag} <${Object.keys(LIBRARY).join('|')}> (npm run library -- --list)`); process.exit(1); };
+const unknown = (flag) => { console.error(`library: say which guide: ${flag} <${Object.keys(LIBRARY).join('|')}> (${cmd('library --list')})`); process.exit(1); };
 // where the kit is on this computer (the installer sets workflow.kit), and how to get it when it is not there
 const kit = git('config', 'workflow.kit');
 const kitHere = kit && existsSync(join(kit, 'install.mjs'));
@@ -35,7 +36,7 @@ if (args.includes('--show')) {
   const from = existsSync(file) ? file : kitHere ? join(kit, 'payload', file) : null;
   if (!from || !existsSync(from)) { console.error(`library: ${getKit()}`); process.exit(1); }
   console.log(readFileSync(from, 'utf8'));
-  if (!existsSync(file)) console.log(`\n(from the kit's library; npm run library -- --add ${name} brings it into the project as ${file}, on the owner's yes)`);
+  if (!existsSync(file)) console.log(`\n(from the kit's library; ${cmd(`library --add ${name}`)} brings it into the project as ${file}, on the owner's yes)`);
 } else if (args.includes('--add')) {
   const name = named('--add') ?? unknown('--add');
   if (taken.includes(name)) { console.log(`library: ${name} is in this project already (${LIBRARY[name].files.join(', ')})`); process.exit(0); }

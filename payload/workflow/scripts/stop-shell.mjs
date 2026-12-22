@@ -64,7 +64,7 @@ function guardNamed(command) {
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
  * signers or this script's note (the settings deny only the Edit and Write tools there). Its reason, or null.
  */
-export function ownersOnly(command) {
+export function ownersOnly(command, { standalone = false } = {}) {
   const c = String(command ?? '');
   // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
@@ -79,11 +79,14 @@ export function ownersOnly(command) {
   // say what was seen: a command that only reads the file but writes another one (sed -i on a source file) is refused as well
   const seen = intoOwn.length ? 'a redirect (>) into it' : `"${c.match(WRITES)?.[0]}" and the file's name in one command`;
   // named where the command reaches it: a Cairvio project keeps these under .cairvio/
-  const at = (name) => (/\.cairvio[\\/]/.test(c) ? '.cairvio/' : 'workflow/') + name;
+  const isStandalone = standalone || /\.cairvio[\\/]/.test(c);
+  const at = (name) => (isStandalone ? '.cairvio/' : 'workflow/') + name;
+  const okCmd = isStandalone ? 'cairvio gate --ok-loosened' : 'npm run gate -- --ok-loosened';
+  const signCmd = isStandalone ? 'cairvio signoff' : 'npm run signoff';
   if (named.includes('levels.json')) return `this command looks like it writes ${at('levels.json')} (it has ${seen}). That file is the owner's: how strict the gate is. If the command only reads it, run that part on its own and the write as another command; if it means to change it, propose the change and let the owner make it`;
-  if (named.includes('loosened-ok.json')) return `this command looks like it writes ${at('loosened-ok.json')} (it has ${seen}). That file is the owner's: the rule loosenings they accepted, written by npm run gate -- --ok-loosened in their own terminal`;
+  if (named.includes('loosened-ok.json')) return `this command looks like it writes ${at('loosened-ok.json')} (it has ${seen}). That file is the owner's: the rule loosenings they accepted, written by ${okCmd} in their own terminal`;
   return named.includes('workflow-said.json') ? 'the stop points\' note is written only by the hook, from what the owner types'
-    : `${named.join(' and ')} ${named.length === 1 ? 'is' : 'are'} written only by \`npm run signoff\`, in the owner's own terminal`;
+    : `${named.join(' and ')} ${named.length === 1 ? 'is' : 'are'} written only by \`${signCmd}\`, in the owner's own terminal`;
 }
 
 /** Splits a shell command into segments on ;, &, | and newlines outside single/double quotes. */
@@ -143,7 +146,7 @@ function shellTokens(seg) {
  * settings.json permission enforcement, such as Antigravity): skipping the push guard, force-pushing, sign-offs, --ok-loosened,
  * waiver PR labels, and applying or destroying infrastructure. Returns the reason, or null.
  */
-export function deniedShell(command) {
+export function deniedShell(command, { standalone = false } = {}) {
   for (const raw of shellSegments(command)) {
     const seg = raw.replace(ENV_PRE, '');
     if (!seg) continue;
@@ -181,7 +184,7 @@ export function deniedShell(command) {
     const npmRest = NPM_CMD.test(seg) ? seg.replace(NPM_CMD, '').trim() : null;
     const nodeRest = NODE_CMD.test(seg) ? seg.replace(NODE_CMD, '').trim() : null;
     if ((npmRest && /^run\s+signoff\b/i.test(npmRest)) || (nodeRest && /\bsignoff\.mjs\b/i.test(nodeRest))) {
-      return '`npm run signoff` runs only in the owner\'s own terminal';
+      return `\`${standalone ? 'cairvio signoff' : 'npm run signoff'}\` runs only in the owner's own terminal`;
     }
     if ((npmRest && /^run\s+gate\b[^\n]*--ok-loosened\b/i.test(npmRest)) || (nodeRest && /\bgate\.mjs\b[^\n]*--ok-loosened\b/i.test(nodeRest))) {
       return '`--ok-loosened` runs only in the owner\'s own terminal';
@@ -201,6 +204,9 @@ export function deniedShell(command) {
       let subIdx = cairvioIdx + 1;
       if (toks[subIdx] === '--project') subIdx += 2;
       const sub = toks[subIdx];
+      if (sub === 'signoff') {
+        return '`cairvio signoff` runs only in the owner\'s own terminal';
+      }
       if (sub === 'eject' || sub === 'restore') {
         return `\`cairvio ${sub}\` runs only in the owner's own terminal; ask the owner to run it`;
       }

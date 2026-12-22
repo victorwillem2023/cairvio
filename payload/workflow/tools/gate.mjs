@@ -123,7 +123,7 @@ if (standalone) {
 if (flag('--ok-loosened')) await okLoosened();
 async function okLoosened() {
   const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
-  const open = unacceptedLoosenings({ config, gitOk, base, readText: read });
+  const open = unacceptedLoosenings({ config, gitOk, base, readText: read, write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t); } });
   if (!open.length) { console.log('nothing loosened that you have not accepted'); process.exit(0); }
   console.log(`This change loosens the code rules:\n${open.map((l) => `  ${l}`).join('\n')}`);
   if (!process.stdin.isTTY || process.env.CI) { console.log('Only the owner accepts this, typing in their own terminal (no pipe, no agent).'); process.exit(1); }
@@ -443,7 +443,7 @@ function guardLines() {
   const common = gitOk('rev-parse', '--git-common-dir');
   const hook = common ? `${common}/hooks/pre-push` : null;
   if (hook && existsSync(hook) && readFileSync(hook, 'utf8').includes('workflow/tools/protect.mjs')) return [];
-  return ['advice: the push guard is not on this computer, so a push here may rewrite or delete main: npm run protect -- --local'];
+  return [`advice: the push guard is not on this computer, so a push here may rewrite or delete main: ${cmd('protect --local')}`];
 }
 /** --advice: only the advice lines, and what is loosened (workflow/levels.json), so the short run never looks cleaner. */
 function adviceOnly() {
@@ -643,7 +643,17 @@ const steps = [
   (!standalone || existsSync(config.map.out)) && ['map', () => standalone ? standalone.tool('map', '--check') : run('node workflow/tools/map.mjs --check')],
   // (only a builder that knows --check: an older one would rewrite the file instead of checking it)
   existsSync('docs/flow/build-requests.mjs') && readFileSync('docs/flow/build-requests.mjs', 'utf8').includes("'--check'") && ['requests', () => run('node docs/flow/build-requests.mjs --check')],
-  !standalone && existsSync('workflow/tools/harness.mjs') && ['harness', () => run('node workflow/tools/harness.mjs --check')],
+  // the stop points: every project with configured agents (or hook files) is checked here too, standalone through the CLI
+  ['harness', () => standalone
+    ? (() => {
+        const hasHooks = (standalone.agents?.length > 0)
+          || ['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.opencode/plugins/stop-points.js'].some((p) => existsSync(p));
+        if (!hasHooks) return { ok: true, note: 'no agents configured' };
+        const r = spawnSync(process.execPath, [standalone.cliBin, '--project', root, 'harness', '--check'], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+        return { ok: r.status === 0, out: (r.stdout ?? '') + (r.stderr ?? '') };
+      })()
+    : existsSync('workflow/tools/harness.mjs') ? run('node workflow/tools/harness.mjs --check')
+      : { ok: true }],
   ['surfaces', () => {
     // what the product is used on (project.surfaces): a list that makes sense, and a phone or desktop app as an app of its own
     const { names, problems } = surfacesOf(config);

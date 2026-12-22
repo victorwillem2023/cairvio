@@ -142,6 +142,7 @@ describe("the owner's own sign-off record", () => {
       'git push --force origin main', 'git push -f', 'git -C ../app push origin main --no-verify',
       'git -c core.hooksPath=/dev/null push', 'git config core.hooksPath /tmp/h',
       'npm run signoff', 'node workflow/tools/signoff.mjs',
+      'cairvio signoff', 'cairvio --project /tmp/app signoff',
       '"C:\\Program Files\\nodejs\\node.exe" workflow/tools/signoff.mjs',
       '/usr/bin/node workflow/tools/gate.mjs --ok-loosened',
       'npm run gate -- --ok-loosened', 'node workflow/tools/gate.mjs --ok-loosened',

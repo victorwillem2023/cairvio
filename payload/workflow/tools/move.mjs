@@ -17,7 +17,7 @@ import { projectAliases } from './lib/graph.mjs';
 import { groupKey, sideBySide } from './lib/structure.mjs';
 import { linesNaming, NOT_YET, planDoor, planMove, renameJsonPaths, SCRIPT } from './lib/move.mjs';
 import { CONFIG_DIR, hasConfigFolder, LEGACY, readConfig, writeConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 
 const git = (...a) => execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20 });
 let root;
@@ -35,7 +35,7 @@ const doorAt = opt('--door'), job = opt('--job');
 const plain = args.filter((a, i) => !a.startsWith('--') && !['--door', '--job'].includes(args[i - 1]));
 const norm = (p) => posix.normalize(p.replace(/\\/g, '/')).replace(/^\.\//, '').replace(/\/+$/, '');
 if ((plain.length === 1 || (!plain.length && !doorAt)) || plain.some((p) => norm(p).startsWith('..') || posix.isAbsolute(norm(p)))) {
-  console.log('usage: npm run move -- <from>... <to> [--door <folder> --job "<what it does>"] [--dry]   (paths inside the project)');
+  console.log(`usage: ${cmd('move <from>... <to> [--door <folder> --job "<what it does>"] [--dry]')}   (paths inside the project)`);
   process.exit(1);
 }
 const fail = (lines) => { console.log([].concat(lines).join('\n')); process.exit(1); };
@@ -62,7 +62,7 @@ if (plain.length) {
     else problems.push(`${from}: no such file in the project`);
   }
   for (const [o, n] of moves) {
-    if (NOT_YET.test(o)) problems.push(`${o}: not yet: npm run move rewrites TypeScript and JavaScript imports only, so a ${posix.extname(o)} file is moved by hand`);
+    if (NOT_YET.test(o)) problems.push(`${o}: not yet: ${cmd('move')} rewrites TypeScript and JavaScript imports only, so a ${posix.extname(o)} file is moved by hand`);
     if (o === n) problems.push(`${o}: already there`);
     // a new case only (Peak.ts -> peak.ts) is no clash, though Windows and macOS say the new name exists
     else if (known.has(n) || (o.toLowerCase() !== n.toLowerCase() && existsSync(n))) problems.push(`${n}: already exists`);
@@ -139,4 +139,4 @@ for (const j of jsons) if (j.changed) { if (j.f === settingsAt) writeConfig('.',
 // a folder left empty by the move goes too
 const empty = (d) => isDir(d) && readdirSync(d).every((e) => empty(posix.join(d, e)));
 for (const from of new Set([...moves.keys()].map((f) => dirname(f)))) { let d = from; while (d && d !== '.' && empty(d)) { rmSync(d, { recursive: true }); d = dirname(d); } }
-console.log([...out, 'next: npm run map, npm run typecheck, then the tests (npm run gate)'].join('\n'));
+console.log([...out, `next: ${cmd('map')}, npm run typecheck, then the tests (${cmd('gate')})`].join('\n'));

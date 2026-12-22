@@ -1,7 +1,8 @@
 // The gate's policy checks, kept apart so gate.mjs stays small: no spike code on main, an image that holds only what runs, model calls only through one wrapper,
 // outbound hosts and IP rules as code, the licences of what the app uses, a person's sign-off on sensitive files, migrations that never change once they ran, and docs that change with what they cover.
 // Each entry is [name, () => { ok, out?, note? }] or false when it does not apply, the same shape as the gate's own steps.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { staleDocs, parseNameStatus } from './doccovers.mjs';
 import { imageProblems } from './dockercheck.mjs';
 import { ipRuleProblems, unlistedEgress } from './network.mjs';
@@ -14,11 +15,25 @@ import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
 import { standalone } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted, orphanedBaselineRules } from './loosened.mjs';
+import { guardState, guardRecord, guardRemovals, guardSeed, guardRecordPath } from './guardsettings.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
 
+/**
+ * The guard settings (sensitive.paths, naming) now vs at `base` and vs the last recorded state: taking either out is said.
+ * While the guards are present and nothing was recorded yet, the record is written (the gate and doctor share this).
+ */
+export function guardLoosenings({ gitOk, base, readText, write }) {
+  const now = guardState(readText);
+  const before = guardState((p) => gitOk('show', `${base}:${p}`));
+  const record = guardRecord(readText(guardRecordPath()));
+  const seed = guardSeed(now, record);
+  if (seed && write) write(guardRecordPath(), seed);
+  return guardRemovals(now, before, record);
+}
+
 /** Unaccepted rule, baseline, and smoke-walk loosenings compared with `base`. Shared by the gate check and --ok-loosened. */
-export function unacceptedLoosenings({ config, gitOk, base, readText }) {
+export function unacceptedLoosenings({ config, gitOk, base, readText, write }) {
   const smokeFiles = (gitOk('ls-tree', '-r', '-z', '--name-only', base, '--', 'tests/smoke') ?? '').split('\0').filter((f) => f.endsWith('.json'));
   const show = (path) => {
     const prior = gitOk('show', `${base}:${path}`);
@@ -50,6 +65,7 @@ export function unacceptedLoosenings({ config, gitOk, base, readText }) {
       smokeFiles,
     }),
     ...orphaned,
+    ...guardLoosenings({ gitOk, base, readText, write }),
   ], readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
 }
 
@@ -58,7 +74,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   return [
   ['loosened', () => {
     // a rule bent to fit the code, an exception accepted into the baseline, or a smoke walk deleted/weakened is the owner's call (lib/loosened.mjs)
-    const lines = unacceptedLoosenings({ config, gitOk, base, readText });
+    const lines = unacceptedLoosenings({ config, gitOk, base, readText, write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t); } });
     if (standalone && lines.length) return { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call: restore the prior rules or baseline, or tell the owner what you would loosen and why. They accept it with cairvio gate --ok-loosened in their own terminal.` };
     return lines.length ? { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }
       : { ok: true, note: 'no rule loosened' };

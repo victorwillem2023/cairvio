@@ -20,7 +20,7 @@ import { renderDocsIndex } from './lib/docsindex.mjs';
 import { lines } from './lib/text.mjs';
 import { contractsOf } from './lib/contracts.mjs';
 import { globToRegExp } from './lib/glob.mjs';
-import { readConfig } from './lib/config.mjs'; import { standalone } from './lib/standalone.mjs';
+import { readConfig } from './lib/config.mjs'; import { cmd, standalone } from './lib/standalone.mjs';
 
 const root = standalone?.projectRoot ?? execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
@@ -81,7 +81,7 @@ for (const f of listed.filter((x) => x.endsWith('.md') && matchesAny(x, config.d
 
 if (process.argv.includes('--check')) {
   const stale = pages.filter(([f, want]) => (existsSync(f) ? readFileSync(f, 'utf8').replace(/\r\n/g, '\n') : '') !== want).map(([f]) => f);
-  if (stale.length) { console.error(`${stale.join(', ')} ${stale.length === 1 ? 'is' : 'are'} out of date (made from the code and the config): run npm run map`); process.exit(1); }
+  if (stale.length) { console.error(`${stale.join(', ')} ${stale.length === 1 ? 'is' : 'are'} out of date (made from the code and the config): run ${cmd('map')}`); process.exit(1); }
   console.log('map: up to date');
 } else {
   // (its folder too: the infra map goes into docs/run/, which a project making infrastructure before its run stage does not have yet)

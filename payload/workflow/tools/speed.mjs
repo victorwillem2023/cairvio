@@ -30,7 +30,7 @@ import { builtPages, pageRoots, startupFiles } from './lib/perfbudget.mjs';
 import { LINES, median, speedVerdict, timedSteps, walkVerdict } from './lib/speed.mjs';
 import { hasWeb, surfacesOf } from './lib/surfaces.mjs';
 import { readConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 
 const BASELINE_AT = standalone ? '.cairvio/speed-baseline.json' : 'workflow/tools/speed-baseline.json';
 const uiScript = (name) => (standalone
@@ -112,7 +112,7 @@ async function main() {
   const inSession = gitDir !== common;
   // one baseline, in the main folder, read by every session: the measure a session is held to is never its own
   const BASELINE = join(dirname(common), BASELINE_AT);
-  if (inSession && args.includes('--update')) console.log('speed: a baseline is taken in the main folder only (npm run speed -- --update there); timing against the one there');
+  if (inSession && args.includes('--update')) console.log(`speed: a baseline is taken in the main folder only (${cmd('speed --update')} there); timing against the one there`);
   if (!hasWeb(surfacesOf(config).names)) { console.log(`speed: no web pages (project.surfaces: ${surfacesOf(config).names.join(', ')})`); return 0; }
   const browserAt = uiScript('browser.mjs');
   if (!browserAt || !existsSync(browserAt)) { console.log('speed: not timed: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)'); return 0; }
@@ -158,7 +158,7 @@ async function main() {
   const judged = (head, base, note = '') => {
     const plain = `${head.replace(/; today's numbers are its baseline$/, '')}${note}`;
     if (shared || other) { console.log(`${plain}; ${shared ? 'on a shared runner' : `on another computer than the baseline's (${file.machine})`}: shown, not judged`); return false; }
-    if (!base && inSession) { console.log(`${plain}; not judged yet: no baseline for it (npm run speed in the main folder takes one)`); return false; }
+    if (!base && inSession) { console.log(`${plain}; not judged yet: no baseline for it (${cmd('speed')} in the main folder takes one)`); return false; }
     return true;
   };
   let ok = true;
@@ -207,7 +207,7 @@ async function main() {
     served?.stop();
   }
   if (!shared && !other && !inSession && (JSON.stringify(baselines) !== JSON.stringify(saved) || JSON.stringify(walkBaselines) !== JSON.stringify(savedWalks))) {
-    writeFileSync(BASELINE, `${JSON.stringify({ note: 'Each page and each timed walk step on a slow phone the first time (ms), on this computer, in the main folder; every session is held to it. Slower than this, with a little room, fails. npm run speed -- --update takes today\'s numbers again, with the owner\'s yes. Commit it with the next settings.', machine: MACHINE, pages: baselines, walks: walkBaselines }, null, 2)}\n`);
+    writeFileSync(BASELINE, `${JSON.stringify({ note: `Each page and each timed walk step on a slow phone the first time (ms), on this computer, in the main folder; every session is held to it. Slower than this, with a little room, fails. ${cmd('speed --update')} takes today's numbers again, with the owner's yes. Commit it with the next settings.`, machine: MACHINE, pages: baselines, walks: walkBaselines }, null, 2)}\n`);
     console.log(`speed: the baseline is in ${BASELINE_AT}; commit it with the next settings`);
   }
   return ok ? 0 : 1;

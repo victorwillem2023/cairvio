@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { buildGraph, projectAliases } from './lib/graph.mjs';
 import { codeFiles } from './lib/flows.mjs';
 import { configFrom, readConfig, updateConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { changeBase } from './lib/branch.mjs';
 import { globToRegExp } from './lib/glob.mjs';
@@ -81,7 +81,7 @@ if (flag('--where')) {
   const path = `${DIR}/${String(n).padStart(3, '0')}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}.md`;
   mkdirSync(DIR, { recursive: true });
   writeFileSync(path, proposalText({ number: n, title, day: today, map: start }));
-  console.log(`${path}: fill in each part and edit the map in it; then the card waits for the owner (npm run arch -- --approve ${n} or --decline ${n} "<why>")`);
+  console.log(`${path}: fill in each part and edit the map in it; then the card waits for the owner (${cmd(`arch --approve ${n}`)} or --decline ${n} "<why>")`);
 } else if (flag('--proposals')) {
   const all = proposals();
   console.log(all.length ? all.map((p) => `${String(p.number).padStart(3, '0')} ${p.state.padEnd(9)} ${p.title}`).join('\n') : `no proposals yet (${DIR})`);
@@ -126,7 +126,7 @@ if (flag('--where')) {
   writeFileSync(p.path, setState(readFileSync(p.path, 'utf8'), `declined ${today}: ${why}`));
   console.log(`declined: ${p.path} keeps the case and your reason, so it is not argued again without something new`);
 } else {
-  if (!map?.list?.length) { console.log('no module map yet: /arch design draws the first one with you (npm run arch -- --draft shows the code as it is)'); process.exit(0); }
+  if (!map?.list?.length) { console.log(`no module map yet: /arch design draws the first one with you (${cmd('arch --draft')} shows the code as it is)`); process.exit(0); }
   const bad = mapProblems(map);
   for (const l of unreadLines()) console.log(l);
   console.log(`${map.list.length} modules, ${(map.packages ?? []).length} packages, ${(map.wiring ?? []).length} wiring files${bad.length ? `; the map has problems:\n${bad.map((l) => `  ${l}`).join('\n')}` : ', no loops'}`);

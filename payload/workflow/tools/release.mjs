@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { MAIN } from './lib/branch.mjs';
 import { readConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { appLines, nextVersion, withVersion } from './lib/release.mjs';
 import { surfacesOf } from './lib/surfaces.mjs';
 
@@ -35,7 +35,7 @@ if (!args.includes('--apps')) {
   if (!names.includes('package')) stop('this project is not a package other apps use (project.surfaces); an app ships with /ship and its deploy');
   const kind = args.find((a) => !a.startsWith('--'));
   const to = nextVersion(version, kind);
-  if (!to) stop(`say how big: npm run release -- patch (a fix), minor (something new, nothing breaks) or major (an app must change its code), or a version above ${version ?? 'none yet'}`);
+  if (!to) stop(`say how big: ${cmd('release patch')} (a fix), minor (something new, nothing breaks) or major (an app must change its code), or a version above ${version ?? 'none yet'}`);
   if (git('rev-parse', '--abbrev-ref', 'HEAD') !== MAIN) stop(`a release is made on ${MAIN}, after the change is shipped there`);
   if (git('status', '--porcelain')) stop('there are uncommitted files: ship or put them away first, so the release holds only what is on main');
   if (git('tag', '--list', `v${to}`)) stop(`v${to} is a tag already`);

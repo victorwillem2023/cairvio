@@ -59,7 +59,9 @@ export function check(context) {
   const hooks = expectedHooks(context.runtimeRoot);
   const file = join(context.worktreeRoot, '.claude/settings.json');
   if (!existsSync(file)) throw Error('Missing .claude/settings.json. Run cairvio harness --sync --agent claude.');
-  const actual = JSON.parse(readFileSync(file, 'utf8'));
+  let actual;
+  try { actual = JSON.parse(readFileSync(file, 'utf8')); }
+  catch { throw Error('.claude/settings.json is not valid JSON: the stop points were overwritten. Run cairvio harness --sync --agent claude to put them back.'); }
   if (actual.disableAllHooks) throw Error('Claude hooks are disabled.');
   for (const [event, groups] of Object.entries(hooks)) {
     for (const group of groups) for (const entry of group.hooks) {

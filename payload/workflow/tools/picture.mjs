@@ -40,7 +40,7 @@ import { GENERATED } from './lib/shipped.mjs';
 import { namesFile, asName, nameProblem, readNames } from './lib/names.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
 const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
@@ -56,7 +56,7 @@ let cardSmall = false, pageLooks = 0;
 const showFigure = (lines) => console.log(['figure:', ...lines, 'end of figure'].join('\n'));
 // the code reader for the change's steps (lib/codereader.mjs): the project's own, or none
 const parser = built ? await loadParser(process.cwd()) : null;
-if (trouble === null && (!topic || !/^[\w.-]+$/.test(topic))) { console.log('usage: npm run picture -- <topic> [--files a,b] [--built]   or   npm run picture -- --trouble "<json>"'); process.exit(1); }
+if (trouble === null && (!topic || !/^[\w.-]+$/.test(topic))) { console.log(`usage: ${cmd('picture <topic> [--files a,b] [--built]')}   or   ${cmd('picture --trouble "<json>"')}`); process.exit(1); }
 const config = readConfig();
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
 // a part's name and what it does: "parts" in the config, a name alone or { name, does }

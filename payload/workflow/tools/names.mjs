@@ -14,7 +14,7 @@ import { readConfig } from './lib/config.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { partOf } from './lib/picture.mjs';
 import { FOLDER_NAME, namesFile, flatNames, readNames, sayPath, sortedNamesText, unnamed, usedCodeNames } from './lib/names.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 
 const NAMES_FILE = namesFile();
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
@@ -106,5 +106,5 @@ const every = [...missing.map((m) => 'missing: ' + m.key + (m.hint ? '\t' + m.hi
   ...code.map((c) => 'missing: ' + c.name + ' (used in ' + c.uses + ' files; ' + c.file + ')' + (c.hint ? '\t' + c.hint : ''))];
 const shown = args.includes('--all') ? every : every.slice(0, 150);
 for (const l of shown) console.log(l);
-if (shown.length < every.length) console.log('missing: ' + (every.length - shown.length) + ' more (npm run names -- --all)');
+if (shown.length < every.length) console.log(`missing: ${every.length - shown.length} more (${cmd('names --all')})`);
 if (every.length) console.log('next: add each to ' + NAMES_FILE + ' as "<path or code name>": "<name>", at most four words, said like a noun that can start a sentence ("The results panel", "Route scoring"); then run this again');

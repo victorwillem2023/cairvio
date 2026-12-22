@@ -5,6 +5,7 @@
 //   npm run load -- smoke | load | stress | spike | soak   [--url <address>]   [--script-only]
 //   (--script-only prints the k6 script to keep and change by hand in load/, which then wins over the made one)
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { cmd } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,7 +20,7 @@ process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 
 const config = readConfig();
 const args = process.argv.slice(2);
 const kind = args.find((a) => KINDS[a]);
-if (!kind) { console.log(`usage: npm run load -- <kind> [--url <address>]\n${Object.entries(KINDS).map(([k, v]) => `  ${k.padEnd(7)} ${v}`).join('\n')}`); process.exit(1); }
+if (!kind) { console.log(`usage: ${cmd('load <kind> [--url <address>]')}\n${Object.entries(KINDS).map(([k, v]) => `  ${k.padEnd(7)} ${v}`).join('\n')}`); process.exit(1); }
 const load = config.performance?.load ?? {};
 const goals = config.performance?.goals ?? {};
 const url = (args.includes('--url') ? args[args.indexOf('--url') + 1] : load.url) ?? `http://127.0.0.1:${config.session?.mainPort ?? 8787}`;

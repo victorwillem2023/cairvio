@@ -9,6 +9,7 @@
 // from the environment (TF_VAR_*, HCLOUD_*, AWS_*, ARM_*, GOOGLE_*, SCW_*, OVH_*, DIGITALOCEAN_*, PULUMI_*, and launch.credentials)
 // and are handed to the container by name, never printed. The saved plan can hold secrets: it stays beside git's own data.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { cmd } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +33,7 @@ const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--allow-
 const config = readConfig();
 const files = git('ls-files', '--cached', '--others', '--exclude-standard', '--', config.map?.infraDir ?? 'infra').split('\n').filter(Boolean);
 const stack = stacks(files, config.map?.infraDir ?? 'infra', config.launch?.iac).find((s) => s.dir === dir);
-if (!stack) stop(`Name a stack: npm run infra-plan -- <folder>. The stacks: ${stacks(files, config.map?.infraDir ?? 'infra', config.launch?.iac).map((s) => s.dir).join(', ') || 'none yet (/launch makes them)'}.`);
+if (!stack) stop(`Name a stack: ${cmd('infra-plan <folder>')}. The stacks: ${stacks(files, config.map?.infraDir ?? 'infra', config.launch?.iac).map((s) => s.dir).join(', ') || 'none yet (/launch makes them)'}.`);
 
 const plans = join(resolve(root, git('rev-parse', '--git-common-dir')), 'infra-plans');
 mkdirSync(plans, { recursive: true });
@@ -75,7 +76,7 @@ function plan() {
   try { expect = existsSync(expectFile) ? parseExpect(readFileSync(expectFile, 'utf8')) : null; } catch (e) { stop(e.message); }
   const allowDestroy = args.flatMap((a, i) => (args[i - 1] === '--allow-destroy' ? [a] : []));
   // allowing a destroy is the owner's decision, typed at a terminal: an agent (no terminal) or CI is refused
-  if (allowDestroy.length && (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI)) stop(`--allow-destroy is for the owner at a terminal: run "npm run infra-plan -- ${stack.dir} --allow-destroy ${allowDestroy.join(' --allow-destroy ')}" yourself, after a backup.`);
+  if (allowDestroy.length && (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI)) stop(`--allow-destroy is for the owner at a terminal: run "${cmd(`infra-plan ${stack.dir} --allow-destroy ${allowDestroy.join(' --allow-destroy ')}`)}" yourself, after a backup.`);
   const protect = config.launch?.protect ? new RegExp(config.launch.protect, 'i') : PROTECTED;
   const naming = { rules: config.naming?.resources ?? [], labels: config.launch?.labels ?? [] };
   const review = reviewPlan(changes, { expect, protect, allowDestroy, naming });
@@ -87,9 +88,9 @@ function plan() {
 }
 
 async function apply() {
-  if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI) stop('The apply is for the owner at a terminal: run it yourself (npm run infra-apply -- ' + stack.dir + ').');
+  if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI) stop(`The apply is for the owner at a terminal: run it yourself (${cmd(`infra-apply ${stack.dir}`)}).`);
   const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : null;
-  if (!meta) stop(`No saved plan for ${stack.dir}: npm run infra-plan -- ${stack.dir} first.`);
+  if (!meta) stop(`No saved plan for ${stack.dir}: ${cmd(`infra-plan ${stack.dir}`)} first.`);
   if (!meta.ok) stop(`The saved plan for ${stack.dir} did not pass its review: fix that and plan again.`);
   if (meta.print !== print()) stop(`Files in ${stack.dir} changed after the plan was made: plan again, so what is applied is what was read.`);
   if (!meta.changes) stop(`${stack.dir}: the plan has no changes, nothing to apply.`);

@@ -6,11 +6,12 @@
 //   node workflow/tools/launchcheck.mjs dist/index.html          a built page: robots.txt and sitemap.xml beside it
 // Reads only public pages; sends nothing anywhere else. Exit 1 when a problem is found; warnings are for the owner to judge.
 import { existsSync, readFileSync } from 'node:fs';
+import { cmd } from './lib/standalone.mjs';
 import { dirname, join } from 'node:path';
 import { pageProblems, robotsProblems, sitemapUrls } from './lib/launchcheck.mjs';
 
 const target = process.argv[2];
-if (!target) { console.log('Name the page: npm run launch-check -- <https address, or a built .html file>'); process.exit(1); }
+if (!target) { console.log(`Name the page: ${cmd('launch-check <https address, or a built .html file>')}`); process.exit(1); }
 const live = /^https?:\/\//.test(target);
 const get = async (u) => { try { const r = await fetch(u, { signal: AbortSignal.timeout(15_000), redirect: 'follow' }); return r.ok ? { body: await r.text(), bytes: Number(r.headers.get('content-length')) || 0 } : null; } catch { return null; } };
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);

@@ -23,6 +23,7 @@ import { createInterface } from 'node:readline/promises';
 import { randomInt, createPublicKey } from 'node:crypto';
 import { matchesAny } from './lib/glob.mjs';
 import { CHECKLIST, SIGNERS, SIGNOFFS, deadPaths, fingerprint, makeKey, publicOf, parseSigners, sensitiveFiles, signerRow, signoffRow, signoffVerdict } from './lib/signoff.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { changeBase, MAIN } from './lib/branch.mjs';
 import { readConfig } from './lib/config.mjs';
 
@@ -43,8 +44,8 @@ const pubFile = `${keyFile}.pub`;
 const myKey = () => (existsSync(keyFile) && existsSync(pubFile) ? readFileSync(pubFile, 'utf8').trim() : null);
 
 if (args.includes('--show-key')) {
-  console.log(myKey() ?? (existsSync(keyFile) ? `signoff: your key (${keyFile}) has no public half written beside it yet: npm run signoff -- --init asks your passphrase once and writes it`
-    : `signoff: no key yet (${keyFile}): npm run signoff -- --init makes one`));
+  console.log(myKey() ?? (existsSync(keyFile) ? `signoff: your key (${keyFile}) has no public half written beside it yet: ${cmd('signoff --init')} asks your passphrase once and writes it`
+    : `signoff: no key yet (${keyFile}): ${cmd('signoff --init')} makes one`));
   process.exit(0);
 }
 
@@ -62,7 +63,7 @@ function listOnly() {
   console.log([
     `sensitive.paths (${paths.length}): ${paths.map((p) => `${p}${dead.includes(p) ? ' (covers no file)' : ` (${sensitiveFiles(all, [p], matchesAny).length} files)`}`).join(', ')}`,
     files.length ? `This change touches ${files.length}: ${files.join(', ')}` : 'This change touches no sensitive file.',
-    files.length ? (signed ? `This version is signed (${fingerprint(files, read)}).` : 'This version is not signed: the owner runs npm run signoff in their own terminal.') : '',
+    files.length ? (signed ? `This version is signed (${fingerprint(files, read)}).` : `This version is not signed: the owner runs ${cmd('signoff')} in their own terminal.`) : '',
   ].filter(Boolean).join('\n'));
   process.exit(0);
 }
@@ -80,7 +81,7 @@ async function secret(q) {
   rl._writeToOutput = (s) => { if (s.startsWith(q)) write.call(rl, s); };
   try { return await rl.question(q); } finally { rl._writeToOutput = write; process.stdout.write('\n'); }
 }
-const signersText = () => read(SIGNERS) ?? `# Signers\n\nWho may sign off a change to the sensitive files (\`sensitive.paths\`): each person's public key, written by \`npm run signoff -- --init\` or \`--add-signer\`, never by hand. A signer added after the first is endorsed by an existing one; the gate trusts only the signers on main. Read workflow/guides/SENSITIVE.md.\n\n| Who | Public key | Added | Endorsed by |\n|---|---|---|---|\n`;
+const signersText = () => read(SIGNERS) ?? `# Signers\n\nWho may sign off a change to the sensitive files (\`sensitive.paths\`): each person's public key, written by \`${cmd('signoff --init')}\` or \`--add-signer\`, never by hand. A signer added after the first is endorsed by an existing one; the gate trusts only the signers on main. Read ${standalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}.\n\n| Who | Public key | Added | Endorsed by |\n|---|---|---|---|\n`;
 
 /** A key made before the public half was kept beside it (or copied from another computer without it): ask the passphrase once. */
 async function recordPublicKey() {
@@ -105,19 +106,19 @@ if (args.includes('--init')) {
   if (parseSigners(read(SIGNERS)).some((s) => s.key === key)) { rl.close(); console.log(`signoff: you are in ${SIGNERS} already`); process.exit(0); }
   if (parseSigners(read(SIGNERS)).length) {
     rl.close();
-    console.log(`signoff: ${SIGNERS} has signers already, so one of them adds you:\n  npm run signoff -- --add-signer "<your name>" ${key}`);
+    console.log(`signoff: ${SIGNERS} has signers already, so one of them adds you:\n  ${cmd(`signoff --add-signer "<your name>" ${key}`)}`);
     process.exit(0);
   }
   const who = (await rl.question(`Your name [${git('config', 'user.name') ?? ''}]: `)).trim() || git('config', 'user.name') || '';
   if (!who) stop('no name');
   rl.close();
   writeFileSync(SIGNERS, `${signersText().replace(/\n*$/, '\n')}${signerRow({ who, key, date: today })}\n`);
-  console.log(`signoff: you are the first signer in ${SIGNERS}. Commit it on main on its own (the gate trusts the signers on main; no push needed): node workflow/scripts/session.mjs --commit-notes "Sign-offs: the first signer". Then sign off changes.`);
+  console.log(`signoff: you are the first signer in ${SIGNERS}. Commit it on main on its own (the gate trusts the signers on main; no push needed): ${standalone ? 'cairvio session' : 'node workflow/scripts/session.mjs'} --commit-notes "Sign-offs: the first signer". Then sign off changes.`);
   process.exit(0);
 }
 
 const privateKey = existsSync(keyFile) ? readFileSync(keyFile, 'utf8') : null;
-if (!privateKey) stop(`you have no key yet: npm run signoff -- --init`);
+if (!privateKey) stop(`you have no key yet: ${cmd('signoff --init')}`);
 await recordPublicKey();
 // who may sign is read where the gate reads it (lib/policy.mjs): the list on main (where the branch left it, and the local main
 // itself), and this folder's own copy. A session folder made before the signer went onto main has an older copy, and going by
@@ -125,14 +126,14 @@ await recordPublicKey();
 const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : changeBase(git) ?? 'HEAD'; // where the gate starts too
 const onMain = [git('show', `${base}:${SIGNERS}`), git('show', `${MAIN}:${SIGNERS}`)].filter(Boolean).join('\n');
 const isSigner = (key) => [onMain, read(SIGNERS)].some((text) => parseSigners(text).some((s) => s.key === key));
-if (!isSigner(myKey())) stop(`your key is not in ${SIGNERS}, here or on ${MAIN}: a signer adds you with --add-signer (npm run signoff -- --show-key prints it)`);
+if (!isSigner(myKey())) stop(`your key is not in ${SIGNERS}, here or on ${MAIN}: a signer adds you with --add-signer (${cmd('signoff --show-key')} prints it)`);
 
 /** --add-signer "<name>" <public key>: a signer endorses another person's key with their own. */
 async function addSigner() {
   const at = args.indexOf('--add-signer');
   const [who, key] = [args[at + 1], args[at + 2]];
   if (!who || !key || who.startsWith('--')) stop('say who and their key: --add-signer "<name>" <public key>');
-  try { createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' }); } catch { stop('that is not a public key (npm run signoff -- --show-key prints one)'); }
+  try { createPublicKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'spki' }); } catch { stop(`that is not a public key (${cmd('signoff --show-key')} prints one)`); }
   const passphrase = await secret('Your passphrase (to endorse them): ');
   rl.close();
   let row;
@@ -168,7 +169,7 @@ rl.close();
 let row;
 try { row = signoffRow({ date: today, who, print, files, privateKey, passphrase }); } catch { stop('the passphrase is wrong'); }
 
-if (!existsSync(SIGNOFFS)) writeFileSync(SIGNOFFS, '# Sign-offs\n\nOne row per checked version of the sensitive files (`sensitive.paths`), written by `npm run signoff`, never by hand or by an agent: each row is signed with a signer\'s key (docs/company/SIGNERS.md). Read workflow/guides/SENSITIVE.md for what is checked.\n\n| Date | Who | Fingerprint | Files | Signature |\n|---|---|---|---|---|\n');
+if (!existsSync(SIGNOFFS)) writeFileSync(SIGNOFFS, `# Sign-offs\n\nOne row per checked version of the sensitive files (\`sensitive.paths\`), written by \`${cmd('signoff')}\`, never by hand or by an agent: each row is signed with a signer's key (docs/company/SIGNERS.md). Read ${standalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'} for what is checked.\n\n| Date | Who | Fingerprint | Files | Signature |\n|---|---|---|---|---|\n`);
 appendFileSync(SIGNOFFS, `${row}\n`);
 console.log(`signoff: signed ${files.length} file${files.length === 1 ? '' : 's'} (${print}) in ${SIGNOFFS}; it goes in the same commit as the change`);
 if (!verdict.line?.includes('no signer yet') && !parseSigners(onMain).some((s) => s.key === myKey())) console.log(`  (your key is not on main yet: the gate counts this once ${SIGNERS} with you in it is there)`);

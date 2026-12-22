@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { readConfig } from './lib/config.mjs';
 import { FILE as LEVELS_FILE, readLevels } from './lib/levels.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { codeTest } from './lib/lang.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { affectedTests, buildGraph, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
@@ -42,7 +42,7 @@ const valueOf = (n) => {
 
 if (flag('--help') || flag('-h')) {
   console.log([
-    'Usage: npm run verify -- --plan [--json] [--ship] [--base <ref>] [--files a,b] [--plan-file <path>] [--card <n>]',
+    `Usage: ${cmd('verify --plan [--json] [--ship] [--base <ref>] [--files a,b] [--plan-file <path>] [--card <n>]')}`,
     '',
     'Read-only verification planner: inspects scope, project rules, dependency graph and available tools.',
     'Never installs packages, edits settings, or executes commands from plan text.',

@@ -30,10 +30,11 @@ export const HOLDS_MS = 3 * 60 * 60 * 1000;
 
 /** The verdict on a command, given what the owner said and when: { ok, why }. */
 export function verdict(command, noted, now = Date.now(), ctx = {}) {
-  const mine = ownersOnly(command);
-  if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: workflow/guides/SENSITIVE.md). (workflow/scripts/stop-points.mjs)` };
-  const denied = deniedShell(command);
-  if (denied) return { ok: false, why: `Refused: ${denied}. (workflow/scripts/stop-points.mjs)` };
+  const isStandalone = Boolean(ctx.standalone);
+  const mine = ownersOnly(command, { standalone: isStandalone });
+  if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: ${isStandalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}). (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
+  const denied = deniedShell(command, { standalone: isStandalone });
+  if (denied) return { ok: false, why: `Refused: ${denied}. (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
   const sib = siblingShell(command, ctx);
   if (sib) return { ok: false, why: `Refused: ${sib}. (workflow/scripts/stop-points.mjs)` };
   const word = needsWord(command);
@@ -74,9 +75,9 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
     if (!r) continue;
     if (r === '.cairvio/levels.json' || r === '.cairvio/loosened-ok.json') return 'Refused: ' + r + ' is owner-controlled.';
     if (GUARD_FILES.has(r)) return `Refused: ${relIn(dir)} holds Cairvio's stop-point hooks and is protected. Ask the owner to change it or run cairvio sync.`;
-    if (r === 'docs/company/signoffs.md' || r === 'docs/company/signers.md') return `Refused: ${relIn(dir)} is written only by \`npm run signoff\`, in the owner's own terminal. (workflow/scripts/stop-points.mjs)`;
+    if (r === 'docs/company/signoffs.md' || r === 'docs/company/signers.md') return `Refused: ${relIn(dir)} is written only by \`${standalone ? 'cairvio signoff' : 'npm run signoff'}\`, in the owner's own terminal. (${standalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})`;
     if (r === 'workflow/levels.json') return 'Refused: workflow/levels.json is the owner\'s (how strict the gate is). Propose the change and let the owner make it. (workflow/scripts/stop-points.mjs)';
-    if (r === 'workflow/loosened-ok.json') return 'Refused: workflow/loosened-ok.json is the owner\'s (the rule loosenings they accepted, written by `npm run gate -- --ok-loosened` in their own terminal). (workflow/scripts/stop-points.mjs)';
+    if (r === 'workflow/loosened-ok.json') return `Refused: workflow/loosened-ok.json is the owner's (the rule loosenings they accepted, written by \`${standalone ? 'cairvio gate --ok-loosened' : 'npm run gate -- --ok-loosened'}\` in their own terminal). (workflow/scripts/stop-points.mjs)`;
   }
   if (worktree && main && norm(worktree).toLowerCase() !== norm(main).toLowerCase()) {
     const cur = norm(worktree).toLowerCase(), m = norm(main).toLowerCase();
@@ -254,7 +255,7 @@ export function runHook(mode, input, strict = false) {
     const wts = worktreesOf([cwd]).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts });
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, standalone: strict });
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);

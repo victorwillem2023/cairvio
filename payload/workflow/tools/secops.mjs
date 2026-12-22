@@ -9,6 +9,7 @@
 //   npm run secops -- --enable            turn on Dependabot alerts and security updates for the repository
 // Never fails on a finding (exit 0): it reports. The scanner versions live only in SCANNERS below (Renovate keeps them current).
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { cmd } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -125,4 +126,4 @@ else if (opt('--report') || args.includes('--scan')) {
   if (opt('--out')) writeFileSync(opt('--out'), text);
   else console.log(text);
   if (!opt('--report')) rmSync(dir, { recursive: true, force: true });
-} else console.log('usage: npm run secops -- --scan | --report <dir> [--out <file>] | --publish <file> | --enable');
+} else console.log(`usage: ${cmd('secops --scan | --report <dir> [--out <file>] | --publish <file> | --enable')}`);

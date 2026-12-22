@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { autoMerges, holdSnippet, judgePr, readAlerts, runtimeNode, shortLine, toolImages, updateTools } from './lib/updates.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 
 const short = process.argv.includes('--short');
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
@@ -46,7 +46,7 @@ const toolLine = tools.renovateIdle ? 'Renovate is not running yet: install its 
 const alertsRes = gh(['api', `repos/${repo}/dependabot/alerts?state=open&per_page=100`]);
 const alerts = alertsRes.status === 0 ? readAlerts(json(alertsRes)) : [];
 const alertsOff = alertsRes.status !== 0 ? (/disabled|not enabled|403/i.test(alertsRes.stdout + alertsRes.stderr)
-  ? 'security alerts: off for this repository (npm run secops -- --enable turns them on)'
+  ? `security alerts: off for this repository (${cmd('secops --enable')} turns them on)`
   : 'security alerts: could not be read') : null;
 
 if (short) { console.log([shortLine(prs, alerts, { selfMerging }), alertsOff, toolLine].filter(Boolean).join('; ')); process.exit(0); }

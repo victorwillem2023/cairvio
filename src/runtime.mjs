@@ -255,6 +255,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     namesFile: '.cairvio/names.json',
     baselineFile: '.cairvio/baseline.json',
     modules: project.modules ?? [],
+    agents: project.agents ?? [],
     profile: project.profile,
     language: project.language,
     langSupportsPicking,
@@ -445,6 +446,16 @@ export async function doctor(context, project) {
     if (orphaned.length) {
       throw Error(`Baseline records rules no longer in settings:\n  ${orphaned.join('\n  ')}\nRestore them in cairvio.json / .cairvio/arch-modules.json, or accept the removal with cairvio gate --ok-loosened in your own terminal.`);
     }
+  }
+  {
+    // the sign-off list and the naming rules, once set, are the owner's: a removal in the settings is said here too
+    const guard = await import('../payload/workflow/tools/lib/guardsettings.mjs');
+    const { notAccepted } = await import('../payload/workflow/tools/lib/loosened.mjs');
+    const okPath = join(context.projectRoot, '.cairvio/loosened-ok.json');
+    const okText = existsSync(okPath) ? readFileSync(okPath, 'utf8') : null;
+    const read = (p) => { const at = join(context.projectRoot, p); return existsSync(at) ? readFileSync(at, 'utf8') : null; };
+    const gone = notAccepted(guard.guardRemovals(guard.guardState(read), null, guard.guardRecord(guard.readGuardRecord(context.projectRoot))), okText);
+    if (gone.length) throw Error(`The guard settings were taken out:\n  ${gone.join('\n  ')}\nRestore them in cairvio.json, or accept the removal with cairvio gate --ok-loosened in your own terminal.`);
   }
   console.log('Doctor checks passed.');
 }

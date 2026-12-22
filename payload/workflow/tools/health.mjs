@@ -19,7 +19,7 @@ import { hookProblem } from './lib/hookcheck.mjs';
 import { codeHotspots } from './lib/codestate.mjs';
 import { hotspotLines } from './lib/hotspots.mjs';
 import { readConfig } from './lib/config.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { archHealth, listProposals } from './lib/proposals.mjs';
 import { readdirSync } from 'node:fs';
 import { namePathsInOutput } from './lib/names.mjs';
@@ -128,7 +128,7 @@ if (!process.argv.includes('--offline')) {
     const cmd = standalone?.cliBin ? [standalone.cliBin, 'updates', '--short'] : ['workflow/tools/updates.mjs', '--short'];
     const line = execFileSync(process.execPath, cmd, { encoding: 'utf8', timeout: 40_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     row('dependency updates', line.replace(/^updates: /, ''));
-  } catch { row('dependency updates', 'not checked (npm run updates)'); }
+  } catch { row('dependency updates', `not checked (${cmd('updates')})`); }
 }
 // the stop points must start: a hook script that cannot load lets every commit, push and main-folder edit through (lib/hookcheck.mjs)
 row('stop points', hookProblem('.') ?? 'start');

@@ -23,7 +23,7 @@ import { basename, join } from 'node:path';
 import { addRecord, FINDINGS, otherWords, parseHard, parseReview, recordsText, shipRecord, sizedFrom, tookLines, trendLines, withNote } from './lib/shipped.mjs'; import { cardDates } from './lib/gh.mjs';
 import { shippedFile, shippedRecords } from './lib/codestate.mjs';
 import { featureChats, sessionStart } from './lib/featurechats.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { cmd, standalone } from './lib/standalone.mjs';
 import { tokens as tokenCount } from './lib/sessioncost.mjs';
 import { needs, readLevels, FILE as LEVELS } from './lib/levels.mjs';
 import { over } from './lib/reviewdue.mjs';
@@ -78,11 +78,11 @@ if (argv.includes('--record')) {
   const kept = records.findLast((r) => r.topic === topic);
   const rounds = kept.rounds != null ? `, ${kept.rounds} round${kept.rounds === 1 ? '' : 's'} with you` : '';
   const tokens = kept.tokens ? `, ${tokenCount(kept.tokens)} tokens` : '';
-  console.log(`Kept what it took: ${record.lines} line${record.lines === 1 ? '' : 's'} changed in ${record.files.length} file${record.files.length === 1 ? '' : 's'}${record.days != null ? ` over ${record.days} day${record.days === 1 ? '' : 's'}` : ''}${rounds}${tokens}${record.effort ? `, for a card labelled effort ${record.effort}` : ''} (npm run shipped).`);
+  console.log(`Kept what it took: ${record.lines} line${record.lines === 1 ? '' : 's'} changed in ${record.files.length} file${record.files.length === 1 ? '' : 's'}${record.days != null ? ` over ${record.days} day${record.days === 1 ? '' : 's'}` : ''}${rounds}${tokens}${record.effort ? `, for a card labelled effort ${record.effort}` : ''} (${cmd('shipped')}).`);
   // what only the builder can add: the review's findings, when one ran or was due (by its label, no label counting as medium, or by its size)
   let due = false;
   try { const f = join(main, standalone?.levelsFile ?? LEVELS); const lv = readLevels(existsSync(f) ? readFileSync(f, 'utf8') : null); due = needs(lv.process.review, record.effort ?? 'medium') || over({ lines: record.lines, files: record.files.length }, lv.reviewAt); } catch { /* the levels cannot be read: due is not said */ }
-  if ((chats.reviewed || due) && kept.review == null) console.log(`Not kept yet: what the review ${chats.reviewed ? 'found' : 'was due to find'}: npm run shipped -- --note ${topic} --review "<kind>=<n>, ..." (other=<n> (<a few words>); --review none when it found nothing).`);
+  if ((chats.reviewed || due) && kept.review == null) console.log(`Not kept yet: what the review ${chats.reviewed ? 'found' : 'was due to find'}: ${cmd(`shipped --note ${topic} --review "<kind>=<n>, ..."`)} (other=<n> (<a few words>); --review none when it found nothing).`);
 } else if (argv.includes('--note')) {
   const topic = value('--note');
   const rounds = value('--rounds');

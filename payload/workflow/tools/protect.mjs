@@ -6,6 +6,7 @@
 // The GitHub rule needs gh, admin rights, and a public repository or a paid plan; when GitHub refuses, the local guard still works.
 // A hook that is already there and is not ours is left alone and named.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
+import { cmd } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -35,12 +36,12 @@ function github(check) {
   const list = gh(['api', path]);
   if (list.error) return 'GitHub: not set. gh is not installed (https://cli.github.com), then: gh auth login';
   if (list.status === 0 && JSON.parse(list.stdout || '[]').some((r) => r.name === rule.name && r.enforcement === 'active')) return 'GitHub: main is protected already';
-  if (check) return list.status === 0 ? 'GitHub: main is not protected (run: npm run protect)' : verdict(list.status, list.stdout + list.stderr).line;
+  if (check) return list.status === 0 ? `GitHub: main is not protected (run: ${cmd('protect')})` : verdict(list.status, list.stdout + list.stderr).line;
   const made = gh(['api', '-X', 'POST', path, '--input', '-'], JSON.stringify(rule));
   if (made.status === 0 && flow === 'pr' && project?.audience === 'team') return 'GitHub: main requires a passing gate and one approval. New commits dismiss stale approvals.';
   return verdict(made.status, made.stdout + made.stderr).line;
 }
 
 if (args.includes('--print-hook')) process.stdout.write(hookText(flow));
-else if (args.includes('--check')) console.log([ours() ? 'this computer: the guard is in place' : 'this computer: no guard (run: npm run protect)', github(true)].join('\n'));
+else if (args.includes('--check')) console.log([ours() ? 'this computer: the guard is in place' : `this computer: no guard (run: ${cmd('protect')})`, github(true)].join('\n'));
 else console.log([local(), ...(args.includes('--local') ? [] : [github(false)])].join('\n'));

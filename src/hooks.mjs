@@ -12,7 +12,7 @@ function resolveAgents(agentArg, project) {
     for (const a of list) if (!ADAPTERS.has(a)) throw Error(`Unknown agent "${a}". Supported: ${[...ADAPTERS.keys()].join(', ')}`);
     return list;
   }
-  return project?.agents?.length ? project.agents : ['claude'];
+  return project?.agents ? project.agents : ['claude'];
 }
 
 export function harness(modeOrArgs, context, project = null) {

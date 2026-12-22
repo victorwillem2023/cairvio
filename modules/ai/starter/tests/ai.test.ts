@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import {
   AiRefused,
@@ -18,7 +19,7 @@ import {
   memorySpend,
   type Provider,
   untrusted,
-} from '../src/server/ai';
+} from '../src/server/ai.ts';
 
 // the settings every app must give: a model, its price (here a test price) and both caps; tests change what they test
 const make = (o: Partial<AiSettings> & { provider: Provider }) =>
@@ -205,49 +206,63 @@ describe('the hard stop, retries and the rate limit', () => {
     await refusal(ask(make({ provider: wrong, spend, now: () => new Date('2026-11-16T10:00:00Z') })));
     assert.equal(await spend.spent('month:2026-11'), 0);
   });
-  it('retries when Anthropic reports schema_enforcement_failed and counts tokens from every attempt', async () => {
-    let calls = 0;
-    const spend = memorySpend();
-    const fakeClient = {
-      messages: {
-        parse: async () => {
-          calls++;
-          if (calls === 1) {
-            return {
-              content: [],
-              parsed_output: null,
-              usage: { input_tokens: 1_000_000, output_tokens: 0 },
-              stop_reason: 'schema_enforcement_failed',
-            };
-          }
-          return {
-            content: [{ type: 'text', text: '{"summary":"ok"}' }],
-            parsed_output: { summary: 'ok' },
-            usage: { input_tokens: 1_000_000, output_tokens: 0 },
-            stop_reason: 'end_turn',
-          };
-        },
-      },
-    } as unknown as Parameters<typeof anthropicProvider>[0];
-    const now = () => new Date('2026-11-16T10:00:00Z');
-    assert.deepEqual(await ask(make({ provider: anthropicProvider(fakeClient), spend, now, backoffMs: 1 })), { summary: 'ok' });
-    assert.equal(calls, 2);
-    assert.equal(Math.round((await spend.spent('month:2026-11')) * 100) / 100, 0.2, 'both attempts billed ($0.10 each)');
+  it('uses messages.create with real Anthropic SDK and bills every attempt on partial text, wrong fields, empty answer, max_tokens and schema_enforcement_failed', async () => {
+    const sdkResponse = (body: Record<string, unknown>) =>
+      new Response(JSON.stringify({
+        id: 'msg_test',
+        type: 'message',
+        role: 'assistant',
+        model: 'test-model',
+        stop_sequence: null,
+        ...body,
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
 
-    // exhausted schema_enforcement_failed retries still bill every attempt and refuse with bad-answer
-    const spendFail = memorySpend();
-    const alwaysFail = {
-      messages: {
-        parse: async () => ({
-          content: [],
-          parsed_output: null,
-          usage: { input_tokens: 1_000_000, output_tokens: 0 },
-          stop_reason: 'schema_enforcement_failed',
-        }),
-      },
-    } as unknown as Parameters<typeof anthropicProvider>[0];
-    assert.equal(await refusal(ask(make({ provider: anthropicProvider(alwaysFail), spend: spendFail, now, retries: 1, backoffMs: 1 }))), 'bad-answer');
-    assert.equal(Math.round((await spendFail.spent('month:2026-11')) * 100) / 100, 0.2, 'failed retries stay billed');
+    const clientWith = (replies: Array<Record<string, unknown>>) => {
+      let idx = 0;
+      const seenBodies: Array<Record<string, unknown>> = [];
+      const fakeFetch: typeof fetch = async (_url, init) => {
+        seenBodies.push(JSON.parse(String(init?.body ?? '{}')));
+        const next = replies[Math.min(idx++, replies.length - 1)];
+        return sdkResponse(next);
+      };
+      return {
+        client: new Anthropic({ apiKey: 'test-key', maxRetries: 0, fetch: fakeFetch }),
+        seenBodies,
+      };
+    };
+
+    const now = () => new Date('2026-11-16T10:00:00Z');
+    const usage = { input_tokens: 1_000_000, output_tokens: 0 };
+
+    // 1. schema_enforcement_failed then valid -> retries and bills both attempts, sending output_config
+    {
+      const spend = memorySpend();
+      const { client, seenBodies } = clientWith([
+        { content: [], usage, stop_reason: 'schema_enforcement_failed' },
+        { content: [{ type: 'text', text: '{"summary":"ok"}' }], usage, stop_reason: 'end_turn' },
+      ]);
+      assert.deepEqual(await ask(make({ provider: anthropicProvider(client), spend, now, backoffMs: 1 })), { summary: 'ok' });
+      assert.equal(seenBodies.length, 2);
+      assert.ok(seenBodies[0].output_config, 'request must include output_config');
+      assert.equal(Math.round((await spend.spent('month:2026-11')) * 100) / 100, 0.2);
+    }
+
+    // 2. Partial/cut-off text, wrong fields, empty answer, and max_tokens:
+    //    each returns no data, keeps token counts, retries, and refuses with bad-answer when exhausted.
+    const badCases: Array<[string, Record<string, unknown>]> = [
+      ['partial text', { content: [{ type: 'text', text: '{"summary":"cut off' }], usage, stop_reason: 'end_turn' }],
+      ['wrong fields', { content: [{ type: 'text', text: '{"wrong":42}' }], usage, stop_reason: 'end_turn' }],
+      ['empty answer', { content: [], usage, stop_reason: 'end_turn' }],
+      ['max_tokens', { content: [{ type: 'text', text: '{"summary":"cut' }], usage, stop_reason: 'max_tokens' }],
+    ];
+    for (const [label, reply] of badCases) {
+      const spend = memorySpend();
+      const { client, seenBodies } = clientWith([reply, reply]);
+      const reason = await refusal(ask(make({ provider: anthropicProvider(client), spend, now, retries: 1, backoffMs: 1 })));
+      assert.equal(reason, 'bad-answer', `${label}: expected bad-answer`);
+      assert.equal(seenBodies.length, 2, `${label}: expected 2 attempts`);
+      assert.equal(Math.round((await spend.spent('month:2026-11')) * 100) / 100, 0.2, `${label}: both attempts must be billed`);
+    }
   });
   it('stops one user past their calls a minute, and not the others', async () => {
     const ai = make({ provider: fakeProvider(() => ({ summary: 'ok' })), userCallsPerMinute: 2 });

@@ -339,7 +339,7 @@ export function createAi(s: AiSettings) {
  *  within its one timeout. The answer is asked for in the schema's shape and parsed by the SDK. Another provider is another function of the same type in this file, never a call elsewhere. */
 export function anthropicProvider(client = new Anthropic({ maxRetries: 0 })): Provider {
   return async (c) => {
-    const r = await client.messages.parse(
+    const r = await client.messages.create(
       {
         model: c.model,
         max_tokens: c.maxTokens,
@@ -349,14 +349,26 @@ export function anthropicProvider(client = new Anthropic({ maxRetries: 0 })): Pr
       },
       { signal: c.signal },
     );
-    const schemaFailed = (r.stop_reason as string) === 'schema_enforcement_failed';
+    const refused = r.stop_reason === 'refusal';
     const text = r.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+    let data: unknown = null;
+    if (!refused && r.stop_reason !== 'max_tokens' && (r.stop_reason as string) !== 'schema_enforcement_failed' && text.trim()) {
+      try {
+        const parsed = c.schema.safeParse(JSON.parse(text));
+        if (parsed.success) data = parsed.data;
+      } catch {
+        data = null;
+      }
+    }
+    const schemaFailed =
+      (r.stop_reason as string) === 'schema_enforcement_failed' ||
+      (!refused && data === null);
     return {
-      data: schemaFailed ? null : (r.parsed_output ?? null),
+      data,
       text,
       inputTokens: r.usage.input_tokens,
       outputTokens: r.usage.output_tokens,
-      refused: r.stop_reason === 'refusal',
+      refused,
       schemaFailed,
     };
   };

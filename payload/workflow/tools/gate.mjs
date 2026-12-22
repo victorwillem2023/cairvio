@@ -27,7 +27,8 @@ import { checkPackages, describeMissing, packagesFix } from '../../workflow/scri
 import { gateOnlySettings, KIT_TESTS, testPlan } from './lib/testplan.mjs'; import { sourceRoots, testAdvice } from './lib/testadvice.mjs';
 import { errorRuleFindings, notRead } from './lib/errorrules.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { buildGraph, affectedTests, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
 import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines, withLock } from './lib/testrun.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
 import { findViolations, newViolations, violationLine } from './lib/boundaries.mjs';
@@ -56,7 +57,7 @@ import { captureCheckEvidence } from './lib/history-session.mjs';
 import { unlisted } from './lib/envcheck.mjs';
 import { nodeOutOfStep, tofuUnpinned, unpinnedTools } from './lib/versions.mjs';
 import { namingProblems } from './lib/naming.mjs';
-import { policySteps, dataAdvice } from './lib/policy.mjs';
+import { policySteps, dataAdvice, unacceptedLoosenings } from './lib/policy.mjs';
 import { dueChecks, missingPartners } from './lib/checks.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
@@ -122,9 +123,7 @@ if (standalone) {
 if (flag('--ok-loosened')) await okLoosened();
 async function okLoosened() {
   const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
-  const smokeFiles = (gitOk('ls-tree', '-r', '-z', '--name-only', base, '--', 'tests/smoke') ?? '').split('\0').filter((f) => f.endsWith('.json'));
-  const open = notAccepted(loosenedSince({ configFrom, ruleKeys: CONFIG_FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: DEFAULTS.baseline,
-    show: (p) => gitOk('show', `${base}:${p}`), readText: read, smokeFiles }), read(OK_FILE));
+  const open = unacceptedLoosenings({ config, gitOk, base, readText: read });
   if (!open.length) { console.log('nothing loosened that you have not accepted'); process.exit(0); }
   console.log(`This change loosens the code rules:\n${open.map((l) => `  ${l}`).join('\n')}`);
   if (!process.stdin.isTTY || process.env.CI) { console.log('Only the owner accepts this, typing in their own terminal (no pipe, no agent).'); process.exit(1); }
@@ -133,6 +132,7 @@ async function okLoosened() {
   const answer = (await rl.question('Accept these? Type yes: ')).trim().toLowerCase();
   rl.close();
   if (answer !== 'yes') { console.log('not accepted'); process.exit(1); }
+  mkdirSync(dirname(OK_FILE), { recursive: true });
   writeFileSync(OK_FILE, acceptText(open, read(OK_FILE), new Date().toISOString().slice(0, 10)));
   console.log(`accepted: ${OK_FILE} records it; commit it with the change`);
   process.exit(0);
@@ -377,6 +377,7 @@ if (flag('--update-baseline') || listing) {
     process.exit(0);
   }
   const written = taken ? withParts(baseline, next, taken.parts) : next;
+  mkdirSync(dirname(baselineFile), { recursive: true });
   writeFileSync(baselineFile, JSON.stringify(written, null, 2) + '\n');
   const left = taken ? unrecorded(written, next, groupKey).length : 0; // what --take left out
   console.log(taken ? `baseline written, only ${[...taken.parts].join(', ')}${left ? `; ${left} other exceptions stay unrecorded (npm run health lists them)` : ''}`

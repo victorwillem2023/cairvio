@@ -9,11 +9,23 @@ function parseGateFlags(args) {
   const out = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (['--all', '--fresh', '--ship'].includes(a)) { out.push(a); continue; }
+    if (['--all', '--fresh', '--ship', '--update-baseline', '--ok-loosened', '--unrecorded'].includes(a)) { out.push(a); continue; }
     if (a === '--base') {
       const ref = args[++i];
       if (!ref || ref.startsWith('-')) throw Error('--base needs a Git ref');
       out.push('--base', ref);
+      continue;
+    }
+    if (a === '--allow-growth') {
+      const reason = args[++i];
+      if (!reason || reason.startsWith('-')) throw Error('--allow-growth needs a reason');
+      out.push('--allow-growth', reason);
+      continue;
+    }
+    if (a === '--take') {
+      const parts = args[++i];
+      if (!parts || parts.startsWith('-')) throw Error('--take needs baseline part names');
+      out.push('--take', parts);
       continue;
     }
     throw Error('Unsupported gate option: ' + a);

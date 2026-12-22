@@ -174,6 +174,10 @@ export function deniedShell(command) {
       return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
+    const isCairvio = toks.some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t));
+    if (isCairvio && toks.includes('--ok-loosened')) {
+      return '`--ok-loosened` runs only in the owner\'s own terminal';
+    }
     const cfgAt = toks.indexOf('config');
     if (cfgAt > 0 && ['set', 'edit'].includes(toks[cfgAt + 1])
       && toks.slice(0, cfgAt).some((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.mjs)?$/i.test(t))) {

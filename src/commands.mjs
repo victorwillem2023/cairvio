@@ -10,7 +10,7 @@ export const COMMANDS = new Map([
   ['status', { summary: 'Show project and worktree status', usage: 'status [--commands]', status: 'ready' }],
   ['doctor', { summary: 'Verify project config, pin, levels and hooks', usage: 'doctor', status: 'ready' }],
   ['board', { summary: 'Manage the GitHub backlog board (--next, --search, --triage, ...)', usage: 'board --next [N] | --labels | --search TEXT | ...', status: 'ready', tool: 'board' }],
-  ['gate', { summary: 'Preview affected tests or run the project gate', usage: 'gate --list | [--all] [--fresh] [--ship] [--base REF]', status: 'ready' }],
+  ['gate', { summary: 'Preview affected tests or run the project gate', usage: 'gate --list | [--all] [--fresh] [--ship] [--base REF] [--update-baseline] [--allow-growth REASON] [--take PARTS] [--unrecorded] [--ok-loosened]', status: 'ready' }],
   ['work', { summary: 'Create a local session worktree from main', usage: 'work TOPIC', status: 'ready', requireWorktreeRoot: true }],
   ['ship', { summary: 'Check a committed session for local fast-forward', usage: 'ship --check', status: 'ready', requireWorktreeRoot: true }],
   ['session', { summary: 'Manage session worktrees (--list, --resume, --serve, --finish, ...)', usage: 'session --list | --resume | --serve | --finish | ...', status: 'ready', requireWorktreeRoot: true }],

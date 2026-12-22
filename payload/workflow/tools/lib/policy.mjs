@@ -17,29 +17,42 @@ import { OK_FILE, loosenedSince, notAccepted } from './loosened.mjs';
 
 export { dataAdvice } from './datacheck.mjs';
 
+/** Unaccepted rule, baseline, and smoke-walk loosenings compared with `base`. Shared by the gate check and --ok-loosened. */
+export function unacceptedLoosenings({ config, gitOk, base, readText }) {
+  const smokeFiles = (gitOk('ls-tree', '-r', '-z', '--name-only', base, '--', 'tests/smoke') ?? '').split('\0').filter((f) => f.endsWith('.json'));
+  const show = (path) => {
+    const prior = gitOk('show', `${base}:${path}`);
+    if (!standalone || path !== config.baseline) return prior;
+    // No installer seeds the baseline. Compare new sections against empty lists or counts.
+    const before = JSON.parse(prior ?? '{}');
+    const current = JSON.parse(readText(path) ?? '{}');
+    for (const [key, value] of Object.entries(current)) {
+      if (value && typeof value === 'object') before[key] ??= Array.isArray(value) ? [] : {};
+    }
+    // The standalone gate starts every configured ratchet at zero.
+    before.ratchets ??= {};
+    for (const { name } of config.ratchets ?? []) before.ratchets[name] ??= 0;
+    return JSON.stringify(before);
+  };
+  return notAccepted(loosenedSince({
+    configFrom: standalone?.configAt ?? configFrom,
+    ruleKeys: FILES.rules.keys,
+    config,
+    baselineFile: config.baseline,
+    defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
+    show,
+    readText,
+    smokeFiles,
+  }), readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
+}
+
 /** The steps, from what the gate already knows: the config, git, the base commit, the code files, the docs. */
 export function policySteps({ config, git, gitOk, base, files, isTest, matchesAny, readText, docTexts, phase, advise = () => {} }) {
   return [
   ['loosened', () => {
     // a rule bent to fit the code, an exception accepted into the baseline, or a smoke walk deleted/weakened is the owner's call (lib/loosened.mjs)
-    const smokeFiles = (gitOk('ls-tree', '-r', '-z', '--name-only', base, '--', 'tests/smoke') ?? '').split('\0').filter((f) => f.endsWith('.json'));
-    const show = (path) => {
-      const prior = gitOk('show', `${base}:${path}`);
-      if (!standalone || path !== config.baseline) return prior;
-      // No installer seeds the baseline. Compare new sections against empty lists or counts.
-      const before = JSON.parse(prior ?? '{}');
-      const current = JSON.parse(readText(path) ?? '{}');
-      for (const [key, value] of Object.entries(current)) {
-        if (value && typeof value === 'object') before[key] ??= Array.isArray(value) ? [] : {};
-      }
-      // The standalone gate starts every configured ratchet at zero.
-      before.ratchets ??= {};
-      for (const { name } of config.ratchets ?? []) before.ratchets[name] ??= 0;
-      return JSON.stringify(before);
-    };
-    const lines = notAccepted(loosenedSince({ configFrom: standalone?.configAt ?? configFrom, ruleKeys: FILES.rules.keys, config, baselineFile: config.baseline, defaultBaseline: standalone ? config.baseline : DEFAULTS.baseline,
-      show, readText, smokeFiles }), readText(standalone ? '.cairvio/loosened-ok.json' : OK_FILE));
-    if (standalone && lines.length) return { ok: false, out: lines.join('\n') + '\nRestore the prior rules or baseline and ask the owner to review the change.' };
+    const lines = unacceptedLoosenings({ config, gitOk, base, readText });
+    if (standalone && lines.length) return { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call: restore the prior rules or baseline, or tell the owner what you would loosen and why. They accept it with cairvio gate --ok-loosened in their own terminal.` };
     return lines.length ? { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }
       : { ok: true, note: 'no rule loosened' };
   }],

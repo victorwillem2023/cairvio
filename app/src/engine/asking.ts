@@ -1,23 +1,23 @@
 import { execFile } from 'node:child_process';
 import { COMMANDS } from '../../../src/commands.mjs';
-import type { Answer, Asking, Block, Command, Phase, Tone, Who } from '../shared/types';
+import { SKILLS } from '../shared/skills';
+import type { Answer, Asking, Block, Command, Extra, Phase, Tone, Who } from '../shared/types';
 
 /** What Cairvio can tell about a project. Each of these only reads: none of them writes a file or changes anything on GitHub. */
 const ASKINGS: (Asking & { args: string[] })[] = ([
-  ['weeks', 'How it goes', 'What got finished', 'Per week, and what moved since', ['retro']],
-  ['cards', 'How it goes', 'What a card really takes', 'Small, medium and large, measured', ['shipped']],
-  ['use', 'How it goes', 'AI use this week', 'By model, by command and by day', ['cost']],
-  ['health', 'How it goes', 'Code health', 'The numbers behind the advice', ['health']],
-  ['ready', 'Before people rely on it', 'What is still missing', 'For the step to production', ['phase', '--ready', 'production']],
-  ['costs', 'Before people rely on it', 'What it costs to run', 'Per month, with the source of each price', ['costs']],
-  ['licences', 'Safety', 'What your app is built on', 'And whether you may use it', ['licences']],
-  ['access', 'Safety', 'Who can get in', 'People and keys that reach the project', ['access']],
-  ['updates', 'Safety', 'Updates that wait', 'Take it, look first, or hold', ['updates']],
-  ['main', 'Safety', 'Main branch', 'Guarded against accidents', ['protect', '--check']],
-  ['signoff', 'Safety', 'Changes that need your signature', 'Money, health and personal data', ['signoff', '--list']],
-  ['modules', 'Cairvio itself', 'Extras you can switch on', 'Parts of Cairvio, on or off', ['module', 'list']],
-  ['doctor', 'Cairvio itself', 'Is everything set up right?', 'Version, rules and hooks', ['doctor']],
-] as [string, string, string, string, string[]][]).map(([id, group, title, about, args]) => ({ id, group, title, about, args, command: `cairvio ${args.join(' ')}` }));
+  ['week', 'weeks', 'How it goes', 'What got finished', 'Per week, and what moved since', ['retro']],
+  ['week', 'cards', 'How it goes', 'What a card really takes', 'Small, medium and large, measured', ['shipped']],
+  ['week', 'use', 'How it goes', 'AI use this week', 'By model, by command and by day', ['cost']],
+  ['week', 'health', 'How it goes', 'Code health', 'The numbers behind the advice', ['health']],
+  ['safety', 'main', 'Safety', 'Main branch', 'Guarded against accidents', ['protect', '--check']],
+  ['safety', 'updates', 'Safety', 'Updates that wait', 'Take it, look first, or hold', ['updates']],
+  ['safety', 'access', 'Safety', 'Who can get in', 'People and keys that reach the project', ['access']],
+  ['safety', 'licences', 'Safety', 'What your app is built on', 'And whether you may use it', ['licences']],
+  ['safety', 'signoff', 'Safety', 'Changes that need your signature', 'Money, health and personal data', ['signoff', '--list']],
+  ['safety', 'doctor', 'Safety', 'Is everything set up right?', 'Version, rules and hooks', ['doctor']],
+  ['safety', 'ready', 'Before people rely on it', 'What is still missing', 'For the step to production', ['phase', '--ready', 'production']],
+  ['safety', 'costs', 'Before people rely on it', 'What it costs to run', 'Per month, with the source of each price', ['costs']],
+] as [Asking['tab'], string, string, string, string, string[]][]).map(([tab, id, group, title, about, args]) => ({ tab, id, group, title, about, args, command: `cairvio ${args.join(' ')}` }));
 
 export const askings = (): Asking[] => ASKINGS.map(({ args: _args, ...a }) => a);
 
@@ -57,7 +57,23 @@ const NEEDS: [RegExp, string][] = [
 ];
 const missing = (out: string) => [...out.matchAll(/^ {2}- (.+)$/gm)].map(([, what]) => ({ text: NEEDS.find(([test]) => test.test(what!))?.[1] ?? what!, tone: 'warn' as const }));
 
-const EXTRAS: Record<string, string> = { ui: 'Screens', security: 'Security', testing: 'Test helpers', dev: 'Start files', map: 'App map', deploy: 'Going online', production: 'Running for real people', ai: 'AI in your app', cluster: 'More than one server' };
+const EXTRAS: Record<string, [name: string, about: string]> = {
+  ui: ['Screens', 'Draws screens before they are built, in your style'],
+  security: ['Security', 'Guards what comes into your app, with a guide and tests'],
+  testing: ['Test helpers', 'A clock and data that tests can set themselves'],
+  dev: ['Start files', 'Starts your app with one double-click'],
+  map: ['App map', 'A map of your app, and pages about what it asks for'],
+  deploy: ['Going online', 'What your app needs to run on a server'],
+  production: ['Running for real people', 'Logs, a sign that it runs, and clear errors'],
+  ai: ['AI in your app', 'One place that calls a model, with a limit on what it uses'],
+  cluster: ['More than one server', 'For an app that needs a cluster'],
+};
+/** The extras of a project, from Cairvio's own list. */
+export function extrasIn(out: string): Extra[] {
+  const all = JSON.parse(out.slice(out.indexOf('['))) as { name: string; enabled: boolean; what: string }[];
+  return all.map((m) => ({ id: m.name, name: EXTRAS[m.name]?.[0] ?? m.name, about: EXTRAS[m.name]?.[1] ?? m.what, on: m.enabled }));
+}
+export const extras = async (project: string, program: string) => extrasIn((await run(project, program, ['module', 'list', '--json'])).out);
 
 /** A picture of an answer. What isn't recognised stays in Cairvio's own words, so a new version of it is never shown wrong. */
 export function drawn(id: string, raw: string): Answer {
@@ -117,11 +133,6 @@ const DRAW: Record<string, (out: string) => Block[]> = {
     return list([...row('On this computer', /^this computer: (.+)$/m.exec(out)?.[1]), ...row('On GitHub', /^GitHub: (.+)$/m.exec(out)?.[1])]);
   },
   signoff: (out) => (/nothing needs a sign-off/.test(out) ? list([{ text: 'Nothing here needs your signature', tone: 'plain' }]) : []),
-  modules: (out) => {
-    const all = [...out.matchAll(/^\s*\[\s*(enabled|off)\s*\]\s+(\S+)\s+(.+)$/gm)];
-    const of = (state: string) => all.filter((m) => m[1] === state).map((m) => ({ text: EXTRAS[m[2]!] ?? m[2]!, note: m[3]!, tone: state === 'off' ? 'plain' as const : 'good' as const }));
-    return [...list(of('enabled'), 'On'), ...list(of('off'), 'Off')];
-  },
 };
 
 /** "claude-opus-5-6" as people say it. */
@@ -146,16 +157,6 @@ export function readWho(out: string): Who[] {
 }
 export const who = async (project: string, program: string) => readWho((await run(project, program, ['models', 'profiles', '--json'])).out);
 
-/** The skills of the agent, in everyday words. The rest of the list comes from Cairvio itself. */
-const SKILLS: [name: string, about: string, needs?: string][] = [
-  ['next', 'What to do now'], ['work', 'Work on a card, from plan to push', 'A card number, or what you want'], ['idea', 'Put an idea or a bug on the board', 'The idea'],
-  ['shape', 'Is this idea worth building?', 'The idea'], ['estimate', 'What would this really take?', 'A card number or an idea'], ['spec', 'Write a plan without building it', 'A card number'],
-  ['spike', 'Try something out and throw it away', 'The question'], ['ui', 'Design a screen, or look for a style', 'A card number, or “look”'], ['debug', 'Find out why something goes wrong', 'What you saw'],
-  ['check', 'Run the checks and say what failed'], ['review', 'Look at finished work with fresh eyes', 'The session'], ['arch', 'Choose how your app is built', '“design”, or one question'],
-  ['anatomy', 'How one part is built, and how to tidy it', 'The part'], ['advise', 'Ask an advisory board a big question', 'The question'], ['docs', 'Bring the pages up to date', 'What to change, or “catch-up”'],
-  ['tidy', 'Clean up the board'], ['lesson', 'Remember a correction for good', 'The rule'], ['retro', 'Look back at the week'], ['secops', 'Go through the security report'],
-  ['launch', 'Decide where your app runs'], ['market', 'Find your first users'], ['models', 'Choose which model does what'], ['setup', 'A tour of Cairvio in this project'],
-];
 /** Said by the window, where Cairvio's own line is written for a programmer. */
 const ABOUT: Record<string, string> = {
   status: 'Where the project stands now', doctor: 'Is Cairvio set up right?', board: 'The cards, and what comes first', gate: 'Run the checks', work: 'Make a folder for a new session', ship: 'Can this session go to main?',
@@ -172,6 +173,6 @@ const ABOUT: Record<string, string> = {
 };
 
 export const commands = (): Command[] => [
-  ...SKILLS.map(([name, about, needs]): Command => ({ name: `/${name}`, about, usage: `/${name}`, skill: true, ...(needs ? { needs } : {}) })),
+  ...SKILLS.map(({ name, about, needs }): Command => ({ name: `/${name}`, about, usage: `/${name}`, skill: true, ...(needs ? { needs } : {}) })),
   ...[...COMMANDS].filter(([name, c]) => c.status === 'ready' && name !== 'help' && name !== 'version').map(([name, c]): Command => ({ name, about: ABOUT[name] ?? c.summary, usage: `cairvio ${c.usage ?? name}` })),
 ];

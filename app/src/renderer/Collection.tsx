@@ -14,7 +14,7 @@ export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const count = (n: number) => (n > 1 ? <small>{n} versions</small> : null);
 
 /** Everything the sessions of a project made, in one place, with the versions of one thing behind each other. */
-export function Collection({ project, onSession, onPage, onDrawing, onArchitecture }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onArchitecture: () => void }) {
+export function Collection({ project, onSession, onPage, onDrawing, onArchitecture, onBack }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onArchitecture: () => void; onBack: () => void }) {
   const [all, setAll] = useState<MadeBy[] | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
@@ -46,7 +46,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const now = looks.at(-1);
   return (
     <main className="main">
-      <header className="top"><h1>Collection</h1></header>
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1></header>
       <div className="scroll"><div className="column wide">
         {!all && <p className="thinking soft"><span className="spin" />Looking for what was made</p>}
         {all && !kinds.length && <p className="soft">Pictures, plans you approved, drawings and pages show up here as the work goes on.</p>}
@@ -129,6 +129,12 @@ function useThing(by: MadeBy, thing: Made) {
     return () => { here = false; };
   }, [by.session, thing.id, inside]);
   return { src, inside };
+}
+
+/** A picture small, without its name. Nothing while it isn't there. */
+export function Thumb({ by, thing }: { by: MadeBy; thing: Made }) {
+  const { src } = useThing(by, thing);
+  return src ? <img src={src} alt="" /> : null;
 }
 
 function Whole({ by, thing }: { by: MadeBy; thing: Made }) {

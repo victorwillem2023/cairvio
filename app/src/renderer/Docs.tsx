@@ -8,7 +8,7 @@ import { PointList } from './Points';
 const { cairvio } = window;
 const day = (at: number) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long' });
 
-export function Docs({ project, first, onOpen }: { project: Project; first: string | null; onOpen: (id: string) => void }) {
+export function Docs({ project, first, onOpen, onBack }: { project: Project; first: string | null; onOpen: (id: string) => void; onBack: () => void }) {
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [why, setWhy] = useState('');
   const [path, setPath] = useState(first);
@@ -32,7 +32,7 @@ export function Docs({ project, first, onOpen }: { project: Project; first: stri
   if (doc) return <Page key={doc.path} project={project} doc={doc} docs={docs!} onBack={() => setPath(null)} onPage={setPath} onOpen={onOpen} />;
   return (
     <main className="main">
-      <header className="top"><h1>Docs</h1><label className="find"><Icon name="search" /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" aria-label="Find a page" /></label></header>
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Docs</h1><label className="find"><Icon name="search" /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a page" aria-label="Find a page" /></label></header>
       <div className="scroll"><div className="column wide">
         {!docs && <p className="thinking soft"><span className="spin" />Reading your docs</p>}
         {why && <p className="notice">{why}</p>}

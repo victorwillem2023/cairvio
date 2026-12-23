@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started } from '../shared/types';
+import logo from './brand/logo.svg';
 import { Architecture } from './Architecture';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
 import { Docs } from './Docs';
 import { Find } from './Find';
+import { Goes } from './Goes';
+import { ProjectPage } from './ProjectPage';
 import { Session } from './Session';
 import { Settings } from './Settings';
-import { Sidebar, type Where } from './Sidebar';
+import { placesIn, Sidebar, type Where } from './Sidebar';
 import { Begin, Start } from './Start';
 import { Studio } from './Studio';
 
@@ -119,6 +122,8 @@ export function App() {
   if (!project) {
     return (
       <main className="welcome">
+        <img src={logo} alt="" width="86" height="96" />
+        <span className="wordmark">CAIRVIO</span>
         <h1>What do you want to work on?</h1>
         <p>Pick the folder of a project you have, or start one with a few questions.</p>
         <div className="choices"><button className="button main" onClick={addProject}>Open a project</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button></div>
@@ -130,6 +135,7 @@ export function App() {
   const named = (p: Project): Project => ({ ...p, name: starts.find((s) => s.path && s.path === p.path)?.name || p.name });
   const open = start && !start.done ? start : undefined;
   const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setPlace(p); setVisit((n) => n + 1); };
+  const toProject = () => visitPlace('project');
   return (
     <div className="shell">
       <Sidebar
@@ -142,10 +148,12 @@ export function App() {
         : unmade && !begun ? <Begin onBegun={setUnmade} />
         : open && (unmade || place === 'start') ? <Start key={open.id} s={open} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
         : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} onSession={setOpenId} />
-        : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} />
-        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} />
+        : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
+        : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={project} start={start} places={placesIn(project, open)} onPlace={visitPlace} />
+        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onBack={toProject} />
+        : place === 'goes' ? <Goes key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} onBack={toProject} />
         : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
-        : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} />
+        : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
         : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
     </div>
   );

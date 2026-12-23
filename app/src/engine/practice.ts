@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Advice, Advised, Card, Phase, Point, SessionInfo, Who } from '../shared/types';
+import type { Advice, Advised, Card, Extra, Phase, Point, SessionInfo, Who } from '../shared/types';
+import { extrasIn } from './asking';
 import { patch, type Drawer } from './draw';
 import { advise } from './health';
 import { isPointed } from './pointed';
@@ -162,7 +163,11 @@ export function practice(pace = 350): AgentQuery {
   return ({ prompt, options }) => {
     const stop = { now: false };
     const play = run(prompt, options ?? {}, pace, stop);
-    return Object.assign(play, { interrupt: async () => { stop.now = true; return undefined; } });
+    return Object.assign(play, {
+      interrupt: async () => { stop.now = true; return undefined; },
+      setModel: async () => undefined,
+      supportedModels: async () => [{ value: 'default', displayName: 'Practice', description: '', resolvedModel: 'practice' }, { value: 'quick', displayName: 'Practice, quicker', description: '' }],
+    });
   };
 }
 
@@ -260,7 +265,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       const input = { command: 'npm install leftover', description: 'Install a package' };
       const call = uuid();
       yield msg([{ type: 'tool_use', id: call, name: 'Bash', input }]);
-      const ok = await options.canUseTool?.('Bash', input, { signal: new AbortController().signal, toolUseID: call, suggestions: [], requestId: call } as never);
+      const ok = await options.canUseTool?.('Bash', input, { signal: new AbortController().signal, toolUseID: call, suggestions: [], requestId: call, decisionReason: 'It runs code from a package this project never used.' } as never);
       yield { type: 'user', uuid: uuid(), ...base, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: ok?.behavior === 'allow' ? 'added 1 package' : 'The person said no', is_error: ok?.behavior !== 'allow' }] } } as unknown as SDKMessage;
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.2s)', DRIFT));
       yield* use('Read', { file_path: 'shots/before-bruges.png' }, [drawing(3)]);
@@ -521,7 +526,8 @@ export function practiceProject(path: string, grown = false): string {
 }
 
 /** What Cairvio would answer about the practice project, in the words the real one uses. */
-export const practiceAnswers: { raw: Record<string, string>; before: (phase: Phase) => string[]; who: Who[] } = {
+export const practiceAnswers: { extras: Extra[]; raw: Record<string, string>; before: (phase: Phase) => string[]; who: Who[] } = {
+  extras: extrasIn(JSON.stringify(['ai', 'cluster', 'deploy', 'dev', 'map', 'production', 'security', 'testing', 'ui'].map((name) => ({ name, enabled: ['dev', 'map', 'testing', 'ui'].includes(name), what: name })))),
   who: [{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude' }, { step: 'build', model: 'Claude Sonnet 5.6', agent: 'claude' }, { step: 'review', model: 'GPT 5.5', agent: 'codex' }],
   before: (phase) => ['Hearing about it when something fails', ...(phase === 'production' ? ['A backup that was put back once', 'A way back to the last version'] : [])],
   raw: {

@@ -3,11 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
-import { askings, commands, drawn, model, readWho, stillMissing } from '../src/engine/asking';
+import { askings, commands, drawn, extrasIn, model, readWho, stillMissing } from '../src/engine/asking';
 import { readSettings, saidIn, saveRules } from '../src/engine/settings';
 import { ownPackages } from '../src/engine/starting';
 import { lookAtSwitch, switchOn } from '../src/engine/switchon';
 import { ALWAYS, CHECKS } from '../src/shared/checks';
+
+// Starting git and npm takes up to a second per call on Windows, and longer when other tests run beside it.
+vi.setConfig({ testTimeout: 60_000 });
 
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
 function project(levels: string | null = '{\n  "phase": "prototype",\n  "checks": {\n    "size": "fail"\n  },\n  "process": {},\n  "reach": "direct"\n}\n') {
@@ -125,7 +128,8 @@ test('answers become a picture, from the real lines', () => {
   expect(stillMissing(true, 'Nothing missing for the pilot phase.')).toEqual([]);
   expect(() => stillMissing(false, 'Error: no such file')).toThrow(/couldn’t say/);
   expect(() => stillMissing(true, 'Something new')).toThrow(/couldn’t say/);
-  expect(drawn('modules', '  [enabled] ui           screens: the /ui boards\n  [  off  ] security     the input guards').blocks).toMatchObject([{ title: 'On', rows: [{ text: 'Screens' }] }, { title: 'Off', rows: [{ text: 'Security', note: 'the input guards' }] }]);
+  expect(extrasIn('[{"name":"ui","enabled":true,"what":"screens"},{"name":"brand-new","enabled":false,"what":"something new"}]')).toMatchObject([{ id: 'ui', name: 'Screens', on: true }, { id: 'brand-new', name: 'brand-new', about: 'something new', on: false }]);
+  expect(() => extrasIn('Cairvio: No cairvio.json in this worktree.')).toThrow();
   expect(askings().map((a) => drawn(a.id, 'Something entirely new').blocks)).toEqual(askings().map(() => []));
 });
 

@@ -38,6 +38,8 @@ export function Live({ session, turn, page, onPointed, onDraw, onClose }: { onDr
   return (
     <section className="live" aria-label="Your app">
       <header>
+        {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
+        <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
         <button className="tool" disabled={!live?.canBack} onClick={() => cairvio.app.back()} aria-label="Back"><Icon name="back" /></button>
         <button className="tool" disabled={!live} onClick={() => cairvio.app.reload()} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
         <span className="name dim">{path}</span>
@@ -48,7 +50,6 @@ export function Live({ session, turn, page, onPointed, onDraw, onClose }: { onDr
         </div>
         <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live} aria-pressed={live?.pointing ?? false} onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
         <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
-        <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
       </header>
       {missed && <p className="hint">This screen could not be copied.</p>}
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}

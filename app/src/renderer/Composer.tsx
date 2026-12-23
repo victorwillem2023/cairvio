@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Pointed } from '../shared/types';
 import { Icon } from './Icon';
 
@@ -9,9 +9,11 @@ interface Props {
   /** What the person pointed at in their app, sent along with the words. */
   pointed?: Pointed[];
   onDrop?: (id: string) => void;
+  /** Stands at the left of the words. */
+  before?: ReactNode;
 }
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before }: Props) {
   const [text, setText] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
   const send = () => { if (text.trim()) { onSend(text); setText(''); } };
@@ -26,6 +28,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop }: 
           ))}
         </ul>
       )}
+      {before}
       <textarea
         ref={field} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}

@@ -29,6 +29,7 @@ async function play() {
     if (step.item) { note('item/started', { item: { ...step.item, status: 'inProgress', aggregatedOutput: null } }); if (step.ask) { const r = await ask(step.ask.method, { itemId: step.item.id, ...step.ask.params }); appendFileSync(set.log, JSON.stringify({ answered: r }) + '\\n'); } note('item/completed', { item: step.item }); }
     else if (step.ask) { const r = await ask(step.ask.method, { itemId: 'x', ...step.ask.params }); appendFileSync(set.log, JSON.stringify({ answered: r }) + '\\n'); }
     else if (step.say) { note('item/agentMessage/delta', { itemId: 'm', delta: step.say }); note('item/completed', { item: { type: 'agentMessage', id: 'm', text: step.say } }); }
+    else if (step.note) note(step.note.method, step.note.params);
     else if (step.fail) { note('turn/completed', { turn: { id: 't' + turn, status: 'failed', error: step.fail } }); return; }
   }
   note('turn/completed', { turn: { id: 't' + turn, status: 'completed', error: null } });
@@ -43,6 +44,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     'thread/start': { thread: { id: T }, model: 'gpt-x' }, 'thread/resume': { thread: { id: T }, model: 'gpt-x' }, 'turn/start': { turn: { id: 't' + (turn + 1), status: 'inProgress' } },
     'account/rateLimits/read': { rateLimits: { primary: { usedPercent: 100, resetsAt: 1900000000 }, secondary: { usedPercent: 40, resetsAt: 1950000000 } } },
     'hooks/list': { data: [{ hooks: [...['userPromptSubmit', 'preToolUse'].map((eventName) => ({ eventName, source: 'project', command: set.hook ?? 'node workflow/scripts/stop-points.mjs', enabled: true, trustStatus: trusted ? 'trusted' : 'untrusted' })), ...(set.hooks ?? [])] }] },
+    'model/list': { data: [{ model: 'gpt-z', displayName: 'Z', description: '', hidden: false, isDefault: false }, { model: 'gpt-own', displayName: 'Own', description: '', hidden: false, isDefault: true }] },
     'skills/list': { data: [{ cwd: '', skills: set.skills ?? [], errors: [] }] }, 'thread/read': { thread: { turns: set.saved ?? [] } }, 'account/login/start': { authUrl: 'https://auth.example/x' },
   }[m.method];
   if (m.id !== undefined) out({ id: m.id, result: result ?? {} });
@@ -61,9 +63,9 @@ function fake(set: Record<string, unknown>) {
   return { program: () => ({ command: process.execPath, args: [script] }), env: { ...process.env, FAKE: JSON.stringify({ log, ...set }) }, heard, log, dir };
 }
 
-function session(set: Record<string, unknown>, guarded = false, info: Partial<SessionInfo> = {}) {
+function session(set: Record<string, unknown>, guarded = false, info: Partial<SessionInfo> = {}, more: Partial<Tools> = {}) {
   const f = fake(set);
-  const tools: Tools = { query: codex(f.program, () => guarded), history: codexHistory(f.program, f.env), signIn: async () => true, changed: () => {}, env: f.env };
+  const tools: Tools = { query: codex(f.program, () => guarded), history: codexHistory(f.program, f.env), signIn: async () => true, changed: () => {}, env: f.env, ...more };
   const s = new Session({ id: 's', project: f.dir, title: 'T', agent: 'codex', state: 'quiet', stages: [], updated: 0, ...info }, tools);
   const until = (kind: string | null) => vi.waitFor(() => { const v = s.view(); if ((v.question?.kind ?? null) !== kind || v.state === 'working') throw Error(JSON.stringify([v.state, v.question])); return v; }, { timeout: 15_000, interval: 10 });
   return { s, until, ...f };
@@ -86,8 +88,47 @@ describe('Codex as the agent', () => {
     await until(null);
     const turns = heard().filter((h) => h.method === 'turn/start').map((h) => (h.params as unknown as { input: { text: string }[] }).input[0]!.text);
     expect(turns).toEqual(['$work 7', 'done']);
-    // whatever the person's own Codex settings say, it asks before it changes anything here
-    expect(heard().find((h) => h.method === 'thread/start')?.params).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' });
+    // whatever the person's own Codex settings say, it works in the project by itself, and its own reviewer looks at the rest
+    expect(heard().find((h) => h.method === 'thread/start')?.params).toMatchObject({ sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' });
+    s.close();
+  });
+
+  it('asks before each step when the person wants that, also from the next words on', async () => {
+    let asks = true;
+    const { s, until, heard } = session({ turns: [[{ say: 'Hi.' }], [{ say: 'Bye.' }]] }, false, {}, { asks: () => asks });
+    s.say('one');
+    await until(null);
+    expect(heard().find((h) => h.method === 'thread/start')?.params).toMatchObject({ sandbox: 'read-only', approvalsReviewer: 'user' });
+    asks = false; s.asksChanged();
+    s.say('two');
+    await until(null);
+    await vi.waitFor(() => { expect(heard().filter((h) => h.method === 'turn/start').at(-1)?.params).toMatchObject({ approvalsReviewer: 'auto_review', sandboxPolicy: { type: 'workspaceWrite' } }); });
+    s.close();
+  });
+
+  it('takes the model the person picks with the next words', async () => {
+    const { s, until, heard } = session({ turns: [[{ say: 'Hi.' }], [{ say: 'Bye.' }], [{ say: 'Again.' }]] }, false, {}, { models: { list: () => [{ value: 'gpt-y', name: 'Y', about: '' }], keep: () => {} } });
+    s.say('one');
+    await until(null);
+    await s.useModel('gpt-y');
+    s.say('two');
+    await vi.waitFor(() => { expect(heard().filter((h) => h.method === 'turn/start').at(-1)?.params).toMatchObject({ model: 'gpt-y' }); });
+    await until(null);
+    // Codex holds on to a model it was given, so its own one is asked for by name
+    await s.useModel();
+    s.say('three');
+    await vi.waitFor(() => { expect(heard().filter((h) => h.method === 'turn/start')).toHaveLength(3); });
+    expect(heard().filter((h) => h.method === 'turn/start').at(-1)?.params).toMatchObject({ model: 'gpt-own' });
+    s.close();
+  });
+
+  it('shows a step that its own reviewer refused, with the reason', async () => {
+    const review = (status: string, rationale: string) => ({ note: { method: 'item/autoApprovalReview/completed', params: { targetItemId: 'x', review: { status, rationale } } } });
+    const { s, until } = session({ turns: [[review('approved', 'Fine to do'), review('denied', 'It deletes files outside the project'), { say: 'Hi.' }]] });
+    s.say('one');
+    const said = (await until(null)).items.flatMap((it) => (it.kind === 'say' ? [it.text] : [])).join('\n');
+    expect(said).toContain('It deletes files outside the project');
+    expect(said).not.toContain('Fine to do');
     s.close();
   });
 

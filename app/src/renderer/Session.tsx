@@ -65,8 +65,8 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
       <header className="top">
         <h1>{view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
-        {engines.length > 0 && <button className="button quiet" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="shape" />Change an engine first</button>}
-        {view.app && !app && <button className="button quiet" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        {engines.length > 0 && <button className="button quiet" title="Change an engine first" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="shape" />Change an engine first</button>}
+        {view.app && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
         <button className="button quiet" disabled={!view.agentId || busy} title="Go on in your terminal" onClick={() => cairvio.terminal(view.id)}><Icon name="terminal" />Terminal</button>
       </header>
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
@@ -94,7 +94,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         <Composer placeholder={q ? 'Or say it in your own words' : 'Say what should change'} pointed={pointed} onDrop={(id) => setPointed((l) => l.filter((p) => p.id !== id))}
           onSend={(t) => { follow.current = true; void cairvio.say(view.id, t, pointed.map((p) => p.id)); setPointed([]); }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
-        <p className="foot">{view.model && `${NAMES[view.agent ?? 'claude'].full}, ${view.model}`}{view.account === 'key' && <span className="amber"> · uses an API key, billed per use</span>}{view.account === 'plan' && ' · on your own plan'}</p>
+        {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
       {app && <Live session={view.id} turn={turn} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onClose={() => { setApp(false); setPage(undefined); }} />}

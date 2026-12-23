@@ -31,6 +31,9 @@ const PATHS = {
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
   talk: 'M4 5h16v11H9l-5 4z',
   start: 'M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z',
+  more: 'M6 12v.1M12 12v.1M18 12v.1',
+  folder: 'M4 6h6l2 2h8v11H4z',
+  goes: 'M4 13h4l2.500-7 3.500 12 2.500-5H20',
   other: 'M12 5v3M12 16v3M5 12h3M16 12h3M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
 } as const;
 

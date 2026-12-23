@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Advice, Agents, Card, CardList, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
+import { ask, SKILLS } from '../shared/skills';
 import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
+import { Menu, type Item } from './Menu';
 import { Mark } from './Sidebar';
 
 const { cairvio } = window;
@@ -29,14 +31,24 @@ const slide = (change: () => void) => {
 
 const FEW = 6;
 
-function CardButton({ spot, onPress }: { spot: Spot; onPress: () => void }) {
+/** What else can be done with a card than build it. */
+const WITH_CARD: Item[] = SKILLS.flatMap((s) => (s.card ? [{ value: s.name, label: s.card, act: true }] : []));
+/** What the box can do with the words, besides building it. */
+const WITH_WORDS: Item[] = [{ value: '', label: 'Build it' }, ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : []))];
+/** From this many later cards on the board is worth cleaning up. */
+const MANY = 20;
+
+/** `onSkill`: only in a project that has the skills. */
+interface Press { press: (s: Spot) => void; onSkill?: ((skill: string, card: Card) => void) | undefined }
+
+function CardButton({ spot, press, onSkill }: { spot: Spot } & Press) {
   const { card, session, glow, tag, reasons } = spot;
   const running = session && session.state !== 'quiet';
   const waits = !session && (card.column === 'Blocked' || (tag !== undefined && /^(After|Waits for) /.test(tag)));
   const labels = reasons.length ? reasons : card.labels.includes('bug') ? ['Bug'] : [];
   return (
     <li style={{ viewTransitionName: `card-${card.number}` }}>
-      <button className={`card ${glow ?? ''}`} onClick={onPress} title={card.summary}>
+      <button className={`card ${glow ?? ''}`} onClick={() => press(spot)} title={card.summary}>
         {tag && <span className="why">{tag}</span>}
         <strong>{card.title}</strong>
         <span className="meta">
@@ -45,17 +57,18 @@ function CardButton({ spot, onPress }: { spot: Spot; onPress: () => void }) {
           <span className={waits ? 'go dim' : 'go'}>{running && <Mark state={session.state} />}{session ? 'Open' : card.column === 'In progress' || card.column === 'Waiting for your check' ? 'Go on' : 'Start'}</span>
         </span>
       </button>
+      {onSkill && !session && <Menu label={`More for ${card.title}`} items={WITH_CARD} onPick={(s) => onSkill(s, card)} className="tool"><Icon name="more" /></Menu>}
     </li>
   );
 }
 
-function Column({ title, tone, spots, press, empty }: { title: string; tone: string; spots: Spot[]; press: (s: Spot) => void; empty: string }) {
+function Column({ title, tone, spots, empty, ...on }: { title: string; tone: string; spots: Spot[]; empty: string } & Press) {
   const [all, setAll] = useState(false);
   return (
     <section className="lane">
       <h2><i className={tone} />{title}<span>{spots.length || ''}</span></h2>
       {spots.length === 0 && <p className="dim">{empty}</p>}
-      <ul>{(all ? spots : spots.slice(0, FEW)).map((s) => <CardButton key={s.card.number} spot={s} onPress={() => press(s)} />)}</ul>
+      <ul>{(all ? spots : spots.slice(0, FEW)).map((s) => <CardButton key={s.card.number} spot={s} {...on} />)}</ul>
       {spots.length > FEW && !all && <button className="more" onClick={() => slide(() => setAll(true))}>Show {spots.length - FEW} more</button>}
     </section>
   );
@@ -96,6 +109,8 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
   const [agents, setAgents] = useState<Agents | null>(null);
   useEffect(() => { void cairvio.agents().then(setAgents); }, []);
   const [find, setFind] = useState('');
+  /** The skill the words in the box are for; empty builds it. */
+  const [box, setBox] = useState('');
   const [showLater, setShowLater] = useState(false);
   const [shown, setShown] = useState(24);
 
@@ -114,6 +129,8 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
   const board = useMemo(() => layBoard(list?.ok ? list.cards : [], advice, sessions), [list, advice, sessions]);
   const seen = (spots: Spot[]) => (words ? spots.filter((s) => `#${s.card.number} ${s.card.title}`.toLowerCase().includes(words)) : spots);
   const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => onOpen(session ? session.id : await cairvio.begin({ project: project.path, card }));
+  const skill = async (name: string, said?: string, title?: string) => onOpen(await cairvio.begin({ project: project.path, ...ask(name, said, title) }));
+  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => void skill(name, String(card.number), card.title) } : {}) };
   const later = seen(board.later);
   const { goal, places } = advice ?? {};
 
@@ -121,6 +138,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
+        {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
         {list?.ok && list.cards.length > 0 && (
           <label className="find"><Icon name="search" size={15} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a card" aria-label="Find a card" /></label>
         )}
@@ -144,17 +162,17 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
               <div className="lanes">
-                <Column title="Next" tone="green" spots={seen(board.next)} press={press} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
-                <Column title="Working on it" tone="blue" spots={seen(board.doing)} press={press} empty={words ? 'No match' : 'Nothing is running'} />
-                <Column title="Waiting for your check" tone="amber" spots={seen(board.check)} press={press} empty={words ? 'No match' : 'Nothing to check'} />
-                {board.blocked.length > 0 && <Column title="Blocked" tone="red" spots={seen(board.blocked)} press={press} empty="No match" />}
+                <Column title="Next" tone="green" spots={seen(board.next)} {...on} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
+                <Column title="Working on it" tone="blue" spots={seen(board.doing)} {...on} empty={words ? 'No match' : 'Nothing is running'} />
+                <Column title="Waiting for your check" tone="amber" spots={seen(board.check)} {...on} empty={words ? 'No match' : 'Nothing to check'} />
+                {board.blocked.length > 0 && <Column title="Blocked" tone="red" spots={seen(board.blocked)} {...on} empty="No match" />}
               </div>
               {later.length > 0 && (
                 <section className="rest">
                   <button className="row" aria-expanded={showLater || !!words} onClick={() => setShowLater(!showLater)}>
                     <span className={showLater || words ? 'flip' : ''}><Icon name="down" /></span><span className="name">Later <span className="dim">{later.length}</span></span>
                   </button>
-                  {(showLater || words) && <ul>{later.slice(0, shown).map((s) => <CardButton key={s.card.number} spot={s} onPress={() => press(s)} />)}</ul>}
+                  {(showLater || words) && <ul>{later.slice(0, shown).map((s) => <CardButton key={s.card.number} spot={s} {...on} />)}</ul>}
                   {(showLater || words) && later.length > shown && <button className="more" onClick={() => setShown(shown + 48)}>Show more</button>}
                 </section>
               )}
@@ -164,12 +182,8 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
         </div>
       </div>
       <footer className="dock"><div className="column">
-        <Composer placeholder="Or say what you want to make" onSend={async (text) => onOpen(await cairvio.begin({ project: project.path, text }))} />
-        {agents && agents.here.length > 1 && (
-          <div className="who"><span className="dim" id="who">New work goes to</span>
-            <span className="switch" role="group" aria-labelledby="who">{agents.here.map((a) => <button key={a} aria-pressed={a === agents.pick} onClick={() => void cairvio.pickAgent(a).then(setAgents)}>{NAMES[a].short}</button>)}</span>
-          </div>
-        )}
+        <Composer placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Or say what you want to make'} {...(project.cairvio ? { before: <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" /> } : {})}
+          onSend={async (text) => { setBox(''); if (box) await skill(box, text); else onOpen(await cairvio.begin({ project: project.path, text })); }} />
       </div></footer>
     </main>
   );

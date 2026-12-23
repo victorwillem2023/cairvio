@@ -1,0 +1,42 @@
+# Makes the one file that puts Cairvio on a computer: `npm run exe`, then dist/Cairvio.exe.
+appId: dev.cairvio.window
+productName: Cairvio
+copyright: Cairvio
+files:
+  - out/{main,preload,renderer}/**
+# Claude Code is a program of its own, and that can't be started from inside the archive.
+asarUnpack:
+  - node_modules/@anthropic-ai/claude-agent-sdk-*/**
+# The kit the window works with, as in RELEASE_ALLOWLIST of scripts/pack-cairvio.mjs.
+extraResources:
+  - from: ..
+    to: cairvio
+    filter:
+      - bin/cairvio.mjs
+      - package.json
+      - VERSION
+      - src/**
+      - defaults/**
+      - schemas/**
+      - templates/**
+      - modules/**
+      - starter/**
+      - starter-ts/**
+      - starter-python/**
+      - payload/**
+      - '!**/node_modules/**'
+electronLanguages: [en-US]
+publish: null
+win:
+  target: nsis
+  # There is no certificate yet. It keeps its icon and name.
+  signExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Cairvio.exe
+  createDesktopShortcut: always
+  deleteAppDataOnUninstall: false
+linux:
+  target: dir
+  icon: build/icon.png

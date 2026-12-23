@@ -1,6 +1,9 @@
 import type { Linked, Project, SessionInfo, SessionState, Start } from '../shared/types';
 import { nextQuestion, QUESTIONS } from '../shared/starting';
+import logo from './brand/logo-small.svg';
 import { Icon, type IconName } from './Icon';
+import { Menu, type Item } from './Menu';
+import { BEHIND } from './ProjectPage';
 
 const GROUPS: [title: string, states: SessionState[]][] = [
   ['Needs you', ['needs-you']],
@@ -24,13 +27,16 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'architecture' | 'collection' | 'studio' | 'settings';
+export type Where = 'start' | 'board' | 'docs' | 'architecture' | 'collection' | 'goes' | 'studio' | 'settings' | 'project';
 
-/** `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started. */
+/** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
+ * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later'][] = [
-  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['architecture', 'shape', 'Architecture', 'later'],
-  ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['settings', 'settings', 'Settings', 'made'],
+  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['project', 'collection', 'Project', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['settings', 'settings', 'Settings', 'made'],
 ];
+/** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
+export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path)).map(([to]) => to);
 
 const whereIn = (s: Start) => {
   const q = nextQuestion(s);
@@ -60,34 +66,31 @@ interface Props {
 }
 
 export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind }: Props) {
+  const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
+  const list: Item[] = [
+    ...projects.filter((p) => p.path === project.path || !linked.some((l) => l.path === p.path)).map((p) => ({ value: p.path, label: p.name, hint: p.path, mark: letter(p.name) })),
+    ...linked.filter((l) => l.path !== project.path).map((l, i) => ({ value: `repo ${l.repo}`, label: l.name, mark: letter(l.name), off: !l.path, heading: i ? undefined : 'Belongs with this one', hint: l.latest ? `${l.latest} is out` : l.path ? l.at : 'Not on this computer', fresh: Boolean(l.latest) })),
+    ...unmade.map((u, i) => { const name = u.name || u.words.slice(0, 40); return { value: `new ${u.id}`, label: name, mark: letter(name), heading: i ? undefined : 'Not finished' }; }),
+    { value: 'new ', label: 'Start a new project', mark: <Icon name="plus" />, apart: true, act: true },
+    { value: 'open', label: 'Open another project', mark: <Icon name="folder" />, act: true },
+  ];
   // menus appear once there is something in them
-  const menus = MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path));
+  const places = placesIn(project, start);
+  const at = openId !== null ? null : (BEHIND as readonly Where[]).includes(place) ? 'project' : place;
   return (
     <nav className="sidebar" aria-label="Sessions">
+      <div className="brand"><img src={logo} alt="" width="22" height="24" /><span className="wordmark">CAIRVIO</span></div>
       <div className="project">
-        <span className="letter" aria-hidden="true">{project.name[0]?.toUpperCase()}</span>
-        <select aria-label="Project" value={project.path || `new ${start?.id ?? ''}`} onChange={({ target: { value } }) => (value === 'open' ? onAdd() : value.startsWith('new ') ? onStart(value.slice(4) || null) : onProject(value))}>
-          {projects.map((p) => <option key={p.path} value={p.path}>{p.name}</option>)}
-          {unmade.map((u) => <option key={u.id} value={`new ${u.id}`}>New: {u.name || u.words.slice(0, 40)}</option>)}
-          <option value="new ">Start a new project…</option>
-          <option value="open">Open another project…</option>
-        </select>
+        <Menu label="Project" items={list} value={project.path || `new ${start?.id ?? ''}`} find={projects.length >= 8 ? 'Find a project' : undefined}
+          onPick={(value) => (value === 'open' ? onAdd() : value.startsWith('new ') ? onStart(value.slice(4) || null) : value.startsWith('repo ') ? onLinked(value.slice(5)) : onProject(value))}>
+          {letter(project.name)}<span className="name">{project.name}{linked.length > 1 && <small>{linked.length} repos{linked.some((l) => l.latest) && <i className="fresh" role="img" aria-label="A new version is out" title="A new version is out" />}</small>}</span><Icon name="down" size={14} />
+        </Menu>
+        <button className="tool" aria-label="Search (Ctrl K)" title="Search (Ctrl K)" onClick={onFind}><Icon name="search" /></button>
+        {places.includes('settings') && <button className="tool" aria-label="Settings" title="Settings" aria-pressed={at === 'settings'} onClick={() => onPlace('settings')}><Icon name="settings" /></button>}
       </div>
-      {linked.length > 0 && (
-        <ul className="family" aria-label="Repos that belong together">
-          {linked.map((l) => (
-            <li key={l.repo}>
-              <button className="row" aria-current={l.path === project.path} disabled={!l.path} title={l.path ? undefined : 'Not on this computer'} onClick={() => { if (l.path !== project.path) onLinked(l.repo); }}>
-                <span className="name">{l.name}</span>{l.latest ? <span className="tag fresh">{l.latest} is out</span> : l.at && <span className="dim">{l.at}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <button className="row seek" onClick={onFind}><Icon name="search" /><span className="name">Search</span><kbd>Ctrl K</kbd></button>
-      {start && <button className="row" aria-current={openId === null && place === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start)}</small></span></button>}
-      {menus.map(([to, icon, label]) => <button key={to} className="row" aria-current={openId === null && place === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
-      {!menus.length && <p className="dim menus">Menus appear once there is something in them.</p>}
+      {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start)}</small></span></button>}
+      {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
+      {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       {GROUPS.map(([title, states]) => {
         // a session that needs you is shown from every project, the rest from this one and the repos that belong with it
         const list = sessions.filter((s) => states.includes(s.state) && (s.project === project.path || s.state === 'needs-you' || linked.some((l) => l.path === s.project)));

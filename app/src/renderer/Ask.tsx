@@ -21,7 +21,7 @@ export function Ask({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) =
         {q.kind === 'place' && <><Facts facts={q.heed.facts} />{q.heed.around && q.heed.around.usedBy.length > 0 && <Web left={q.heed.around.usedBy} middle={[q.heed.around.name]} labels={['Uses it', 'This part', '']} />}</>}
         {q.kind === 'clash' && <span className="soft">“{q.other.title}” also changes {q.files.slice(0, 3).join(', ')}{q.files.length > 3 && ` and ${q.files.length - 3} more`}. Nothing is lost: when both go on, they are joined at the end, and you hear it when they still clash.</span>}
         {q.kind === 'style' && <Swatches values={q.values} />}
-        {q.kind === 'allow' && <>{q.why && <span className="soft">Its reason: {q.why}</span>}<code>{q.detail}</code></>}
+        {q.kind === 'allow' && <>{q.why && <span className="soft">Why it asks: {q.why}</span>}<code>{q.detail}</code></>}
         {q.kind === 'trouble' && <span className="soft">{q.detail}</span>}
         {q.kind === 'plan' && <div className="plan"><Markdown text={q.plan} /></div>}
       </div>

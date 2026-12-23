@@ -15,7 +15,7 @@ import { readCommand, stepFor, summary } from '../src/engine/steps';
 import { shippedLately, takeBack } from '../src/engine/shipped';
 import { projectAt, Store } from '../src/engine/store';
 import { applyLine, empty, stuckOn, typed, youSaid } from '../src/engine/timeline';
-import type { Changes, SessionInfo } from '../src/shared/types';
+import type { Changes, Model, SessionInfo } from '../src/shared/types';
 
 const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
 
@@ -38,6 +38,90 @@ vi.setConfig({ testTimeout: 60_000 });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('one card, from plan to done', () => {
+  it('works by itself, says why when something needs a yes after all, and asks before each step only when the person wants that', async () => {
+    const modes: unknown[] = [];
+    const real = practice(0);
+    let asks = false;
+    const query: AgentQuery = (p) => { modes.push(p.options?.permissionMode); return Object.assign(real(p), { setPermissionMode: async (m: string) => { modes.push(m); return undefined; } }); };
+    const { s } = begin({ card: 1 }, { query, asks: () => asks });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply'); await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(s.view().question).toMatchObject({ why: 'It runs code from a package this project never used.' });
+    asks = true; s.asksChanged();
+    expect(modes).toEqual(['auto', 'default']);
+    expect(s.view().asks).toBe(true);
+    s.close();
+  });
+
+  it('goes on with the model the person picks, and with no other name', async () => {
+    let known: Model[] = [];
+    const got: unknown[] = [];
+    const real = practice(0);
+    const query: AgentQuery = (p) => { got.push(['starts with', p.options?.model]); return Object.assign(real(p), { setModel: async (m?: string) => { got.push(['goes on with', m]); } }); };
+    const { s } = begin({ card: 1 }, { query, models: { list: () => known, keep: (all) => { known = all; } } });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply' && (v.models?.length ?? 0) > 1);
+    await s.useModel('something else');
+    expect(s.info.wants).toBeUndefined();
+    await s.useModel('quick');
+    expect(s.info.wants).toBe('quick');
+    await s.useModel();
+    expect(s.info.wants).toBeUndefined();
+    expect(got).toEqual([['starts with', undefined], ['goes on with', 'quick'], ['goes on with', undefined]]);
+    s.close();
+    const later = begin({ wants: 'quick' }, { query });
+    later.s.say('/work 1');
+    await vi.waitFor(() => { expect(got.at(-1)).toEqual(['starts with', 'quick']); });
+    later.s.close();
+  });
+
+  it('shows what a tool really gets, with the reason it asks beside it', async () => {
+    const query: AgentQuery = ({ options }) => Object.assign((async function* () {
+      await options!.canUseTool!('mcp__x__send', { to: 'a' }, { signal: new AbortController().signal, toolUseID: 't', requestId: 't', decisionReason: 'It sends something out' } as never);
+      yield* [];
+    })(), { interrupt: async () => undefined });
+    const { s } = begin({}, { query });
+    s.say('send it');
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(s.view().question).toMatchObject({ detail: '{"to":"a"}', why: 'It sends something out' });
+    s.close();
+  });
+
+  it('shows a step that the agent’s own check refused without asking', async () => {
+    const query: AgentQuery = () => Object.assign((async function* () {
+      yield { type: 'system', subtype: 'permission_denied', tool_name: 'Bash', tool_use_id: 't', decision_reason: 'It deletes files outside the project', message: 'no', uuid: 'u', session_id: 'x' } as never;
+      await new Promise(() => {});
+    })(), { interrupt: async () => undefined });
+    const { s } = begin({}, { query });
+    s.say('clean up');
+    await until(s, (v) => v.items.some((it) => it.kind === 'say' && it.text.includes('It deletes files outside the project')));
+    s.close();
+  });
+
+  it('names the person’s own rule when that held a step back, since words can’t lift it', async () => {
+    const query: AgentQuery = () => Object.assign((async function* () {
+      yield { type: 'system', subtype: 'permission_denied', tool_name: 'Bash', tool_use_id: 't', decision_reason_type: 'rule', decision_reason: 'Bash(terraform apply:*)', message: 'no', uuid: 'u', session_id: 'x' } as never;
+      await new Promise(() => {});
+    })(), { interrupt: async () => undefined });
+    const { s } = begin({}, { query });
+    s.say('apply it');
+    await until(s, (v) => v.items.some((it) => it.kind === 'say' && it.text.includes('A rule in your own settings') && !it.text.includes('in your own words')));
+    s.close();
+  });
+
+  it.each([[{}, true], [{ autoModeUnchecked: true }, false], [{ suppressAlwaysAllowRule: true }, false]])('offers to remember a yes only when it can be kept: %j', async (marks, kept) => {
+    const query: AgentQuery = ({ options }) => Object.assign((async function* () {
+      await options!.canUseTool!('Bash', { command: 'npm install x' }, { signal: new AbortController().signal, toolUseID: 't', requestId: 't', suggestions: [{ type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'session' }], ...marks } as never);
+      yield* [];
+    })(), { interrupt: async () => undefined });
+    const { s } = begin({}, { query });
+    s.say('install it');
+    await until(s, (v) => v.question?.kind === 'allow');
+    expect(s.view().question!.choices.some((c) => c.key === 'always')).toBe(kept);
+    s.close();
+  });
+
   it('stops for a yes at every step, and shows a stage only after its command worked', async () => {
     const { s, sent } = begin({ card: 1 });
     s.say('/work 1');
@@ -434,7 +518,7 @@ describe('when it can’t go on by itself', () => {
       query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { heard.push(m); yield m; } })(), options: { ...options } }),
       history: async (id) => [{ type: 'assistant', message: { content: [{ type: 'text', text: `codex ${id}` }] }, parent_tool_use_id: null }], signIn: practiceSignIn, changed: () => {}, notes,
     };
-    return { ...begin(more, { notes, other: () => ({ agent: 'codex', tools: codex }) }), heard };
+    return { ...begin(more, { notes, other: () => ({ agent: 'codex', tools: codex, wants: 'gpt-y' }) }), heard };
   };
 
   it('stops after the same mistake three times, and looks for the cause first', async () => {
@@ -481,6 +565,8 @@ describe('when it can’t go on by itself', () => {
     expect(text).toMatch(/^\/work 3 Go on with this work where Claude stopped/);
     expect(JSON.parse(readFileSync(/^- (.+)$/m.exec(text)![1]!, 'utf8'))).toMatchObject({ lastSteps: ['Read a file: routes/options.ts'], whyItStopped: { kind: 'limit' } });
     expect(s.view().items.map((it) => it.kind)).toContain('hands');
+    // with the model picked for that one in Settings
+    expect(s.info.wants).toBe('gpt-y');
     s.close();
   });
 

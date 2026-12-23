@@ -224,7 +224,9 @@ export type Block =
 /** `raw`: Cairvio's own words, always there to check. */
 export interface Answer { blocks: Block[]; raw: string }
 /** Something Cairvio can tell about the project without changing it. */
-export interface Asking { id: string; group: string; title: string; about: string; command: string }
+export interface Asking { /** The part of “How it goes” it stands in. */ tab: 'week' | 'safety'; id: string; group: string; title: string; about: string; command: string }
+/** A part of Cairvio a project can do without. */
+export interface Extra { id: string; name: string; about: string; on: boolean }
 /** A command of Cairvio or a skill of the agent. `usage`: how it is typed; `skill`: it is said to the agent. */
 export interface Command { name: string; about: string; usage: string; skill?: true; /** What to add to it, when it needs something. */ needs?: string }
 
@@ -381,6 +383,8 @@ export interface SessionInfo {
   earlier?: { agent: Agent; agentId: string }[];
   /** The engines that have to change first for this work. */
   legs?: Leg[];
+  /** The model the person picked. Left out: what the agent takes itself. */
+  wants?: string;
   /** The session that waits for this one. */
   waiting?: string;
   /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */
@@ -413,6 +417,8 @@ export interface SessionInfo {
   updated: number;
 }
 
+export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string }
+
 export interface SessionView extends SessionInfo {
   items: Item[];
   /** Text that is still being written. */
@@ -422,6 +428,9 @@ export interface SessionView extends SessionInfo {
   app?: { url?: string; turn: number };
   model?: string;
   account?: 'plan' | 'key';
+  /** It asks before each step. */
+  asks?: true;
+  models?: Model[];
   /** The other agent, when it can check this change now. */
   other?: Agent;
 }
@@ -473,15 +482,18 @@ export interface Project {
 }
 
 /** Which agents are on this computer, and the one the person picked last. */
-export interface Agents { here: Agent[]; pick: Agent }
+export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>> }
 
-export type Begin = { project: string; card: Card } | { project: string; text: string };
+/** `title`: what the session is called, when that isn't what was said. */
+export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string };
 
 export interface Api {
   projects(): Promise<Project[]>;
   addProject(): Promise<Project | null>;
   agents(): Promise<Agents>;
   pickAgent(agent: Agent): Promise<Agents>;
+  /** The model of an agent, for new and open sessions; null is the one it takes itself. */
+  wantModel(agent: Agent, model: string | null): Promise<Agents>;
   cards(project: string): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
   switchOn: { look(project: string): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase): Promise<void> };
@@ -585,6 +597,7 @@ export interface Api {
     /** What can be asked, and one answer. */
     askings(): Promise<Asking[]>;
     ask(project: string, id: string): Promise<Answer>;
+    extras(project: string): Promise<Extra[]>;
     commands(): Promise<Command[]>;
     learned(project: string): Promise<Learned>;
     /** Brings up again what the person said to leave for later. */
@@ -596,6 +609,8 @@ export interface Api {
   say(id: string, text: string, pointed?: string[]): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
   stop(id: string): Promise<void>;
+  /** Whether agents ask before each step, in all sessions. */
+  asks(on: boolean): Promise<Agents>;
   /** Starts the change in an engine that this session needs first. */
   leg(id: string, repo: string, words: string): Promise<string>;
   /** Goes on without waiting longer for that engine's session. */

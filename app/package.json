@@ -13,7 +13,8 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "exe": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.356",
@@ -27,6 +28,7 @@
     "@vitejs/plugin-react": "^6.4.0",
     "dompurify": "^3.5.2",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "marked": "^18.4.4",
     "react": "^19.3.1",

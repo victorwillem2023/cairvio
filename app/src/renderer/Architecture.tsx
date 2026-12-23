@@ -46,9 +46,34 @@ function layoutThen(now: Level, then: Level): ReturnType<typeof layout> {
 
 /** So many parts still read well beside each other. With more, the page starts with the big parts. */
 const FEW = 24;
+const isDeep = (w: Whole) => w.small.parts.length > FEW && w.big.parts.length > 2;
+/** What the map starts with. */
+export const bigParts = (w: Whole): Level => (isDeep(w) ? w.big : w.small);
+
+/** The way a line runs between two parts. */
+function curve(a: Spot, b: Spot, wide: number): string {
+  const [ay, by] = [a.y + TALL / 2, b.y + TALL / 2];
+  // in one column the line bows out at the side, so it doesn't run through the parts in between
+  // and in the last column to the left, where there is room
+  const last = a.x > 0 && a.x + WIDE >= wide;
+  const [edge, out] = last ? [a.x, a.x - 44] : [a.x + WIDE, a.x + WIDE + 44];
+  return a.x === b.x ? `M${edge} ${ay}C${out} ${ay} ${out} ${by} ${edge} ${by}`
+    : (([x1, x2]) => `M${x1} ${ay}C${(x1! + x2!) / 2} ${ay} ${(x1! + x2!) / 2} ${by} ${x2} ${by}`)(a.x < b.x ? [a.x + WIDE, b.x] : [a.x, b.x + WIDE]);
+}
+
+/** The same map without words, small enough for a tile. */
+export function SmallPlan({ level }: { level: Level }) {
+  const { spots, wide, high } = layout(level);
+  return (
+    <svg className="small-plan" viewBox={`-3 ${TOP - 6} ${wide + 6} ${high - TOP}`}>
+      <g className="lines">{level.links.map((l) => { const a = spots.get(l.from), b = spots.get(l.to); return a && b && <path key={`${l.from}\n${l.to}`} d={curve(a, b, wide)} />; })}</g>
+      {[...spots.values()].map(({ part, x, y }) => <rect key={part.name} className={part.fresh ? 'fresh' : ''} x={x} y={y} width={WIDE} height={TALL} rx="8" />)}
+    </svg>
+  );
+}
 
 /** How the whole app hangs together. It starts with the big parts; press one to see what is in it, and press on to go deeper. */
-export function Architecture({ project, start, linked, onLinked, onSession }: { project: Project; start?: Start | undefined; linked: Linked[]; onLinked: (repo: string) => void; onSession: (id: string) => void }) {
+export function Architecture({ project, start, linked, onLinked, onSession, onBack }: { project: Project; start?: Start | undefined; linked: Linked[]; onLinked: (repo: string) => void; onSession: (id: string) => void; onBack: () => void }) {
   const [whole, setWhole] = useState<Whole | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -79,8 +104,8 @@ export function Architecture({ project, start, linked, onLinked, onSession }: { 
     void Promise.all([i + 1 < last ? fetchAt(i + 1) : null, new Promise((r) => setTimeout(r, past[i] ? 1100 : 300))]).then(() => { if (here && past[i]) show(i + 1); });
     return () => { here = false; };
   }, [growing, at, past]);
-  const deep = Boolean(whole && whole.small.parts.length > FEW && whole.big.parts.length > 2);
-  const level = whole && (deep ? whole.big : whole.small);
+  const deep = Boolean(whole && isDeep(whole));
+  const level = whole && bigParts(whole);
   const then = at === null ? null : past[at] ?? null;
   const shown = then ? (deep ? then.big : then.small) : level;
   const placeOf = (n: string) => (deep ? whole?.small.parts.find((p) => p.name === n)?.group ?? n : n);
@@ -90,7 +115,7 @@ export function Architecture({ project, start, linked, onLinked, onSession }: { 
   const go = (n: string) => { const to = whole?.small.parts.find((p) => p.name === n); if (to) { setName(to.group ?? null); setInner(n); } };
   return (
     <main className="main">
-      <header className="top"><h1>Architecture</h1></header>
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Architecture</h1></header>
       <div className="scroll"><div className="column wide">
         {!whole && !failed && <p className="thinking soft"><span className="spin" />Reading how your app hangs together</p>}
         {failed && <p className="notice">Cairvio couldn’t read the code from git in this folder.</p>}
@@ -185,15 +210,8 @@ function Plan({ level, now, name, still, tried, onPick }: { level: Level; now: L
   const line = (l: Level['links'][number], as?: string) => {
     const a = spots.get(l.from), b = spots.get(l.to);
     if (!a || !b) return null;
-    const [ay, by] = [a.y + TALL / 2, b.y + TALL / 2];
-    // in one column the line bows out at the side, so it doesn't run through the parts in between
-    // and in the last column to the left, where there is room
-    const last = a.x > 0 && a.x + WIDE >= wide;
-    const [edge, out] = last ? [a.x, a.x - 44] : [a.x + WIDE, a.x + WIDE + 44];
-    const d = a.x === b.x ? `M${edge} ${ay}C${out} ${ay} ${out} ${by} ${edge} ${by}`
-      : (([x1, x2]) => `M${x1} ${ay}C${(x1! + x2!) / 2} ${ay} ${(x1! + x2!) / 2} ${by} ${x2} ${by}`)(a.x < b.x ? [a.x + WIDE, b.x] : [a.x, b.x + WIDE]);
     const kind = as ?? (tried ? 'off' : !name ? '' : l.from === name ? 'uses' : l.to === name ? 'used' : 'off');
-    return <path key={`${as ?? ''}${l.from}\n${l.to}`} className={`${kind}${l.fresh && !as ? ' fresh' : ''}`} d={d} strokeWidth={Math.min(1 + Math.sqrt(l.files) * 0.6, 5)} />;
+    return <path key={`${as ?? ''}${l.from}\n${l.to}`} className={`${kind}${l.fresh && !as ? ' fresh' : ''}`} d={curve(a, b, wide)} strokeWidth={Math.min(1 + Math.sqrt(l.files) * 0.6, 5)} />;
   };
   return (
     <div className="plan-of">

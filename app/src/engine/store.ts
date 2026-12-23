@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import type { Agent, PageCheck, Project, SessionInfo } from '../shared/types';
+import type { Agent, Model, PageCheck, Project, SessionInfo } from '../shared/types';
 
-interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Where the person puts new projects. */ newIn?: string }
+interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string }
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -16,7 +16,7 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: read.sessions ?? [], pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: read.sessions ?? [], pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -27,6 +27,15 @@ export class Store {
 
   get agent(): Agent { return this.data.agent; }
   set agent(agent: Agent) { this.data.agent = agent; this.save(); }
+
+  get asks(): boolean { return this.data.asks === true; }
+  set asks(on: boolean) { if (on) this.data.asks = true; else delete this.data.asks; this.save(); }
+
+  models(agent: Agent): Model[] { return this.data.models?.[agent] ?? []; }
+  keepModels(agent: Agent, all: Model[]) { this.data.models = { ...this.data.models, [agent]: all }; this.save(); }
+  /** The model the person picked last, for the next session. */
+  wants(agent: Agent): string | undefined { return this.data.wants?.[agent]; }
+  want(agent: Agent, model: string | undefined) { const { [agent]: _was, ...rest } = this.data.wants ?? {}; this.data.wants = model ? { ...rest, [agent]: model } : rest; this.save(); }
 
   get newIn(): string | undefined { return this.data.newIn && existsSync(this.data.newIn) ? this.data.newIn : undefined; }
   set newIn(folder: string) { this.data.newIn = folder; this.save(); }

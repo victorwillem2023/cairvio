@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
 import type { Line } from './timeline';
@@ -149,7 +149,12 @@ const opensAt = (l: Limits | undefined) => [l?.primary, l?.secondary].filter((w)
 export function codex(find: () => Program, guarded: (project: string) => boolean = () => false): AgentQuery {
   return ({ prompt, options }) => {
     const session = new Run(find, guarded, prompt, options ?? {});
-    return Object.assign(session.messages(), { interrupt: () => session.interrupt() });
+    return Object.assign(session.messages(), {
+      interrupt: () => session.interrupt(),
+      setPermissionMode: async (mode: string) => { session.next = { ...session.next, ...FROM_NOW[mode === 'auto' ? 'auto' : 'default'] }; return undefined; },
+      setModel: async (model?: string) => { const to = model ?? await session.own(); session.next = { ...session.next, ...(to ? { model: to } : {}) }; },
+      supportedModels: () => session.models(),
+    });
   };
 }
 
@@ -161,8 +166,15 @@ function holds(matcher: string | null | undefined): boolean {
   if (!matcher || matcher === '*') return true;
   try { return new RegExp(`^(?:${matcher})$`).test('Bash'); } catch { return false; }
 }
-/** In this window Codex changes nothing by itself: it may read, and asks the person for the rest. Their own Codex settings stay as they are. */
+/** By itself: it changes the project's own files, and Codex's own reviewer looks at everything beyond that. The person's Codex settings stay as they are. */
+const FREE = { sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'auto_review' };
+/** It may read, and asks the person for the rest. */
 const ASKS = { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+/** The same two for work that runs already: Codex takes them with the next words. */
+const FROM_NOW = {
+  auto: { approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandboxPolicy: { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: false, excludeSlashTmp: false } },
+  default: { approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy: { type: 'readOnly', networkAccess: false } },
+};
 /** One question that nobody sits beside: it only reads, what would need a yes is refused, and nothing of it is kept. */
 const READS = { sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true };
 
@@ -188,6 +200,8 @@ class Run {
   private readonly changes = new Map<string, Json>();
   private readonly asking = new Map<string, AbortController>();
   private said = 0;
+  /** What the person changed meanwhile, for the next turn. */
+  next: Json = {};
   /** What it said last. */
   private words = '';
 
@@ -219,6 +233,20 @@ class Run {
     return undefined;
   }
 
+  async models(): Promise<ModelInfo[]> {
+    const r = await this.server?.ask<{ data: { model: string; displayName: string; description: string; hidden: boolean }[] }>('model/list', {});
+    return (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+  }
+
+  /** The model it takes itself. Codex keeps the last one a thread was given, so going back to its own needs the name. */
+  async own(): Promise<string | undefined> {
+    const [set, all] = await Promise.all([
+      this.server?.ask<{ config?: { model?: string | null } }>('config/read', { cwd: this.options.cwd ?? null, excludeOrigins: true }).catch(() => undefined),
+      this.server?.ask<{ data?: { model: string; isDefault?: boolean }[] }>('model/list', {}).catch(() => undefined),
+    ]);
+    return set?.config?.model ?? all?.data?.find((m) => m.isDefault)?.model;
+  }
+
   private async play() {
     const { cwd, resume, abortController } = this.options;
     const server = new Server(this.find(), this.options.env as NodeJS.ProcessEnv | undefined, cwd);
@@ -236,7 +264,8 @@ class Run {
       this.give(null);
       return;
     }
-    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : ASKS), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
+    const wants = this.options.model ?? (resume ? await this.own() : undefined);
+    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
     this.thread = thread.id;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
     for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)));
@@ -280,7 +309,7 @@ class Run {
       const joined = await this.server!.ask('turn/steer', { threadId: this.thread, input, expectedTurnId: this.turn }).then(() => true, () => false);
       if (joined) return;
     }
-    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) });
+    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...this.next, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) });
     // a short turn can be over before this answer is read
     if (this.last !== turn.id) this.turn = turn.id;
   }
@@ -293,6 +322,12 @@ class Run {
       case 'item/agentMessage/delta': this.give({ type: 'stream_event', ...this.base(), event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: p.delta } } }); return;
       case 'item/started': this.began(p.item as Item); return;
       case 'item/completed': await this.ended(p.item as Item); return;
+      // its own reviewer said no, or gave no answer in time: the same message as Claude Code's own check gives
+      case 'item/autoApprovalReview/completed': {
+        const r = p.review as { status?: string; rationale?: string | null } | undefined;
+        if (r?.status === 'denied' || r?.status === 'timedOut') this.give({ type: 'system', subtype: 'permission_denied', uuid: `codex-${++this.said}`, session_id: this.thread, tool_name: '', tool_use_id: str(p.targetItemId), message: '', ...(r.rationale ? { decision_reason: r.rationale } : {}) });
+        return;
+      }
       case 'account/rateLimits/updated': this.limits = { ...this.limits, ...Object.fromEntries(Object.entries(p.rateLimits as Json).filter(([, v]) => v !== null)) }; return;
       case 'serverRequest/resolved': this.asking.get(String(p.requestId))?.abort(); return;
       case 'turn/completed': await this.over(p.turn as Turn); return;

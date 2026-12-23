@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Effect, Item, Point, Pointed, Question, Remark, SessionInfo, SessionView, Spot, Trouble, Story } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Effect, Item, Model, Point, Pointed, Question, Remark, SessionInfo, SessionView, Spot, Trouble, Story } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, differs, open } from './intent';
@@ -14,7 +14,7 @@ import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withou
 import { stepFor, WORDS } from './steps';
 import { nameOf } from './changes';
 
-export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & AsyncIterable<SDKMessage>;
+export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & AsyncIterable<SDKMessage>;
 
 export interface Tools {
   query: AgentQuery;
@@ -31,7 +31,7 @@ export interface Tools {
   /** Reads the change back and lays it beside what was asked. */
   compare?: (project: string, changes: Changes, asked: string) => Promise<Point[]>;
   /** The other agent with what it needs to take the work over; null when it isn't on this computer. */
-  other?: () => { agent: Agent; tools: Tools } | null;
+  other?: () => { agent: Agent; tools: Tools; /** The model the person picked for it. */ wants?: string | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** The agent that didn't build it, when it is on this computer, and its look at the change. */
@@ -44,6 +44,10 @@ export interface Tools {
   /** The folder with what the person pointed at in their app. The agent may read the part of its own session. */
   notes?: string;
   env?: Record<string, string | undefined>;
+  /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
+  asks?: () => boolean;
+  /** The models this agent offered last. */
+  models?: { list: () => Model[]; keep: (all: Model[]) => void };
   now?: () => number;
 }
 
@@ -150,6 +154,7 @@ export class Session {
       ...this.info, stages: this.t.stages, items: this.t.items, live: this.t.live, question: this.question,
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
+      ...(this.tools.asks?.() ? { asks: true } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
       ...(this.other ? { other: this.other } : {}),
     };
   }
@@ -574,6 +579,20 @@ export class Session {
     this.touch();
   }
 
+  /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
+  asksChanged() {
+    void this.run?.query?.setPermissionMode?.(this.tools.asks?.() ? 'default' : 'auto').catch(() => undefined);
+    this.touch();
+  }
+
+  /** Goes on with another model from the next step; without one, with what the agent takes itself. */
+  async useModel(value?: string) {
+    if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
+    if (value) this.info.wants = value; else delete this.info.wants;
+    await this.run?.query?.setModel?.(value);
+    this.touch();
+  }
+
   private start(): Run {
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null };
     void this.follow(run);
@@ -595,6 +614,9 @@ export class Session {
           settingSources: ['user', 'project', 'local'],
           includePartialMessages: true,
           canUseTool: (tool, input, o) => this.mayUse(tool, input, o),
+          permissionMode: this.tools.asks?.() ? 'default' : 'auto',
+          askWhenAutoModeCannotCheck: true,
+          ...(this.info.wants ? { model: this.info.wants } : {}),
           stderr: (d) => { stderr = (stderr + d).slice(-2000); },
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           ...(notes ? { additionalDirectories: [notes] } : {}),
@@ -622,9 +644,24 @@ export class Session {
     if ('session_id' in m && m.session_id) this.info.agentId = m.session_id;
     switch (m.type) {
       case 'system':
+        if (m.subtype === 'permission_denied') {
+          // its own check said no without asking the person, who would otherwise only see a step that failed
+          const why = m.decision_reason?.trim();
+          if (m.decision_reason_type === 'rule') {
+            // a rule the person set themself: words in the chat can't lift it
+            this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** A rule in your own settings didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, change that rule first.` });
+            break;
+          }
+          this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** ${NAMES[this.info.agent ?? 'claude'].full}’s own check didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, say so in your own words.` });
+          break;
+        }
         if (m.subtype !== 'init') return;
         this.model = m.model;
         this.account = m.apiKeySource === 'none' || m.apiKeySource === 'oauth' ? 'plan' : 'key';
+        void this.run?.query?.supportedModels?.().then((all) => {
+          this.tools.models?.keep(all.map((x) => ({ value: x.value, name: x.displayName, about: x.description, ...(x.resolvedModel ? { full: x.resolvedModel } : {}) })));
+          this.touch();
+        }).catch(() => undefined);
         break;
       case 'stream_event': {
         if (m.parent_tool_use_id) return;
@@ -721,6 +758,8 @@ export class Session {
     this.tools = next.tools;
     if (this.info.agentId) this.info.earlier = [...(this.info.earlier ?? []), { agent: from, agentId: this.info.agentId }];
     delete this.info.agentId;
+    // the model of the first one means nothing to the other
+    if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
     delete this.model;
     delete this.account;
@@ -794,8 +833,10 @@ export class Session {
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
+    // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
+    const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     return new Promise((settle) => {
-      const p: Pending = { tool, input, settle, answers: {}, question: this.questionFor(tool, input, Boolean(o.suggestions?.length)), ...(o.suggestions ? { suggestions: o.suggestions } : {}) };
+      const p: Pending = { tool, input, settle, answers: {}, question: this.questionFor(tool, input, Boolean(always?.length), 0, this.tools.asks?.() ? undefined : o.decisionReason), ...(always ? { suggestions: always } : {}) };
       this.pending.push(p);
       o.signal.addEventListener('abort', () => {
         if (!this.pending.includes(p)) return;
@@ -808,7 +849,8 @@ export class Session {
     });
   }
 
-  private questionFor(tool: string, input: Record<string, unknown>, canAlways: boolean, nth = 0): Question {
+  private questionFor(tool: string, input: Record<string, unknown>, canAlways: boolean, nth = 0, reason?: string): Question {
+    const why = typeof input.why === 'string' && input.why ? input.why : reason;
     const id = this.nextId();
     const asks = input.questions as Ask[] | undefined;
     const ask = tool === 'AskUserQuestion' ? asks?.[nth] : undefined;
@@ -829,7 +871,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.file_path === 'string' ? input.file_path : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(typeof input.why === 'string' && input.why ? { why: input.why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.file_path === 'string' ? input.file_path : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {

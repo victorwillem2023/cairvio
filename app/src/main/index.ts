@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
+import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
-import { ask, askings, before, commands, drawn, who } from '../engine/asking';
+import { ask, askings, before, commands, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
@@ -48,14 +48,20 @@ import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Mad
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
 // a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
+if (!demo) app.setPath('userData', join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
 if (demo) app.setPath('userData', mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
+
+// `npm start` runs this program in production mode and puts its own tools in front in the path. The agents and the projects are not part of
+// that: their tests would fail, and npm would leave out half of what a project needs.
+for (const k of Object.keys(process.env)) if (/^(?:NODE_ENV|NODE_ENV_ELECTRON_VITE|INIT_CWD|npm_(?:lifecycle|package|command|execpath|node_execpath|config_local_prefix).*)$/i.test(k)) delete process.env[k];
+process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((p) => !/[\\/]node_modules[\\/](?:\.bin|.*node-gyp-bin)[\\/]?$/.test(p)).join(delimiter);
 
 declareDrawings();
 
 let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
-/** This repo's own Cairvio. */
-const program = join(app.getAppPath(), '..', 'bin', 'cairvio.mjs');
+/** This repo's own Cairvio. The exe has a copy of it beside it. */
+const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
 const notes = join(app.getPath('temp'), POINTED_FOLDER);
 const pointed = new Map<string, PointedAt>();
 let store: Store;
@@ -70,6 +76,8 @@ function lettersOf(project: string): Promise<Fonts> {
   letters.set(project, { at: Date.now(), fonts });
   return fonts;
 }
+/** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
+const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
 const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv()), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
 const open = new Map<string, Session>();
 
@@ -77,7 +85,8 @@ const open = new Map<string, Session>();
 function claudeProgram(): string {
   const name = process.platform === 'win32' ? 'claude.exe' : 'claude';
   const find = createRequire(createRequire(import.meta.url).resolve('@anthropic-ai/claude-agent-sdk'));
-  return find.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/${name}`);
+  // in the exe all code is one archive, and a program can't be started from inside it
+  return find.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/${name}`).replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
 }
 
 /** The marks of a Claude Code session this program was started from would make the new one think it is a part of it. */
@@ -112,6 +121,8 @@ const tools: Tools = {
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
+  asks: () => store.asks,
+  models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes,
   look: readChanges,
   compare,
@@ -154,6 +165,7 @@ async function lookAtLegs() {
 const ownCodex = () => { const p = findCodex(); if (!p) throw Error('Codex isn’t on this computer anymore.'); return p; };
 const codexTools: Tools = {
   ...tools,
+  models: { list: () => store.models('codex'), keep: (all) => store.keepModels('codex', all) },
   second: lookOf('claude', demo ? practiceSecond() : second(query, cleanEnv())),
   terminal: ({ project }) => terminalWith(project, ['codex']),
   ...(demo ? {} : {
@@ -162,11 +174,12 @@ const codexTools: Tools = {
     signIn: codexSignIn(ownCodex, cleanEnv(), (url) => void shell.openExternal(url)),
   }),
 };
-tools.other = () => (agents().here.includes('codex') ? { agent: 'codex', tools: codexTools } : null);
-codexTools.other = () => ({ agent: 'claude', tools });
+tools.other = () => (agents().here.includes('codex') ? { agent: 'codex', tools: codexTools, wants: store.wants('codex') } : null);
+codexTools.other = () => ({ agent: 'claude', tools, wants: store.wants('claude') });
 const agents = (): Agents => {
   const here: Agent[] = demo || findCodex() ? ['claude', 'codex'] : ['claude'];
-  return { here, pick: here.includes(store.agent) ? store.agent : 'claude' };
+  const of = <T>(read: (a: Agent) => T) => Object.fromEntries(here.map((a) => [a, read(a)])) as Partial<Record<Agent, NonNullable<T>>>;
+  return { here, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of((a) => store.models(a)), wants: of((a) => store.wants(a)) };
 };
 
 /** A notice on the desktop when a session needs the person and they are looking at something else. A click opens that session. */
@@ -212,7 +225,7 @@ function sessionOf(id: string): Session {
 function begin(what: Begin): string {
   const card = 'card' in what ? what.card : null;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
-  return start(what.project, text, card);
+  return start(what.project, text, card, 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined);
 }
 
 function start(project: string, text: string, card: Card | null, title = card?.title ?? text.split('\n')[0]!.slice(0, 80), send = (_id: string) => text): string {
@@ -221,6 +234,8 @@ function start(project: string, text: string, card: Card | null, title = card?.t
     id: randomUUID(), project: known(project), title,
     ...(agents().pick === 'codex' ? { agent: 'codex' } : {}), ...(card ? { card: card.number } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
+  const wants = store.wants(info.agent ?? 'claude');
+  if (wants) info.wants = wants;
   store.addSession(info);
   sessionOf(info.id).say(send(info.id));
   return info.id;
@@ -274,6 +289,17 @@ handle('add-project', async () => {
 });
 handle('agents', agents);
 handle('pick-agent', (agent: Agent) => { store.agent = agent === 'codex' ? 'codex' : 'claude'; return agents(); });
+handle('want-model', (which: Agent, model: string | null) => {
+  const agent = which === 'codex' ? 'codex' : 'claude';
+  const value = store.models(agent).find((m) => m.value === model)?.value;
+  store.want(agent, value);
+  for (const info of store.sessions) if ((info.agent ?? 'claude') === agent) {
+    if (value) info.wants = value; else delete info.wants;
+    void open.get(info.id)?.useModel(value).catch(() => undefined);
+  }
+  store.save();
+  return agents();
+});
 handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project))));
 /** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
 const advising = new Map<string, Promise<Advice | null>>();
@@ -574,6 +600,7 @@ handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAns
 handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));
 handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
+handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
 handle('commands', commands);
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
@@ -584,6 +611,7 @@ handle('say', (id: string, text: string, ids: string[]) => {
 });
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
 handle('stop', (id: string) => sessionOf(id).stop());
+handle('asks', (on: boolean) => { store.asks = on === true; for (const s of open.values()) s.asksChanged(); return agents(); });
 handle('leg', async (id: string, repo: string, words: string) => {
   const app = sessionOf(id).info;
   const one = (await family(app.project)).find((l) => l.repo === repo && !l.root);
@@ -670,6 +698,9 @@ handle('app-faults', async () => forWindow(await live?.faults()));
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,
+    ...(app.isPackaged ? {} : { icon: join(app.getAppPath(), 'build', 'icon.png') }),
+    // no bar of the system above it: the window's own buttons lie in the top row, one pixel short of the line under it
+    ...(process.platform === 'darwin' ? {} : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#00000000', symbolColor: '#b0b0b8', height: 51 } }),
     webPreferences: { preload: join(here, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   live = new LiveApp(win, (s) => win?.webContents.send('app', s));
@@ -694,7 +725,7 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
     // Windows shows notices only from a program with a name of its own.
-    if (process.platform === 'win32') app.setAppUserModelId(process.execPath);
+    if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath);
     mkdirSync(notes, { recursive: true });
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {

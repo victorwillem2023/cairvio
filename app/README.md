@@ -5,12 +5,22 @@ with one question at a time. The `cairvio` commands stay underneath: the agent r
 
 ## Start it
 
-- **Windows:** double-click `Cairvio.cmd` in this folder. The first time it fetches what it needs, which takes a few minutes.
+- **Windows:** double-click `Cairvio.exe`. It puts Cairvio on this computer, on the desktop and in the start menu, and opens it. `npm run exe`
+  makes that file, in `dist`. It holds the window, Claude Code and this repo's Cairvio; Node.js, git and the `cairvio` command
+  have to be on the computer already, because the agents call that command in your projects.
+  A newer one goes over the old one, and your projects and sessions stay.
+- **From the code:** double-click `Cairvio.cmd` in this folder. The first time it fetches what it needs, which takes a few minutes.
+  Both show the same projects and sessions, one at a time.
 - **Anywhere else:** `npm install`, then `npm start`.
 - **Only look around:** `npm run demo` plays made-up cards with a made-up agent. Nothing real is touched.
 
-It uses the Claude sign-in you already have on this computer. With Codex installed too, you choose under the board which of the two
+It uses the Claude sign-in you already have on this computer. With Codex installed too, you choose in Settings which of the two
 new work goes to. Cards come from GitHub through `gh`.
+
+## The look
+
+The logo and the altitude lines in `src/renderer/brand` come from Cairvio's banner. The lines hold on to the window, so they run on under the
+sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with a simpler one for the small sizes.
 
 ## How it is built
 
@@ -26,7 +36,7 @@ new work goes to. Cards come from GitHub through `gh`.
   opens no port, so there is no door for an agent to press a button through. (Only the practice app has one, for its page.)
 - **Codex speaks the same language here.** `src/engine/codex.ts` talks to Codex's own app server and turns what it does into the messages
   Claude Code sends, so nothing else knows the difference. Codex runs a project's stop points only after you approved them in Codex
-  (`/hooks`). Until then the window starts nothing with it. In this window it may only read by itself, and asks you before it changes a file.
+  (`/hooks`). Until then the window starts nothing with it. By itself it changes files in the project only, and its own reviewer looks at the rest.
 - **A stage is never guessed.** "Checks" turns green when the check command ran and passed, not when the agent says so.
 - **What changed comes from git.** The card reads the session's own folder, not what the agent says about it, and marks each
   file the approved plan didn't name. Names come from the project's `names.json`.
@@ -47,8 +57,13 @@ new work goes to. Cards come from GitHub through `gh`.
   agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
 - **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
   before and now. `src/engine/story.ts` checks those steps and the window draws them. It never starts by itself, and one change is told once.
-- **What it learned is read, not kept apart.** That page in Settings shows your taste lines, the rules in `CLAUDE.md` where `/lesson` writes them, and what
+- **What it learned is read, not kept apart.** That tab of “How it goes” shows your taste lines, the rules in `CLAUDE.md` where `/lesson` writes them, and what
   git says about repairs and files that keep changing. "Teach it something" starts `/lesson`, which shows you the rule first.
+- **It works by itself.** Claude Code runs in its auto mode, and Codex with its own reviewer: they go on without asking, and what looks dangerous
+  is held for you: it asks, or it refuses the step and the timeline says so. What you ask for in so many words it may do at once. Cairvio's stop points stay as they are, so a plan, a commit and a push still need your yes. Settings
+  switches it to asking before each step (Codex follows from its next turn), and has the model of each agent.
+- **Started from the code, it leaves nothing behind.** `npm start` sets a production mode of its own. `src/main/index.ts` takes that away first,
+  or the tests of your project would fail in it.
 - **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
   asked about, once, and you say who goes first.
 - **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
@@ -85,10 +100,12 @@ new work goes to. Cards come from GitHub through `gh`.
   answer, so the window and the agents never disagree. The cards themselves come from `gh`, and stand there while it thinks.
 - **Switching Cairvio on adds one commit.** For a project without it, `src/engine/switchon.ts` asks your own `cairvio` what it would add, shows that, and
   commits only those files. It refuses when one of them has changes of yours that aren't committed.
-- **Settings are Cairvio's own.** The gate page reads and writes the project's `.cairvio/levels.json` and holds it against Cairvio's own list of
+- **Settings are Cairvio's own.** Its pages General, Steps and Checks read and write the project's `.cairvio/levels.json` and hold it against Cairvio's own list of
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
-  one file on main, because sessions start from there, and undoes itself when git refuses. "Your project" runs commands that only read, and
+  one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
   draws the answer. What it doesn't recognise stays in Cairvio's own words.
+- **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
+  under the board, in Search and in Help. A press starts a session with it. Switching an extra on or off goes the same way, so you see the change before it is committed.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

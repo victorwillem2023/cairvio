@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Advice, Agents, Card, CardList, NewCard, Project, SessionInfo, Start } from '../shared/types';
+import type { Advice, Agent, Agents, Card, CardList, NewCard, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
 import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
+import { said } from './Studio';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { Menu, type Item } from './Menu';
@@ -181,7 +182,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
         <div className="column wide">
           {whyNot && <p className="notice" role="alert">{whyNot}</p>}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
-          {project.without && project.without === agents?.pick && <p className="notice">{NAMES[project.without].short} has no stop points in this project yet, so its commits won’t wait for your yes. {NAMES[project.without === 'claude' ? 'codex' : 'claude'].short} has them.</p>}
+          {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
@@ -228,5 +229,21 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
           onSend={async (text) => { setBox(''); if (box) await skill(box, text); else onOpen(await cairvio.begin({ project: project.path, text })); }} />
       </div></footer>
     </main>
+  );
+}
+
+/** The agent new work goes to isn't held here. Claude and Codex get theirs with the project; the others from a press. */
+function NotHeld({ project, agent, onDone }: { project: Project; agent: Agent; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  const { short } = NAMES[agent];
+  const holds = (['claude', 'codex'] as const).find((a) => !project.without?.includes(a));
+  if (agent === 'claude' || agent === 'codex') return <p className="notice">{short} has no stop points in this project yet, so its commits won’t wait for your yes.{holds ? ` ${NAMES[holds].short} has them.` : ''}</p>;
+  return (
+    <div className="notice held">
+      <p>{short} has no stop points on this computer yet, so it won’t start here: its commits wouldn’t wait for your yes.</p>
+      {why && <p role="alert">{why}</p>}
+      <button className="button" disabled={busy} onClick={async () => { setBusy(true); setWhy(''); try { await cairvio.holdAgent(agent); onDone(); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } }}>{busy && <span className="spin" />}Switch them on</button>
+    </div>
   );
 }

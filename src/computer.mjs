@@ -72,6 +72,14 @@ function save(link, text) {
 }
 
 /** What is wrong with the stop points on this computer, one line per agent; empty when all is in place. */
+const piSettings = env => join(resolve(PLACES.pi.folder(env)), 'settings.json');
+/** Pi's settings can keep an extension from loading, with a ! or a - before its name. */
+function leftOut(env) {
+  const at = 'extensions/cairvio-stop-points.js';
+  const names = glob => new RegExp(`(?:^|/)${glob.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/[.+^${}()|[\]]/g, '\\$&').replace(/\*+\/?|\?/g, w => (w === '?' ? '[^/]' : w.startsWith('**') ? '.*' : `[^/]*${w.endsWith('/') ? '/' : ''}`))}$`, 'i').test(at);
+  try { return [JSON.parse(read(piSettings(env)) ?? '{}').extensions].flat().some(e => typeof e === 'string' && /^[!-]/.test(e) && names(e.slice(1))); } catch { return false; }
+}
+
 export function computerProblems(agents, runtimeRoot, env = process.env) {
   const problems = [];
   for (const agent of agents) {
@@ -81,6 +89,7 @@ export function computerProblems(agents, runtimeRoot, env = process.env) {
     if (text === null) { problems.push(`${agent} has no stop points on this computer (${file})`); continue; }
     if (isCode(agent)) {
       if (text.replace(/\r\n/g, '\n') !== pluginSource(agent)) problems.push(`the stop points of ${agent} were changed (${file})`);
+      if (agent === 'pi' && leftOut(env)) problems.push(`pi is told to leave its stop points out: take that line out of "extensions" in ${piSettings(env)}`);
       continue;
     }
     let doc;
@@ -140,7 +149,10 @@ export function removeFromComputer({ agents, runtimeRoot, skills = true, dryRun 
     if (dryRun) continue;
     if (next === null) rmSync(file); else save(file, next);
   }
-  const gone = !skills ? [] : personalSkillFiles(runtimeRoot, agents).filter(f => (dryRun ? read(f)?.includes(THIN_MARKER) : dropSkill(f)));
+  // some agents read their shortcuts from the same folder, so the ones of an agent that stays are kept
+  const stay = COMPUTER_AGENTS.filter(a => !agents.includes(a) && read(computerFile(a, env))?.includes('stop-points'));
+  const kept = new Set(personalSkillFiles(runtimeRoot, stay));
+  const gone = !skills ? [] : personalSkillFiles(runtimeRoot, agents).filter(f => !kept.has(f)).filter(f => (dryRun ? read(f)?.includes(THIN_MARKER) : dropSkill(f)));
   return { agents, changed, skills: gone.length };
 }
 

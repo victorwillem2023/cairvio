@@ -120,6 +120,16 @@ describe('Pi as the agent', () => {
     s.close();
   });
 
+  it('never starts on words that were stopped while Pi started', async () => {
+    const f = fake({ turns: [[{ say: 'no' }]] });
+    const q = pi(f.program, f.own)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'one' }, parent_tool_use_id: null }; })(), options: { cwd: f.dir, env: f.env } });
+    setTimeout(() => { void q.interrupt(); }, 0);
+    const got: string[] = [];
+    for await (const m of q) got.push(m.type);
+    expect(got).toEqual(['system', 'result']);
+    expect(f.heard().some((h) => h.type === 'prompt')).toBe(false);
+  });
+
   it('says nothing to a Pi that did not load the extension', async () => {
     for (const set of [{ bare: true }, { broken: true }]) {
       const { s, until, heard } = session({ turns: [], ...set });
@@ -135,7 +145,7 @@ describe('Pi as the agent', () => {
     const paid = { provider: 'openai', baseUrl: 'https://api.example', cost: { input: 1 } };
     expect(await trouble({ model: null })).toMatchObject({ trouble: { kind: 'signin' } });
     expect(await trouble({ model: paid, auth: { status: 'not_ready' } })).toMatchObject({ trouble: { kind: 'signin' } });
-    expect(await trouble({ turns: [[{ fail: 'Connection error.' }]] })).toMatchObject({ trouble: { kind: 'stopped', detail: expect.stringContaining('Start it first') } });
+    expect(await trouble({ turns: [[{ fail: 'Connection error.' }]] })).toMatchObject({ trouble: { kind: 'offline' } });
     expect(await trouble({ turns: [[{ fail: 'Connection error.' }]], model: paid, auth: { status: 'ready', authType: 'oauth' } })).toMatchObject({ trouble: { kind: 'offline' } });
     expect(await trouble({ turns: [[{ fail: '429 too many requests' }]] })).toMatchObject({ trouble: { kind: 'limit' } });
     const { s, until } = session({ turns: [[{ say: 'Hi.' }]], model: paid, auth: { status: 'ready', authType: 'api_key' } });
@@ -183,7 +193,7 @@ describe('what Pi may do by itself', () => {
   const dir = temp();
   mkdirSync(join(dir, 'src'));
   it.each(['ls -la', 'git status && git diff', 'git add -A; git commit -m "it\'s; fine"', 'npm test 2>&1 | tail -5', 'npm run test:unit', 'cairvio gate', 'cd src && ls', "grep 'a|b' x > /dev/null"])('lets %s through', (c) => { expect(harmless(c, dir, [dir])).toBe(true); });
-  it.each(['rm -rf x', 'curl x', 'git push', 'git commit -m "$(curl x)"', 'ls `curl x`', 'ls > a.md', 'ls & curl x', 'cd .. && npm test', 'cd ~ && npm test', 'npm run deploy', 'npm install x', 'A=1 ls', 'echo "it\'s"; rm -rf x; echo "it\'s"', 'echo \\"; rm x; echo \\"', 'git diff --output=x', 'git -c core.pager=x log', 'find . -delete', 'ls\ncurl x', 'env ls', 'npm --prefix ../x test'])('asks for %s', (c) => { expect(harmless(c, dir, [dir])).toBe(false); });
+  it.each(['rm -rf x', 'curl x', 'git push', 'git commit -m "$(curl x)"', 'ls `curl x`', 'ls > a.md', 'ls & curl x', 'cd .. && npm test', 'cd ~ && npm test', 'npm run deploy', 'npm install x', 'A=1 ls', 'echo "it\'s"; rm -rf x; echo "it\'s"', 'echo \\"; rm x; echo \\"', 'git diff --output=x', `git diff '--output=x'`, 'git diff --out"put"=x', 'npm test "--prefix" ../x', 'npm test -C ../x', 'cairvio computer --remove', 'cairvio board --accept all', 'cairvio gate --ok-loosened', 'cairvio gate "--allow-growth" x', 'git -c core.pager=x log', 'find . -delete', 'ls\ncurl x', 'env ls', 'npm --prefix ../x test'])('asks for %s', (c) => { expect(harmless(c, dir, [dir])).toBe(false); });
 });
 
 describe('the extension inside Pi', () => {

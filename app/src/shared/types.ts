@@ -23,7 +23,7 @@ export type Trouble =
   | { kind: 'limit'; resetsAt?: number }
   | { kind: 'signin' }
   /** The agent would leave out Cairvio's stop points, because the person hasn't approved them in it. */
-  | { kind: 'hooks' }
+  | { kind: 'hooks'; /** Putting them there didn't work. */ tried?: true }
   | { kind: 'offline' }
   | { kind: 'stopped'; detail?: string }
   /** `what`: the check or command that failed the same way three times in a row. */
@@ -484,7 +484,7 @@ export type Question =
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
 /** The programs that can do the work. A session keeps the one it started with. */
-export type Agent = 'claude' | 'codex';
+export type Agent = 'claude' | 'codex' | 'opencode' | 'antigravity' | 'pi';
 
 /** What a script does that can't be undone. `unseen`: Cairvio couldn't read what it does. */
 export type Risk = 'deletes' | 'publishes' | 'sends' | 'data' | 'unseen';
@@ -705,12 +705,25 @@ export interface Project {
   name: string;
   /** The project has Cairvio's stop points switched on, for at least one of the agents. */
   cairvio: boolean;
-  /** The agent that has none here while the other one does. */
-  without?: Agent;
+  /** The agents that have none here while another one does. */
+  without?: Agent[];
 }
 
 /** Which agents are on this computer, and the one the person picked last. */
-export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>> }
+export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>>; /** What can't be picked, and why: it isn't on this computer, or is too old for Cairvio. */ missing: { agent: Agent; why: 'gone' | 'old' }[] }
+
+/** A model that runs on this computer. `held`: it was started here, so it can be stopped here too. */
+export interface Local {
+  id: string; name: string; url: string;
+  /** How each agent that knows it calls it. */
+  refs: Partial<Record<Agent, string>>;
+  state: 'off' | 'loading' | 'ready' | 'idle' | 'other'; percent?: number;
+  /** What is odd about how much it can take in. */
+  note?: string;
+  /** The ways to start Basalt that were found for it, by what they read. */
+  starts: { id: string; name: string }[]; start?: string;
+  mine?: true; busy?: true; why?: string;
+}
 
 /** `title`: what the session is called, when that isn't what was said. */
 export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string };
@@ -720,6 +733,10 @@ export interface Api {
   addProject(): Promise<Project | null>;
   agents(): Promise<Agents>;
   pickAgent(agent: Agent): Promise<Agents>;
+  /** Puts Cairvio's stop points for this agent on the computer. */
+  holdAgent(agent: Agent): Promise<Agents>;
+  /** The models on this computer, how they are doing, and turning one on or off. `start`: one of its `starts`. */
+  local: { list(): Promise<Local[]>; start(url: string, start: string): Promise<Local[]>; stop(url: string): Promise<Local[]> };
   /** The model of an agent, for new and open sessions; null is the one it takes itself. */
   wantModel(agent: Agent, model: string | null): Promise<Agents>;
   cards(project: string): Promise<CardList>;

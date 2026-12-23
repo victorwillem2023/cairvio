@@ -28,6 +28,8 @@ function runStopPoint(directory, flag, payload) {
     windowsHide: true,
     // Windows starts a .cmd only through a shell; the arguments are fixed words
     shell: process.platform === 'win32',
+    // or Windows would take a cairvio.cmd that stands in the project before the real one
+    env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' },
   });
   if (r.error || r.status !== 0) throw new Error((r.stderr || r.error?.message || 'Cairvio stop-points hook refused action').trim());
 }
@@ -42,11 +44,15 @@ function fileOf(path) {
 export default function stopPoints(pi) {
   // why the person's last words could not be noted: an earlier "done" must not outlive a "wait" that was missed
   let missed = '';
+  // a Pi that another agent started, or one that answers a single question: its words come from that agent or a script.
+  // They give no yes, and can still take one back. A terminal opened from Pi has the same mark, and a person at it
+  const alone = Boolean(process.env.PI_SESSION_ID) && !process.stdin.isTTY;
   pi.on('input', (event, ctx) => {
     // words another extension sends are not the person's
     if (event.source === 'extension') return;
+    const typed = !alone && ctx.mode !== 'print' && ctx.mode !== 'json';
     try {
-      runStopPoint(ctx.cwd, '--prompt', { session_id: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, prompt: event.text });
+      runStopPoint(ctx.cwd, '--prompt', { session_id: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, prompt: typed ? event.text : /^\\s*(?:wait|stop|hold on|not yet|not done|no|don['’]?t|do not)\\b/i.test(event.text) ? 'wait' : '/text' });
       missed = '';
     } catch (e) { missed = e.message; }
   });

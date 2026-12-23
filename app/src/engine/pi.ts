@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Program } from './codex';
 import type { OneShot } from './reader';
+import { Heard } from './heard';
 import type { AgentQuery } from './session';
 import type { Line } from './timeline';
 
@@ -34,6 +35,8 @@ const [command, ...args] = JSON.parse(process.env.CAIRVIO_STOP_POINTS);
 function stopPoint(ctx, flag, more) {
   const r = spawnSync(command, [...args, 'stop-points', '--everywhere', flag], {
     cwd: ctx.cwd, encoding: 'utf8', windowsHide: true,
+    // without Node.js on the computer the window's own program runs it, and this makes it do that
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
     input: JSON.stringify({ session_id: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, ...more }),
   });
   if (r.error || r.status !== 0) throw new Error((r.stderr || r.error?.message || 'Cairvio refused this step.').trim());
@@ -185,7 +188,10 @@ const TOUCHY = /(?:^|[\\/])\.(?:git|pi)(?:[\\/]|$)/i;
 const LOOKS = /^(?:ls|cat|head|tail|wc|pwd|echo|grep|diff|true|test)(?:\s|$)/;
 const GIT = /^git (?:status|diff|log|show|add|commit|rev-parse|branch --show-current|worktree list)(?:\s|$)/;
 const CHECKS = /^(?:npm|pnpm|yarn) (?:run )?(?:test|build|lint|typecheck|check|gate|format)(?::[\w-]+)*(?:\s|$)/;
-const CAIRVIO = /^cairvio(?:\s|$)/;
+/** What Cairvio shows or checks. Setting it up, taking it away or loosening a rule is for the person. */
+const CAIRVIO = /^cairvio (?:status|doctor|board|gate|work|ship --check|session|skill (?:list|show|guides|guide|template)|verify|review|stage|health|anatomy|map|arch|measure|levels|models)(?=\s|$)/;
+/** An option that starts something else, writes elsewhere or loosens a rule. Quotes around it, or in it, change nothing for the shell. */
+const REACHES = /(?:^|\s)--?(?:out|ext-|textconv|pre\b|pref|script-shell|exec|cwd|dir\b|C\b|ok-loosened|allow-growth|update-baseline|accept|approve|reject|restore|force)/;
 /**
  * Whether a command may run without asking when the person lets Pi work by itself. Pi has nothing that keeps a command inside
  * the project, so only what is known passes: looking, git without the network, the project's own checks, and Cairvio.
@@ -193,7 +199,7 @@ const CAIRVIO = /^cairvio(?:\s|$)/;
 export function harmless(command: string, cwd: string, folders: string[]): boolean {
   // quoted words can't start anything, unless the shell still reads inside them; both kinds in one go, so one can't open inside the other
   const bare = command.replace(/'[^']*'|"(?:[^"\\$`]|\\[^\n])*"/g, 'q').replace(/\s(?:2>&1|[12]?>\s?\/dev\/null)(?=\s|$|[;|&])/g, ' ');
-  if (/["'`$<>(){}\\]|(?:^|[^&])&(?!&)|--(?:output|ext-diff|textconv|pre|script-shell|prefix|exec)\b/.test(bare)) return false;
+  if (/["'`$<>(){}\\]|(?:^|[^&])&(?!&)/.test(bare) || REACHES.test(command.replace(/['"]/g, ''))) return false;
   let at = cwd;
   // the folder of a cd stands in the command itself, so quotes were lost for it: such a cd is asked
   return bare.split(/&&|\|\||[;|\n]/).map((s) => s.trim()).filter(Boolean).every((part) => {
@@ -254,8 +260,10 @@ class Run {
   private words = '';
   private said = 0;
   free: boolean;
+  private readonly person: Heard;
 
-  constructor(private readonly find: () => Program, private readonly own: Own, private readonly prompt: AsyncIterable<SDKUserMessage>, private readonly options: Options) {
+  constructor(private readonly find: () => Program, private readonly own: Own, prompt: AsyncIterable<SDKUserMessage>, private readonly options: Options) {
+    this.person = new Heard(prompt);
     this.free = options.permissionMode === 'auto';
   }
 
@@ -282,6 +290,7 @@ class Run {
   }
 
   async interrupt() {
+    this.person.stop();
     if (!this.busy) return undefined;
     for (const a of this.asking.values()) a.abort();
     // words that still wait would start it again
@@ -316,6 +325,7 @@ class Run {
 
   private async play() {
     const { cwd, abortController } = this.options;
+    const sent = this.person.all();
     const env = envFor(this.own, this.options.env as NodeJS.ProcessEnv | undefined);
     const program = this.find();
     const rpc = new Rpc(program, this.args(), env, cwd);
@@ -339,14 +349,14 @@ class Run {
     const account = state?.model && !blocked ? await this.account(program, env, state.model) : 'none';
     if (!blocked && (!state?.model || account === 'missing')) blocked = 'authentication_failed';
     if (blocked) {
-      for await (const _ of this.prompt) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.result({ is_error: true }); }
+      for await (const _ of sent) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.result({ is_error: true }); }
       rpc.close();
       this.give(null);
       return;
     }
     this.folders = await foldersOf(cwd ?? process.cwd());
     this.give({ type: 'system', subtype: 'init', uuid: `pi-${++this.said}`, session_id: this.session, model: nameOf(state!.model!), apiKeySource: account });
-    for await (const m of this.prompt) await this.send(typeof m.message.content === 'string' ? m.message.content : words(m.message.content as Block[]));
+    for await (const { message: { message: m }, off } of sent) if (off()) { if (!this.busy) this.result({}); } else await this.send(typeof m.content === 'string' ? m.content : words(m.content as Block[]));
     if (this.busy) await new Promise<void>((done) => { this.rest = done; });
     rpc.close();
     this.give(null);
@@ -410,8 +420,7 @@ class Run {
     else {
       const kind = troubleOf(why);
       if (kind) this.agent([{ type: 'text', text: why }], { error: kind });
-      const local = isLocal(this.model?.baseUrl) && UNREACHED.test(why);
-      this.result({ is_error: true, subtype: 'error_during_execution', errors: [local ? `The model on this computer (${this.model!.name ?? this.model!.id}) doesn’t answer. Start it first.` : UNREACHED.test(why) ? `Unable to connect: ${why}` : why] });
+      this.result({ is_error: true, subtype: 'error_during_execution', errors: [UNREACHED.test(why) ? `Unable to connect: ${why}` : why] });
     }
     this.rest();
   }

@@ -20,12 +20,14 @@ const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'sc
 /** What the person plugged in, in Cairvio's own folder. */
 const PLUGINS = ['plugins', 'plugins.json'];
 const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
-const placesOf = (env: NodeJS.ProcessEnv): Record<Agent, string> => ({
+const placesOf = (env: NodeJS.ProcessEnv): Partial<Record<Agent, string>> => ({
+  // OpenCode and Antigravity keep all theirs in one store of their own, which can't be taken apart per session
+  pi: join((env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent')).replace(/^~(?=[\\/]|$)/, homedir()), 'sessions'),
   claude: join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'), codex: join(env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
 });
 const filesIn = async (dir: string) => (await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
 
-/** The files the agents keep of these sessions. Both name them after the session. */
+/** The files the agents keep of these sessions. They name them after the session. */
 async function talksOf(sessions: SessionInfo[], place: string, agent: Agent): Promise<string[]> {
   const ids = new Set(sessions.flatMap((s) => [...(s.agentId ? [{ agent: s.agent ?? 'claude', agentId: s.agentId }] : []), ...(s.earlier ?? [])]).filter((x) => x.agent === agent).map((x) => x.agentId.toLowerCase()));
   if (!ids.size) return [];

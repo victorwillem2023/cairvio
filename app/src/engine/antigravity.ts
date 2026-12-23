@@ -1,16 +1,9 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { AcpAgent } from './acp';
 import type { Program } from './codex';
-
-/** What acp.ts asks of an agent. The same shape is made there; import it from './acp' once both are together. */
-export interface AcpAgent {
-  find: () => Program;
-  args: string[];
-  name: string;
-  blocked?: (cwd: string) => Promise<'hooks' | 'authentication_failed' | null>;
-  env?: (own: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
-}
 
 /** Antigravity's command line as it is on this computer, or null. The desktop app alone doesn't bring it. */
 export function findAntigravity(env: NodeJS.ProcessEnv = process.env, windows = process.platform === 'win32'): Program | null {
@@ -34,18 +27,22 @@ interface Handler { command?: unknown; type?: unknown }
 interface Hooks { enabled?: boolean; PreInvocation?: Handler[]; PreToolUse?: { matcher?: unknown; hooks?: Handler[] }[] }
 const HELD: [mode: string, tools: string[]][] = [['--agy-tool', ['run_command']], ['--agy-edit', ['edit_file', 'write_file']]];
 
-/** Whether Cairvio's stop points stand whole in this folder: one hears the person's yes, the others hold a command and an edit. */
-export function stopsHere(folder: string): boolean {
+/** Whether Cairvio's stop points stand whole in this file: one hears the person's yes, the others hold a command and an edit. */
+export function wholeIn(file: string): boolean {
   try {
-    const own = (JSON.parse(readFileSync(join(folder, '.agents', 'hooks.json'), 'utf8').replace(/^\uFEFF/, '')) as Record<string, Hooks>)['stop-points'];
+    const own = (JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as Record<string, Hooks>)['stop-points'];
     if (!own || own.enabled === false) return false;
-    const runs = (h: Handler, mode: string) => typeof h.command === 'string' && (h.type ?? 'command') === 'command' && h.command.startsWith(`cairvio stop-points ${mode}`);
+    // Antigravity lets a step through when its hook fails, so one that can't say no by itself doesn't count
+    const runs = (h: Handler, mode: string, says = '') => typeof h.command === 'string' && (h.type ?? 'command') === 'command'
+      && [`cairvio stop-points ${mode}${says}`, `cairvio stop-points --everywhere ${mode}${says}`].some((c) => (says ? (h.command as string).startsWith(c) : h.command === c));
     // Antigravity doesn't say if a pattern has to cover the whole name, so only one that does counts
     const covers = (matcher: unknown, tool: string) => matcher === undefined || matcher === '' || matcher === '*' || (typeof matcher === 'string' && new RegExp(`^(?:${matcher})$`).test(tool));
     return Boolean(own.PreInvocation?.some((h) => runs(h, '--agy-prompt')))
-      && HELD.every(([mode, tools]) => tools.every((tool) => own.PreToolUse?.some((g) => covers(g.matcher, tool) && g.hooks?.some((h) => runs(h, mode)))));
+      && HELD.every(([mode, tools]) => tools.every((tool) => own.PreToolUse?.some((g) => covers(g.matcher, tool) && g.hooks?.some((h) => runs(h, mode, ' || node -e ')))));
   } catch { return false; }
 }
+/** In the project's own files, or for the whole computer. */
+export const stopsHere = (folder: string, home = homedir()) => wholeIn(join(folder, '.agents', 'hooks.json')) || wholeIn(join(home, '.gemini', 'config', 'hooks.json'));
 
 /** `guarded`: whether this project counts on Cairvio's stop points. */
 export function antigravity(find: () => Program, guarded: (project: string) => boolean = () => false, env: NodeJS.ProcessEnv = process.env): AcpAgent {

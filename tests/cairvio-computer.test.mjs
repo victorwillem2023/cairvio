@@ -206,6 +206,33 @@ test('shortcuts go where the agent was told to keep its settings, and --no-skill
   assert.equal(existsSync(join(dir, 'cc/settings.json')), false, 'the file held nothing but the stop points');
 });
 
+test('taking one agent away keeps the shortcuts another one reads from the same folder', t => {
+  const { home, dir, ok } = computer(t);
+  const shortcut = join(home, '.agents/skills/build/SKILL.md');
+  ok(dir, 'computer', '--agents', 'codex,pi');
+  ok(dir, 'computer', '--agents', 'pi', '--remove');
+  assert.ok(existsSync(shortcut));
+  ok(dir, 'computer', '--agents', 'codex', '--remove');
+  assert.equal(existsSync(shortcut), false);
+});
+
+test('the check sees that Pi is told to leave its stop points out', t => {
+  const { home, dir, ok, run } = computer(t);
+  const agents = ['--agents', 'pi', '--no-skills'];
+  ok(dir, 'computer', ...agents);
+  const file = join(home, '.pi/agent/settings.json');
+  writeFileSync(file, '{"extensions":["my-own.js","!extensions/old-*.js","!**/*.ts"]}');
+  ok(dir, 'computer', '--check', ...agents);
+  writeFileSync(file, '{"extensions":["-extensions/cairvio-stop-points.js"]}');
+  const r = run(dir, ['computer', '--check', ...agents]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /told to leave/);
+  for (const glob of ['!**/*.js', '-extensions/cairvio-*', '!**']) {
+    writeFileSync(file, JSON.stringify({ extensions: [glob] }));
+    assert.equal(run(dir, ['computer', '--check', ...agents]).status, 1, glob);
+  }
+});
+
 test('a stop point asks git the same thing only once, because it runs before every step of an agent', t => {
   const { dir, app, other, ok, commit, run } = computer(t);
   ok(app, 'init', '--agents', 'claude');

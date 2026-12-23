@@ -48,7 +48,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.method === 'session/prompt') { turn++; void play(m.id); return; }
   if (m.method === 'session/load') for (const u of set.saved ?? []) update(u);
   const result = {
-    initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, delete: {} } }, _meta: { steering: { supported: true } } },
+    initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, delete: {} } }, _meta: { steering: { supported: !set.still } } },
     'session/new': { sessionId: S, configOptions: options('a/own') }, 'session/resume': { configOptions: options('a/own') },
     'session/set_config_option': { configOptions: options(m.params.value) }, '_session/steering': { outcome: 'injected' },
   }[m.method];
@@ -111,6 +111,19 @@ describe('an agent over ACP', () => {
     f.s.close();
   });
 
+  it('a yes for good to one file isn’t one to another, or to deleting it', async () => {
+    const change = (id: string, kind: string, path: string) => ({ ask: { method: 'session/request_permission', params: { ...permission(id, '').ask.params, toolCall: { toolCallId: id, name: kind, title: path, kind, status: 'pending', rawInput: { path }, locations: [{ path }] } } } });
+    const f = session({ turns: [[change('c1', 'edit', '/p/a.ts'), change('c2', 'edit', '/p/a.ts'), change('c3', 'edit', '/p/.git/hooks/pre-commit'), change('c4', 'delete', '/p/a.ts')]] });
+    f.s.say('go');
+    await f.s.answer((await f.until('allow')).question!.id, ['always']);
+    for (const n of [2, 3]) {
+      const v = await vi.waitFor(() => { expect(answers(f)).toHaveLength(n); const now = f.s.view(); expect(now.question?.kind).toBe('allow'); return now; }, { timeout: 10_000 });
+      await f.s.answer(v.question!.id, ['no']);
+    }
+    await vi.waitFor(() => { expect(answers(f)).toMatchObject(['once', 'once', 'reject', 'reject'].map((optionId) => ({ outcome: { optionId } }))); });
+    f.s.close();
+  });
+
   it('brings a question of the agent to the person, words of their own included', async () => {
     const field = { type: 'string', title: 'Colour', description: 'Which colour?', oneOf: [{ const: 'r', title: 'Red' }, { const: 'b', title: 'Blue' }] };
     const f = session({ turns: [[{ ask: { method: 'elicitation/create', params: { mode: 'form', toolCallId: 'q', message: 'Questions', requestedSchema: { type: 'object', properties: { q0: field, q0_custom: { type: 'string' } } } } } }]] });
@@ -129,6 +142,35 @@ describe('an agent over ACP', () => {
     const q = acp(f.agent)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'go' }, parent_tool_use_id: null }; await new Promise((r) => { setTimeout(r, 5000).unref(); }); })(), options: { cwd: f.dir, env: f.env } });
     for await (const m of q) { got.push(m.type); if (m.type === 'stream_event') void q.interrupt(); if (m.type === 'result') { expect(m.is_error).toBe(false); break; } }
     expect(got).toEqual(['system', 'stream_event', 'assistant', 'result']);
+  });
+
+  it('says no to a step that waited when it is stopped', async () => {
+    const f = session({ turns: [[permission('c1', 'npm test'), { wait: true }]] });
+    f.s.say('go');
+    await f.until('allow');
+    void f.s.stop();
+    await vi.waitFor(() => { expect(f.heard()).toContainEqual(expect.objectContaining({ result: { outcome: { outcome: 'selected', optionId: 'reject' } } })); }, { timeout: 10_000 });
+    f.s.close();
+  });
+
+  it('never starts on words that were stopped before the agent was ready, or while they waited', async () => {
+    const say = (content: string) => ({ type: 'user' as const, message: { role: 'user' as const, content }, parent_tool_use_id: null });
+    const early = fake({ turns: [[{ say: 'one' }], [{ say: 'two' }]] });
+    let go: () => void = () => undefined;
+    const pressed = new Promise<void>((r) => { go = r; });
+    const q = acp(early.agent)({ prompt: (async function* () { yield say('one'); await pressed; yield say('two'); })(), options: { cwd: early.dir, env: early.env } });
+    const prompts = (f: typeof early) => f.heard().filter((h) => h.method === 'session/prompt').map((h) => (h.params.prompt as { text: string }[])[0]!.text);
+    setTimeout(() => { void q.interrupt(); go(); }, 0);
+    let ended = 0;
+    for await (const m of q) if (m.type === 'result') ended++;
+    expect(prompts(early)).toEqual(['two']);
+    expect(ended).toBe(2);
+
+    // an agent that can't take words in while it works keeps them for later
+    const slow = fake({ turns: [[{ say: 'busy' }, { wait: true }], [{ say: 'no' }]], still: true });
+    const r = acp(slow.agent)({ prompt: (async function* () { yield say('one'); yield say('two'); })(), options: { cwd: slow.dir, env: slow.env } });
+    for await (const m of r) if (m.type === 'stream_event') void r.interrupt();
+    expect(prompts(slow)).toEqual(['one']);
   });
 
   it('sends words typed meanwhile into the turn that runs', async () => {

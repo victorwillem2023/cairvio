@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AcpAgent, Mode, Permits } from './acp';
 import type { Program } from './codex';
@@ -72,6 +72,14 @@ function permits(mode: Mode, own: NodeJS.ProcessEnv): Permits {
     close: () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* still in use: the computer clears its own temp folder */ } },
   };
 }
+
+/**
+ * Whether Cairvio's stop points hold OpenCode in this folder: in the project, or for the whole computer. The plugin of an older Cairvio
+ * is loaded by version 2 and never started, so that one doesn't count.
+ */
+export const stopsOpenCode = (folder: string, env: NodeJS.ProcessEnv = process.env, home = homedir()) => [
+  join(folder, '.opencode', 'plugins', 'stop-points.js'), join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode', 'plugins', 'cairvio-stop-points.js'),
+].some((file) => { try { const text = readFileSync(file, 'utf8'); return text.includes('stop-points') && /^export default /m.test(text); } catch { return false; } });
 
 /** `blocked`: whether a project counts on stop points that aren't there. */
 export const openCodeAgent = (find: () => Program, blocked?: AcpAgent['blocked']): AcpAgent => ({ find, args: ['acp'], name: 'OpenCode', permits, ...(blocked ? { blocked } : {}) });

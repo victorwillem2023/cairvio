@@ -14,7 +14,7 @@ const NODE = 24;
 
 /** The folders of the path, however Windows spells its name. */
 const foldersOf = (env: NodeJS.ProcessEnv) => (Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '').split(delimiter).filter(Boolean);
-export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows() ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
+export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows() && !name.includes('.') ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
 
 let asked: { at: string; good: string | null } | null = null;
 /** The person's own Node.js, when there is one that is new enough. */

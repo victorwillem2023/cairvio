@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { antigravity, findAntigravity, signedIn, stopsHere } from '../src/engine/antigravity';
+import { antigravity, findAntigravity, signedIn, stopsHere, wholeIn } from '../src/engine/antigravity';
 // @ts-expect-error the kit's own files have no types here
 import { expectedHooks } from '../../src/integrations/antigravity.mjs';
 
@@ -42,14 +42,18 @@ describe('Antigravity on this computer', () => {
   });
 });
 
+const wholeProject = (change: (d: Doc) => void) => wholeIn(join(project(change), '.agents', 'hooks.json'));
+
 describe('whether work may start in Antigravity', () => {
   it('counts only stop points that are whole', () => {
     expect(stopsHere(project())).toBe(true);
-    expect(stopsHere(temp())).toBe(false);
-    expect(stopsHere(project((d) => { d['stop-points'].enabled = false; }))).toBe(false);
-    expect(stopsHere(project((d) => { d['stop-points'].PreInvocation = []; }))).toBe(false);
-    expect(stopsHere(project((d) => { d['stop-points'].PreToolUse.pop(); }))).toBe(false);
-    expect(stopsHere(project((d) => { d['stop-points'].PreToolUse[1]!.matcher = 'write_to_file|replace_file_content'; }))).toBe(false);
+    expect(stopsHere(temp(), temp())).toBe(false);
+    expect(wholeProject((d) => { d['stop-points'].enabled = false; })).toBe(false);
+    expect(wholeProject((d) => { d['stop-points'].PreInvocation = []; })).toBe(false);
+    expect(wholeProject((d) => { d['stop-points'].PreToolUse.pop(); })).toBe(false);
+    expect(wholeProject((d) => { d['stop-points'].PreToolUse[1]!.matcher = 'write_to_file|replace_file_content'; })).toBe(false);
+    // a hook that only fails is passed over, so one that can't say no itself holds nothing
+    expect(wholeIn(join(project((d) => { d['stop-points'].PreToolUse[0]!.hooks = [{ type: 'command', command: 'cairvio stop-points --agy-tool' }]; }), '.agents', 'hooks.json'))).toBe(false);
   });
 
   it('stops a guarded project without them, and a person who is not signed in', async () => {

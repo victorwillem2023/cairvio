@@ -9,7 +9,7 @@ export const META = {
   hookSupport: 'full (OpenCode 1: chat.message, tool.execute.before; OpenCode 2: session prompt, tool execute.before)',
   userLevelViable: true,
   localExceptions: ['.opencode/plugins/stop-points.js is project-scoped so OpenCode loads it automatically'],
-  limitations: 'Relies on OpenCode plugin hook lifecycle; missing cairvio binary fails closed.',
+  limitations: 'Relies on OpenCode plugin hook lifecycle; missing cairvio binary fails closed. OpenCode before 1.3 stops with an error on this plugin.',
 };
 
 export const HOOK_FILES = ['.opencode/plugins/stop-points.js'];
@@ -25,6 +25,8 @@ function runStopPoint(directory, flag, payload) {
     windowsHide: true,
     // Windows starts a .cmd only through a shell; the arguments are fixed words
     shell: process.platform === 'win32',
+    // or Windows would take a cairvio.cmd that stands in the project before the real one
+    env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' },
   });
   if (r.error || r.status !== 0) throw new Error((r.stderr || r.error?.message || 'Cairvio stop-points hook refused action').trim());
 }
@@ -39,16 +41,23 @@ async function chatOf(id, look) {
   throw new Error('Cairvio could not find which chat this helper works for.');
 }
 /** OpenCode gives a /command as the whole text behind it, and nothing says so. A yes is short, so words in a longer text never count as one; a "wait" does. */
-const owned = (text) => (text.length <= 160 && !/cairvio skill|\\.claude\\/skills/.test(text) ? text : /^\\s*(?:wait|stop|hold on|not yet|don'?t|do not)\\b/i.test(text) ? 'wait' : '/text');
+const owned = (text) => (text.length <= 160 && !/cairvio skill|\\.claude\\/skills/.test(text) ? text : /^\\s*(?:wait|stop|hold on|not yet|not done|no|don['’]?t|do not)\\b/i.test(text) ? 'wait' : '/text');
+/** A chat can move to another folder (OpenCode 2). Its steps are judged where it stands now. */
+const placeOf = async (session, look, directory) => (session && (await look(session))?.location?.directory) || directory;
 async function heard(directory, session, look, text) {
   const prompt = owned(text);
   if (session && await chatOf(session, look) !== session) return;
+  directory = await placeOf(session, look, directory);
   runStopPoint(directory, '--prompt', { session_id: session ?? 'opencode', cwd: directory, prompt });
 }
 async function step(directory, session, look, tool, args) {
-  if (!['bash', 'shell', 'edit', 'write', 'patch', 'apply_patch'].includes(tool)) return;
+  // it types into the person's own terminal; its name can have the server's in front
+  const types = /(?:^|[^a-z])write_terminal$/.test(tool);
+  if (!types && !['bash', 'shell', 'edit', 'write', 'patch', 'apply_patch'].includes(tool)) return;
   const session_id = session ? await chatOf(session, look) : 'opencode';
-  if (tool === 'bash' || tool === 'shell') {
+  directory = await placeOf(session, look, directory);
+  if (types) runStopPoint(directory, '--tool', { session_id, cwd: directory, tool_input: { command: String(args?.text ?? Object.values(args ?? {}).join(' ')) } });
+  else if (tool === 'bash' || tool === 'shell') {
     const command = args?.command ?? '';
     // where it runs counts too, as if the agent had typed the cd itself
     runStopPoint(directory, '--tool', { session_id, cwd: directory, tool_input: { command: args?.workdir ? \`cd "\${args.workdir}" && \${command}\` : command } });

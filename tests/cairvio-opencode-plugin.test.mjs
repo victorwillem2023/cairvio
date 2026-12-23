@@ -2,11 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_SOURCE } from '../src/integrations/opencode.mjs';
+import { OPENCODE_PLUGIN } from '../payload/workflow/tools/lib/harness.mjs';
 import { opencodePlugin } from '../payload/workflow/tools/lib/opencode-plugin.mjs';
 
 const BIN = resolve(import.meta.dirname, '../bin/cairvio.mjs');
@@ -70,6 +71,15 @@ for (const [name, load] of [['OpenCode 2', version2], ['OpenCode 1', version1]])
     await assert.rejects(use('shell', { command: 'git push' }), /push waits/);
     await say(`wait, ${'this still needs a lot of work before it can go anywhere. '.repeat(5)}`);
     await assert.rejects(use('shell', commit), /waits for the owner/);
+    for (const no of ['No, not like this. ', 'Not done yet. ', 'Don’t commit that. ']) {
+      await say('done');
+      await use('shell', commit);
+      await say(no + 'The header still has to change before this goes in. '.repeat(5));
+      await assert.rejects(use('shell', commit), /waits for the owner/, no);
+    }
+    // the person's own terminal, typed in by the agent
+    await assert.rejects(use('tui_write_terminal', { text: 'git commit -m x\n' }), /waits for the owner/);
+    await use('tui_write_terminal', { text: 'npm test\n' });
   });
   test(`${name}: code in the main folder and the owner's files are refused, whichever tool writes them`, async t => {
     const { use } = await load(await setup(t));
@@ -79,6 +89,34 @@ for (const [name, load] of [['OpenCode 2', version2], ['OpenCode 1', version1]])
     await use('write', { path: 'notes.md' });
   });
 }
+
+test('OpenCode 2: a chat that moved is judged in the folder it stands in now', async t => {
+  const { dir, plugin } = await setup(t);
+  const hooks = {}, hook = async (name, run) => { hooks[name] = run; };
+  let directory = tmpdir();
+  await plugin.default.setup({ location: { directory }, session: { hook, get: async ({ sessionID }) => ({ id: sessionID, location: { directory } }) }, tool: { hook } });
+  directory = dir;
+  const use = (command) => hooks['execute.before']({ tool: 'shell', input: { command }, sessionID: 'chat' });
+  await assert.rejects(use('git commit -m x'), /waits for the owner/);
+  await hooks.prompt({ sessionID: 'chat', prompt: { text: 'done' } });
+  await use('git commit -m x');
+});
+
+test('the plugin of npm run harness finds its script from a folder inside the project', async t => {
+  const top = mkdtempSync(join(tmpdir(), 'cairvio-oc-kit-'));
+  t.after(() => rmSync(top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  for (const d of ['scripts', 'tools/lib']) cpSync(resolve(import.meta.dirname, '../payload/workflow', d), join(top, 'workflow', d), { recursive: true });
+  for (const d of ['.opencode/plugins', 'packages/x']) mkdirSync(join(top, d), { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: top });
+  writeFileSync(join(top, 'package.json'), '{"type":"module"}');
+  writeFileSync(join(top, '.opencode/plugins/stop-points.js'), OPENCODE_PLUGIN);
+  const plugin = await import(pathToFileURL(join(top, '.opencode/plugins/stop-points.js')).href);
+  const { say, use } = version1({ dir: join(top, 'packages/x'), plugin });
+  await use('shell', { command: 'ls' });
+  await assert.rejects(use('shell', { command: 'git commit -m x' }), /waits for the owner/);
+  await say('done');
+  await use('shell', { command: 'git commit -m x' });
+});
 
 test('npm run harness writes the same plugin, but for how it starts the stop points', () => {
   assert.ok(PLUGIN_SOURCE.endsWith(opencodePlugin('')));

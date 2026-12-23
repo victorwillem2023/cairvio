@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Program } from './codex';
+import { Heard } from './heard';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
 import type { Line } from './timeline';
@@ -198,8 +199,10 @@ class Run {
   private after: ReturnType<typeof setTimeout> | null = null;
   private said = 0;
   private now: Mode;
+  private readonly person: Heard;
 
-  constructor(private readonly of: AcpAgent, private readonly prompt: AsyncIterable<SDKUserMessage>, private readonly options: Options) {
+  constructor(private readonly of: AcpAgent, prompt: AsyncIterable<SDKUserMessage>, private readonly options: Options) {
+    this.person = new Heard(prompt);
     this.now = options.persistSession === false ? 'read' : options.permissionMode === 'auto' ? 'auto' : 'ask';
   }
 
@@ -234,6 +237,7 @@ class Run {
 
   async interrupt() {
     this.stopped = true;
+    this.person.stop();
     // whatever still waits for a yes gets a no first
     for (const a of this.asking) a.abort();
     if (this.id) this.wire?.tell('session/cancel', { sessionId: this.id });
@@ -267,6 +271,8 @@ class Run {
 
   private async play() {
     const { cwd = process.cwd(), resume, abortController } = this.options;
+    // from the start, so a Stop while the agent still starts reaches the words that wait
+    const sent = this.person.all();
     const own = { ...((this.options.env ?? process.env) as NodeJS.ProcessEnv) };
     const env = this.of.env?.(own) ?? own;
     this.permits = this.of.permits?.(this.now, env);
@@ -290,7 +296,7 @@ class Run {
     }
     // before the first word goes out, so nothing is said to an agent that can't or shouldn't start
     if (blocked) {
-      for await (const _ of this.prompt) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.give(this.result({ is_error: true })); }
+      for await (const _ of sent) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.give(this.result({ is_error: true })); }
       stop();
       return;
     }
@@ -304,15 +310,16 @@ class Run {
     this.give({ type: 'system', subtype: 'init', uuid: `acp-${++this.said}`, session_id: this.id, model: this.current, apiKeySource: 'none' });
 
     const turns: Promise<void>[] = [];
-    for await (const m of this.prompt) {
+    for await (const { message: m, off } of sent) {
+      if (off() && !this.busy) { this.give(this.result({})); continue; }
       const text = messages(m.message.content);
-      if (this.busy && this.steers) {
+      if (this.busy && this.steers && !off()) {
         // words typed while it works join the turn that runs; when that just ended, they start the next one
         const joined = await wire.ask('_session/steering', { sessionId: this.id, prompt: [{ type: 'text', text }] }).then((r) => r.outcome === 'injected', () => false);
         if (joined) continue;
       }
       const before = turns.at(-1);
-      turns.push((async () => { await before; await this.turn(text); })());
+      turns.push((async () => { await before; if (off()) this.give(this.result({})); else await this.turn(text); })());
       // the first word of a turn has to be out before the next one can join it
       this.busy = true;
     }
@@ -466,7 +473,7 @@ class Run {
       const [t] = tools as [{ name: string; input: Json }];
       if (tools.length > 1) t.input = { ...t.input, file_path: tools.map((x) => str(x.input.file_path)).join('\n') };
       // a yes for good is kept here and not by the agent, so it ends with this session and is never wider than what was shown
-      const key = t.name === 'Edit' || t.name === 'Write' ? 'change' : `${t.name} ${JSON.stringify(t.input)}`;
+      const key = t.name === 'Edit' || t.name === 'Write' ? `${c!.kind} ${t.name} ${str(t.input.file_path)}` : `${t.name} ${JSON.stringify(t.input)}`;
       if (this.always.has(key)) { reply(yes); return; }
       const r = await this.may(t.name, t.input, str(obj(p.toolCall).toolCallId), id, true);
       if (r.behavior === 'allow' && r.updatedPermissions?.length) this.always.add(key);

@@ -45,6 +45,24 @@ test('Pi waits for the person\'s word, in every way it can run a step', async t 
   held(step('bash', { command: 'git push' }), /this push waits/);
   assert.equal(step('bash', { command: 'npm test' }), undefined);
 
+  // a Pi that answers one question, or that another agent started, hears no yes
+  on.input({ text: 'Task: done, commit it', source: 'interactive' }, { ...at('s3'), mode: 'json' });
+  held(step('bash', commit, 's3'), /waits for the owner/);
+  process.env.PI_SESSION_ID = 'the agent that started it';
+  const under = {};
+  (await import(pathToFileURL(join(app, '.pi/extensions/stop-points.js')).href)).default({ on: (event, run) => { under[event] = run; } });
+  delete process.env.PI_SESSION_ID;
+  under.input({ text: 'done', source: 'interactive' }, at('s4'));
+  held(step('bash', commit, 's4'), /waits for the owner/);
+  // but it can take one back
+  say('done', 'interactive', 's5');
+  assert.equal(step('bash', commit, 's5'), undefined);
+  on.input({ text: 'Wait, do not commit that yet', source: 'interactive' }, { ...at('s5'), mode: 'print' });
+  held(step('bash', commit, 's5'), /waits for the owner/);
+  // its settings can leave the extension out
+  held(step('write', { path: '.pi/settings.json' }), /settings\.json/);
+  held(step('bash', { command: `echo '{"extensions":["-x"]}' > ~/.pi/agent/settings.json` }), /settings\.json/);
+
   held(step('write', { path: 'src/a.ts' }), /code in the main folder/);
   held(step('edit', { path: pathToFileURL(join(app, '.cairvio/levels.json')).href }), /levels\.json/);
   held(step('edit', { path: '~/.codex/hooks.json' }), new RegExp('hooks'));

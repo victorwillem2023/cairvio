@@ -252,7 +252,13 @@ export function runHook(mode, input, strict = false, asked = null) {
     const transcript = tpath && existsSync(tpath) ? readFileSync(tpath, 'utf8') : null;
     const typed = new Set((all[key]?.typed ?? []).map((t) => t.h));
     // manage_task types into a command that runs already, such as a shell
-    const command = agy ? (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command ?? input.toolCall?.args?.Input ?? '') : input.tool_input?.command;
+    const args = input.toolCall?.args ?? {};
+    let command = agy ? (args.CommandLine ?? args.command ?? args.Input ?? '') : input.tool_input?.command;
+    // where Antigravity runs it counts too, as if the agent had typed the cd itself
+    if (agy && command && typeof args.Cwd === 'string' && resolve(cwd, args.Cwd) !== resolve(cwd)) {
+      const cd = `cd "${resolve(cwd, args.Cwd)}" && `;
+      if (!command.startsWith(cd)) command = cd + command;
+    }
     const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';

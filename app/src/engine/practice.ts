@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { PRACTICE_INSIDE } from './practice-menus';
 import { dirname, join } from 'node:path';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Advice, Advised, Card, Extra, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
+import type { Advice, Advised, Agent, Card, Extra, Local, Model, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
 import { formatJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 import { extrasIn } from './asking';
 import { patch, type Drawer } from './draw';
@@ -642,3 +642,18 @@ export const practiceAnswers: { extras: Extra[]; raw: Record<string, string>; be
     main: 'this computer: the guard is in place\nGitHub: not set. Turn on branch protection first.',
   },
 };
+
+/** One model on this computer, that turns on in a few looks. */
+export const practiceLocal = (() => {
+  let at = 0;
+  const list = async (): Promise<Local[]> => {
+    if (at > 0 && at < 100) at = Math.min(100, at + 35);
+    return [{
+      id: 'qwen4', name: 'Qwen4 35B', url: 'http://127.0.0.1:18083/v1', refs: { opencode: 'local/qwen4', pi: 'basalt/qwen4' },
+      state: at === 0 ? 'off' : at < 100 ? 'loading' : 'ready', ...(at > 0 && at < 100 ? { percent: at, busy: true } : {}), ...(at === 100 ? { mine: true } : {}),
+      note: 'Pi uses 64K, OpenCode uses 256K.', starts: [{ id: 'a', name: 'Basalt/coding.json (256K)' }, { id: 'b', name: 'Basalt/small.json (64K)' }],
+    }];
+  };
+  const of = (a: Agent): Model[] => (a === 'opencode' || a === 'pi' ? [{ value: a === 'pi' ? 'basalt/qwen4' : 'local/qwen4', name: 'Qwen4 35B', about: 'On this computer' }] : []);
+  return { list, of, start: () => { at = 5; return list(); }, stop: () => { at = 0; return list(); } };
+})();

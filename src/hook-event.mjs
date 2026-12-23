@@ -1,5 +1,5 @@
 // One hook event, judged by the stop points. It runs before every step of an agent, so it loads only what it needs.
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { discover } from './project.mjs';
 import { runHook } from '../payload/workflow/scripts/stop-points.mjs';
 
@@ -19,6 +19,10 @@ function judge(mode, context, text) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a hook event.');
   if (['--tool', '--prompt', '--codex'].includes(mode) &&
       (typeof input.session_id !== 'string' || !input.session_id.trim())) throw Error('Missing hook session id.');
+  // Antigravity leaves its folder empty at times, and names the project's apart
+  if (mode.startsWith('--agy-') && !(typeof input.cwd === 'string' && input.cwd && existsSync(input.cwd))) {
+    input.cwd = [input.workspacePaths].flat().find(f => typeof f === 'string' && f && existsSync(f)) ?? context.startDir;
+  }
   // the folder this command was already read from belongs to the project; any other one is looked up
   if (input.cwd !== undefined && !sameFolder(input.cwd, context.startDir) && discover(input.cwd).projectRoot !== context.projectRoot) throw Error('Hook cwd does not match the selected project.');
   if (mode === '--prompt' && typeof input.prompt !== 'string') throw Error('Missing prompt.');

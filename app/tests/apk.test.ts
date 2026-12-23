@@ -1,17 +1,21 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { Broke, broke, buildsAt, copyOf, Crew, fileOf, initScript, makeApk, mirror, missingIn, needOf, readyFor, surroundings, telling, versionAt, type Making, type Programs } from '../src/engine/apk';
 import { configReads } from '../src/engine/apk-config';
 import { claim, rightsOf } from '../src/engine/apk-folder';
-import { appIn, Keys, stampOf } from '../src/engine/apk-key';
+import { appIn, bringKeys, carryKeys, Keys, placeOf, stampOf } from '../src/engine/apk-key';
 import { Family, read, stopped, type Known, type Proc } from '../src/engine/apk-family';
 import { backUp, backupsIn, putBack } from '../src/engine/backup';
 import { Apk, handleApk } from '../src/main/apk';
 import type { ApkState } from '../src/shared/apk';
+
+/** Every file of a key gets its last name through here, so a test can let the program end just before that. */
+const renames = vi.hoisted(() => ({ hook: null as ((to: string) => void) | null }));
+vi.mock('../src/engine/rename', async (real) => { const { renamed } = await real<typeof import('../src/engine/rename')>(); return { renamed: async (from: string, to: string) => { renames.hook?.(to); await renamed(from, to); } }; });
 
 /** A certificate made for this test only. */
 const CERT = `-----BEGIN CERTIFICATE-----
@@ -237,7 +241,7 @@ describe('the programs of a build', () => {
   const p = (pid: number, parent: number, born: number): Proc => ({ pid, parent, born }), ids = (list: Known[] | null) => list!.map((x) => x.pid).sort((a, b) => a - b);
   it('are what Cairvio started and what came from that, by number and time', () => {
     const f = new Family(), over = f.root(10, 1000);
-    expect(ids(f.see({ all: [p(10, 1, 1001), p(11, 10, 1100), p(12, 11, 1200), p(20, 1, 1100), p(21, 20, 1200), p(22, 10, 900)] }))).toEqual([10, 11, 12]);
+    expect(ids(f.see({ all: [p(10, process.pid, 1001), p(11, 10, 1100), p(12, 11, 1200), p(20, 1, 1100), p(21, 20, 1200), p(22, 10, 900)] }))).toEqual([10, 11, 12]);
     over(1400);
     // 11 ended and its child stays; its number went to another program, that has a child too
     expect(ids(f.see({ all: [p(12, 11, 1200), p(11, 1, 5000), p(30, 11, 5100), p(31, 10, 5000), p(20, 1, 1100)] }))).toEqual([12]);
@@ -249,15 +253,20 @@ describe('the programs of a build', () => {
     // 100 ended and its number was given out again, between two looks and also when nobody looked
     const live = new Family();
     live.root(50, 900);
-    expect(ids(live.see({ all: [p(50, 1, 900), p(100, 50, 1000)] }))).toEqual([50, 100]);
-    expect(ids(live.see({ all: [p(50, 1, 900), p(100, 1, 1500), p(200, 100, 1600)] }))).toEqual([50]);
+    expect(ids(live.see({ all: [p(50, process.pid, 900), p(100, 50, 1000)] }))).toEqual([50, 100]);
+    expect(ids(live.see({ all: [p(50, process.pid, 900), p(100, 1, 1500), p(200, 100, 1600)] }))).toEqual([50]);
     const after = new Family();
     after.recall([{ pid: 100, born: 1000 }, { pid: 101, born: 1001 }]);
     expect(ids(after.see({ all: [p(100, 1, 1500), p(200, 100, 1600), p(201, 200, 1700), p(101, 100, 1001)] }))).toEqual([101]);
     // one that ended before it was ever seen
     const quick = new Family();
     quick.root(60, 1000)(1100);
-    expect(ids(quick.see({ all: [p(60, 1, 1200), p(61, 60, 1050), p(62, 60, 1300)] }))).toEqual([]);
+    expect(ids(quick.see({ all: [p(60, process.pid, 1200), p(61, 60, 1050), p(62, 60, 1300)] }))).toEqual([]);
+    // a list from just before Cairvio started its own can show the one that had the number until then
+    const late = new Family();
+    late.root(80, 1000);
+    expect(ids(late.see({ all: [p(80, 1, 1100), p(81, 80, 1200)] }))).toEqual([]);
+    expect(late.unseen).toBe(true);
     // while Cairvio holds on to the one it stopped, its number is nobody else's
     const stop = new Family();
     stop.recall([{ pid: 70, born: 1000 }]);
@@ -371,9 +380,9 @@ describe('the key', () => {
   });
   it('comes back from a backup on another computer, where the project stands elsewhere', async () => {
     const a = world(), b = world(), folder = temp(), cairvio = async () => { throw Error('none'); };
-    await a.keys.have(a.project, a.making().programs!('', '').keytool, process.env);
-    const name = await a.keys.nameFor(a.project, ''), app = { slug: 'mine' };
-    await a.keys.accept(a.project, '', app);
+    const app = { slug: 'mine' };
+    await a.keys.have(a.project, a.making().programs!('', '').keytool, process.env, false, app);
+    const name = await a.keys.nameFor(a.project);
     writeFileSync(join(a.base, 'data/cairvio.json'), JSON.stringify({ projects: [a.project], sessions: [] }));
     put(a.project, { 'cairvio.json': '{}' });
     const env = { CAIRVIO_HOME: temp(), CLAUDE_CONFIG_DIR: temp(), CODEX_HOME: temp() };
@@ -384,7 +393,7 @@ describe('the key', () => {
     await putBack(found!.from, { data: join(b.base, 'data'), kept: { projects: [b.project], sessions: [] }, cairvio, env }, () => ({ sessions: 0 }));
     expect(b.keys.state(b.project)).toBe('here');
     expect(await b.keys.lend(b.project, async (_f, _p, p) => p)).toBe(print);
-    expect(await b.keys.nameFor(b.project, '')).toBe(name);
+    expect(await b.keys.nameFor(b.project)).toBe(name);
     expect(b.keys.question(b.project, app)).toBe(null);
   });
 });
@@ -396,10 +405,10 @@ describe('a key that is lost, moved or there twice', () => {
   let nth = 0;
   function computer(project = join(temp(), 'app')) {
     const data = temp(), keys = new Keys(join(data, 'apk'));
-    put(project, { 'cairvio.json': '{}' });
+    put(project, { 'cairvio.json': '{}', 'package.json': '{"dependencies":{"expo":"1"}}', 'app.json': '{}' });
     writeFileSync(join(data, 'cairvio.json'), JSON.stringify({ projects: [project], sessions: [] }));
     const file = () => join(data, 'apk/keys', `${stampOf(project)}.json`), kept = { projects: [project], sessions: [] };
-    const give = async (p = project) => { const print = (++nth).toString(16).padStart(2, '0').repeat(32); put(join(data, 'apk/keys'), { [`${stampOf(p)}.json`]: JSON.stringify({ cairvio: 1, project: p, at: nth, print, store: 'c3RvcmU=', password: `pw${nth}` }) }); await keys.note(p, { print }); return print; };
+    const give = async (p = project, more: { name?: string; apps?: object[] } = {}) => { const print = (++nth).toString(16).padStart(2, '0').repeat(32); put(join(data, 'apk/keys'), { [`${stampOf(p)}.json`]: JSON.stringify({ cairvio: 1, project: p, at: nth, print, store: 'c3RvcmU=', password: `pw${nth}`, ...more }) }); await keys.note(p, { print }); return print; };
     const save = (folder: string, day: number) => backUp(folder, 'PC a1b2', { data, kept, cairvio, env: env() }, Date.UTC(2026, 11, day));
     const back = async (folder: string) => { const [f] = await backupsIn(folder); return putBack(f!.from, { data, kept, cairvio, env: env() }, () => ({ sessions: 0 })); };
     return { project, data, keys, file, give, save, back };
@@ -432,11 +441,11 @@ describe('a key that is lost, moved or there twice', () => {
     expect(b.keys.others(b.project).map((k) => k.print)).toEqual([first]);
   }, 30_000);
   it('asks which one is right when the backup has another key, and deletes none', async () => {
-    const a = computer(), folder = temp(), old = await a.give();
-    await a.keys.note(a.project, { names: { '': 'dev.cairvio.test.old' }, version: 900 });
+    const a = computer(), folder = temp(), old = await a.give(a.project, { name: 'dev.cairvio.test.old' });
+    await a.keys.note(a.project, { version: 900 });
     await a.save(folder, 1);
-    const b = computer(a.project), own = await b.give();
-    await b.keys.note(b.project, { names: { '': 'dev.cairvio.test.new' }, version: 5 });
+    const b = computer(a.project), own = await b.give(b.project, { name: 'dev.cairvio.test.new' });
+    await b.keys.note(b.project, { version: 5 });
     const says = await b.back(folder);
     expect(says.join(' ')).toContain('Cairvio keeps both');
     expect(await printOf(b.keys, b.project)).toBe(own);
@@ -444,58 +453,56 @@ describe('a key that is lost, moved or there twice', () => {
     await b.keys.use(b.project, old);
     expect(b.keys.question(b.project)).toBe(null);
     expect(await printOf(b.keys, b.project)).toBe(old);
-    expect(b.keys.known(b.project)).toMatchObject({ version: 900, names: { '': 'dev.cairvio.test.old' } });
+    expect([b.keys.version(b.project), await b.keys.nameFor(b.project)]).toEqual([900, 'dev.cairvio.test.old']);
     expect(b.keys.others(b.project).map((k) => k.print)).toEqual([own]);
     await b.keys.use(b.project, own);
     expect(await printOf(b.keys, b.project)).toBe(own);
-    expect(b.keys.known(b.project).names).toEqual({ '': 'dev.cairvio.test.new' });
+    expect(await b.keys.nameFor(b.project)).toBe('dev.cairvio.test.new');
     expect(b.keys.others(b.project).map((k) => k.print)).toEqual([old]);
   }, 30_000);
   it('asks whether a renamed project is the same app, and only then goes on with its key', async () => {
-    const a = computer(), print = await a.give(), moved = `${a.project} new`;
-    await a.keys.note(a.project, { names: { '': 'dev.cairvio.test.mine' }, version: 7 });
+    const a = computer(), print = await a.give(a.project, { name: 'dev.cairvio.test.mine' }), moved = `${a.project} new`;
+    await a.keys.note(a.project, { version: 7 });
     expect(a.keys.question(moved)).toBe(null); // the other one is still there: this is another app
     renameSync(a.project, moved);
     expect(a.keys.question(moved)).toMatchObject({ about: 'moved', keys: [{ print, folder: a.project, name: 'app' }] });
     await a.keys.use(moved, print);
     expect(a.keys.question(moved)).toBe(null);
     expect(await printOf(a.keys, moved)).toBe(print);
-    expect(await a.keys.nameFor(moved, '')).toBe('dev.cairvio.test.mine');
+    expect([await a.keys.nameFor(moved), a.keys.version(moved)]).toEqual(['dev.cairvio.test.mine', 7]);
     // and a next new project isn't asked about it
     expect(a.keys.question(join(temp(), 'other'))).toBe(null);
     await expect(a.keys.use(moved, 'f'.repeat(64))).rejects.toThrow('isn’t there');
   });
   it('asks too when another project has the same name for Android', async () => {
     const a = computer(), print = await a.give();
-    await a.keys.note(a.project, { made: { name: 'Mine', at: 1, bytes: 1, version: 1, package: 'be.me.app', part: '' } });
+    await a.keys.note(a.project, { made: { name: 'Mine', at: 1, bytes: 1, version: 1, package: 'be.me.app' } });
     expect(a.keys.question('C:\\copy', { package: 'be.me.app' })).toMatchObject({ about: 'moved', keys: [{ print, name: 'Mine' }] });
     expect(a.keys.question('C:\\copy', { package: 'be.me.other' })).toBe(null);
   });
   it('asks when another app stands in the same folder, and gives that one a key and a name of its own', async () => {
-    const a = computer(), old = await a.give(), app = { slug: 'one', npm: 'one' };
-    await a.keys.accept(a.project, '', app);
-    const name = await a.keys.nameFor(a.project, '');
+    const a = computer(), app = { slug: 'one', npm: 'one' }, old = await a.give(a.project, { apps: [app] });
+    const name = await a.keys.nameFor(a.project);
     expect(a.keys.question(a.project, app)).toBe(null);
     expect(a.keys.question(a.project, { ...app, package: 'be.me.one' })).toBe(null); // it only says more now
     expect(a.keys.question(a.project, { slug: 'two', npm: 'two' })).toMatchObject({ about: 'same', keys: [{ print: old }] });
     // yes: only its name changed
     await a.keys.use(a.project, old);
-    await a.keys.accept(a.project, '', { slug: 'uno', npm: 'one' });
+    await a.keys.accept(a.project, { slug: 'uno', npm: 'one' });
     expect(a.keys.question(a.project, { slug: 'uno', npm: 'one' })).toBe(null);
-    expect([await printOf(a.keys, a.project), await a.keys.nameFor(a.project, '')]).toEqual([old, name]);
+    expect([await printOf(a.keys, a.project), await a.keys.nameFor(a.project)]).toEqual([old, name]);
     // no: it is another one
-    await a.keys.renew(a.project);
+    await a.keys.refuse(a.project, [old], { slug: 'two' });
     expect(a.keys.state(a.project)).toBe('none');
-    expect(await a.keys.nameFor(a.project, '')).not.toBe(name);
+    expect(await a.keys.nameFor(a.project)).not.toBe(name);
     await a.give();
     expect(a.keys.others(a.project).map((k) => k.print)).toEqual([old]);
     await a.keys.use(a.project, old);
-    expect(await a.keys.nameFor(a.project, '')).toBe(name);
+    expect(await a.keys.nameFor(a.project)).toBe(name);
   });
   it('does not give a key to another app in a folder with the same name', async () => {
     for (const known of [true, false]) {
-      const a = computer(), folder = temp(), print = await a.give(), b = computer();
-      if (known) await a.keys.accept(a.project, '', { slug: 'one' });
+      const a = computer(), folder = temp(), print = await a.give(a.project, known ? { apps: [{ slug: 'one' }] } : {}), b = computer();
       await a.save(folder, 1);
       rmSync(a.project, { recursive: true });
       await b.back(folder);
@@ -518,82 +525,59 @@ describe('a key that is lost, moved or there twice', () => {
     const ask = c.keys.question(c.project);
     expect([ask?.about, ask?.keys.map((k) => k.print).sort()]).toEqual(['gone', [lost, later].sort()]);
   }, 30_000);
-  it('keeps the name for Android when picking a key was cut off halfway', async () => {
-    const a = computer(), print = await a.give(), moved = `${a.project} new`;
-    await a.keys.note(a.project, { names: { '': 'dev.cairvio.test.mine' }, version: 7 });
-    renameSync(a.project, moved);
-    const note = vi.spyOn(a.keys, 'note').mockImplementationOnce(Keys.prototype.note).mockRejectedValueOnce(Error('cut off'));
-    await expect(a.keys.use(moved, print)).rejects.toThrow('cut off');
-    note.mockRestore();
-    expect(await a.keys.nameFor(moved, '')).toBe('dev.cairvio.test.mine');
-    await a.keys.use(moved, print);
-    expect(a.keys.known(moved)).toMatchObject({ print, version: 7, names: { '': 'dev.cairvio.test.mine' } });
-  });
-  const holding = (root: string, slug: string) => { put(root, { 'package.json': JSON.stringify({ name: slug }), 'app.json': JSON.stringify({ expo: { slug } }) }); };
-  it('keeps the name for Android when the app moved to another part of the project', async () => {
-    // the folder above it is the project now, or it went into a folder of its own
-    for (const up of [true, false]) {
-      const a = computer(), dir = temp(), was = up ? join(dir, 'mobile') : dir, print = await a.give(was);
-      holding(was, 'loops');
-      await a.keys.accept(was, '', appIn(was, ''));
-      const name = await a.keys.nameFor(was, '');
-      if (!up) { rmSync(join(dir, 'app.json')); holding(join(dir, 'mobile'), 'loops'); }
-      const app = appIn(dir, 'mobile');
-      expect(a.keys.question(dir, app, 'mobile')).toMatchObject({ about: up ? 'moved' : 'same', keys: [{ print }] });
-      await a.keys.use(dir, print, 'mobile', app);
-      await a.keys.accept(dir, 'mobile', app);
-      expect(a.keys.question(dir, app, 'mobile')).toBe(null);
-      expect(await a.keys.nameFor(dir, 'mobile')).toBe(name);
-      expect(a.keys.known(dir).names).toEqual({ mobile: name });
-    }
-  }, 30_000);
-  it('asks about another app in a new part, unless the one from before is still there', async () => {
-    const a = computer(), dir = temp();
-    await a.give(dir);
-    holding(dir, 'loops');
-    await a.keys.accept(dir, '', appIn(dir, ''));
-    holding(join(dir, 'mobile'), 'shop');
-    expect(a.keys.question(dir, appIn(dir, 'mobile'), 'mobile')).toBe(null);
-    rmSync(join(dir, 'app.json'));
-    put(dir, { 'package.json': '{"name":"all"}' });
-    expect(a.keys.question(dir, appIn(dir, 'mobile'), 'mobile')?.about).toBe('same');
-  });
-  it('never gives the name of one key to another when picking one was cut off halfway', async () => {
-    const a = computer(), folder = temp(), app = { slug: 'x' }, b = computer(a.project), old = await a.give();
-    await a.keys.note(a.project, { names: { '': 'name.of.old' }, version: 9 });
+  it('brings the key of an app in a part of a project back to that part', async () => {
+    const a = computer(), b = computer(), folder = temp(), print = await a.give(join(a.project, 'apps', 'mobile'), { name: 'its.name', apps: [{ slug: 'x' }] });
     await a.save(folder, 1);
-    const own = await b.give();
-    await b.keys.note(b.project, { names: { '': 'name.of.own' }, version: 5 });
+    rmSync(a.project, { recursive: true });
     await b.back(folder);
-    for (const pick of [own, old]) {
-      const note = vi.spyOn(b.keys, 'note').mockImplementationOnce(async (p, c) => { await Keys.prototype.note.call(b.keys, p, c); throw Error('cut off'); });
-      await expect(b.keys.use(b.project, old, '', app)).rejects.toThrow('cut off');
-      note.mockRestore();
-      expect([b.keys.printOf(b.project), b.keys.question(b.project, app)?.about]).toEqual([own, 'two']);
-      await b.keys.use(b.project, pick, '', app);
-      expect([b.keys.printOf(b.project), await b.keys.nameFor(b.project, '')]).toEqual([pick, pick === own ? 'name.of.own' : 'name.of.old']);
-      expect(b.keys.question(b.project, app)).toBe(null);
+    const place = join(b.project, 'apps', 'mobile');
+    expect([b.keys.printOf(place), b.keys.printOf(b.project), await b.keys.nameFor(place)]).toEqual([print, null, 'its.name']);
+  }, 30_000);
+  /** Stops at the first or second or … file that is written for a key, like a program that ends there. */
+  const cutAt = async (dir: string, nth: number, run: () => Promise<unknown>) => {
+    let n = 0;
+    renames.hook = (to) => { if (++n >= nth && to.startsWith(dir)) throw Error('cut off'); };
+    try { return await run().then(() => true, (e: Error) => { expect(e.message).toBe('cut off'); return false; }); } finally { renames.hook = null; }
+  };
+  it('never mixes two keys, wherever picking or refusing one is cut off', async () => {
+    for (const what of ['use', 'refuse', 'moved'] as const) for (const then of ['old', 'own', 'new'] as const) for (let nth = 1; nth < 6; nth++) {
+      const a = computer(), app = { slug: 'x' }, own = what === 'moved' ? null : await a.give(a.project, { name: 'name.of.own', apps: [app] }), dir = join(a.data, 'apk');
+      const from = join(temp(), 'gone'), old = await a.give(from, { name: 'name.of.old', apps: [app] });
+      if (then === 'own' && !own) continue;
+      const names: Record<string, string> = { [old]: 'name.of.old', ...(own ? { [own]: 'name.of.own' } : {}) };
+      const ended = await cutAt(dir, nth, () => (what === 'refuse' ? a.keys.refuse(a.project, [own!], { slug: 'two' }) : a.keys.use(a.project, old)));
+      const now = a.keys.printOf(a.project);
+      if (now) expect([what, nth, await a.keys.nameFor(a.project)]).toEqual([what, nth, names[now]]);
+      expect(a.keys.every().map(({ k }) => k.print)).toEqual(expect.arrayContaining(Object.keys(names)));
+      for (const { k } of a.keys.every()) expect(k.name).toBe(names[k.print]);
+      if (then === 'new') {
+        await a.keys.refuse(a.project, Object.keys(names), { slug: 'two' });
+        expect([a.keys.state(a.project), a.keys.question(a.project, { slug: 'two' })]).toEqual(['none', null]);
+        expect(Object.values(names)).not.toContain(await a.keys.nameFor(a.project));
+      } else {
+        await a.keys.use(a.project, then === 'old' ? old : own!);
+        expect(await a.keys.nameFor(a.project)).toBe(`name.of.${then}`);
+        expect(a.keys.question(a.project, app)).toBe(null);
+      }
+      if (ended) break;
     }
-    await b.keys.use(b.project, own, '', app);
-    expect(await b.keys.nameFor(b.project, '')).toBe('name.of.own');
-  }, 30_000);
-  it('does not ask again about a key that was refused, also when there is no new one yet', async () => {
-    const a = computer(), old = await a.give(), app = { slug: 'two' };
-    await a.keys.accept(a.project, '', { slug: 'one' });
-    await a.keys.renew(a.project, app);
-    expect(a.keys.question(a.project, app)).toBe(null);
-    expect(a.keys.question(a.project, { slug: 'one' })).toMatchObject({ about: 'moved', keys: [{ print: old }] }); // the old app is back
-    const other = join(temp(), 'other');
-    rmSync(a.project, { recursive: true, force: true });
-    const asked = a.keys.question(other, app);
-    expect(asked?.about).toBe('moved');
-    await a.keys.refuse(other, asked!.keys.map((k) => k.print), app);
-    expect([a.keys.state(other), a.keys.question(other, app)]).toEqual(['none', null]);
-  }, 30_000);
+  }, 60_000);
+  it('keeps what a refused key was out of what a backup puts in use', async () => {
+    const a = computer(), one = temp(), two = temp(), dir = join(a.data, 'apk'), old = await a.give();
+    cpSync(dir, one, { recursive: true });
+    await a.keys.refuse(a.project, [old], { slug: 'two' });
+    cpSync(dir, two, { recursive: true });
+    await carryKeys(one, two);
+    expect(new Keys(two).printOf(a.project)).toBe(null);
+    expect(await bringKeys(two, dir, (p) => p)).toEqual({ back: 0, two: [], waits: [] });
+    expect(await bringKeys(one, dir, (p) => p)).toEqual({ back: 0, two: [], waits: [] });
+    expect([a.keys.state(a.project), a.keys.question(a.project, { slug: 'two' })]).toEqual(['none', null]);
+    // the old app is back
+    expect(a.keys.question(a.project, { slug: 'one' })).toMatchObject({ about: 'moved', keys: [{ print: old }] });
+  });
   it('says it when a backup has only a key that was set aside', async () => {
-    const a = computer(), folder = temp(), b = computer(a.project);
-    await a.give();
-    await a.keys.renew(a.project);
+    const a = computer(), folder = temp(), b = computer(a.project), old = await a.give();
+    await a.keys.refuse(a.project, [old], {});
     await a.save(folder, 1);
     // the person said there that it isn't this app's
     expect((await b.back(folder)).join(' ')).not.toContain('It kept the key');
@@ -602,6 +586,116 @@ describe('a key that is lost, moved or there twice', () => {
     await b.keys.note(b.project, { not: undefined });
     expect((await b.back(folder)).join(' ')).toContain('It kept the key');
     expect(b.keys.question(b.project)?.about).toBe('moved');
+  }, 30_000);
+  /** A project with a window on it, where making an app is only its key, its name and a file. */
+  function making() {
+    const base = temp(), project = join(base, 'proj'), builds = join(base, 'b'), dir = join(base, 'data', 'apk'), keys = new Keys(dir), at = { fails: false };
+    mkdirSync(builds);
+    put(project, { 'package.json': '{"name":"all"}' });
+    const apk = new Apk({
+      data: join(base, 'data'), builds, phone: { turn: 0, close: async () => {} }, env: () => ({}), tell: () => {}, address: '127.0.0.1',
+      ready: async (a) => { const q = keys.question(placeOf(a), appIn(a.root, a.part), a); return q ? { ok: false, why: 'key', ...q } : { ok: true, first: null }; },
+      make: async (o) => {
+        const place = placeOf(o), app = appIn(o.root, o.part);
+        if (keys.state(place) !== 'here') { if (keys.state(place) === 'gone' && !o.newKey) throw Error('gone'); if (at.fails) throw Error('npm'); put(join(dir, 'keys'), { [`${stampOf(place)}.json`]: JSON.stringify({ cairvio: 1, project: place, at: ++nth, print: createHash('sha256').update(String(nth)).digest('hex'), store: 'eA==', password: 'x', apps: [app] }) }); }
+        await keys.accept(place, app, join(o.root, o.part));
+        const out = fileOf(builds, place), name = await keys.nameFor(place), print = keys.printOf(place)!;
+        writeFileSync(out, `file ${print}`);
+        const { size, mtimeMs } = statSync(out), made = { name: 'n', at: 1, bytes: size, version: keys.version(place) + 1, package: name };
+        await keys.note(place, { version: made.version, made: { ...made, print, stamp: mtimeMs } });
+        return made;
+      },
+    });
+    /** Presses the button and says what comes of it: a question, or the key and the name of the app. */
+    const press = async (part = '', key?: 'yes' | 'new', root = project) => {
+      const app = { project, root, part }, place = placeOf(app), asked = keys.question(place, appIn(root, part), app);
+      await apk.make(app, key === 'yes' ? asked!.keys[0]!.print : key);
+      await vi.waitFor(() => { expect(apk.state(place).busy).toBe(null); });
+      const { failed, made } = apk.state(place), q = keys.question(place, appIn(root, part), app);
+      return failed ? `failed: ${failed.detail}` : q ? `asks ${q.about}` : `${keys.printOf(place)} ${made!.package}`;
+    };
+    return { base, project, keys, apk, press, at, dir };
+  }
+  const expo = (root: string, slug: string, npm = slug, config = false) => { rmSync(join(root, 'app.json'), { force: true }); put(root, { 'package.json': JSON.stringify({ name: npm, dependencies: { expo: '1' } }), ...(config ? { 'app.config.ts': 'x' } : { 'app.json': JSON.stringify({ expo: { slug } }) }) }); };
+  it('leaves the other apps of a project alone, whatever is said about one', async () => {
+    const w = making(), a = join(w.project, 'apps/a'), b = join(w.project, 'apps/b');
+    expo(a, 'one'); expo(b, 'two');
+    const [one, two] = [await w.press('apps/a'), await w.press('apps/b')];
+    expect(new Set([...one.split(' '), ...two.split(' ')]).size).toBe(4);
+    // another app comes in the place of one
+    expo(a, 'three');
+    expect(await w.press('apps/a')).toBe('asks same');
+    const three = await w.press('apps/a', 'new');
+    expect(new Set([one, two, three].flatMap((x) => x.split(' '))).size).toBe(6);
+    expect([await w.press('apps/b'), await w.press('apps/a')]).toEqual([two, three]);
+    // a new name for one, or settings that are a program, and a new app beside it
+    expo(b, 'deux', 'two', true);
+    expo(join(w.project, 'apps/0'), 'four');
+    expect(await w.press('apps/0')).not.toContain('asks');
+    expect(await w.press('apps/b')).toBe(two);
+  }, 30_000);
+  it('asks once about a copy of an app, and then keeps to the answer', async () => {
+    for (const say of ['yes', 'new'] as const) {
+      const w = making(), session = join(w.base, 'session');
+      expo(join(w.project, 'apps/mobile'), 'shop');
+      const main = await w.press('apps/mobile');
+      cpSync(w.project, session, { recursive: true });
+      cpSync(join(session, 'apps/mobile'), join(session, 'apps/admin'), { recursive: true });
+      expect(await w.press('apps/admin', undefined, session)).toBe('asks moved');
+      const copy = await w.press('apps/admin', say, session);
+      expect(copy === main).toBe(say === 'yes');
+      if (say === 'new') expect(copy.split(' ').some((x) => main.includes(x))).toBe(false);
+      for (let i = 0; i < 2; i++) expect([await w.press('apps/mobile'), await w.press('apps/admin', undefined, session)]).toEqual([main, copy]);
+    }
+  }, 30_000);
+  it('keeps the key and the name of an app that moved, also in a session that is not merged yet', async () => {
+    for (const config of [false, true]) {
+      const w = making(), session = join(w.base, 'session');
+      expo(w.project, 'shop', 'shop', config);
+      const main = await w.press();
+      put(session, { 'package.json': '{"name":"shop"}' });
+      expo(join(session, 'apps/m'), 'shop', config ? 'mobile' : 'shop', config);
+      expect(await w.press('apps/m', undefined, session)).toBe('asks moved');
+      expect(await w.press('apps/m', 'yes', session)).toBe(main);
+      for (let i = 0; i < 2; i++) expect([await w.press(), await w.press('apps/m', undefined, session)]).toEqual([main, main]);
+      // the number of the version goes on over both
+      const last = w.keys.version(w.project);
+      await w.press('apps/m', undefined, session);
+      expect(w.keys.version(w.project)).toBe(last + 1);
+    }
+    // the folder above it becomes the project
+    const w = making(), up = { project: w.base, root: w.base, part: 'proj' };
+    expo(w.project, 'shop');
+    await w.press();
+    expect(w.keys.question(placeOf(up), appIn(w.base, 'proj'), up)).toBe(null);
+  }, 30_000);
+  it('offers the key of an app that took the place of another one', async () => {
+    const w = making(), a = join(w.project, 'a'), b = join(w.project, 'b');
+    expo(a, 'one'); expo(b, 'two');
+    const one = await w.press('a');
+    await w.press('b');
+    rmSync(b, { recursive: true });
+    renameSync(a, b);
+    expect(w.keys.question(b, appIn(w.project, 'b'), { project: w.project, root: w.project })?.keys.map((k) => k.print)).toContain(one.split(' ')[0]);
+  }, 30_000);
+  it('does not ask again after a no when making the app then fails, and shows no file of another key', async () => {
+    const w = making();
+    expo(w.project, 'one');
+    const one = await w.press();
+    expo(w.project, 'two');
+    expect(await w.press()).toBe('asks same');
+    w.at.fails = true;
+    expect(await w.press('', 'new')).toBe('failed: npm');
+    expect(w.apk.state(w.project).made).toBe(null);
+    expect(await w.press()).toBe('failed: npm');
+    w.at.fails = false;
+    const two = await w.press();
+    expect(new Set([...one.split(' '), ...two.split(' ')]).size).toBe(4);
+    // lost, and a new one: the file with the old key is no longer good
+    rmSync(join(w.dir, 'keys', `${stampOf(w.project)}.json`));
+    expect(w.apk.state(w.project).made).toBeTruthy();
+    put(join(w.dir, 'keys'), { [`${stampOf(w.project)}.json`]: JSON.stringify({ cairvio: 1, project: w.project, at: 1, print: 'd'.repeat(64), store: 'eA==', password: 'x' }) });
+    expect(w.apk.state(w.project).made).toBe(null);
   }, 30_000);
   it('sees that a key was damaged, and still takes the ones from before that', async () => {
     const w = world();

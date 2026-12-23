@@ -7,7 +7,7 @@ import { basename, delimiter, dirname, join, parse, relative, sep } from 'node:p
 import type { ApkFirst, ApkMade, ApkPart, ApkReady } from '../shared/apk';
 import { configReads } from './apk-config';
 import { claim, NotOurs } from './apk-folder';
-import { appIn, stampOf, type Keys, type Runs } from './apk-key';
+import { appIn, placeOf, stampOf, type Keys, type Runs } from './apk-key';
 import { EARLY, Family, stopped, stoppedNow, watch, type Known } from './apk-family';
 import { onPath, ownNode } from './computer';
 import { mask } from './phone-log';
@@ -95,11 +95,11 @@ export async function readyFor({ project, root, part }: App, { tools, builds, ke
   if (!node()) return { ok: false, why: 'node' };
   const parts = missingIn(tools, needOf(root, part) ?? needOf(copyOf(builds, project), part));
   if (parts.length) return { ok: false, why: 'tools', folder: tools, parts };
-  const needs = roomFor(builds, project), has = await free(builds);
+  const needs = roomFor(builds, placeOf({ project, part })), has = await free(builds);
   if (has < needs * GB) return { ok: false, why: 'space', free: has / GB, needs };
-  const ask = keys.question(project, appIn(root, part), part, root);
+  const ask = keys.question(placeOf({ project, part }), appIn(root, part), { project, root });
   if (ask) return { ok: false, why: 'key', ...ask };
-  return { ok: true, first: firstOf(builds, project) };
+  return { ok: true, first: firstOf(builds, placeOf({ project, part })) };
 }
 
 // ---- the copy
@@ -396,7 +396,7 @@ export async function makeApk(o: Making): Promise<ApkMade> {
 }
 async function build(o: Making): Promise<ApkMade> {
   const { project, root, part, builds, tools, keys, crew, signal, tell } = o;
-  const copy = copyOf(builds, project), folder = join(copy, part), android = join(folder, 'android'), app = join(android, 'app');
+  const place = placeOf(o), copy = copyOf(builds, project), folder = join(copy, part), android = join(folder, 'android'), app = join(android, 'app');
   const noted = `${copy}.json`, done: Done = (() => { try { return JSON.parse(readFileSync(noted, 'utf8')) as Done; } catch { return {}; } })();
   const note = async (change: Partial<Done>) => { Object.assign(done, change); await writeFile(`${noted}.next`, JSON.stringify(done)); await rename(`${noted}.next`, noted); };
 
@@ -435,8 +435,8 @@ async function build(o: Making): Promise<ApkMade> {
   if (!need || lacks.length) throw new Broke(need ? 'This app asks for a part of the Android tools that isn’t on this computer.' : 'Cairvio can’t see which Android tools this app needs.', lacks.map((p) => p.name).join('\n'));
   const use = (o.programs ?? programsIn)(tools, need.tools);
   // before the long part: a key that can't be made is better known now
-  await keys.have(project, use.keytool, env, o.newKey);
-  await keys.accept(project, part, appIn(root, part));
+  await keys.have(place, use.keytool, env, o.newKey, appIn(root, part));
+  await keys.accept(place, appIn(root, part), join(root, part));
   signal.throwIfAborted();
 
   if (!own) {
@@ -454,8 +454,8 @@ async function build(o: Making): Promise<ApkMade> {
   const late = needOf(copy, part)!, more = missingIn(tools, late);
   if (more.length) throw new Broke('This app asks for a part of the Android tools that isn’t on this computer.', more.map((p) => p.name).join('\n'));
 
-  const version = versionAt(keys.known(project).version), init = `${copy}.gradle`, wrapper = join(android, 'gradle', 'wrapper', 'gradle-wrapper.jar');
-  await writeFile(init, initScript(await keys.nameFor(project, part), version, late.tools));
+  const version = versionAt(keys.version(place)), init = `${copy}.gradle`, wrapper = join(android, 'gradle', 'wrapper', 'gradle-wrapper.jar');
+  await writeFile(init, initScript(await keys.nameFor(place), version, late.tools));
   if (!existsSync(wrapper)) throw new Broke('The Android part of this app isn’t whole: the program that builds it is missing.', 'android/gradle/wrapper/gradle-wrapper.jar');
   const gradle = async () => {
     // the packer looks only at code to see whether something changed, not at pictures or settings
@@ -482,12 +482,12 @@ async function build(o: Making): Promise<ApkMade> {
   await note({ tasks: r.tasks });
 
   tell('Signing your app');
-  const found = await builtIn(join(app, 'build', 'outputs', 'apk')), out = fileOf(builds, project), next = `${out}.next`;
+  const found = await builtIn(join(app, 'build', 'outputs', 'apk')), out = fileOf(builds, place), next = `${out}.next`;
   if (!found) throw new Broke('The build ended, but there is no app file for a phone in it.', '');
   // the project's code has no part in this: a folder of our own, and settings of our own
   const plain = { ...env, TEMP: undefined, TMP: undefined, TMPDIR: undefined, ...Object.fromEntries(['TEMP', 'TMP', 'TMPDIR'].map((k) => [k, o.env[k]])) };
   await rm(next, { force: true });
-  const print = await keys.lend(project, async (file, password, print) => {
+  const print = await keys.lend(place, async (file, password, print) => {
     const s = await crew.run(use.apksigner, ['sign', '--ks', file, '--ks-type', 'PKCS12', '--ks-key-alias', 'app', '--ks-pass', 'stdin', '--v4-signing-enabled', 'false', '--out', next, found], { cwd: builds, env: plain, signal, input: `${password}\n` });
     if (s.code) throw new Broke('Your app is built, but it couldn’t be signed.', telling(s.said.replaceAll(password, '•••'), copy));
     return print;
@@ -500,12 +500,12 @@ async function build(o: Making): Promise<ApkMade> {
   signal.throwIfAborted();
   // the old one stays until this one takes its place
   await renamed(next, out);
-  const was = keys.known(project).made, { size: bytes, mtimeMs: stamp } = statSync(out);
+  const was = keys.known(place).made, { size: bytes, mtimeMs: stamp } = statSync(out);
   const made: ApkMade = {
     name: /^application-label:'(.*)'$/m.exec(about)?.[1]?.slice(0, 80) || basename(project), at: Date.now(), bytes, version: Number(code), package: id,
-    ...(left.length ? { left: left.slice(0, 20) } : {}), ...(was && was.part === part && was.package !== id ? { renamed: true as const } : {}),
+    ...(left.length ? { left: left.slice(0, 20) } : {}), ...(was && was.print === print && was.package !== id ? { renamed: true as const } : {}),
   };
-  await keys.note(project, { version: made.version, made: { ...made, part, stamp } });
+  await keys.note(place, { version: made.version, made: { ...made, print, stamp } });
   return made;
 }
 

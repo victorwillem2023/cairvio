@@ -221,7 +221,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const plugins = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   // these say themselves what came back, because an app without its key can't go over the one on the phone
-  const keys = await bringKeys(join(from, 'app', 'apk'), join(data, 'apk'), (p) => now.get(p) ?? p);
+  const keys = await bringKeys(join(from, 'app', 'apk'), join(data, 'apk'), (p) => { const was = [...now.keys()].filter((w) => p === w || /^[\\/]/.test(p.slice(w.length)) && p.startsWith(w)).sort((a, b) => b.length - a.length)[0]; return was === undefined ? p : p === was ? now.get(was)! : join(now.get(was)!, ...p.slice(was.length).split(/[\\/]/)); });
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));
   const talks = join(dirname(dirname(from)), TALKS);
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {

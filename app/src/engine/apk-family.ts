@@ -38,7 +38,7 @@ export class Family {
     if (!look) return null;
     const { all, held = [] } = look, here = new Set(all.map(this.key)), kept = new Set(held.map(this.key));
     for (const r of this.roots) {
-      const itself = all.find((p) => p.pid === r.pid && p.born >= r.born && p.born <= (r.till ?? Infinity));
+      const itself = all.find((p) => p.pid === r.pid && p.parent === process.pid && p.born >= r.born && p.born <= (r.till ?? Infinity));
       if (itself) this.noted.set(this.key(itself), { pid: itself.pid, born: itself.born });
       if (itself || r.till !== undefined) this.roots.delete(r);
     }
@@ -66,7 +66,7 @@ const WATCH = scripted(`
 $owner = [Diagnostics.Process]::GetProcessById([int]$env:CAIRVIO_OWNER); $null = $owner.Handle
 while (-not $owner.HasExited) { try { ${EACH} } catch { '!' }; '.'; Start-Sleep -Milliseconds 1500 }`);
 const PS = ['-axo', 'pid=,ppid=,stat=,lstart='];
-/** A computer notes the start of a program with a coarser clock than the one Cairvio reads, so a program can seem older than the moment Cairvio started it. No other can have its number while it runs, so this lets no stranger in. */
+/** A computer notes the start of a program with a coarser clock than the one Cairvio reads, so a program can seem older than the moment Cairvio started it. So a list from just before that can still show a stranger under its number: it has to be Cairvio's own child too. */
 export const EARLY = 2000;
 const ASK = { windowsHide: true, timeout: 15_000, maxBuffer: 16 << 20, encoding: 'utf8' } as const;
 

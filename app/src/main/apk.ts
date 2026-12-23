@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { Broke, buildsAt, Crew, fileOf, makeApk, readyFor, toolsAt, type App, type Making } from '../engine/apk';
 import { openFileDoor, type FileDoor } from '../engine/apk-door';
-import { appIn, Keys } from '../engine/apk-key';
+import { appIn, Keys, placeOf } from '../engine/apk-key';
 import { PRACTICE_DOOR, practiceApk } from '../engine/practice-apk';
 import { lanAddress } from '../engine/phone';
 import { qrOf } from '../engine/qr';
@@ -16,7 +16,7 @@ interface Needs {
   data: string;
   /** The door of "On your phone". It shuts before this one opens: there is one door at a time, of any kind. */
   phone: { close(): Promise<void>; readonly turn: number };
-  tell: (s: ApkState & { project: string }) => void;
+  tell: (s: ApkState) => void;
   env: () => NodeJS.ProcessEnv;
   demo?: boolean;
   make?: (o: Making) => Promise<ApkMade>;
@@ -24,7 +24,8 @@ interface Needs {
   builds?: string; address?: string;
 }
 
-interface Busy { project: string; step: string; since: number; part: number | null; first: ApkFirst; stop: AbortController; over: Promise<void> }
+/** `place`: the folder of the app. That is how it is known here. */
+interface Busy { place: string; title: string; step: string; since: number; part: number | null; first: ApkFirst; stop: AbortController; over: Promise<void> }
 
 /** Makes app files for Android, one at a time, and hands the last one to a phone. */
 export class Apk {
@@ -35,8 +36,8 @@ export class Apk {
   /** One that ended well is in the list of the keys; this is what went wrong last. */
   private readonly failed = new Map<string, ApkFailed>();
   private readonly played = new Map<string, ApkMade>();
-  private door: { project: string; door: FileDoor | null; state: ApkDoor } | null = null;
-  /** The project the window shows. */
+  private door: { place: string; door: FileDoor | null; state: ApkDoor } | null = null;
+  /** The place of the app the window shows. */
   private shown: string | null = null;
 
   constructor(private readonly o: Needs) {
@@ -50,51 +51,48 @@ export class Apk {
   async tools(): Promise<string> { return readFile(this.toolsFile, 'utf8').then((t) => { const { folder } = JSON.parse(t) as { folder?: unknown }; return typeof folder === 'string' && folder ? folder : toolsAt(); }).catch(() => toolsAt()); }
   async useTools(folder: string) { await writeFile(this.toolsFile, JSON.stringify({ folder })); }
 
-  private made(project: string): ApkMade | null {
-    if (this.o.demo) return this.played.get(project) ?? null;
-    const { made } = this.keys.known(project);
-    if (!made) return null;
-    // the file there can be one that was signed with another key
-    try { const { size, mtimeMs } = statSync(fileOf(this.builds, project)); if (size !== made.bytes || mtimeMs !== (made.stamp ?? mtimeMs)) return null; } catch { return null; }
-    const { part: _part, stamp: _stamp, ...all } = made;
+  private made(place: string): ApkMade | null {
+    if (this.o.demo) return this.played.get(place) ?? null;
+    const { made } = this.keys.known(place), print = this.keys.printOf(place);
+    // the file there can be one that was signed with another key. Of one that is lost it is still good
+    if (!made || (print && made.print !== print)) return null;
+    try { const { size, mtimeMs } = statSync(fileOf(this.builds, place)); if (size !== made.bytes || mtimeMs !== made.stamp) return null; } catch { return null; }
+    const { print: _print, stamp: _stamp, ...all } = made;
     return all;
   }
-  state(project: string): ApkState {
+  state(place: string): ApkState {
     const { busy, door } = this;
     return {
-      busy: busy && { step: busy.step, since: busy.since, part: busy.part, first: busy.first, stopping: busy.stop.signal.aborted, title: basename(busy.project), mine: busy.project === project },
-      made: this.made(project), failed: this.failed.get(project) ?? null, left: this.crew.left,
-      door: door?.project === project ? { ...door.state, qr: qrOf(door.state.url) } : null,
+      busy: busy && { step: busy.step, since: busy.since, part: busy.part, first: busy.first, stopping: busy.stop.signal.aborted, title: busy.title, mine: busy.place === place },
+      made: this.made(place), failed: this.failed.get(place) ?? null, left: this.crew.left,
+      door: door?.place === place ? { ...door.state, qr: qrOf(door.state.url) } : null,
     };
   }
-  private tell() { if (this.shown) this.o.tell({ project: this.shown, ...this.state(this.shown) }); }
+  private tell() { if (this.shown) this.o.tell(this.state(this.shown)); }
   private async ready(app: App): Promise<ApkReady> {
     if (this.o.ready) return this.o.ready(app);
     return this.o.demo ? { ok: true, first: 'computer' } : readyFor(app, { tools: await this.tools(), builds: this.builds, keys: this.keys });
   }
   async look(app: App): Promise<ApkLook> {
-    this.shown = app.project;
-    const ready = await this.ready(app);
-    return { ready, ...this.state(app.project), others: this.keys.others(app.project) };
+    const place = this.shown = placeOf(app), ready = await this.ready(app);
+    return { ready, ...this.state(place), others: this.keys.others(place) };
   }
 
   /** Starts one. What comes of it is told along the way. `key`: what the person said about the key of this app, "new" or which one. */
   async make(app: App, key?: string): Promise<ApkLook> {
-    this.shown = app.project;
+    const place = this.shown = placeOf(app);
     const stop = new AbortController();
     let over = () => {};
     // taken before anything else is looked up: two presses at once are one build
     if (!this.busy) {
-      const mine: Busy = this.busy = { project: app.project, step: 'Looking what is needed', since: Date.now(), part: null, first: null, stop, over: new Promise<void>((ok) => { over = ok; }) };
-      this.failed.delete(app.project);
+      const mine: Busy = this.busy = { place, title: basename(app.project), step: 'Looking what is needed', since: Date.now(), part: null, first: null, stop, over: new Promise<void>((ok) => { over = ok; }) };
+      this.failed.delete(place);
       void (async () => {
         try {
           const newKey = key === 'new', called = appIn(app.root, app.part);
-          if (key && !newKey) { await this.keys.use(app.project, key, app.part, called, app.root); await this.keys.accept(app.project, app.part, called); }
-          // another app in the same folder gets a key of its own
-          const asked = newKey ? this.keys.question(app.project, called, app.part, app.root) : null;
-          if (asked?.about === 'same') await this.keys.renew(app.project, called);
-          if (asked?.about === 'moved') await this.keys.refuse(app.project, asked.keys.map((k) => k.print), called);
+          if (key && !newKey) { await this.keys.use(place, key); await this.keys.accept(place, called, join(app.root, app.part)); }
+          const asked = newKey ? this.keys.question(place, called, app) : null;
+          if (asked?.about === 'same' || asked?.about === 'moved') await this.keys.refuse(place, asked.keys.map((k) => k.print), called);
           const ready = await this.ready(app);
           // what is in the way stands in the window by itself, so there is nothing to tell here
           if (!ready.ok && !(ready.why === 'key' && newKey)) return;
@@ -105,10 +103,10 @@ export class Apk {
             tell: (step, part = null) => { if (step === mine.step && part !== null && mine.part !== null && part - mine.part < 0.01 && part >= mine.part) return; mine.step = step; mine.part = part; this.tell(); },
           };
           const made = await (this.o.make ?? (this.o.demo ? practiceApk : makeApk))(o);
-          if (this.o.demo) this.played.set(app.project, made);
+          if (this.o.demo) this.played.set(place, made);
         } catch (e) {
           // what the person stopped is no fault
-          if (!stop.signal.aborted) this.failed.set(app.project, e instanceof Broke ? { say: e.say, detail: e.detail } : { say: 'The app file couldn’t be made.', detail: e instanceof Error ? e.message : String(e) });
+          if (!stop.signal.aborted) this.failed.set(place, e instanceof Broke ? { say: e.say, detail: e.detail } : { say: 'The app file couldn’t be made.', detail: e instanceof Error ? e.message : String(e) });
         } finally { this.busy = null; over(); this.tell(); }
       })();
       this.tell();
@@ -127,22 +125,22 @@ export class Apk {
   stopNow() { this.busy?.stop.abort(new Error('It was stopped.')); this.crew.endNow(); void this.shut(); }
 
   /** Opens the door for the file that was made last. */
-  async show(project: string): Promise<ApkShown> {
-    this.shown = project;
-    const made = this.made(project);
-    if (!made || this.busy?.project === project) return { ok: false, why: 'gone' };
+  async show(place: string): Promise<ApkShown> {
+    this.shown = place;
+    const made = this.made(place);
+    if (!made || this.busy?.place === place) return { ok: false, why: 'gone' };
     await this.o.phone.close();
     await this.shut();
     const { turn } = this.o.phone, { address } = this.o;
-    if (this.o.demo) { this.door = { project, door: null, state: { url: PRACTICE_DOOR, phone: 'none', until: Date.now() + 15 * 60_000 } }; this.tell(); return { ok: true }; }
+    if (this.o.demo) { this.door = { place, door: null, state: { url: PRACTICE_DOOR, phone: 'none', until: Date.now() + 15 * 60_000 } }; this.tell(); return { ok: true }; }
     if (!address && !lanAddress()) return { ok: false, why: 'no-network' };
     let mine: Apk['door'] = null;
     const drop = () => { if (mine && this.door === mine) { this.door = null; this.tell(); } };
     try {
-      const door = await openFileDoor({ file: fileOf(this.builds, project), name: made.name, ...(address ? { address } : {}), changed: (state) => { if (mine && this.door === mine) { mine.state = state; this.tell(); } }, ended: drop });
+      const door = await openFileDoor({ file: fileOf(this.builds, place), name: made.name, ...(address ? { address } : {}), changed: (state) => { if (mine && this.door === mine) { mine.state = state; this.tell(); } }, ended: drop });
       // meanwhile the person can have gone elsewhere, or opened the other door
-      if (turn !== this.o.phone.turn || this.door || this.busy?.project === project) { await door.close(); return { ok: false, why: 'failed' }; }
-      this.door = mine = { project, door, state: door.state() };
+      if (turn !== this.o.phone.turn || this.door || this.busy?.place === place) { await door.close(); return { ok: false, why: 'failed' }; }
+      this.door = mine = { place, door, state: door.state() };
       this.tell();
       return { ok: true };
     } catch { return { ok: false, why: 'failed' }; }
@@ -156,8 +154,8 @@ export class Apk {
   }
 
   /** What went wrong, in a file: the words come from the project's own tools and may look like an order, and none of them count as the person's. */
-  async note(project: string, folder: string): Promise<PointedAt | null> {
-    const failed = this.failed.get(project);
+  async note(place: string, folder: string): Promise<PointedAt | null> {
+    const failed = this.failed.get(place);
     if (!failed) return null;
     await mkdir(folder, { recursive: true });
     const id = randomUUID(), file = join(folder, `${id.slice(0, 8)}.json`);
@@ -178,9 +176,9 @@ export function handleApk(handle: Handle, apk: Apk, o: { copy: boolean; where: (
   handle('apk-look', async (id: string): Promise<ApkLook> => { if (o.copy) return none('copy'); const app = await o.where(id); return app ? apk.look(app) : none('no-app'); });
   handle('apk-make', async (id: string, key?: unknown) => apk.make(await here(id), typeof key === 'string' && /^(?:new|[0-9a-f]{64})$/.test(key) ? key : undefined));
   handle('apk-cancel', () => apk.cancel());
-  handle('apk-show', async (id: string) => apk.show((await here(id)).project));
+  handle('apk-show', async (id: string) => apk.show(placeOf(await here(id))));
   handle('apk-shut', () => apk.shut());
   handle('apk-tools', async (id: string) => { const app = await here(id), picked = await o.pickFolder(await apk.tools()); if (picked) await apk.useTools(picked); return apk.look(app); });
   handle('apk-node', async (id: string) => { const app = await here(id); await o.node(); return apk.look(app); });
-  handle('apk-solve', async (id: string) => o.hand(id, await apk.note((await here(id)).project, o.notes(id)), 'Making the app file for Android went wrong. Find out why, and fix it.'));
+  handle('apk-solve', async (id: string) => o.hand(id, await apk.note(placeOf(await here(id)), o.notes(id)), 'Making the app file for Android went wrong. Find out why, and fix it.'));
 }

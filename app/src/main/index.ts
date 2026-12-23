@@ -73,6 +73,7 @@ import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
 import { handleAllow } from './allow';
+import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
@@ -282,12 +283,13 @@ function tell(s: Session) {
   states.set(id, state);
   notices.get(id)?.close();
   notices.delete(id);
-  if (!say || !win || win.isFocused() || !Notification.isSupported()) return;
+  if (!say || !win || win.isFocused()) return;
+  if (state === 'needs-you') win.flashFrame(true);
+  if (!mayNotice(process.execPath, app.isPackaged) || !Notification.isSupported()) return;
   const n = new Notification(say);
   n.on('click', () => { if (win?.isMinimized()) win.restore(); win?.show(); win?.focus(); win?.webContents.send('show', id); });
   notices.set(id, n);
   n.show();
-  if (state === 'needs-you') win.flashFrame(true);
 }
 
 /** Text comes in a few letters at a time, so the window gets at most twenty updates a second. */
@@ -1071,14 +1073,17 @@ async function settleIn() {
 }
 
 if (leaving) void leave(program).finally(() => app.exit());
-else if (!demo && !app.requestSingleInstanceLock()) app.quit();
-else {
-  app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
-  void app.whenReady().then(() => {
+else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() : app.quit())).catch(cantStart);
+
+function run(): Promise<void> {
+  app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
+  // what runs for this window ends with it, whichever way the program closes
+  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); });
+  app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-    // Windows shows notices only from a program with a name of its own.
     void sweep();
-    if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath);
+    if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath); // notices need a name
     mkdirSync(notes, { recursive: true });
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
@@ -1101,8 +1106,5 @@ else {
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
   });
-  // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); });
-  app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
 }
 

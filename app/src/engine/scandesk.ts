@@ -27,6 +27,8 @@ export class ScanDesk {
 
   open(into: Into) { this.into = into; this.last = this.now(); }
   close() { this.into = null; }
+  /** Nothing is expected, and nothing is on its way. */
+  get quiet() { return !this.coming && (!this.into || this.now() - this.last > QUIET); }
   /** What waits for this place, also after the person looked elsewhere in between. */
   list(key: string): Kept[] { return this.waiting.get(key) ?? []; }
   /** It went along with the person's words, or they left it out. */

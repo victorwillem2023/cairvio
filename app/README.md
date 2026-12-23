@@ -40,7 +40,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 
 - **Your yes stays yours.** Only words you type and buttons you press reach the agent as yours, and that is what Cairvio's
   stop points look for. A message the program sends by itself, to go on after a break, is never marked as yours. The program
-  opens no port by itself, so there is no door for an agent to press a button through. (The practice app has one, for its page, and "On your phone" opens one while you use it.)
+  opens no port by itself, so there is no door for an agent to press a button through. (The practice app has one, for its page, "On your phone" opens one while you use it, and so does scanning with your phone.)
 - **Codex speaks the same language here.** `src/engine/codex.ts` talks to Codex's own app server and turns what it does into the messages
   Claude Code sends, so nothing else knows the difference. Codex runs a project's stop points only after you approved them in Codex
   (`/hooks`). Until then the window starts nothing with it. By itself it changes files in the project only, and its own reviewer looks at the rest.
@@ -62,8 +62,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   could hold the word "done", and only your own words may count as yours.
 - **Your phone can hand in papers.** The phone button beside the words takes scans, photos, PDFs, drawings and 3D scans (`src/engine/scan.ts`,
   `scandesk.ts`, `scanpage.ts`). The page on the phone finds the paper and lays it flat before it is sent. A scan waits beside your words until
-  you send those, reaches the agent as a file with a name of ours, and one you leave out is thrown away. The desk only takes in files. Who may
-  knock is up to the link with the phone.
+  you send those, reaches the agent as a file with a name of ours, and one you leave out is thrown away. The desk only takes in files. The way
+  to it (`scanway.ts`) is a port like the one of "On your phone", with a code that works once, and plain http too. It opens when you press the button, leads to the desk only,
+  and shuts when Cairvio closes or nothing came for an hour.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.

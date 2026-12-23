@@ -15,6 +15,8 @@ export interface Door { state(): PhoneState; clear(): void; close(): Promise<voi
 export interface DoorOptions {
   /** The app on this computer. Its path is where the phone lands. */
   target: string;
+  /** Pages of Cairvio itself for the phone, in place of an app. Then `target` only says where the phone lands. */
+  pages?: (req: IncomingMessage, res: ServerResponse) => void;
   address?: string;
   /** The file the app's server writes to. */
   log?: string | null;
@@ -309,7 +311,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
       // An app that shows a preview of a link only gets this far, so the code is still good for the phone.
       // No form-action: a browser holds it against every redirect that follows, and the app may send who isn't signed in elsewhere.
       const nonce = randomBytes(16).toString('base64');
-      return answer(res, 200, page('<form method="post"><button style="font:inherit">Open the app</button></form>', `<script nonce="${nonce}">document.forms[0].submit()</script>`),
+      return answer(res, 200, page('<form method="post"><button style="font:inherit">Open</button></form>', `<script nonce="${nonce}">document.forms[0].submit()</script>`),
         { 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'` });
     }
     if (req.method !== 'POST') return answer(res, 405, REFUSED);
@@ -450,15 +452,18 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     const p = who(req);
     if (!p) return answer(res, 403, REFUSED);
     p.seen = Date.now();
+    if (o.pages) return o.pages(req, res);
     if (url.startsWith(OWN)) return ours(req, res);
     forward(req, res);
   });
+  // a big scan over slow Wi-Fi takes longer than the five minutes Node gives a request
+  if (o.pages) server.requestTimeout = 0;
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     hold(socket).on('error', () => socket.destroy());
     const refuse = (status: string) => { socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy()); };
     const p = who(req), url = req.url ?? '';
     // A page of someone else can open a socket too, and the browser sends the cookie along between ports of one address.
-    if (!p || req.headers.host !== host || !url.startsWith('/') || url.startsWith(OWN) || String(req.headers.upgrade).toLowerCase() !== 'websocket'
+    if (!p || o.pages || req.headers.host !== host || !url.startsWith('/') || url.startsWith(OWN) || String(req.headers.upgrade).toLowerCase() !== 'websocket'
       || (req.headers.origin !== undefined && req.headers.origin !== door)) return refuse('403 Forbidden');
     p.seen = Date.now();
     const it = follow(req, 'data');

@@ -38,8 +38,12 @@ function ScanBox({ into, got, onClose }: { into: ScanInto; got: number; onClose:
   useEffect(() => {
     box.current?.showModal();
     void cairvio.app.cover(true);
-    void cairvio.scan.open(into).then(setWay, (e) => setWhy(plain(e)));
-    return () => { void cairvio.app.cover(false); };
+    let here = true;
+    const ask = () => cairvio.scan.open(into).then((w) => { if (here) { setWay(w); setWhy(''); } }, (e) => { if (here) setWhy(plain(e)); });
+    void ask();
+    // a phone that came in used the code up, so the one on the screen is asked for again
+    const off = cairvio.scan.onScan(() => void ask());
+    return () => { here = false; off(); void cairvio.app.cover(false); };
   }, []);
   return (
     <dialog className="trycard scan" ref={box} aria-label="Scan with your phone" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
@@ -51,7 +55,7 @@ function ScanBox({ into, got, onClose }: { into: ScanInto; got: number; onClose:
         <div>{way.code && <p>Code: <strong>{way.code}</strong></p>}{way.qr && <p className="soft">Or type this on your phone:</p>}<p className="at">{way.url}</p></div>
       </div>}
       {!way && !why && <p className="soft"><span className="spin" /> Making the code</p>}
-      <div className="ends"><span className="soft" role="status">{came > 0 ? `${came} came in. ${came > 1 ? 'They wait' : 'It waits'} beside your words.` : 'Photos, PDFs, drawings and 3D scans work. They stay on your own network.'}</span><button className="button main" onClick={onClose}>Done</button></div>
+      <div className="ends"><span className="soft" role="status">{came > 0 ? `${came} came in. ${came > 1 ? 'They wait' : 'It waits'} beside your words.` : way?.phone ? `Your ${way.phone === 'Phone' ? 'phone' : way.phone} is connected. Take a photo there.` : 'Photos, PDFs, drawings and 3D scans work. They stay on your own network.'}</span><button className="button main" onClick={onClose}>Done</button></div>
     </dialog>
   );
 }

@@ -432,7 +432,7 @@ export interface Picture { id: string; name: string }
 /** Something the person clicked in their app, to say what should change about it. */
 export interface Pointed { id: string; label: string; picture?: string; /** It came from the person's phone. */ scan?: true }
 /** The way for a phone to Cairvio: the address, and the same as a picture to scan. `code`: what the phone has to say, where it asks for one. */
-export interface PhoneWay { url: string; qr?: string; code?: string }
+export interface PhoneWay { url: string; qr?: string; code?: string; /** The phone that came in, like "iPhone". */ phone?: string }
 /** Where scans go: a talk, or the words for a new one in a project. */
 export type ScanInto = { session: string } | { project: string }
 

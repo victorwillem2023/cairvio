@@ -18,7 +18,7 @@ line under it: prove that part on the phone first (`/spike`, SCREENS.md *Feel*),
   drawn and picked, and this new chat is stage 2: go straight to *Stage 2*.
 - **No `ui` label** (another type, or none): stop. Say "Card #n is labelled `<type>`, not `ui`, so /ui does not run on it", and
   ask which type it is, with a recommendation. Relabel only on the owner's yes:
-  `gh issue edit <n> --repo <board.repo> --add-label ui --remove-label <old>`.
+  `npm run board -- --tag <n> ui`.
   A `feature` card that turns out to need a new screen is relabelled `ui`, or split, with the owner's yes.
 - **Read only this** for UI work:
   - `src/web/CLAUDE.md`: the rules and the done checklist;

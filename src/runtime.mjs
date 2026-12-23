@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { boardFor } from '../payload/workflow/tools/lib/boarduse.mjs';
 import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
 import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
@@ -134,8 +135,10 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     if (cfg.security?.sensitive) {
       cfg.sensitive = withDefaults(cfg.security.sensitive, cfg.sensitive ?? {});
     }
-    if (doc?.repo && !cfg.board?.repo) {
-      cfg.board = { ...(cfg.board ?? {}), repo: doc.repo };
+    // which board this project uses, and the name its cards go by (payload/workflow/tools/lib/boarduse.mjs)
+    if (cfg.board) {
+      const { use, repo, github } = boardFor(doc, context.projectRoot);
+      cfg.board = { ...cfg.board, use, ...(repo ? { repo } : {}), ...(github && github !== repo ? { github } : {}) };
     }
     if (cfg.board?.repo?.includes('/') && !cfg.board.owner) {
       cfg.board = { ...cfg.board, owner: cfg.board.repo.split('/')[0] };

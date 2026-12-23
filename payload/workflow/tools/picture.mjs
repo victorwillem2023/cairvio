@@ -39,6 +39,7 @@ import { shippedRecords } from './lib/codestate.mjs';
 import { GENERATED } from './lib/shipped.mjs';
 import { namesFile, asName, nameProblem, readNames } from './lib/names.mjs';
 import { ghRun } from './lib/gh.mjs';
+import { readCard } from './lib/board.mjs';
 import { readConfig } from './lib/config.mjs';
 import { cmd, standalone, inMode } from './lib/standalone.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
@@ -297,9 +298,11 @@ function changeData() {
     const cards = git('config', '--get', 'branch.' + topic + '.card').match(/\d+/g) ?? [], card = cards[0];
     // the board's repo as gh wants it, owner/repo (the config keeps them apart, as lib/access.mjs reads them)
     const repo = config.board?.owner && config.board?.repo && !String(config.board.repo).includes('/') ? config.board.owner + '/' + config.board.repo : config.board?.repo ?? config.repo;
-    const r = card ? ghRun(['issue', 'view', card, ...(repo ? ['--repo', repo] : []), '--json', 'title,labels'], undefined, { timeout: 10000 }) : null;
     let got = null;
-    try { got = r?.status === 0 ? JSON.parse(r.stdout) : null; } catch {}
+    try {
+      if (card && config.board?.use === 'cairvio') got = readCard(config.board, ghRun, card);
+      else if (card) { const r = ghRun(['issue', 'view', card, ...(repo ? ['--repo', repo] : []), '--json', 'title,labels'], undefined, { timeout: 10000 }); got = r.status === 0 ? JSON.parse(r.stdout) : null; }
+    } catch {}
     const labels = (got?.labels ?? []).map((l) => String(l?.name ?? l).toLowerCase());
     cardSmall = cards.length === 1 && (labels.includes('bug') || labels.some((l) => /^effort:\s*small$/.test(l)));
     const t = brief.from !== 'brief' ? String(got?.title ?? '').trim() : '';

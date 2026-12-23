@@ -37,7 +37,7 @@ At most eight, the most blocking first, each one line in plain words (the comman
   - an end a card already covers gets that card on it (`card: [<n>]` on the end in `docs/flow/map.js`; `grep -n` the end's words);
   - a real gap gets a card (`/idea` with the end's words), or stays a gap on purpose (its note says why).
 - **No area**: `npm run board -- --focus` says how many cards have no area label; without one a card is in no block. Propose
-  an existing area for up to ten of them, from their titles (`gh issue edit <n> --repo <board.repo> --add-label "<area>"`);
+  an existing area for up to ten of them, from their titles (`npm run board -- --tag <n> "<area>"`);
   performance, refactoring and test work goes under `area: Code health` when the config has it.
 - **Unranked**: a value guess per card for the owner to confirm (`npm run board -- --rate <n> value medium`), or `/shape`.
 - **A tie at the top of `npm run board -- --next`** ("#a, #b are equal"):

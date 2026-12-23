@@ -27,13 +27,15 @@ export function relink(body, { before, after, from, to, moved, whole = false }) 
 export function targetBoard(board, run, to, project) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(to ?? '')) throw new BoardError('Say which repo, as owner/name: --move-to owner/name 12,14.');
   if (same(to, board.repo)) throw new BoardError(`The cards are on ${to} already.`);
+  const near = (board.linked ?? []).find((r) => r.repo && same(r.repo, to));
+  if (near?.use === 'cairvio') return { ...board, use: 'cairvio', at: near.absPath, repo: to, owner: to.split('/')[0], project: 'on this computer', types: [] };
   let number = Number(project) || null, owner = to.split('/')[0];
   if (!number) {
     const boards = repoProjects(run, to);
     if (boards.length !== 1) throw new BoardError(boards.length ? `${to} has ${boards.length} boards (${boards.map((b) => `${b.number} ${b.title}`).join(', ')}): say which with --project <number>.` : inMode`${to} has no board linked yet: make it there (npm run board -- --init), or say its number with --project <number>.`);
     ({ number, owner } = boards[0]);
   }
-  return { ...board, repo: to, owner, project: number, types: [] };
+  return { ...board, use: 'github', at: undefined, repo: to, owner, project: number, types: [] };
 }
 
 const movedLine = (from, n) => `Moved from ${from}#${n}.`;

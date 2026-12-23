@@ -70,6 +70,6 @@ Use the relevant next step in that question. Skip a second menu.
 - `/spec` when it is clear.
 
 On the owner's yes, put the estimate on the card as a comment headed **Estimate**, with the date:
-`gh issue comment <n> --body-file <file>`.
+`npm run board -- --comment <n> --body-file <file>`.
 
 **This project's own**: when `.claude/project/estimate.md` exists, read it before you start: it holds this project's own steps and rules for /estimate, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

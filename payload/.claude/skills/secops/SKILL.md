@@ -11,7 +11,7 @@ The weekly run (`.github/workflows/secops.yml`) writes the report; this skill tu
 
 ## 1. Read the latest report
 
-- `gh issue list --repo <board.repo> --label security-report --state open --limit 1`, then `gh issue view <n> --repo <board.repo>`.
+- `gh issue list --repo <repo> --label security-report --state open --limit 1`, then `gh issue view <n> --repo <repo>` (`repo` in the settings: the report is on GitHub, wherever the cards are).
 - No report yet, or one older than a week: `npm run secops -- --scan` makes one here (it needs Docker). Say that the weekly run
   starts on the Monday after the first push, or by hand: Actions, *secops*, *Run workflow*.
 - Also `npm run updates`: library fixes that already wait as pull requests are not to be done twice.

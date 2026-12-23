@@ -13,7 +13,7 @@ import { sensitiveFiles } from './signoff.mjs';
 import { matchesAny } from './glob.mjs';
 import { ghRun } from './gh.mjs';
 import { envFiles } from './secrets.mjs';
-import { latestPlan, PLAN_MARK } from './board.mjs';
+import { latestPlan, PLAN_MARK, readCard, readComments } from './board.mjs';
 import { comingBack, parseNumstat } from './shipped.mjs';
 import { shippedRecords } from './codestate.mjs';
 import { changeSize, reviewDue, securityYes } from './reviewdue.mjs';
@@ -49,14 +49,21 @@ function unwrapBoardPlan(body) {
   };
 }
 
-function requirements(repo, cards, legacy) {
+function requirements(board, cards, legacy) {
+  const repo = board?.repo;
   if (cards.length && !repo && !legacy) throw Error('A linked card requires a board repository or a legacy plan.');
   const efforts = ['small','medium','large'];
   const plans = [], labels = [], cardPlans = [];
   for (const n of repo ? cards : []) {
-    const r = ghRun(['issue','view',String(n),'--repo',repo,'--json','comments,labels'], undefined, {timeout: 20000});
-    if (r.status !== 0) throw Error('Cannot verify the current plan for #' + n + '. Retry when the board is available.');
-    const issue = JSON.parse(r.stdout);
+    let issue;
+    try {
+      if (board.use === 'cairvio') issue = { comments: readComments(board, ghRun, n), labels: readCard(board, ghRun, n).labels.map((name) => ({ name })) };
+      else {
+        const r = ghRun(['issue','view',String(n),'--repo',repo,'--json','comments,labels'], undefined, {timeout: 20000});
+        issue = r.status === 0 ? JSON.parse(r.stdout) : null;
+      }
+    } catch { issue = null; }
+    if (!issue) throw Error('Cannot verify the current plan for #' + n + '. Retry when the board is available.');
     const plan = latestPlan(issue.comments);
     if (plan ? !plan.approvedOn : !legacy) throw Error('An approved plan is required for #' + n + '.');
     if (plan) {
@@ -288,7 +295,7 @@ export function reviewContext(dir, { tree = treeOf(dir), base, home } = {}) {
   const size = changeSize(parseNumstat(git(dir,'diff','--no-renames','--numstat',base,tree)));
   const cards = (setting('card') ?? '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
   const legacy = specOf(mainOf(dir), topic, dir);
-  const { plans, cardPlans, effort } = requirements(config.board?.repo, cards, legacy);
+  const { plans, cardPlans, effort } = requirements(config.board, cards, legacy);
   if (legacy) plans.push(legacy);
   const sensitive = sensitiveFiles(names, config.sensitive?.paths ?? [], matchesAny);
   const security = !!setting('kitSecurity') || plans.some(securityYes);

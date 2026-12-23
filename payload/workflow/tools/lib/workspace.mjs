@@ -3,9 +3,10 @@
 // sibling status (open worktrees, unpushed commits, package version drift, kit version drift). Pure apart from injected readers.
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { boardAt } from './boarduse.mjs';
 import { appLines } from './release.mjs';
 
-/** Normalized linked repos from `config.project.repos`: [{ alias, path, absPath, repo, pkgName }]. */
+/** Normalized linked repos from `config.project.repos`: [{ alias, path, absPath, repo, use, pkgName }]. `use`: which board its cards are on (lib/boarduse.mjs). */
 export function linkedRepos(config, root = process.cwd(), readJson = readJsonIf) {
   const raw = config?.project?.repos;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
@@ -19,9 +20,11 @@ export function linkedRepos(config, root = process.cwd(), readJson = readJsonIf)
     const siblingPkg = readJson(join(absPath, 'package.json'));
     const siblingBoard = readJson(join(absPath, 'workflow', 'config', 'board.json'))?.board
       ?? readJson(join(absPath, 'workflow', 'config.json'))?.board;
-    const repo = String(spec.repo ?? siblingBoard?.repo ?? '').trim() || null;
+    const named = String(spec.repo ?? siblingBoard?.repo ?? '').trim() || null;
+    const chosen = boardAt(absPath, named);
+    const repo = named ?? chosen?.repo ?? null;
     const pkgName = String(spec.package ?? siblingPkg?.name ?? '').trim() || null;
-    out.push({ alias, path: relPath, absPath, repo, pkgName });
+    out.push({ alias, path: relPath, absPath, repo, use: chosen?.use ?? 'github', pkgName });
   }
   return out;
 }

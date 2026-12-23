@@ -45,7 +45,7 @@ In one AskUserQuestion:
 - for each card on the script's *Did it work, due a look* line: what they saw for its sign.
 
 For each of those signs:
-- write the answer on its card: `gh issue comment <n> --repo <board.repo> --body "Looked: <what they saw>"`;
+- write the answer on its card: `npm run board -- --comment <n> "Looked: <what they saw>"`;
 - add "Looked: <what they saw>" to its line under *Signs to look at* in `docs/PRODUCT.md` (either one closes it on the list);
 - the lesson goes in `docs/PRODUCT.md`, *What we learned*;
 - a sign that did not come true becomes a card to rethink the feature (`/idea`), never left unsaid.

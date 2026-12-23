@@ -33,7 +33,7 @@ export const FILES = {
     about: 'What is protected and what may leave: the files that need a sign-off, the outbound allowlist, the licences of the data and services the app uses, the AI wrapper, data migrations, held updates.',
     keys: ['security', 'sensitive', 'licences', 'data', 'ai', 'updates'],
   },
-  board: { about: 'The GitHub board: where the cards live, its columns, card types and labels (npm run board).', keys: ['board'] },
+  board: { about: 'The board: on this computer or on GitHub, its columns, card types and labels (npm run board).', keys: ['board'] },
   sessions: { about: 'Parallel work sessions: names, ports, how a finished feature reaches main, the orchestrator (workflow/scripts/session.mjs).', keys: ['session'] },
 };
 const HOME = new Map(Object.entries(FILES).flatMap(([file, { keys }]) => keys.map((k) => [k, file])));

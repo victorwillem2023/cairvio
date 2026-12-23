@@ -20,7 +20,7 @@ import './lib/nowindow.mjs'; // no console window per child process on Windows (
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { addRecord, FINDINGS, otherWords, parseHard, parseReview, recordsText, shipRecord, sizedFrom, tookLines, trendLines, withNote } from './lib/shipped.mjs'; import { cardDates } from './lib/gh.mjs';
+import { addRecord, FINDINGS, otherWords, parseHard, parseReview, recordsText, shipRecord, sizedFrom, tookLines, trendLines, withNote } from './lib/shipped.mjs'; import { datesOfCards } from './lib/board.mjs';
 import { shippedFile, shippedRecords } from './lib/codestate.mjs';
 import { featureChats, sessionStart } from './lib/featurechats.mjs';
 import { cmd, standalone } from './lib/standalone.mjs';
@@ -105,5 +105,5 @@ if (argv.includes('--record')) {
   console.log(tookLines(records, { since: weeks ? new Date(Date.now() - weeks * 7 * 86_400_000) : null }).join('\n'));
   // the five numbers, two weeks against the two before (lib/shipped.mjs trendLines); the cards' dates from the board when it can be read
   const config = (() => { try { return readConfig(main); } catch { return {}; } })();
-  console.log(trendLines(records, { cards: cardDates(config.board?.repo, new Date(Date.now() - 28 * 86_400_000)) }).join('\n'));
+  console.log(trendLines(records, { cards: datesOfCards(config.board, new Date(Date.now() - 28 * 86_400_000)) }).join('\n'));
 }

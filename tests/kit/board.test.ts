@@ -288,7 +288,7 @@ describe('the board tool', () => {
 
   it('add names the type, area and effort a new card lacks, each with the command that sets it', () => {
     const labelled = { ...typed, repo: 'o/r', labels: { areas: ['area: Trips', 'area: UI'], effort: ['effort: small', 'effort: medium'] } };
-    assert.deepEqual(missingLabels(labelled, 9, ['feature']), ['no area (gh issue edit 9 --repo o/r --add-label "<area: Trips|area: UI>")', 'no effort (npm run board -- --rate 9 effort <small|medium>)']);
+    assert.deepEqual(missingLabels(labelled, 9, ['feature']), ['no area (npm run board -- --tag 9 "<area: Trips|area: UI>")', 'no effort (npm run board -- --rate 9 effort <small|medium>)']);
     assert.deepEqual(missingLabels(labelled, 9, ['feature', 'area: UI', 'effort: small']), []);
     assert.deepEqual(missingLabels({ ...board, types: [] }, 9, []), [], 'a config with no such labels asks for none');
   });

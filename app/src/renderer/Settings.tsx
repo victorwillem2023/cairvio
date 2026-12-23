@@ -9,13 +9,14 @@ import { Plugins } from './settings/Plugins';
 import { AsksFirst, General } from './settings/General';
 import { later } from './settings/rows';
 import { Steps } from './settings/Steps';
+import { Places } from './Places';
 import { SwitchOn } from './SwitchOn';
 
 const { cairvio } = window;
 /** `rules`: only there when the project uses Cairvio. `saves`: what is changed on it is saved with one button. */
 const PAGES = [
   { id: 'general', name: 'General', saves: true }, { id: 'agents', name: 'Agents' }, { id: 'steps', name: 'Steps', rules: true, saves: true },
-  { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'backup', name: 'Backup' },
+  { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'backup', name: 'Backup' },
 ] as const satisfies { id: string; name: string; rules?: true; saves?: true }[];
 type Page = (typeof PAGES)[number]['id'];
 
@@ -58,6 +59,7 @@ export function Settings({ project, onSession, onSwitched }: { project: Project;
           {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} onSession={onSession} />
             : page === 'backup' ? <Backup />
             : page === 'plugins' ? <Plugins project={project} onSession={onSession} />
+            : page === 'places' ? <Places project={project} />
             : page === 'extras' ? <Extras project={project} onSession={onSession} />
             : edit ? (page === 'general' ? <General {...edit} agents={agents} onAgents={setAgents} grew={grew} onSession={onSession} /> : page === 'steps' ? <Steps {...edit} /> : <Checks {...edit} />)
             : read === null && <>{why ? <p className="notice">{why}</p> : <SwitchOn project={project} onDone={onSwitched} />}{agents && <ul className="lines"><AsksFirst agents={agents} onAgents={setAgents} /></ul>}</>}

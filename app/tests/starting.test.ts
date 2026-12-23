@@ -10,7 +10,7 @@ import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker,
 import { Studio } from '../src/engine/studio';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
 import { changesOf, chosen, folderFor, nextQuestion, piecesOf } from '../src/shared/starting';
-import type { Drawing, Start } from '../src/shared/types';
+import type { CodePlace, Drawing, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -21,14 +21,14 @@ const ALL: Start['answers'] = { who: 'house', where: 'phone', offline: 'yes', fi
 
 function starts({ think = practiceThinker(0), make = practiceMaker() }: { think?: Thinker; make?: Maker } = {}) {
   const dir = temp();
-  const made: string[] = [];
+  const made: string[] = [], places: [string, CodePlace][] = [];
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   const tools = {
-    think, maker: make, made: (p: string) => { made.push(p); }, changed: () => undefined,
+    think, maker: make, place: async (path: string, p: CodePlace) => { places.push([path, p]); if (p.address === 'wrong') throw Error('This is not an address.'); }, made: (p: string) => { made.push(p); }, changed: () => undefined,
     draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) },
   };
   const file = join(dir, 'starts.json');
-  return { dir, made, studio, file, tools, all: new Starts(file, tools) };
+  return { dir, made, places, studio, file, tools, all: new Starts(file, tools) };
 }
 
 test('the picture grows with the answers, and only draws lines between parts that are there', () => {
@@ -41,6 +41,21 @@ test('the picture grows with the answers, and only draws lines between parts tha
   expect(few.map((p) => [p.id, p.uses])).toEqual([['screens', ['copy']], ['copy', []]]);
   expect(piecesOf(about({ who: 'unsure', where: 'unsure', offline: 'unsure', first: 'unsure' })).map((p) => p.name)).toEqual(['Phone and computer', 'Week planner', 'Shared storage', 'House code']);
   expect(piecesOf(about({ first: 'Something of my own' }))[0]!.name).toBe('The rules');
+});
+
+test('where the code goes is said once the project is there, and a wrong address leaves the project and its looks', async () => {
+  for (const [place, asked, why] of [
+    [{ cards: 'cairvio' }, 0, undefined], [{ address: 'https://gitlab.com/me/x', cards: 'cairvio' }, 1, undefined], [{ address: 'wrong', cards: 'cairvio' }, 1, 'This is not an address.'],
+  ] as [CodePlace, number, string | undefined][]) {
+    const { all, dir, places } = starts();
+    const id = all.begin('An app for dinners');
+    for (const [q, a] of Object.entries(ALL)) all.answer(id, q as keyof typeof ALL, a!);
+    await all.make(id, 'Dinners', dir, place);
+    expect(places).toHaveLength(asked);
+    const s = all.get(id);
+    expect(s.path && s.drawing && !s.doing).toBeTruthy();
+    if (why) expect(s.why).toContain(why); else expect(s.why).toBeUndefined();
+  }
 });
 
 test('a folder name is plain letters', () => {

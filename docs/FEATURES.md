@@ -88,6 +88,8 @@ For background reading, run `cairvio skill guides` and open a listed guide with 
 
 The cards are on this computer or on GitHub; `cairvio board --where` says which. A project that names no repository starts with Cairvio's own board on this computer, which needs no account or network. To move from GitHub, run `cairvio board --copy-from github`, then `cairvio board --use cairvio`; `cairvio board --use github` goes back. `cairvio board --labels` lists label groups. For cards on GitHub, sign in with GitHub CLI and check `cairvio config get project.repo`.
 
+`cairvio code` says where the code goes. `cairvio code --to <address>` gives a project an address on GitHub, GitLab, Bitbucket, Azure DevOps or a server of your own, and `--here` keeps it on this computer. Nothing is sent before a push. A new service is one file in `templates/services/`; without `cards` or `checks` in it, only git itself works there.
+
 ```sh
 cairvio board --search "empty state"
 ```

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Drawing, Project, Start as Started, Taste } from '../shared/types';
+import type { CodePlace as Where, Drawing, Project, Start as Started, Taste } from '../shared/types';
 import { chosen, firstOf, folderFor, madeFrom, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { BriefLines } from './Brief';
+import { complete, placeFrom, START } from '../shared/places';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
+import { PlacePick, useServices } from './Places';
 import { Along, Say } from './Say';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
@@ -159,7 +161,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
         {(why || s.why || (d?.state === 'stopped' && d.why)) && <p className="notice" role="status">{why || s.why || d?.why}</p>}
         {s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
-          : !s.path ? <Make s={s} onMake={(name) => run(cairvio.starting.make(s.id, name))} />
+          : !s.path ? <Make s={s} onMake={(name, place) => run(cairvio.starting.make(s.id, name, place))} />
           : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
@@ -183,20 +185,23 @@ function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; on
   );
 }
 
-function Make({ s, onMake }: { s: Started; onMake: (name: string) => void }) {
+function Make({ s, onMake }: { s: Started; onMake: (name: string, place: Where) => void }) {
+  const services = useServices();
+  const [place, setPlace] = useState(START);
   const [name, setName] = useState(s.name);
   useEffect(() => { if (s.name) setName((n) => n || s.name); }, [s.name]);
   const [parent, setParent] = useState('');
   useEffect(() => { void cairvio.starting.where(false).then(setParent); }, []);
   const folder = folderFor(name);
   return (
-    <form className="ask tall" onSubmit={(e) => { e.preventDefault(); if (folder) onMake(name); }}>
-      <div className="words"><strong>Is this how it fits together?</strong><span className="soft">Yes makes the project with Cairvio in a folder of its own and saves it once in git, on this computer only. Then you get three looks for the first screen.</span></div>
+    <form className="ask tall" onSubmit={(e) => { e.preventDefault(); if (folder && complete(place)) onMake(name, placeFrom(place)); }}>
+      <div className="words"><strong>Is this how it fits together?</strong><span className="soft">Yes makes the project with Cairvio in a folder of its own and saves it once in git. Then you get three looks for the first screen.</span></div>
+      <PlacePick services={services} picked={place} onPick={setPlace} />
       <div className="naming">
         <label>Name <input value={name} maxLength={40} placeholder="What do you call it?" onChange={(e) => setName(e.target.value)} /></label>
         <span className="soft name" title={parent}>{parent && folder ? `in ${parent.split(/[\\/]/).filter(Boolean).at(-1)}, as ${folder}` : ''}</span>
         <button type="button" className="link" onClick={() => void cairvio.starting.where(true).then(setParent)}>Other place</button>
-        <button className="button main" disabled={!folder}>Yes, make it</button>
+        <button className="button main" disabled={!folder || !complete(place)}>Yes, make it</button>
       </div>
     </form>
   );

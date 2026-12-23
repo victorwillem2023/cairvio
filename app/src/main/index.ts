@@ -27,7 +27,7 @@ import { choices } from '../engine/intent';
 import { AGENTS } from '../shared/agents';
 import { isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
-import { linkedRepos, newer } from '../engine/linked';
+import { groupsOf, linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
 import { reopen, Shelf } from '../engine/made';
 import { learnedOf } from '../engine/learned';
@@ -35,7 +35,7 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
@@ -74,6 +74,7 @@ import { leftIn } from '../engine/shipout';
 import { paceOf } from '../engine/pace';
 import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { readSettings, saveRules } from '../engine/settings';
+import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -116,7 +117,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -225,6 +226,7 @@ const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
 const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
   runNode([program, ...args], { cwd: folder, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
 });
+const ownProgram: Ask = (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out))));
 /** The look of one agent at what the other one built. */
 const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
   by: () => (agents().here.includes(by) ? by : null),
@@ -548,8 +550,9 @@ handle('want-model', (which: Agent, model: string | null) => {
   store.save();
   return agents();
 });
-handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project), program)));
-handle('add-card', async (project: string, card: NewCard) => { await addCard(mayChange(project), program, { title: String(card.title), kind: card.kind }); advising.delete(project); return listCards(project, program); });
+const cardsOf = async (project: string): Promise<CardList> => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: basename(project) === 'loop-engine' ? practiceEngineCards : practiceBoard(store.sessions).cards } : listCards(project, program));
+handle('cards', (project: string) => cardsOf(known(project)));
+handle('add-card', async (project: string, card: NewCard) => { await addCard(mayChange(project), program, { title: String(card.title), kind: card.kind }); advising.clear(); return listCards(project, program); });
 /** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
 /** A choice of board that can't be read is no reason to stop: the list of cards says so. */
 const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
@@ -622,16 +625,22 @@ handle('review-start', async (project: string, id: string, other?: boolean): Pro
   store.setAside(project, id, a);
   return started;
 });
-const family = (project: string) => linkedRepos(known(project), store.projects.map((p) => p.path));
-const oneOf = async (project: string, repo: string) => {
-  const all = await family(project);
+const family = (project: string, under?: string) => linkedRepos(known(project), store.projects.map((p) => p.path), under);
+const oneOf = async (project: string, repo: string, under?: string) => {
+  const all = await family(project, under);
   const one = all.find((l) => l.repo === repo);
   if (!one) throw Error('This repo isn’t linked to the project anymore.');
   return { all, one };
 };
-handle('linked', family);
-handle('linked-open', async (project: string, repo: string) => {
-  const { one } = await oneOf(project, repo);
+handle('linked', (project: string, under?: string) => family(project, under));
+handle('linked-groups', () => groupsOf(store.projects.map((p) => p.path)));
+/** One board for a project and its parts: each part keeps its cards where they are, and here they stand together. */
+handle('linked-cards', async (project: string, under?: string): Promise<PartCards[]> => {
+  const parts = (await family(project, under)).flatMap((l) => (l.path ? [{ ...l, path: l.path }] : []));
+  return Promise.all(parts.map(async (part) => ({ part, list: await cardsOf(part.path) })));
+});
+handle('linked-open', async (project: string, repo: string, under?: string) => {
+  const { one } = await oneOf(project, repo, under);
   if (!one.path) throw Error('This repo isn’t on this computer.');
   return store.projects.find((p) => p.path === one.path) ?? store.addProject(one.path, true);
 });
@@ -967,7 +976,10 @@ handle('starting-where', async (pick: boolean) => {
   if (picked && picked.filePaths[0]) store.newIn = picked.filePaths[0];
   return newIn();
 });
-handle('starting-make', (id: string, name: string) => starts.make(id, name, newIn()));
+handle('starting-make', (id: string, name: string, place: CodePlace) => starts.make(id, name, newIn(), place));
+handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));
+handle('places', (project: string) => placeOf(ownProgram, known(project)));
+handle('places-save', async (project: string, place: CodePlace) => { await setPlace(ownProgram, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place); advising.clear(); return placeOf(ownProgram, project); });
 handle('starting-say', (id: string, text: string) => starts.say(id, text));
 handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(why ?? '')));
 handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
@@ -1450,6 +1462,7 @@ function run(): Promise<void> {
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
       likes,
+      place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: (path) => { store.addProject(path); },
       changed: (all) => win?.webContents.send('starting', all),
     });

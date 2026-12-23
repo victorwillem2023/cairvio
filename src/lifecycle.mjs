@@ -247,7 +247,7 @@ export async function runNewCli(args, context) {
         },
       }, null, 2) + '\n',
     },
-    { kind: 'write', path: '.gitignore', owner: 'project', content: 'node_modules/\ndist/\n' },
+    { kind: 'write', path: '.gitignore', owner: 'project', content: 'node_modules\ndist/\n.env\n' },
     { kind: 'write', path: 'tsconfig.json', owner: 'project', content: standaloneTsconfig },
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/index.ts', owner: 'project', content: 'export function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n' },

@@ -62,6 +62,7 @@ export function checkMain() {
   if (s.loose.length) { const files = looseFiles(); throw new Error(files.length && files.every((f) => NOTE.test(f)) ? notesMessage(files) : looseMessage(s.loose)); }
   catchUp(s);
   if (s.ahead.length) console.log(inMode`main has ${waiting(s.ahead.length)} not pushed yet (node workflow/scripts/session.mjs --push sends them).`);
+  else if (!s.online) console.log('main is clean. This project is on this computer only.');
   else if (!s.behind) console.log('main is clean and level with origin/main.');
 }
 

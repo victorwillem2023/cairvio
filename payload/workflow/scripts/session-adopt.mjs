@@ -15,7 +15,7 @@
 // warning line, never a stop: the folder is then made next to the main one, as without an orchestrator. ORCA: not yet tried in a real project.
 // WORKFLOW_ORCA (tests): a node script that stands in for the orca command.
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { git, gitQuiet, main, sessionCfg, worktrees, sameDir, FIRST_PORT, SESSION_ENV, usedPorts, free, warmTypecheck, bringSpec, cardOf, moveAndSay, stopServer } from './session-core.mjs';
 import { unlinkModules } from './session-stop.mjs'; import { orcaRun, quoted } from '../tools/lib/orca.mjs'; import { MAIN } from '../tools/lib/branch.mjs'; import { noteSessionFolder } from '../tools/lib/sessionfiles.mjs'; import { checkClaims } from './session-claims.mjs';
@@ -41,6 +41,21 @@ export const keptPort = (dir) => {
 };
 
 /**
+ * What a session puts in its folder is never part of the work: its .env, and the link node_modules ("node_modules/" in a .gitignore
+ * matches a folder, not a link). Noted in git's own exclude file for this computer, so the project's .gitignore stays as it is.
+ */
+function keepOut(dir) {
+  const missing = ['.env', 'node_modules'].filter((f) => existsSync(join(dir, f)) && !gitQuiet(dir, 'check-ignore', f));
+  if (!missing.length) return;
+  const file = join(resolve(dir, git(dir, 'rev-parse', '--git-common-dir')), 'info', 'exclude');
+  const had = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const add = missing.filter((f) => !had.split(/\r?\n/).includes(f));
+  if (!add.length) return;
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, `${had && !had.endsWith('\n') ? '\n' : ''}${add.join('\n')}\n`);
+}
+
+/**
  * What makes a worktree a session, whoever made the folder: the main folder's packages (a link), TypeScript's notes, the waiting
  * spec, and a .env of its own (the main folder's keys, its own PORT, the "session.env" lines). A folder that has them keeps them.
  */
@@ -52,7 +67,7 @@ export async function prepare(dir, topic) {
   warmTypecheck(dir);
   bringSpec(dir, topic);
   if (!sameDir(dirname(dir), dirname(main))) noteSessionFolder(main, dir); // for the cost report (lib/sessionfiles.mjs)
-  if (had) return Number(had);
+  if (had) { keepOut(dir); return Number(had); }
   const taken = usedPorts();
   let port = FIRST_PORT;
   while (taken.has(port) || !(await free(port))) port++;
@@ -64,6 +79,7 @@ export async function prepare(dir, topic) {
   writeFileSync(env, from ? readFileSync(from, 'utf8').split(/\r?\n/).filter((l) => !own.test(l)).join('\n') : '');
   const extra = Object.entries(SESSION_ENV).map(([k, v]) => `${k}=${String(v).split('{main}').join(main)}`).join('\n');
   appendFileSync(env, `\n${MARK}\nPORT=${port}\n${extra}${extra ? '\n' : ''}`);
+  keepOut(dir);
   return port;
 }
 

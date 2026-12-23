@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started } from '../shared/types';
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
@@ -16,6 +16,7 @@ import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
 import { Settings } from './Settings';
+import { inSight } from './sight';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { Along, Say } from './Say';
 import { Begin, Start } from './Start';
@@ -81,7 +82,7 @@ export function App() {
 
   /** Opens on the start of a project as long as that isn't finished. */
   const go = useCallback((to: string) => {
-    setUnmade(null); setPath(to); setOpenId(null);
+    setUnmade(null); setPath(to); setWhole(true); setOpenId(null);
     const starting = starts.some((s) => s.path === to && !s.done);
     setPlace((now) => (starting ? 'start' : now === 'start' ? 'board' : now));
   }, [starts]);
@@ -103,19 +104,30 @@ export function App() {
   // a new version of an engine came in
   const legs = sessions.flatMap((s) => (s.legs ?? []).map((l) => l.state)).join(' ');
   const [linked, setLinked] = useState<Linked[]>([]);
+  /** The project whose repos were looked up last. */
+  const [looked, setLooked] = useState<string | null>(null);
+  /** The parts of other projects in the window, with the one they stand under. */
+  const [under, setUnder] = useState<Record<string, string>>({});
+  useEffect(() => { void cairvio.linked.groups().then(setUnder, () => undefined); }, [projects, visit]);
+  /** The whole group on one board, or only the part that is open. */
+  const [whole, setWhole] = useState(true);
   useEffect(() => {
     // the same repos stay in sight while they are read again, so the buttons under them don't jump away from the mouse
     setLinked((l) => (l.some((x) => x.path === path) ? l : []));
     if (!path) return;
     let here = true;
-    cairvio.linked.list(path).then((l) => { if (here) setLinked(l); }, () => undefined);
+    cairvio.linked.list(path, from.current).then((l) => { if (here) { setLinked(l); setLooked(path); } }, () => { if (here) setLooked(path); });
     return () => { here = false; };
   }, [path, visit, legs]);
+  /** The top of the group that is open. A part that two apps use stays in the one it was opened from. */
+  const from = useRef<string>(undefined);
+  useEffect(() => { from.current = linked.find((l) => l.root)?.path; }, [linked]);
   const openLinked = useCallback(async (repo: string) => {
     if (!path) return;
-    const p = await cairvio.linked.open(path, repo);
+    const p = await cairvio.linked.open(path, repo, from.current);
     setProjects(await cairvio.projects());
     setPath(p.path);
+    setWhole(false);
     setOpenId(null);
   }, [path]);
 
@@ -152,6 +164,8 @@ export function App() {
     } catch (e) { setOwnWhy(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); }
   };
 
+  const top = linked.find((l) => l.root)?.path;
+  const all = whole && path === top;
   const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
 
   if (!projects) return null;
@@ -182,8 +196,9 @@ export function App() {
   return (
     <div className="shell">
       <Sidebar
-        projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} onLinked={openLinked} sessions={sessions} openId={openId}
-        onProject={go} onAdd={() => setOpening(true)} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
+        projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top); }} onLinked={openLinked} sessions={sessions} openId={openId}
+        onProject={go} onAdd={() => setOpening(true)} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
+          if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
@@ -205,7 +220,7 @@ export function App() {
           : place === 'scripts' ? <Scripts key={`${project.path} ${visit}`} project={project} onBack={toProject} />
           : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
           : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
-          : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
+          : <Cards key={`${project.path} ${visit}`} project={project} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} start={start} sessions={family.length ? inSight(sessions, project.path, family) : here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
       </Boundary>
       {says && <footer className="dock"><div className="column">{open && !open.taste ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} />}</div></footer>}
       </div>

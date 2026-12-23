@@ -82,6 +82,11 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/parts.mjs')).runPartsCli(rest, context);
   }
+  if (verb === 'code' && rest[0] === '--services') return (await import('../src/places.mjs')).sayServices();
+  if (verb === 'code') {
+    const context = createContext(start, { allowOutsideGit: false, allowUninitialized: false });
+    return (await import('../src/places.mjs')).runCodeCli(rest, context);
+  }
   if (verb === 'new') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/lifecycle.mjs')).runNewCli(rest, context);

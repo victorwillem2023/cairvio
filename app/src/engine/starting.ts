@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
-import type { Brief, Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
 import { corrected, keptOwn, toBrief } from './brief';
+import type { Brief, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { git } from './changes';
 import { putStopPoints } from './computer';
@@ -216,6 +216,8 @@ interface Tools {
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string> };
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
+  /** Says where its code goes and its cards live, once it is there. */
+  place(path: string, place: CodePlace): Promise<void>;
   /** The project exists now. */
   made(path: string): void;
   changed(all: Start[]): void;
@@ -328,7 +330,7 @@ export class Starts {
     this.looks(id);
   }
 
-  async make(id: string, name: string, parent: string) {
+  async make(id: string, name: string, parent: string, place?: CodePlace) {
     const s = this.get(id);
     if (s.path) return;
     if (nextQuestion(s)) throw Error('Answer the questions first.');
@@ -338,6 +340,13 @@ export class Starts {
       this.tools.made(path);
       this.set(id, { path });
       void this.plan(id);
+      let why = '';
+      if (place?.address) {
+        this.set(id, { doing: place.cards === 'github' ? 'Making your board on GitHub' : 'Noting where your code goes' });
+        // the project is there either way, and this can be done again
+        await this.tools.place(path, place).catch((e: Error) => { why = `Your project is made, but where its code goes couldn’t be saved: ${e.message} You can set it in Settings, under Code and cards.`; });
+      }
+      if (why) this.set(id, { why });
       this.set(id, { drawing: this.tools.draw.make(path, drawWords(this.get(id))) });
     });
   }

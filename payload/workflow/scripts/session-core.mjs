@@ -79,10 +79,14 @@ export const free = (port) => new Promise((ok) => {
   s.listen(port);
 });
 
-/** Fetch origin, then the main folder against origin/main: commits only it has (ahead), commits only origin has (behind), loose files. */
+/** Whether the project has an address to push to. Without one it is on this computer only, and nothing waits to be pushed. */
+export const hasOrigin = (ctx = getSessionContext()) => Boolean(gitQuiet(ctx.main, 'remote', 'get-url', 'origin'));
+
+/** Fetch origin, then the main folder against origin/main: commits only it has (ahead), commits only origin has (behind), loose files.
+ *  On an address nothing was pushed to yet, every commit is ahead. */
 export function mainState(strict, ctx = getSessionContext()) {
-  const m = ctx.main;
-  try { git(m, 'fetch', 'origin'); } catch (e) { if (strict) throw new Error(`Could not reach origin: ${e.stderr?.toString().trim() || e.message}`); }
+  const m = ctx.main, online = hasOrigin(ctx);
+  if (online) try { git(m, 'fetch', 'origin'); } catch (e) { if (strict) throw new Error(`Could not reach origin: ${e.stderr?.toString().trim() || e.message}`); }
   // a repo whose remote was added after git init has no origin/HEAD (a clone does), and tools that compare with the default
   // branch (Claude Code's security-review) stop without it: point it at origin/main, a local ref only
   if (!gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') && gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
@@ -90,9 +94,14 @@ export function mainState(strict, ctx = getSessionContext()) {
   }
   const log = (range) => git(m, 'log', '--format=%h %s', range).split('\n').filter(Boolean);
   const onMain = git(m, 'branch', '--show-current') === MAIN;
+  const pushed = online && gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main');
+  // an online project that began with files of its own (a README made on the site): nothing of it can be brought in or replayed on
+  const apart = Boolean(pushed) && !gitQuiet(m, 'merge-base', 'main', 'origin/main');
   return {
-    ahead: log('origin/main..main'),
-    behind: Number(git(m, 'rev-list', '--count', 'main..origin/main')),
+    online,
+    apart,
+    ahead: apart ? log('main') : pushed ? log('origin/main..main') : online ? log('main') : [],
+    behind: pushed && !apart ? Number(git(m, 'rev-list', '--count', 'main..origin/main')) : 0,
     loose: !onMain ? [] : git(m, 'status', '--porcelain').split('\n').filter((l) => l && !/^\?\? node_modules\/?$/.test(l)),
   };
 }

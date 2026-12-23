@@ -59,6 +59,13 @@ export function chooseBoard(project, use, name = null) {
   }
 }
 
+/** The choice as it is now, with a way to put it back (`back`), also when there was none. */
+export function keepChoice(project) {
+  const g = gitPlaces(project);
+  const file = g && fileOf(g.common, keyOf(g.top, project)), was = file && read(file);
+  return { back: () => { if (!file) return; if (was === null) rmSync(file, { force: true }); else writeFileSync(file, `${was}\n`); } };
+}
+
 /** "local/<folder>" for a project on no server: the main folder's name, the same in every session folder. */
 function localName(project) {
   const g = gitPlaces(project);

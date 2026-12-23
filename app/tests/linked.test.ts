@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { online, arrived, cameIn } from '../src/engine/legs';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
-import { linkedRepos, needsOf, newer } from '../src/engine/linked';
+import { groupsOf, linkedRepos, needsOf, newer } from '../src/engine/linked';
 import { practice } from '../src/engine/practice';
 import { Session } from '../src/engine/session';
 import { wholeOf } from '../src/engine/shape';
@@ -48,6 +48,29 @@ describe('repos that belong together', () => {
     writeFileSync(join(maps, 'package.json'), JSON.stringify({ dependencies: { 'route-engine': 'github:me/route-engine#v0.8.1' } }));
     expect(await linkedRepos(maps, [app, maps])).toEqual(all);
     expect((await linkedRepos(maps, [maps])).map((l) => l.name)).toEqual(['map-builder', 'route-engine']);
+  });
+  it('says which projects in the window are a part of another one', async () => {
+    expect(await groupsOf([app, engine, maps])).toEqual({ [engine]: app, [maps]: app });
+    expect(await groupsOf([engine, app])).toEqual({ [engine]: app });
+    expect(await groupsOf([engine])).toEqual({});
+  });
+  it('keeps one top for a part of a part and for a part that two apps use, in any order', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    const needs = (...names: string[]) => ({ 'package.json': JSON.stringify({ dependencies: Object.fromEntries(names.map((n) => [n, `github:me/${n}#v1.0.0`])) }) });
+    const at = (name: string, ...on: string[]) => repo(join(dir, name), `https://github.com/me/${name}`, needs(...on));
+    const [one, two, middle, deep] = [at('one', 'middle'), at('two', 'middle'), at('middle', 'deep'), at('deep')];
+    for (const known of [[one, middle, deep], [deep, middle, one], [middle, one, deep]]) {
+      for (const open of known) expect((await linkedRepos(open, known)).map((l) => [l.name, l.at])).toEqual([['one', undefined], ['middle', 'v1.0.0'], ['deep', undefined]]);
+      expect(await groupsOf(known)).toEqual({ [middle]: one, [deep]: one });
+    }
+    expect((await linkedRepos(deep, [one, two, middle, deep], two)).map((l) => l.name)).toEqual(['two', 'middle', 'deep']);
+    expect((await linkedRepos(deep, [one, two, middle, deep])).map((l) => l.name)).toEqual(['one', 'middle', 'deep']);
+  });
+  it('takes the repos its Cairvio names, with the name it has for them', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    writeFileSync(join(home, 'cairvio.json'), JSON.stringify({ project: { repos: { route: { path: '../r', repo: 'Me/Route-engine' }, map: { path: '../m', repo: 'me/map-builder' }, other: { path: '../o', repo: 'someone/other' }, 'a b': { repo: 'me/x' }, bare: '../bare' } } }));
+    writeFileSync(join(home, 'package.json'), JSON.stringify({ dependencies: { 'route-engine': 'github:me/route-engine#v0.8.1' } }));
+    expect(await needsOf(home, 'me')).toEqual([{ name: 'route-engine', repo: 'me/route-engine', at: 'v0.8.1', key: 'route' }, { name: 'map-builder', repo: 'me/map-builder', key: 'map' }]);
   });
   it('says which parts of the app lean on an engine', async () => {
     expect((await wholeOf(app, ['route-engine', 'map-builder'])).engines).toEqual([{ name: 'route-engine', big: [{ name: 'Core', files: ['A'] }], small: [{ name: 'Core', files: ['A'] }] }, { name: 'map-builder', big: [], small: [] }]);

@@ -187,8 +187,13 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   but nothing here makes it into a page yet.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
-  commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are
+  commits that, and lets the studio draw the first screen in three looks. The look you pick and the first cards are
   committed too. It starts in the prototype phase.
+  The step before it is made also asks where the code goes (only this computer, GitHub, GitLab, Bitbucket, Azure DevOps or another address)
+  and where the cards live. `cairvio code` (`src/places.mjs`) sets both and sends nothing. Settings has the same two questions.
+- **Repos that belong together are one group.** `src/engine/linked.ts` finds them in the project's Cairvio (`project.repos`), its packages and its
+  README. The sidebar shows them as a tree, "Needs you" covers all of them, and the board shows the cards of every part. Each card stays in
+  its own repo; a press on a part shows only that one.
 - **Docs say when the code moved on.** That comes from git: which files a page names, and which of them changed after the page did.
   Decisions and plans are records, so they are never marked. "Compare with the code" reads one page against the code.
 - **Cairvio picks what comes first.** The window asks this repo's own `cairvio board --next` and `--room` and only shows the

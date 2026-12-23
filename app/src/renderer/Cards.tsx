@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Advice, Agent, Agents, Card, CardList, NewCard, Pointed, Project, SessionInfo, Start } from '../shared/types';
+import type { Advice, Agent, Agents, Card, CardList, Linked, NewCard, PartCards, Pointed, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
-import { layBoard, type Spot } from './board';
+import { keyOf, layBoard, only, together, type Spot } from './board';
 import { Composer } from './Composer';
 import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
@@ -18,11 +18,13 @@ import { TryCard } from './Spike';
 
 const { cairvio } = window;
 
-interface Known { list: CardList | null; advice: Advice | null }
+/** `parts`: each part of a group with its cards, when the project has parts. */
+interface Known { /** The project they were read for. */ of?: string; list: CardList | null; advice: Advice | null; parts?: PartCards[] }
+const sum = (parts: PartCards[]): CardList => (parts.every((p) => !p.list.ok) && parts[0] ? parts[0].list : { ok: true, cards: together(parts), ...(parts.every((p) => p.list.ok && p.list.here) ? { here: true as const } : {}) });
 
 /** The board as it was last time, so it stands there at once while the cards are read again.
  *  Raise the number when Card or Advice changes shape, so an older copy is never read. */
-const memory = (project: string) => `board 1:${project}`;
+const memory = (project: string) => `board 2:${project}`;
 function remembered(project: string): Known {
   try { return JSON.parse(localStorage.getItem(memory(project)) ?? '') as Known; } catch { return { list: null, advice: null }; }
 }
@@ -41,20 +43,20 @@ const WITH_CARD: Item[] = SKILLS.flatMap((s) => (s.card ? [{ value: s.name, labe
 const MANY = 20;
 
 /** `onSkill`: only in a project that has the skills. */
-interface Press { press: (s: Spot) => void; onSkill?: ((skill: string, card: Card) => void) | undefined }
+interface Press { /** Says of which part each card is. */ of: boolean; press: (s: Spot) => void; onSkill?: ((skill: string, card: Card) => void) | undefined }
 
-function CardButton({ spot, press, onSkill }: { spot: Spot } & Press) {
+function CardButton({ spot, press, onSkill, of }: { spot: Spot } & Press) {
   const { card, session, glow, tag, reasons } = spot;
   const running = session && session.state !== 'quiet';
   const waits = !session && (card.column === 'Blocked' || (tag !== undefined && /^(After|Waits for) /.test(tag)));
   const labels = reasons.length ? reasons : card.labels.includes('bug') ? ['Bug'] : [];
   return (
-    <li style={{ viewTransitionName: `card-${card.number}` }}>
+    <li style={{ viewTransitionName: `card-${String(keyOf(card)).replace(/\W/g, '-')}` }}>
       <button className={`card ${glow ?? ''}`} onClick={() => press(spot)} title={card.summary}>
         {tag && <span className="why">{tag}</span>}
         <strong>{card.title}</strong>
         <span className="meta">
-          #{card.number}
+          {of && card.part && <span className="tag part">{card.part.name}</span>}#{card.number}
           {labels.map((l) => <span key={l} className={l === 'Bug' ? 'tag gone' : 'tag'}>{l}</span>)}
           <span className={waits ? 'go dim' : 'go'}>{running && <Mark state={session.state} />}{session ? 'Open' : card.column === 'In progress' || card.column === 'Waiting for your check' ? 'Go on' : 'Start'}</span>
         </span>
@@ -70,7 +72,7 @@ function Column({ title, tone, spots, empty, ...on }: { title: string; tone: str
     <section className="lane">
       <h2><i className={tone} />{title}<span>{spots.length || ''}</span></h2>
       {spots.length === 0 && <p className="dim">{empty}</p>}
-      <ul>{(all ? spots : spots.slice(0, FEW)).map((s) => <CardButton key={s.card.number} spot={s} {...on} />)}</ul>
+      <ul>{(all ? spots : spots.slice(0, FEW)).map((s) => <CardButton key={keyOf(s.card)} spot={s} {...on} />)}</ul>
       {spots.length > FEW && !all && <button className="more" onClick={() => slide(() => setAll(true))}>Show {spots.length - FEW} more</button>}
     </section>
   );
@@ -79,17 +81,18 @@ function Column({ title, tone, spots, empty, ...on }: { title: string; tone: str
 const KINDS: Item[] = [{ value: 'feature', label: 'Something new' }, { value: 'bug', label: 'Something broken' }];
 
 /** A card in the person's own words, for later. Nothing starts. */
-function AddCard({ onAdd, onClose }: { onAdd: (card: NewCard) => Promise<void>; onClose: () => void }) {
+function AddCard({ parts, first, onAdd, onClose }: { parts: Item[]; first: string; onAdd: (card: NewCard, to: string) => Promise<void>; onClose: () => void }) {
+  const [to, setTo] = useState(first);
   const box = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState('feature');
   const [failed, setFailed] = useState<{ said: string; nth: number } | null>(null);
   useEffect(() => { box.current?.showModal(); }, []);
-  const add = (title: string) => void onAdd({ title, kind: kind === 'bug' ? 'bug' : 'feature' }).then(onClose, () => setFailed((f) => ({ said: title, nth: (f?.nth ?? 0) + 1 })));
+  const add = (title: string) => void onAdd({ title, kind: kind === 'bug' ? 'bug' : 'feature' }, to).then(onClose, () => setFailed((f) => ({ said: title, nth: (f?.nth ?? 0) + 1 })));
   return (
     <dialog className="trycard" ref={box} aria-label="New card" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
       <h2>New card</h2>
       <p className="soft">It waits on your board until you start it.</p>
-      <Composer key={failed?.nth} first={failed?.said ?? ''} placeholder="What should it say?" before={<Menu label="Kind of card" items={KINDS} value={kind} onPick={setKind} className="quiet" />} onSend={add} />
+      <Composer key={failed?.nth} first={failed?.said ?? ''} placeholder="What should it say?" before={<><Menu label="Kind of card" items={KINDS} value={kind} onPick={setKind} className="quiet" />{parts.length > 1 && <Menu label="Which part it is for" items={parts} value={to} onPick={setTo} className="quiet" />}</>} onSend={add} />
       {failed && <p className="notice">The card couldn’t be saved. Your words are still here, so you can try again.</p>}
     </dialog>
   );
@@ -124,8 +127,14 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   );
 }
 
-export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
-  const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
+/** `linked`: the project and its parts, null as long as they are looked up. `whole`: the cards of all of them, not only of this one. */
+export function Cards({ project, linked, whole, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+  const mine = linked?.find((l) => l.path === project.path);
+  // a part its app doesn't plan for has an order of its own
+  const group = (linked?.filter((l) => l.path).length ?? 0) > 1 && (whole || Boolean(mine?.root || mine?.key));
+  /** The project whose Cairvio says what comes first: it plans for its parts too. */
+  const top = (group && linked!.find((l) => l.root)?.path) || project.path;
+  const [{ of, list, advice, parts }, setKnown] = useState(() => remembered(top));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
   useEffect(() => { void cairvio.agents().then(setAgents); }, []);
@@ -143,23 +152,31 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
   /** Counts the questions about the order, so an answer from before a new card never wins. */
   const order = useRef(0);
   useEffect(() => {
+    if (!linked) return;
     let here = true;
     const learn = (more: Partial<Known>) => { if (here) slide(() => setKnown((k) => ({ ...k, ...more }))); };
-    void cairvio.cards(project.path).then((l) => learn({ list: l }));
+    if (top !== project.path) setKnown(remembered(top));
+    if (group) void cairvio.linked.cards(project.path, top).then((p) => learn({ of: top, parts: p, list: sum(p) }));
+    else void cairvio.cards(project.path).then((l) => learn({ of: top, list: l, parts: undefined }));
     const nth = ++order.current;
-    if (project.cairvio) void cairvio.advice(project.path).then((a) => { if (here) setAsking(false); if (order.current === nth) learn({ advice: a }); });
+    if (project.cairvio) void cairvio.advice(top).then((a) => { if (here) setAsking(false); if (order.current === nth) learn({ advice: a }); });
     return () => { here = false; };
-  }, [project.path, project.cairvio]);
+  }, [project.path, project.cairvio, !linked, group, top]);
   useEffect(() => {
-    try { if (list?.ok) localStorage.setItem(memory(project.path), JSON.stringify({ list, advice })); } catch { /* full: next time it is simply read again */ }
-  }, [project.path, list, advice]);
+    try { if (list?.ok && of === top) localStorage.setItem(memory(top), JSON.stringify({ of, list, advice, parts })); } catch { /* full: next time it is simply read again */ }
+  }, [top, of, list, advice, parts]);
 
   const words = find.trim().toLowerCase();
-  const board = useMemo(() => layBoard(list?.ok ? list.cards : [], advice, sessions), [list, advice, sessions]);
+  const board = useMemo(() => { const b = layBoard(list?.ok ? list.cards : [], advice, sessions); return group && !whole ? only(b, project.path) : b; }, [list, advice, sessions, group, whole, project.path]);
+  const shownCards = list?.ok ? list.cards.filter((c) => !group || whole || c.part?.path === project.path).length : 0;
+  /** The folder a card is worked on in. A part that was never opened here is added first. */
+  const homeOf = async (card: Card) => { if (!card.part || card.part.path === project.path) return project.path; return (await cairvio.linked.open(project.path, card.part.repo, top)).path; };
+  const unread = parts?.filter((p) => !p.list.ok && (whole || p.part.path === project.path)) ?? [];
+  const takes: Item[] = group ? (parts ?? []).filter((p) => p.list.ok && p.list.here && (whole || p.part.path === project.path)).map((p) => ({ value: p.part.path, label: p.part.name })) : list?.ok && list.here ? [{ value: project.path, label: project.name }] : [];
   const seen = (spots: Spot[]) => (words ? spots.filter((s) => `#${s.card.number} ${s.card.title}`.toLowerCase().includes(words)) : spots);
-  const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => onOpen(session ? session.id : await cairvio.begin({ project: project.path, card }));
-  const skill = async (name: string, said?: string, title?: string) => onOpen(await cairvio.begin({ project: project.path, ...ask(name, said, title) }));
-  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => (name === 'spike' ? setFirst(card) : void skill(name, String(card.number), card.title)) } : {}) };
+  const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => { setWhyNot(''); try { onOpen(session ? session.id : await cairvio.begin({ project: await homeOf(card), card })); } catch (e) { setWhyNot(said(e)); } };
+  const skill = async (name: string, words?: string, title?: string, card?: Card) => { setWhyNot(''); try { onOpen(await cairvio.begin({ project: card ? await homeOf(card) : project.path, ...ask(name, words, title) })); } catch (e) { setWhyNot(said(e)); } };
+  const on: Press = { of: group && whole, press, ...(project.cairvio ? { onSkill: (name, card) => (name === 'spike' ? void homeOf(card).then(() => setFirst(card), (e) => setWhyNot(said(e))) : void skill(name, String(card.number), card.title, card)) } : {}) };
   const later = seen(board.later);
   const planned = !!start?.cards && (!list?.ok || (!!list.here && start.cards.some((c) => !sessions.find((s) => s.id === c.session)?.stages.includes('commit'))));
   const { goal, places } = advice ?? {};
@@ -171,7 +188,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
         {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={async () => { setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); } finally { setOpening(false); } }}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
         <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
-        {list?.ok && list.here && <button className="button quiet" onClick={() => setAdding(true)}>New card</button>}
+        {takes.length > 0 && <button className="button quiet" onClick={() => setAdding(true)}>New card</button>}
         {list?.ok && list.cards.length > 0 && (
           <label className="find"><Icon name="search" size={15} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a card" aria-label="Find a card" /></label>
         )}
@@ -186,13 +203,14 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}
-          {list?.ok && !list.cards.length && !planned && <p className="soft">No open cards. Say below what you want to make.</p>}
-          {list?.ok && list.cards.length > 0 && (
+          {unread.map((p) => list?.ok && <p key={p.part.repo} className="notice">{p.part.name}: {!p.list.ok && p.list.why}</p>)}
+          {list?.ok && !shownCards && !planned && <p className="soft">No open cards. Say below what you want to make.</p>}
+          {list?.ok && shownCards > 0 && (
             <>
               <div className="state">
                 {goal && <span className="goal"><span>{goal.name}</span><progress value={goal.done} max={goal.total} aria-label="How far your goal is" /><span className="dim">{goal.done} of {goal.total} done</span></span>}
                 {places && <span className="places" role="img" title={`${places.taken} of ${places.of} at the same time`} aria-label={`${places.taken} of ${places.of} at the same time`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
-                {list.here && <span className="dim">On this computer</span>}
+                {(group && !whole ? takes.length > 0 : list.here) && <span className="dim">On this computer</span>}
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
@@ -207,7 +225,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
                   <button className="row" aria-expanded={showLater || !!words} onClick={() => setShowLater(!showLater)}>
                     <span className={showLater || words ? 'flip' : ''}><Icon name="down" /></span><span className="name">Later <span className="dim">{later.length}</span></span>
                   </button>
-                  {(showLater || words) && <ul>{later.slice(0, shown).map((s) => <CardButton key={s.card.number} spot={s} {...on} />)}</ul>}
+                  {(showLater || words) && <ul>{later.slice(0, shown).map((s) => <CardButton key={keyOf(s.card)} spot={s} {...on} />)}</ul>}
                   {(showLater || words) && later.length > shown && <button className="more" onClick={() => setShown(shown + 48)}>Show more</button>}
                 </section>
               )}
@@ -216,13 +234,15 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
           {!words && <Shipped project={project} onOpen={onOpen} />}
         </div>
       </div>
-      {adding && <AddCard onClose={() => setAdding(false)} onAdd={async (card) => {
-        const l = await cairvio.addCard(project.path, card);
-        slide(() => setKnown((k) => ({ ...k, list: l })));
+      {adding && <AddCard parts={takes} first={takes.some((t) => t.value === project.path) ? project.path : takes[0]?.value ?? project.path} onClose={() => setAdding(false)} onAdd={async (card, to) => {
+        const part = parts?.find((p) => p.part.path === to)?.part;
+        if (group && part && to !== project.path) await cairvio.linked.open(project.path, part.repo, top);
+        const l = await cairvio.addCard(to, card);
+        slide(() => setKnown((k) => { const now = group ? k.parts?.map((p) => (p.part.path === to ? { ...p, list: l } : p)) : undefined; return { ...k, list: now ? sum(now) : l, parts: now }; }));
         const nth = ++order.current;
-        void cairvio.advice(project.path).then((a) => { if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: a }))); });
+        void cairvio.advice(top).then((a) => { if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: a }))); });
       }} />}
-      {first && <TryCard project={project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
+      {first && <TryCard project={first.part?.path ?? project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
         {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} />}
       </div></footer>

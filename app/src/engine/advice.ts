@@ -1,7 +1,10 @@
-import type { Advice } from '../shared/types';
+import type { Advice, CardKey } from '../shared/types';
 import { runNode } from './computer';
 
-const cardsIn = (text: string) => [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
+/** A card as Cairvio writes it: "#12", or "route#12" for one of a linked repo. */
+const REF = '([\\w.-]*)#(\\d+)';
+const keyOf = (alias: string | undefined, n: string): CardKey => (alias ? `${alias}#${n}` : Number(n));
+const cardsIn = (text: string) => [...text.matchAll(new RegExp(REF, 'g'))].map((m) => keyOf(m[1], m[2]!));
 
 /** The reasons Cairvio gives for a card's place, in words short enough for on the card. */
 export function reasons(why: string): string[] {
@@ -23,29 +26,29 @@ export function reasons(why: string): string[] {
  */
 export function readAdvice(next: string, room: string): Advice | null {
   const a: Advice = { order: [], urgent: [], unlocked: [], waits: {}, elsewhere: {} };
-  const after = new Map<number, number | string>();
+  const after = new Map<CardKey, CardKey>();
   for (const line of next.split(/\r?\n/)) {
-    const card = /^(= )?#(\d+) .* \| [^|]+ \| (.*) \(score [\d.]+\)$/.exec(line);
-    if (card) { a.order.push({ number: Number(card[2]), reasons: reasons(card[3]!), ...(card[1] ? { equal: true } : {}) }); continue; }
+    const card = new RegExp(`^(= )?${REF} .* \\| [^|]+ \\| (.*) \\(score [\\d.]+\\)$`).exec(line);
+    if (card) { a.order.push({ number: keyOf(card[2], card[3]!), reasons: reasons(card[4]!), ...(card[1] ? { equal: true } : {}) }); continue; }
     const goal = /^focus: (.+?) \((\d+) of (\d+) done/.exec(line);
     if (goal) a.goal = { name: goal[1]!, done: Number(goal[2]), total: Number(goal[3]) };
-    const free = /^unlocked: .*?, so #(\d+) /.exec(line);
-    if (free) a.unlocked.push(Number(free[1]));
+    const free = new RegExp(`^unlocked: .*?, so ${REF} `).exec(line);
+    if (free) a.unlocked.push(keyOf(free[1], free[2]!));
     const urgent = /^\(outside the focus but urgent: (.*)\)$/.exec(line);
-    if (urgent) a.urgent = [...urgent[1]!.matchAll(/(?:^|; )#(\d+) /g)].map((m) => Number(m[1]));
+    if (urgent) a.urgent = [...urgent[1]!.matchAll(new RegExp(`(?:^|; )${REF} `, 'g'))].map((m) => keyOf(m[1], m[2]!));
     const waiting = /^\(waiting for other cards: (.*?)(?:; the tree:.*)?\)$/.exec(line);
     for (const w of waiting?.[1]!.split('; ') ?? []) {
-      const [, n, on] = /^#(\d+) for (.*)$/.exec(w) ?? [];
-      if (n) a.waits[Number(n)] = cardsIn(on!);
+      const [, alias, n, on] = new RegExp(`^${REF} for (.*)$`).exec(w) ?? [];
+      if (n) a.waits[keyOf(alias, n)] = cardsIn(on!);
     }
     const away = /^\(waiting on another repo until it is closed there: (.*)\)$/.exec(line);
     for (const w of away?.[1]!.split('; ') ?? []) {
-      const [, n, repo] = /^#(\d+) for (?:[^/\s]+\/)?([^#\s]+)#\d+/.exec(w) ?? [];
-      if (n) a.elsewhere[Number(n)] = repo!;
+      const [, alias, n, repo] = new RegExp(`^${REF} for (?:[^/\\s]+/)?([^#\\s]+)#\\d+`).exec(w) ?? [];
+      if (n) a.elsewhere[keyOf(alias, n)] = repo!;
     }
     for (const w of /^after: (.*)$/.exec(line)?.[1]!.split('; ') ?? []) {
-      const [, n, first, session] = /^#(\d+) (?:after|needs) (?:#(\d+)|session "([^"]+)")/.exec(w) ?? [];
-      if (n) after.set(Number(n), first ? Number(first) : session!);
+      const [, alias, n, on, first, session] = new RegExp(`^${REF} (?:after|needs) (?:${REF}|session "([^"]+)")`).exec(w) ?? [];
+      if (n) after.set(keyOf(alias, n), first ? keyOf(on, first) : session!);
     }
     const today = /^today: .*? free(?: -> \/work ((?:(?:[\w.-]+#)?\d+ )+)|, but nothing can start)/.exec(line);
     // a card of a linked repo ("mobile#7") takes a place too, though it isn't on this board

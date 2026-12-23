@@ -257,7 +257,9 @@ export interface Tried { from: string; file: string; to: string; target: string 
 export interface Moment { commit: string; at: number }
 
 /** A repo that belongs with a project, like an engine it is built on. `path`: its folder here; `at`: the version the project asks for; `latest`: a newer one. */
-export interface Linked { name: string; repo: string; path?: string; at?: string; latest?: string; root?: boolean }
+export interface Linked { name: string; repo: string; path?: string; at?: string; latest?: string; root?: boolean; /** What the project's own Cairvio calls it: "route" in "route#12". */ key?: string }
+/** The cards of one part of a group. */
+export interface PartCards { part: Linked & { path: string }; list: CardList }
 
 /**
  * A package with a newer version. `own`: of the person's own repos; `small`: a small step; `big`: one that needs a look first;
@@ -419,6 +421,12 @@ export interface Wish { label: string; part: string; does: string }
 export interface FirstCard { title: string; what: string; size: 'Small' | 'Medium' | 'Large'; /** The session that works on it. */ session?: string }
 /** The look of the picked drawing, as far as it shows in its colours. */
 export interface Taste { name: string; idea: string; colours: { name: string; day: string; night?: string }[] }
+/** A place online that Cairvio knows by name. `newPage`: where a person makes an empty project there; `cards`: its board can hold the cards. */
+export interface Service { value: string; name: string; newPage: string; address: string; cards?: true }
+/** Where a project's code goes (no address: only this computer) and where its cards live. */
+export interface CodePlace { address?: string; cards: 'cairvio' | 'github' }
+/** The same as it is now. `cards`: null when nobody chose yet. */
+export interface PlaceNow { code: { value: string; name: string; address?: string }; cards: CodePlace['cards'] | null }
 export interface Start {
   id: string;
   at: number;
@@ -732,11 +740,17 @@ export interface Card {
   title: string;
   labels: string[];
   summary: string;
+  /** The part of a group it belongs to. */
+  part?: { name: string; path: string; repo: string; /** The one on top doesn't plan for it: its Cairvio doesn't name this part. */ loose?: true };
+  /** What it goes by on the board of a group, when it isn't a card of the project on top: "route#12". */
+  key?: string;
   /** Its column on the board. */
   column?: string;
   /** The cards its text says it depends on, done or not. */
-  needs?: number[];
+  needs?: CardKey[];
 }
+/** A number, or "route#12" for a card of a linked repo. */
+export type CardKey = number | string;
 
 /** One question about what the person uses today. `why`: a few words beside the name; `found`: Cairvio saw it in use. */
 export interface UseChoices<S> { choices: { value: string; name: string; why?: string; found?: true }[]; suggested: S }
@@ -790,17 +804,17 @@ export interface Shipped { id: string; at: number; name: string; files: number; 
 export interface Advice {
   goal?: { name: string; done: number; total: number };
   /** The cards that can be started, best first. `after`: the card, or the session without one, that changes the same files. */
-  order: { number: number; reasons: string[]; equal?: boolean; after?: number | string }[];
+  order: { number: CardKey; reasons: string[]; equal?: boolean; after?: number | string }[];
   /** The cards that fit beside the work that is running, best first. Left out when Cairvio didn't say. */
   start?: (number | string)[];
   /** Bugs of high value outside the goal. */
-  urgent: number[];
+  urgent: CardKey[];
   /** Cards that can start because what they waited for is done. */
-  unlocked: number[];
+  unlocked: CardKey[];
   /** Which cards a card waits for. */
-  waits: Record<number, number[]>;
+  waits: Record<CardKey, CardKey[]>;
   /** The other repo a card waits for. */
-  elsewhere: Record<number, string>;
+  elsewhere: Record<CardKey, string>;
   places?: { taken: number; of: number };
 }
 
@@ -884,10 +898,14 @@ export interface Api {
     later(project: string): Promise<void>;
   };
   linked: {
-    /** The project and the repos it is built on. Empty when it stands alone. */
-    list(project: string): Promise<Linked[]>;
+    /** The project and the repos it is built on. Empty when it stands alone. `under`: the one on top the person came from. */
+    list(project: string, under?: string): Promise<Linked[]>;
+    /** The projects in the window that are a part of another one there: its folder, and that of the one on top. */
+    groups(): Promise<Record<string, string>>;
+    /** The cards of the project and of all its parts that are on this computer. */
+    cards(project: string, under?: string): Promise<PartCards[]>;
     /** Opens one of them as a project. */
-    open(project: string, repo: string): Promise<Project>;
+    open(project: string, repo: string, under?: string): Promise<Project>;
     /** Starts a session that moves the project to the newest version of one. */
     update(project: string, repo: string): Promise<string>;
   };
@@ -1010,7 +1028,7 @@ export interface Api {
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */
     say(id: string, text: string): Promise<void>;
     /** Makes the project in a new folder, and starts drawing its looks. */
-    make(id: string, name: string): Promise<void>;
+    make(id: string, name: string, place: CodePlace): Promise<void>;
     /** Three other looks, or the first three when that stopped halfway. */
     looks(id: string, why?: string): Promise<void>;
     brief(id: string, brief: Brief): Promise<void>;
@@ -1055,6 +1073,13 @@ export interface Api {
     on(project: string, name: string, print: string, everywhere: boolean): Promise<Plugin[]>;
     off(project: string, name: string): Promise<Plugin[]>;
     remove(project: string, name: string): Promise<Plugin[]>;
+  };
+  /** Where the code goes and the cards live. */
+  places: {
+    services(): Promise<Service[]>;
+    read(project: string): Promise<PlaceNow>;
+    /** Changes it and commits that. Nothing is sent. */
+    save(project: string, place: CodePlace): Promise<PlaceNow>;
   };
   settings: {
     /** Null: the project doesn't use Cairvio. */

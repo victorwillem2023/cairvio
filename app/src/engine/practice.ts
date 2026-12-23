@@ -49,6 +49,11 @@ const PRACTICE_CARDS: Card[] = [
 ];
 
 /** The practice board follows what the person does in the practice sessions, like the real one follows the agents. */
+/** What is on the board of the engine the practice project is built on. */
+export const practiceEngineCards: Card[] = [
+  { number: 1, title: 'Loops that avoid busy roads', labels: ['feature'], column: 'Ready', summary: 'A quiet road counts more than a short one.' },
+  { number: 2, title: 'A loop starts on the wrong side of a river', labels: ['bug'], column: 'Backlog', summary: 'It picks the nearest road, also across the water.' },
+];
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));

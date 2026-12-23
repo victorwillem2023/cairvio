@@ -3,6 +3,9 @@
   "hosts": [
     "github.com"
   ],
+  "order": 1,
+  "newPage": "https://github.com/new",
+  "address": "https://github.com/you/project",
   "cards": true,
   "checks": {
     "path": ".github/workflows/cairvio-gate.yml",

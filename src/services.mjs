@@ -1,6 +1,9 @@
 // The services a project can be plugged into, each described by one file: templates/services/<id>.json.
 //   name     what a person calls it
 //   hosts    where its git addresses point, so a project's own remote says that it is used
+//   newPage  the page where a person makes an empty project there; without it the service is not offered by name (src/places.mjs)
+//   order    its place in that list
+//   address  what an address there looks like
 //   cards    true when Cairvio can keep the cards there (lib/board.mjs)
 //   checks   the checks after a push: { path, template, folder }, the file to add, the text it gets, and where such files live
 // The questions at setup (src/uses.mjs) and the files Cairvio keeps (src/glue.mjs) both read these. A service whose file leaves

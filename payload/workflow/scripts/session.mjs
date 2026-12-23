@@ -63,7 +63,7 @@ import { clean, list, resume } from './session-list.mjs';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
-import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
+import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, hasOrigin, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 
@@ -263,7 +263,9 @@ async function finish(topic, o) {
   if (card && o.partial !== undefined) await sayPartial(card, `Finished on the local main: ${subject}. Still open: ${o.partial.trim()}`);
   // the owner said done before /ship, so the card is done: it is not offered to try again
   else if (card) await moveAndSay(card, 'Done', `Finished on the local main: ${subject}`);
-  const n = Number(git(main, 'rev-list', '--count', 'origin/main..main'));
+  if (!hasOrigin()) { console.log('On local main. This project is on this computer only, so there is nothing to push.'); return; }
+  // before the first push there is no origin/main, and every commit waits
+  const n = Number(gitQuiet(main, 'rev-list', '--count', 'origin/main..main') || git(main, 'rev-list', '--count', 'main'));
   console.log(inMode`On local main, not pushed (${n} feature${n === 1 ? '' : 's'} waiting). Push with: node workflow/scripts/session.mjs --push`);
 }
 
@@ -275,6 +277,8 @@ async function finish(topic, o) {
 function push(o) {
   if (FLOW === 'pr') throw new Error(inMode`This project works with pull requests: node workflow/scripts/session.mjs --merge <topic> lands one.`);
   const s = mainState(true);
+  if (!s.online) throw new Error('This project is on this computer only, so there is no address to push to. The owner gives it one in Settings, or with: cairvio code --to <address>');
+  if (s.apart) throw new Error('The project online began with files of its own (often a README made on the site), so this one cannot be sent there, and nothing was changed. Make an empty project online and use its address: cairvio code --to <address>, or in Settings.');
   if (!s.ahead.length) { catchUp(s); console.log('Nothing to push: no finished feature is waiting.'); return; }
   if (s.loose.length) throw new Error(looseMessage(s.loose));
   const refused = (e) => new Error(`${ORIGIN_MAIN} did not take it (${(e.stderr?.toString() ?? '').split('\n').find((l) => /rejected|denied|fatal|error/i.test(l))?.trim() ?? 'refused'}). Someone may have pushed first: run --push again.`);

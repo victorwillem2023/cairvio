@@ -148,6 +148,7 @@ export function list({ onOf, claimLines }) {
   console.log(`\nPorts in use by sessions: ${[...ports].sort().join(', ') || 'none'} (main uses ${MAIN_PORT}, see ${basename(main)}/.env)`);
   const s = mainState(false);
   if (FLOW === 'pr') { console.log('Pull request flow: review and merge each PR separately.'); return; }
+  if (!s.online) { console.log('This project is on this computer only, so there is nothing to push.'); return; }
   console.log(s.ahead.length ? inMode`${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');
 }
 

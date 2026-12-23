@@ -620,7 +620,7 @@ const steps = [
   }],
   ['secrets', () => {
     const added = addedLines(gitOk('diff', '-U0', '--diff-filter=d', base) ?? '');
-    for (const f of git('ls-files', '--others', '--exclude-standard').split('\n').filter((x) => x && existsSync(x) && statSync(x).size < 300_000)) added.set(f, readFileSync(f, 'utf8').split('\n'));
+    for (const f of git('ls-files', '--others', '--exclude-standard').split('\n').filter((x) => x && existsSync(x) && statSync(x).isFile() && statSync(x).size < 300_000)) added.set(f, readFileSync(f, 'utf8').split('\n'));
     const found = [...secretsIn(added).map((x) => `${x.file} holds ${x.kind}`), ...envFiles(git('ls-files').split('\n')).map((f) => `${f} is in git: env files with real values stay out of it`)];
     if (found.length) return { ok: false, out: found.join('\n') + '\nTake it out, read it from the environment (.env, never committed), and change the key if it was ever pushed. A made-up value: put "not a secret" in a comment on that line.' };
     return { ok: true };

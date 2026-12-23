@@ -2,5 +2,8 @@
   "name": "GitLab",
   "hosts": [
     "gitlab.com"
-  ]
+  ],
+  "order": 2,
+  "newPage": "https://gitlab.com/projects/new#blank_project",
+  "address": "https://gitlab.com/you/project"
 }

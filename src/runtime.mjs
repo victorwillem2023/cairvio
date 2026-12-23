@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { boardFor } from '../payload/workflow/tools/lib/boarduse.mjs';
+export { boardFor, chooseBoard, keepChoice } from '../payload/workflow/tools/lib/boarduse.mjs';
 import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
 import { DEFAULT_TESTS, parsePackage, readJsProject, readPackage, typecheckCommand, typesIn } from '../payload/workflow/tools/lib/jsproject.mjs';
 import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';

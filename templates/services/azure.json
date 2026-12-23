@@ -1,0 +1,9 @@
+{
+  "name": "Azure DevOps",
+  "hosts": [
+    "dev.azure.com"
+  ],
+  "order": 4,
+  "newPage": "https://dev.azure.com/",
+  "address": "https://dev.azure.com/you/project/_git/project"
+}

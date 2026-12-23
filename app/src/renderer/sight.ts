@@ -6,10 +6,10 @@ const near = (path: string, linked: Linked[], project: string) => project === pa
 /** The sessions of the open project and of the repos that belong with it. What is of another project stays out of sight. */
 export const inSight = <S extends Of>(sessions: S[], path: string, linked: Linked[]): S[] => sessions.filter((s) => near(path, linked, s.project));
 
-/** The sessions that wait for the person in other projects, under the folder of each. The list of projects says how many there are. */
-export function waitElsewhere<S extends Of>(sessions: S[], path: string, linked: Linked[]): Map<string, S[]> {
+/** The sessions that wait for the person in other projects, under the folder of each, or of the project it is a part of. The list of projects says how many there are. */
+export function waitElsewhere<S extends Of>(sessions: S[], path: string, linked: Linked[], under: Record<string, string> = {}): Map<string, S[]> {
   const all = new Map<string, S[]>();
-  for (const s of sessions) if (s.state === 'needs-you' && !near(path, linked, s.project)) all.set(s.project, [...(all.get(s.project) ?? []), s]);
+  for (const s of sessions) if (s.state === 'needs-you' && !near(path, linked, s.project)) { const at = under[s.project] ?? s.project; all.set(at, [...(all.get(at) ?? []), s]); }
   return all;
 }
 

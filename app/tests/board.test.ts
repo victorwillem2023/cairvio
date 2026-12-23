@@ -7,8 +7,8 @@ import { chooseBoard } from '../../payload/workflow/tools/lib/boarduse.mjs';
 import { readAdvice, reasons } from '../src/engine/advice';
 import { addCard, boardRepo, cardsHere, listCards, toCards } from '../src/engine/cards';
 import { noticeFor } from '../src/engine/notice';
-import { layBoard } from '../src/renderer/board';
-import type { Card, SessionInfo } from '../src/shared/types';
+import { keyOf, layBoard, only, together } from '../src/renderer/board';
+import type { Card, PartCards, SessionInfo } from '../src/shared/types';
 
 // lines `cairvio board --next --brief` printed on a real board, shortened
 const NEXT = `where you stopped (2026-12-14): Shipped #978; next: #979
@@ -27,6 +27,38 @@ const FULL = 'board: STOP, 5 pieces of work are in progress and the limit is 5:\
 
 const card = (number: number, column?: string): Card => ({ number, title: `Card ${number}`, labels: [], summary: '', ...(column ? { column } : {}) });
 const session = (n: number, state: SessionInfo['state']): SessionInfo => ({ id: `s${n}`, project: '/p', title: '', card: n, state, stages: [], updated: 0 });
+
+describe('one board for a group', () => {
+  const part = (name: string, cards: Card[], more: object = {}): PartCards => ({ part: { name, repo: `me/${name}`, path: `/${name}`, ...more }, list: { ok: true, cards } });
+  const parts = [part('app', [card(1, 'Ready'), card(2, 'Ready')], { root: true }), part('route-engine', [card(1, 'Ready'), { ...card(3, 'Ready'), needs: [1] }], { key: 'route' }), { ...part('maps', []), list: { ok: false as const, why: 'no' } }];
+  const says = `= #2 Card 2 | Ready | value high (score 0.9)
+route#1 Card 1 | Ready | a bug, value high (score 0.8)
+(waiting for other cards: route#3 for route#1; #1 for route#3; the tree: x)
+today: 0 of 5 free -> /work 2 route#1 
+after: route#1 after #2 (in progress), both change a.ts`;
+  it('keeps two cards with the same number apart, each with its own part', () => {
+    const cards = together(parts);
+    expect(cards.map((c) => [keyOf(c), c.part!.name])).toEqual([[1, 'app'], [2, 'app'], ['route#1', 'route-engine'], ['route#3', 'route-engine']]);
+    const at = (project: string): SessionInfo => ({ ...session(1, 'working'), project });
+    expect(layBoard(cards, null, [at('/route-engine')]).doing.map((s) => keyOf(s.card))).toEqual(['route#1']);
+    expect(layBoard(cards, null, [at('/app')]).doing.map((s) => keyOf(s.card))).toEqual([1]);
+  });
+  it('offers a part that the one on top does not plan for as its own board has it', () => {
+    const b = layBoard(together([...parts, part('loose', [card(9, 'Ready'), card(8, 'Backlog')])]), readAdvice(says, '')!, []);
+    expect(b.next.map((s) => keyOf(s.card))).toEqual([2, 'route#1', 'loose#9']);
+    expect(b.later.map((s) => keyOf(s.card))).toContain('loose#8');
+  });
+  it('follows one order over all parts, and one part keeps its place in it', () => {
+    const a = readAdvice(says, '')!;
+    expect(a.order.map((o) => [o.number, o.after])).toEqual([[2, undefined], ['route#1', 2]]);
+    expect([a.waits, a.start]).toEqual([{ 'route#3': ['route#1'], 1: ['route#3'] }, [2, 'route#1']]);
+    const b = layBoard(together(parts), a, []);
+    expect(b.next.map((s) => [keyOf(s.card), s.tag])).toEqual([[2, 'Start here'], ['route#1', 'After “Card 2”']]);
+    expect(b.later.map((s) => [keyOf(s.card), s.tag])).toEqual([[1, 'Waits for “Card 3”'], ['route#3', 'Waits for “Card 1”']]);
+    const one = only(b, '/route-engine');
+    expect([one.next, one.later].map((l) => l.map((s) => keyOf(s.card)))).toEqual([['route#1'], ['route#3']]);
+  });
+});
 
 describe('what comes first', () => {
   it('leaves a card with a column it does not know among the later ones', () => {

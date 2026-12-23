@@ -1,0 +1,9 @@
+{
+  "name": "Bitbucket",
+  "hosts": [
+    "bitbucket.org"
+  ],
+  "order": 3,
+  "newPage": "https://bitbucket.org/repo/create",
+  "address": "https://bitbucket.org/you/project"
+}

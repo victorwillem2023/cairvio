@@ -13,8 +13,8 @@ const game = project('/p/jump', 'Jump Game'), trails = project('/p/trails', 'Tra
 const all = [session('one', '/p/jump', 'needs-you'), session('two', '/p/trails', 'needs-you'), session('three', '/p/trails', 'needs-you'), session('four', '/p/maps', 'needs-you'), session('five', '/p/trails', 'working')];
 const family: Linked[] = [{ name: 'Trails', repo: 'o/trails', path: '/p/trails', root: true }, { name: 'Maps', repo: 'o/maps', path: '/p/maps' }];
 const nothing = () => undefined;
-const draw = (open: Project, projects: Project[], linked: Linked[] = []) => renderToStaticMarkup(createElement(Sidebar, {
-  projects, project: open, unmade: [], linked, sessions: all, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onPlace: nothing, onFind: nothing, onOwn: nothing,
+const draw = (open: Project, projects: Project[], linked: Linked[] = [], whole = false, under: Record<string, string> = {}) => renderToStaticMarkup(createElement(Sidebar, {
+  projects, project: open, unmade: [], linked, whole, under, onWhole: nothing, sessions: all, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onPlace: nothing, onFind: nothing, onOwn: nothing,
 }));
 
 describe('two projects stay apart', () => {
@@ -35,6 +35,23 @@ describe('two projects stay apart', () => {
     for (const here of ['two', 'three', 'four', 'five']) expect(page).toContain(`Work ${here}`);
     expect(page).not.toContain('Work one');
     expect([...waitElsewhere(all, '/p/trails', family).keys()]).toEqual(['/p/jump']);
+  });
+  it('draws the parts of a group as a tree, with what waits in each', () => {
+    const page = draw(maps, [game, trails, maps], [...family, { name: 'Gone', repo: 'o/gone', at: 'v1.0.0' }]);
+    // the button names the group, whichever part is open
+    expect(page).toMatch(/Trails<small>3 parts/);
+    expect(page).toMatch(/aria-current="true"[^>]*><span class="name">Maps/);
+    expect(page).toMatch(/<span class="name">Trails<small class="">The app<\/small><\/span><span class="amber count" role="img" aria-label="2 wait for you"/);
+    expect(page).toMatch(/disabled=""[^>]*><span class="name">Gone<small class="">Not on this computer/);
+    expect(draw(trails, [trails, maps], family, true)).toMatch(/aria-current="true"[^>]*>.{0,900}Everything together/);
+    expect(draw(game, [game])).not.toContain('Everything together');
+  });
+  it('counts what waits in a part under its group, and leaves the part out of the list of projects', () => {
+    const under = { '/p/maps': '/p/trails' };
+    expect([...waitElsewhere(all, '/p/jump', [], under)].map(([at, s]) => [at, s.length])).toEqual([['/p/trails', 3]]);
+    const page = draw(game, [game, trails, maps], [], false, under);
+    expect(page).toMatch(/Trails<small class="amber">3 wait for you/);
+    expect(page).not.toContain('Maps');
   });
   it('a project that isn’t made yet has nothing of another one', () => expect(inSight(all, '', [])).toEqual([]));
 });

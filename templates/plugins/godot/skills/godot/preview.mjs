@@ -1,7 +1,7 @@
 // Shows a Godot game in the browser, and in Cairvio beside the talk. It exports the game for the web and exports it again when a file
 // changed, at the moment the page is opened. Put it in the project as tools/preview.mjs, with "dev": "node tools/preview.mjs" in package.json.
 // It needs Godot 4.3 or newer with its export templates. It answers on this computer only.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,7 +9,7 @@ import { delimiter, extname, join, resolve, sep } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '.');
 if (!existsSync(join(root, 'project.godot'))) { console.error(`There is no project.godot in ${root}.`); process.exit(1); }
-// Godot looks at nothing in its own hidden folder, and git leaves it out already
+// Godot looks at nothing in its own hidden folder, and that is no part of the project
 const out = join(root, '.godot', 'preview'), page = join(out, 'index.html');
 
 function godot() {
@@ -23,11 +23,11 @@ function godot() {
 function preset() {
   const file = join(root, 'export_presets.cfg'), text = existsSync(file) ? readFileSync(file, 'utf8') : '';
   const all = [...text.matchAll(/^\[preset\.(\d+)\]\s*$([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)];
-  const web = all.find(([, , body]) => /^platform="Web"/m.test(body)), name = web && /^name="(.*)"/m.exec(web[2])?.[1];
+  const web = all.find(([, , body]) => /^platform="Web"/m.test(body)), name = web && /^name="(.*)"/m.exec(web[2])?.[1].replace(/\\(["\\])/g, '$1');
   if (name) return name;
   const n = Math.max(-1, ...all.map(([, i]) => Number(i))) + 1;
-  // without threads it also runs on an ordinary web host; .json is asked for by name, or feel.json stays behind
-  writeFileSync(file, `${text.trimEnd()}${text.trim() ? '\n\n' : ''}[preset.${n}]\n\nname="Web"\nplatform="Web"\nrunnable=true\nexport_filter="all_resources"\ninclude_filter="*.json"\nexclude_filter="package.json, package-lock.json, node_modules/*"\nexport_path=""\n\n[preset.${n}.options]\n\nvariant/thread_support=false\nhtml/canvas_resize_policy=2\nhtml/focus_canvas_on_start=true\n`);
+  // without threads it also runs on an ordinary web host; Godot takes every .json in the project along, so what is surely no part of the game is left out by name
+  writeFileSync(file, `${text.trimEnd()}${text.trim() ? '\n\n' : ''}[preset.${n}]\n\nname="Web"\nplatform="Web"\nrunnable=true\nexport_filter="all_resources"\ninclude_filter="feel.json, */feel.json"\nexclude_filter="package.json, package-lock.json, node_modules/*, *credentials*.json, *client_secret*.json, secrets.json"\nexport_path=""\n\n[preset.${n}.options]\n\nvariant/thread_support=false\nhtml/canvas_resize_policy=2\nhtml/focus_canvas_on_start=true\n`);
   return 'Web';
 }
 
@@ -48,6 +48,17 @@ function state() {
   return createHash('sha256').update(seen.sort().join('\n')).digest('hex');
 }
 
+const LIMIT = Number(process.env.GODOT_PREVIEW_LIMIT) || 300_000;
+/** The Godot that exports now. It ends with this server, with all it started. */
+let godotNow = null;
+function end(run) {
+  if (!run?.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(run.pid), '/T', '/F'], { windowsHide: true });
+  else try { process.kill(-run.pid, 'SIGKILL'); } catch { /* it ended by itself */ }
+}
+process.on('exit', () => end(godotNow));
+for (const how of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(how, () => process.exit(0));
+
 // what was made last time is still good when nothing changed since
 const mark = join(out, 'made.txt');
 let made = existsSync(mark) ? readFileSync(mark, 'utf8') : '', trouble = '', busy = null;
@@ -60,15 +71,34 @@ function make() {
       if (!program) { trouble = 'Godot was not found on this computer. It is free: https://godotengine.org/download/'; return; }
       const name = preset(), from = state();
       mkdirSync(out, { recursive: true });
-      rmSync(mark, { force: true });
+      // Godot's own folder never goes to git, also in a project that doesn't say so
+      writeFileSync(join(root, '.godot', '.gitignore'), '*\n');
+      // a page that is there afterwards is a new one
+      for (const old of [mark, page]) rmSync(old, { force: true });
       console.log('Exporting the game');
       const said = await new Promise((done) => {
         let text = '';
-        const run = spawn(program, ['--headless', '--path', root, '--export-debug', name, page], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const run = spawn(program, ['--headless', '--path', root, '--export-debug', name, page], { windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+        godotNow = run;
+        let late = false;
         for (const s of [run.stdout, run.stderr]) s.on('data', (d) => { text = (text + d).slice(-20_000); });
-        const late = setTimeout(() => { run.kill(); done('Godot was still not done after five minutes, so it was stopped.'); }, 300_000);
-        run.on('error', (e) => { clearTimeout(late); done(e.message); });
-        run.on('close', (code) => { clearTimeout(late); const wrong = text.replace(/\x1b\[[\d;]*m/g, '').split(/\r?\n/).filter((l) => /ERROR|^\s+at:|template/i.test(l)); if (wrong.length) console.log(wrong.join('\n')); done(code === 0 && !/SCRIPT ERROR|Parse Error/.test(text) ? '' : wrong.slice(-15).join('\n') || `Godot stopped with ${code}.`); });
+        // what it started itself has to be gone too, or an old one writes over the next game
+        const timer = setTimeout(() => { late = true; end(run); setTimeout(over, 3000, null); }, LIMIT);
+        run.on('error', (e) => { clearTimeout(timer); godotNow = null; done(e.message); });
+        let settled = false;
+        const over = (code) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          godotNow = null;
+          const wrong = text.replace(/\x1b\[[\d;]*m/g, '').split(/\r?\n/).filter((l) => /ERROR|^\s+at:|template/i.test(l));
+          if (wrong.length) console.log(wrong.join('\n'));
+          // a mistake in a script doesn't always stop the export, and then the game itself says it on the page
+          done(late ? 'Godot was still not done after five minutes, so it was stopped.' : code === 0 && existsSync(page) ? '' : wrong.slice(-15).join('\n') || text.trim().split('\n').slice(-15).join('\n') || `Godot stopped with ${code} and made no page.`);
+        };
+        run.on('close', over);
+        // something it left running can hold the line open: what it said by then is all
+        run.on('exit', (code) => setTimeout(over, 700, code));
       });
       trouble = /export template/i.test(said) ? `Godot needs its export templates, once: open Godot, Editor, Manage Export Templates, Download and Install.\n\n${said}` : said;
       // a problem can be solved outside the game, so the next look tries again

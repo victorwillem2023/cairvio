@@ -177,6 +177,8 @@ describe('what counts as a game', () => {
     expect(await isGame(repo({ 'project.godot': 'config_version=5', 'main.gd': 'extends Node2D' }))).toBe(true);
     expect(await isGame(repo({ 'game/ProjectSettings/ProjectVersion.txt': 'm_EditorVersion: 6000.3' }))).toBe(true);
     expect(await isGame(repo({ 'Lantern.uproject': '{}' }))).toBe(true);
+    expect(await isGame(repo({ 'apps/lantern/project.godot': '' }))).toBe(true);
+    for (const aside of ['Examples', 'fixtures', 'templates', 'vendor', 'apps/examples']) expect(await isGame(repo({ [`${aside}/project.godot`]: '' }))).toBe(false);
     expect(await isGame(repo({ 'examples/project.godot': '', 'packages/lib/demo/project.godot': '' }))).toBe(false);
     expect(await isGame(repo({ 'docs/project.godot.md': 'How to start' }))).toBe(false);
   });

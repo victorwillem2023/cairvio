@@ -34,6 +34,9 @@ interface With {
 const EVERY = 150, TESTER_EVERY = 250, WIDE = 720, QUALITY = 72;
 /** What an engine says at each start and no player notices: Godot with threads does. */
 const NOTHING_WRONG = /^Blocking on the main thread is very dangerous/;
+/** An export is stopped after five minutes, and then its page says so. */
+const MOST_MADE = 330_000;
+const MAKING = 'Your game is still being made';
 const FROZEN = 'Your game doesn’t answer. Maybe it froze while it started.';
 /** How often the game is asked what it knows of itself. */
 const ASK = 500;
@@ -51,6 +54,31 @@ const within = <T>(what: Promise<T>, ms: number): Promise<T | null> => new Promi
   const late = setTimeout(() => done(null), ms);
   what.then((v) => { clearTimeout(late); done(v); }, () => { clearTimeout(late); done(null); });
 });
+
+/**
+ * Waits until the page is in. A game made in an engine can answer at once and send its page minutes later, when it is exported, and that is
+ * not a game that hangs. `there`: whether its first words came; `making`: called once when it takes long. Says why when it doesn't come.
+ */
+async function arrives(page: WebContents, signal: AbortSignal, there: () => boolean, making: () => void): Promise<string | null> {
+  const from = Date.now(), gone = () => Date.now() - from;
+  /** When the page answered last, and since when there is something in it. */
+  let heard = from, filled = 0, told = false;
+  while (!signal.aborted && !page.isDestroyed() && page.isLoadingMainFrame()) {
+    await wait(50);
+    if (!there()) { if (gone() > 25_000) return 'Your game took too long to open.'; continue; }
+    if (gone() < 3000) continue;
+    // a page that waits for the rest of itself still answers. The page itself would only answer once it is in, so its frame is asked
+    const empty = await within(page.mainFrame.executeJavaScript('!document.body?.childElementCount') as Promise<boolean>, 3000);
+    if (empty === null) { if (Date.now() - heard > 25_000) return FROZEN; continue; }
+    heard = Date.now();
+    if (empty) {
+      if (!told) { told = true; making(); }
+      if (gone() > MOST_MADE) return 'Your game is still being made. Let it play once you see it.';
+    } else if ((filled ||= heard) < heard - 25_000) return 'Something in your game never finishes loading.';
+    await wait(200);
+  }
+  return null;
+}
 
 /** What a game gets beside it: its last minutes to go back to, its own numbers as sliders, and an agent that plays it. */
 export function handleGame(handle: Handle, w: With) {
@@ -221,14 +249,20 @@ export function handleGame(handle: Handle, w: With) {
       if (!page) throw Error('Your game was closed.');
       page.once('destroyed', () => stop.abort('Your game was closed.'));
       const halted = new Promise<void>((r) => { stop.signal.addEventListener('abort', () => r(), { once: true }); });
-      const came = await Promise.race([opening.then(() => true), halted.then(() => false), wait(25_000).then(() => false)]);
+      let there = false;
+      page.once('did-navigate', () => { there = true; });
+      const making = () => { if (mine.now.busy) { mine.now.doing = MAKING; news(); } };
+      // it starts loading a moment after it is asked to
+      const comes = wait(100).then(() => arrives(page!, stop.signal, () => there, making));
+      const no = await Promise.race([opening.then(() => null), comes, halted.then(() => null)]);
       if (stop.signal.aborted || live.web !== page) throw Error('Your game was closed.');
-      if (!came) throw Error('Your game took too long to open.');
+      if (no) throw Error(no);
       /** A game that hangs answers nothing anymore, and Stop still has to stop it. */
       const orHalted = async <T>(what: Promise<T>): Promise<T> => { const done = await Promise.race([what, halted]); if (stop.signal.aborted) { what.catch(() => undefined); throw Error(String(stop.signal.reason)); } return done as T; };
       // a game can freeze right after it loaded
-      const late = setTimeout(() => stop.abort(FROZEN), 25_000);
-      const hands = await orHalted(handsOf(page, tape, stop.signal, inside, url)).finally(() => clearTimeout(late));
+      let quiet = 0;
+      const late = setInterval(() => { if (page!.isDestroyed() || page!.isLoadingMainFrame()) return; quiet += 500; if (quiet >= 25_000) stop.abort(FROZEN); }, 500);
+      const hands = await orHalted(handsOf(page, tape, stop.signal, inside, url, making)).finally(() => clearInterval(late));
       const end = await orHalted(w.tester({
         folder: await w.folder(session).catch(() => null) ?? w.project(session), stop, hands,
         doing: (what) => { if (mine.now.busy) { mine.now.doing = what; news(); } },
@@ -282,7 +316,7 @@ export function handleGame(handle: Handle, w: With) {
 }
 
 /** Keys and a mouse for a page whose time is ours. They reach the page also while the window itself isn't in front. */
-export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>, first: string): Promise<Hands> {
+export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>, first: string, making: () => void = () => undefined): Promise<Hands> {
   const { debugger: way } = page;
   way.attach('1.3');
   await way.sendCommand('Page.enable');
@@ -294,12 +328,15 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   /** How long the game ran before it was started over, so the recording is one line. */
   let before = 0, loads = 0, stands = 0, played = 0;
   /** The game answers nothing anymore, so nothing is asked of it until it starts over. */
-  let frozen = false;
+  let frozen = false, heardAt = Date.now();
+  /** The page that loads now sent its first words. */
+  let there = true;
   let down = new Map<string, NonNullable<ReturnType<typeof keyOf>>>(), pointer: { x: number; y: number; down: boolean } | null = null;
   const errors: string[] = [], heard = new Set<string>();
   let lastAt = 0;
   page.on('console-message', (e) => { if (e.level === 'error' && !NOTHING_WRONG.test(e.message) && !signal.aborted) { tape.fault(lastAt, e.message); if (!heard.has(e.message) && errors.length < 12) { heard.add(e.message); errors.push(e.message.slice(0, 300)); } } });
-  page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) loads++; });
+  page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { loads++; there = false; } });
+  page.on('did-navigate', () => { there = true; });
 
   // a message of the game holds the whole page until somebody answers it
   way.on('message', (_e, method, params: { type?: string; message?: string }) => {
@@ -312,12 +349,17 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   const send = (what: string, how: object) => within(way.sendCommand(what, how), 3000);
 
   const stopped = () => { if (signal.aborted) throw Error(String(signal.reason)); };
-  const ask = <T>(code: string, ms = 3000) => within(page.executeJavaScript(`window.${CLOCK}?.${code}`) as Promise<T>, ms);
+  const ask = async <T>(code: string, ms = 3000) => { const said = await within(page.executeJavaScript(`window.${CLOCK}?.${code}`) as Promise<T>, ms); if (said !== null) heardAt = Date.now(); return said; };
   const still = (on: boolean) => send('Animation.setPlaybackRate', { playbackRate: on ? 0 : 1 });
   const hold = async () => { await ask('hold()'); await still(true); stands = loads; };
+  const loaded = async () => {
+    const why = await arrives(page, signal, () => there, making);
+    stopped();
+    if (why) { frozen = why === FROZEN; throw Error(why); }
+  };
   /** Whether it answers nothing anymore. A big game can be busy for a while, building a level; a frozen one never comes back. */
   const stuck = async () => {
-    for (let i = 0; i < 5; i++) { stopped(); if (typeof await ask('now()') === 'number') return (frozen = false); }
+    for (let i = 0; i < 5; i++) { stopped(); await loaded(); if (typeof await ask('now()') === 'number') return (frozen = false); }
     return (frozen = true);
   };
   const time = async () => { const t = await ask<number>('now()'); if (t !== null && t !== undefined) lastAt = Math.max(lastAt, before + t); return lastAt; };
@@ -329,12 +371,12 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
     tape.add(at, jpeg);
     return { at, jpeg };
   };
-  const loaded = async () => { for (let i = 0; i < 200 && page.isLoadingMainFrame() && !signal.aborted; i++) await wait(50); stopped(); };
   const start = async () => {
     before = lastAt;
     const nth = loads;
     // what is stuck in a loop doesn't hear that it should load something else
     if (frozen) { page.forcefullyCrashRenderer(); await wait(300); frozen = false; }
+    down = new Map(); pointer = null;
     void page.loadURL(first).catch(() => undefined);
     // going to another # of the same page loads nothing
     for (let i = 0; i < 60 && loads === nth && !signal.aborted; i++) { if (i === 10) page.reload(); await wait(50); }
@@ -349,10 +391,19 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   /** The page can load again while the tester thinks: the agent changed the code, or the person pressed Reload. Then its clock is a new one. */
   const caught = async (): Promise<string> => {
     stopped();
-    if (frozen && await stuck()) throw Error('The game is frozen. Start it over to go on.');
-    if (stands === loads) return '';
-    before = lastAt;
-    await loaded(); await wait(300); await hold();
+    // the time it was thinking itself is no time the game didn't answer
+    if (!frozen) heardAt = Date.now();
+    if (stands === loads) {
+      if (!frozen) return '';
+      if (await stuck()) throw Error('The game still doesn’t answer. Start it over to go on.');
+      await hold(); await release();
+      return 'The game answers again: it was busy, not frozen.';
+    }
+    // what was held down belonged to the page before this one
+    down = new Map(); pointer = null; frozen = false; before = lastAt;
+    await loaded(); await wait(300);
+    if (await stuck()) throw Error('The game still doesn’t answer. Start it over to go on.');
+    await hold();
     return 'The game loaded again by itself since your last move, because its code changed or somebody pressed reload. So it started over.';
   };
 
@@ -381,7 +432,8 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   };
   const sizeOf = async () => (await within(page.executeJavaScriptInIsolatedWorld(1207, [{ code: '({ width: innerWidth, height: innerHeight })' }]) as Promise<{ width: number; height: number }>, 1500)) ?? { width: 1280, height: 800 };
   const release = async () => {
-    if (frozen) { down = new Map(); pointer = null; tape.letGo(lastAt); return; }
+    // a game that is only busy still has to hear later that they were let go
+    if (frozen) { tape.letGo(lastAt); return; }
     for (const k of down.values()) await key(k, false).catch(() => undefined);
     down = new Map();
     if (pointer?.down) await mouse({ ...pointer, down: false }).catch(() => undefined);
@@ -413,7 +465,7 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       pictures: pictures.map((p) => ({ data: p.jpeg.toString('base64'), mimeType: 'image/jpeg' })),
       said: [
         note,
-        frozen ? 'The game is frozen: it answers nothing anymore. What you did just before this is worth reporting. Start it over to go on.' : pictures.length ? '' : 'The game gave no picture this time.',
+        frozen ? `The game has not answered for ${Math.round((Date.now() - heardAt) / 1000)} seconds. It may be frozen, and then what you did just before this is worth reporting. Look once more, and start it over when it still doesn’t answer.` : pictures.length ? '' : 'The game gave no picture this time.',
         pictures.length > 1 ? `Played from ${said(from)}. The pictures are at ${pictures.map((p) => said(p.at)).join(', ')}.${frozen ? '' : ' The last one is now.'}` : `It is ${said(lastAt)} in the game now.`,
         about.whatTheAppSaysAboutItself ? `The game says about itself: ${JSON.stringify(about.whatTheAppSaysAboutItself)}` : '',
         jumps.length ? `Its own jumps and switches: ${jumps.join(', ')}` : '',
@@ -455,7 +507,7 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       const during = tape.frames.slice(kept).filter((f) => f.at > from && f.at < (last[0]?.at ?? Infinity));
       return tell(from, total ? [...spread(during, Math.max(0, many - last.length)), ...last] : last, news);
     },
-    async again() { stopped(); await release(); await start(); const p = await now(); return tell(lastAt, p, 'The game started over.'); },
+    async again() { stopped(); heardAt = Date.now(); await release(); await start(); const p = await now(); return tell(lastAt, p, 'The game started over.'); },
     async jump(name: string) {
       await caught();
       const a = (await inside(page))?.actions.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());

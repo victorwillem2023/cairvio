@@ -14,7 +14,7 @@ const SCREEN = /\.(?:[jt]sx|vue|svelte)$/;
 const SCREENS = /^(?:react-dom|preact|vue|svelte|solid-js|lit|@angular\/core|astro|next|nuxt)$/;
 const ENGINES = /^(?:phaser|pixi\.js|babylonjs|@babylonjs\/core|excalibur|kaplay|kaboom|playcanvas|melonjs|matter-js|planck|@dimforge\/rapier.*|@react-three\/rapier)$/;
 /** What Godot, Unity and Unreal keep of a game. Deeper, or under one of these names, it is an example that came with something else. */
-const ENGINE_PROJECT = /^(?!(?:examples?|demos?|samples?|tests?|node_modules)\/)(?:[^/]+\/)?(?:project\.godot|ProjectSettings\/ProjectVersion\.txt|[^/]+\.uproject)$/;
+const ENGINE_PROJECT = /^(?:(?:apps|games)\/)?(?!(?:examples?|demos?|samples?|fixtures?|templates?|vendor|tests?|node_modules)\/)(?:[^/]+\/)?(?:project\.godot|ProjectSettings\/ProjectVersion\.txt|[^/]+\.uproject)$/i;
 const STORES = /^(?:zustand|redux|@reduxjs\/toolkit|mobx|jotai|pinia|vuex|xstate|valtio|nanostores)$/;
 /** Its window isn't a page that can open here. */
 const ELSEWHERE = /^(?:react-native|expo|electron|@tauri-apps\/api)$/;

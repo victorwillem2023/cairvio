@@ -1,7 +1,7 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -88,6 +88,10 @@ test('a Godot game is exported when its page is opened, and again only after a c
   writeFileSync(join(dir, 'bin', 'godot'), `#!${process.execPath}
 const fs = require('node:fs'), out = process.argv.at(-1), code = fs.readFileSync('main.gd', 'utf8');
 fs.appendFileSync(${JSON.stringify(join(dir, 'count'))}, process.argv.at(-2) + '\\n');
+if (code === 'none') { console.log('Nothing to do'); process.exit(0); }
+if (code === 'slow') { require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => require("node:fs").writeFileSync(process.argv[1], "old"), 1500)', out], { stdio: 'inherit' }); setTimeout(() => {}, 60000); return; }
+if (code === 'left') require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit', detached: true }).unref();
+if (code === 'warn') console.error('SCRIPT ERROR: an add-on of the editor');
 if (code.includes('bad')) { console.error('SCRIPT ERROR: Parse Error: <bad>'); process.exit(1); }
 fs.writeFileSync('main.gd.uid', String(Math.random()));
 fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"index.service.worker.js","x":1}' : ''));
@@ -96,7 +100,7 @@ fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"i
   writeFileSync(join(game, 'project.godot'), ''); writeFileSync(main, 'one');
   writeFileSync(join(game, 'export_presets.cfg'), '[preset.0]\n\nname="Windows"\nplatform="Windows Desktop"\n\n[preset.0.options]\n\nx=1\n');
   const start = async () => {
-    const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: game, env: { ...process.env, PATH: join(dir, 'bin'), GODOT: '', PORT: '0' } });
+    const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: game, env: { ...process.env, PATH: join(dir, 'bin'), GODOT: '', PORT: '0', GODOT_PREVIEW_LIMIT: '1000' } });
     t.after(() => run.kill());
     const url = await new Promise((done, fail) => { run.stdout.on('data', d => { const m = /http:\S+/.exec(d); if (m) done(m[0]); }); run.on('exit', () => fail(Error('it stopped'))); });
     return { run, get: async (path = '') => { const r = await fetch(url + path); return { code: r.status, text: await r.text() }; } };
@@ -118,6 +122,21 @@ fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"i
   assert.equal((await get()).text, 'made of two!');
   assert.equal((await get('..%2f..%2fproject.godot')).code, 404);
   assert.equal(readFileSync(join(game, 'export_presets.cfg'), 'utf8'), presets);
+  assert.equal(readFileSync(join(game, '.godot', '.gitignore'), 'utf8'), '*\n');
+  writeFileSync(main, 'none');
+  assert.match((await get()).text, /could not be made[\s\S]*Nothing to do/, 'an export without a page is never shown as the game');
+  writeFileSync(main, 'warn');
+  assert.equal((await get()).text, 'made of warn');
+  writeFileSync(main, 'left');
+  const asked = Date.now();
+  assert.equal((await get()).text, 'made of left');
+  assert.ok(Date.now() - asked < 5000, 'what it left running holds nothing up');
+  writeFileSync(main, 'slow');
+  assert.match((await get()).text, /stopped/);
+  writeFileSync(main, 'two!');
+  assert.equal((await get()).text, 'made of two!');
+  await new Promise(done => setTimeout(done, 1800));
+  assert.equal((await get()).text, 'made of two!', 'the one that was stopped writes nothing anymore');
   rmSync(join(game, '.godot'), { recursive: true });
   assert.equal((await get()).text, 'made of two!', 'it is made again when Godot’s own folder was emptied');
   mkdirSync(join(dir, 'addon')); writeFileSync(join(dir, 'addon', 'a.gd'), 'a'); symlinkSync(join(dir, 'addon'), join(game, 'addon')); symlinkSync(game, join(dir, 'addon', 'back'));
@@ -129,4 +148,24 @@ fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"i
   run.removeAllListeners('exit'); run.kill();
   assert.equal((await (await start()).get()).text, 'made of two!');
   assert.equal(exports().length, before, 'started again, it still has what it made');
+});
+
+test('a Godot export ends with its server, and a name with quotes in it is still found', { skip: process.platform === 'win32' }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'godot-preview-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'godot'), `#!${process.execPath}\nrequire('node:fs').writeFileSync('said', JSON.stringify([process.argv.at(-2)])); setInterval(() => require('node:fs').writeFileSync('alive', String(Date.now())), 50);`, { mode: 0o755 });
+  writeFileSync(join(dir, 'project.godot'), '');
+  writeFileSync(join(dir, 'export_presets.cfg'), '[preset.0]\n\nname="My \\"web\\" one"\nplatform="Web"\n');
+  const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: dir, env: { ...process.env, GODOT: join(dir, 'godot'), PORT: '0' } });
+  t.after(() => run.kill('SIGKILL'));
+  const url = await new Promise(done => { run.stdout.on('data', d => { const m = /http:\S+/.exec(d); if (m) done(m[0]); }); });
+  fetch(url).then(r => r.text()).catch(() => undefined);
+  let said; for (let i = 0; i < 100 && !said; i++) { await new Promise(done => setTimeout(done, 50)); try { said = JSON.parse(readFileSync(join(dir, 'said'), 'utf8')); } catch { /* not yet */ } }
+  assert.equal(said[0], 'My "web" one');
+  const over = new Promise(done => run.on('exit', done)); run.kill(); await over;
+  const alive = () => existsSync(join(dir, 'alive')) && readFileSync(join(dir, 'alive'), 'utf8');
+  await new Promise(done => setTimeout(done, 200));
+  const last = alive();
+  await new Promise(done => setTimeout(done, 400));
+  assert.equal(alive(), last, 'Godot is gone too');
 });

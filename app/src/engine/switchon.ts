@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Phase, Picks, SwitchOn, Uses } from '../shared/types';
 import { git, mainOf } from './changes';
+import { ON_COMPUTER, putStopPoints } from './computer';
 import { commit, lastLine } from './starting';
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
@@ -24,8 +25,11 @@ function answers(uses: Uses | undefined, agents: string[], picks?: Picks): strin
   return ['--agents', uses.agents.choices.map((c) => c.value).filter((v) => wanted.includes(v)).join(','), '--cards', one(uses.cards, picks?.cards), '--checks', one(uses.checks, picks?.checks)];
 }
 
+/** Where the stop points of these agents go: once on the computer, unless one of them reads its own from the project only. */
+const placeFor = (words: string[]) => (words[1]?.split(',').includes('antigravity') ? [] : ON_COMPUTER);
+
 /** What Cairvio would add to a project that doesn't use it yet, and why it can't be switched on right now. Nothing changes. */
-export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: string[], picks?: Picks): Promise<SwitchOn> {
+export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: string[], picks?: Picks, where?: string[]): Promise<SwitchOn> {
   let uses: Uses | undefined;
   const no = (why: string): SwitchOn => ({ files: [], why, ...(uses ? { uses } : {}) });
   try { await git(project, ['rev-parse', '--verify', '-q', 'HEAD']); } catch { return no('This folder has no saved history yet. Cairvio needs git with at least one commit in it.'); }
@@ -35,9 +39,10 @@ export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: st
   const name = main.replace(/^refs\/(?:heads|remotes\/origin)\//, '');
   if (main !== 'HEAD' && here !== `refs/heads/${name}`) return no(`This folder doesn’t stand on “${name}” now, and that is where Cairvio belongs. Switch to “${name}” first.`);
   uses = await usesOf(cairvio, project, agents);
+  const words = answers(uses, agents, picks);
   let files: string[];
   try {
-    const { corePaths = [], optInPaths = [] } = JSON.parse(await cairvio(project, ['init', ...answers(uses, agents, picks), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[] };
+    const { corePaths = [], optInPaths = [] } = JSON.parse(await cairvio(project, ['init', ...words, ...(where ?? placeFor(words)), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[] };
     files = [...new Set([...corePaths, ...optInPaths, LEVELS])];
   } catch (e) {
     return no(/ENOENT|not recognized|not found/i.test(`${(e as Error).message}`) ? 'The command “cairvio” isn’t on this computer yet. Install it once from your Cairvio folder; the README there says how.' : `Cairvio can’t be switched on here: ${lastLine(e)}`);
@@ -52,10 +57,14 @@ export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: st
 
 /** Switches it on and commits only what that added, because sessions start from main. */
 export async function switchOn(cairvio: Cairvio, project: string, agents: string[], phase: Phase, picks?: Picks): Promise<void> {
-  const { files, why, uses } = await lookAtSwitch(cairvio, project, agents, picks);
-  if (why) throw Error(why);
+  const first = await lookAtSwitch(cairvio, project, agents, picks), { uses } = first;
+  if (first.why) throw Error(first.why);
   if (picks && !uses) throw Error('Cairvio couldn’t look at this project just now, so your answers can’t be used. Try again.');
-  try { await cairvio(project, ['init', ...answers(uses, agents, picks)]); } catch (e) { throw Error(`Cairvio couldn’t be switched on: ${lastLine(e)}`); }
+  const words = answers(uses, agents, picks), wanted = placeFor(words);
+  const where = wanted.length ? await putStopPoints(cairvio, words[1]!.split(',')) : wanted;
+  const { files, why } = where.length === wanted.length ? first : await lookAtSwitch(cairvio, project, agents, picks, where);
+  if (why) throw Error(why);
+  try { await cairvio(project, ['init', ...words, ...where]); } catch (e) { throw Error(`Cairvio couldn’t be switched on: ${lastLine(e)}`); }
   const levels = join(project, LEVELS);
   if (!existsSync(levels)) { mkdirSync(dirname(levels), { recursive: true }); writeFileSync(levels, `${JSON.stringify({ phase }, null, 2)}\n`); }
   await commit(project, files.map((f) => f.path).filter((p) => existsSync(join(project, p))), 'Switch Cairvio on');

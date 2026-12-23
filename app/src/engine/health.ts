@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import type { Advised, Drifted, Heed, Spot } from '../shared/types';
 import { MENU_STARTS } from './menus';
+import { runNode } from './computer';
 
 /**
  * What Cairvio measures about the shape of the code, in words short enough for a card. The window adds no numbers of its own
@@ -115,7 +115,7 @@ export const STARTS: Record<Exclude<Advised['do'], 'decide' | 'split' | 'product
 export async function askHealth(project: string, program: string): Promise<Advised[]> {
   // Cairvio may end with an error and still say what it found. Only no answer, or half of one, means it didn't work.
   const ask = (...args: string[]) => new Promise<string>((done, fail) => {
-    execFile('node', [program, ...args], { cwd: project, windowsHide: true, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure your code.')) : done(out)));
+    runNode([program, ...args], { cwd: project, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure your code.')) : done(out)));
   });
   // A project without a map or a style has nothing to say about those, so only the measuring itself has to work.
   const [health, fit, proposals, drift] = await Promise.all([ask('health', '--hotspots', '--offline'), ...[['arch', '--fit'], ['arch', '--proposals'], ['drift']].map((a) => ask(...a).catch(() => ''))]) as [string, string, string, string];

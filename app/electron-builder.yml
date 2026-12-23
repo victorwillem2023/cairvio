@@ -1,4 +1,4 @@
-# Makes the one file that puts Cairvio on a computer: `npm run exe`, then dist/Cairvio.exe.
+# Makes the one file that puts Cairvio on a computer: `npm run exe`, then dist/Cairvio-Setup.exe.
 appId: dev.cairvio.window
 productName: Cairvio
 copyright: Cairvio
@@ -34,7 +34,8 @@ win:
 nsis:
   oneClick: true
   perMachine: false
-  artifactName: Cairvio.exe
+  # Not Cairvio.exe: the old version's uninstaller, which an update runs first, can close every program of that name, this one too.
+  artifactName: Cairvio-Setup.exe
   createDesktopShortcut: always
   deleteAppDataOnUninstall: false
 linux:

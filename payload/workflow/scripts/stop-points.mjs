@@ -64,7 +64,7 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
   if (/(?:^|\/)\.git\/workflow-said\.json$/i.test(at)) {
     return 'Refused: the stop points\' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (workflow/scripts/stop-points.mjs)';
   }
-  if (homeGuards().includes(at.toLowerCase())) return `Refused: ${at} keeps Cairvio's stop-point hooks working on this computer and is protected. Ask the owner to change it.`;
+  if (homeGuards().some((g) => at.toLowerCase() === g || at.toLowerCase().startsWith(`${g}/`))) return `Refused: ${at} keeps Cairvio's stop-point hooks working on this computer and is protected. Ask the owner to change it.`;
   for (const dir of [...worktrees, worktree, main]) {
     const r = relIn(dir)?.toLowerCase();
     if (!r) continue;

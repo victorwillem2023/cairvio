@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import { kitSaid, skillName } from '../shared/plain';
 import type { Answer, Asking, Block, Extra, Phase, Tone, Who } from '../shared/types';
+import { runNode } from './computer';
 
 /** What Cairvio can tell about a project. Each of these only reads: none of them writes a file or changes anything on GitHub. */
 const ASKINGS: (Asking & { args: string[] })[] = ([
@@ -21,7 +21,7 @@ const ASKINGS: (Asking & { args: string[] })[] = ([
 export const askings = (): Asking[] => ASKINGS.map(({ args: _args, ...a }) => a);
 
 const run = (project: string, program: string, args: string[]) => new Promise<{ ok: boolean; out: string }>((done) => {
-  execFile('node', [program, ...args], { cwd: project, windowsHide: true, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out, err) => done({ ok: !e, out: `${out ?? ''}${e ? `\n${err ?? ''}` : ''}`.trim() }));
+  runNode([program, ...args], { cwd: project, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out, err) => done({ ok: !e, out: `${out ?? ''}${e ? `\n${err ?? ''}` : ''}`.trim() }));
 });
 
 export async function ask(project: string, program: string, id: string): Promise<Answer> {

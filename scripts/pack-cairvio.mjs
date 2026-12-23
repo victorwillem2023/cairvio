@@ -75,7 +75,7 @@ export function stageRelease({ root = kitRoot, stageDir, versionOverride } = {})
     type: 'module',
     description: 'Cairvio standalone workflow CLI and runtime.',
     bin: { cairvio: 'bin/cairvio.mjs' },
-    engines: { node: '>=26' },
+    engines: { node: '>=24' },
     files: [
       'VERSION',
       'bin/',

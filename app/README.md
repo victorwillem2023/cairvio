@@ -5,9 +5,9 @@ with one question at a time. The `cairvio` commands stay underneath: the agent r
 
 ## Start it
 
-- **Windows:** double-click `Cairvio.exe`. It puts Cairvio on this computer, on the desktop and in the start menu, and opens it. `npm run exe`
-  makes that file, in `dist`. It holds the window, Claude Code and this repo's Cairvio; Node.js, git and the `cairvio` command
-  have to be on the computer already, because the agents call that command in your projects.
+- **Windows:** double-click `Cairvio-Setup.exe`. It puts Cairvio on this computer, on the desktop and in the start menu, and opens it. `npm run exe`
+  makes that file, in `dist`. It holds the window, Claude Code and this repo's Cairvio, and it puts the `cairvio` command on the computer itself. Git and Node.js
+  it fetches when they are missing, after your yes. New projects keep their stop points on the computer, not in the project. Uninstalling takes all of that off again.
   A newer one goes over the old one, and your projects and sessions stay.
 - **From the code:** double-click `Cairvio.cmd` in this folder. The first time it fetches what it needs, which takes a few minutes.
   Both show the same projects and sessions, one at a time.

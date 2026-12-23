@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { folderOf } from './changes';
+import { runNode } from './computer';
 
 /** An address on this computer only. Anything else is not the app that was just built. */
 export function localAddress(text: string): string | null {
@@ -38,7 +38,7 @@ export async function answers(url: string): Promise<boolean> {
 /** Starts the session's app the way Cairvio does, so `--finish` stops it again. Its last words when it didn't work. */
 export function serve(project: string, topic: string, program: string): Promise<{ url: string } | { why: string }> {
   return new Promise((done) => {
-    execFile('node', [program, 'session', '--serve', topic, '--no-ui-loop'], { cwd: project, windowsHide: true, timeout: 120_000, maxBuffer: 8 << 20 }, (_e, stdout, stderr) => {
+    runNode([program, 'session', '--serve', topic, '--no-ui-loop'], { cwd: project, timeout: 120_000, maxBuffer: 8 << 20 }, (_e, stdout, stderr) => {
       const url = servedAt(stdout ?? '');
       done(url ? { url } : { why: `${stderr}\n${stdout}`.trim().split('\n').slice(-12).join('\n') || 'It gave no reason.' });
     });

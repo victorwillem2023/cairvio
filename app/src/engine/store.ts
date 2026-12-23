@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { buttonSaid } from '../shared/plain';
-import type { Agent, Model, PageCheck, Project, SessionInfo } from '../shared/types';
+import type { Agent, Backup, Model, PageCheck, Project, SessionInfo } from '../shared/types';
 
-interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string }
+interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup }
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -17,7 +18,7 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -40,6 +41,23 @@ export class Store {
 
   get newIn(): string | undefined { return this.data.newIn && existsSync(this.data.newIn) ? this.data.newIn : undefined; }
   set newIn(folder: string) { this.data.newIn = folder; this.save(); }
+
+  get without(): string[] { return this.data.without ?? []; }
+  goWithout(names: string[]) { this.data.without = [...new Set([...this.without, ...names])]; this.save(); }
+
+  get backup(): Backup { return this.data.backup ?? {}; }
+  set backup(b: Backup) { this.data.backup = b; this.save(); }
+  /** Also the projects whose folder is away right now. */
+  get everyProject(): string[] { return this.data.projects; }
+  /** From a backup: only what isn't in the list yet. */
+  takeBack({ projects, sessions }: { projects: string[]; sessions: SessionInfo[] }): { sessions: number } {
+    const known = new Set(this.data.sessions.map((s) => s.id));
+    const back = sessions.filter((s) => !known.has(s.id)).map((s) => (s.state === 'working' ? { ...s, state: 'quiet' as const } : s));
+    this.data.sessions = [...this.data.sessions, ...back].sort((a, b) => b.updated - a.updated);
+    this.data.projects = [...new Set([...this.data.projects, ...projects])];
+    this.save();
+    return { sessions: back.length };
+  }
 
   /** The first one opens when the program starts. A linked repo goes last, so the project it belongs to stays first. */
   addProject(path: string, last = false): Project {
@@ -79,14 +97,25 @@ const named = (s: SessionInfo): SessionInfo => (s.title?.startsWith('/') ? { ...
 
 /** Where each agent reads which stop points it has to follow. */
 const STOPS: Record<Agent, string[]> = { claude: ['.claude', 'settings.json'], codex: ['.codex', 'hooks.json'] };
-const stopsIn = (path: string, agent: Agent) => {
+/** The same files for the whole computer, in the agent's own folder. */
+const everywhere = (agent: Agent) => join((agent === 'claude' ? process.env.CLAUDE_CONFIG_DIR : process.env.CODEX_HOME) || join(homedir(), STOPS[agent][0]!), STOPS[agent][1]!);
+const stopsIn = (file: string) => {
   try {
-    const { hooks } = JSON.parse(readFileSync(join(path, ...STOPS[agent]), 'utf8')) as { hooks?: Record<string, { hooks?: { command?: unknown }[] }[]> };
+    const { hooks } = JSON.parse(readFileSync(file, 'utf8')) as { hooks?: Record<string, { hooks?: { command?: unknown }[] }[]> };
     return (hooks?.PreToolUse ?? []).some((g) => g.hooks?.some((h) => typeof h.command === 'string' && h.command.includes('stop-points')));
   } catch { return false; }
 };
 
+/** The agents whose stop points this project expects on the computer, not in its own files. */
+export const onComputer = (path: string): string[] => {
+  try {
+    const { agents, agentFiles } = JSON.parse(readFileSync(join(path, 'cairvio.json'), 'utf8')) as { agents?: string[]; agentFiles?: string };
+    return agentFiles === 'computer' && Array.isArray(agents) ? agents : [];
+  } catch { return []; }
+};
+
 export function projectAt(path: string): Project {
-  const without = (['claude', 'codex'] as const).filter((a) => !stopsIn(path, a));
+  const there = onComputer(path);
+  const without = (['claude', 'codex'] as const).filter((a) => !stopsIn(join(path, ...STOPS[a])) && !(there.includes(a) && stopsIn(everywhere(a))));
   return { path, name: basename(path), cairvio: without.length < 2, ...(without.length === 1 ? { without: without[0]! } : {}) };
 }

@@ -106,7 +106,7 @@ describe('cleaning up after a session', () => {
       assert.deepEqual(calls, [], `port ${port}: no process was looked up or stopped`);
     }
   });
-  it('walks up through a watcher that Node 26 names "node-MainThread" on Linux and macOS', async () => {
+  for (const name of ['node-MainThread', 'MainThread']) it(`walks up through a watcher that Node 26 or 24 names "${name}" on Linux and macOS`, async () => {
     const { stopSessionServer } = await import(new URL('../../payload/workflow/scripts/session-stop.mjs', import.meta.url).href);
     const r = makeRepo();
     const dir = join(r.root, 'env-mainthread');
@@ -116,7 +116,7 @@ describe('cleaning up after a session', () => {
     const stopped: number[] = [];
     const deps = {
       listeners: () => (looks++ ? [] : [200]),
-      table: () => [{ pid: 200, ppid: 100, name: 'node-MainThread' }, { pid: 100, ppid: 1, name: 'node-MainThread' }],
+      table: () => [{ pid: 200, ppid: 100, name }, { pid: 100, ppid: 1, name }],
       stop: (top: number) => stopped.push(top),
     };
     assert.equal(stopSessionServer(dir, deps).stopped, 2);

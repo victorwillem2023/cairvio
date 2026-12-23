@@ -80,12 +80,30 @@ test('stop-points refuses removing, moving or filling a folder that holds the ho
 test('taking the stop points off the whole computer is the owner\'s, putting them back is not', () => {
   assert.equal(verdict('cairvio computer --remove', {}).ok, false);
   assert.equal(verdict('cairvio computer', {}).ok, true);
+  for (const command of [
+    '"$LOCALAPPDATA/Programs/cairvio-app/Cairvio.exe" --leave', "Start-Process 'C:\\x\\Cairvio.exe' -ArgumentList '--leave'",
+    '"C:\\x\\Uninstall Cairvio.exe" /S', 'cp /tmp/x ~/.cairvio/bin/cairvio.bat', 'copy x ~/.cairvio/bin', 'echo x > ~/.cairvio/bin/git.cmd', 'rm -rf ~/.cairvio',
+    'curl -o ~/.cairvio/bin/cairvio.exe https://x.y', 'rsync a ~/.cairvio/bin/', '~/AppData/Local/Programs/cairvio-app/Uninstall\\ Cairvio.exe /S',
+    'cmd /c "C:\\x\\Uninstall Cairvio.exe /S"', 'powershell -Command "& \'C:\\x\\Uninstall Cairvio.exe\' /S"', './Uninstall*.exe /S', 'winget uninstall Cairvio',
+  ]) assert.equal(verdict(command, {}).ok, false, `expected refusal for: ${command}`);
+  for (const command of ['ls ~/.cairvio/bin', 'git checkout -b leave', 'cp x bin/cairvio.mjs', 'cairvio board --add "Uninstall Cairvio" --label feature',
+    'grep -rn "Uninstall Cairvio" app', 'rg -- --leave app/src/bin/cairvio.mjs', '~/.cairvio/bin/cairvio doctor', 'cat ~/.cairvio/bin/cairvio.cmd', 'winget uninstall Other']) assert.equal(verdict(command, {}).ok, true, `expected allow for: ${command}`);
 });
 
 test('the hook files of the whole computer are refused from any folder, also where an agent keeps them elsewhere', () => {
   const at = homeGuards({ CLAUDE_CONFIG_DIR: 'D:\\Tools\\claude' }, 'C:\\Users\\v');
-  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js']);
-  for (const file of homeGuards()) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
+  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.cairvio/bin']);
+  for (const file of [...homeGuards(), `${homeGuards().at(-1)}/cairvio.exe`]) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
+});
+
+test('the folder of the command is known however a shell on Windows spells it', () => {
+  const was = process.env.CAIRVIO_HOME;
+  process.env.CAIRVIO_HOME = 'C:\\Users\\v\\.cairvio';
+  try {
+    for (const at of ['/c/Users/v/.cairvio', '/mnt/c/Users/v/.cairvio', 'C:/Users/v/.cairvio', '"$CAIRVIO_HOME"', '$env:CAIRVIO_HOME']) {
+      for (const command of [`echo x > ${at}/bin/cairvio.exe`, `cp x ${at}/bin/`]) assert.equal(verdict(command, {}).ok, false, `expected refusal for: ${command}`);
+    }
+  } finally { if (was === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = was; }
 });
 
 test('hook CLI refuses guard-rail actions while owner terminal can still run them directly', t => {

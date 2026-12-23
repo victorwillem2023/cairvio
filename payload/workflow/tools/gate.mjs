@@ -644,7 +644,7 @@ const steps = [
     if (m.length) return { ok: false, out: m.map((r) => `${r.name}: ${r.changed.join(', ')} changed and nothing under ${r.needs.join(', ')} did. These change together`).join('\n') };
     return { ok: true };
   }],
-  (!standalone || existsSync(config.map.out)) && ['map', () => standalone ? standalone.tool('map', '--check') : run('node workflow/tools/map.mjs --check')],
+  (!standalone || config.map.out === false || existsSync(config.map.out)) && ['map', () => standalone ? standalone.tool('map', '--check') : run('node workflow/tools/map.mjs --check')],
   // (only a builder that knows --check: an older one would rewrite the file instead of checking it)
   existsSync('docs/flow/build-requests.mjs') && readFileSync('docs/flow/build-requests.mjs', 'utf8').includes("'--check'") && ['requests', () => run('node docs/flow/build-requests.mjs --check')],
   // the stop points: every project with configured agents (or hook files) is checked here too, standalone through the CLI

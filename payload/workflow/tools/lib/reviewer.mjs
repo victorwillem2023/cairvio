@@ -241,7 +241,7 @@ const EXCLUDED_FILES = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun
 // Supply gated text directly when practical so a sandbox without shell access can still inspect it.
 export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {}) {
   const skill = join(dir,'.claude/skills/review/SKILL.md');
-  const notes = join(dir,'.claude/project/review.md');
+  const notes = ['.cairvio/project/review.md','.claude/project/review.md'].map(f=>join(dir,f)).find(existsSync) ?? '';
   const parts = [brief(ctx,previous)], plain = [brief(ctx,previous)], added = new Map();
   if (existsSync(skill)) { const t = readFileSync(skill,'utf8').split(/^## 3\./m)[0].split(/^## 2\./m).at(-1); parts.push('Review criteria:',t); plain.push(t); }
   if (existsSync(notes)) { const t = readFileSync(notes,'utf8'); parts.push('Project criteria:',t); plain.push(t); }

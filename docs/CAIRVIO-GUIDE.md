@@ -87,6 +87,11 @@ The second command adds the stop points and skill shortcuts to each agent's own 
 - **Check or undo:** `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can run it, in your own terminal.
 - Antigravity has no such folder and keeps its files in the project.
 
+Two more things can leave your project's other folders:
+
+- **Your own steps for the skills** (`.claude/project/spec.md` and so on) can stand in `.cairvio/project/` instead. Move the folder; the skills then read it there.
+- **The file map** needs no file: `"map": { "out": false }` in `cairvio.json`, and `cairvio map --find <words>` makes it when you ask.
+
 ## Troubleshooting
 
 | Symptom | Next step |

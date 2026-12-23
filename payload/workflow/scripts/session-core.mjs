@@ -191,7 +191,7 @@ const hasRequests = (dir) => existsSync(join(dir, REQUESTS.script));
 export function mapPages(dir) {
   let map = {};
   try { map = readConfig(dir).map ?? {}; } catch { /* the defaults */ }
-  return [map.out ?? 'docs/MAP.md', 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md', ...(hasRequests(dir) ? [REQUESTS.out] : [])];
+  return [...(map.out === false ? [] : [map.out ?? 'docs/MAP.md']), 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md', ...(hasRequests(dir) ? [REQUESTS.out] : [])];
 }
 
 /**

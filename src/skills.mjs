@@ -259,6 +259,13 @@ export function installThinSkills({ runtimeRoot, home, agents = ['claude'], user
   return { dryRun, baseDir, agents: cleanAgents, skillCount: skills.length, written, skipped };
 }
 
+/** Where a project keeps its own steps for the skills when it has no `.claude` folder for them. */
+const OWN_STEPS = '.cairvio/project/', OLD_STEPS = '.claude/project/';
+/** Each file is named where it stands, so a folder that is moved halfway loses no steps. */
+const withOwnSteps = (text, root) => (existsSync(join(root, OWN_STEPS))
+  ? text.replace(/\.claude\/project\/([a-z0-9-]+\.md)?/g, (was, file = '') => (existsSync(join(root, OLD_STEPS, file)) && !(file && existsSync(join(root, OWN_STEPS, file))) ? was : OWN_STEPS + file))
+  : text);
+
 export function runSkillCli(args, context, project = null) {
   const modules = project?.modules ?? [];
   const [sub, ...rest] = args;
@@ -314,7 +321,8 @@ export function runSkillCli(args, context, project = null) {
   if (sub === 'show') {
     if (pos.length !== 1 || json) throw Error('Usage: cairvio skill show <name> [--file <companion.md>]');
     if (isPluginSkill(pos[0])) { process.stdout.write(readPluginSkill(pos[0], context, companion)); return; }
-    process.stdout.write(readSkill(context.runtimeRoot, pos[0], companion, modules));
+    const text = readSkill(context.runtimeRoot, pos[0], companion, modules);
+    process.stdout.write(context.projectRoot ? withOwnSteps(text, context.projectRoot) : text);
     return;
   }
   if (sub === 'guides') {

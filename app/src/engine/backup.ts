@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Agent, SessionInfo } from '../shared/types';
+import { git } from './changes';
 
 // A copy of what git doesn't keep: the sessions and what was said in them, the drawings, and of each project its plan history and the cards on
 // this computer. It goes to a folder the person picks. Putting one back only adds what is missing here: nothing is ever written over.
@@ -16,6 +17,38 @@ export interface Around { /** The program's own folder. */ data: string; kept: K
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
 const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier'];
+
+/** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
+const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');
+const pagesIn = async (dir: string) => (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && !f.name.endsWith('.next')).map((f) => f.name);
+/** The project keeps sixty pages, each with a file beside it. They are big, so there is one copy of each and not one a day. */
+const PROOF = 'proof', PAGES = 120;
+async function keepProof(from: string, to: string) {
+  const here = await pagesIn(from);
+  for (const f of here) {
+    const [a, b] = await Promise.all([stat(join(from, f)), stat(join(to, f)).catch(() => null)]);
+    // two seconds: a USB stick keeps the time no finer than that
+    if (b && b.size === a.size && Math.abs(b.mtimeMs - a.mtimeMs) < 2000) continue;
+    await mkdir(to, { recursive: true });
+    await copyFile(join(from, f), join(to, `${f}.next`));
+    await utimes(join(to, `${f}.next`), a.atime, a.mtime);
+    await rename(join(to, `${f}.next`), join(to, f));
+  }
+  // of the pages the project let go, the newest stay
+  const gone = await Promise.all((await pagesIn(to)).filter((f) => !here.includes(f)).map(async (f) => ({ f, at: (await stat(join(to, f))).mtimeMs })));
+  for (const { f } of gone.sort((a, b) => b.at - a.at).slice(PAGES)) await rm(join(to, f), { force: true });
+}
+/** Adds the pages that aren't here. One that can't be written holds nothing else up. */
+async function addProof(from: string, project: string): Promise<{ pages: number; failed: boolean }> {
+  let pages = 0, failed = false;
+  const names = await pagesIn(from), to = names.length ? await proofOf(project).catch(() => null) : null;
+  for (const f of names) {
+    if (!to) return { pages, failed: true };
+    if (existsSync(join(to, f))) continue;
+    try { await mkdir(to, { recursive: true }); await copyFile(join(from, f), join(to, f), constants.COPYFILE_EXCL); if (f.endsWith('.html')) pages++; } catch { failed = true; }
+  }
+  return { pages, failed };
+}
 
 /** What the person plugged in, in Cairvio's own folder. */
 const PLUGINS = ['plugins', 'plugins.json'];
@@ -64,6 +97,9 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   }
   for (const [i, path] of kept.projects.entries()) {
     const dir = `${i + 1} ${basename(path)}`, to = join(next, 'projects', dir);
+    // a folder without git has no pages
+    const proof = existsSync(path) ? await proofOf(path).catch(() => null) : null;
+    if (proof) await keepProof(proof, join(all, PROOF, stampOf(path))).catch(() => { made.missed.push(`the proof pages of ${basename(path)}`); });
     const was = before.find((p) => p.path === path);
     if (!existsSync(join(path, 'cairvio.json'))) {
       // a project that is away keeps what the last backup had of it: that can be all there is
@@ -148,7 +184,12 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const there = [...new Set([...made.projects.map((p) => p.path), ...(saved.projects ?? []), ...(saved.sessions ?? []).map((s) => s.project)])];
   const now = placesHere(there, kept.projects.filter((p) => existsSync(p)));
   const says: string[] = [], away = there.filter((p) => !now.has(p) && (made.projects.some((m) => m.path === p) || saved.sessions?.some((s) => s.project === p))).map(nameOf);
-  let histories = 0, boards = 0;
+  let histories = 0, boards = 0, proofs = 0;
+  for (const [was, to] of now) {
+    const added = await addProof(join(dirname(from), PROOF, stampOf(was)), to);
+    proofs += added.pages;
+    if (added.failed) says.push(`Not all proof pages of ${nameOf(to)} could be put back.`);
+  }
   for (const p of made.projects) {
     const path = now.get(p.path);
     if (!path) continue;
@@ -176,8 +217,8 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   }
   const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })) });
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-  says.push(back || histories || boards
-    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`].filter(Boolean).join(', ')}.`
+  says.unshift(back || histories || boards || proofs
+    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages')].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
   if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');
   if (away.length) says.push(`Not on this computer: ${away.join(', ')}. Open ${away.length === 1 ? 'that project' : 'those projects'} here first, then put the backup back again.`);

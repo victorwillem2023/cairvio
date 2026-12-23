@@ -153,3 +153,38 @@ test('what you plugged in comes along, without what a plugin keeps for itself', 
   expect(readdirSync(join(b.home, '.cairvio/plugins/y'))).toEqual(['new']);
   expect(readFileSync(join(b.home, '.cairvio/plugins.json'), 'utf8')).toBe('mine');
 });
+
+test('the proof pages of a project come along once, and go to where the project stands now', async () => {
+  const a = computer(), folder = temp(), page = join(a.project, '.git/cairvio-proof/route.html');
+  a.store.addSession(session(a.project));
+  put(page, 'first'); put(join(a.project, '.git/cairvio-proof/older/x.html'), 'old');
+  await backUp(folder, 'PC a1b2', a.around(), Date.UTC(2026, 0, 1));
+  put(page, 'second one'); await backUp(folder, 'PC a1b2', a.around(), Date.UTC(2026, 0, 2));
+  renameSync(a.home, `${a.home}-gone`);
+  const b = computer(); put(join(b.project, '.git/cairvio-proof/mine.html'), 'mine');
+  const from = (await backupsIn(folder))[0]!.from;
+  put(join(dirname(from), 'proof/x.html.next'), 'half');
+  expect(await putBack(from, b.around(), () => ({ sessions: 0 }))).toEqual(['Back: 1 proof page.']);
+  expect(readdirSync(join(b.project, '.git/cairvio-proof')).sort()).toEqual(['mine.html', 'route.html']);
+  expect(readFileSync(join(b.project, '.git/cairvio-proof/route.html'), 'utf8')).toBe('second one');
+});
+
+test('a project at its most pages never loses one it still has, and a page that can’t come back holds nothing up', async () => {
+  const a = computer(), folder = temp(), dir = join(a.project, '.git/cairvio-proof'), copy = () => readdirSync(join(folder, 'Cairvio backup/PC a1b2/proof', readdirSync(join(folder, 'Cairvio backup/PC a1b2/proof'))[0]!));
+  a.store.addSession(session(a.project));
+  for (let i = 0; i < 125; i++) put(join(dir, `t${i}.html`), 'x');
+  await backUp(folder, 'PC a1b2', a.around(), Date.UTC(2026, 0, 1));
+  renameSync(join(dir, 't0.html'), join(dir, 'new.html'));
+  await backUp(folder, 'PC a1b2', a.around(), Date.UTC(2026, 0, 2));
+  expect(readdirSync(dir).filter((f) => !copy().includes(f))).toEqual([]);
+  renameSync(a.home, `${a.home}-gone`);
+  const b = computer(); put(join(b.project, '.git/cairvio-proof'), 'not a folder');
+  const says = await putBack((await backupsIn(folder))[0]!.from, b.around(), (k) => b.store.takeBack(k));
+  expect(says.slice(0, 2)).toEqual(['Back: 1 session.', 'Not all proof pages of app could be put back.']);
+});
+
+test('a project without git has no proof pages, and nothing is said about it', async () => {
+  const a = computer(), folder = temp(), plain = join(a.home, 'plain');
+  mkdirSync(plain);
+  expect(await backUp(folder, 'PC a1b2', { ...a.around(), kept: { projects: [plain], sessions: [] } })).toEqual({ missed: [] });
+});

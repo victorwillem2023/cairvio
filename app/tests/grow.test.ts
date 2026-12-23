@@ -218,6 +218,29 @@ describe('what goes back to the agent', () => {
     expect(timed).toBeGreaterThan(0);
     s.close();
   });
+
+  it('never wakes the agent again for what is still being timed when its project is thrown away', async () => {
+    const project = practiceProject(join(mkdtempSync(join(tmpdir(), 'cairvio-test-')), 'P'));
+    const sent: SDKUserMessage[] = [], real = practice(0), ask = practiceKit(0);
+    let release = () => undefined as void, ended = 0;
+    const s = new Session({ id: 's', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 }, {
+      history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, asks: () => false,
+      query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(), ...(options ? { options } : {}) }),
+      weigh: (p, c) => weighed(p, c, p, ask),
+      pace: async () => { await new Promise<void>((r) => { release = r; }); ended++; return readPace('', SLOW); },
+    });
+    const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(kind); }, { timeout: 30_000, interval: 10 });
+    s.say('/work 1');
+    await until('reply'); await s.answer(s.view().question!.id, ['yes']);
+    await until('allow'); await s.answer(s.view().question!.id, ['yes']);
+    await vi.waitFor(() => expect(s.view().verdict?.lines.find((l) => l.id === 'fast')).toMatchObject({ tone: 'busy' }), { timeout: 30_000 });
+    const before = sent.length;
+    s.leave();
+    release();
+    await vi.waitFor(() => expect(ended).toBe(1));
+    await new Promise((done) => setTimeout(done, 400));
+    expect(sent).toHaveLength(before);
+  });
 });
 
 it('reads the text of a file once, however many versions and questions it is in', async () => {

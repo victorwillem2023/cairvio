@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import type { Linked, Project, SessionInfo, SessionView, Start as Started } from '../shared/types';
+import type { Linked, Project, SessionInfo, SessionView, Start as Started, Binned } from '../shared/types';
 import logo from './brand/logo.svg';
 import { Allow } from './Allow';
+import { Bin, Thrown, ThrowAway } from './Bin';
 import { Boundary } from './Boundary';
 import { Architecture } from './Architecture';
 import { Cards } from './Cards';
@@ -148,11 +149,32 @@ export function App() {
   const [of, setOf] = useState(path);
   if (of !== path) { setOf(path); setPage(null); setDrawn(null); setKind(null); }
   const [finding, setFinding] = useState(false);
+  const [asking, setAsking] = useState<'throw' | 'bin' | null>(null);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!opening) setFinding((f) => !f); } };
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!opening && !asking) setFinding((f) => !f); } };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [opening]);
+  }, [opening, asking]);
+
+  const [bin, setBin] = useState<Binned[]>([]);
+  useEffect(() => { void cairvio.bin.list().then(setBin); return cairvio.bin.onChange(setBin); }, []);
+  /** The one that was just thrown away, for its Undo. */
+  const [thrown, setThrown] = useState<string | null>(null);
+  const threw = async (gone: string) => {
+    const left = await cairvio.projects();
+    setAsking(null); setThrown(gone); setProjects(left);
+    if (left[0]) go(left[0].path); else { setPath(null); setOpenId(null); }
+  };
+  const putBack = async (to: string) => {
+    await cairvio.bin.back(to);
+    const [p, all] = await Promise.all([cairvio.projects(), cairvio.sessions()]);
+    setAsking(null); setThrown(null); setProjects(p); setSessions(all);
+    if (p.some((x) => x.path === to)) go(to);
+  };
+  const bins = <>
+    {asking === 'bin' && <Bin all={bin} onBack={putBack} onClose={() => setAsking(null)} />}
+    {thrown && !asking && bin.some((b) => b.path === thrown) && <Thrown key={thrown} one={bin.find((b) => b.path === thrown)!} onBack={putBack} onClose={() => setThrown(null)} />}
+  </>;
 
   const [ownWhy, setOwnWhy] = useState('');
   // it belongs to the page it was pressed on
@@ -187,7 +209,8 @@ export function App() {
         <h1>What do you want to work on?</h1>
         <p>Pick a project you have, or start one with a few questions.</p>
         <Nearby onOpen={addProject} />
-        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button></div>
+        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button>{bin.length > 0 && <button className="button quiet" onClick={() => setAsking('bin')}><Icon name="bin" />Bin</button>}</div>
+        {bins}
       </main>
     );
   }
@@ -204,11 +227,13 @@ export function App() {
     <div className="shell">
       <Sidebar
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top); }} onLinked={openLinked} sessions={sessions} openId={openId}
-        onProject={go} onAdd={() => setOpening(true)} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
+        onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
+      {bins}
+      {asking === 'throw' && project.path && <ThrowAway project={named(project)} onDone={threw} onClose={() => setAsking(null)} />}
       {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}
       {finding && <Find project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>

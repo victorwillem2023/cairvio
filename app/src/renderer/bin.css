@@ -1,0 +1,10 @@
+.throwing .how-far { grid-template-columns: 1fr; display: grid; gap: 8px; margin: 14px 0; }
+.throwing .how-far label { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--in); cursor: pointer; }
+.throwing .how-far label:hover { background: var(--hover); } .throwing .how-far label:has(:checked) { border-color: var(--blue); background: #142033; }
+.throwing .how-far label:has(:disabled) { opacity: .6; cursor: default; }
+.throwing .how-far label:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.throwing .how-far input { flex: none; margin: 4px 0 0; accent-color: var(--blue); outline: 0; } .throwing .how-far small { display: block; color: var(--soft); font-size: 12px; }
+.throwing .mark { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; } .throwing .mark svg { flex: none; margin-top: 3px; } .throwing .choices { justify-content: flex-end; }
+.in-bin header { display: flex; align-items: center; justify-content: space-between; } .in-bin .lines { max-height: 52vh; margin: 12px 0 0; overflow-y: auto; }
+.in-bin .line-of > .button { flex: none; } .in-bin .line-of .amber, .in-bin .line-of .stands { overflow-wrap: anywhere; }
+.thrown { position: fixed; bottom: 84px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 40px); padding: 8px 8px 8px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / 50%); transform: translateX(-50%); } .thrown .button, .thrown .tool { flex: none; }

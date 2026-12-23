@@ -520,6 +520,10 @@ export class Session {
     this.unheard = text ? { text, person: true } : null;
     if (text) this.info.unheard = { text, why: { kind: 'stopped' } }; else delete this.info.unheard;
   }
+  private left = false;
+  /** Its project was thrown away: what still runs for it may end, and never wakes the agent again. */
+  leave() { this.left = true; this.close(); }
+
   /** A yes from before Stop is no yes of the person anymore, whoever says it again. */
   private oldYes() { if (this.unheard && holdsYes(this.unheard.text)) this.unheard = { ...this.unheard, person: false }; }
 
@@ -1395,6 +1399,7 @@ export class Session {
   private restored: { id: string; key: string } | null = null;
 
   private send(text: string, person: boolean) {
+    if (this.left) return;
     const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
     const midway = person && (this.info.state === 'working' || this.pending.length > 0) && !this.glancing && this.run !== null;
     if (person && holdsYes(text)) this.standing = null;

@@ -14,7 +14,7 @@ const all = [session('one', '/p/jump', 'needs-you'), session('two', '/p/trails',
 const family: Linked[] = [{ name: 'Trails', repo: 'o/trails', path: '/p/trails', root: true }, { name: 'Maps', repo: 'o/maps', path: '/p/maps' }];
 const nothing = () => undefined;
 const draw = (open: Project, projects: Project[], linked: Linked[] = [], whole = false, under: Record<string, string> = {}) => renderToStaticMarkup(createElement(Sidebar, {
-  projects, project: open, unmade: [], linked, whole, under, onWhole: nothing, sessions: all, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onPlace: nothing, onFind: nothing, onOwn: nothing,
+  projects, project: open, unmade: [], linked, whole, under, onWhole: nothing, sessions: all, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onPlace: nothing, onFind: nothing, onThrow: () => undefined, binned: 0, onBin: () => undefined, onOwn: nothing,
 }));
 
 describe('two projects stay apart', () => {

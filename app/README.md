@@ -214,6 +214,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   The localhost app of a work card ends after three hours in which nobody used it: not shown here, no browser connected to it, and no agent
   at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
   running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
+- **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
+  goes too. Such a folder stays where it is for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
+  something in it changed after you threw it away. A folder that isn't one whole git project, or that has another project in it, always stays. Nothing online is touched.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

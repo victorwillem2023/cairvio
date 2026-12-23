@@ -66,6 +66,10 @@ interface Props {
   openId: string | null;
   onProject: (path: string) => void;
   onAdd: () => void;
+  onThrow: () => void;
+  /** How many projects are in the bin. */
+  binned: number;
+  onBin: () => void;
   onOpen: (id: string | null) => void;
   place: Where;
   onPlace: (place: Where) => void;
@@ -98,7 +102,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
   );
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind, onOwn }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, place, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const seen = inSight(sessions, project.path, linked);
   // what waits in another project is only said in this list, and a dot on its button says that there is something
@@ -114,6 +118,8 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
     ...unmade.map((u, i) => { const name = u.name || u.words.slice(0, 40); return { value: `new ${u.id}`, label: name, mark: letter(name), heading: i ? undefined : 'Not finished' }; }),
     { value: 'new ', label: 'Start a new project', mark: <Icon name="plus" />, apart: true, act: true },
     { value: 'open', label: 'Open another project', mark: <Icon name="folder" />, act: true },
+    ...(project.path ? [{ value: 'throw', label: `Throw away ${project.name}`, mark: <Icon name="bin" />, apart: true, act: true }] : []),
+    ...(binned ? [{ value: 'bin', label: 'Bin', hint: `${binned} ${binned === 1 ? 'project' : 'projects'}`, mark: <Icon name="undo" />, apart: !project.path, act: true }] : []),
   ];
   // menus appear once there is something in them
   const places = placesIn(project, start);
@@ -123,7 +129,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       <div className="brand"><img src={logo} alt="" width="22" height="24" /><span className="wordmark">CAIRVIO</span></div>
       <div className="project">
         <Menu label="Project" items={list} value={project.path ? head.path : `new ${start?.id ?? ''}`} find={projects.length >= 8 ? 'Find a project' : undefined}
-          onPick={(value) => (value === 'open' ? onAdd() : value.startsWith('new ') ? onStart(value.slice(4) || null) : value.startsWith('wait ') ? onOpen(value.slice(5)) : onProject(value))}>
+          onPick={(value) => (value === 'open' ? onAdd() : value === 'throw' ? onThrow() : value === 'bin' ? onBin() : value.startsWith('new ') ? onStart(value.slice(4) || null) : value.startsWith('wait ') ? onOpen(value.slice(5)) : onProject(value))}>
           {letter(head.name)}<span className="name">{head.name}{linked.length > 1 && <small>{linked.length} parts{linked.some((l) => l.latest) && <i className="fresh" role="img" aria-label="A new version is out" title="A new version is out" />}</small>}</span>{waits.size > 0 && <i className="waits" role="img" aria-label="Something waits for you in another project" title="Something waits for you in another project" />}<Icon name="down" size={14} />
         </Menu>
         <button className="tool" aria-label="Search (Ctrl K)" title="Search (Ctrl K)" onClick={onFind}><Icon name="search" /></button>

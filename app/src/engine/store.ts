@@ -7,7 +7,9 @@ import type { Agent, Backup, Model, PageCheck, Project, SessionInfo } from '../s
 import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
 
-interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup }
+interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
+/** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, that go with it. `why`: what kept it from going. */
+export interface InBin { path: string; at: number; files: boolean; beside?: string[]; why?: string }
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -21,14 +23,31 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
   }
 
-  get projects(): Project[] { return this.data.projects.filter((p) => existsSync(p)).map(projectAt); }
-  get sessions(): SessionInfo[] { return this.data.sessions; }
+  get projects(): Project[] { return this.data.projects.filter((p) => !this.thrown(p) && existsSync(p)).map(projectAt); }
+  get sessions(): SessionInfo[] { return this.bin.length ? this.data.sessions.filter((s) => !this.thrown(s.project)) : this.data.sessions; }
+  /** Also those of the projects in the bin. */
+  get everySession(): SessionInfo[] { return this.data.sessions; }
+
+  /** What is in the bin keeps its place in both lists, so taking it out again brings everything back as it was. */
+  get bin(): InBin[] { return this.data.bin ?? []; }
+  thrown(path: string): InBin | undefined { return this.bin.find((b) => b.path === path); }
+  throwAway(one: InBin) { this.data.bin = [one, ...this.bin.filter((b) => b.path !== one.path)]; this.save(); }
+  putBack(path: string) { this.data.bin = this.bin.filter((b) => b.path !== path); this.save(); }
+  /** For good: another project can stand in that folder one day, and what was here isn't about that one. Gives its sessions. */
+  forget(path: string): string[] {
+    const gone = this.data.sessions.filter((s) => s.project === path).map((s) => s.id);
+    this.data.sessions = this.data.sessions.filter((s) => s.project !== path);
+    this.data.projects = this.data.projects.filter((p) => p !== path);
+    for (const kind of [this.data.pages, this.data.aside]) for (const k of Object.keys(kind)) if (k.startsWith(`${path}\n`)) delete kind[k];
+    this.putBack(path);
+    return gone;
+  }
 
   get agent(): Agent { return this.data.agent; }
   set agent(agent: Agent) { this.data.agent = agent; this.save(); }
@@ -58,6 +77,7 @@ export class Store {
     const back = sessions.filter((s) => !known.has(s.id)).map((s) => (s.state === 'working' ? { ...s, state: 'quiet' as const } : s));
     this.data.sessions = [...this.data.sessions, ...back].sort((a, b) => b.updated - a.updated);
     this.data.projects = [...new Set([...this.data.projects, ...projects])];
+    this.data.bin = this.bin.filter((b) => !projects.includes(b.path));
     this.save();
     return { sessions: back.length };
   }
@@ -66,6 +86,8 @@ export class Store {
   addProject(path: string, last = false): Project {
     const others = this.data.projects.filter((p) => p !== path);
     this.data.projects = last ? [...others, path] : [path, ...others];
+    // opening one that is in the bin takes it out
+    this.data.bin = this.bin.filter((b) => b.path !== path);
     this.save();
     return projectAt(path);
   }

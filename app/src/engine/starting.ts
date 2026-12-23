@@ -479,6 +479,9 @@ export class Starts {
     this.save();
   }
 
+  /** The project is gone for good. */
+  forget(path: string) { if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
+
   private async busy(id: string, doing: string, run: () => Promise<void>) {
     if (this.get(id).doing) throw Error('It is still busy.');
     const { why: _why, ...rest } = this.get(id);

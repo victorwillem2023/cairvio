@@ -13,7 +13,7 @@ const DAY = 20 * 3600_000;
 /** The backup page in Settings, and the one it makes by itself each day the program is open. */
 export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }: Needs): { daily: () => void } {
   let making: Promise<void> | null = null;
-  const around = (): Around => ({ data: app.getPath('userData'), kept: { projects: store().everyProject, sessions: store().sessions }, cairvio });
+  const around = (): Around => ({ data: app.getPath('userData'), kept: { projects: store().everyProject, sessions: store().everySession }, cairvio });
   const state = (): Backup => ({ ...store().backup, busy: Boolean(making) });
   const tell = () => win()?.webContents.send('backup', state());
   const run = async () => {

@@ -43,8 +43,8 @@ export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, a
 const MOST = 60_000;
 interface Needs { shelf: ScriptShelf; known: (project: string) => string; mayChange: (project: string) => string; env: () => NodeJS.ProcessEnv; tell: (now: { project: string; id: string; run: ScriptRun }) => void; sessionOf: (id: string) => Session }
 
-/** The project's scripts, run by the person's own press. The answer stops everything that still runs. */
-export function handleScripts(handle: Handle, { shelf, known, mayChange, env, tell, sessionOf }: Needs): () => void {
+/** The project's scripts, run by the person's own press. The answer stops everything that still runs, or only that of one project. */
+export function handleScripts(handle: Handle, { shelf, known, mayChange, env, tell, sessionOf }: Needs): (project?: string) => void {
   const runs = new Map<string, { run: ScriptRun; going?: Running; stopped?: true }>();
   const key = (project: string, id: string) => `${project}\n${id}`;
   const list = (project: string): Script[] => {
@@ -87,5 +87,5 @@ export function handleScripts(handle: Handle, { shelf, known, mayChange, env, te
   });
   handle('script-stop', (project: string, id: string) => { const now = runs.get(key(project, id)); if (now?.run.state === 'busy') { now.stopped = true; now.going?.stop(); } });
   handle('script-choose', (session: string, ids: unknown, choice: unknown) => { if (Array.isArray(ids) && (choice === 'keep' || choice === 'no' || choice === 'clear')) sessionOf(session).keepScripts(ids.map(String), choice); });
-  return () => { for (const now of runs.values()) if (now.run.state === 'busy') now.going?.stop(); };
+  return (project) => { for (const [at, now] of runs) if (now.run.state === 'busy' && (project === undefined || at.startsWith(`${project}\n`))) { now.stopped = true; now.going?.stop(); } };
 }

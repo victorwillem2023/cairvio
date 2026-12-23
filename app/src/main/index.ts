@@ -103,6 +103,7 @@ import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shots
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
+import { handleBin } from './bin';
 import { handleGame } from './game';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
@@ -532,6 +533,31 @@ function handle<A extends unknown[], R>(name: string, run: (...args: A) => R) {
 }
 
 handle('projects', () => store.projects);
+const thrownAway = handleBin(handle, {
+  store: () => store, known, mayChange, tell: (all) => win?.webContents.send('bin', all),
+  made: (project) => { const s = starts.list().find((x) => x.path === project); return s && (s.name || basename(project)); },
+  never: () => [homedir(), app.getAppPath(), process.execPath, app.getPath('userData'), home],
+  // practice throws away only what it made, and leaves the person's own bin alone
+  trash: async (folder) => { if (!demo) return shell.trashItem(folder); const inside = relative(app.getPath('userData'), folder); if (!inside || inside.startsWith('..') || isAbsolute(inside)) throw Error('This isn’t from practice.'); await rm(folder, { recursive: true }); },
+  busy: (project) => (store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
+    : studio.list(project).some((d) => d.state === 'drawing') ? 'Something is still being drawn in its Studio. Stop it first, or let it finish.'
+    : starts.list().some((s) => s.path === project && s.doing) ? 'Cairvio is still busy starting this project. Try it again in a moment.' : apk.working ? 'An app for Android is still being made. Let it finish first.' : game.playing() ? 'Cairvio is still playing your game. Let it finish first.' : null),
+  quiet: async (project, sessions) => {
+    if (wanted !== null && (wanted === project || sessions.some((s) => s.id === wanted))) { wanted = null; game.closed(); live?.close(); await phone.close(); }
+    stopScripts(project);
+    for (const s of sessions) { shop.stop(s.id); const was = open.get(s.id); open.delete(s.id); was?.leave(); notices.get(s.id)?.close(); notices.delete(s.id); }
+    sendNews();
+  },
+  woke: (sessions) => { for (const s of sessions) if (s.wakeAt) sessionOf(s.id); sendNews(); },
+  forget: async (project, sessions) => {
+    for (const d of studio.list(project)) studio.drop(d.id);
+    starts.forget(project);
+    // the keys of its Android apps stay: without them an app that people have can never get a new version
+    const data = app.getPath('userData');
+    await Promise.all([...['ideas', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
+    sendNews();
+  },
+});
 /** What the last search found. Only a folder from here opens by its name; any other one the person picks in the list of the system. */
 let near: string[] = [];
 let searching: Promise<{ found: Nearby[]; all: boolean }> | null = null;
@@ -550,10 +576,10 @@ handle('nearby', async () => {
 handle('add-project', async (path?: string) => {
   if (path !== undefined) {
     if (!near.includes(path) || !existsSync(path)) throw Error('This folder is not there any more.');
-    return store.addProject(path);
+    return thrownAway.open(path);
   }
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
-  return picked && picked.filePaths[0] ? store.addProject(picked.filePaths[0]) : null;
+  return picked && picked.filePaths[0] ? thrownAway.open(picked.filePaths[0]) : null;
 });
 const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); return agents(); };
 handle('agents', agentsNow);
@@ -669,7 +695,7 @@ handle('linked-cards', async (project: string, under?: string): Promise<PartCard
 handle('linked-open', async (project: string, repo: string, under?: string) => {
   const { one } = await oneOf(project, repo, under);
   if (!one.path) throw Error('This repo isn’t on this computer.');
-  return store.projects.find((p) => p.path === one.path) ?? store.addProject(one.path, true);
+  return store.projects.find((p) => p.path === one.path) ?? thrownAway.open(one.path, true);
 });
 handle('linked-update', async (project: string, repo: string) => {
   const { all, one } = await oneOf(project, repo);
@@ -1059,7 +1085,7 @@ const beside = handleBeside(handle, {
     if (!picked) return null;
     if (!isCairvio(picked)) throw Error('This folder doesn’t hold Cairvio’s code, or an older one that can’t be changed live yet.');
       if (!hasHistory(picked)) throw Error('This copy of Cairvio came out of a zip, without its history, so it can’t be changed live. Choose the folder you got with git.');
-    if (!store.projects.some((p) => p.path === picked)) store.addProject(picked, true);
+    if (!store.projects.some((p) => p.path === picked)) thrownAway.open(picked, true);
     return picked;
   },
   self: async () => (win ? soon(win.webContents.capturePage()) : null),
@@ -1148,7 +1174,7 @@ handle('leg', async (id: string, repo: string, words: string) => {
   const app = sessionOf(id).info;
   const one = (await family(app.project)).find((l) => l.repo === repo && !l.root);
   if (!one?.path) throw Error('This repo isn’t on this computer.');
-  if (!store.projects.some((p) => p.path === one.path)) store.addProject(one.path, true);
+  if (!store.projects.some((p) => p.path === one.path)) thrownAway.open(one.path, true);
   if (!String(words).trim()) throw Error('Say first what should change there.');
   // a project that takes a branch or a commit gets no versions, so it waits for main
   const at = one.latest ?? one.at;
@@ -1573,7 +1599,7 @@ function run(): Promise<void> {
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
-      made: (path) => { store.addProject(path); },
+      made: (path) => { thrownAway.open(path); },
       changed: (all) => win?.webContents.send('starting', all),
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
@@ -1591,6 +1617,8 @@ function run(): Promise<void> {
     setInterval(letRest, 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
+    setTimeout(() => void thrownAway.daily(), 90_000).unref();
+    setInterval(() => void thrownAway.daily(), 3600_000).unref();
   });
 }
 

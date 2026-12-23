@@ -1,0 +1,107 @@
+import { existsSync } from 'node:fs';
+import { basename } from 'node:path';
+import { changedSince, emptyOut, foldersOf, isGone, leftOf, lookAt, untilOf } from '../engine/bin';
+import type { InBin, Store } from '../engine/store';
+import type { Binned, Project, SessionInfo } from '../shared/types';
+
+type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
+interface Needs {
+  store: () => Store;
+  known: (project: string) => string;
+  mayChange: (project: string) => string;
+  /** The name a project got when Cairvio made it. Undefined: it was there before. */
+  made: (project: string) => string | undefined;
+  /** What may never go along with a project. */
+  never: () => string[];
+  /** To the computer's own bin. */
+  trash: (folder: string) => Promise<void>;
+  /** What still goes on in it, as a sentence. */
+  busy: (project: string) => string | null;
+  /** Stops what Cairvio runs in it. */
+  quiet: (project: string, sessions: SessionInfo[]) => Promise<void>;
+  /** It is there again. */
+  woke: (sessions: SessionInfo[]) => void;
+  /** Lets go of what Cairvio itself kept about it. */
+  forget: (project: string, sessions: string[]) => Promise<void>;
+  tell: (all: Binned[]) => void;
+}
+
+/** The projects the person threw away: in the bin, back out of it, and gone after thirty days. */
+export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void>; /** Adds a project to the list. One from the bin comes back whole. */ open: (path: string, last?: boolean) => Project } {
+  const going = new Set<string>();
+  const list = (): Binned[] => w.store().bin.map((b) => ({
+    path: b.path, name: w.made(b.path) || basename(b.path), at: b.at, ...(b.files ? { until: untilOf(b.at) } : {}), ...(b.why ? { why: b.why } : {}), ...(existsSync(b.path) ? {} : { away: true as const }),
+  }));
+  const tell = () => w.tell(list());
+  const others = (project: string) => [...w.store().everyProject.filter((p) => p !== project), ...w.never()];
+  const sessionsOf = (project: string) => w.store().everySession.filter((s) => s.project === project);
+  const one = (project: string): InBin => {
+    const b = w.store().thrown(project);
+    if (!b) throw Error('This project isn’t in the bin anymore.');
+    if (going.has(project)) throw Error('It is being thrown away right now.');
+    return b;
+  };
+  const forget = async (project: string) => { await w.forget(project, w.store().forget(project)); };
+  /** `asked`: the person pressed it, so what changed meanwhile doesn't hold it. */
+  const empty = async (b: InBin, asked: boolean) => {
+    going.add(b.path);
+    try {
+      let folders: string[];
+      if (isGone(b.path)) {
+        // taken away by hand, or an earlier try got no further than the project itself
+        folders = leftOf(b.beside ?? [], others(b.path));
+        if (folders.length && !asked) throw Error(`The project is gone, but this is still there: ${folders.join(', ')}.`);
+      } else {
+        if (!existsSync(b.path)) { if (asked) throw Error('Its folder isn’t there now. If it is on another drive, connect that.'); return; }
+        const all = await foldersOf(b.path, others(b.path));
+        if ('stays' in all) throw Error(all.stays);
+        if (!asked && await changedSince(all.folders, b.at)) throw Error('Something in its folder changed after you threw it away, so Cairvio left it there.');
+        folders = all.folders;
+        // kept before the first one goes, so what is left is still known when the program stops halfway
+        w.store().throwAway({ ...b, beside: folders.slice(1) });
+      }
+      const left = await emptyOut(folders, w.trash);
+      if (left.length) throw Error(existsSync(b.path) ? 'Your computer didn’t take the folder. Something can still be open in it: close that and try again.' : `The project is gone, but your computer didn’t take this yet: ${left.join(', ')}. Something can still be open in it: close that and try again.`);
+      await forget(b.path);
+    } catch (e) {
+      const now = w.store().thrown(b.path);
+      if (now) w.store().throwAway({ ...now, why: e instanceof Error ? e.message : String(e) });
+      throw e;
+    } finally { going.delete(b.path); tell(); }
+  };
+
+  handle('bin', list);
+  handle('bin-look', (project: string) => lookAt(w.known(project), others(project), w.made(project) !== undefined));
+  handle('bin-put', async (project: string, files: boolean) => {
+    w.known(project);
+    let beside: string[] = [];
+    if (files === true) {
+      w.mayChange(project);
+      const all = await foldersOf(project, others(project));
+      if ('stays' in all) throw Error(all.stays);
+      beside = all.folders.slice(1);
+    }
+    const busy = w.busy(project);
+    if (busy) throw Error(busy);
+    const sessions = sessionsOf(project);
+    // out of sight first, so nothing starts in it while the rest is being stopped
+    w.store().throwAway({ path: project, at: Date.now(), files: files === true, ...(beside.length ? { beside } : {}) });
+    await w.quiet(project, sessions);
+    tell();
+  });
+  handle('bin-back', (project: string) => { one(project); w.store().putBack(project); w.woke(sessionsOf(project)); tell(); });
+  handle('bin-now', async (project: string) => {
+    const b = one(project);
+    if (!b.files) throw Error('Its folder stays on your computer. Cairvio only let go of it.');
+    await empty(b, true);
+  });
+  return {
+    open: (path, last) => {
+      if (going.has(path)) throw Error('It is being thrown away right now.');
+      const was = w.store().thrown(path), project = w.store().addProject(path, last);
+      if (was) { w.woke(sessionsOf(path)); tell(); }
+      return project;
+    },
+    daily: async () => { for (const b of [...w.store().bin]) if (b.files && Date.now() >= untilOf(b.at) && !going.has(b.path) && w.store().thrown(b.path) === b) await empty(b, false).catch(() => undefined); },
+  };
+}

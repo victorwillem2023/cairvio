@@ -10,6 +10,14 @@ const on = <T>(name: string) => (cb: (value: T) => void) => {
 const api: Api = {
   projects: () => ipcRenderer.invoke('projects'),
   addProject: (path) => ipcRenderer.invoke('add-project', path),
+  bin: {
+    list: () => ipcRenderer.invoke('bin'),
+    look: (project) => ipcRenderer.invoke('bin-look', project),
+    put: (project, files) => ipcRenderer.invoke('bin-put', project, files),
+    back: (project) => ipcRenderer.invoke('bin-back', project),
+    now: (project) => ipcRenderer.invoke('bin-now', project),
+    onChange: on('bin'),
+  },
   nearby: () => ipcRenderer.invoke('nearby'),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),

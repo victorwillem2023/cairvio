@@ -900,10 +900,34 @@ export interface Local {
 /** `title`: what the session is called, when that isn't what was said. */
 export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean };
 
+/** What throwing a project away would do, read before the person chooses. */
+export interface Throwing {
+  /** Cairvio made it, so its folder goes along unless the person says otherwise. */
+  made: boolean;
+  /** Why its folder has to stay. Left out: it can go. */
+  stays?: string;
+  /** Whether git knows a copy of everything somewhere else. `none`: this is the only one. */
+  online: 'all' | 'part' | 'none';
+  /** The folders of sessions, that go along with it. */
+  sessions: number;
+}
+/** A project in the bin. */
+export interface Binned { path: string; name: string; at: number; /** When its folder goes to the computer's own bin. Left out: only Cairvio let go of it, and the folder stays. */ until?: number; why?: string; /** Its folder isn't there. */ away?: true }
+
 export interface Api {
   projects(): Promise<Project[]>;
   /** `path`: one that was found; without it the person picks a folder. */
   addProject(path?: string): Promise<Project | null>;
+  bin: {
+    list(): Promise<Binned[]>;
+    look(project: string): Promise<Throwing>;
+    /** `files`: its folder too, after thirty days. */
+    put(project: string, files: boolean): Promise<void>;
+    back(project: string): Promise<void>;
+    /** Doesn't wait for the thirty days. */
+    now(project: string): Promise<void>;
+    onChange(cb: (all: Binned[]) => void): () => void;
+  };
   /** The folders on this computer with git in them that aren't open here yet. */
   nearby(): Promise<{ found: Nearby[]; /** False when the time was up first. */ all: boolean }>;
   agents(): Promise<Agents>;

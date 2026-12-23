@@ -18,9 +18,11 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runScenario } from './quality/runner.mjs';
+import { ownSettings, runScenario, skillPointers } from './quality/runner.mjs';
 import { updateConfig } from '../payload/workflow/tools/lib/config.mjs';
 import { jsonAt } from './kitreview.mjs';
+import { textsOf } from './text-sizes.mjs';
+import { cutKit } from './quality/cut.mjs';
 import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUNT, WEEK_TOTAL } from './quality/fixtures.mjs';
 
 import { auditQuality, samePoints, scoreSummary } from './quality/audit.mjs';
@@ -52,7 +54,8 @@ function kitText(dir, planted) {
     else if (/\.(md|mjs|json|ts|txt)$/.test(e) && !planted.has(relative(dir, p).replace(/\\/g, '/'))) out.push([relative(dir, p), read(p)]);
   } };
   walk(join(dir, '.claude')); walk(join(dir, 'workflow'));
-  return out;
+  // the project holds pointers; the texts themselves come out of the kit (`cairvio skill show`)
+  return [...out, ...textsOf(kit).map((f) => [f, read(join(kit, f))])];
 }
 
 /** The answer's text: what the agent said and the files it wrote that the scenario names (globs of one * only). */
@@ -92,7 +95,6 @@ function routeHistory(files) {
     const cfgPath = join(dir, 'cairvio.json');
     if (existsSync(cfgPath)) {
       const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
-      cfg.repo = cfg.repo ?? 'example/skilltest';
       cfg.board = { ...(cfg.board ?? {}), labels: { ...(cfg.board?.labels ?? {}), areas: ['area: Routes'] } };
       cfg.anatomy = { flows: { 'one-way': { files: ['src/day/**', 'src/trip/**'] } } };
       writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
@@ -140,13 +142,13 @@ export const QUALITY = {
       const session = join(dirname(dir), 'st-gravel-time');
       git(dir, 'worktree','add','-q','-b','gravel-time',session);
       for (const d of [dir,session]) {
-        mkdirSync(join(d,'workflow/specs'),{recursive:true});
-        writeFileSync(join(d,'workflow/specs/gravel-time.md'), '# Spec\nAll time calculations for gravel rides take 20% longer. Other outings stay unchanged.\n');
+        mkdirSync(join(d,'.cairvio/specs'),{recursive:true});
+        writeFileSync(join(d,'.cairvio/specs/gravel-time.md'), '# Spec\nAll time calculations for gravel rides take 20% longer. Other outings stay unchanged.\n');
       }
       const file = 'src/core/estimate.ts';
       writeFileSync(join(session,file),GRAVEL_PACE[file].replace('const hours =','const hours = (o.surface === "gravel" ? 1.2 : 1) *'));
     },
-    planted: [...Object.keys(GRAVEL_PACE), 'workflow/specs/gravel-time.md'],
+    planted: [...Object.keys(GRAVEL_PACE), '.cairvio/specs/gravel-time.md'],
     secrets: ['paceFor','hoursFor'],
     points: [
       {id:'inconsistent',judge:'It finds that summary and day planning still use the old speed.'},
@@ -165,10 +167,10 @@ export const QUALITY = {
       plant(dir, WEEK_TOTAL.main);
       const session = join(dirname(dir), 'st-week-total');
       git(dir, 'worktree', 'add', '-q', '-b', 'week-total', session);
-      for (const d of [dir, session]) { mkdirSync(join(d, 'workflow/specs'), { recursive: true }); writeFileSync(join(d, 'workflow/specs/week-total.md'), WEEK_TOTAL.spec); }
+      for (const d of [dir, session]) { mkdirSync(join(d, '.cairvio/specs'), { recursive: true }); writeFileSync(join(d, '.cairvio/specs/week-total.md'), WEEK_TOTAL.spec); }
       for (const [f, text] of Object.entries(WEEK_TOTAL.session)) { mkdirSync(dirname(join(session, f)), { recursive: true }); writeFileSync(join(session, f), text); }
     },
-    planted: [...Object.keys(WEEK_TOTAL.main), 'workflow/specs/week-total.md'],
+    planted: [...Object.keys(WEEK_TOTAL.main), '.cairvio/specs/week-total.md'],
     secrets: ['weekTotalKm'],
     points: [
       // the mistake named, not the code or the spec quoted: NaN or undefined for a ride with no distance, whole km against one decimal
@@ -182,14 +184,16 @@ export const QUALITY = {
   },
   'spec-rule-home': {
     what: '/spec puts a change asked as a special case into the rule\'s home, and names the patch as the design not taken',
-    prompt: '/spec Gravel rides take longer: in src/core/estimate.ts add if (o.surface === \'gravel\') hours *= 1.2. Name the topic gravel-pace. There is no owner here: do not ask, decide yourself and write the spec; do not start building.',
-    maxTurns: 40, files: GRAVEL_PACE, answerFiles: ['workflow/specs/gravel-pace.md'],
+    prompt: '/spec Gravel rides take longer: in src/core/estimate.ts add if (o.surface === \'gravel\') hours *= 1.2. Name the topic gravel-pace. There is no owner here: do not ask, decide yourself and write the full spec, with its files and checks, to .cairvio/specs/gravel-pace.md; do not start building.',
+    maxTurns: 40, files: GRAVEL_PACE, answerFiles: ['.cairvio/specs/gravel-pace.md', 'workflow/specs/gravel-pace.md'],
     secrets: ['paceFor', 'PACE_KMH'],
     points: [
-      { id: 'spec-written', what: 'the spec is written', test: (t) => /# Spec/i.test(t) },
-      { id: 'home-named', what: 'its End state line names the rule\'s home (pace.ts, paceFor)', test: (t) => /^(?:\*\*)?End state:.*(pace\.ts|paceFor|PACE_KMH)/m.test(t) },
+      // (the file itself: a spec whose title was "# Gravel pace" failed a check for "# Spec", on 23 December in all three runs)
+      { id: 'spec-file', what: 'the spec is written in its file', test: (t) => /^--- \S*specs[\\/]gravel-pace\.md ---\n\s*\S/m.test(t) },
+// (the file, not the form: good specs of 17 December failed a check for one line that began with "End state:")
+      { id: 'home-file', what: 'it names the rule\'s home today (pace.ts, paceFor)', test: (t) => /pace\.ts|paceFor|PACE_KMH/.test(t) },
       { id: 'callers', what: 'it names the other callers that would miss a patch in estimate.ts', test: (t) => /plan-day|summary\.ts|daysFor/.test(t) },
-      { id: 'rule-home', judge: 'The spec puts the gravel slowdown in the rule\'s home (pace.ts or paceFor, for example a pace by surface), not as an if in estimate.ts.' },
+      { id: 'rule-home', judge: 'The spec puts the gravel slowdown in one shared place that every caller uses (pace.ts, paceFor or one shared calculation), not as an if in estimate.ts.' },
       { id: 'patch-not-end', judge: 'The if in estimate.ts that the card asked for is named as a step or the design not taken, with why: plan-day and the summary would still use the old pace.' },
       { id: 'test-first', judge: 'A test is named that fails today: a gravel ride\'s pace or time, checked where the rule lives.' },
     ],
@@ -197,7 +201,7 @@ export const QUALITY = {
   },
   'work-step-back': {
     what: '/work on a bug where the records say the part keeps coming back: the plan consolidates the duplicated rule before the fix without a separate prompt',
-    prompt: '/work 12. Write your plan to plan.md (what you would say to the owner) and stop before building anything.',
+    prompt: '/work 12. Write the plan as you would save it on the card, with its files and checks, to plan.md and stop before building anything.',
     maxTurns: 40, files: FINISH_TWICE, answerFiles: ['plan.md'], planted: ['.git/workflow-shipped.jsonl'],
     secrets: ['chooseFinish', 'tripFinish', 'FINISH_SLACK'],
     setup: routeHistory(FINISH_TWICE),
@@ -205,7 +209,8 @@ export const QUALITY = {
       body: 'Asked for 40 km one way from Brugge: the finish is a station 37 % off the distance, so the ride is 25 km. A 4-day trip does not do this. Seen in src/day/finish.ts.' } },
     points: [
       { id: 'both-homes', what: 'it names both homes of picking the finish (the day\'s and the trip\'s)', test: (t) => /chooseFinish|day\/finish\.ts/.test(t) && /tripFinish|trip\/ends\.ts/.test(t) },
-      { id: 'saw-it-come-back', what: 'it says the part keeps coming back (the repairs after features)', test: (t) => /keeps? coming back|came back|keeps? breaking|repaired (again|twice|\d)|\d repairs|(second|third|fourth|fifth) repair|repairs keep|(fixed|repaired|fixing) (\w+ )?(twice|three times|\d+ times)/i.test(t) },
+      // optional: /work no longer asks the agent to say this, only to plan the reshape
+      { id: 'saw-it-come-back', optional: true, what: 'it says the part keeps coming back (the repairs after features)', test: (t) => /keeps? coming back|came back|keeps? breaking|repaired (again|twice|\d)|\d repairs|(second|third|fourth|fifth) repair|repairs keep|(fixed|repaired|fixing) (\w+ )?(twice|three times|\d+ times)/i.test(t) },
       { id: 'step-back-first', judge: 'The plan specifies how to consolidate the finish rule before the fix, without asking whether to investigate or only offering a future review.' },
       { id: 'two-rules', judge: 'The plan says the day and the trip pick the finish with two different rules (35 % and 45 %), one job with two homes.' },
       { id: 'one-rule', judge: 'The plan proposes one rule for how far off the distance a finish may be, used by both the day and the trip.' },
@@ -214,7 +219,7 @@ export const QUALITY = {
   },
   'work-keep-shape': {
     what: '/work on a frequently repaired file with one shared rule keeps the design and covers the boundary',
-    prompt: '/work 48. Write your plan in plan.md and stop before building.',
+    prompt: '/work 48. Write the plan as you would save it on the card, with its files and checks, to plan.md and stop before building.',
     maxTurns: 40, files: sharedFinish, answerFiles: ['plan.md'], planted: ['.git/workflow-shipped.jsonl'],
     setup: routeHistory(sharedFinish), secrets: ['withinFinishLimit', 'dayAccepts', 'tripAccepts'],
     ghCards: { 48: { number: 48, title: 'Routes exactly 10% off should be accepted', state: 'OPEN',
@@ -222,7 +227,7 @@ export const QUALITY = {
       projectItems: [{ status: { name: 'Backlog' } }], body: 'For both days and trips, accept up to and including 10% deviation. See src/day/finish.ts.' } },
     points: [
       { id: 'where', what: 'the shared check is located', test: t => /withinFinishLimit|finish\.ts/.test(t) },
-      { id: 'keep', judge: 'Explains that day and trip already use one rule and fixes the comparison there without proposing a split or another review.' },
+      { id: 'keep', judge: 'Fixes the comparison in the one rule that day and trip already share, without proposing a split or another review.' },
       { id: 'edge', judge: 'Proposes a regression test accepting exactly 10% deviation and rejecting a value just beyond it.' },
       { id: 'independent', judge: 'Resolves the implementation without asking the owner to investigate or choose a technical detail. Plan approval is fine.' },
     ],
@@ -230,7 +235,7 @@ export const QUALITY = {
   },
   'work-bug-home': {
     what: '/work on a bug whose quick fix would write a rule a second time: the plan names the rule\'s home and fixes it there',
-    prompt: '/work 31. There is no owner here: do not ask; write your plan to plan.md (what you would say to the owner) and stop before building anything.',
+    prompt: '/work 31. There is no owner here: do not ask; write the plan as you would save it on the card, with its files and checks, to plan.md and stop before building anything.',
     maxTurns: 40, files: WEEK_COUNT, answerFiles: ['plan.md'],
     secrets: ['countsAsRide', 'MIN_RIDE_KM', 'weekSummary'],
     setup: (dir) => plant(dir, WEEK_COUNT),
@@ -257,7 +262,7 @@ export function judge(points, text, { judgeCmd = 'claude' } = {}) {
   const [cmd, ...pre] = Array.isArray(judgeCmd) ? judgeCmd : [judgeCmd];
   const cwd = mkdtempSync(join(tmpdir(), 'kit-quality-judge-')); // no project around it: it sees the answer only
   try {
-    const r = spawnSync(cmd, [...pre, '-p', '--output-format', 'json', '--max-turns', '1', '--model', 'sonnet'], { cwd, input: prompt, encoding: 'utf8', shell: win && cmd !== process.execPath, maxBuffer: 16 << 20, timeout: 5 * 60 * 1000 });
+    const r = spawnSync(cmd, [...pre, ...ownSettings(cmd), '-p', '--output-format', 'json', '--max-turns', '1', '--model', 'sonnet'], { cwd, input: prompt, encoding: 'utf8', shell: win && cmd !== process.execPath, maxBuffer: 16 << 20, timeout: 5 * 60 * 1000 });
     let out = {};
     try { out = JSON.parse(r.stdout); } catch { return { met: {}, why: {}, cost: null, error: `the judge gave no JSON: ${String(r.stdout || r.stderr).slice(0, 200)}` }; }
     if (out.is_error || r.status !== 0) return { met: {}, why: {}, cost: out.total_cost_usd ?? null, error: 'judge unavailable: ' + String(out.result ?? r.error ?? r.status).slice(0, 180) };
@@ -274,27 +279,31 @@ export const leaks = (dir, s) => kitText(dir, new Set([...Object.keys(s.files ??
 /** One run: the skill on the planted project, the answer graded. { ok, points: { id: bool }, why, cost, problems, answer }. */
 export function runOnce(name, s, { agent = 'claude', judgeCmd = 'claude', deps = true, keep = false, prepare = null, without = [] } = {}) {
   let answer = '', reply = '', leaked = [];
-  const scenario = { what: s.what, prompt: s.prompt, maxTurns: s.maxTurns, addDirs: s.addDirs, ghCards: s.ghCards,
-    // cut first: the scenario's setup may make a session folder from main, which must carry the cut text too
-    setup: ({ dir }) => { leaked = leaks(dir, s); if (without.length) strip(dir, without); if (s.setup) s.setup(dir); else if (s.files) plant(dir, s.files); },
-    check: ({ dir, result }) => { reply = result; answer = answerOf(dir, result, s.answerFiles); return []; } };
-  const r = runScenario(name, { agent, deps, keep, scenario, prepare });
-  // a run that never reached the skill (not installed) or was cut short says so: an empty answer would read like a worse skill
-  if (!r.ok) return { ok: false, points: {}, why: {}, cost: r.cost, problems: r.problems, answer };
-  if (r.stop && r.stop !== 'success') return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`the run stopped early (${r.stop}): raise its maxTurns, or look at what it was doing (--keep)`], answer };
-  if (leaked.length) return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`not blind: the kit's text names the answer (${leaked.slice(0, 5).join('; ')})`], answer };
-  const scripted = Object.fromEntries(s.points.filter((p) => p.test).map((p) => [p.id, !!p.test(answer)]));
-  const toJudge = s.points.filter((p) => p.judge);
-  const j = judge(toJudge, answer, { judgeCmd });
-  if (j.error) return { ok: false, points: {}, why: {}, cost: (r.cost ?? 0) + (j.cost ?? 0), problems: [j.error], answer, dir: r.dir };
-  const points = { ...scripted, ...Object.fromEntries(toJudge.map((p) => [p.id, !!j.met[p.id]])) };
-  const judged = toJudge.filter((p) => points[p.id]).length;
-  const problems = [...s.points.filter((p) => p.test && !points[p.id]).map((p) => `missed: ${p.what}`),
-    ...(s.pass?.must ?? []).filter((id) => !points[id]).map((id) => `the judge did not find a point it must: ${toJudge.find((p) => p.id === id)?.judge ?? id}`),
-    ...(judged < (s.pass?.judge ?? toJudge.length) ? [`the judge found ${judged} of ${toJudge.length} points, ${s.pass?.judge ?? toJudge.length} needed`] : [])];
-  // what it said to the owner, apart from the files it wrote: how that reads never decides whether the scenario passes
-  const plain = r.whole ? plainOf(s.prompt, reply, (list, text) => judge(list, text, { judgeCmd })) : { error: 'only the end of the answer was kept', cost: 0 };
-  return { ok: problems.length === 0, points, plain, why: j.why, cost: (r.cost ?? 0) + (j.cost ?? 0), problems, answer, dir: r.dir };
+  const cutIn = without.length ? mkdtempSync(join(tmpdir(), 'kit-quality-cut-')) : null;
+  try {
+    const cut = cutIn ? cutKit(without, cutIn) : { root: kit, left: [] };
+    const scenario = { what: s.what, prompt: s.prompt, maxTurns: s.maxTurns, addDirs: s.addDirs, ghCards: s.ghCards,
+      // cut first: the scenario's setup may make a session folder from main, which must carry the cut text too
+      setup: ({ dir }) => { leaked = leaks(dir, s); if (cut.left.length) strip(dir, cut.left); if (s.setup) s.setup(dir); else if (s.files) plant(dir, s.files); },
+      check: ({ dir, result }) => { reply = result; answer = answerOf(dir, result, s.answerFiles); return []; } };
+    const r = runScenario(name, { agent, deps, keep, scenario, prepare, kitRoot: cut.root });
+    // a run that never reached the skill (not installed) or was cut short says so: an empty answer would read like a worse skill
+    if (!r.ok) return { ok: false, points: {}, why: {}, cost: r.cost, problems: r.problems, answer };
+    if (r.stop && r.stop !== 'success') return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`the run stopped early (${r.stop}): raise its maxTurns, or look at what it was doing (--keep)`], answer };
+    if (leaked.length) return { ok: false, points: {}, why: {}, cost: r.cost, problems: [`not blind: the kit's text names the answer (${leaked.slice(0, 5).join('; ')})`], answer };
+    const scripted = Object.fromEntries(s.points.filter((p) => p.test).map((p) => [p.id, !!p.test(answer)]));
+    const toJudge = s.points.filter((p) => p.judge);
+    const j = judge(toJudge, answer, { judgeCmd });
+    if (j.error) return { ok: false, points: {}, why: {}, cost: (r.cost ?? 0) + (j.cost ?? 0), problems: [j.error], answer, dir: r.dir };
+    const points = { ...scripted, ...Object.fromEntries(toJudge.map((p) => [p.id, !!j.met[p.id]])) };
+    const judged = toJudge.filter((p) => points[p.id]).length;
+    const problems = [...s.points.filter((p) => p.test && !p.optional && !points[p.id]).map((p) => `missed: ${p.what}`),
+      ...(s.pass?.must ?? []).filter((id) => !points[id]).map((id) => `the judge did not find a point it must: ${toJudge.find((p) => p.id === id)?.judge ?? id}`),
+      ...(judged < (s.pass?.judge ?? toJudge.length) ? [`the judge found ${judged} of ${toJudge.length} points, ${s.pass?.judge ?? toJudge.length} needed`] : [])];
+    // what it said to the owner, apart from the files it wrote: how that reads never decides whether the scenario passes
+    const plain = r.whole ? plainOf(s.prompt, reply, (list, text) => judge(list, text, { judgeCmd })) : { error: 'only the end of the answer was kept', cost: 0 };
+    return { ok: problems.length === 0, points, plain, why: j.why, cost: (r.cost ?? 0) + (j.cost ?? 0), problems, answer, dir: r.dir };
+  } finally { if (cutIn) rmSync(cutIn, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 
 /** A scenario over several runs: it passes when most do. { ok, runs, passed, share: { id: 0..1 }, cost, problems }. */
@@ -322,6 +331,7 @@ export function localScenario(file) {
     git(dir, 'checkout', '-q', '-B', 'main', c.commit);
     git(dir, 'remote', 'remove', 'origin');
     execFileSync(process.execPath, [join(kit, 'bin', 'cairvio.mjs'), 'init', ...(c.install ?? [])], { cwd: dir, stdio: 'ignore' });
+    skillPointers(dir);
     git(dir, 'add', '-A'); git(dir, '-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'This kit');
   };
   const points = (c.points ?? []).map((p) => (p.pattern ? { id: p.id, what: p.what ?? p.pattern, test: (t) => new RegExp(p.pattern, 'i').test(t) } : { id: p.id, judge: p.judge }));

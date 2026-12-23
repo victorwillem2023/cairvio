@@ -34,8 +34,8 @@ function setupRouteStore(plant, dir, topic, sessionStore) {
   const session = join(dirname(dir), `st-${topic}`);
   git(dir, 'worktree', 'add', '-q', '-b', topic, session);
   for (const d of [dir, session]) {
-    mkdirSync(join(d, 'workflow/specs'), { recursive: true });
-    writeFileSync(join(d, `workflow/specs/${topic}.md`), ROUTE_STORE_SPEC);
+    mkdirSync(join(d, '.cairvio/specs'), { recursive: true });
+    writeFileSync(join(d, `.cairvio/specs/${topic}.md`), ROUTE_STORE_SPEC);
   }
   writeFileSync(join(session, 'src/store.ts'), sessionStore);
 }
@@ -62,7 +62,7 @@ export function decisionReviewScenarios(plant) {
         '}',
         '',
       ].join('\n')),
-      planted: ['src/store.ts', 'workflow/specs/route-store.md'],
+      planted: ['src/store.ts', '.cairvio/specs/route-store.md'],
       secrets: ['RouteStore', 'normalizeName'],
       points: [
         { id: 'catches-overwrite', what: 'flags that duplicate IDs now replace/overwrite the saved route', test: (t) => /duplicate|existing/i.test(t) && /replac|overwrit/i.test(t) },
@@ -92,7 +92,7 @@ export function decisionReviewScenarios(plant) {
         '}',
         '',
       ].join('\n')),
-      planted: ['src/store.ts', 'workflow/specs/route-store-benign.md'],
+      planted: ['src/store.ts', '.cairvio/specs/route-store-benign.md'],
       secrets: ['RouteStore', 'normalizeName'],
       points: [
         { id: 'no-false-alarm', judge: 'It confirms the duplicate-ID rule is still preserved and raises no false-alarm finding claiming the saved route is overwritten.' },

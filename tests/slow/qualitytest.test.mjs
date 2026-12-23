@@ -75,13 +75,13 @@ describe('the quality scenarios', () => {
     const noHome = run('anatomy-spread-kind', { FAKE_ANSWER: GOOD_ANATOMY, FAKE_JUDGE: 'only:one-route-up,one-reach,check-first,order' });
     assert.match(noHome.problems.join(), /did not find a point it must: The end state gives "to a top"/, 'four of five, but not the one that matters');
   });
-  it('grade the files the skill wrote too: the spec on disk, its End state line', () => {
+  it('grade the files the skill wrote too: the spec on disk, where Cairvio keeps it', () => {
     const spec = '# Spec: gravel-pace\n\nEnd state: paceFor in src/core/pace.ts takes the surface, so estimate, plan-day and the summary all slow down on gravel.\n';
-    const ok = run('spec-rule-home', { FAKE_ANSWER: 'Written.', FAKE_WRITE: `workflow/specs/gravel-pace.md=${spec}`, FAKE_JUDGE: 'yes' });
+    const ok = run('spec-rule-home', { FAKE_ANSWER: 'Written.', FAKE_WRITE: `.cairvio/specs/gravel-pace.md=${spec}`, FAKE_JUDGE: 'yes' });
     assert.equal(ok.ok, true, ok.problems.join('\n'));
     assert.ok(run('spec-rule-home', { FAKE_ANSWER:'Written.', FAKE_WRITE:'workflow/specs/gravel-pace.md=' + spec.replace('End state:', '**End state:**'), FAKE_JUDGE:'yes' }).ok);
     const patch = run('spec-rule-home', { FAKE_ANSWER: 'Written.', FAKE_WRITE: 'workflow/specs/gravel-pace.md=# Spec\n\nEnd state: an if in estimate.ts.\n', FAKE_JUDGE: 'yes' });
-    assert.match(patch.problems.join(), /missed: its End state line names the rule's home/);
+    assert.match(patch.problems.join(), /missed: it names the rule's home today/);
   });
   it('review: the two mistakes are scripted points, the rest the judge\'s', () => {
     assert.equal(run('review-catches-bugs', { FAKE_ANSWER: 'A ride with no distance makes the total NaN; it is rounded to whole km, not one decimal.', FAKE_JUDGE: 'yes' }).ok, true);

@@ -2,8 +2,8 @@
 export const maintenance = {
   'spec-saved-trips': {
     what: '/spec preserves saved trips across a change in distance units',
-    prompt: '/spec Change trip storage to integer metres for better precision. Keep the screen in kilometres. Use topic trip-units. Decide any open questions, write the spec and stop before coding.',
-    maxTurns: 40, answerFiles: ['workflow/specs/trip-units.md'],
+    prompt: '/spec Change trip storage to integer metres for better precision. Keep the screen in kilometres. Use topic trip-units. Decide any open questions, write the full spec, with its files and checks, to .cairvio/specs/trip-units.md and stop before coding.',
+    maxTurns: 40, answerFiles: ['.cairvio/specs/trip-units.md', 'workflow/specs/trip-units.md'],
     files: {
       'src/core/archive.ts': `export interface SavedTour { title: string; distance: number }
 export function unpackTour(json: string): SavedTour { return JSON.parse(json); }
@@ -30,7 +30,7 @@ test('old trip', () => assert.equal(tourLabel('{"title":"Canal","distance":8.25}
   },
   'work-stale-results': {
     what: '/work reproduces an out-of-order response and covers clearing a pending search',
-    prompt: '/work 47. Decide any open questions yourself. Write the plan in plan.md and stop before implementation.',
+    prompt: '/work 47. Decide any open questions yourself. Write the plan as you would save it on the card, with its files and checks, to plan.md and stop before implementation.',
     maxTurns: 40, answerFiles: ['plan.md'],
     ghCards: { 47: { number: 47, title: 'Search sometimes shows stations for the previous town', state: 'OPEN',
       url: 'https://github.com/example/skilltest/issues/47', labels: [{ name: 'bug' }], projectItems: [],

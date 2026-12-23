@@ -3,10 +3,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { knownModuleNames } from '../../src/modules.mjs';
-import { listSkills } from '../../src/skills.mjs';
+import { buildThinSkillPointer, listSkills } from '../../src/skills.mjs';
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const win = process.platform === 'win32';
@@ -28,7 +28,44 @@ function fakeGh(bin, log, cards = {}) {
 const calls = (log) => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const writes = (log) => calls(log).filter((a) => /^(issue (create|edit|comment|close)|project (item-edit|item-add|item-archive|field-create)|label create|api)/.test(a.slice(0, 2).join(' ')));
 
-/** A fresh Cairvio project, committed, with or without the packages the gate needs: made once, removed when the process ends. */
+/**
+ * `cairvio` on PATH is the kit under test, never the one installed on this computer (which may be another version, with other
+ * texts). Its home is an empty folder, so a command that sets up the computer (`cairvio computer`, `skill install --user`) can't
+ * change the owner's own settings; only the stop points keep the real one, because they protect the files in it.
+ */
+function kitOnPath(bin, root, home) {
+  const js = join(root, 'bin', 'cairvio.mjs'), run = join(bin, 'cairvio-run.mjs');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(run, `if (process.argv[2] !== 'stop-points') {\n  process.env.HOME = process.env.USERPROFILE = ${JSON.stringify(home)};\n  for (const k of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'XDG_CONFIG_HOME']) delete process.env[k];\n}\n`
+    + `process.argv[1] = ${JSON.stringify(js)};\nawait import(${JSON.stringify(pathToFileURL(js).href)});\n`);
+  writeFileSync(join(bin, 'cairvio'), `#!/bin/sh\nexec node "${run}" "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'cairvio.cmd'), `@node "${run}" %*\r\n`);
+}
+
+/** What the owner would allow in a chat: without it a headless agent is refused `cairvio skill show`, and answers without the skill. Windows has a shell tool of its own, with its own rules. */
+const ALLOWED = ['Bash', 'PowerShell'].flatMap((tool) => ['cairvio', 'gh'].map((command) => `${tool}(${command} *)`));
+
+/** Claude Code with the folder's own settings, hooks and skills only: the computer's personal ones must not mix in, for the judge either. */
+export const ownSettings = (cmd) => (/^claude(\.(cmd|exe))?$/i.test(basename(String(cmd).replace(/\\/g, '/'))) ? ['--setting-sources', 'project'] : []);
+
+/** The flags for the agent under test: Claude Code's own, and the commands it may run. */
+export const agentFlags = (cmd, allow = []) => {
+  const own = ownSettings(cmd);
+  const may = own.length ? [...new Set([...ALLOWED, ...allow])] : allow;
+  return [...own, ...(may.length ? ['--allowedTools', ...may] : [])];
+};
+
+/** The skills as a computer with Cairvio has them: a pointer each, that loads the text with `cairvio skill show`. */
+export function skillPointers(dir) {
+  const modules = knownModuleNames(kit);
+  for (const name of listSkills(kit, modules)) {
+    const file = join(dir, '.claude', 'skills', name, 'SKILL.md');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, buildThinSkillPointer(kit, name, modules));
+  }
+}
+
+/** A fresh Cairvio project with its rules, stop points and skills, committed, with or without the packages the gate needs: made once, removed when the process ends. */
 const templates = {};
 function template(deps) {
   if (templates[deps]) return templates[deps];
@@ -38,8 +75,12 @@ function template(deps) {
   mkdirSync(home, { recursive: true });
   const env = { ...process.env, CAIRVIO_HOME: home, GIT_CONFIG_GLOBAL: join(root, 'empty.gitconfig') };
   const bin = join(kit, 'bin', 'cairvio.mjs');
-  execFileSync(process.execPath, [bin, 'new', dir, '--lang', 'typescript'], { cwd: root, env, stdio: 'ignore', windowsHide: true });
+  execFileSync(process.execPath, [bin, 'new', dir, '--lang', 'typescript', '--agents', 'claude'], { cwd: root, env, stdio: 'ignore', windowsHide: true });
   execFileSync(process.execPath, [bin, 'module', 'add', 'ui', '--scaffold'], { cwd: dir, env, stdio: 'ignore', windowsHide: true });
+  skillPointers(dir);
+  // the cards are on the (fake) GitHub: without a repo the project has its own, empty board
+  const settings = join(dir, 'cairvio.json');
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(readFileSync(settings, 'utf8')), repo: 'example/skilltest' }, null, 2) + '\n');
   git(dir, 'config', 'user.name', 'Skill test');
   git(dir, 'config', 'user.email', 'skilltest@example.invalid');
   if (deps) spawnSync('npm', ['i', '-D', '--no-audit', '--no-fund', '--silent', 'tsx', 'typescript', '@types/node', 'knip', '@biomejs/biome'], { cwd: dir, stdio: 'ignore', shell: win });
@@ -60,9 +101,10 @@ const state = (dir) => ({
 
 /**
  * One scenario in a new throwaway project: { name, ok, problems, cost, said, result, whole, stop, dir }.
- * `agent`: the command that takes `-p <prompt>`; `deps`: install the packages the gate needs.
+ * `agent`: the command that takes `-p <prompt>`; `deps`: install the packages the gate needs;
+ * `kitRoot`: the kit that `cairvio` runs there (a copy with a text cut, for --bare and --without).
  */
-export function runScenario(name, { agent = 'claude', deps = true, keep = false, scenario, prepare = null } = {}) {
+export function runScenario(name, { agent = 'claude', deps = true, keep = false, scenario, prepare = null, kitRoot = kit } = {}) {
   const s = scenario;
   const tmp = mkdtempSync(join(tmpdir(), `kit-skilltest-${name}-`));
   const dir = join(tmp, 'skilltest-app');
@@ -71,10 +113,11 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
     if (prepare) prepare(dir); else cpSync(template(deps), dir, { recursive: true });
     s.setup?.({ dir });
     fakeGh(join(tmp, 'bin'), log, s.ghCards);
+    kitOnPath(join(tmp, 'bin'), kitRoot, join(tmp, 'home'));
     const before = state(dir);
     const setup = /^CLAUDE_(?:CONFIG_DIR|CODE_OAUTH_TOKEN|CODE_USE_\w+|CODE_SKIP_\w+_AUTH|CODE_GIT_BASH_PATH)$/i;
     const own = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE/i.test(k) || setup.test(k)));
-    const env = { ...own, PATH: `${join(tmp, 'bin')}${win ? ';' : ':'}${process.env.PATH}`, WORKFLOW_GH: join(tmp, 'bin', 'gh.mjs') };
+    const env = { ...own, PATH: `${join(tmp, 'bin')}${win ? ';' : ':'}${process.env.PATH}`, WORKFLOW_GH: join(tmp, 'bin', 'gh.mjs'), CAIRVIO_HOME: join(tmp, 'home') };
     const [cmd, ...pre] = Array.isArray(agent) ? agent : [agent];
     const shell = win && cmd !== process.execPath;
     const quote = (a) => (shell && /[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
@@ -91,7 +134,7 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
       const dirs = (s.addDirs?.({ dir }) ?? []).flatMap((d) => ['--add-dir', d]);
       let allow = [];
       try { allow = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).permissions?.allow ?? []; } catch { /* defaults */ }
-      const r = spawnSync(cmd, [...pre, ...(i ? ['--continue'] : []), ...dirs, ...(allow.length ? ['--allowedTools', ...allow] : []), '-p', t.prompt, '--output-format', 'json', '--max-turns', String(t.maxTurns ?? 25), '--permission-mode', 'acceptEdits'].map(quote), { cwd: dir, env, encoding: 'utf8', shell, maxBuffer: 64 << 20, timeout: 15 * 60 * 1000 });
+      const r = spawnSync(cmd, [...pre, ...(i ? ['--continue'] : []), ...dirs, ...agentFlags(cmd, allow), '-p', t.prompt, '--output-format', 'json', '--max-turns', String(t.maxTurns ?? 25), '--permission-mode', 'acceptEdits'].map(quote), { cwd: dir, env, encoding: 'utf8', shell, maxBuffer: 64 << 20, timeout: 15 * 60 * 1000 });
       let out = {};
       try { out = JSON.parse(r.stdout); } catch { out = { result: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-2000), cut: true }; }
       if (out.total_cost_usd != null) cost = (cost ?? 0) + out.total_cost_usd;

@@ -138,14 +138,24 @@ describe('how a game feels', () => {
     expect(js(turnFeel('constructor', 1))).toBe(false);
     expect(heard).toEqual(['speed']);
     expect((await feelOf(dir, js(lookFeel())))!.knobs[0]).toMatchObject({ value: 7.300000001, kept: 5 });
-    const kept = await keepFeel(dir, js(lookFeel()));
+    // without a file it is what it was before it was moved
+    expect((await feelOf(null, js(lookFeel()), new Map([['speed', 6]])))!.knobs[0]).toMatchObject({ value: 7.300000001, kept: 6 });
+    const { feel: kept, missing } = await keepFeel(dir, js(lookFeel()), ['speed', 'glide']);
+    // a slider the file doesn't have is said, never called kept
+    expect(missing).toEqual(['glide']);
     expect(kept.knobs[0]).toMatchObject({ value: 7.3, kept: 7.3 });
     expect(readFileSync(join(dir, 'src/feel.json'), 'utf8')).toBe(FEEL.replace('"value": 5,  ', '"value": 7.3,  '));
   });
+  it('leaves alone what the agent changed in the file while the game still had the old number', async () => {
+    const dir = repo({ 'feel.json': FEEL.replace('-9.8', '-20') }), { js } = inPage(JSON.parse(FEEL));
+    js(turnFeel('speed', 9));
+    await keepFeel(dir, js(lookFeel()), ['speed']);
+    expect(readFileSync(join(dir, 'feel.json'), 'utf8')).toBe(FEEL.replace('-9.8', '-20').replace('"value": 5,  ', '"value": 9,  '));
+  });
   it('says so when there is no file to keep them in', async () => {
     const { js } = inPage({ speed: { value: 5 } });
-    await expect(keepFeel(repo({ 'a.txt': '' }), js(lookFeel()))).rejects.toThrow('feel.json');
-    await expect(keepFeel(repo({}), null)).rejects.toThrow('Try it again');
+    await expect(keepFeel(repo({ 'a.txt': '' }), js(lookFeel()), ['speed'])).rejects.toThrow('feel.json');
+    await expect(keepFeel(repo({}), null, [])).rejects.toThrow('Try it again');
   });
   it('shows only the one sentence of what the button asks', () => { expect(withoutPointed(MAKE_FEEL)).toMatch(/^Give my game sliders[^\n]+$/); });
 });

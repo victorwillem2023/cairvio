@@ -1,5 +1,5 @@
 /** One number that decides how a game feels. `kept`: as it stands in the game's code; `value`: as the game has it now. */
-export interface Knob { key: string; name: string; under?: string; unit?: string; value: number; kept: number; min: number; max: number; step: number }
+export interface Knob { key: string; name: string; under?: string; unit?: string; value: number; kept: number; /** The person moved it and hasn't kept it. */ moved?: true; min: number; max: number; step: number }
 /** `file`: where they are kept, or null when the game has them on the page and no file with them was found. */
 export interface Feel { knobs: Knob[]; file: string | null }
 

@@ -75,12 +75,12 @@ export async function feelFile(folder: string, keys: string[]): Promise<{ path: 
   }
   return best;
 }
-/** What the game has now beside what its code says. */
-export async function feelOf(folder: string | null, page: unknown): Promise<Feel | null> {
+/** What the game has now beside what its code says. `before`: what a slider was before it was moved, for one that isn't in a file. */
+export async function feelOf(folder: string | null, page: unknown, before?: ReadonlyMap<string, number>): Promise<Feel | null> {
   const knobs = readFeel(page);
   if (!knobs) return null;
   const file = folder ? await feelFile(folder, knobs.map((k) => k.key)) : null, kept = file && parse(file.text);
-  return { file: file?.path ?? null, knobs: knobs.map((k) => { const v = kept && Object.hasOwn(kept, k.key) ? kept[k.key]?.value : undefined; return real(v) ? { ...k, kept: v } : k; }) };
+  return { file: file?.path ?? null, knobs: knobs.map((k) => { const v = kept && Object.hasOwn(kept, k.key) ? kept[k.key]?.value : undefined; return { ...k, kept: real(v) ? v : before?.get(k.key) ?? k.kept }; }) };
 }
 
 /** Floating numbers are never written as 0.30000000000000004. */
@@ -129,14 +129,15 @@ function placeOf(text: string, wanted: string): [number, number] | null {
   return found;
 }
 
-/** Puts what the person chose in the game's own code. Says what stands there now. */
-export async function keepFeel(folder: string, page: unknown): Promise<Feel> {
-  const now = await feelOf(folder, page);
+/** Puts what the person chose in the game's own code. `picked`: the sliders they moved: another number can differ because the agent just changed it there. Says what stands there now, and which of them the file doesn't have (`missing`). */
+export async function keepFeel(folder: string, page: unknown, picked: string[], before?: ReadonlyMap<string, number>): Promise<{ feel: Feel; missing: string[] }> {
+  const now = await feelOf(folder, page, before);
   if (!now) throw Error('Your game doesn’t say its numbers right now. Try it again once it runs.');
   if (!now.file) throw Error('The file with these numbers wasn’t found in your game. Ask your agent to put them in one “feel.json”.');
   const file = (await feelFile(folder, now.knobs.map((k) => k.key)))!, there = parse(file.text)!;
   // a slider that wasn't touched stays exactly as it is written
-  const moved = now.knobs.filter((k) => k.value !== k.kept && Object.hasOwn(there, k.key) && real(there[k.key]?.value));
+  const has = (key: string) => Object.hasOwn(there, key) && real(there[key]?.value) && now.knobs.some((k) => k.key === key);
+  const moved = now.knobs.filter((k) => picked.includes(k.key) && k.value !== k.kept && has(k.key));
   if (moved.length) await writeFile(join(folder, file.path), withValues(file.text, Object.fromEntries(moved.map((k) => [k.key, round(k.value, k.step)]))));
-  return { file: now.file, knobs: now.knobs.map((k) => (moved.includes(k) ? { ...k, value: round(k.value, k.step), kept: round(k.value, k.step) } : k)) };
+  return { feel: { file: now.file, knobs: now.knobs.map((k) => (moved.includes(k) ? { ...k, value: round(k.value, k.step), kept: round(k.value, k.step) } : k)) }, missing: picked.filter((k) => !has(k)) };
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { nativeImage, type WebContents } from 'electron';
 import { CLOCK, clockSource } from '../engine/clock';
-import { feelOf, keepFeel, lookFeel, turnFeel } from '../engine/feel';
+import { feelOf, keepFeel, lookFeel, readFeel, turnFeel } from '../engine/feel';
 import { insideNote, lookInside, pressInside, readInside } from '../engine/inside';
 import { keyOf, MOST_CALL, MOST_PLAY, said, spread, type Hands, type Move, type Playtester, type Saw } from '../engine/playtest';
 import { ring, Tape } from '../engine/tape';
@@ -18,8 +18,8 @@ interface With {
   folder: (session: string) => Promise<string | null>;
   mayChange: (session: string) => void;
   isGame: (folder: string) => Promise<boolean>;
-  /** Opens the app of the session again, as the person had it. */
-  reopen: (session: string) => Promise<unknown>;
+  /** Opens the app of the session again, as the person had it, on this page of it. Says whether that worked. */
+  reopen: (session: string, page: string) => Promise<boolean>;
   /** The folder for what the person points at in this session. */
   notes: (session: string) => string;
   project: (session: string) => string;
@@ -36,8 +36,10 @@ const EVERY = 150, TESTER_EVERY = 250, WIDE = 720, QUALITY = 72;
 const ASK = 500;
 /** Without a key or a click for this long nobody plays, and then nothing is kept. */
 const IDLE = 45_000;
-/** Runs in the page: somebody types words there, and those are nobody's business. */
-const TYPING = `(() => { const e = document.activeElement; return Boolean(e && (e.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.tagName))); })()`;
+/** Runs in the page: somebody types words there, and those are nobody's business. A frame that can't be looked into counts as one too. */
+const TYPING = `(() => { let e = document.activeElement; for (let i = 0; e && i < 20; i++) { let to = e.shadowRoot?.activeElement; if (!to && e.tagName === 'IFRAME') { try { to = e.contentDocument?.activeElement; } catch { /* not ours to see */ } if (!to) return true; } if (!to) break; e = to; } return Boolean(e && (e.isContentEditable || /^(?:INPUT|TEXTAREA|SELECT)$/.test(e.tagName))); })()`;
+/** These say nothing about what was typed. Every other key can be a letter on somebody's keyboard, also one that is called Semicolon. */
+const TELLS = (key: string) => !/^(?:Arrow\w+|Space|Enter|Escape|Tab|(?:Shift|Control|Alt|Meta)(?:Left|Right)?|F\d+|Home|End|PageUp|PageDown)$/.test(key);
 
 const small = (shot: Electron.NativeImage, width = WIDE) => (shot.getSize().width > width ? shot.resize({ width }) : shot);
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -54,20 +56,28 @@ export function handleGame(handle: Handle, w: With) {
   let tapes: Record<Whose, Tape> = { you: new Tape('you'), tester: new Tape('tester', MOST_PLAY + 60_000) };
   /** What the person looks back at. It stays as it was while the game goes on. */
   let held: Tape | null = null;
-  let test: { session: string; stop: AbortController; now: NonNullable<GameNow['tester']> } | null = null;
+  let test: { session: string; /** Where the game starts, and the page of it that the person was on. */ url: string; was: string; stop: AbortController; now: NonNullable<GameNow['tester']> } | null = null;
   /** The sliders the person moved and hasn't kept. A page that loads again would forget them. */
   let moved = new Map<string, number>();
+  /** The numbers as the game's code has them, since the last look. */
+  let kept = new Map<string, number>();
+  /** What a moved slider was before that, for a game whose numbers aren't in a file yet. */
+  let before = new Map<string, number>();
+  const forget = (key: string) => { moved.delete(key); before.delete(key); };
+  const withMoved = (f: Feel): Feel => { kept = new Map(f.knobs.map((k) => [k.key, k.kept])); return { ...f, knobs: f.knobs.map((k) => (moved.has(k.key) ? { ...k, moved: true as const } : k)) }; };
   const now = (session: string): GameNow => ({ session, rolling: on === session && tapes.you.frames.length > 1, tester: test?.session === session ? { ...test.now, found: [...test.now.found] } : null });
-  const news = () => { const s = test?.session ?? on; if (s) w.tell(now(s)); };
+  const news = () => { for (const s of new Set([test?.session, on])) if (s) w.tell(now(s)); };
 
   const inside = async (page: WebContents): Promise<Inside | null> => readInside(await within(page.executeJavaScript(lookInside()), 1500));
   const feelIn = (page: WebContents) => within(page.executeJavaScript(lookFeel()), 1500);
-  const again = async (page: WebContents) => { for (const [k, v] of moved) await within(page.executeJavaScript(turnFeel(k, v)), 1500); };
+  /** Gives the page the moved sliders again. Says whether it took them all: a game can set up its numbers long after it loaded. */
+  const again = async (page: WebContents) => { let all = true; for (const k of [...moved.keys()]) { const v = moved.get(k); if (v !== undefined && await within(page.executeJavaScript(turnFeel(k, v)), 1500) !== true) all = false; } return all; };
+  const againUntil = async (page: WebContents) => { for (let i = 0; i < 40 && moved.size && !page.isDestroyed(); i++) { if (await again(page).catch(() => false)) return; await wait(500); } };
 
   /** Keeps what the person plays, for as long as this page is open. */
   function roll(page: WebContents, session: string) {
     const tape = tapes.you, live = w.live(session)!;
-    let busy = false, asked = 0, typing = false, told = false, played = Date.now();
+    let busy = false, asked = 0, told = false, played = Date.now(), last: Promise<unknown> = Promise.resolve();
     const quiet = () => test?.now.busy || held || !live.shown || page.isLoadingMainFrame();
     const at = () => Date.now();
     const timer = setInterval(async () => {
@@ -76,7 +86,7 @@ export function handleGame(handle: Handle, w: With) {
       try {
         const when = at(), shot = await within(page.capturePage(), 1500);
         if (shot && !shot.isEmpty() && !quiet()) tape.add(when, small(shot).toJPEG(QUALITY));
-        if (when - asked >= ASK) { asked = when; const [i, t] = await Promise.all([inside(page), within(page.executeJavaScript(TYPING), 1000)]); typing = t === true; if (i) tape.state(when, insideNote(i)); }
+        if (when - asked >= ASK) { asked = when; const i = await inside(page); if (i) tape.state(when, insideNote(i)); }
         if (!told && tape.frames.length > 1) { told = true; news(); }
       } catch { /* the page went away */ } finally { busy = false; }
     }, EVERY);
@@ -85,14 +95,16 @@ export function handleGame(handle: Handle, w: With) {
       if (quiet()) return;
       if (!/^(?:mouseMove|mouseEnter|mouseLeave)$/.test(input.type)) played = at();
       const e = input as { type: string; key?: string; code?: string; button?: string };
-      const key = e.code?.replace(/^(?:Key|Digit)/, '') || e.key;
-      if (/^(?:rawKeyDown|keyDown)$/.test(e.type) && key && !typing) tape.key(at(), key, true);
-      else if (e.type === 'keyUp' && key) tape.key(at(), key, false);
+      const key = e.code?.replace(/^(?:Key|Digit|Numpad(?=\d))/, '') || e.key, when = at();
+      if (/^(?:rawKeyDown|keyDown)$/.test(e.type) && key) {
+        // asked at the key itself, because a field can have come in front just before it
+        last = last.then(async () => { if (!TELLS(key) || await within(page.executeJavaScript(TYPING), 400) === false) tape.key(when, key, true); }).catch(() => undefined);
+      } else if (e.type === 'keyUp' && key) last = last.then(() => tape.key(when, key, false));
       else if (e.type === 'mouseDown' || e.type === 'mouseUp') tape.key(at(), `Mouse ${e.button ?? 'left'}`, e.type === 'mouseDown');
     });
-    page.on('blur', () => tape.letGo(at()));
+    page.on('blur', () => { const when = at(); last = last.then(() => tape.letGo(when)); });
     page.on('console-message', (e) => { if (e.level === 'error' && !test?.now.busy) tape.fault(at(), e.message); });
-    page.on('did-stop-loading', () => { if (moved.size) setTimeout(() => { if (!page.isDestroyed()) void again(page); }, 150).unref(); });
+    page.on('did-stop-loading', () => { if (moved.size) setTimeout(() => { void againUntil(page); }, 150).unref(); });
     return () => clearInterval(timer);
   }
   let stopRolling = () => undefined as void;
@@ -103,12 +115,14 @@ export function handleGame(handle: Handle, w: With) {
     if (!live || !page) return false;
     const game = (folder ? await w.isGame(folder).catch(() => false) : false) || Array.isArray(await feelIn(page));
     if (!game || w.live(session)?.web !== page) return game;
-    if (on !== session) { on = session; tapes = { ...tapes, you: new Tape('you') }; held = null; moved = new Map(); }
+    if (on !== session) { on = session; tapes = { ...tapes, you: new Tape('you') }; held = null; moved = new Map(); before = new Map(); }
     if (!rolled.has(page)) {
       rolled.add(page);
       stopRolling();
       stopRolling = roll(page, session);
       page.once('destroyed', stopRolling);
+      // it loaded before anybody listened here
+      void againUntil(page);
     }
     news();
     return true;
@@ -145,12 +159,20 @@ export function handleGame(handle: Handle, w: With) {
   handle('game-feel', async (session: string): Promise<Feel | null> => {
     const page = w.live(session)?.web;
     if (!page || page.isLoadingMainFrame()) return null;
-    return feelOf(await w.folder(session).catch(() => null), await feelIn(page));
+    const folder = await w.folder(session).catch(() => null);
+    let from = await feelIn(page);
+    // changed code can come in without the page loading again, and brings the numbers of the code with it
+    if (!test?.now.busy && readFeel(from)?.some((k) => moved.has(k.key) && moved.get(k.key) !== k.value)) { await again(page); from = await feelIn(page); }
+    const feel = await feelOf(folder, from, before);
+    return feel && withMoved(feel);
   });
   handle('game-turn', async (key: string, value: number, done: boolean) => {
     const page = on ? w.live(on)?.web : null;
     if (!page || !Number.isFinite(value)) return;
-    if (await within(page.executeJavaScript(turnFeel(String(key), value)), 1500)) moved.set(String(key), value);
+    if (await within(page.executeJavaScript(turnFeel(String(key), value)), 1500)) {
+      const k = String(key), was = kept.get(k);
+      if (was === value) forget(k); else { if (!moved.has(k) && was !== undefined) before.set(k, was); moved.set(k, value); }
+    }
     // the keys belong to the game again, not to the slider
     if (done === true) page.focus();
   });
@@ -159,32 +181,48 @@ export function handleGame(handle: Handle, w: With) {
     const page = w.live(session)?.web, folder = await w.folder(session);
     if (!page) throw Error('Your game isn’t running.');
     if (!folder) throw Error('This work has no folder of its own anymore, so there is no place to keep it.');
-    const feel = await keepFeel(folder, await feelIn(page));
-    moved = new Map();
-    return feel;
+    await again(page);
+    const mine = [...moved], { feel, missing } = await keepFeel(folder, await feelIn(page), mine.map(([k]) => k), before);
+    // one that was pulled on meanwhile isn't kept yet
+    for (const [k, v] of mine) if (moved.get(k) === v && !missing.includes(k)) forget(k);
+    if (missing.length) throw Error(`${missing.map((k) => `“${feel.knobs.find((x) => x.key === k)?.name ?? k}”`).join(' and ')} couldn’t be kept: ${missing.length === 1 ? 'it isn’t' : 'they aren’t'} in ${feel.file} yet. Ask your agent to put ${missing.length === 1 ? 'it' : 'them'} there.`);
+    return withMoved(feel);
   });
 
   handle('game-play', async (session: string): Promise<string | null> => {
     if (test?.now.busy) return 'It is playing already.';
     if (w.busy()) return 'Cairvio is trying something in your app. Wait until that is done.';
-    const live = w.live(session), url = live?.opened;
-    if (!live || !url || !live.shown) return 'Open your game first.';
-    const stop = new AbortController(), tape = new Tape('tester', MOST_PLAY + 60_000);
-    test = { session, stop, now: { busy: true, doing: 'Opening your game', found: [] } };
-    tapes = { ...tapes, tester: tape };
+    const live = w.live(session), opened = live?.opened;
+    if (!live || !opened) return 'Open your game first.';
     held = null;
+    // somebody who looked back at a moment a second ago has the game coming back on the screen
+    for (let i = 0; i < 40 && !live.shown; i++) await wait(50);
+    if (!live.shown || w.live(session) !== live) return 'Open your game first.';
+    if (test?.now.busy) return 'It is playing already.';
+    // after the last playtest the game opened again where the person was, and a new player starts at the beginning
+    const url = test?.session === session && test.was === opened ? test.url : opened;
+    const was = live.at ?? opened, stop = new AbortController(), tape = new Tape('tester', MOST_PLAY + 60_000);
+    test = { session, url, was, stop, now: { busy: true, doing: 'Opening your game', found: [] } };
+    tapes = { ...tapes, tester: tape };
     const mine = test;
     news();
     live.drives(true);
     let page: WebContents | null = null;
     try {
       // a player of its own: nothing the person saved in the game is seen or changed
-      await live.open(url, w.project(session), w.notes(session), true);
+      const opening = live.open(url, w.project(session), w.notes(session), true);
+      // the page there is now, and no other one: what comes in its place is the person's own, with their saved game
       page = live.web;
       if (!page) throw Error('Your game was closed.');
       page.once('destroyed', () => stop.abort('Your game was closed.'));
-      const hands = await handsOf(page, tape, stop.signal, inside);
-      const end = await w.tester({
+      const halted = new Promise<void>((r) => { stop.signal.addEventListener('abort', () => r(), { once: true }); });
+      const came = await Promise.race([opening.then(() => true), halted.then(() => false), wait(25_000).then(() => false)]);
+      if (stop.signal.aborted || live.web !== page) throw Error('Your game was closed.');
+      if (!came) throw Error('Your game took too long to open.');
+      /** A game that hangs answers nothing anymore, and Stop still has to stop it. */
+      const orHalted = async <T>(what: Promise<T>): Promise<T> => { const done = await Promise.race([what, halted]); if (stop.signal.aborted) { what.catch(() => undefined); throw Error(String(stop.signal.reason)); } return done as T; };
+      const hands = await orHalted(handsOf(page, tape, stop.signal, inside));
+      const end = await orHalted(w.tester({
         folder: await w.folder(session).catch(() => null) ?? w.project(session), stop, hands,
         doing: (what) => { if (mine.now.busy) { mine.now.doing = what; news(); } },
         found: (f) => {
@@ -193,8 +231,7 @@ export function handleGame(handle: Handle, w: With) {
           tape.marks.push({ at, kind: f.kind, say: f.say });
           news();
         },
-      });
-      if (stop.signal.aborted) throw Error(String(stop.signal.reason));
+      }));
       if (end) mine.now.end = end;
     } catch (e) {
       mine.now.why = stop.signal.aborted ? String(stop.signal.reason) : e instanceof Error ? e.message : 'It stopped halfway.';
@@ -203,7 +240,11 @@ export function handleGame(handle: Handle, w: With) {
       live.drives(false);
       if (page && !page.isDestroyed() && page.debugger.isAttached()) page.debugger.detach();
       // only when the window still shows this game: the person can have gone somewhere else
-      if (w.live(session) === live && live.web === page && page) { await w.reopen(session).catch(() => undefined); for (let i = 0; i < 60 && live.web?.isLoadingMainFrame(); i++) await wait(50); await isIt(session).catch(() => false); }
+      if (w.live(session) === live && page && live.web === page) {
+        // what doesn't answer now still gets its page back: the tester's own would stand still for good
+        if (!(await w.reopen(session, was).catch(() => false)) && live.web === page) void live.open(was, w.project(session), w.notes(session));
+        for (let i = 0; i < 60 && live.web?.isLoadingMainFrame(); i++) await wait(50); await isIt(session).catch(() => false);
+      }
       news();
     }
     return null;
@@ -226,8 +267,10 @@ export function handleGame(handle: Handle, w: With) {
 
   return {
     /** The window shows something else, or nothing. */
-    closed: () => { stopTest('Your game was closed halfway.'); stopRolling(); on = null; held = null; moved = new Map(); },
+    closed: () => { stopTest('Your game was closed halfway.'); stopRolling(); on = null; held = null; moved = new Map(); before = new Map(); },
     playing: () => Boolean(test?.now.busy),
+    /** It plays, and nobody stopped it: its page stays. */
+    going: () => Boolean(test?.now.busy && !test.stop.signal.aborted),
   };
 }
 
@@ -242,17 +285,27 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   page.setBackgroundThrottling(false);
 
   /** How long the game ran before it was started over, so the recording is one line. */
-  let before = 0, loads = 0, played = 0;
+  let before = 0, loads = 0, stands = 0, played = 0;
   let down = new Map<string, NonNullable<ReturnType<typeof keyOf>>>(), pointer: { x: number; y: number; down: boolean } | null = null;
   const errors: string[] = [], heard = new Set<string>();
   let lastAt = 0;
   page.on('console-message', (e) => { if (e.level === 'error' && !signal.aborted) { tape.fault(lastAt, e.message); if (!heard.has(e.message) && errors.length < 12) { heard.add(e.message); errors.push(e.message.slice(0, 300)); } } });
   page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) loads++; });
 
+  // a message of the game holds the whole page until somebody answers it
+  way.on('message', (_e, method, params: { type?: string; message?: string }) => {
+    if (method !== 'Page.javascriptDialogOpening') return;
+    if (params.type !== 'beforeunload') errors.push(`The game showed a message and waited for an answer: “${String(params.message).slice(0, 200)}”. It is ${params.type === 'alert' ? 'closed' : 'answered with no'}.`);
+    void way.sendCommand('Page.handleJavaScriptDialog', { accept: params.type === 'alert' || params.type === 'beforeunload' }).catch(() => undefined);
+  });
+  // a game that asks “leave this page?” would never start over
+  page.on('will-prevent-unload', (e) => e.preventDefault());
+  const send = (what: string, how: object) => within(way.sendCommand(what, how), 3000);
+
   const stopped = () => { if (signal.aborted) throw Error(String(signal.reason)); };
   const ask = <T>(code: string, ms = 3000) => within(page.executeJavaScript(`window.${CLOCK}?.${code}`) as Promise<T>, ms);
-  const still = (on: boolean) => way.sendCommand('Animation.setPlaybackRate', { playbackRate: on ? 0 : 1 }).catch(() => undefined);
-  const hold = async () => { await ask('hold()'); await still(true); };
+  const still = (on: boolean) => send('Animation.setPlaybackRate', { playbackRate: on ? 0 : 1 });
+  const hold = async () => { await ask('hold()'); await still(true); stands = loads; };
   const time = async () => { const t = await ask<number>('now()'); if (t !== null && t !== undefined) lastAt = Math.max(lastAt, before + t); return lastAt; };
   /** The page as it is now, on the recording and for the tester. */
   const shoot = async (): Promise<{ at: number; jpeg: Buffer } | null> => {
@@ -265,18 +318,35 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   const loaded = async () => { for (let i = 0; i < 200 && page.isLoadingMainFrame() && !signal.aborted; i++) await wait(50); stopped(); };
   const start = async () => {
     before = lastAt;
+    const nth = loads;
     page.reload();
-    await wait(80);
+    for (let i = 0; i < 60 && loads === nth && !signal.aborted; i++) await wait(50);
     await loaded();
+    if (loads === nth) throw Error('The game would not start over.');
     // what a game shows first can wait for its own pictures and a countdown
     await wait(900);
     await hold();
   };
 
+  /** The page can load again while the tester thinks: the agent changed the code, or the person pressed Reload. Then its clock is a new one. */
+  const caught = async (): Promise<string> => {
+    stopped();
+    if (stands === loads) return '';
+    before = lastAt;
+    await loaded(); await wait(300); await hold();
+    return 'The game loaded again by itself since your last move, because its code changed or somebody pressed reload. So it started over.';
+  };
+
   const key = (k: NonNullable<ReturnType<typeof keyOf>>, isDown: boolean) => {
     tape.key(lastAt, k.name, isDown);
     const { name: _n, text, ...what } = k;
-    return way.sendCommand('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', ...what, ...(isDown && text ? { text } : {}) });
+    return send('Input.dispatchKeyEvent', { type: isDown ? (text ? 'keyDown' : 'rawKeyDown') : 'keyUp', ...what, ...(isDown && text ? { text } : {}) });
+  };
+  /** What a key like Enter would press now. */
+  const pressable = async (k: { name: string }) => {
+    if (k.name !== 'Enter' && k.name !== 'Space') return;
+    const names = await within(page.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${underneath.toString()})(-1, -1)` }]) as Promise<string[]>, 1500) ?? [];
+    if (theirs({ do: 'press' }, names)) throw Error(`“${names[0]}” is the person’s own to press. Go on without it.`);
   };
   const mouse = async (to: { x: number; y: number; down: boolean }) => {
     const { width, height } = await sizeOf();
@@ -286,8 +356,8 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       const names = await within(page.executeJavaScriptInIsolatedWorld(1207, [{ code: `(${underneath.toString()})(${at.x}, ${at.y})` }]) as Promise<string[]>, 1500) ?? [];
       if (theirs({ do: 'press' }, names)) throw Error(`“${names[0]}” is the person’s own to press. Go on without it.`);
     }
-    await way.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at, button: was ? 'left' : 'none', buttons: was ? 1 : 0 });
-    if (to.down !== was) { tape.key(lastAt, `Mouse at ${Math.round(to.x * 100)}%, ${Math.round(to.y * 100)}%`, to.down); if (!to.down) tape.letGo(lastAt); await way.sendCommand('Input.dispatchMouseEvent', { type: to.down ? 'mousePressed' : 'mouseReleased', ...at, button: 'left', buttons: to.down ? 1 : 0, clickCount: 1 }); }
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at, button: was ? 'left' : 'none', buttons: was ? 1 : 0 });
+    if (to.down !== was) { tape.key(lastAt, `Mouse at ${Math.round(to.x * 100)}%, ${Math.round(to.y * 100)}%`, to.down); if (!to.down) tape.letGo(lastAt); await send('Input.dispatchMouseEvent', { type: to.down ? 'mousePressed' : 'mouseReleased', ...at, button: 'left', buttons: to.down ? 1 : 0, clickCount: 1 }); }
     pointer = to;
   };
   const sizeOf = async () => (await within(page.executeJavaScriptInIsolatedWorld(1207, [{ code: '({ width: innerWidth, height: innerHeight })' }]) as Promise<{ width: number; height: number }>, 1500)) ?? { width: 1280, height: 800 };
@@ -341,12 +411,12 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       if (total > MOST_CALL) throw Error(`This is ${total} ms together. Play at most ${MOST_CALL} ms in one call, and look in between.`);
       if (total && played + total > MOST_PLAY) throw Error('The time for this playtest is used up. Say what you found, and finish.');
       const all = moves.map((m) => ({ ...m, keys: (m.keys ?? []).map((k) => { const found = keyOf(k); if (!found) throw Error(`There is no key called “${k}”. Use names like ArrowRight, Space, Enter, or a letter.`); return found; }) }));
-      const from = lastAt, kept = tape.frames.length;
+      const news = await caught(), from = lastAt, kept = tape.frames.length;
       try {
         for (const m of all) {
           const want = new Map(m.keys.map((k) => [k.name, k]));
           for (const [n, k] of down) if (!want.has(n)) { await key(k, false); down.delete(n); }
-          for (const [n, k] of want) if (!down.has(n)) { await key(k, true); down.set(n, k); }
+          for (const [n, k] of want) if (!down.has(n)) { await pressable(k); await key(k, true); down.set(n, k); }
           if (m.mouse) await mouse({ x: m.mouse.x, y: m.mouse.y, down: m.mouse.down === true });
           await run(m.ms);
         }
@@ -355,13 +425,14 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       const last = await now();
       // the pictures from this call only, and the one of now at the end
       const during = tape.frames.slice(kept).filter((f) => f.at > from && f.at < (last[0]?.at ?? Infinity));
-      return tell(from, total ? [...spread(during, Math.max(0, many - last.length)), ...last] : last);
+      return tell(from, total ? [...spread(during, Math.max(0, many - last.length)), ...last] : last, news);
     },
     async again() { stopped(); await release(); await start(); const p = await now(); return tell(lastAt, p, 'The game started over.'); },
     async jump(name: string) {
-      stopped();
+      await caught();
       const a = (await inside(page))?.actions.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
       if (!a) throw Error('The game has no jump or switch with that name.');
+      if (theirs({ do: 'press' }, [a.name])) throw Error(`“${a.name}” is the person’s own to press. Go on without it.`);
       // it can wait for a level to load, and that takes time in the game
       const pressed = page.executeJavaScript(pressInside(a.nth, a.id)).catch(() => 'It gave no answer.') as Promise<string | null>;
       await run(700);
@@ -371,8 +442,8 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   };
 }
 
-/** Runs in the page: what the button or link at this place is called. */
+/** Runs in the page: what the button or link at this place is called, or with -1 the one that has the keyboard. */
 function underneath(x: number, y: number): string[] {
-  const el = document.elementFromPoint(x, y)?.closest('button, a, input, [role="button"]');
+  const el = (x < 0 ? document.activeElement : document.elementFromPoint(x, y))?.closest('button, a, input, [role="button"]');
   return el ? [el.getAttribute('aria-label'), (el as HTMLElement).innerText, el.getAttribute('title'), (el as HTMLInputElement).value].map((s) => (s ?? '').trim()).filter(Boolean) : [];
 }

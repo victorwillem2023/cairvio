@@ -1100,7 +1100,16 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   return { ok: false, start: Boolean(s.topic) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
-handle('app-open', (id: string, at?: string) => { if (wanted !== id || at) game.closed(); if (wanted !== id) void phone.close(); wanted = id; return openApp(id, ++asks, pageAt(at)); });
+/** The page the window asked for last. A turn that ends asks for the same one again. */
+let asked: string | undefined;
+handle('app-open', (id: string, at?: string) => {
+  // a turn of the agent that ends takes no page away from the playtester; the new one opens when it is done
+  if (wanted === id && (!at || at === asked) && game.going()) { turned = { at }; return { ok: true } as const; }
+  asked = at; turned = null;
+  if (wanted !== id) { game.closed(); void phone.close(); }
+  wanted = id;
+  return openApp(id, ++asks, pageAt(at));
+});
 handle('app-show', async (project: string, at?: string): Promise<Opened> => {
   const from = known(project);
   if (wanted !== from) void phone.close();
@@ -1160,12 +1169,14 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
   } finally { testing = null; s.tryingAt(null); }
   return null;
 });
+/** The agent finished something while its game was played. */
+let turned: { at: string | undefined } | null = null;
 const game = handleGame(handle, {
   live: (id) => (wanted === id ? live : null),
   folder: async (id) => { const s = sessionOf(id); return s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic) : null); },
   mayChange: (id) => { mayChange(sessionOf(id).info.project); },
   project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
-  reopen: (id) => openApp(id, ++asks, null),
+  reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });

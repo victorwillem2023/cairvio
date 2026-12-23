@@ -161,7 +161,7 @@ export function FeelPanel({ session, busy, onMake }: { session: string; busy: bo
   }, [session]);
   const set = (k: Knob, value: number, done: boolean) => {
     setState(''); setWhy('');
-    setFeel((f) => (f ? { ...f, knobs: f.knobs.map((x) => (x.key === k.key ? { ...x, value } : x)) } : f));
+    setFeel((f) => (f ? { ...f, knobs: f.knobs.map((x) => (x.key === k.key ? (({ moved: _was, ...rest }) => ({ ...rest, value, ...(value === k.kept ? {} : { moved: true as const }) }))(x) : x)) } : f));
     void cairvio.game.turn(k.key, value, done);
   };
   if (feel === undefined) return <aside className="inside" aria-label="How your game feels"><div className="goings"><span className="soft thinking"><span className="spin" />Looking at your game</span></div></aside>;
@@ -177,7 +177,7 @@ export function FeelPanel({ session, busy, onMake }: { session: string; busy: bo
       </div></aside>
     );
   }
-  const moved = feel.knobs.filter((k) => k.value !== k.kept);
+  const moved = feel.knobs.filter((k) => k.moved);
   const parts = [...new Set(feel.knobs.map((k) => k.under ?? ''))];
   const keep = async () => {
     setState('keeping'); setWhy('');
@@ -190,7 +190,7 @@ export function FeelPanel({ session, busy, onMake }: { session: string; busy: bo
           <section key={p}><h2>{p || 'How it feels'}</h2><div className="knobs">{feel.knobs.filter((k) => (k.under ?? '') === p).map((k) => {
             const share = (v: number) => (v - k.min) / (k.max - k.min);
             return (
-              <label key={k.key} className={k.value === k.kept ? '' : 'other'}>
+              <label key={k.key} className={k.moved ? 'other' : ''}>
                 <span className="name">{k.name}</span><output>{shown(k, k.value)}</output>
                 <span className="pulls slide">
                   <i style={{ left: `calc(8px + (100% - 16px) * ${share(k.kept)})` }} title={`In your game: ${shown(k, k.kept)}`} />

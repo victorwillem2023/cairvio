@@ -1,6 +1,7 @@
 /** What can be taken over from a picture that someone shows, for each kind of thing they point at. */
 export const TAKES = {
   scene: ['Colour', 'Material', 'Pattern and size', 'Shape'],
+  sprite: ['Colours', 'Outline and shading', 'Pixel size', 'Shape', 'How it moves'],
   page: ['Colours', 'Shapes and space', 'Kind of letters', 'Mood'],
 } as const;
 

@@ -2,8 +2,10 @@ import { createSdkMcpServer, tool, type Options, type SDKMessage } from '@anthro
 import { z } from 'zod';
 import { EFFECTS, FORMS, GRAINS, readScene, writeScene, STYLES, type Style, roomPart } from '../shared/scene';
 import type { Drawing, OwnKind, Shape, KeptPiece, Like } from '../shared/types';
+import { TIDY } from '../shared/kinds';
 import { takenIn, type Models } from './models';
 import { found, type Keep } from './keep';
+import { redrawn, spritePrompt } from './sprite-prompt';
 
 export interface Size { width: number; height: number; phone?: boolean }
 /** How big each kind of drawing is, in pixels: first the one it is judged by. */
@@ -13,11 +15,12 @@ export const SIZES: Record<Exclude<Shape, 'own'>, Size[]> = {
   story: [{ width: 1080, height: 1920 }],
   banner: [{ width: 1500, height: 500 }],
   scene: [{ width: 1280, height: 800 }],
+  sprite: [{ width: 1280, height: 800 }],
 };
 /** The sizes of one drawing. */
 export const sizesOf = ({ shape, own }: Pick<Drawing, 'shape' | 'own'>): Size[] => (shape !== 'own' ? SIZES[shape] : own ? [{ width: own.width, height: own.height }] : SIZES.post);
 
-/** `html`: the page, or for a 3D scene its file as text. */
+/** `html`: the page, or for a 3D scene or a sprite its file as text. */
 export interface Sheet { letter: string; name: string; idea: string; html: string }
 export interface DrawWork {
   /** The project, to read its style and its screens. */
@@ -88,7 +91,7 @@ Look at each example they show before you change anything, and take over only wh
 const LIKE_REAL = `For a real material, like a floor or a fabric, look with "find" for photographed surfaces: you see a small picture of each. Take the one with the same kind, pattern and gloss. Then set "across" so that a plank or tile is as large as in their picture, judged by things of known size in it, and use "colour" to bring it closer: it is multiplied, so it can only make the surface darker or shift its tint. Say nothing about a brand.
 `;
 
-const FOR: Record<Exclude<Shape, 'scene' | 'own'>, string> = {
+const FOR: Record<Exclude<Shape, 'scene' | 'own' | 'sprite'>, string> = {
   screen: 'a screen of this app. One page that works in a browser window of 1280 by 800 and on a phone of 390 by 844: use media queries, with taps of at least 44 px on the phone. It may scroll.',
   post: 'a picture to share, exactly 1080 by 1080 pixels.',
   story: 'a picture to share, exactly 1080 by 1920 pixels.',
@@ -104,6 +107,7 @@ ${fence('kind', `${k.name}: ${k.gives}\nAlways in it: ${k.holds.join(', ')}`)}`;
 
 export function drawPrompt(w: Pick<DrawWork, 'shape' | 'own' | 'words' | 'from' | 'notes' | 'three' | 'looks' | 'fonts' | 'style'>): string {
   if (w.shape === 'scene') return scenePrompt(w);
+  if (w.shape === 'sprite') return spritePrompt(w, { fence, shown, like: LIKE });
   const screen = w.shape === 'screen';
   if (w.from && w.from.html.length > MOST_TO_READ) throw Error('This screen is too big to draw again. Change it by hand here, or press “Build this” and say what you want.');
   return `You draw for a person who thinks in pictures and doesn't read code. Draw ${w.shape === 'own' ? ownFor(w.own!) : FOR[w.shape]}
@@ -224,9 +228,10 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     const tried = (run: () => Promise<Awaited<ReturnType<typeof put>>>) => run().catch((e: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : 'That did not work.' }] }));
     const letter = z.string().describe(`One of: ${letters.join(', ')}`);
     const known = (l: string) => { if (!letters.includes(l)) throw Error(`Use one of these letters: ${letters.join(', ')}`); return l; };
-    const scene = w.shape === 'scene';
+    const scene = w.shape === 'scene', sprite = w.shape === 'sprite', tidy = TIDY[w.shape];
     const checked = async (text: string) => {
-      if (!scene) return clean(text);
+      if (!tidy) return clean(text);
+      if (!scene) { tidy(text); return text; }
       const read = readScene(text);
       writeScene(read);
       if (takenIn(read).length) { w.doing('Getting the models'); await shelf?.ready(read); }
@@ -235,9 +240,16 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     const easel = createSdkMcpServer({
       name: 'easel', alwaysLoad: true,
       tools: [
-        tool('show', 'Puts a whole drawing on the easel, where the person sees it at once.', { letter, name: z.string(), idea: z.string(), html: z.string().describe(scene ? 'The whole scene, as JSON text' : 'The whole page') },
+        tool('show', 'Puts a whole drawing on the easel, where the person sees it at once.', { letter, name: z.string(), idea: z.string(), html: z.string().describe(tidy ? `The whole ${w.shape}, as JSON text` : 'The whole page') },
           (a) => tried(async () => put({ letter: known(a.letter), name: a.name.trim().slice(0, 40), idea: a.idea.trim().slice(0, 200), html: await checked(a.html) }))),
-        tool('fix', 'Changes places in a drawing that is on the easel. Each "find" must stand in the page exactly once.', { letter, changes: z.array(z.object({ find: z.string(), replace: z.string() })) },
+        // the same row stands in many pictures, so a sprite is changed by picture and not by a piece of text
+        sprite ? tool('redraw', 'Changes a sprite that is on the easel: draws pictures again by their id, changes or adds colours by their letter, and changes the speed or the name of movements. What is not named stays as it is.', { letter, pictures: z.array(z.object({ id: z.number(), rows: z.array(z.string()) })).optional(), colours: z.array(z.object({ key: z.string(), name: z.string().optional(), colour: z.string().optional() })).optional(), moves: z.array(z.object({ name: z.string(), speed: z.number().optional(), rename: z.string().optional() })).optional() },
+          (a) => tried(async () => {
+            const s = sheets.get(known(a.letter));
+            if (!s) throw Error('This version is not on the easel yet. Use "show" first.');
+            return put({ ...s, html: redrawn(s.html, a) });
+          }))
+        : tool('fix', 'Changes places in a drawing that is on the easel. Each "find" must stand in the page exactly once.', { letter, changes: z.array(z.object({ find: z.string(), replace: z.string() })) },
           (a) => tried(async () => {
             const s = sheets.get(known(a.letter));
             if (!s) throw Error('This version is not on the easel yet. Use "show" first.');
@@ -270,7 +282,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
         options: {
           cwd: w.folder, abortController: w.stop, maxTurns: 80,
           // Reading this folder needs no permission; everything that isn't named here is refused.
-          tools: ['Read', 'Grep', 'Glob'], allowedTools: ['mcp__easel__show', 'mcp__easel__fix', ...(scene && shelf ? ['mcp__easel__find'] : []), ...(w.notes.some((n) => n.like?.picture) ? ['mcp__easel__look'] : [])], permissionMode: 'dontAsk',
+          tools: ['Read', 'Grep', 'Glob'], allowedTools: ['mcp__easel__show', sprite ? 'mcp__easel__redraw' : 'mcp__easel__fix', ...(scene && shelf ? ['mcp__easel__find'] : []), ...(w.notes.some((n) => n.like?.picture) ? ['mcp__easel__look'] : [])], permissionMode: 'dontAsk',
           includePartialMessages: true, mcpServers: { easel }, strictMcpConfig: true, settingSources: [], persistSession: false,
           ...(env ? { env } : {}),
         },
@@ -282,7 +294,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
           const used = m.event.type === 'content_block_start' && m.event.content_block.type === 'tool_use' ? m.event.content_block.name : '';
           const next = letters.find((l) => !shown.has(l));
           if (used.endsWith('__show')) w.doing(next && w.three ? `Drawing ${w.looks ? 'look' : 'version'} ${next}` : 'Drawing it again');
-          else if (used.endsWith('__fix')) w.doing(w.three ? 'Repairing what it saw' : 'Changing it');
+          else if (used.endsWith('__fix') || used.endsWith('__redraw')) w.doing(w.three ? 'Repairing what it saw' : 'Changing it');
         } else if (m.type === 'result') {
           if (why || m.subtype !== 'success' || m.is_error) throw Error(why || 'Claude stopped halfway. Try again.');
           if (!shown.size) throw Error('No drawing came out of it. Say it in other words and try again.');

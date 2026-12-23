@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { drawer, drawPrompt, type Drawer, type Sheet } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
 import { Studio } from '../src/engine/studio';
+import { keepLast } from '../src/shared/kinds';
 import { act, readScene, readView, viewText, writeScene, type Scene } from '../src/shared/scene';
 
 const LAMP: Scene = {
@@ -137,4 +138,10 @@ describe('a 3D scene in the studio', () => {
     const asked = drawPrompt({ shape: 'scene', words: '', three: false, notes: [{ part: 'Floor lamp', at: [4], text: 'Taller' }], from: { letter: 'A', name: 'Lamp', idea: '', html: text } });
     expect(asked).toMatch(/Floor lamp" \(the thing with id 4\): Taller/);
   });
+});
+
+it('never gives the number of an undone thing to another one, because a note can hang on it', () => {
+  const now = act(LAMP, { do: 'copy', id: 1 });
+  expect(now.last).toBe(5);
+  expect(readScene(keepLast('scene', text, writeScene(now)))).toEqual({ ...LAMP, last: 5 });
 });

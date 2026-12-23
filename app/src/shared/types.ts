@@ -346,15 +346,15 @@ export interface Asking { /** The part of “How it goes” it stands in. */ tab
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
 
-/** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned; the others are pictures of one size. */
-export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'own';
+/** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned, a sprite is pixels that move; the others are pictures of one size. */
+export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' | 'own';
 /** A kind of drawing the person added: a still page of one size. `holds`: what is always in it. */
 export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
 export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
-/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing. */
+/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels. */
 export interface Note { id: string; version: string; part: string; at: number[]; text: string; like?: Like }
 /**
  * Something the person showed: "make it like this". `file`: its address beside the drawing, or empty when only what was measured is kept. `take`: what to take over from it, in the words
@@ -891,8 +891,10 @@ export interface Api {
     drop(id: string): Promise<void>;
     note(id: string, note: Omit<Note, 'id'>): Promise<void>;
     unnote(id: string, note: string): Promise<void>;
-    /** Keeps what the person changed by hand. */
-    edit(id: string, version: string, html: string): Promise<void>;
+    /** The file of a version, for a kind that is plain data and is shown by the window itself. */
+    read(id: string, version: string): Promise<string>;
+    /** Keeps what the person changed by hand. `stamp`: the one of the version it was made on, so it never lands on a newer one. */
+    edit(id: string, version: string, html: string, stamp?: number): Promise<void>;
     undo(id: string, version: string): Promise<void>;
     /** Copies the screen of the running app that is open now, to change it here. */
     copy(project: string): Promise<string>;

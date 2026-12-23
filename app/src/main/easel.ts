@@ -5,6 +5,7 @@ import { atNight, sizesOf, type Shot } from '../engine/draw';
 import type { Fonts } from '../engine/fonts';
 import { KINDS } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
+import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
 import scenePage from 'virtual:scene-page';
 
@@ -37,6 +38,7 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     }
     const drawn = await from.html(url.hostname, url.pathname.slice(1)).catch(() => null);
     if (drawn !== null && from.shape(url.hostname) === 'scene') return sceneAnswer(drawn);
+    if (drawn !== null && from.shape(url.hostname) === 'sprite') return spriteAnswer(drawn, url.searchParams.has('dark'));
     const { css } = drawn === null ? { css: '' } : await from.fonts(url.hostname).catch(() => ({ css: '' }));
     const page = drawn !== null && css ? drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${css}</style>`) : drawn;
     if (page === null) return new Response('', { status: 404 });
@@ -63,6 +65,11 @@ p { margin: 0; height: 100%; display: grid; place-items: center; color: #b0b0b8;
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob: ${DRAWING}:; connect-src blob: ${DRAWING}:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
   });
 }
+
+/** A sprite as a page without any script: it plays by itself. */
+const spriteAnswer = (text: string, dark: boolean) => new Response(spritePage(readSprite(text), dark), {
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; sandbox" },
+});
 
 /** A long screen is pictured down to here, as a share of the window it is judged in. */
 const LONG = 3;

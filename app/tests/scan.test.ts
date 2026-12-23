@@ -200,6 +200,8 @@ it('the page shows the name of the talk as words, and its script is whole', () =
 it('knows the files of a scene the person picked as theirs', () => {
   const at = `/tmp/${POINTED_FOLDER}/s1/scene-1766500000000/day.png`;
   expect([isPointed(at), isScene(at)]).toEqual([true, true]);
+  const model = join(at, '..', 'm', 'polyhaven', 'sofa', 'textures', 'sofa.jpg');
+  expect([isPointed(model), isScene(model)]).toEqual([true, true]);
   expect(isPointed(`/tmp/${POINTED_FOLDER}/s1/part/menu/Menu.tsx`)).toBe(false);
   expect(stepFor('', 'Read', { file_path: at }).label).toContain('The scene you picked');
 });

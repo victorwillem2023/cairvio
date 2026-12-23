@@ -137,6 +137,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   photo loses the place where it was taken. The agent sees it with its tool `look`, and small pictures of the materials it finds.
 - **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
   Each is a small scene of its own, so it is checked and shown the same way.
+- **A sprite is a drawing too.** Its file (`src/shared/sprite.ts`) holds each picture as rows of letters, one for each pixel, so an agent can
+  write it and nothing in it can run. You draw in it yourself in `src/renderer/Pixels.tsx`, or point at a picture or a few pixels and say what should
+  change; the agent then draws only those pictures again, by their id. "Put it in my game" hands the session one see-through sheet at real size, with
+  a list of where each picture is in the way Aseprite writes it, which many game engines read.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

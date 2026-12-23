@@ -1,0 +1,23 @@
+/* a sprite: tools, the pixels, how it moves, and its pictures below */
+.pixels { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #09090b; }
+.pixels .bench { flex: 1; min-height: 0; display: flex; align-items: center; gap: 24px; padding: 18px 20px; }
+.pixels .kit { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.pixels .kit button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--soft); }
+.pixels .kit button:hover { background: var(--hover); } .pixels .kit [aria-pressed='true'] { border-color: var(--blue); background: #142033; color: var(--text); }
+.pixels .paper { flex: 1; align-self: stretch; min-width: 0; display: grid; place-items: center; overflow: hidden; }
+.pixels .grid { position: relative; border-radius: 6px; cursor: crosshair; touch-action: none; user-select: none; } .pixels .grid > svg { display: block; border-radius: 6px; } .pixels .grid .ghost { opacity: .22; }
+.pixels .grid .chosen { position: absolute; border: 2px solid var(--blue); border-radius: 3px; background: rgb(122 176 255 / 12%); pointer-events: none; }
+.pixels .spot { position: absolute; outline: 2px solid var(--amber); outline-offset: -1px; pointer-events: none; } .pixels .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pixels .grid b, .pixels .shots b { position: absolute; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--amber); color: #1a160d; font-size: 11px; pointer-events: none; }
+.pixels .plays { flex: 0 1 210px; min-width: 130px; align-self: stretch; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; } .pixels .plays h2 { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--soft); }
+.pixels .plays figure { flex: 0 1 236px; min-height: 0; display: flex; flex-direction: column; margin: 0; } .pixels .plays .ground { flex: 1; min-height: 0; display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); border-radius: 8px; overflow: hidden; } .pixels .plays .ground svg { max-height: 86%; } .pixels .plays .button { flex: none; }
+.pixels .strip { flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--bg); }
+.pixels .about-move { flex: 0 0 150px; display: grid; gap: 6px; } .pixels .about-move input:not([type]) { width: 100%; padding: 5px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-weight: 500; } .pixels .about-move input:not([type]):hover, .pixels .about-move input:not([type]):focus { border-color: var(--edge); }
+.pixels .about-move .wait { padding: 0 8px; font-size: 12px; } .pixels .about-move .wait input { flex: 1; min-width: 0; accent-color: var(--blue); }
+.pixels .shots { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px; list-style: none; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } .pixels .shots li { position: relative; flex: none; }
+.pixels .shots button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; padding: 6px 6px 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--soft); font-size: 12px; } .pixels .shots [aria-pressed='true'] { border-color: var(--blue); background: #142033; color: var(--text); } .pixels .shots b { top: -1px; right: -1px; width: 16px; height: 16px; font-size: 10px; }
+.pixels .shots .more { justify-content: center; min-height: 84px; border-style: dashed; background: transparent; }
+.pixels-moves { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 20px 0; background: var(--bg); border-top: 1px solid var(--line); } .pixels-moves + .strip { border-top: 0; }
+.side-of .paints [aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: 2px; } .paints .plus { display: grid; place-items: center; background: transparent; border-style: dashed; border-color: var(--edge); }
+.one-colour { display: flex; align-items: center; gap: 8px; } .one-colour .paints { flex: none; }
+@media (max-width: 1250px) { .pixels .bench { gap: 14px; padding: 14px; } .pixels .plays { flex-basis: 140px; } }

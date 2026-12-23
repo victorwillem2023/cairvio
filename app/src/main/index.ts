@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
@@ -77,6 +77,7 @@ import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
 import { SOURCES, type From } from '../shared/found';
 import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
+import { readSprite, sheetOf } from '../shared/sprite';
 import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
 import foundSource from '../shared/found.ts?raw';
@@ -702,7 +703,7 @@ handle('made-open', async (id: string, thing: string) => {
 });
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
-  : studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
+  : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
 handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
 handle('studio-show', (id: string, jpg: Uint8Array) => {
   studio.get(id);
@@ -717,13 +718,15 @@ handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
 handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));
 handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
-handle('studio-edit', (id: string, version: string, html: string) => studio.edit(id, version, html));
+handle('studio-read', (id: string, version: string) => studio.html(id, version));
+handle('studio-edit', (id: string, version: string, html: string, stamp?: number) => studio.edit(id, version, html, stamp));
 handle('studio-undo', (id: string, version: string) => studio.undo(id, version));
 handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean; view?: string }) => {
   const d = studio.get(id), { name, shape } = d;
   const view = shape === 'scene' ? readView(how.view) : null;
   const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${fileName(name)}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
   if (!to || to.canceled || !to.filePath) return false;
+  if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return true; }
   writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
   return true;
 });
@@ -758,6 +761,7 @@ async function filesOf(id: string, version: string) {
   const d = studio.get(id);
   const v = studio.version(id, version);
   if (d.shape === 'scene') return sceneFilesOf(d, v);
+  if (d.shape === 'sprite') return spriteFilesOf(d, v);
   const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape, sizesOf(d))]);
   const beside = await Promise.all([...new Set([...html.matchAll(/\ba\/([\da-f]{16}\.\w+)/g)].map((m) => m[1]!))].map(async (name) => ({ name, bytes: await studio.kept(id, name).then((k) => k.bytes, () => null) })));
   return (session: string): string[] => {
@@ -791,11 +795,28 @@ async function sceneFilesOf(d: Drawing, v: Version) {
     return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
   };
 }
+/** All pictures of a sprite in one, at their real size and see-through, as a game reads them. */
+function sheetPng(text: string): Buffer {
+  const { width, height, pixels } = sheetOf(readSprite(text));
+  return nativeImage.createFromBitmap(Buffer.from(pixels), { width, height }).toPNG();
+}
+/** A sprite as files a game can use at once, and as the data it was drawn in. */
+async function spriteFilesOf(d: Drawing, v: Version) {
+  const [text, [look]] = await Promise.all([studio.html(d.id, v.id), photograph(d.id, v.id, 'sprite')]);
+  return (session: string): string[] => {
+    const folder = join(notes, session, `sprite-${Date.now()}`);
+    mkdirSync(folder, { recursive: true });
+    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'sheet.png holds every picture at its real size, a row for each movement, see-through where nothing is drawn. sheet.json says where each picture is, how long it stays and which ones make a movement, the way Aseprite writes it, so many engines read the two together. Put both in the game as they are; never draw them again, smooth them or save them as another kind of picture. Show them with hard pixels (nearest neighbour) and only in whole steps of size. sprite.json is the same sprite as Cairvio keeps it, and look.png a large picture of it: those two are only to look at.' };
+    const all: [string, string | Buffer][] = [['sheet.png', sheetPng(text)], ['sheet.json', JSON.stringify(sheetOf(readSprite(text)).list, null, 2)], ['about.json', JSON.stringify(about, null, 2)], ['sprite.json', text], ['look.png', look!.toPNG()]];
+    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
+  };
+}
 handle('studio-build', async (id: string, version: string) => {
   const d = studio.get(id);
   const files = await filesOf(id, version);
   // its name can come from a page, so it stands in the file and not in the person's words
-  const words = `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
+  const words = d.shape === 'sprite' ? '/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, so no other versions of it first.'
+    : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
   return start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
 handle('studio-taste', async (id: string, version: string) => {

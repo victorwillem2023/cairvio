@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
-import { readScene, writeScene, type Style } from '../shared/scene';
+import type { Style } from '../shared/scene';
 import type { Like } from '../shared/types';
+import { keepLast, TIDY } from '../shared/kinds';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
@@ -73,8 +74,8 @@ export class Studio {
     if (!ext || !KINDS[ext]) throw Error('This isn’t there.');
     return { bytes: await readFile(join(this.folder, id, 'a', name)), kind: KINDS[ext] };
   }
-  /** A drawing is a page; a 3D scene is a file of plain data. */
-  private named(id: string, version: string): string { return `${version}.${this.get(id).shape === 'scene' ? 'json' : 'html'}`; }
+  /** A drawing is a page; a 3D scene or a sprite is a file of plain data. */
+  private named(id: string, version: string): string { return `${version}.${TIDY[this.get(id).shape] ? 'json' : 'html'}`; }
   file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, this.named(id, version)); }
   html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }
 
@@ -127,7 +128,7 @@ export class Studio {
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
-          return this.shots(id, this.put(id, round.id, s).id, now.shape, now.shape === 'scene' || /data-theme=['"]?dark/.test(s.html), now.own).catch(() => []);
+          return this.shots(id, this.put(id, round.id, s).id, now.shape, now.shape in TIDY || /data-theme=['"]?dark/.test(s.html), now.own).catch(() => []);
         },
       });
     } catch (e) {
@@ -150,7 +151,8 @@ export class Studio {
     // what the person changed in it by hand meanwhile stays one step back
     const byHand = old && this.before.get(old.id);
     if (byHand?.length) { this.before.set(v.id, [...byHand, readFileSync(this.file(id, v.id), 'utf8')].slice(-MOST_UNDO)); v.back = this.before.get(v.id)!.length; } else this.before.delete(v.id);
-    this.write(id, this.named(id, v.id), d.shape === 'scene' ? writeScene(readScene(s.html)) : s.html);
+    const next = TIDY[d.shape]?.(s.html) ?? s.html;
+    this.write(id, this.named(id, v.id), old ? keepLast(d.shape, next, readFileSync(this.file(id, v.id), 'utf8')) : next);
     this.set({ ...d, rounds: d.rounds.map((r) => (r.id === round ? { ...r, versions: old ? r.versions.map((x) => (x.id === v.id ? v : x)) : [...r.versions, v] } : r)) });
     return v;
   }
@@ -186,9 +188,11 @@ export class Studio {
   }
   unnote(id: string, note: string) { const d = this.get(id); this.set({ ...d, notes: d.notes.filter((n) => n.id !== note) }); }
 
-  async edit(id: string, version: string, html: string) {
-    const next = this.get(id).shape === 'scene' ? writeScene(readScene(html)) : clean(html, MOST_OF_APP);
-    const was = await this.html(id, version);
+  /** `stamp`: what the change was made on. When the version changed since, the change is refused, or it would put the old one back. */
+  async edit(id: string, version: string, html: string, stamp?: number) {
+    const next = TIDY[this.get(id).shape]?.(html) ?? clean(html, MOST_OF_APP);
+    const was = readFileSync(this.file(id, version), 'utf8');
+    if (stamp !== undefined && stamp !== this.version(id, version).stamp) throw Error('It was just changed by something else. Do that once more.');
     if (was === next) return;
     const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);
     this.before.set(version, stack);
@@ -200,7 +204,7 @@ export class Studio {
     const stack = this.before.get(version) ?? [];
     const was = stack.pop();
     if (was === undefined) return;
-    this.write(id, this.named(id, version), was);
+    this.write(id, this.named(id, version), keepLast(this.get(id).shape, was, readFileSync(this.file(id, version), 'utf8')));
     this.change(id, version, (v) => ({ ...v, back: stack.length, stamp: v.stamp + 1 }));
   }
   private change(id: string, version: string, how: (v: Version) => Version) {

@@ -68,7 +68,7 @@ import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
 import { ways } from '../engine/ways';
-import { besideOf, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
+import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
@@ -769,10 +769,11 @@ const beside = handleBeside(handle, {
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
   live: (id) => (wanted === id ? live : null),
   source: async () => {
-    const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find(isCairvio);
+    const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find((f) => isCairvio(f) && hasHistory(f));
     const picked = here ?? (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where is Cairvio’s own code?' })).filePaths[0]);
     if (!picked) return null;
     if (!isCairvio(picked)) throw Error('This folder doesn’t hold Cairvio’s code, or an older one that can’t be changed live yet.');
+      if (!hasHistory(picked)) throw Error('This copy of Cairvio came out of a zip, without its history, so it can’t be changed live. Choose the folder you got with git.');
     if (!store.projects.some((p) => p.path === picked)) store.addProject(picked, true);
     return picked;
   },

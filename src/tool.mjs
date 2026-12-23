@@ -1,5 +1,4 @@
 // Isolate gate helpers that call process.exit. Never resolve a tool from project files.
-import './quiet.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { discover, readProject } from './project.mjs';

@@ -1,6 +1,7 @@
 // What `cairvio init` and the gate read from a JavaScript or TypeScript project (workflow/tools/lib/jsproject.mjs).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULTS } from '../../payload/workflow/tools/lib/config.mjs';
 import { isUsualTest, nodeRun, parsePackage, runsTests, scriptsBehind, testSettings, testsGlob, typecheckCommand, typesIn } from '../../payload/workflow/tools/lib/jsproject.mjs';
 import { matchesAny } from '../../payload/workflow/tools/lib/glob.mjs';
 
@@ -28,6 +29,13 @@ describe('types in a project', () => {
     assert.equal(command({ scripts: { check: 'svelte-kit sync && svelte-check --tsconfig ./tsconfig.json', 'check:watch': 'svelte-kit sync && svelte-check --watch' }, files: ['src/a.svelte'], ...typescript, ...root() }), 'npm run check');
     assert.equal(command({ scripts: { check: 'astro check && tsc --noEmit' }, files: ['src/a.astro'], ...root() }), 'npm run check');
     assert.equal(command({ packages: { typescript: '5', 'vue-tsc': '3' }, files: ['src/a.vue'], ...root() }), 'npx --no-install vue-tsc --noEmit');
+
+    // the usual ways to write the one script that is called "typecheck"
+    for (const typecheck of ['tsc -p tsconfig.json --noEmit', 'tsc --noEmit -p .', 'next typegen && tsc --noEmit', 'pnpm -r typecheck', 'npm run typecheck:app && npm run typecheck:node', 'turbo run typecheck']) {
+      assert.equal(command({ scripts: { typecheck, 'typecheck:app': 'tsc --noEmit -p a', 'typecheck:node': 'tsc --noEmit -p b' }, ...typescript, ...root() }) ?? command({ scripts: { typecheck }, ...typescript, ...root() }), 'npm run typecheck', typecheck);
+    }
+    assert.equal(command({ scripts: { 'type-check': 'vue-tsc --build' }, files: ['src/a.vue'], packages: { 'vue-tsc': '3' }, configs: { ...vite, 'node/tsconfig.json': { compilerOptions: { composite: true } } } }), 'npm run type-check');
+    assert.equal(command({ ...typescript, configs: { 'tsconfig.json': {}, 'tsconfig.build.json': { extends: './tsconfig.json' } } }), 'npx --no-install tsc --noEmit');
 
     const unsure: [string, object][] = [
       ['no tsconfig', typescript], ['no package', root()],
@@ -79,13 +87,13 @@ describe('tests in a project', () => {
     for (const s of [undefined, 'vitest run', 'node --test-reporter=spec x.mjs', 'node --test && vitest run', 'node --test "test/[ab].mjs"', 'node --test .']) assert.equal(nodeRun(s), null, String(s));
   });
   it('lets all tests run when node takes one the setting misses', () => {
-    const all = (files: string[], script = 'node --test') => testSettings(project({ files }), nodeRun(script)).all ?? false;
+    const all = (files: string[], script = 'node --test') => testSettings(project({ files }), nodeRun(script), DEFAULTS.roots).all ?? false;
     for (const f of ['a-test.mjs', 'b_test.mjs', 'test-x.mjs', 'test.mjs', 'src/test.mjs', 'test/a.mjs']) assert.ok(all([f, 'test/b.test.mjs']), f);
     assert.ok(all(['src/a.ts', 'a-test.mjs']), 'also where the default setting stays');
     assert.ok(all(['tests/a.spec.mjs', 'tests/b.mjs'], 'node --test tests/'));
     assert.ok(!all(['test/a.test.mjs', 'src/a.spec.js', 'src/latest.mjs']));
     assert.ok(!all(['tests/a.spec.mjs', 'b-test.mjs'], 'node --test --test-reporter=spec "tests/*.spec.mjs"'));
-    assert.equal(testSettings(project({ files: ['test/a.test.mjs', 'src/a.spec.js'] }), nodeRun('node --test --test-reporter=spec')).tests, '**/*.test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}');
+    assert.equal(testSettings(project({ files: ['test/a.test.mjs', 'src/a.spec.js'] }), nodeRun('node --test --test-reporter=spec'), DEFAULTS.roots).tests, '**/*.test.{js,mjs,cjs,jsx,ts,mts,cts,tsx}');
   });
   it('follows a script into the ones it runs', () => {
     const scripts = { check: 'npm run -s check:web && yarn lint', 'check:web': 'tsc', lint: 'npm run check', other: 'x' };

@@ -160,7 +160,7 @@ describe('an app that reads its code only at the start', () => {
     expect(await read()).toBe('two');
     writeFileSync(join(dir, 'server.mjs'), 'broken(');
     await shop.again('s', dir, way);
-    expect([shop.ended('s'), shop.said('s').includes('SyntaxError')]).toEqual([true, true]);
+    expect([shop.isOver('s'), shop.said('s').includes('SyntaxError')]).toEqual([true, true]);
     say('three');
     await shop.again('s', dir, way);
     expect(await read()).toBe('three');

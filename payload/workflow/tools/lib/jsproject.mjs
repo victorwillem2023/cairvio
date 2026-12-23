@@ -3,7 +3,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { DEFAULTS } from './config.mjs';
 import { matchesAny } from './glob.mjs';
 import { parseJsonc } from './graph.mjs';
 
@@ -45,7 +44,7 @@ function projectFiles(dir) {
 function typedByText(dir) {
   const asks = ['-e', '^[[:space:]]*//[[:space:]]*@ts-check', '-e', '<script[^>]*[[:space:]]lang=["\']?tsx?'];
   try {
-    return execFileSync('git', ['grep', '--no-color', '--untracked', '-lzIE', ...asks, '--', '*.js', '*.mjs', '*.cjs', '*.jsx', '*.svelte', '*.vue', '*.astro'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    return execFileSync('git', ['grep', '--no-color', '--untracked', '-lzIE', ...asks, '--', '*.js', '*.mjs', '*.cjs', '*.jsx', '*.svelte', '*.vue', '*.astro', ':!*.config.*'], { cwd: dir, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
       .split('\0').find((f) => f && !/(?:^|\/)node_modules\//.test(f)) ?? null;
   } catch (e) { if (e.status === 1) return null; throw e; }
 }
@@ -90,14 +89,18 @@ function reachesAll(configs) {
     }
   };
   visit('tsconfig.json');
-  return Object.keys(configs).every((f) => seen.has(f));
+  // one beside the root that starts from it, like tsconfig.build.json, is about a part of the same code
+  const beside = (f) => !f.includes('/') && [].concat(configs[f]?.extends ?? []).some((to) => /^(?:\.\/)?tsconfig(?:\.json)?$/.test(to));
+  return Object.keys(configs).every((f) => seen.has(f) || beside(f));
 }
 
 const BY_KIND = { svelte: 'svelte-check', vue: 'vue-tsc', astro: 'astro check' };
 const RUNS = /^(?:npx\s+(?:--no-install\s+)?)?(tsc|vue-tsc|svelte-check|astro\s+check)(?=\s|$)(.*)$/;
-const PLAIN = /^(?:\s+(?:-b|--(?:build|noEmit|pretty|skipLibCheck|fail-on-warnings|tsconfig\s+(?:\.\/)?tsconfig\.json)))*\s*$/;
-// a script's commands as [checker, its options]; `svelte-kit sync` only makes what the checker reads
-const checksOf = (script) => script.split('&&').map((c) => c.trim()).filter((c) => c !== 'svelte-kit sync').map((c) => RUNS.exec(c)?.slice(1) ?? [null, '']);
+const PLAIN = /^(?:\s+(?:-b|--(?:build|noEmit|pretty|skipLibCheck|fail-on-warnings|tsconfig\s+(?:\.\/)?tsconfig\.json))|\s+(?:-p|--project)\s+(?:\.\/?|(?:\.\/)?tsconfig\.json))*\s*$/;
+// a "typecheck" that hands it on to the parts: `pnpm -r typecheck`, `npm run typecheck:app && npm run typecheck:node`
+const HANDS_ON = /^(?:(?:npm|pnpm|yarn|bun|turbo|nx|lerna)\s[^&|;]*\b(?:type-?check|check[-:]?types?|types?[-:]check)(?::[\w-]+)?(?:\s+(?:-ws|--workspaces|--if-present|--all))*\s*(?:&&\s*|$))+$/;
+// a script's commands as [checker, its options]; the ones left out only make what the checker reads
+const checksOf = (script) => script.split('&&').map((c) => c.trim()).filter((c) => !/^(?:svelte-kit sync|next typegen|nuxi? prepare)$/.test(c)).map((c) => RUNS.exec(c)?.slice(1) ?? [null, '']);
 const onlyChecks = (script) => checksOf(script).every(([tool, options]) => tool && (!/tsc$/.test(tool) || /--noEmit\b/.test(options)));
 
 /**
@@ -105,22 +108,25 @@ const onlyChecks = (script) => checksOf(script).every(([tool, options]) => tool 
  * several scripts that could be it, one that may write files or check a part, a tsconfig the root one does not reach.
  */
 export function typecheckCommand({ files, scripts, packages, configs = {} }) {
+  const all = Object.keys(scripts).find((s) => /^(?:type-?check|check[-:]?types?|types?[-:]check)$/.test(s) && HANDS_ON.test(scripts[s]));
+  if (all) return `npm run ${all}`;
   const root = configs['tsconfig.json'];
   const parts = Boolean(root?.references?.length);
-  // (tsc -b --noEmit fails on a part that is `composite`)
-  if (!reachesAll(configs) || (parts && Object.values(configs).some((c) => c.compilerOptions?.composite))) return null;
+  // tsc -b --noEmit fails on a part that is `composite`
+  const composite = parts && Object.values(configs).some((c) => c.compilerOptions?.composite);
+  if (!reachesAll(configs)) return null;
   const needed = Object.keys(BY_KIND).filter((kind) => files.some((f) => f.endsWith(`.${kind}`))).map((kind) => BY_KIND[kind]);
   const own = Object.keys(scripts).filter((s) => !/\s(?:-w|--watch)\b/.test(scripts[s]) && (CHECK_NAME.test(s) || onlyChecks(scripts[s])));
   if (own.length > 1) return null;
   if (own.length) {
     const checks = checksOf(scripts[own[0]]);
     // a root that only points at its parts checks nothing without -b
-    const whole = ([tool, options]) => tool && PLAIN.test(options) && parts === /\s(?:-b|--build)\b/.test(options)
-      && (!/tsc$/.test(tool) || /--noEmit\b/.test(options) || (!parts && root?.compilerOptions?.noEmit === true));
+    const whole = ([tool, options]) => tool && PLAIN.test(options) && parts === /\s(?:-b|--build)\b/.test(options) && !(composite && /--noEmit\b/.test(options))
+      && (!/tsc$/.test(tool) || /--noEmit\b/.test(options) || (tool === 'vue-tsc' && parts) || (!parts && root?.compilerOptions?.noEmit === true));
     return checks.length && checks.every(whole) && needed.every((n) => checks.some(([tool]) => tool.replace(/\s+/, ' ') === n)) ? `npm run ${own[0]}` : null;
   }
   const tool = packages['vue-tsc'] ? 'vue-tsc' : 'tsc';
-  if (!packages.typescript || !root || needed.some((n) => n !== tool)) return null;
+  if (!packages.typescript || !root || composite || needed.some((n) => n !== tool)) return null;
   return `npx --no-install ${tool}${parts ? ' -b' : ''} --noEmit`;
 }
 
@@ -187,16 +193,17 @@ export function testsGlob({ files, typed }) {
 }
 
 /**
+ * `defaultRoots`: given, because the app reads this file too and the kit's settings are not beside it there.
  * What the settings say about the tests of this project, only where the defaults would miss them: `tests`, and `roots` when they
  * stand in a folder of their own that the gate does not read. `run` (nodeRun): node's own runner takes the tests file by file.
  * `all`: it takes one the gate can't pick, by its name or by where it stands, so the whole suite has to run.
  */
-export function testSettings(project, run) {
+export function testSettings(project, run, defaultRoots) {
   const files = run ? project.files.filter((f) => takes(run, f)) : project.files;
   const tests = testsGlob({ files, typed: typesIn(project) !== null });
   const found = files.filter((f) => matchesAny(f, [tests ?? DEFAULT_TESTS]));
   const more = tests ? ['test', '__tests__'].filter((dir) => found.some((f) => f.startsWith(`${dir}/`)) || (!found.length && dir === 'test')) : [];
-  const roots = [...DEFAULTS.roots.filter((r) => r !== 'workflow'), ...more];
+  const roots = [...defaultRoots.filter((r) => r !== 'workflow'), ...more];
   const all = run && files.some((f) => !found.includes(f) || !roots.some((r) => f.startsWith(`${r}/`)));
   return { ...(more.length ? { roots } : {}), ...(tests ? { tests } : {}), ...(all ? { all } : {}) };
 }

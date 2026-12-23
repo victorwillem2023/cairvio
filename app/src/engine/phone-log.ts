@@ -146,16 +146,21 @@ function errorText(e: unknown, depth = 0): string {
 const EVERY = 150;
 const MOST_AT_ONCE = 1 << 20;
 
+const startOf = async (file: string) => { const f = await open(file, 'r'); try { const { buffer, bytesRead } = await f.read(Buffer.alloc(64), 0, 64, 0); return buffer.subarray(0, bytesRead); } finally { await f.close(); } };
+
 /** Reads what is written to a file from now on. `heard` gets each line and the time it was last known not to be there. Resolves once it knows where the end is. */
 export async function tail(file: string, heard: (line: string, since: number) => void): Promise<() => Promise<void>> {
   const first = await stat(file).catch(() => null);
-  let at = first?.size ?? 0, inode = first?.ino, left: Buffer = Buffer.alloc(0), since = Date.now(), stopped = false;
+  let at = first?.size ?? 0, inode = first?.ino, wrote = first?.mtimeMs, left: Buffer = Buffer.alloc(0), since = Date.now(), stopped = false, head: Buffer = first ? await startOf(file) : Buffer.alloc(0);
   let timer: ReturnType<typeof setTimeout> | null = null, busy: Promise<void> = Promise.resolve();
   const look = async () => {
     const now = Date.now();
     const s = await stat(file).catch(() => null);
-    // gone, emptied or another file under the same name: from its beginning
-    if (!s || s.size < at || s.ino !== inode) { at = 0; left = Buffer.alloc(0); inode = s?.ino; }
+    // gone, emptied or another file under the same name, which can get the old one's number: from its beginning
+    const starts = s && s.mtimeMs !== wrote ? await startOf(file) : head;
+    if (!s || s.size < at || s.ino !== inode || !starts.subarray(0, head.length).equals(head)) { at = 0; left = Buffer.alloc(0); inode = s?.ino; }
+    head = starts;
+    wrote = s?.mtimeMs;
     if (s && s.size > at) {
       if (s.size - at > MOST_AT_ONCE) { at = s.size - MOST_AT_ONCE; left = Buffer.alloc(0); }
       const f = await open(file, 'r');

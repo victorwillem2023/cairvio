@@ -31,6 +31,9 @@ export function standsStill(folder: string, way: Way): boolean {
 /** Cairvio's own code, the project that can show Cairvio itself. */
 export const isCairvio = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name === 'cairvio' && existsSync(join(folder, 'app', 'beside', 'run.mjs')); } catch { return false; } };
 
+/** Whether a folder of its own can be made of it: a copy out of a zip has no history, and git makes nothing of that. */
+export const hasHistory = (folder: string) => existsSync(join(folder, '.git'));
+
 export interface Folder { folder: string; topic: string }
 
 /**
@@ -122,15 +125,18 @@ export class Workshop {
     const known = this.all.get(id);
     if (known && !known.over) return known.starting;
     if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { since: 0, port, said: '', url: there, over: false, starting }); return starting; }
+    // On Windows a program and the one that watches it can't share an open line in: the watcher waits on it for a key, and the app stands still
+    // at its first look at it (tsx watch with Vite). Only Cairvio's own copy needs the line, to hear that this program is gone.
+    const deaf = process.platform === 'win32' && !isCairvio(folder);
     const child = spawn(command, {
-      cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
+      cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
     const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
-    child.stdin!.on('error', () => undefined);
+    child.stdin?.on('error', () => undefined);
     child.on('error', (e) => { r.said += e.message; r.over = true; });
     child.on('exit', () => { r.over = true; if (r.url) this.ended(r.url); });
     this.all.set(id, r);
@@ -147,7 +153,7 @@ export class Workshop {
   }
 
   /** It ended, though nobody stopped it. */
-  ended(id: string): boolean { return this.all.get(id)?.over === true; }
+  isOver(id: string): boolean { return this.all.get(id)?.over === true; }
   /** It runs since before then, and it is ours to stop. */
   olderThan(id: string, then: number): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over && r.since < then); }
 

@@ -43,9 +43,9 @@ export function withoutAsk(text: string): string {
 
 const POLITE = String.raw`(?:(?:now|also|then|just|please|go ahead and)\s+)*`;
 /** "Shall I …", and what it would do. */
-const SHALL = new RegExp(String.raw`(?:^|[\s,(])(?:shall i|should i|may i|can i|do you want me to|want me to|would you like me to|(?:is it )?ok(?:ay)? (?:to|if i)|ready for me to)\s+${POLITE}(.+)\?$`);
+const SHALL = new RegExp(String.raw`(?:^|[\s,(])(?:shall i|should i|may i|can i|do you want me to|want me to|would you like me to|(?:is it )?ok(?:ay)? (?:to|if i)|ready for me to|ready to)\s+${POLITE}(.+)\?$`);
 /** Questions about what stands above them. */
-const RIGHT = /(?:^|[\s,(])(?:(?:does|do) (?:this|that|the plan|these) (?:look|sound|work)(?: (?:good|right|ok|okay|fine))?|(?:is|are) (?:this|that|these|the plan) (?:ok|okay|good|fine|right)|(?:looks?|sounds?) (?:good|right|ok|okay)|do you agree)(?: (?:to|with|for) (?:you|this|that|it|the plan))?\?$/;
+const RIGHT = /(?:^|[\s,(])(?:(?:does|do) (?:this|that|the plan|these) (?:look|sound|work)(?: (?:good|right|ok|okay|fine))?|(?:is|are) (?:this|that|these|the plan) (?:ok|okay|good|fine|right)|(?:looks?|sounds?) (?:good|right|ok|okay)|do you agree)(?: (?:to|with|for) (?:you|this|that|it|(?:the|this) plan))?\?$/;
 /** Cairvio's own short way to ask: "Needed from you: try the map files first?" */
 const TRY = /^(?:try|start|fix|build|make|add|keep|use|go on|continue|go ahead)\b(.*)\?$/;
 /** What makes a yes say nothing: a choice, a question for words, or something the person has to give. */
@@ -61,10 +61,12 @@ function words(ask: string): Set<string> {
   const out = new Set<string>();
   for (const line of ask.split(/(?<=[.!?])\s+|\n/)) {
     if (/\?$/.test(line) && !/\b(?:can|could|will|would) you\b/.test(line)) continue;
-    const from = /\b(?:say|reply|answer|type|respond)\b(.*)/.exec(line)?.[1];
-    if (!from || /\b(?:terminal|console|field|box|prompt)\b/.test(from)) continue;
+    const at = /^(?=["“'])|\b(?:say|reply|answer|type|respond)\b/.exec(line);
+    const from = at && line.slice(at.index + at[0].length);
+    // "don't say done yet", "before you say done": not now
+    if (!from || /\b(?:not|don['’]?t|never|before|until|i will|i['’]ll|must|should)\b/.test(line.slice(0, at.index)) || /\b(?:terminal|console|field|box|prompt)\b/.test(from)) continue;
     for (const m of from.matchAll(/["“'](yes|go|ok|go ahead|done|commit|finish it|push)["”']/g)) out.add(m[1]!);
-    const bare = /^ (done|push)\b/.exec(from)?.[1];
+    const bare = /^ (?:with )?(done|push|yes|go)\b/.exec(from)?.[1];
     if (bare) out.add(bare);
   }
   return out;
@@ -72,7 +74,7 @@ function words(ask: string): Set<string> {
 
 /** The buttons for a question. The agent may only commit or push after those very words, and takes a bare yes for a commit too: so in doubt there is none, and the person types. */
 function approvals(ask: string): Choice[] {
-  const said = words(ask), act = SHALL.exec(ask)?.[1] ?? '';
+  const said = words(ask), act = SHALL.exec(ask)?.[1] ?? /^((?:commit|push)\b.*)\?$/.exec(ask.trim())?.[1] ?? '';
   const send = SEND.exec(act);
   const done = said.has('done') || said.has('commit') || said.has('finish it') || send?.[1] === 'commit';
   const push = said.has('push') || send?.[1] === 'push' || Boolean(send?.[2]);
@@ -90,10 +92,13 @@ function yesNo(ask: string, act: string): boolean {
 }
 
 /** A plain yes, and nothing more: "yes, but smaller" is not one. */
-export const plainYes = (text: string) => /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|perfect)(?:\s*,?\s*(?:please|thanks|thank you|go ahead|do it|build it|go for it))*[.!\s]*$/i.test(text.trim());
+export const plainYes = (text: string) => /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|perfect)(?:(?:\s*,\s*|\s+)(?:please|thanks|thank you|go ahead|do it|build it|go for it)(?![a-z]))*[.!\s]*$/i.test(text.trim());
 /** Whether what the person said about a plan can be the yes to it. `told`: the agent said so itself when it started. */
-export const agreed = (text: string, told: boolean) => /^(?:y|yes|yep|yeah|ok|okay|sure|go|do it|please do|sounds good|lgtm|approved|perfect)\b/i.test(text.trim())
-  || (told && !/^(?:no|nope|not|wait|stop|hold|don['’]?t|never)\b|\?\s*$/i.test(text.trim()));
+export function agreed(text: string, told: boolean): boolean {
+  const said = text.trim();
+  if (/\b(?:wait|not yet|don['’]?t|do not|but first)\b/i.test(said)) return false;
+  return /^(?:y|yes|yep|yup|yeah|ja|ok|okay|sure|go|do it|build it|start|please do|(?:looks|sounds) good|great|fine|lgtm|approved|perfect)\b/i.test(said) || (told && !/^(?:no|nope|not|stop|hold|never)\b|\?$/i.test(said));
+}
 
 const BUILD = new RegExp(String.raw`^(?:(?:go ahead|proceed|start|begin|continue)(?: with (?:it|this|that|the plan|the changes?))?$|(?:build|make|implement|apply|do|add|change|fix|start on)\s+(?:it|this|that|these|them|the (?:plan|changes?|fix|feature))\b)`);
 /**

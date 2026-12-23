@@ -124,6 +124,8 @@ export function App() {
   }, []);
 
   const [ownWhy, setOwnWhy] = useState('');
+  // it belongs to the page it was pressed on
+  useEffect(() => setOwnWhy(''), [openId]);
   /** Cairvio changes Cairvio: a live copy of it opens beside a talk, and this window stays as it is. */
   const own = async () => {
     setOwnWhy('');

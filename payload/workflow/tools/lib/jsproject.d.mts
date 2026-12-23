@@ -21,4 +21,4 @@ export function nodeRun(script: unknown): NodeRun | null;
 export function scriptsBehind(command: string, scripts: Record<string, string>): string[];
 export function cantPick(dir: string, command: string, known: (path: string) => boolean): string | null;
 export function testsGlob(o: { files: string[]; typed: boolean }): string | null;
-export function testSettings(project: Omit<JsProject, 'hasPackage'>, run: NodeRun | null): { tests?: string; roots?: string[]; all?: true };
+export function testSettings(project: Omit<JsProject, 'hasPackage'>, run: NodeRun | null, defaultRoots: string[]): { tests?: string; roots?: string[]; all?: true };

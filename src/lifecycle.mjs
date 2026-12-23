@@ -7,7 +7,7 @@ import { checkComputer } from './computer.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
-import { createContext, js, version as bundledVersion } from './project.mjs';
+import { createContext, defaultRoots, js, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 
@@ -141,7 +141,7 @@ export async function runInitCli(args, context, answered = null) {
     else delete commands.testFiles;
   }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
-  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test)) : {};
+  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test), defaultRoots) : {};
   if (all) delete commands.testFiles;
   const types = app && js.typesIn(app);
   const open = checksOpen(commands, types);

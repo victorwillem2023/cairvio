@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Opt-in source prototype. Each invocation runs one local command.
-import '../src/quiet.mjs';
 import { spawnSync } from 'node:child_process';
 import { version, runtimeRoot, createContext, readProject } from '../src/project.mjs';
 import { formatHelp, resolveCommand } from '../src/commands.mjs';

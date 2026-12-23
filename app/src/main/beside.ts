@@ -82,7 +82,7 @@ export function handleBeside(handle: Handle, w: With) {
     const at = wayIn(id);
     if (!at) return 'done';
     return bringIn(at.folder, from, w.live(id)?.page ?? null, {
-      ended: () => w.shop.ended(id), old: (then) => standsStill(at.folder, at.way) && w.shop.olderThan(id, then),
+      ended: () => w.shop.isOver(id), old: (then) => standsStill(at.folder, at.way) && w.shop.olderThan(id, then),
       again: () => w.shop.again(id, at.folder, at.way), quiet: () => w.shop.quiet(id),
     });
   });

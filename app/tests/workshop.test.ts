@@ -7,7 +7,7 @@ import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
-import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, saidAddress, stopRuns, upToDate, wayOf, Workshop } from '../src/engine/workshop';
+import { freshen, hasHistory, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, saidAddress, stopRuns, upToDate, wayOf, Workshop } from '../src/engine/workshop';
 import { pack, unpack } from '../src/shared/pack';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -36,6 +36,8 @@ describe('a talk beside the open app', () => {
     // this repo says so itself
     const own = join(import.meta.dirname, '..', '..');
     expect(isCairvio(own)).toBe(true);
+    const unzipped = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    expect([hasHistory(project({})), hasHistory(unzipped)]).toEqual([true, false]);
     expect(wayOf(own)).toMatchObject({ command: 'node app/beside/run.mjs', made: 'app/dist/Cairvio-Setup.exe' });
   });
   it('gets a folder of its own, with the packages and settings of this computer, and leaves the main one alone', async () => {

@@ -304,7 +304,7 @@ function missingCommands(context, project) {
   if (!project.commands?.typecheck) {
     const js = project.language === 'typescript' ? readJsProject(context.projectRoot) : null;
     const types = js ? typesIn(js) : project.language;
-    if (types) out.push(`This project has types (${types}), and Cairvio can't tell which command checks all of them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? '<the command>'}"`);
+    if (types) out.push(`This project has types (${types}), and Cairvio can't tell which command checks all of them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? (js?.scripts?.typecheck ? 'npm run typecheck' : '<the command>')}"`);
   }
   return out;
 }

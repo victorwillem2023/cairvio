@@ -33,6 +33,9 @@ function around(box: Record<string, number>, zoom: number, size: { width: number
 
 export interface PointedAt extends Pointed { files: string[] }
 
+/** The old bars of Windows look like a fault of the app. This stands where a person's own settings do, so bars that the app draws itself win. */
+const BARS = '::-webkit-scrollbar { width: 12px; height: 12px } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent } ::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 99px; background: rgb(128 128 128 / 45%) content-box } ::-webkit-scrollbar-thumb:hover { background-color: rgb(128 128 128 / 75%) }';
+
 /**
  * The app that was just built, running inside the window. It is a page of its own: it can't reach this program, it keeps its own
  * sign-in per project, and a link that leads off this computer opens in the person's browser.
@@ -85,6 +88,7 @@ export class LiveApp {
     });
     page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.since = Date.now(); this.hot = false; this.errors = []; this.pointing = false; this.offers = false; this.late = null; this.news(); } });
     // a debug menu can come later than the page: once a level starts, after signing in, or because the agent just made it
+    page.on('dom-ready', () => void page.insertCSS(BARS, { cssOrigin: 'user' }).catch(() => undefined));
     page.on('did-stop-loading', () => { setTimeout(() => { if (this.view === view) void this.inside(); }, 100).unref(); });
     this.looks = setInterval(() => { if (!this.offers && this.shown) void this.inside(); }, 3000);
     this.looks.unref();

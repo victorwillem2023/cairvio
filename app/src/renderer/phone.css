@@ -12,10 +12,10 @@
 .onphone .scan { gap: 4px; } .onphone .code { flex: none; display: grid; place-items: center; box-sizing: content-box; margin-bottom: 20px; padding: 6px; border-radius: 16px; background: #fff; overflow: hidden; } .onphone .code path { fill: #111113; }
 .onphone .scan details { width: 100%; max-width: 340px; margin-top: 18px; } .onphone summary { width: max-content; display: flex; align-items: center; gap: 6px; margin: 0 auto; padding: 5px 10px; border-radius: 7px; color: var(--soft); cursor: pointer; list-style: none; } .onphone summary:hover { background: var(--hover); } .onphone summary svg { transition: transform 140ms; } .onphone [open] > summary svg { transform: rotate(180deg); }
 .onphone .scan ul { display: grid; gap: 10px; margin-top: 8px; padding: 12px 14px; border-radius: 10px; background: var(--card); color: var(--soft); text-align: left; text-wrap: pretty; }
-.onphone pre { max-width: 100%; max-height: 220px; margin: 0; padding: 10px 12px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; border-radius: 8px; background: #0a0a0c; color: var(--soft); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.onphone pre { max-width: 100%; max-height: 220px; margin: 0; padding: 10px 12px; overflow: auto; border-radius: 8px; background: #0a0a0c; color: var(--soft); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .onphone .showing { flex: none; padding: 10px 12px 6px; } .onphone .showing .switch { width: max-content; } .onphone .switch button { min-height: 26px; display: flex; align-items: center; gap: 7px; }
-.onphone .happened { position: relative; flex: 1; min-height: 0; } .onphone .events { height: 100%; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; padding: 0 8px 12px; }
+.onphone .happened { position: relative; flex: 1; min-height: 0; } .onphone .events { height: 100%; display: flex; flex-direction: column; overflow-y: auto; padding: 0 8px 12px; }
 .onphone .newest { position: absolute; bottom: 12px; left: 50%; translate: -50%; min-height: 30px; border-radius: 15px; background: var(--card); box-shadow: 0 6px 20px rgb(0 0 0 / 45%); }
 
 .onphone .line { flex: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) 54px 26px; align-items: center; gap: 10px; height: 30px; min-height: 0; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; font-variant-numeric: tabular-nums; }

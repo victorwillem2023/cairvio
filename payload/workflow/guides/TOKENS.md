@@ -16,7 +16,7 @@ A model that is asked the same mechanical question twice is a sign a script is m
 |---|---|---|
 | Hard tasks (`tier: plan` / `deep`): `/arch`, `/debug`, `/review`, `/secops`, complex or sensitive builds | Opus 5.6 (`high`) or Fable 5.2 (orchestration) / `planModel` / high effort (`pro` subagent) | a wrong design or missed flaw costs every later step; it is a small part of the tokens |
 | Everyday work (`tier: build` / `primary`): `/work`, `/build`, `/spec`, `/ship`, `/setup`, `/shape`, `/advise`, `/anatomy`, `/estimate`, `/launch`, `/market`, `/retro`, `/spike`, `/ui` | Opus 5.6 (`medium`, esp. UI/visual) or Sonnet 5.6 / `model` / medium effort (`inherit` subagent) | balanced reasoning and coding without paying high-effort cost everywhere |
-| Lightweight jobs (`tier: fast` / `fast`): `/next`, `/idea`, `/docs`, `/check`, `/lesson`, `/tidy` | Haiku 5.5 / `cheapModel` / low effort | easy to check; a wrong answer costs a rerun |
+| Lightweight jobs (`tier: fast` / `fast`): `/next`, `/idea`, `/docs`, `/check`, `/lesson`, `/plugin`, `/tidy` | Haiku 5.5 / `cheapModel` / low effort | easy to check; a wrong answer costs a rerun |
 | Searching the code | explore helper on small model / `exploreModel` / `research` + `flash` | reads a lot, decides little |
 Each skill's front matter carries its `tier:` line (`plan`/`build`/`fast`); `npm run harness` turns it into the OpenCode command's model and writes `GEMINI.md` on first run (`workflow/config/models.json` is the live source of truth).
 

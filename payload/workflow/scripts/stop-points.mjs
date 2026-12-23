@@ -17,7 +17,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
-import { GUARD_PATHS, homeGuards, needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
+import { GUARD_PATHS, homeGuards, needsWord, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
@@ -65,6 +65,7 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
     return 'Refused: the stop points\' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (workflow/scripts/stop-points.mjs)';
   }
   if (homeGuards().some((g) => at.toLowerCase() === g || at.toLowerCase().startsWith(`${g}/`))) return `Refused: ${at} keeps Cairvio's stop-point hooks working on this computer and is protected. Ask the owner to change it.`;
+  if (at.toLowerCase().startsWith(`${pluginFolder()}/`)) return `Refused: ${at} is Cairvio's copy of a plugin the owner may have switched on. Change the folder it was made from, and add that again.`;
   for (const dir of [...worktrees, worktree, main]) {
     const r = relIn(dir)?.toLowerCase();
     if (!r) continue;

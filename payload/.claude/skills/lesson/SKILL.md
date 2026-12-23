@@ -19,6 +19,8 @@ A correction that is only said once is made again next week. Pick the first of t
    **It is about one command** ("/spec must also ..."): one line in `.claude/project/<command>.md`, saying where it goes
    ("after step 3"; `.claude/project/README.md`).
 
+4. **It is a way of working with steps of its own, or a tool, that other projects need too**: `/plugin`.
+
 ## The line itself
 
 - One sentence: what to do, and why in a few words.

@@ -95,6 +95,15 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/skills.mjs')).runSkillCli(rest, context);
   }
+  if (verb === 'plugin') {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/plugins.mjs')).runPluginCli(rest, context);
+  }
+  if (verb === 'skill' && rest[0] === 'show' && /^[a-z0-9.-]+:/.test(rest[1] ?? '')) {
+    // a skill of a plugin is the person's own, also in a folder that has no Cairvio
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/skills.mjs')).runSkillCli(rest, context);
+  }
   if (spec.outsideGit) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);

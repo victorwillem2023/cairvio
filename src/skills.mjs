@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { ALIASES, COMMANDS } from './commands.mjs';
 import { knownModuleNames } from './modules.mjs';
+import { isPluginSkill, pluginSkills, readPluginSkill } from './plugins.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]*$/i;
@@ -304,12 +305,15 @@ export function runSkillCli(args, context, project = null) {
   if (sub === 'list') {
     if (pos.length || companion !== 'SKILL.md') throw Error('Usage: cairvio skill list [--json]');
     const names = listSkills(context.runtimeRoot, modules);
-    if (json) console.log(JSON.stringify(names, null, 2));
-    else console.log(names.join('\n'));
+    let mine = [];
+    try { mine = pluginSkills(context); } catch (e) { console.error(`Your plugins are left out: ${e.message}`); }
+    if (json) console.log(JSON.stringify([...names, ...mine.map(s => s.name)], null, 2));
+    else console.log([...names, ...mine.map(s => `${s.name}  ${s.description}`)].join('\n'));
     return;
   }
   if (sub === 'show') {
     if (pos.length !== 1 || json) throw Error('Usage: cairvio skill show <name> [--file <companion.md>]');
+    if (isPluginSkill(pos[0])) { process.stdout.write(readPluginSkill(pos[0], context, companion)); return; }
     process.stdout.write(readSkill(context.runtimeRoot, pos[0], companion, modules));
     return;
   }

@@ -15,6 +15,7 @@
 | Finish work safely | [Before merging](#before-merging) |
 | Change settings or agent permissions | [Settings and hooks](#settings-and-hooks) |
 | Add UI, testing or deployment tools | [Optional modules](#optional-modules) |
+| Bring my own skills and tools | [Plugins](#plugins) |
 | Manage versions, recover or uninstall | [Installation and recovery](#installation-and-recovery) |
 
 ## Take a tour
@@ -72,6 +73,7 @@ These tables describe the intended tasks. Some skills rely on a board, a reviewe
 | `anatomy` | Trace how an existing feature works and identify cleanup tasks. |
 | `docs` | Update user instructions after a behavior change. |
 | `lesson` | Turn a recurring correction into a reusable rule or check. |
+| `plugin` | Turn something of your own, a way of working or a tool, into a plugin you can switch on in any project. |
 | `models` | Discuss model roles, providers, budgets and retry preferences. |
 | `secops` | Interpret a security report and prioritize follow-up work. |
 | `launch` | Plan where the app will run and what it needs before deployment. |
@@ -211,6 +213,31 @@ Start with `cairvio module list`. Modules add project-specific tools, reference 
 For example, preview `cairvio module add ui --dry-run`, then run `cairvio module add ui` to enable it. Include `--scaffold` in both commands if you want starter files. Inspect `git status --short` and `git diff` for changes to settings and package scripts.
 
 Use `cairvio module list --json` to find runtime scripts, then `cairvio module run MODULE SCRIPT` with the listed names. Preview removal with `cairvio module remove ui --dry-run`. Applying it disables the module and preserves starter files you may have edited.
+
+## Plugins
+
+A plugin is a folder with your own skills and tools. Ask your agent for one (“make a plugin that checks my recipes”), or add a folder you have. Cairvio uses the open [Agent Plugins](https://agent-plugins.org) format, so a plugin made for Codex, Cursor or Copilot fits when it follows that.
+
+| In the folder | What it is |
+| --- | --- |
+| `plugin.json` | Its name, version and one sentence on what it is for. |
+| `skills/<name>/SKILL.md` | Instructions for the agent, with scripts and notes beside them. |
+| `mcp.json` | Tools: a program on this computer, or a service on the internet. |
+| `com.cairvio/parts/` | Reusable parts of an app. They never run by themselves. |
+
+```sh
+cairvio plugin new recipes          # an empty one to fill in
+cairvio plugin add ./recipes        # Cairvio keeps its own copy; nothing is started
+cairvio plugin look recipes         # what is in it and what it can reach
+cairvio plugin on recipes           # after your yes, in this project (--everywhere: in all)
+cairvio plugin off recipes
+```
+
+- **You say yes to what you saw.** Your yes is for the exact content. When something in the plugin changes, it is off until you say yes again.
+- **Only you switch one on**: in the app under Settings, Plugins, or in your own terminal. An agent can make and add one, and then asks you.
+- **A plugin cannot loosen your protections.** The stop points and the gate never read plugins, and hooks or settings inside one are not used. A tool that runs a program is still a program on your computer: it can do what you can, so switch on only what you trust.
+- **Keys.** A tool on this computer starts without your keys, and an address or header can't ask for one. What stands in `mcp.json` is plain text, so don't put a key there.
+- An agent finds the skills with `cairvio skill list`, as `recipes:check`. The app gives the tools to its agents by itself. For an agent in a terminal, `cairvio plugin tools --json` prints how to start each one.
 
 ## Installation and recovery
 

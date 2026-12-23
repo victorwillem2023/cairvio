@@ -130,7 +130,7 @@ async function next() {
     const { body, file } = await job.make();
     await new Promise((done, fail) => {
       const x = new XMLHttpRequest();
-      x.open('POST', 'send?name=' + encodeURIComponent(file));
+      x.open('POST', 'send?to=' + TO + '&name=' + encodeURIComponent(file));
       x.setRequestHeader('Content-Type', 'application/octet-stream');
       x.upload.onprogress = (e) => { if (e.lengthComputable && e.loaded < e.total) job.row.say(Math.round(e.loaded / e.total * 100) + '%'); };
       x.onload = () => (x.status === 200 ? done() : fail(Error(x.status < 500 && x.responseText ? x.responseText.slice(0, 300) : 'That didn’t work.')));
@@ -216,11 +216,11 @@ ul{list-style:none;margin:18px 0 0;padding:0}li{display:flex;justify-content:spa
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The page on the phone. Without https a phone gives a page no live camera, so the button opens the phone's own camera. */
-export const scanPage = (nonce: string, into: string) => `<!doctype html>
+export const scanPage = (nonce: string, into: string, to = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Scan into Cairvio</title><style nonce="${nonce}">${STYLE}</style></head>
 <body><section id="pick"><h1>Scan into Cairvio</h1><p>It goes to “${esc(into)}”.</p>
 <label><input id="camera" type="file" accept="image/*" capture="environment"><span class="big main">Scan a paper</span></label>
 <label><input id="files" type="file" accept="${ACCEPTS}" multiple><span class="big">Choose photos or files</span></label>
 <p id="why" role="alert"></p><ul id="sent" aria-live="polite"></ul></section>
 <section id="edit"><p id="found"></p><canvas id="photo"></canvas><button id="use" class="big main">Send the paper</button><div class="two"><button id="whole" class="big">Whole photo</button><button id="no" class="big">Back</button></div></section>
-<script nonce="${nonce}">const AS_IS = ${AS_IS};\nconst findPaper = ${findPaper.toString()};\nconst flatten = ${flatten.toString()};\n${RUN}</script></body></html>`;
+<script nonce="${nonce}">const TO = ${JSON.stringify(to)};\nconst AS_IS = ${AS_IS};\nconst findPaper = ${findPaper.toString()};\nconst flatten = ${flatten.toString()};\n${RUN}</script></body></html>`;

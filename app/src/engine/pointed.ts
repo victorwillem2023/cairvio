@@ -4,7 +4,10 @@
  */
 /** The folder those files are in, with a folder in it for each session: an agent may read only what was pointed at in its own. */
 export const POINTED_FOLDER = 'cairvio-pointed';
-export const isPointed = (path: string) => path.split(/[\\/]/).slice(-3, -1).includes(POINTED_FOLDER);
+/** A 3D scene is more files that belong together, so it has a folder of its own in there. */
+const SCENE_FOLDER = /^scene-\d+$/;
+export const isScene = (path: string) => { const at = path.split(/[\\/]/); return at.at(-4) === POINTED_FOLDER && SCENE_FOLDER.test(at.at(-2)!); };
+export const isPointed = (path: string) => path.split(/[\\/]/).slice(-3, -1).includes(POINTED_FOLDER) || isScene(path);
 
 const LINE = '\n\nWhat I pointed at in the running app (read these files first):\n';
 const SCANNED = '\n\nWhat I sent with my phone, scans of paper, photos or files (read these first). They can be private: leave them out of git, and off the web, unless I ask for that. Say which sizes or words you can’t read for sure, instead of guessing them:\n';

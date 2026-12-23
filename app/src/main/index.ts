@@ -1105,7 +1105,7 @@ handle('phone-solve', async (id: string, event: string) => {
 });
 /** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
 const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
-const scanWay = new ScanWay(() => win?.webContents.send('scan', null), tryAt);
+const scanWay = new ScanWay((shut) => win?.webContents.send('scan', shut ? 'shut' : null), tryAt ? () => tryAt : undefined);
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
   way: demo && !tryAt ? practiceWay() : (desk) => scanWay.open(desk),
@@ -1180,6 +1180,7 @@ else {
     void sweep();
     if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath);
     mkdirSync(notes, { recursive: true });
+    scans.clear();
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),

@@ -20,34 +20,40 @@ export class ScanWay {
   private looks: ReturnType<typeof setInterval> | undefined;
   private seen = '';
 
-  /** `changed`: a phone came in, so there is another code. `address`: another one than this computer's own on the network, to try it out. */
-  constructor(private readonly changed: () => void, private readonly address?: string, private readonly every = 60_000) {}
+  private at: string | null = null;
+
+  /** `changed`: a phone came in, so there is another code, or it shut by itself. `address`: where this computer is on the network. */
+  constructor(private readonly changed: (shut: boolean) => void, private readonly address: () => string | null = lanAddress, private readonly every = 60_000) {}
 
   /** Opens it, or says how the phone gets in now. */
   async open(desk: ScanDesk): Promise<PhoneWay> {
-    if (!this.address && !lanAddress()) throw Error('This computer isn’t on a network your phone can reach. Connect it to the same Wi-Fi as your phone.');
-    const up = this.up ??= this.start(desk);
+    const at = this.address();
+    if (!at) throw Error('This computer isn’t on a network your phone can reach. Connect it to the same Wi-Fi as your phone.');
+    // on another network the old door is at an address no phone can reach
+    if (this.up && at !== this.at) void this.close();
+    this.at = at;
+    const up = this.up ??= this.start(desk, at);
     let door: Door;
     try { door = await up; } catch (e) { if (this.up === up) this.up = null; throw e; }
     if (this.up !== up) throw Error('It was closed while it opened. Try it again.');
     const { url, phone } = door.state();
     this.seen = url;
-    return { url, qr: pictureOf(url), ...(phone ? { phone: phone.device } : {}) };
+    return { url, qr: pictureOf(url), ...(phone?.live ? { phone: phone.device } : {}) };
   }
 
-  private async start(desk: ScanDesk): Promise<Door> {
+  private async start(desk: ScanDesk, address: string): Promise<Door> {
     const door = await openDoor({
-      target: `http://127.0.0.1${PLACE}`, ...(this.address ? { address: this.address } : {}),
+      target: `http://127.0.0.1${PLACE}`, address,
       pages: (req, res) => {
         const at = req.url!;
         if (at.startsWith(PLACE)) return void desk.answer(req, res, at.slice(PLACE.length));
         req.resume();
         res.writeHead(404).end();
       },
-      changed: (s) => { if (this.seen && s.url !== this.seen) { this.seen = s.url; this.changed(); } },
+      changed: (s) => { if (this.seen && s.url !== this.seen) { this.seen = s.url; this.changed(false); } },
     });
     clearInterval(this.looks);
-    this.looks = setInterval(() => { if (desk.quiet) void this.close(); }, this.every);
+    this.looks = setInterval(() => { if (desk.quiet) { void this.close(); this.changed(true); } }, this.every);
     this.looks.unref();
     return door;
   }

@@ -42,7 +42,7 @@ function ScanBox({ into, got, onClose }: { into: ScanInto; got: number; onClose:
     const ask = () => cairvio.scan.open(into).then((w) => { if (here) { setWay(w); setWhy(''); } }, (e) => { if (here) setWhy(plain(e)); });
     void ask();
     // a phone that came in used the code up, so the one on the screen is asked for again
-    const off = cairvio.scan.onScan(() => void ask());
+    const off = cairvio.scan.onScan((what) => { if (what === 'shut') onClose(); else void ask(); });
     return () => { here = false; off(); void cairvio.app.cover(false); };
   }, []);
   return (

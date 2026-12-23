@@ -50,8 +50,10 @@ async function addProof(from: string, project: string): Promise<{ pages: number;
   return { pages, failed };
 }
 
-/** What the person plugged in, in Cairvio's own folder. */
-const PLUGINS = ['plugins', 'plugins.json'];
+/** What the person plugged in, in Cairvio's own folder, and the older versions of the parts they keep. */
+const PLUGINS = ['plugins', 'plugins.json', 'parts-before'];
+/** The person's shelf is a plugin too, but it grows by a part at a time. */
+const SHELF = join('plugins', 'my-parts', 'com.cairvio', 'parts');
 const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
 const placesOf = (env: NodeJS.ProcessEnv): Partial<Record<Agent, string>> => ({
   // OpenCode and Antigravity keep all theirs in one store of their own, which can't be taken apart per session
@@ -201,8 +203,12 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   }
   // a plugin that is here stays whole: files of an older one in it would make a mix nobody said yes to
   const theirs = join(from, 'home'), mine = cairvioHome(env);
-  const plugged = (await Promise.all(['plugins', 'plugins/.before'].map(async (at) => (await readdir(join(theirs, at)).catch(() => [])).filter((n) => n !== '.before').map((n) => join(at, n))))).flat();
+  const namesIn = async (at: string) => (await readdir(at).catch(() => [])).filter((n) => !n.startsWith('.'));
+  const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins')));
+  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', SHELF].map(async (at) => (await readdir(join(theirs, at)).catch(() => [])).filter((n) => n !== '.before').map((n) => join(at, n))))).flat();
   for (const at of [...plugged, 'plugins.json']) if (existsSync(join(theirs, at)) && !existsSync(join(mine, at))) await cp(join(theirs, at), join(mine, at), { recursive: true });
+  const parts = (await namesIn(join(mine, SHELF))).filter((n) => !partsWere.has(n)).length;
+  const plugins = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));
   const talks = join(dirname(dirname(from)), TALKS);
@@ -219,8 +225,8 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   }
   const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })) });
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-  says.unshift(back || histories || boards || proofs
-    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages')].filter(Boolean).join(', ')}.`
+  says.unshift(back || histories || boards || proofs || parts || plugins
+    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins')].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
   if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');
   if (away.length) says.push(`Not on this computer: ${away.join(', ')}. Open ${away.length === 1 ? 'that project' : 'those projects'} here first, then put the backup back again.`);

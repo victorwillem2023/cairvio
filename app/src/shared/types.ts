@@ -1045,8 +1045,8 @@ export interface Api {
     list(into: ScanInto): Promise<Pointed[]>;
     /** Leaves one out, and throws it away. */
     drop(id: string): Promise<void>;
-    /** The list changed. */
-    onScan(cb: () => void): () => void;
+    /** The list changed, or a phone came in. "shut": nothing came for long, so the way for the phone is closed. */
+    onScan(cb: (what: 'shut' | null) => void): () => void;
   };
   /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
   peek(link: string): Promise<Peek | null>;

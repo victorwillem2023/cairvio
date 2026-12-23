@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { afterEach, describe, expect, it } from 'vitest';
-import { isPointed, POINTED_FOLDER, withoutPointed, withPointed } from '../src/engine/pointed';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPointed, isScene, POINTED_FOLDER, withoutPointed, withPointed } from '../src/engine/pointed';
 import { AS_IS, keepScan, nameOf } from '../src/engine/scan';
 import { moveTo, practiceWay, ScanDesk } from '../src/engine/scandesk';
 import { findPaper, flatten, scanPage, type Corners } from '../src/engine/scanpage';
@@ -42,6 +42,35 @@ describe('what a phone sends', () => {
     expect(d.gone(scan!.id)).toEqual(scan);
     expect(d.list('s1')).toEqual([]);
     expect(came).toEqual(['s1', 's1']);
+  });
+  it('sends nothing to another talk than the page says', async () => {
+    const { d, url } = await desk();
+    d.open({ key: 'a', name: 'My house' });
+    const to = /const TO = "(\w+)"/.exec(await (await fetch(url)).text())![1]!;
+    const send = () => fetch(`${url}/send?to=${to}&name=a.jpg`, { method: 'POST', body: new Uint8Array(JPG), headers: { Origin: url } });
+    expect((await send()).status).toBe(200);
+    d.open({ key: 'b', name: 'Work' });
+    const no = await send();
+    expect([no.status, await no.text()]).toEqual([409, expect.stringContaining('“Work”')]);
+    expect(d.list('b')).toEqual([]);
+  });
+  it('lets go of a phone that is gone halfway', async () => {
+    let now = 0;
+    const d = new ScanDesk(folder(), () => undefined, () => now, 100), server = createServer((req, res) => void d.answer(req, res, req.url!));
+    await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
+    closing.push(() => { server.closeAllConnections(); server.close(); });
+    const { port } = server.address() as AddressInfo;
+    d.open({ key: 'a', name: 'x' });
+    const phone = connect(port, '127.0.0.1');
+    closing.push(() => phone.destroy());
+    phone.on('error', () => undefined).write(`POST /send?name=a.jpg HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Length: 5000\r\n\r\n`);
+    phone.write(JPG);
+    // while it sends, the hour doesn't count
+    await new Promise((r) => setTimeout(r, 40));
+    now = 61 * 60_000;
+    expect(d.quiet).toBe(false);
+    await vi.waitFor(() => expect(d.quiet).toBe(true));
+    expect(d.list('a')).toEqual([]);
   });
   it('takes nothing before the person asks for it, or after an hour of quiet', async () => {
     let now = 0;
@@ -166,4 +195,11 @@ it('the page shows the name of the talk as words, and its script is whole', () =
   expect(page).not.toContain('<img src=x>');
   const script = /<script nonce="n0">([\s\S]*)<\/script>/.exec(page)![1]!;
   expect(() => new Function(script)).not.toThrow();
+});
+
+it('knows the files of a scene the person picked as theirs', () => {
+  const at = `/tmp/${POINTED_FOLDER}/s1/scene-1766500000000/day.png`;
+  expect([isPointed(at), isScene(at)]).toEqual([true, true]);
+  expect(isPointed(`/tmp/${POINTED_FOLDER}/s1/part/menu/Menu.tsx`)).toBe(false);
+  expect(stepFor('', 'Read', { file_path: at }).label).toContain('The scene you picked');
 });

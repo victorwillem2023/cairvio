@@ -28,7 +28,7 @@ function setupRepo() {
   const wf = existsSync(resolve(import.meta.dirname, '..', 'scripts'))
     ? resolve(import.meta.dirname, '..')
     : resolve(import.meta.dirname, '../../payload/workflow');
-  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'stop-shell.mjs', 'notes.mjs']) copyFileSync(resolve(wf, 'scripts', f), join(dir, 'workflow', 'scripts', f));
+  for (const f of ['stop-points.mjs', 'owner-words.mjs', 'stop-shell.mjs', 'stop-files.mjs', 'shell-words.mjs', 'notes.mjs']) copyFileSync(resolve(wf, 'scripts', f), join(dir, 'workflow', 'scripts', f));
   // presence of session.mjs turns on main-folder code edit protection
   writeFileSync(join(dir, 'workflow', 'scripts', 'session.mjs'), '// stub\n');
   mkdirSync(join(dir, 'workflow', 'tools', 'lib'), { recursive: true });

@@ -1,0 +1,64 @@
+// Reads a shell command the way a shell would: its separate commands, their words, and what runs inside another one.
+
+/** A line that goes on under itself, as one line. */
+export const joined = (command) => String(command ?? '').replace(/(?:\\|\s`)\r?\n/g, ' ');
+
+/** What runs inside another command: (...), and $(...) or `...` also between double quotes. A bracket in a message runs nothing. */
+export function insides(command) {
+  const out = [], s = String(command ?? '');
+  let quote = '', tick = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    if (ch === '\\') { i++; continue; }
+    if (ch === '"') quote = quote ? '' : '"';
+    else if (ch === "'" && !quote) quote = "'";
+    else if (ch === '`') { tick = !tick; if (tick) out.push(s.slice(i + 1)); }
+    else if (ch === '(' && (!quote || s[i - 1] === '$')) out.push(s.slice(i + 1));
+  }
+  return out;
+}
+
+/** Splits a shell command into segments on ;, &, | and newlines outside single/double quotes. */
+export function shellSegments(command) {
+  const out = [];
+  let cur = '', quote = '';
+  const s = String(command ?? '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      cur += ch;
+      if (ch === '\\' && quote === '"' && i + 1 < s.length) cur += s[++i];
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; cur += ch; continue; }
+    if (/[;&|\n]/.test(ch)) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
+
+/** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */
+export function shellTokens(seg) {
+  const out = [];
+  let cur = '', quote = '', inTok = false;
+  for (let i = 0; i < seg.length; i++) {
+    const ch = seg[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && ['"', '\\', '$', '`'].includes(seg[i + 1])) { cur += seg[++i]; continue; }
+      if (ch === quote) { quote = ''; continue; }
+      cur += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') { quote = ch; inTok = true; continue; }
+    if (/\s/.test(ch)) { if (inTok) { out.push(cur); cur = ''; inTok = false; } continue; }
+    cur += ch;
+    inTok = true;
+  }
+  if (inTok) out.push(cur);
+  return out;
+}

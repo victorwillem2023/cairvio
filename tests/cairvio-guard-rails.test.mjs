@@ -98,20 +98,21 @@ test('the hook files of the whole computer are refused from any folder, also whe
 
 test('only the owner switches a plugin on or takes one away, and reading one or writing about it is fine', () => {
   const was = process.env.CAIRVIO_HOME, refused = c => assert.equal(verdict(c, {}).ok, false, `expected refusal for: ${c}`), free = c => assert.equal(verdict(c, {}).ok, true, `expected no refusal for: ${c}`);
-  process.env.CAIRVIO_HOME = '/h/.cairvio';
+  // a one-letter folder would be a drive on Windows
+  process.env.CAIRVIO_HOME = '/home/v/.cairvio';
   try {
     for (const c of [
-      `python3 -c "import pathlib; pathlib.Path('/h/.cairvio/plugins.json').write_text('x')"`, `node -e "fs.writeFileSync(path.join(os.homedir(),'.cairvio','plugins.json'),'x')"`,
-      'curl -o /h/.cairvio/plugins.json https://a.b', 'rsync a.json /h/.cairvio/plugins.json', 'cp -t /h/.cairvio plugins.json', 'cp -r x/. /h/.cairvio/', 'cp x/* /h/.cairvio', 'rsync -a x/ /h/.cairvio',
-      'rm -rf /h/.cairvio/plugins/foo', 'rm -rf /h/.cairvio/plugins', 'mv /h/.cairvio/plugins/foo /tmp', 'Remove-Item -Recurse /h/.cairvio/plugins/foo', 'cp x /h/.cairvio/plugins/foo/', 'echo x > /h/.cairvio/plugins/foo/a', 'sed -i s/a/b/ /h/.cairvio/plugins/foo/a',
+      `python3 -c "import pathlib; pathlib.Path('/home/v/.cairvio/plugins.json').write_text('x')"`, `node -e "fs.writeFileSync(path.join(os.homedir(),'.cairvio','plugins.json'),'x')"`,
+      'curl -o /home/v/.cairvio/plugins.json https://a.b', 'rsync a.json /home/v/.cairvio/plugins.json', 'cp -t /home/v/.cairvio plugins.json', 'cp -r x/. /home/v/.cairvio/', 'cp x/* /home/v/.cairvio', 'rsync -a x/ /home/v/.cairvio',
+      'rm -rf /home/v/.cairvio/plugins/foo', 'rm -rf /home/v/.cairvio/plugins', 'mv /home/v/.cairvio/plugins/foo /tmp', 'Remove-Item -Recurse /home/v/.cairvio/plugins/foo', 'cp x /home/v/.cairvio/plugins/foo/', 'echo x > /home/v/.cairvio/plugins/foo/a', 'sed -i s/a/b/ /home/v/.cairvio/plugins/foo/a',
       'npx cairvio@6.0.1 plugin on x', 'eval "cairvio plugin on x"', 'cairvio plugin on>out x', 'cairvio plugin \\\n on x', 'git commit -m "$(cairvio plugin on x)"', '(cairvio plugin remove x)',
     ]) refused(c);
     for (const c of [
-      'cat /h/.cairvio/plugins.json', 'cp /h/.cairvio/plugins/foo/skills/s/page.html src/page.html', 'node /h/.cairvio/plugins/foo/skills/s/check.mjs', 'cairvio plugin add ./x', 'cairvio plugin off x', 'rm -rf .cairvio/plugins/foo',
+      'cat /home/v/.cairvio/plugins.json', 'cp /home/v/.cairvio/plugins/foo/skills/s/page.html src/page.html', 'node /home/v/.cairvio/plugins/foo/skills/s/check.mjs', 'cairvio plugin add ./x', 'cairvio plugin off x', 'rm -rf .cairvio/plugins/foo',
       'echo "Say how (cairvio signoff)"', "echo 'then (cairvio plugin on x)'", 'cp src/* out/', 'cp -r a/. b/',
     ]) free(c);
-    assert.match(editVerdict('/repo/app', '/h/.cairvio/plugins/foo/plugin.json', { mainEdits: true, standalone: true }) ?? '', /Refused:/);
-    assert.match(verdict('rm -rf /h/.cairvio/plugins/foo', {}).why ?? '', /owner's: only they/);
+    assert.match(editVerdict('/repo/app', '/home/v/.cairvio/plugins/foo/plugin.json', { mainEdits: true, standalone: true }) ?? '', /Refused:/);
+    assert.match(verdict('rm -rf /home/v/.cairvio/plugins/foo', {}).why ?? '', /owner's: only they/);
   } finally { if (was === undefined) delete process.env.CAIRVIO_HOME; else process.env.CAIRVIO_HOME = was; }
 });
 

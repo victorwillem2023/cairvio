@@ -89,6 +89,7 @@ import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
+import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
 import { Proofs } from './proof';
 import type { About, Advice, Advised, Agent, Agents, Begin, Card, Changes, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Note, Opened, PageCheck, Phase, Picks, Place, Point, Promised, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Version } from '../shared/types';
@@ -1064,9 +1065,12 @@ handle('phone-solve', async (id: string, event: string) => {
   await say(id, 'Something went wrong in the app on my phone. Find out why, and fix it.', [found]);
   return null;
 });
+/** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
+const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
+const scanWay = new ScanWay(() => win?.webContents.send('scan', null), tryAt);
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
-  way: demo ? practiceWay() : () => Promise.reject(Error('The link with your phone isn’t in this version yet.')),
+  way: demo && !tryAt ? practiceWay() : (desk) => scanWay.open(desk),
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
@@ -1081,15 +1085,15 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => win?.flashFrame(false));
-  win.on('closed', () => { win = null; live = null; void phone.close(); });
+  win.on('closed', () => { win = null; live = null; void phone.close(); void scanWay.close(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // a window that starts again knows nothing of a phone, and nobody could press Stop
-  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) void phone.close(); });
-  win.webContents.on('render-process-gone', () => void phone.close());
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
+  win.webContents.on('render-process-gone', () => { void phone.close(); void scanWay.close(); });
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));

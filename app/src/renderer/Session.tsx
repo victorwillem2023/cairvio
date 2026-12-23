@@ -9,6 +9,7 @@ import { Icon } from './Icon';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
 import { Promises } from './Promises';
+import { ProofLine } from './ProofLine';
 import { EffectCard } from './Shape';
 import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
@@ -117,6 +118,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
           {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} waits={Boolean(q) || busy}
             behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
+          {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && view.verdict.state !== 'busy') || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}

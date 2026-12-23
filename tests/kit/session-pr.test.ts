@@ -9,6 +9,7 @@ import { PLAN_MARK } from '../../payload/workflow/tools/lib/board.mjs';
 import { recordGatePass, recordShipPass, treeOf, untrackedInputs } from '../../payload/workflow/tools/lib/shippass.mjs';
 import { proposeDecision, resolveDecision } from '../../payload/workflow/tools/lib/history-decisions.mjs';
 import { captureBoardPlanSave } from '../../payload/workflow/tools/lib/history-capture.mjs';
+import { codeMark, proofFiles, testMark } from '../../payload/workflow/tools/lib/proof.mjs';
 import { sessionIdOf } from '../../payload/workflow/tools/lib/history-session.mjs';
 
 // pr view: none open yet; pr create: an address; pr checks: fails while CHECKS_RED is set; pr merge: one new commit on origin's main
@@ -32,6 +33,13 @@ else if(cmd==='pr checks'){
 else if(cmd==='pr merge'){
   if(a[2]!=='https://github.com/me/app/pull/7'||a[a.indexOf('--match-head-commit')+1]!==g('rev-parse','tiles'))process.exit(1);
   if(!process.env.QUEUED){const c=g('commit-tree','tiles^{tree}','-p','main','-m','squashed');g('update-ref','refs/heads/main',c);fs.writeFileSync(landed,c)}
+}
+else if(cmd==='repo view')console.log(process.env.VISIBILITY||'PRIVATE');
+else if(a[0]==='api'&&a.includes('PUT')){
+  const sent=JSON.parse(fs.readFileSync(0,'utf8'));fs.appendFileSync(process.env.GH_LOG,JSON.stringify({sent})+'\\n');
+  if(process.env.NO_PREVIEW){console.error('gh: Not Found (HTTP 404)');process.exit(1)}
+  if(process.env.TOO_LARGE&&sent.body.includes('<img')){console.error('gh: Validation Failed (HTTP 422)');process.exit(1)}
+  console.log('{}');
 }
 else if(cmd==='issue view')console.log(JSON.stringify({number:42,body:'',labels:[],state:'OPEN',projectItems:[{status:{name:'In progress'}}]}));
 else if(cmd==='issue comment')fs.appendFileSync(process.env.GH_LOG,fs.readFileSync(0,'utf8')+'\\n');
@@ -64,6 +72,61 @@ describe('the pull-request flow', () => {
     assert.ok(!originHas(r, 'b.txt'), 'origin main does not have it yet');
     assert.equal(git(r.origin, 'rev-parse', 'tiles'), git(r.wt('tiles'), 'rev-parse', 'HEAD'), 'the branch is on origin');
     assert.ok(existsSync(r.wt('tiles')));
+  });
+
+  describe('the proof page', () => {
+    const PAGE = '<p>proof</p><!--pictures--><img src="data:image/jpeg;base64,AA"><!--/pictures--><p>end</p>';
+    /** A session whose window made a proof page of the code as it is, or of `code`. */
+    function proven(code?: string, later?: string) {
+      const r = prRepo();
+      run(r, 'tiles');
+      commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles');
+      const wt = r.wt('tiles');
+      const { folder, page, about } = proofFiles(resolve(r.main, '.git'), 'tiles');
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(page, PAGE);
+      const raw = git(wt, 'diff', '--raw', '--no-abbrev', '--no-renames', '-z', 'main', 'HEAD');
+      writeFileSync(about, JSON.stringify({ code: code ?? codeMark(raw), tests: testMark(raw) }));
+      if (later) commitIn(wt, later, 'x\n', 'Later');
+      const finish = () => { const done = run(r, '--finish', 'tiles'); assert.ok(done.ok, done.out); return done.out; };
+      const sent = () => readFileSync(r.ghLog, 'utf8').split('\n').filter((l) => l.startsWith('{"sent"')).map((l) => JSON.parse(l).sent);
+      return { r, finish, sent, head: () => git(wt, 'rev-parse', 'HEAD') };
+    }
+
+    it('goes to the pull request, for exactly that commit, also when main moved on in other files', () => {
+      const { r, finish, sent, head } = proven();
+      commitIn(r.main, 'other.txt', 'o\n', 'Something else');
+      assert.match(finish(), /Proof page: on the pull request/);
+      assert.deepEqual(sent(), [{ type: 'embedded_html', body: PAGE, commit_oid: head() }]);
+      assert.match(readFileSync(r.ghLog, 'utf8'), /repos\/me\/app\/pulls\/7\/artifacts\/cairvio-proof/);
+    });
+
+    it('stays here when it is about other code, or when everyone can read the repository', () => {
+      const old = proven('older');
+      assert.match(old.finish(), /stays on this computer: it is about other code/);
+      assert.equal(old.sent().length, 0);
+      const untested = proven(undefined, 'b.test.ts');
+      assert.match(untested.finish(), /it is about other code/);
+      assert.equal(untested.sent().length, 0);
+      const open = proven();
+      open.r.env.VISIBILITY = 'PUBLIC';
+      assert.match(open.finish(), /everyone can read this repository/);
+      assert.equal(open.sent().length, 0);
+      git(open.r.main, 'config', 'cairvio.publicProof', 'true');
+      assert.match(open.finish(), /Proof page: on the pull request/);
+    });
+
+    it('goes without its pictures when GitHub refuses them, and a refusal never stops the finish', () => {
+      const large = proven();
+      large.r.env.TOO_LARGE = '1';
+      assert.match(large.finish(), /without the pictures/);
+      assert.ok(!large.sent()[1].body.includes('<img') && large.sent()[1].body.endsWith('<p>end</p>'));
+      const off = proven();
+      off.r.env.NO_PREVIEW = '1';
+      const said = off.finish();
+      assert.match(said, /GitHub didn't take it .*Feature preview/);
+      assert.match(said, /Pull request: https/);
+    });
   });
 
   it('--merge refuses while the checks are red, and --push says this project uses pull requests', () => {

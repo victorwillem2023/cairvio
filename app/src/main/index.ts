@@ -84,6 +84,7 @@ import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { peekAt } from './peek';
+import { Proofs } from './proof';
 import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
 import { Phone, routesOf } from './phone';
 import type { Play } from '../shared/played';
@@ -298,7 +299,7 @@ const news = new Set<Session>();
 let sendSoon: ReturnType<typeof setTimeout> | null = null;
 function sendNews() {
   sendSoon = null;
-  for (const s of news) win?.webContents.send('view', s.view());
+  for (const s of news) { const v = s.view(); win?.webContents.send('view', v); proofs.seen(v); }
   news.clear();
   win?.webContents.send('sessions', store.sessions);
   store.save();
@@ -958,11 +959,17 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
   return null;
 });
 handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
-handle('app-film', async (id: string, n: number): Promise<string[]> => {
+async function filmed(id: string, n: number): Promise<string[]> {
   const now = sessionOf(id).filmed(n);
   if (!now?.test.run) return [];
   const pictures = await Promise.all(Array.from({ length: now.test.run.steps }, (_, i) => readFile(join(filmOf(id, now.key, n), `${i}.jpg`)).catch(() => null)));
   return pictures.map((p) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : ''));
+}
+handle('app-film', filmed);
+const proofs = new Proofs((id) => open.get(id)?.view() ?? null, filmed);
+handle('proof', async (id: string): Promise<string | null> => {
+  const s = sessionOf(id), page = await proofs.page(id, s.info);
+  return page ? (await shell.openPath(page)) || null : s.view().verdict ? 'Cairvio is still making it. Try it again in a moment.' : 'There is no proof page of this work.';
 });
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });

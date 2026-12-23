@@ -59,6 +59,8 @@ export interface Changes {
   tree: string;
   /** A mark of the code in it, without tests and docs; empty when it has none. The same mark means the app does the same. */
   code?: string;
+  /** The same for its tests and the versions of its packages. */
+  tests?: string;
   /** Every part of the app, and whether this change is in it. */
   map: { name: string; touched: boolean }[];
   areas: Area[];
@@ -628,7 +630,7 @@ export interface SpikeRow { topic: string; question: string; answer?: string; at
 /** `look`: needs the person's eye; `note`: good to know, and no reason to wait. */
 export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
 /** Can the person say yes to this change? `look`: how many lines need their eye. */
-export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[] }
+export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[]; /** The checks ran on older code. */ stale?: true }
 export interface SessionView extends SessionInfo {
   items: Item[];
   /** Text that is still being written. */
@@ -1005,6 +1007,8 @@ export interface Api {
     example(session: string, n: number, choice: NonNullable<Example['choice']>): Promise<void>;
     onState(cb: (s: AppState) => void): () => void;
   };
+  /** Opens the page with all proof of a change. Gives back why when it can't. */
+  proof(session: string): Promise<string | null>;
   /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
   peek(link: string): Promise<Peek | null>;
   /** Changing an app while it is open. */

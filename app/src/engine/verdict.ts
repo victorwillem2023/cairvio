@@ -127,7 +127,7 @@ function eyes(k: Known): VerdictLine[] {
 export function verdict(k: Known): Verdict {
   const lines = [...asked(k), ...checked(k), ...shape(k), ...grow(k), ...fast(k), ...tests(k), ...tried(k), ...(k.reach ?? []), ...eyes(k)];
   const look = lines.filter((l) => l.tone === 'look').length;
-  return { state: look ? 'look' : lines.some((l) => l.tone === 'busy') ? 'busy' : 'good', look, lines };
+  return { state: look ? 'look' : lines.some((l) => l.tone === 'busy') ? 'busy' : 'good', look, lines, ...(k.checks && !k.fresh ? { stale: true as const } : {}) };
 }
 
 export const intentOf = (state: 'reading' | 'read' | 'failed' | 'none' | undefined, intent: Intent | undefined): Pick<Known, 'intent'> =>

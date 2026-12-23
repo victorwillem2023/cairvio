@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { codeMark, FOLLOWS, testMark } from '../../../payload/workflow/tools/lib/proof.mjs';
 import type { Area, ChangedFile, Changes } from '../shared/types';
+
+export { FOLLOWS };
 
 export type Names = { [key: string]: string | Names };
 
@@ -88,8 +90,7 @@ export async function readChanges(project: string, topic: string, touches: strin
   const map = parts.split('\0').filter(Boolean).map((path) => ({
     name: titleOf(path, names), touched: [...areas.values()].some((a) => a.files.some((f) => f.path.startsWith(`${path}/`))),
   }));
-  const code = raw.replace(/^:|\0$/g, '').split('\0:').filter((r) => !FOLLOWS.test(r.split('\0')[1] ?? '')).join('\n');
-  return { topic, base, tree, code: code && createHash('sha256').update(code).digest('hex').slice(0, 16), map, areas: [...areas.values()].sort((a, b) => rank(a.path) - rank(b.path)) };
+  return { topic, base, tree, code: codeMark(raw), tests: testMark(raw), map, areas: [...areas.values()].sort((a, b) => rank(a.path) - rank(b.path)) };
 }
 
 /** One file's change. The tree stays in the project's git, so this works after the session's folder is gone. */
@@ -155,8 +156,6 @@ export function bigOf(path: string, names: Names): string {
   return titleOf(dir, names);
 }
 
-/** Tests, docs and the project's own lists follow from a change, so they never count as unplanned. */
-export const FOLLOWS = /^(?:tests?|docs?|\.cairvio|workflow)\/|(?:^|\/)(?:package-lock\.json|[^/]+\.(?:md|test\.\w+))$/;
 function planned(path: string, touches: string[]): boolean {
   return FOLLOWS.test(path) || touches.some((t) => {
     const clean = t.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/?\*\*?.*$/, '').replace(/\/$/, '');

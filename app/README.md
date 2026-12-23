@@ -69,7 +69,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **The agent sees its own work.** When it hands over a change that can be seen, `src/main/seen.ts` opens the app out of sight and takes a picture, or
   six in two seconds when something moves. The agent looks at that before you have to, and repairs what looks wrong: at most three times, then it is yours to judge. The same picture stands on the timeline
   as "How it looks now", beside how it was. `src/engine/seen.ts` reads from git whether anything new can be seen. When nothing can, no picture is sent, so it costs nothing of your plan.
-  The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own.
+  The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own. It is a copy apart,
+  gone after a minute and a half, unless the agent handed that one over. An app that runs already is only in the picture when its program was started from this project's folder (`src/engine/whose.ts`).
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.

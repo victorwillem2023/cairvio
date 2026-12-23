@@ -4,10 +4,10 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeImage } from 'electron';
 import { folderOf } from '../engine/changes';
-import { addressOf, answers, localAddress, serve } from '../engine/live';
+import { addressOf, answers, localAddress } from '../engine/live';
 import { lookOf, newIn, SAME, startsQuietly, type Look, type Shown } from '../engine/seen';
 import type { Tools } from '../engine/session';
-import { standsStill, wayOf, type Workshop } from '../engine/workshop';
+import { here, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import type { Seen, SessionInfo } from '../shared/types';
 import { canLook } from './beside';
 import type { LiveApp } from './live';
@@ -18,13 +18,11 @@ interface With {
   /** Where the pictures stay, and where the agent of a session may read. */
   keep: string;
   notes: string;
-  program: string;
   live: (session: string) => LiveApp | null;
   /** The address the agent handed over to try. */
   handed: (session: string) => string | undefined;
   /** Once what was saved is on the screen of an app that is open beside a talk. */
   settled: (session: string) => Promise<void>;
-  cairvio: (project: string) => boolean;
   isGame: (folder: string) => Promise<boolean>;
   mayChange: (project: string) => string;
 }
@@ -46,8 +44,7 @@ export function handleSeen(w: With) {
   const owed = new Set<string>();
   /** The page the agent went to for its own work: the next picture is of that one. What it pressed there isn't pressed again, because that can add something. */
   const ways = new Map<string, Way>();
-  /** When an app was started here, the ones that couldn't be, and the ones that needed too long. All by session and folder, so work that moves to a folder of its own never shows the old one. */
-  const since = new Map<string, number>();
+  /** The apps that couldn't be started, and the ones that needed too long. Both by session and folder, so work that moves to a folder of its own never shows the old one. */
   const failed = new Set<string>();
   const slow = new Set<string>();
   /** The app of a talk is the one the person has open. Any other is started only for pictures, beside what they open themselves. */
@@ -83,14 +80,15 @@ export function handleSeen(w: With) {
     const key = keyOf(info, folder);
     used.set(info.id, key);
     if (ours.has(key)) lend(info.id, key);
-    for (const at of [w.shop.url(key), handed, own]) if (at && localAddress(at) && await answers(at)) return at;
+    const mine = w.shop.url(key);
+    if (mine && w.shop.since(key) && await answers(mine)) return mine;
+    // what answers there can be another project by now, and its picture is nobody's business here
+    for (const at of [mine, handed, own]) if (at && localAddress(at) && await here(at, folder)) return at;
     const way = wayOf(folder);
     if (!start || failed.has(key) || !way || !startsQuietly(folder, way)) return null;
     try { w.mayChange(info.project); } catch { return null; }
-    const begun = Date.now();
-    // Cairvio's own way, so finishing the work stops it again: a folder something runs in can't go away on Windows
-    const got = topic && !info.beside && w.cairvio(info.project) ? await serve(info.project, topic, w.program) : await w.shop.start(key, folder, way);
-    if ('url' in got) { since.set(key, begun); if (!info.beside && w.shop.url(key) === got.url) lend(info.id, key); return got.url; }
+    const got = await w.shop.start(key, folder, way, !info.beside);
+    if ('url' in got) { if (!info.beside && w.shop.url(key) === got.url) lend(info.id, key); return got.url; }
     failed.add(key);
     return null;
   }
@@ -102,7 +100,7 @@ export function handleSeen(w: With) {
     // without a package.json nobody knows how it runs, so it can still hold the old code
     if (!served || (way ? !standsStill(folder, way) : existsSync(join(folder, 'package.json')))) return true;
     if (way && w.shop.olderThan(key, served)) { await w.shop.again(key, folder, way); return w.shop.url(key) !== null; }
-    return (w.shop.since(key) ?? since.get(key) ?? 0) > served;
+    return (w.shop.since(key) ?? 0) > served;
   }
 
   const place = (session: string, look: string) => (/^[\w-]+$/.test(session) && /^[0-9a-f]{8}$/.test(look) ? join(w.keep, session, look) : null);
@@ -169,9 +167,9 @@ export function handleSeen(w: With) {
       const late = AbortSignal.any([stop, AbortSignal.timeout(PATIENCE)]);
       const look = async () => {
         const url = await address(info, topic, n.folder, handed, is === 'yes');
-        const key = keyOf(info, n.folder), here = url === w.shop.url(key);
+        const key = keyOf(info, n.folder), ours = url === w.shop.url(key);
         if (!url || late.aborted || !(await current(info, n.folder, n.look.served)) || late.aborted) return null;
-        return take(info, (here && w.shop.url(key)) || url, late, known);
+        return take(info, (ours && w.shop.url(key)) || url, late, known);
       };
       const shot = await Promise.race([look(), new Promise<null>((r) => { if (late.aborted) r(null); late.addEventListener('abort', () => r(null)); })]);
       if (stop.aborted) return null;

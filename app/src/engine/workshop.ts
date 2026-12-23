@@ -5,6 +5,7 @@ import { connect, createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { git, mainOf } from './changes';
 import { answers, localAddress } from './live';
+import { runsIn } from './whose';
 
 /** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
 export interface Way { command: string; build?: string; made?: string }
@@ -93,7 +94,9 @@ export function saidAddress(text: string): string | null {
   return null;
 }
 
-interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; starting: Promise<{ url: string } | { why: string }> }
+/** It answers, and it is the app of this folder. */
+export const here = async (url: string, folder: string) => await answers(url) && await runsIn(url, folder);
 const END = 'It ended by itself.';
 
 /** The apps that run beside a talk. They belong to this program and end with it. */
@@ -105,23 +108,25 @@ export class Workshop {
   /** What it said last, for the agent when something is wrong. */
   said(id: string): string { return plain(this.all.get(id)?.said ?? '').trim().split('\n').slice(-25).join('\n').slice(-3000); }
 
-  start(id: string, folder: string, way: Way): Promise<{ url: string } | { why: string }> {
+  /** `apart`: a copy only for Cairvio, that leaves the folder's own port to what the person or the agent starts. */
+  start(id: string, folder: string, way: Way, apart = this.all.get(id)?.apart ?? false): Promise<{ url: string } | { why: string }> {
     const known = this.all.get(id);
     // one that was there already can be gone by now, and nothing told us
-    if (known && !known.over && !known.child) return answers(known.url!).then((on) => { if (on) return known.starting; this.all.delete(id); return this.run(id, folder, way.command); });
-    return known && !known.over ? known.starting : this.run(id, folder, way.command);
+    if (known && !known.over && !known.child) return here(known.url!, folder).then((on) => { if (on) return known.starting; this.all.delete(id); return this.run(id, folder, way.command, apart); });
+    return known && !known.over ? known.starting : this.run(id, folder, way.command, apart);
   }
 
-  private async run(id: string, folder: string, command: string): Promise<{ url: string } | { why: string }> {
+  private async run(id: string, folder: string, command: string, apart: boolean): Promise<{ url: string } | { why: string }> {
     const inFile = /^PORT=(\d+)\s*$/m.exec(existsSync(join(folder, '.env')) ? readFileSync(join(folder, '.env'), 'utf8') : '')?.[1];
     // two presses at once: the second one waits for the first
-    const own = inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
+    const own = !apart && inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
     // the same place as last time: what the person saved in the app belongs to its address
     const was = this.all.get(id)?.port;
-    const port = own || (was && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort());
-    // Cairvio gives each folder a port no other folder has, so what answers there is this very app
     const there = own ? `http://127.0.0.1:${own}/` : '';
-    const runs = Boolean(there) && await answers(there);
+    const taken = Boolean(there) && await answers(there);
+    // another project can have the same port: then this one gets another
+    const runs = taken && await runsIn(there, folder);
+    const port = own && (runs || !taken) ? own : was && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort();
     const known = this.all.get(id);
     if (known && !known.over) return known.starting;
     if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { since: 0, port, said: '', url: there, over: false, starting }); return starting; }
@@ -132,7 +137,7 @@ export class Workshop {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
-    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, starting: Promise.resolve({ why: END }) };
+    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, apart, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);

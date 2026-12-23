@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,6 +17,7 @@ vi.mock('../src/main/shoot', () => ({
 }));
 const { handleSeen } = await import('../src/main/seen');
 const { Workshop } = await import('../src/engine/workshop');
+const { runsIn, startedIn } = await import('../src/engine/whose');
 
 vi.setConfig({ testTimeout: 60_000 });
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir });
@@ -36,11 +37,81 @@ function app(watches = true) {
   git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'one');
   const shop = new Workshop(() => process.env);
   ends.push(() => shop.stopAll());
-  const { see } = handleSeen({ shop, keep: join(root, 'keep'), notes: join(root, 'notes'), program: '', live: () => null, handed: () => handed, settled: async () => undefined, cairvio: () => false, isGame: async () => true, mayChange: (p) => p });
+  const { see } = handleSeen({ shop, keep: join(root, 'keep'), notes: join(root, 'notes'), live: () => null, handed: () => handed, settled: async () => undefined, isGame: async () => true, mayChange: (p) => p });
   const info: SessionInfo = { id: 's1', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0 };
   const speak = async (topic?: string) => { see.before(info, { topic }); await rest(700); };
   return { dir, shop, see, info, speak };
 }
+
+/** Another project's app, running already. */
+async function other() {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), s = createServer().listen(0, '127.0.0.1');
+  const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
+  await new Promise((r) => { s.close(r); });
+  put(dir, 'server.mjs', "import { createServer } from 'http'; createServer((q, r) => r.end('OTHER PROJECT PRIVATE')).listen(process.env.PORT, '127.0.0.1');");
+  const ran = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...process.env, PORT: String(port) } });
+  ends.push(() => ran.kill());
+  const url = `http://127.0.0.1:${port}/`;
+  await vi.waitFor(async () => { await fetch(url); }, { timeout: 5000 });
+  return { dir, port, url };
+}
+
+describe('another project on the same port', () => {
+  const way = { command: 'npm run dev' };
+  it('is never in the picture: the port of the session folder', async () => {
+    const { dir, see, info, speak } = app(), o = await other();
+    git(dir, 'worktree', 'add', '-q', '-b', 'city', `${dir}-city`);
+    put(`${dir}-city`, '.env', `PORT=${o.port}\n`);
+    await speak('city'); put(`${dir}-city`, 'src/page.js', 'MINE');
+    expect(await see.after(info, { ...nothing, topic: 'city' }, none)).not.toBeNull();
+    expect(calls).toEqual([expect.stringContaining('p-city MINE')]);
+  });
+
+  it('is never in the picture: the port in .env of the main folder', async () => {
+    const { dir, shop, see, info, speak } = app(), o = await other();
+    mkdirSync(join(dir, '.cairvio')); put(dir, '.env', `PORT=${o.port}\n`);
+    await speak(); put(dir, 'src/page.js', 'MINE');
+    expect(await see.after(info, nothing, none)).not.toBeNull();
+    expect(calls).toEqual([expect.stringContaining('p MINE')]);
+    // nor in a talk, that does use the port of its folder
+    const got = await shop.start('talk', dir, way);
+    expect('url' in got && await (await fetch(got.url)).text()).toContain('p MINE');
+  });
+
+  it('is never in the picture: an address that was handed over before', async () => {
+    const { dir, see, info } = app(), o = await other();
+    see.before(info, { url: o.url }); await rest(700); put(dir, 'src/page.js', 'MINE');
+    expect(await see.after(info, { ...nothing, url: o.url }, none)).not.toBeNull();
+    expect(calls).toEqual([expect.stringContaining('p MINE')]);
+  });
+
+  it('leaves the port of the folder free, and lets a talk use what runs there from this folder', async () => {
+    const { dir, shop, see, info, speak } = app(), o = await other();
+    expect([await runsIn(o.url, o.dir), await runsIn(o.url, dir), await runsIn('http://127.0.0.1:9/', dir)]).toEqual([true, false, false]);
+    const own = await shop.start('first', dir, way);
+    if (!('url' in own)) throw Error(own.why);
+    mkdirSync(join(dir, '.cairvio')); put(dir, '.env', `PORT=${new URL(own.url).port}\n`);
+    const talk = await shop.start('talk', dir, way);
+    expect(new URL((talk as { url: string }).url).port).toBe(new URL(own.url).port);
+    shop.stop('first'); await rest(500);
+    await speak(); put(dir, 'src/a.css', 'a{color:red}'); await see.after(info, nothing, none);
+    expect(shop.url(`s1 ${dir}`)).toContain('http');
+    expect(new URL(shop.url(`s1 ${dir}`)!).port).not.toBe(new URL(own.url).port);
+  });
+
+  it('is told apart on Windows by how it was started', () => {
+    const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio-test-'))), [main, side, else_] = ['p', 'p-city', 'q'].map((n) => join(top, n)) as [string, string, string];
+    for (const d of [main, side, else_]) { mkdirSync(join(d, '.git'), { recursive: true }); put(d, 'src/server.js', ''); }
+    put(main, 'node_modules/tsx/cli.mjs', ''); symlinkSync(join(main, 'node_modules'), join(side, 'node_modules'), 'junction');
+    const one = (command: string, runner = '"node.exe" npm-cli.js run dev') => [{ pid: 3, above: 2, name: 'node.exe', command }, { pid: 2, above: 1, name: 'node.exe', command: runner }, { pid: 1, above: 0, name: 'explorer.exe', command: `"${main}"` }];
+    const says = (all: ReturnType<typeof one>) => [main, side, else_].map((d) => startedIn(3, all, d));
+    expect(says(one('node src/server.js'))).toEqual([false, false, false]);
+    expect(says(one(`node "${join(main, 'src/server.js')}"`))).toEqual([true, false, false]);
+    expect(says(one(`node "${join(else_, 'src/server.js')}"`))).toEqual([false, false, true]);
+    // the packages of the main folder, started from the other one
+    expect(says(one(`node --import file://${join(main, 'node_modules/tsx/cli.mjs')} src/server.js`, `node "${join(side, 'node_modules/tsx/cli.mjs')}" src/server.js`))).toEqual([false, true, false]);
+  });
+});
 
 describe('where a picture comes from', () => {
   it('shows the folder the work is in, also when that began later', async () => {
@@ -67,7 +138,7 @@ describe('where a picture comes from', () => {
     const ran = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...process.env, PORT: String(port) } });
     ends.push(() => ran.kill());
     await rest(600); await speak(); put(dir, 'src/page.js', 'NEW');
-    expect(await see.after(info, nothing, none)).toBeNull();
+    expect(await see.after(info, { ...nothing, url: `http://127.0.0.1:${port}/` }, none)).toBeNull();
   });
 
   it('keeps a change new until it has a picture, also after a stop', async () => {

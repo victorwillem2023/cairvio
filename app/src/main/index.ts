@@ -1033,8 +1033,8 @@ const beside = handleBeside(handle, {
 });
 tools.extra = beside.eyes;
 const seen = handleSeen({
-  shop, keep: join(app.getPath('userData'), 'seen'), notes, program, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
-  cairvio: (project) => projectAt(project).cairvio, isGame, mayChange,
+  shop, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
+  isGame, mayChange,
 });
 handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
 const askPlugin = askPlugins(program);

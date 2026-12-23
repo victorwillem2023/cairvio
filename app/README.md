@@ -109,6 +109,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **The collection keeps a copy.** Once a session got long, the agent's own saved session no longer gives back its oldest pictures. So
   each picture and plan is kept beside the program's list as well. Things with the same name in one session are versions of each other. "Your taste"
   comes from git: each commit on main that changed the colours of your style sheet or a taste line in `docs/STYLE.md`.
+- **An agent can suggest what is missing.** A new kind of still drawing for the Studio, a plugin, or a part to keep. It writes that in a file of its own session (`src/engine/wanted.ts`),
+  and the window shows it as one folded line once the work is handed over. Nothing is made before your yes: a kind is added at once, a plugin or part is made in a session of its own, and a plugin still waits
+  for your switch. It never suggests what is there or what you refused, at most twice in a session, and after a no it rests for a week in that project. Your own kinds stand in `kinds.json` in the program's own folder. Codex and Claude know about
+  this; the other agents don't yet.
 - **The studio draws before anything is built.** `src/engine/draw.ts` starts a fresh Claude that can read the project's style and put
   drawings on the easel, and has no way to change a file or run anything. After each drawing it gets a picture of it back, so it sees
   its own mistakes. Drawings stay in the program's own folder until you press "Build this". They are shown as still pages: no script of

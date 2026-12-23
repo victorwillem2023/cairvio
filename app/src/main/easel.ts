@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { BrowserWindow, nativeImage, protocol } from 'electron';
-import { atNight, SIZES, type Shot } from '../engine/draw';
+import { atNight, sizesOf, type Shot } from '../engine/draw';
 import type { Fonts } from '../engine/fonts';
 import { KINDS } from '../engine/studio';
-import type { Film, Shape } from '../shared/types';
+import type { Film, OwnKind, Shape } from '../shared/types';
 import { touch } from './touch';
 import scenePage from 'virtual:scene-page';
 
@@ -62,7 +62,7 @@ const LONG = 3;
  * Draws one version out of sight and takes its picture, once for each size it has. The page gets its size from the emulation and not
  * from the window: Windows rounds a window to the scale of the screen, and cuts one that is higher than the screen, like a story.
  */
-export async function photograph(id: string, version: string, shape: Shape, sizes = SIZES[shape], dark = false, view = ''): Promise<Electron.NativeImage[]> {
+export async function photograph(id: string, version: string, shape: Shape, sizes = sizesOf({ shape }), dark = false, view = ''): Promise<Electron.NativeImage[]> {
   const out: Electron.NativeImage[] = [];
   for (const { width, height } of sizes) {
     const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -98,8 +98,8 @@ export async function photograph(id: string, version: string, shape: Shape, size
 }
 
 /** What the agent sees of its drawing: each size by day, and the first one by night when it has a night look. */
-export const shotsOf = async (id: string, version: string, shape: Shape, night: boolean): Promise<Shot[]> =>
-  [...await photograph(id, version, shape), ...(night ? await photograph(id, version, shape, SIZES[shape].slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
+export const shotsOf = async (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind): Promise<Shot[]> =>
+  [...await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) })), ...(night ? await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) }).slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
 
 const PER_SECOND = 30, SHORTEST = 2, LONGEST = 12;
 

@@ -200,3 +200,17 @@ test('a project without git has no proof pages, and nothing is said about it', a
   mkdirSync(plain);
   expect(await backUp(folder, 'PC a1b2', { ...a.around(), kept: { projects: [plain], sessions: [] } })).toEqual({ missed: [] });
 });
+
+test('own kinds and what was refused are added to the ones that are here, under the place a project has now', async () => {
+  const a = computer(), b = computer(), folder = temp();
+  const kind = (id: string, name: string) => ({ id, name, gives: 'x', holds: ['y'], width: 800, height: 600 });
+  a.store.addSession(session(a.project));
+  put(join(a.data, 'kinds.json'), JSON.stringify({ kinds: [kind('1', 'Poster'), kind('2', 'Menu')], quiet: { [a.project]: { at: 5, names: ['Radio', 'Maps'] } } }));
+  await a.on(() => backUp(folder, 'PC a1b2', a.around()));
+  renameSync(a.home, `${a.home}-gone`);
+  put(join(b.data, 'kinds.json'), JSON.stringify({ kinds: [kind('9', 'poster')], quiet: { [b.project]: { at: 9, names: ['radio'] } } }));
+  await b.on(async () => putBack((await backupsIn(folder))[0]!.from, b.around(), (k) => b.store.takeBack(k)));
+  const now = JSON.parse(readFileSync(join(b.data, 'kinds.json'), 'utf8'));
+  expect(now.kinds.map((k: { id: string }) => k.id)).toEqual(['9', '2']);
+  expect(now.quiet).toEqual({ [b.project]: { at: 9, names: ['Maps', 'radio'] } });
+}, 60_000);

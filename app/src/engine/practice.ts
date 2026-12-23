@@ -17,6 +17,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart } from './practice-parts';
+import { POSTERS, suggestInPractice } from './practice-wanted';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -164,7 +165,7 @@ export function practiceDrawer(pace = 1100): Drawer {
   return async (w) => {
     w.doing(w.looks ? 'Thinking of three looks' : 'Looking at your app');
     await rest();
-    const sheets = w.shape === 'scene' ? ROOMS : SKETCHES;
+    const sheets = w.shape === 'scene' ? ROOMS : w.shape === 'own' ? POSTERS : SKETCHES;
     for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {
       if (w.stop.signal.aborted) return;
       w.doing(`Drawing ${w.looks ? 'look' : 'version'} ${'ABC'[i]}`);
@@ -433,6 +434,12 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.0s)'));
       yield* talk(`It stands with the scripts of your app now. You fill in the place, and it says which paths are closed.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
+    } else if (/^Make the plugin you suggested/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      yield* use('Bash', { command: 'cairvio plugin check ../practice-plugin', description: 'Check the plugin' }, 'nothing left');
+      yield* talk('The plugin is made. In practice nothing real is added; in your own projects it then waits under Settings, Plugins, where you switch it on.');
+      yield done();
     } else if (/^Make a loose copy of a part/.test(text)) {
       yield* use('Read', { file_path: 'src/web/list.ts' });
       layPracticePart(/^- Put it in (.+?), in a folder/m.exec(text)![1]!);
@@ -468,10 +475,12 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield done();
     } else if (/^done/i.test(text)) {
       yield* use('Bash', { command: 'git commit -m "Show five routes in a city"', description: 'Commit the change' }, '1 file changed');
+      suggestInPractice(options, 'poster');
       yield* talk('It is committed.\n\nNeeded from you: say "push" when it may go to GitHub.');
       yield done();
     } else if (/^push/i.test(text)) {
       yield* use('Bash', { command: 'git push', description: 'Push to GitHub' });
+      suggestInPractice(options, 'closed');
       yield* talk('It is on GitHub, and the card is closed.');
       yield done();
     } else {

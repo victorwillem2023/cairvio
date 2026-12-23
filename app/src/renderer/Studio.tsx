@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Drawing, Project, Shape, Version } from '../shared/types';
+import type { Drawing, OwnKind, Project, Shape, Version } from '../shared/types';
 import type { Do, Move, Piece, Told, Touched } from '../main/touch';
 import { Composer } from './Composer';
 import { FromApp } from './FromApp';
@@ -11,15 +11,15 @@ import { Stage, viewOf } from './Stage';
 const { cairvio } = window;
 type Size = { width: number; height: number };
 const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, height: 844 };
-const PICTURE: Record<Exclude<Shape, 'screen'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 } };
+const PICTURE: Record<Exclude<Shape, 'screen' | 'own'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 } };
 const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see'], ['scene', '3D scene', 'Describe the room or the thing you want to see in 3D']];
-export const mainSize = (shape: Shape) => (shape === 'screen' ? BROWSER : PICTURE[shape]);
+export const mainSize = ({ shape, own }: Pick<Drawing, 'shape' | 'own'>): Size => (shape === 'screen' ? BROWSER : shape === 'own' ? own ?? PICTURE.post : PICTURE[shape]);
 const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
 const PIECES: [Piece, string][] = [['title', 'Title'], ['text', 'Text'], ['button', 'Button'], ['choices', 'Choices'], ['slider', 'Slider'], ['numbers', 'Numbers'], ['card', 'Card'], ['photo', 'Photo']];
 export { said };
 
 /** Where you see something before it is built: ask for it, pick one, change it, and have it built. */
-export function Studio({ project, first = null, onSession }: { first?: string | null; project: Project; onSession: (id: string) => void }) {
+export function Studio({ project, first = null, kind = null, onSession }: { kind?: string | null; first?: string | null; project: Project; onSession: (id: string) => void }) {
   const [all, setAll] = useState<Drawing[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(first);
   const [app, setApp] = useState(false);
@@ -36,7 +36,7 @@ export function Studio({ project, first = null, onSession }: { first?: string | 
     <main className="main">
       <header className="top"><h1>Studio</h1></header>
       <div className="scroll"><div className="column wide">
-        <Start project={project} onMade={setOpenId} onApp={() => setApp(true)} />
+        <Start project={project} kind={kind} onMade={setOpenId} onApp={() => setApp(true)} />
         {all && all.length > 0 && (
           <section className="made drawings">
             <h2>Your drawings</h2>
@@ -53,14 +53,20 @@ export function Studio({ project, first = null, onSession }: { first?: string | 
   );
 }
 
-function Start({ project, onMade, onApp }: { onApp: () => void; project: Project; onMade: (id: string) => void }) {
-  const [shape, setShape] = useState<Shape>('screen');
+function Start({ project, kind, onMade, onApp }: { kind: string | null; onApp: () => void; project: Project; onMade: (id: string) => void }) {
+  const [shape, setShape] = useState<Shape>(kind ? 'own' : 'screen');
+  /** The kinds the person added, and the one that is picked. */
+  const [kinds, setKinds] = useState<OwnKind[]>([]);
+  const [ownId, setOwnId] = useState(kind);
+  useEffect(() => { let here = true; void cairvio.studio.kinds().then((l) => { if (here) setKinds(l); }); return () => { here = false; }; }, []);
+  const own = shape === 'own' ? kinds.find((k) => k.id === ownId) : undefined;
   const [why, setWhy] = useState('');
   return (
     <section className="begin">
       <h2>What do you want to see?</h2>
-      <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
-      <Composer placeholder={SHAPES.find(([s]) => s === shape)![2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t).then(onMade, (e) => setWhy(said(e))); }} />
+      <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
+      <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
+      {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape('screen'); }}>Remove this kind</button></p>}
       <p className="soft">{why || 'You get three versions in the style of your app. Nothing in your project changes until you say “Build this”.'}</p>
     </section>
   );
@@ -78,11 +84,11 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const size = mainSize(d.shape);
+  const size = mainSize(d);
   const src = `cairvio-drawing://${d.id}/${v.id}?still&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
-    <span className={`sheet-of ${d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
+    <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
       {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
@@ -103,7 +109,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const drawing = d.state === 'drawing';
-  const buildable = d.shape === 'screen' || d.shape === 'scene';
+  const buildable = d.shape === 'screen' || d.shape === 'scene' || d.shape === 'own';
 
   // A new round comes into view by itself: three beside each other, or the one that was changed.
   const seen = useRef(last?.id);
@@ -138,10 +144,10 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
       {v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
         : (
           <div className="scroll"><div className="column wide">
-            <ul className={`versions ${d.shape}`}>
+            <ul className={`versions ${d.shape === 'own' ? 'own-size' : d.shape}`}>
               {(shown?.three || !shown ? ['A', 'B', 'C'] : [shown.versions[0]?.letter ?? 'A']).map((letter) => {
                 const x = shown?.versions.find((y) => y.letter === letter);
-                if (!x) return drawing && shown === last ? <li key={letter} className="waiting" style={{ aspectRatio: `${mainSize(d.shape).width} / ${mainSize(d.shape).height * (d.shape === 'screen' ? SHARE : 1)}` }}><span className="spin" /></li> : null;
+                if (!x) return drawing && shown === last ? <li key={letter} className="waiting" style={{ aspectRatio: `${mainSize(d).width} / ${mainSize(d).height * (d.shape === 'screen' ? SHARE : 1)}` }}><span className="spin" /></li> : null;
                 return <li key={letter}><button onClick={() => setPicked(x.id)}><Sheet d={d} v={x} dark={dark} /><span className="words"><strong>{x.name}</strong><span className="soft">{x.idea}</span></span></button></li>;
               })}
             </ul>
@@ -244,7 +250,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
     } catch (e) { onTrouble(said(e)); } finally { off(); setFilm(null); }
   };
 
-  const browser = mainSize(d.shape), gap = 28;
+  const browser = mainSize(d), gap = 28;
   const both = on === 'both', grow = 1.3;
   const fit = both ? Math.min((box.width - gap * 3) / (browser.width + PHONE.width * grow), (box.height - gap * 2) / (PHONE.height * grow), 1)
     : on === 'phone' ? Math.min((box.height - gap * 2) / PHONE.height, 1) : Math.min((box.width - gap * 2) / browser.width, (box.height - gap * 2) / browser.height, 1);

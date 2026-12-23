@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
@@ -23,6 +23,7 @@ import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withou
 import { stepFor, WORDS } from './steps';
 import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
+import { isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & AsyncIterable<SDKMessage>;
@@ -65,6 +66,8 @@ export interface Tools {
     sort: (project: string, topic: string, session: string, found: Found[]) => Promise<{ list: Reuse['list']; read: boolean }>;
     refuse: (project: string, list: Reuse['list']) => void; kept: (project: string, topic: string) => Promise<NonNullable<Reuse['kept']>>;
   };
+  /** What an agent may suggest to add to Cairvio: a few lines about it, and what it wrote. */
+  wanted?: { hint: (project: string, file: string) => string; take: (project: string, file: string) => Wanted | null };
   /** Measures what the change did to the shape of the code; null when it touched none of the app. */
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
   /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
@@ -229,7 +232,7 @@ export class Session {
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: true } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
       ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
-      ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), ...(this.handy ? { handy: this.handy } : {}),
+      ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), ...(this.handy ? { handy: this.handy } : this.wanted ? { wanted: this.wanted } : {}),
     };
   }
 
@@ -869,6 +872,20 @@ export class Session {
     return list.length || reuse.kept ? { list, ...(reuse.kept ? { kept: reuse.kept } : {}) } : undefined;
   }
 
+  /** Where the agent writes what it suggests to add. */
+  private get wantedFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, WANTED_FILE) : ''; }
+  /** Taken once the turn is over, so nothing comes in between the work. */
+  private takeWanted() {
+    const all = this.info.missing ?? [], w = this.wantedFile && all.length < MOST_WANTED && (!this.wanted || this.wanted.choice) ? this.tools.wanted?.take(this.info.project, this.wantedFile) : null;
+    if (w && !all.some((x) => x.id === w.id)) this.info.missing = [...all, w];
+  }
+  /** What it suggests now, or what came of the last one. */
+  get wanted(): Wanted | undefined { const w = this.info.missing?.at(-1); return !w || w.choice === 'no' || this.info.state === 'working' ? undefined : w; }
+  settleWanted(id: string, how: Pick<Wanted, 'choice' | 'into'>) {
+    this.info.missing = (this.info.missing ?? []).map((w) => (w.id === id ? { ...w, ...how } : w));
+    this.touch();
+  }
+
   /** Has the agent put them in the project, as part of this change, or remembers that the person doesn't need them. */
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') {
     const { reuse } = this.info;
@@ -1113,7 +1130,7 @@ export class Session {
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
       const own = await this.tools.plugins?.(this.cwd).catch(() => undefined);
       if (this.run !== run) return;
-      const hint = [this.tools.scripts?.hint(this.info.project), own?.hint].filter(Boolean).join('\n\n');
+      const hint = [this.tools.scripts?.hint(this.info.project), own?.hint, this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       if (notes) mkdirSync(notes, { recursive: true });
       run.query = this.tools.query({
@@ -1244,6 +1261,7 @@ export class Session {
     this.closing = askFrom(this.lastSaid, this.nextId());
     this.info.state = this.closing ? 'needs-you' : 'quiet';
     this.handed = true;
+    this.takeWanted();
     void this.placed();
     void this.promise();
     this.takeLegs();
@@ -1367,6 +1385,8 @@ export class Session {
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
+    // its suggestion is only read here, so writing it down is no question for the person; Codex calls every change an edit
+    if ((tool === 'Write' || tool === 'Edit') && this.wantedFile && input.file_path === this.wantedFile && isPlain(this.wantedFile)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     return new Promise((settle) => {

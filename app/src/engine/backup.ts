@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
+import { readKnown, withKnown } from './wanted';
 
 // A copy of what git doesn't keep: the sessions and what was said in them, the drawings, and of each project its plan history and the cards on
 // this computer. It goes to a folder the person picks. Putting one back only adds what is missing here: nothing is ever written over.
@@ -15,8 +16,9 @@ interface Made { cairvio: 1; at: number; projects: { path: string; dir: string; 
 export interface Around { /** The program's own folder. */ data: string; kept: Kept; cairvio: Cairvio; env?: NodeJS.ProcessEnv }
 
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
+const KNOWN = 'kinds.json';
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier'];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', KNOWN];
 
 /** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
 const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');
@@ -172,11 +174,16 @@ async function addOwn(from: string, data: string, moved: [string, string][]) {
     for (const f of files) {
       const own = moved.find(([was]) => basename(f) === `${stampOf(was)}.json`);
       const to = join(data, name, own ? join(dirname(f), `${stampOf(own[1])}.json`) : f);
-      if (existsSync(to)) continue;
+      // one file for all projects, so what is missing in it is added
+      const here = name === KNOWN && existsSync(to) ? await readFile(to, 'utf8') : null;
+      if (here === null && existsSync(to)) continue;
       await mkdir(dirname(to), { recursive: true });
-      if (!moved.length || !/\.json$/.test(f || name)) { await copyFile(join(from, name, f), to); continue; }
+      if (here === null && (!moved.length || !/\.json$/.test(f || name))) { await copyFile(join(from, name, f), to); continue; }
       let text = await readFile(join(from, name, f), 'utf8');
       for (const [was, now] of moved) text = text.replaceAll(JSON.stringify(was), () => JSON.stringify(now));
+      if (here === null) { await writeFile(to, text); continue; }
+      // a damaged one, here or there, changes nothing
+      try { text = JSON.stringify(withKnown(readKnown(here), readKnown(text)), null, 2); } catch { continue; }
       await writeFile(to, text);
     }
   }

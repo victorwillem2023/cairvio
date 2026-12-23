@@ -344,7 +344,11 @@ export interface Asking { /** The part of “How it goes” it stands in. */ tab
 export interface Extra { id: string; name: string; about: string; on: boolean }
 
 /** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned; the others are pictures of one size. */
-export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene';
+export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'own';
+/** A kind of drawing the person added: a still page of one size. `holds`: what is always in it. */
+export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
+/** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
+export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing. */
@@ -356,6 +360,8 @@ export interface Drawing {
   project: string;
   name: string;
   shape: Shape;
+  /** The kind it is, when that is one of the person's own. */
+  own?: OwnKind;
   at: number;
   state: 'drawing' | 'ready' | 'stopped';
   /** What the agent is busy with. */
@@ -565,6 +571,8 @@ export interface SessionInfo {
   examples?: Examples;
   /** The scripts it made that can be of use again. */
   reuse?: Reuse;
+  /** What it suggested to add to Cairvio, the newest last. */
+  missing?: Wanted[];
   /** What this work will give the person, taken from the plan and their own words. */
   promises?: Promises;
   /** It only tries an idea out. */
@@ -658,6 +666,8 @@ export interface SessionView extends SessionInfo {
   replayed?: Examples | 'busy';
   /** Scripts to keep for later, and the ones that were kept. */
   handy?: Pick<Reuse, 'list' | 'kept'>;
+  /** One thing it suggests to add, or that was added after a yes. */
+  wanted?: Wanted;
 }
 
 export interface Card {
@@ -847,10 +857,15 @@ export interface Api {
   };
   /** What the sessions made, and one of those things itself. */
   made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
+  /** What an agent suggests to add. Nothing is made before a yes. */
+  wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   studio: {
     list(project: string): Promise<Drawing[]>;
     /** Asks for three first versions. */
-    make(project: string, shape: Shape, words: string): Promise<string>;
+    /** `own`: the id of one of the person's own kinds. */
+    make(project: string, shape: Shape, words: string, own?: string): Promise<string>;
+    kinds(): Promise<OwnKind[]>;
+    dropKind(id: string): Promise<OwnKind[]>;
     /** Goes on from a version, with the words and the notes on it: one changed version, or three new ones. */
     again(id: string, version: string, words: string, three: boolean): Promise<void>;
     stop(id: string): Promise<void>;

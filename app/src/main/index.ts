@@ -17,7 +17,7 @@ import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engin
 import { clashing } from '../engine/beside';
 import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putStopPoints, runNode } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
-import { drawer, SIZES } from '../engine/draw';
+import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
@@ -89,6 +89,7 @@ import { handleStorm } from './storm';
 import { addPlugin, askPlugins, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { handleParts } from './parts';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
@@ -193,6 +194,7 @@ const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
+const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice() : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
@@ -219,6 +221,7 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), () => partsHint(home)),
+  wanted: wantedTools(wantedShelf, home),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -627,6 +630,7 @@ handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sess
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withMeasured(words, file);
 }) });
+handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -687,7 +691,8 @@ handle('made-open', async (id: string, thing: string) => {
   return reopen(await lines.catch(() => []), thing);
 });
 handle('studio', (project: string) => studio.list(known(project)));
-handle('studio-make', (project: string, shape: Shape, words: string) => studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words)));
+handle('studio-make', (project: string, shape: Shape, words: string, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
+  : studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words))));
 handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
 handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
@@ -696,11 +701,11 @@ handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
 handle('studio-edit', (id: string, version: string, html: string) => studio.edit(id, version, html));
 handle('studio-undo', (id: string, version: string) => studio.undo(id, version));
 handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean; view?: string }) => {
-  const { name, shape } = studio.get(id);
+  const d = studio.get(id), { name, shape } = d;
   const view = shape === 'scene' ? readView(how.view) : null;
   const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${fileName(name)}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
   if (!to || to.canceled || !to.filePath) return false;
-  writeFileSync(to.filePath, (await photograph(id, version, shape, [SIZES[shape].find((s) => how.phone && s.phone) ?? SIZES[shape][0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
+  writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
   return true;
 });
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
@@ -718,9 +723,9 @@ handle('studio-photo', async (id: string) => {
   return studio.keep(id, await readFile(file), extname(file).slice(1).toLowerCase().replace('jpeg', 'jpg'));
 });
 handle('studio-film', (id: string, version: string, how: { phone: boolean; dark: boolean }) => {
-  const { shape } = studio.get(id);
+  const sizes = sizesOf(studio.get(id));
   studio.version(id, version);
-  return film(id, version, SIZES[shape].find((s) => how.phone && s.phone) ?? SIZES[shape][0]!, how.dark === true, (done) => win?.webContents.send('film', done));
+  return film(id, version, sizes.find((s) => how.phone && s.phone) ?? sizes[0]!, how.dark === true, (done) => win?.webContents.send('film', done));
 });
 handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm') => {
   const ext = kind === 'mp4' ? 'mp4' : 'webm';
@@ -734,7 +739,7 @@ async function filesOf(id: string, version: string) {
   const d = studio.get(id);
   const v = studio.version(id, version);
   if (d.shape === 'scene') return sceneFilesOf(d, v);
-  const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape)]);
+  const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape, sizesOf(d))]);
   const beside = await Promise.all([...new Set([...html.matchAll(/\ba\/([\da-f]{16}\.\w+)/g)].map((m) => m[1]!))].map(async (name) => ({ name, bytes: await studio.kept(id, name).then((k) => k.bytes, () => null) })));
   return (session: string): string[] => {
     const folder = join(notes, session);
@@ -764,7 +769,7 @@ handle('studio-build', async (id: string, version: string) => {
   const d = studio.get(id);
   const files = await filesOf(id, version);
   // its name can come from a page, so it stands in the file and not in the person's words
-  const words = `/work Build the ${d.shape === 'scene' ? '3D scene I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
+  const words = `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
   return start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
 handle('studio-taste', async (id: string, version: string) => {

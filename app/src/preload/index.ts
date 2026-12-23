@@ -75,9 +75,12 @@ const api: Api = {
     settle: (project, path, points) => ipcRenderer.invoke('doc-settle', project, path, points),
   },
   made: { looks: (project) => ipcRenderer.invoke('looks', project), list: (project) => ipcRenderer.invoke('made', project), open: (session, id) => ipcRenderer.invoke('made-open', session, id) },
+  wanted: { choose: (session, id, choice) => ipcRenderer.invoke('wanted-choose', session, id, choice) },
   studio: {
     list: (project) => ipcRenderer.invoke('studio', project),
-    make: (project, shape, words) => ipcRenderer.invoke('studio-make', project, shape, words),
+    make: (project, shape, words, own) => ipcRenderer.invoke('studio-make', project, shape, words, own),
+    kinds: () => ipcRenderer.invoke('kinds'),
+    dropKind: (id) => ipcRenderer.invoke('kind-drop', id),
     again: (id, version, words, three) => ipcRenderer.invoke('studio-again', id, version, words, three),
     stop: (id) => ipcRenderer.invoke('studio-stop', id),
     drop: (id) => ipcRenderer.invoke('studio-drop', id),

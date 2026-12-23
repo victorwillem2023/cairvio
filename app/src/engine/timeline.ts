@@ -233,7 +233,8 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
-  if (call.edits && !failed) t = { ...t, edits: t.edits + 1, fresh: false, reviewed: false };
+  // what it writes beside the project changes nothing in it
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, fresh: false, reviewed: false };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);

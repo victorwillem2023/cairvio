@@ -2,14 +2,19 @@ import type { Film } from '../shared/types';
 
 const KINDS = [['mp4', 'video/mp4;codecs=avc1.640028'], ['mp4', 'video/mp4;codecs=avc1.42E01F'], ['webm', 'video/webm;codecs=vp9'], ['webm', 'video/webm']] as const;
 
+/** The first one stops at about two million pixels; a tall sheet of the person's own needs more. */
+const LARGE = ['mp4', 'video/mp4;codecs=avc1.640033'] as const, MOST = 8192 * 256;
+/** Films only take even sides. */
+const even = (n: number) => n + (n % 2);
+
 /** Makes one film out of the pictures, at the speed they were meant for. */
 export async function filmOf(f: Film): Promise<{ bytes: Uint8Array; kind: 'mp4' | 'webm' }> {
-  const [kind, type] = KINDS.find(([, t]) => MediaRecorder.isTypeSupported(t))!;
+  const [kind, type] = [...(even(f.width) * even(f.height) > MOST ? [LARGE] : []), ...KINDS].find(([, t]) => MediaRecorder.isTypeSupported(t))!;
   const canvas = document.createElement('canvas');
-  canvas.width = f.width; canvas.height = f.height;
+  canvas.width = even(f.width); canvas.height = even(f.height);
   const pen = canvas.getContext('2d')!;
   const pictures = await Promise.all(f.pictures.map((p) => createImageBitmap(new Blob([new Uint8Array(p)], { type: 'image/jpeg' }))));
-  pen.drawImage(pictures[0]!, 0, 0);
+  pen.drawImage(pictures[0]!, 0, 0, canvas.width, canvas.height);
   const stream = canvas.captureStream(f.perSecond);
   const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12_000_000 });
   const parts: Blob[] = [];
@@ -22,7 +27,7 @@ export async function filmOf(f: Film): Promise<{ bytes: Uint8Array; kind: 'mp4' 
     const next = () => {
       const i = Math.floor(((performance.now() - from) * f.perSecond) / 1000);
       if (i >= pictures.length) { done(); return; }
-      pen.drawImage(pictures[i]!, 0, 0);
+      pen.drawImage(pictures[i]!, 0, 0, canvas.width, canvas.height);
       setTimeout(next, 8);
     };
     next();

@@ -20,6 +20,7 @@ import { Menu } from './Menu';
 import { HandyCard } from './Scripts';
 import { TryIt } from './TryIt';
 import { VerdictCard } from './Verdict';
+import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
 import { agentSaid } from '../shared/plain';
@@ -32,7 +33,7 @@ const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check',
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ view, sessions, linked, onSession, onDrawing }: { onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ view, sessions, linked, onSession, onDrawing, onStudio }: { onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -123,6 +124,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
           {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} waits={Boolean(q) || busy}
             behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && view.verdict.state !== 'busy') || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
+          {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}

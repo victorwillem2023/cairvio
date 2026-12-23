@@ -26,6 +26,8 @@ interface With {
   folder: (project: string) => ((topic: string) => Promise<unknown>) | null;
   /** The app of this session, when that is what the window shows. */
   live: (session: string) => LiveApp | null;
+  /** The app that slept is starting again for this session. */
+  waking: (session: string) => Promise<unknown> | undefined;
   /** Whether what is open there is this session's own app for sure. Only then the agent sees it without the person pointing at it. */
   sure: (session: string) => boolean;
   /** Where the app of a session without an open page answers, started when that can be done quietly. */
@@ -159,6 +161,7 @@ export function handleBeside(handle: Handle, w: With) {
       try {
         // what it just saved can still be on its way to the screen
         await fresh.settled(info.id);
+        await w.waking(info.id);
         const own = info.beside && w.shop.url(info.id), url = own ? (await w.shop.holds(info.id, own, info.beside!.folder) || await runsIn(own, info.beside!.folder) ? own : null) : info.beside ? null : await w.address(info.id);
         const steps = (press ?? []).map((on): TryStep => ({ do: 'press', on, say: on }));
         const no = steps.find((s) => notMine(s, [s.on]));
@@ -173,7 +176,7 @@ export function handleBeside(handle: Handle, w: With) {
     });
     return { mcpServers: { cairvio: createSdkMcpServer({ name: 'cairvio', alwaysLoad: true, tools: [look] }) }, allowedTools: ['mcp__cairvio__look'] };
   }
-  return { filesFor, eyes, settled: (id: string) => fresh.settled(id), worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
+  return { /** Its new program is being made. */ makes: (id: string) => making.has(id), filesFor, eyes, settled: (id: string) => fresh.settled(id), worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
 }
 
 /** Whether this agent can look by itself: only Claude has a way in for a tool of this window. */

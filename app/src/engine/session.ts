@@ -141,6 +141,9 @@ export const GO_ON = 'Continue where you stopped. Check first what is already fi
 /** The agents that sign in in a terminal of their own, and get their stop points from a press here. */
 const NEWER: Agent[] = ['opencode', 'antigravity', 'pi'];
 
+/** With these the agent wakes itself later, and only while its program runs. */
+const ALARMS = new Set(['CronCreate', 'ScheduleWakeup', 'Monitor']);
+
 class Inbox implements AsyncIterable<SDKUserMessage> {
   private waiting: SDKUserMessage[] = [];
   private wake: (() => void) | null = null;
@@ -157,7 +160,13 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
   }
 }
 
-interface Run { inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null }
+interface Run {
+  inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null;
+  /** When something last came from it or went to it. */ heard: number;
+  /** It is in the middle of something, also when it began that by itself. */ turn: boolean;
+  /** Something of it still runs beside the talk, and would end with it. */ behind: boolean;
+  /** It only makes a plan. Started again, it wouldn't know that anymore. */ planning: boolean;
+}
 /** So many answers about steps stay with a session. */
 const MOST_ANSWERED = 300;
 interface Pending { /** The step it is for. */ step?: string;
@@ -187,6 +196,9 @@ const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 export class Session {
   private t: Timeline;
   private run: Run | null = null;
+  /** The one that was put to sleep and is still putting its things away. */
+  private leaving: { run: Run; gone: Promise<void> } | null = null;
+  private following: Promise<void> = Promise.resolve();
   private running: Running = new Map();
   private pending: Pending[] = [];
   private closing: Question | null = null;
@@ -421,6 +433,31 @@ export class Session {
     this.run = null;
     run?.inbox.close();
     run?.abort.abort();
+    this.leaving?.run.abort.abort();
+  }
+
+  /** Its agent is in the middle of something, or waits for an answer in the middle of it. */
+  get busy(): boolean { return this.info.state === 'working' || this.pending.length > 0 || Boolean(this.run?.turn || this.run?.behind); }
+
+  /** Since when its agent has nothing to do; null when there is none, or when stopping it would break something off. */
+  get idleSince(): number | null {
+    const { run } = this;
+    // only Claude says what it still has running beside the talk; of the others nobody would know what ends with them
+    if ((this.info.agent ?? 'claude') !== 'claude') return null;
+    if (!run?.query || !this.info.agentId || run.turn || run.behind || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing) return null;
+    return run.heard;
+  }
+
+  /** Lets the agent's program end by itself. The talk stays as it is, and the next words start it again where it was. */
+  sleep() {
+    const { run } = this;
+    if (!run || this.idleSince === null) return;
+    this.run = null;
+    run.inbox.close();
+    const late = setTimeout(() => run.abort.abort(), 10_000);
+    late.unref?.();
+    const gone = this.following.finally(() => { clearTimeout(late); if (this.leaving?.run === run) this.leaving = null; });
+    this.leaving = { run, gone };
   }
 
   /** The session's own name in Cairvio, once it has a folder. */
@@ -1219,6 +1256,7 @@ export class Session {
     this.unheard = { text, person };
     if (person || text === this.info.unheard?.text) this.info.unheard = { text, why: { kind: 'stopped' } };
     this.run ??= this.start();
+    this.run.heard = this.now();
     this.run.inbox.push({
       type: 'user',
       message: { role: 'user', content: text },
@@ -1248,8 +1286,8 @@ export class Session {
   }
 
   private start(): Run {
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null };
-    void this.follow(run);
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, behind: false, planning: false };
+    this.following = this.follow(run);
     return run;
   }
 
@@ -1257,6 +1295,8 @@ export class Session {
     let error = '';
     let stderr = '';
     try {
+      // two programs in one conversation would write through each other
+      await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
       const own = await this.tools.plugins?.(this.cwd).catch(() => undefined);
@@ -1287,7 +1327,9 @@ export class Session {
         },
       });
       for await (const m of run.query) {
-        if (this.run !== run) return;
+        // one that was put to sleep still says goodbye: leaving here would cut it off
+        if (this.run !== run) { if (this.leaving?.run === run) continue; return; }
+        this.keepsBusy(run, m);
         this.take(m);
       }
     } catch (e) {
@@ -1301,6 +1343,16 @@ export class Session {
       this.halt(this.failure ?? (OFFLINE.test(why) ? { kind: 'offline' } : { kind: 'stopped', ...(why ? { detail: why } : {}) }));
     }
     this.touch();
+  }
+
+  /** What tells whether it can go to sleep. */
+  private keepsBusy(run: Run, m: SDKMessage) {
+    run.heard = this.now();
+    if (m.type === 'result') run.turn = false;
+    else if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) run.turn = true;
+    else if (m.type === 'system' && m.subtype === 'background_tasks_changed') run.behind = m.tasks.some((t) => !t.ambient);
+    if (m.type !== 'assistant') return;
+    for (const b of m.message.content) if (b.type === 'tool_use') { if (ALARMS.has(b.name)) this.info.alarm = true; else if (b.name === 'EnterPlanMode') run.planning = true; }
   }
 
   private take(m: SDKMessage) {
@@ -1653,6 +1705,7 @@ export class Session {
   }
 
   private finish(p: Pending, r: PermissionResult) {
+    if (this.run && p.tool === 'ExitPlanMode') this.run.planning = r.behavior !== 'allow';
     this.pending = this.pending.filter((x) => x !== p);
     p.settle(r);
     this.afterPending();

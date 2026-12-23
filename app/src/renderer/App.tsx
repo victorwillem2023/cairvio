@@ -17,7 +17,7 @@ import { Scripts } from './Scripts';
 import { Session } from './Session';
 import { Settings } from './Settings';
 import { placesIn, Sidebar, type Where } from './Sidebar';
-import { Say } from './Say';
+import { Along, Say } from './Say';
 import { Begin, Start } from './Start';
 import { Storm } from './Storm';
 import { Studio } from './Studio';
@@ -207,7 +207,7 @@ export function App() {
           : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
           : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
       </Boundary>
-      {says && <footer className="dock"><div className="column"><Say key={project.path} project={project} onOpen={setOpenId} /></div></footer>}
+      {says && <footer className="dock"><div className="column">{open && !open.taste ? <Along key={open.id} s={open} onSaid={() => visitPlace('start')} /> : <Say key={project.path} project={project} onOpen={setOpenId} />}</div></footer>}
       </div>
     </div>
   );

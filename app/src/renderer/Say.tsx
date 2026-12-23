@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Pointed, Project } from '../shared/types';
+import type { Pointed, Project, Start } from '../shared/types';
 import { ask, SKILLS } from '../shared/skills';
 import { Composer } from './Composer';
 import { Menu, type Item } from './Menu';
@@ -26,8 +26,20 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
   return (
     <>
       {why && <p className="notice" role="alert">{why}</p>}
-      <Composer placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)}
+      <Composer keep={`project ${project.path}`} placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)}
         before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<ScanButton into={{ project: project.path }} got={scans.length} /></>} onSend={send} />
+    </>
+  );
+}
+
+/** The box while a project starts: about the idea, the three looks, or the look that was picked. */
+export function Along({ s, onSaid }: { s: Start; onSaid?: () => void }) {
+  const [why, setWhy] = useState('');
+  const send = async (text: string) => { setWhy(''); try { await cairvio.starting.say(s.id, text); onSaid?.(); } catch (e) { setWhy(said(e)); throw e; } };
+  return (
+    <>
+      {why && <p className="notice" role="alert">{why}</p>}
+      <Composer keep={`start ${s.id}`} placeholder={!s.path ? 'Add something about your idea' : s.picked ? 'Say what should change in this look' : 'Say what the looks should be like'} onSend={send} />
     </>
   );
 }

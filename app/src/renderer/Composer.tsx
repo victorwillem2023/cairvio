@@ -16,16 +16,21 @@ interface Props {
   first?: string;
   /** Words that came in from elsewhere while it is open, added to what stands there. */
   draft?: { text: string } | undefined;
+  /** Under this name words that weren't sent stay, also when the box goes away for a moment or stands on another page. */
+  keep?: string;
 }
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft }: Props) {
-  const [text, setText] = useState(first);
+const unsent = new Map<string, string>();
+
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft, keep }: Props) {
+  const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
+  useEffect(() => { if (keep) { if (text) unsent.set(keep, text); else unsent.delete(keep); } }, [keep, text]);
   const field = useRef<HTMLTextAreaElement>(null);
   const send = () => {
     if (!text.trim()) return;
     const going = onSend(text);
     setText('');
-    if (going instanceof Promise) going.catch(() => setText((now) => now || text));
+    if (going instanceof Promise) going.catch(() => { if (keep && !unsent.get(keep)) unsent.set(keep, text); setText((now) => now || text); });
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
   useEffect(() => { if (draft?.text) { setText((t) => (t.trim() ? `${t.trimEnd()}\n${draft.text}` : draft.text)); field.current?.focus(); } }, [draft]);

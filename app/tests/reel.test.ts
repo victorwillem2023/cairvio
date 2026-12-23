@@ -86,7 +86,7 @@ describe('a video or music as a file', () => {
     // a selector that can't be read by its last word is for everything
     expect(take(`<svg viewBox="0 0 9 9"><style>rect:not(.x .y){mask:url(#k)}</style><mask id="k">${'<circle r="1"/>'.repeat(100)}</mask>${'<rect/>'.repeat(200)}</svg>`)).toThrow(/8000/);
     // nor is one in another alphabet, or behind a namespace
-    for (const whom of ['.a\u00e9', '#a\u00e9', 's|rect']) expect(take(`<svg viewBox="0 0 9 9"><style>${whom}{mask:url(#k)}</style><mask id="k">${'<circle r="1"/>'.repeat(100)}</mask>${'<rect class="a\u00e9"/>'.repeat(200)}</svg>`), whom).toThrow(/8000/);
+    for (const whom of ['.a\u00e9', '#a\u00e9', 's|rect', 'svg{color:red;rect', 'rect[font-family="q y:z"]']) expect(take(`<svg viewBox="0 0 9 9"><style>${whom}{mask:url(#k)}${whom.includes('{') ? '}' : ''}</style><mask id="k">${'<circle r="1"/>'.repeat(100)}</mask>${'<rect class="a\u00e9"/>'.repeat(200)}</svg>`), whom).toThrow(/8000/);
     expect(take(`<svg viewBox="0 0 9 9"><style>rect{mask:url(#k\u00e9)}</style><mask id="k\u00e9">${'<circle r="1"/>'.repeat(100)}</mask>${'<rect/>'.repeat(200)}</svg>`)).toThrow();
     // a marker is drawn at each corner, also when it comes from around the path or from the style
     const marker = `<marker id="m">${'<circle r="1"/>'.repeat(30)}</marker>`, path = (on = '') => `<path ${on} d="M0 0${'h1v1'.repeat(200)}"/>`;

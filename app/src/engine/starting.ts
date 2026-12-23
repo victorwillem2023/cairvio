@@ -246,7 +246,7 @@ export class Starts {
       const found = await this.tools.think.wishes(this.get(id).words).catch(() => ({ name: '', wishes: [] }));
       const s = this.all.find((x) => x.id === id);
       // once it is being made its pages say what comes first, and a late idea would change that
-      if (s?.wishes?.length && (s.path || s.doing || s.answers.first !== undefined)) return;
+      if (s?.wishes?.length && (!found.wishes.length || s.path || s.doing || s.answers.first !== undefined)) return;
       if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name });
     });
   }
@@ -267,8 +267,16 @@ export class Starts {
     this.set(id, { answers: said ? { ...others, [q]: said } : others });
   }
 
+  private readonly saying = new Map<string, Promise<void>>();
   /** Words along the way. Before it is made they belong to the idea; after that they are about the look that was picked, or about all three. */
-  async say(id: string, text: string) {
+  say(id: string, text: string): Promise<void> {
+    // one after the other, so the second hears what became of the first
+    const mine = (this.saying.get(id) ?? Promise.resolve()).then(() => this.hear(id, text));
+    const over = mine.catch(() => undefined).then(() => { if (this.saying.get(id) === over) this.saying.delete(id); });
+    this.saying.set(id, over);
+    return mine;
+  }
+  private async hear(id: string, text: string) {
     const more = String(text).trim();
     if (!more) throw Error('Say something first.');
     const free = () => {
@@ -286,10 +294,16 @@ export class Starts {
       return;
     }
     longer(s.look);
+    const going = s.drawing ? this.tools.draw.get(s.drawing) : undefined;
+    const change = going?.state === 'drawing' ? going.rounds.at(-1) : undefined;
     if (s.drawing) await this.tools.draw.halt(s.drawing);
     const now = free();
     const picked = now.drawing && chosen(now, this.tools.draw.get(now.drawing));
-    if (now.drawing && picked) return this.tools.draw.change(now.drawing, picked.id, more);
+    if (now.drawing && picked) {
+      // a change that was stopped before anything of it was drawn is asked for again, with the new words
+      const lost = change && !change.three && change.from === picked.id && !this.tools.draw.get(now.drawing).rounds.some((r) => r.id === change.id);
+      return this.tools.draw.change(now.drawing, picked.id, lost ? `${change.asked}\n${more}` : more);
+    }
     this.set(id, { look: longer(now.look) });
     this.looks(id);
   }
@@ -319,7 +333,8 @@ export class Starts {
     const s = this.get(id);
     if (!s.drawing || s.taste) return;
     const d = this.tools.draw.get(s.drawing);
-    if (d.rounds.some((r) => r.versions.some((v) => v.id === version))) this.set(id, { picked: { version, rounds: d.rounds.length } });
+    // a change that is still being drawn counts for the look that was picked, and pressing the same look again changes nothing
+    if (s.picked?.version !== version && d.rounds.some((r) => r.versions.some((v) => v.id === version))) this.set(id, { picked: { version, rounds: d.rounds.filter((r) => r.versions.length).length } });
   }
 
   private plan(id: string): Promise<void> {

@@ -126,7 +126,8 @@ function without(s: string, open: string, close: string, instead = ''): string {
 }
 /** The shapes a rule can be for, looking only at the last word of each selector. When that says too little, it is for all. */
 function drawnBy(whom: string, every: Drawn[]): Drawn[] {
-  if (whom.includes('(')) return every;
+  // a rule inside another one, or a value between quotes, can't be read by its last word
+  if (/[(;"'&]/.test(whom)) return every;
   const hit = new Set<Drawn>(), tags = new Set<string>(), classes = new Set<string>(), ids = new Set<string>();
   for (const one of whom.split(',')) {
     const last = one.trim().split(/[\s>+~]+/).at(-1)!.replace(/:.*|\[.*/s, '');

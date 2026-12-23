@@ -207,3 +207,50 @@ test('there is always a way to say something while a project starts', async () =
   await all.agree(id);
   await expect(all.say(id, 'Too late')).rejects.toThrow('session');
 });
+
+test('words said quickly after each other are all heard, and a pick in between counts', async () => {
+  let failed = false, slow = false;
+  const thought = practiceThinker(0), heard: string[] = [];
+  const kit = starts({ think: { ...thought, wishes: (w) => (failed ? Promise.reject(Error('offline')) : thought.wishes(w)) } });
+  const { all, dir } = kit;
+  const quick = practiceDrawer(0);
+  // slow: it draws nothing until it is stopped
+  const studio = new Studio(join(dir, 'other'), (w) => { heard.push(w.words); return slow ? new Promise((_, no) => { w.stop.signal.addEventListener('abort', () => no(Error('stopped'))); }) : quick(w); }, async () => [], () => undefined);
+  Object.assign(kit.tools.draw, { make: (p: string, w: string) => studio.make(p, 'screen', w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) });
+  const id = all.begin('An app for dinners');
+  await vi.waitFor(() => expect(all.get(id).wishes).toHaveLength(3));
+  // thinking again without internet keeps the ideas that were there
+  failed = true;
+  await all.say(id, 'Also for my parents');
+  await new Promise((r) => setTimeout(r, 20));
+  expect(all.get(id).wishes).toHaveLength(3);
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  slow = true;
+  await all.make(id, 'Dinner plan', dir);
+  await Promise.all([all.say(id, 'ONE'), all.say(id, 'TWO')]);
+  expect(all.get(id).look).toBe('ONE\nTWO');
+  expect(heard.at(-1)).toContain('ONE\nTWO');
+  slow = false;
+  await all.say(id, 'THREE');
+  const d = () => studio.get(all.get(id).drawing!);
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  const looks = d().rounds.at(-1)!.versions;
+  all.pick(id, looks[0]!.id);
+  slow = true;
+  await all.say(id, 'BIGGER');
+  // the same look again, while its change is being drawn
+  all.pick(id, looks[0]!.id);
+  slow = false;
+  await all.say(id, 'RED');
+  expect(heard.at(-1)).toBe('BIGGER\nRED');
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  expect(chosen(all.get(id), d())!.id).toBe(d().rounds.at(-1)!.versions[0]!.id);
+  slow = true;
+  await all.say(id, 'ROUND');
+  all.pick(id, looks[1]!.id);
+  slow = false;
+  await all.say(id, 'BLUE');
+  expect(heard.at(-1)).toBe('BLUE');
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  expect(chosen(all.get(id), d())!.id).toBe(d().rounds.at(-1)!.versions[0]!.id);
+});

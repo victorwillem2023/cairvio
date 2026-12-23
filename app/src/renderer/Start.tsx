@@ -3,7 +3,7 @@ import type { Drawing, Project, Start as Started, Taste } from '../shared/types'
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
-import { Say } from './Say';
+import { Along, Say } from './Say';
 import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
@@ -75,8 +75,6 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const [why, setWhy] = useState('');
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
 
-  const say = async (text: string) => { setWhy(''); try { await cairvio.starting.say(s.id, text); } catch (e) { setWhy(said(e)); throw e; } };
-
   const asked = nextQuestion(s);
   const pieces = piecesOf(s);
   const look = d ? chosen(s, d) : undefined;
@@ -139,7 +137,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Three other looks</button><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div><button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>{round ? 'Three other looks' : 'Draw three looks'}</button></div>}
-        {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && <Composer placeholder={!s.path ? 'Add something about your idea' : look ? 'Say what should change in this look' : 'Say what the looks should be like'} onSend={say} />}
+        {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && <Along s={s} />}
       </div></footer>
     </main>
   );

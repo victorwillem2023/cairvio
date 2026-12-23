@@ -10,8 +10,13 @@ import type { Off, Point, Promised } from '../shared/types';
 export type OneShot = (p: { prompt: string; options?: Options }) => AsyncIterable<SDKMessage>;
 
 export interface ReadWork { folder: string; patch: string; files: string[]; asked: string; promises?: Promised[] }
+/** What the code does, in the words of someone who doesn't know what was asked. */
+export type Fact = { does: string; where: string };
 export interface Reader {
-  work(w: ReadWork): Promise<Point[]>;
+  /** The first reading. It needs neither the request nor the promises, so it can start before those are known. */
+  facts(w: Pick<ReadWork, 'folder' | 'patch' | 'files'>): Promise<Fact[]>;
+  /** `known`: the first reading, when it was done already. */
+  work(w: ReadWork, known?: Fact[]): Promise<Point[]>;
   /** A page of the docs against the code it describes. */
   page(folder: string, path: string, text: string): Promise<Point[]>;
 }
@@ -158,11 +163,13 @@ export async function readOnce(query: OneShot, cwd: string, prompt: string, sche
 
 export function reader(query: OneShot, env?: Record<string, string | undefined>): Reader {
   const read = (cwd: string, prompt: string, schema: Record<string, unknown>) => readOnce(query, cwd, prompt, schema, { model: 'sonnet', maxTurns: 40, ...(env ? { env } : {}) });
+  const facts: Reader['facts'] = async (w) => rows(await read(w.folder, factsPrompt(w), FACTS)).map((r) => ({ does: words(r.does), where: words(r.where) })).filter((f) => f.does);
   return {
-    async work(w) {
-      const facts = rows(await read(w.folder, factsPrompt(w), FACTS)).map((r) => ({ does: words(r.does), where: words(r.where) })).filter((f) => f.does);
+    facts,
+    async work(w, known) {
+      const seen = known ?? await facts(w);
       const { promises = [] } = w;
-      return realProof(w.folder, toPoints(await read(w.folder, comparePrompt(w.asked, facts, promises), promises.length ? PER_PROMISE : POINTS), promises));
+      return realProof(w.folder, toPoints(await read(w.folder, comparePrompt(w.asked, seen, promises), promises.length ? PER_PROMISE : POINTS), promises));
     },
     async page(folder, path, page) { return toPoints(await read(folder, pagePrompt(path, page), POINTS)); },
   };

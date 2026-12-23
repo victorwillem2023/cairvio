@@ -309,3 +309,80 @@ describe('in a session', () => {
   });
   it('keeps the file out of the words the person said', () => { expect(withoutPointed(withMissed('Put it in', '/x/missed-1.json'))).toBe('Put it in'); });
 });
+
+describe('reading the code while the rest is being looked up', () => {
+  const begin = (over: Partial<Tools>) => {
+    const s = new Session({ id: 's', project: '/p', title: 'REQUEST', state: 'quiet', stages: [], updated: 1, changes: [{ topic: 'x', areas: [], tree: 'abc', code: 'a', base: 'base', map: [] }] },
+      { history: async () => [], changed: () => {}, query: practice(0), signIn: practiceSignIn, weigh: async () => null, ...over });
+    const inside = s as unknown as { t: ReturnType<typeof empty>; handed: boolean; closing: unknown; judge(): Promise<void> };
+    inside.t = { ...inside.t, stages: ['plan', 'build'], topics: ['x'] };
+    inside.handed = true;
+    inside.closing = { kind: 'reply', id: 'q', title: 'OK?', choices: [{ key: 'done', label: 'Done' }] };
+    return { s, inside };
+  };
+  it('starts without the promises, once, and only the yes waits for what the change reaches', async () => {
+    let found!: () => void, reached!: () => void;
+    const facts = vi.fn(async () => [{ does: 'It shows five', where: 'a.ts:1' }]);
+    const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
+    const { s, inside } = begin({
+      facts, compare,
+      promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) },
+      reach: { of: () => new Promise((done) => { reached = () => done({ hosts: [], data: [], rules: [] }); }), loose: async () => [], type: async () => {}, yes: () => {} },
+    });
+    void inside.judge();
+    await vi.waitFor(() => { expect(facts).toHaveBeenCalledTimes(1); expect(found).toBeDefined(); });
+    void inside.judge(); // a second look at the same code
+    await new Promise((r) => setTimeout(r, 20));
+    expect(compare).not.toHaveBeenCalled();
+    found();
+    await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    expect(compare.mock.calls[0]![3]).toHaveLength(2);
+    expect(compare.mock.calls[0]![4]).toEqual([{ does: 'It shows five', where: 'a.ts:1' }]);
+    await vi.waitFor(() => expect(s.info.intent).toBeDefined());
+    expect(s.question?.choices).toHaveLength(0);
+    expect(s.info.reading).toBe(true); // closed now, it is looked at again
+    reached();
+    await vi.waitFor(() => expect(s.question?.choices).toHaveLength(1));
+    expect(s.info.reading).toBeUndefined();
+    expect(facts).toHaveBeenCalledTimes(1);
+  });
+  it('reads again at the next hand-over when that first reading failed', async () => {
+    let found!: () => void;
+    const facts = vi.fn(async () => [{ does: 'It shows five', where: 'a.ts:1' }]).mockRejectedValueOnce(Error('offline'));
+    const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
+    const { inside } = begin({ facts, compare, promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) } });
+    const first = inside.judge(), { closing } = inside;
+    await vi.waitFor(() => { expect(facts).toHaveBeenCalledTimes(1); expect(found).toBeDefined(); });
+    inside.closing = null; // the person said something in between
+    found();
+    await first;
+    expect(compare).not.toHaveBeenCalled();
+    inside.closing = closing;
+    await inside.judge();
+    await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
+    expect(facts).toHaveBeenCalledTimes(2);
+  });
+  it('gives each change its own reading, also when they changed places', async () => {
+    let found!: () => void;
+    const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
+    const { s, inside } = begin({ compare, facts: async (_p, c) => [{ does: c.topic, where: '' }], promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) } });
+    s.info.changes = ['x', 'y'].map((topic) => ({ topic, areas: [], tree: topic, code: topic, base: 'base', map: [] }));
+    void inside.judge();
+    await vi.waitFor(() => expect(found).toBeDefined());
+    s.info.changes = s.info.changes.toReversed();
+    found();
+    await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(2));
+    for (const [, c, , , known] of compare.mock.calls) expect(known).toEqual([{ does: c.topic, where: '' }]);
+  });
+  it('says that nobody could compare when that first reading fails, and leaves nothing to do again', async () => {
+    const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
+    let reached!: () => void;
+    const { s, inside } = begin({ compare, facts: async () => { throw Error('no plan left'); }, reach: { of: () => new Promise((done) => { reached = () => done({ hosts: [], data: [], rules: [] }); }), loose: async () => [], type: async () => {}, yes: () => {} } });
+    await inside.judge();
+    await vi.waitFor(() => expect(s.view().items.find((i) => i.kind === 'intent')).toMatchObject({ state: 'failed' }));
+    expect(compare).not.toHaveBeenCalled();
+    expect(s.info.reading).toBe(true);
+    reached();
+    await vi.waitFor(() => expect(s.info.reading).toBeUndefined());
+  });
+});

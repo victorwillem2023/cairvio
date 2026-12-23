@@ -779,3 +779,15 @@ describe('sessions beside each other, and what went to main', () => {
     expect(takeBack(all[1]!.id, true)).not.toContain('push');
   });
 });
+
+it('sends the text that is being written on its own, and the whole session once it is there', () => {
+  const changed = vi.fn(), wrote = vi.fn();
+  const { s } = begin({}, { changed, wrote, now: () => 0 });
+  const agent = s as unknown as { take(m: unknown): void };
+  for (let i = 0; i < 50; i++) agent.take({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'a' } } });
+  expect(wrote).toHaveBeenCalledTimes(50);
+  expect(wrote).toHaveBeenLastCalledWith('s', 'a'.repeat(50));
+  expect(changed).not.toHaveBeenCalled();
+  agent.take({ type: 'assistant', uuid: 'a', message: { content: [{ type: 'text', text: 'done' }] } });
+  expect(changed).toHaveBeenCalled();
+});

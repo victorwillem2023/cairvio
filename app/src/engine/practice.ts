@@ -131,6 +131,7 @@ export function practiceReader(pace = 1600): Reader {
     { asked: '', does: 'A route you saw stays the same for a minute, also after the roads change.', state: 'extra', where: 'src/server/app.ts:2' },
   ];
   return {
+    async facts() { return []; },
     async work({ patch, asked, promises }) { await rest(); if (promises?.length) return practicePoints(promises, patch.includes('cacheSeconds'), asked.includes(work[3]!.does) ? null : work[3]!); return patch.includes('cacheSeconds') && !asked.includes(work[3]!.does) ? work : work.slice(0, 3); },
     async page(_folder, path) {
       await rest();

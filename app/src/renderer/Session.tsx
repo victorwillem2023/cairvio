@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, memo } from 'react';
 import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
@@ -125,7 +125,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }
         }}>
-          {view.items.filter((it, i) => it.kind !== 'intent' && !onlyProof(it, view.items[i + 1]) && !(view.spike && i === 0 && it.kind === 'you')).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || view.spike ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
+          {view.items.filter((it, i) => it.kind !== 'intent' && !onlyProof(it, view.items[i + 1]) && !(view.spike && i === 0 && it.kind === 'you')).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
           {!view.verdict && trying && <li className="report">{trying}</li>}
           {!view.verdict && ran && <li className="report">{ran}</li>}
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
@@ -172,7 +172,7 @@ function Rail({ reached }: { reached: Stage[] }) {
 const HEARD = { waits: 'Sent. It reads this in a moment', read: 'It read this', back: 'Not passed on, because you pressed Stop' };
 
 /** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
-function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
+const Row = memo(function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
   switch (item.kind) {
     case 'you': return <li className={`you${item.heard ? ` ${item.heard}` : ''}`}><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}{item.heard && (item.heard !== 'read' || busy) && <small className="heard" role="status">{item.heard === 'read' && <Icon name="ok" size={12} />}{HEARD[item.heard]}</small>}</li>;
     case 'busy': return <li className="soft from-us"><p>{item.text}</p></li>;
@@ -193,7 +193,7 @@ function Row({ session, item, last, busy, agent, other, view }: { view?: Session
     case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
     case 'work': return <Work steps={item.steps} />;
   }
-}
+});
 
 function Work({ steps }: { steps: Step[] }) {
   const [shown, setShown] = useState(false);

@@ -1,3 +1,5 @@
+import { Socket } from 'node:net';
+import { filesAt } from '../src/engine/shape';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -216,4 +218,19 @@ describe('what goes back to the agent', () => {
     expect(timed).toBeGreaterThan(0);
     s.close();
   });
+});
+
+it('reads the text of a file once, however many versions and questions it is in', async () => {
+  const { project, commit } = change({ a: 'one', b: 'one', c: 'two' }, { c: 'new' });
+  const ends = vi.spyOn(Socket.prototype, 'end');
+  const texts = async (want = '') => [...(await filesAt(project, 'HEAD^{tree}', (p) => p.startsWith(want))).values()];
+  try {
+    expect(await texts('a')).toEqual(['one']);
+    expect(await Promise.all([texts(), texts('c')])).toEqual([['one', 'one', 'two'], ['two']]);
+    commit();
+    expect(await texts()).toEqual(['one', 'one', 'new']);
+    const asked = ends.mock.calls.flatMap(([input]) => (typeof input === 'string' ? input.trim().split('\n').filter((l) => /^[\da-f]{40}$/.test(l)) : []));
+    expect(asked).toHaveLength(3);
+    expect(new Set(asked).size).toBe(3);
+  } finally { ends.mockRestore(); }
 });

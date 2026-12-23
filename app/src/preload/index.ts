@@ -289,6 +289,7 @@ const api: Api = {
     onState: on('apk'),
   },
   onView: on('view'),
+  onLiveText: on('live-text'),
   onSessions: on('sessions'),
   onShow: on('show'),
 };

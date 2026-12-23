@@ -67,8 +67,9 @@ export function App() {
     if (!openId) return;
     let here = true;
     const off = cairvio.onView((v) => { if (here && v.id === openId) setView(v); });
+    const offText = cairvio.onLiveText(({ id, live }) => { if (here && id === openId) setView((v) => (v?.id === id ? { ...v, live } : v)); });
     void cairvio.open(openId).then((v) => { if (here) setView((now) => now ?? v); });
-    return () => { here = false; off(); };
+    return () => { here = false; off(); offText(); };
   }, [openId]);
 
   const show = useCallback((id: string) => {

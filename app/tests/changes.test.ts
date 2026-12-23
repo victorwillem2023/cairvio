@@ -75,3 +75,13 @@ sleep 0.1; '${real}' "$@"; code=$?; rmdir '${bin}/busy'; exit $code
     await vi.waitFor(() => expect(s.view().verdict).toMatchObject({ state: 'look', lines: [{ say: 'Cairvio couldn’t see what changed' }, { id: 'checks' }] }));
   });
 });
+
+it('tells new, changed and gone files apart, with their lines and odd names', async () => {
+  const { root, folder } = project();
+  write(folder, { 'src/gone.ts': 'a\n', 'src/stays.ts': 'a\nb\n' });
+  git(folder, 'add', '.'); git(folder, 'commit', '-qm', 'first'); git(root, 'merge', '-q', '--ff-only', 'work');
+  git(folder, 'rm', '-q', 'src/gone.ts');
+  write(folder, { 'src/stays.ts': 'a\nc\nd\n', 'src/né w.ts': 'x\n' });
+  const files = (await readChanges(root, 'work', []))!.areas.flatMap((a) => a.files).map(({ path, kind, added, removed }) => [path, kind, added, removed]);
+  expect(files.sort()).toEqual([['src/gone.ts', 'gone', 0, 1], ['src/né w.ts', 'new', 1, 0], ['src/stays.ts', 'changed', 2, 1]]);
+});

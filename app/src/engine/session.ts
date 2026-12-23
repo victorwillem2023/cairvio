@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
+import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
@@ -45,6 +46,8 @@ export interface Tools {
   /** Opens the agent's own sign-in page; true when the person is signed in afterwards. */
   signIn: () => Promise<boolean>;
   changed: (s: Session) => void;
+  /** More of the text that is being written, and nothing else. Without it that counts as a change. */
+  wrote?: (id: string, live: string) => void;
   /** Keeps a copy of a picture or plan this session made. */
   shelve?: (session: string, id: string, src: string) => void;
   /** What a session's folder changed since it left main; null when there is nothing to see. */
@@ -52,7 +55,9 @@ export interface Tools {
   /** The note of a spike, and whether its try-out code is still there. */
   spike?: (project: string, topic: string, was?: SpikePlace) => Promise<{ note?: SpikeNote; folder: boolean; place?: SpikePlace }>;
   /** Reads the change back and lays it beside what was asked. */
-  compare?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<Point[]>;
+  compare?: (project: string, changes: Changes, asked: string, promises: Promised[], known?: Fact[]) => Promise<Point[]>;
+  /** The first half of that: what the change does, read without what was asked. */
+  facts?: (project: string, changes: Changes) => Promise<Fact[]>;
   /** What this work promises the person, out of its plan or its spec. */
   promises?: { read: (project: string, plan: string, asked: string, card?: number) => Promise<Promised[]>; spec: (project: string, topic: string) => Promise<string> };
   /** The other agent with what it needs to take the work over; null when it isn't on this computer. */
@@ -265,6 +270,9 @@ export class Session {
   private guarding = '';
   private tryNow: { test: number; step: number } | null = null;
   private weighing = false;
+  /** Which look at the work is the newest. */
+  private judging = 0;
+  private facts: { key: string; all: Promise<Map<string, Fact[]>> } | null = null;
   /** The code whose pages are being timed. */
   private timing = '';
   /** The items that were last searched for things it made. */
@@ -752,11 +760,24 @@ export class Session {
 
   /** Handed-over work is measured first: that costs nothing of the plan. Only code that stayed good is worth reading back. */
   private async judge() {
+    const turn = ++this.judging;
     this.weighing = true;
     // closing the program before that is done means doing it again after opening it
     if (this.tools.compare && this.delivered && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
-    try { await Promise.all([this.weigh(), this.reaches()]); } finally { this.weighing = false; }
-    if (this.tidy()) return;
+    // what it reaches can take a while, and only the yes has to wait for that
+    const weighed = this.weigh();
+    void Promise.allSettled([weighed, this.reaches()]).then(() => {
+      if (turn !== this.judging) return;
+      this.weighing = false;
+      // the comparison can be done before it, and then nothing is left to do again after a restart
+      const ended = this.compared || this.t.items.some((it) => it.kind === 'intent' && it.state === 'failed');
+      if (ended && !this.finding && !this.reading && !this.guarding) delete this.info.reading;
+      this.touch();
+    });
+    await weighed;
+    // a newer look at the work does all of this itself
+    if (turn !== this.judging || this.tidy()) return;
+    this.readFacts();
     const first = this.promise();
     if (first) await first;
     void this.compare();
@@ -896,6 +917,17 @@ export class Session {
   /** The code as it is now was laid beside the request. */
   private get compared() { return this.info.intent !== undefined && this.info.intent.key === this.readKey(); }
 
+  /** Starts reading what the code does, while the promises are still being looked up. One reading per change, and only for a comparison that will come. */
+  private readFacts() {
+    const { compare, facts } = this.tools, key = this.changeKey();
+    if (!compare || !facts || !key || this.compared || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.reading || this.facts?.key === key) return;
+    // by topic, because the changes can change places
+    const all = Promise.all((this.info.changes ?? []).map(async (c) => [c.topic, await facts(this.info.project, c)] as const)).then((list) => new Map(list));
+    const mine = this.facts = { key, all };
+    // a comparison that waits for it says that it failed, and a later one reads again
+    all.catch(() => { if (this.facts === mine) this.facts = null; });
+  }
+
   /** Once per change, after a hand-over of planned work: a fresh agent reads the code back, and what it finds stands beside the request. */
   private async compare() {
     const { compare } = this.tools;
@@ -907,10 +939,13 @@ export class Session {
     const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief);
     this.t = withIntent(this.t, 'reading');
     this.touch();
-    const found = await Promise.all((this.info.changes ?? []).map((c) => compare(this.info.project, c, asked, this.unsettled))).catch(() => null);
+    // used once: with other promises it is read again
+    const known = this.facts?.key === this.changeKey() ? this.facts.all : undefined;
+    this.facts = null;
+    const found = await Promise.all((this.info.changes ?? []).map(async (c) => compare(this.info.project, c, asked, this.unsettled, (await known)?.get(c.topic)))).catch(() => null);
     if (this.reading !== key) return; // the work changed meanwhile, and a newer reading is busy
     this.reading = '';
-    delete this.info.reading;
+    if (!this.weighing) delete this.info.reading;
     if (key !== this.readKey()) { this.t = withoutReading(this.t); this.touch(); return; }
     const points = found && perPromise(found.flat());
     if (points) this.info.intent = { key, points, kept: this.info.intent?.kept ?? [], ...(settled.length ? { settled } : {}) };
@@ -1559,7 +1594,9 @@ export class Session {
         const e = m.event;
         if (e.type !== 'content_block_delta' || e.delta.type !== 'text_delta') return;
         this.t = { ...this.t, live: this.t.live + e.delta.text };
-        break;
+        if (!this.tools.wrote) break;
+        this.tools.wrote(this.info.id, this.t.live);
+        return;
       }
       case 'rate_limit_event': {
         const r = m.rate_limit_info;

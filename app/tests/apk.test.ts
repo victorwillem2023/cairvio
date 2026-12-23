@@ -1,10 +1,10 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { Broke, broke, buildsAt, copyOf, Crew, fileOf, initScript, makeApk, mirror, missingIn, needOf, readyFor, surroundings, telling, versionAt, type Making, type Programs } from '../src/engine/apk';
+import { Broke, broke, buildsAt, copyOf, Crew, fileOf, growth, initScript, makeApk, mirror, missingIn, needOf, readyFor, surroundings, telling, versionAt, type Making, type Programs } from '../src/engine/apk';
 import { configReads } from '../src/engine/apk-config';
 import { claim, rightsOf } from '../src/engine/apk-folder';
 import { appIn, bringKeys, carryKeys, Keys, placeOf, stampOf } from '../src/engine/apk-key';
@@ -16,6 +16,12 @@ import type { ApkState } from '../src/shared/apk';
 /** Every file of a key gets its last name through here, so a test can let the program end just before that. */
 const renames = vi.hoisted(() => ({ hook: null as ((to: string) => void) | null }));
 vi.mock('../src/engine/rename', async (real) => { const { renamed } = await real<typeof import('../src/engine/rename')>(); return { renamed: async (from: string, to: string) => { renames.hook?.(to); await renamed(from, to); } }; });
+
+/** Node.js reads no file of more than 2 GB in one go. Here every one that is called huge is such a file. */
+vi.mock('node:fs/promises', async (real) => {
+  const fs = await real<typeof import('node:fs/promises')>();
+  return { ...fs, readFile: ((file: string, ...more: []) => (/huge/.test(String(file)) ? Promise.reject(Object.assign(Error('File size is greater than 2 GiB'), { code: 'ERR_FS_FILE_TOO_LARGE' })) : fs.readFile(file, ...more))) as typeof fs.readFile };
+});
 
 /** A certificate made for this test only. */
 const CERT = `-----BEGIN CERTIFICATE-----
@@ -84,7 +90,7 @@ function world(files: Record<string, string> = {}) {
   const of = (who: string) => [process.execPath, fake, log, who] as const;
   const programs = (): Programs => ({ node: [process.execPath], npm: of('npm'), java: of('java'), keytool: of('keytool'), aapt2: of('aapt2'), apksigner: of('apksigner') });
   const keys = new Keys(join(base, 'data', 'apk')), steps: string[] = [], stop = new AbortController();
-  const making = (more: Partial<Making> = {}): Making => ({ project, root: project, part: '', tools, builds, keys, crew: new Crew(builds), signal: stop.signal, env: { ...process.env, ANDROID_SDK_HOME: 'C:\\Android' }, tell: (s) => { if (steps.at(-1) !== s) steps.push(s); }, programs, claim: simply, ...more });
+  const making = (more: Partial<Making> = {}): Making => ({ project, root: project, part: '', tools, builds, keys, crew: new Crew(builds), signal: stop.signal, env: { ...process.env, ANDROID_SDK_HOME: 'C:\\Android' }, tell: (s) => { if (steps.at(-1) !== s) steps.push(s); }, programs, claim: simply, free: async () => Infinity, ...more });
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { who: string; args: string[]; cwd: string; input: number; home: string; other: string | null; key: string }) : []);
   const mode = (m: string) => writeFileSync(`${log}.mode`, m);
   const pids = () => readFileSync(`${log}.pids`, 'utf8').split(' ').map(Number);
@@ -186,6 +192,28 @@ describe('the copy, in what can go wrong', () => {
     const w = world({ ...code, ...made }), { files } = await mirror(w.project, join(w.base, 'copy'), { part: join('apps', 'my') });
     expect(files).toEqual(expect.arrayContaining(Object.keys(code)));
     expect(files.filter((f) => f.startsWith('apps/'))).toEqual([]);
+  });
+  it('takes along a file that is too big to read in one go, and sees when it changed', async () => {
+    const w = world({ 'assets/huge.mp4': 'film 1' }), at = join(w.copy, 'assets/huge.mp4');
+    await makeApk(w.making());
+    // the same size and time, so only what is in it tells them apart
+    put(w.project, { 'assets/huge.mp4': 'film 2' });
+    const { atime, mtime } = statSync(at);
+    utimesSync(join(w.project, 'assets/huge.mp4'), atime, mtime);
+    await mirror(w.project, w.copy);
+    expect(readFileSync(at, 'utf8')).toBe('film 2');
+  });
+  it('counts what the project brings before it copies anything, and refuses when that doesn’t fit', async () => {
+    const w = world({ 'assets/a.bin': 'x'.repeat(5000), 'node_modules/b.bin': 'x'.repeat(5000) }), GB = 1024 ** 3;
+    const all = await growth(w.project, w.copy);
+    expect(all).toBeGreaterThan(5000);
+    expect(all).toBeLessThan(6000);
+    // room for the build itself, and not for the project with it
+    await expect(makeApk(w.making({ free: async () => 7 * GB + 5000 }))).rejects.toMatchObject({ say: 'There is too little room on your disk. This app needs about 8 GB, and 7.0 GB is free. Make some room, then try again.' });
+    expect(existsSync(w.copy)).toBe(false);
+    await makeApk(w.making({ free: async () => 7 * GB + 6000 }));
+    // what is in the copy already asks for no room again
+    expect(await growth(w.project, w.copy)).toBeLessThan(100);
   });
   it('says that the disk is full', async () => {
     const w = world(), full = Object.assign(Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
@@ -945,7 +973,7 @@ describe('a build', () => {
 describe('in the window', () => {
   function window(w: ReturnType<typeof world>, programs = w.making().programs!) {
     const told: ApkState[] = [], phone = { turn: 0, close: async () => { phone.turn++; await apk.shut(); } };
-    const apk: Apk = new Apk({ data: join(w.base, 'data'), builds: w.builds, phone, env: () => process.env, tell: (s) => { told.push(s); }, address: '127.0.0.1', ready: async () => ({ ok: true, first: 'computer' }), make: (o) => makeApk({ ...o, tools: w.tools, programs, claim: simply }) });
+    const apk: Apk = new Apk({ data: join(w.base, 'data'), builds: w.builds, phone, env: () => process.env, tell: (s) => { told.push(s); }, address: '127.0.0.1', ready: async () => ({ ok: true, first: 'computer' }), make: (o) => makeApk({ ...o, tools: w.tools, programs, claim: simply, free: async () => Infinity }) });
     return { apk, told, phone, app: { project: w.project, root: w.project, part: '' } };
   }
   it('stops everything a build started, and the next one works', async () => {

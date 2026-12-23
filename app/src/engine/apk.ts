@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, type Hash } from 'node:crypto';
+import { createReadStream, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, statfs, stat, unlink, utimes, writeFile, rmdir } from 'node:fs/promises';
 import { homedir, totalmem } from 'node:os';
 import { basename, delimiter, dirname, join, parse, relative, sep } from 'node:path';
@@ -119,6 +119,10 @@ async function drop(path: string) {
   if (!s) return;
   if (s.isSymbolicLink()) await unlink(path).catch(() => rmdir(path)); else await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
+/** In pieces: a video or a model in a project can be more than fits in one read. */
+async function take(h: Hash, file: string): Promise<Hash> { for await (const d of createReadStream(file)) h.update(d as Buffer); return h; }
+const printOf = async (file: string) => (await take(createHash('sha256'), file)).digest('hex');
+
 const inside = (root: string, path: string) => { const r = relative(root, path); return r !== '..' && !r.startsWith(`..${sep}`) && parse(r).root === ''; };
 
 /**
@@ -130,7 +134,7 @@ export async function mirror(from: string, to: string, { signal, part = '', keep
   const same = async (a: string, b: string, size: number, at: number) => {
     const there = await lstat(b).catch(() => null);
     if (!there?.isFile() || there.size !== size) return false;
-    return (sure && Math.abs(there.mtimeMs - at) < 2) || (await readFile(a)).equals(await readFile(b));
+    return (sure && Math.abs(there.mtimeMs - at) < 2) || await printOf(a) === await printOf(b);
   };
   const folder = async (rel: string) => {
     const src = join(from, rel), dst = join(to, rel), there = await lstat(dst).catch(() => null);
@@ -147,8 +151,8 @@ export async function mirror(from: string, to: string, { signal, part = '', keep
       if (e.isDirectory()) { here.add(e.name); await folder(at); continue; }
       let real = join(src, e.name);
       if (e.isSymbolicLink()) {
-        const target = await realpath(real).catch(() => null);
-        if (!target || !inside(root, target) || leftOutAny(relative(root, target), part) || !(await stat(target)).isFile()) { left.push(at); continue; }
+        const target = await behind(root, real, part);
+        if (!target) { left.push(at); continue; }
         real = target;
       } else if (!e.isFile()) continue;
       here.add(e.name);
@@ -177,10 +181,32 @@ export async function mirror(from: string, to: string, { signal, part = '', keep
   return { files: files.sort(), left };
 }
 const leftOutAny = (rel: string, part: string) => { const parts = rel.split(sep); return parts.some((_p, i) => leftOut(parts.slice(0, i + 1).join('/'), part)); };
+/** The file a link in the project leads to, or null for one that isn't followed. */
+async function behind(root: string, link: string, part: string): Promise<string | null> {
+  const target = await realpath(link).catch(() => null);
+  return target && inside(root, target) && !leftOutAny(relative(root, target), part) && (await stat(target).catch(() => null))?.isFile() ? target : null;
+}
+/** How many bytes the copy grows with when the project goes into it. */
+export async function growth(from: string, to: string, { part = '', signal }: { part?: string; signal?: AbortSignal } = {}): Promise<number> {
+  const root = await realpath(from), sizeOf = async (file: string) => (await stat(file).catch(() => null))?.size ?? 0;
+  const folder = async (rel: string): Promise<number> => {
+    let sum = 0;
+    for (const e of await readdir(join(from, rel), { withFileTypes: true }).catch(() => [])) {
+      signal?.throwIfAborted();
+      const at = rel ? `${rel}/${e.name}` : e.name;
+      if (leftOut(at, part)) continue;
+      if (e.isDirectory()) { sum += await folder(at); continue; }
+      const real = e.isSymbolicLink() ? await behind(root, join(from, at), part) : e.isFile() ? join(from, at) : null;
+      if (real) sum += await sizeOf(real) - await sizeOf(join(to, at));
+    }
+    return sum;
+  };
+  return Math.max(0, await folder(''));
+}
 
 async function hashOf(root: string, files: string[], more = ''): Promise<string> {
   const h = createHash('sha256').update(more);
-  for (const f of files) h.update(`\0${f}\0`).update(await readFile(join(root, f)));
+  for (const f of files) await take(h.update(`\0${f}\0`), join(root, f));
   return h.digest('hex');
 }
 
@@ -380,6 +406,7 @@ export interface Making extends App {
   tell: (step: string, part?: number | null) => void;
   programs?: (tools: string, version: string) => Programs;
   claim?: (folder: string) => Promise<void>;
+  free?: typeof freeAt;
 }
 
 /** Makes the file and gives what is in it. It stands in `fileOf`, and the one before stays there until this one is whole. */
@@ -404,6 +431,9 @@ async function build(o: Making): Promise<ApkMade> {
   const own = existsSync(join(root, part, 'android'));
   const kind = own ? 'own' as const : 'made' as const, generated = [part, 'android'].filter(Boolean).join('/').replaceAll('\\', '/');
   if (done.android && done.android !== kind) { const was = done; await drop(android); await note({ ...was, android: kind, ready: undefined }); }
+  // the room a build takes was looked at before, without what this project brings
+  const needs = roomFor(builds, place) + await growth(root, copy, { part, signal }) / GB, has = await (o.free ?? freeAt)(builds) / GB;
+  if (has < needs) throw new Broke(`There is too little room on your disk. This app needs about ${Math.ceil(needs)} GB, and ${has.toFixed(1)} GB is free. Make some room, then try again.`, '');
   const { files, left } = await mirror(root, copy, { signal, part, sure: done.from === root, keep: (rel) => !own && rel === generated });
   await note({ from: root, android: kind });
   if (!existsSync(join(folder, 'package.json'))) throw new Broke('There is no app here to make a file of.', '');

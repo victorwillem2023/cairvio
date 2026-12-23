@@ -28,10 +28,10 @@ function projectOf(folder) {
   return null;
 }
 
-/** Folders a shell command goes to: cd and pushd, git -C, --git-dir and --work-tree. As far as they are written out. */
+/** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir and --work-tree. As far as they are written out. */
 function foldersIn(command, cwd) {
   const out = [];
-  for (const m of command.matchAll(/(?:(?:^|[\s;&|(])(?:cd|pushd)(?:\s+(?:--|\/d))?\s+|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
+  for (const m of command.matchAll(/(?:(?:^|[\s;&|({])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-(?:Literal)?Path))?\s+|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
     let to = m[1].replace(/^(["'])(.*)\1$/, '$2').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => homedir());
     if (process.platform === 'win32') to = to.replace(/^\/([a-z])(?=\/|$)/i, '$1:/'); // Git Bash writes C:\ as /c/
     out.push(resolve(out.at(-1) ?? cwd, to), resolve(cwd, to));

@@ -6,7 +6,7 @@ export const META = {
   agent: 'claude',
   discoveryPaths: ['.claude/settings.json', '.claude/skills/<name>/SKILL.md'],
   commandFormat: 'cairvio stop-points --prompt|--tool|--edit || exit 2',
-  hookSupport: 'full (UserPromptSubmit, PreToolUse Bash/Edit/Write)',
+  hookSupport: 'full (UserPromptSubmit, PreToolUse Bash/PowerShell/Edit/Write)',
   userLevelViable: true,
   localExceptions: ['.claude/settings.json hooks are project-tracked so CI and teammates verify them'],
   limitations: 'Cooperating-agent hook only; cannot enforce OS-level filesystem permissions.',

@@ -38,7 +38,10 @@ async function chatOf(id, look) {
   }
   throw new Error('Cairvio could not find which chat this helper works for.');
 }
-async function heard(directory, session, look, prompt) {
+/** OpenCode gives a /command as the whole text behind it, and nothing says so. A yes is short, so words in a longer text never count as one; a "wait" does. */
+const owned = (text) => (text.length <= 160 && !/cairvio skill/.test(text) ? text : /^\\s*(?:wait|stop|hold on|not yet|don'?t|do not)\\b/i.test(text) ? 'wait' : '/text');
+async function heard(directory, session, look, text) {
+  const prompt = owned(text);
   if (session && await chatOf(session, look) !== session) return;
   runStopPoint(directory, '--prompt', { session_id: session ?? 'opencode', cwd: directory, prompt });
 }

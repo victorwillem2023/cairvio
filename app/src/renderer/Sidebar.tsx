@@ -4,6 +4,7 @@ import logo from './brand/logo-small.svg';
 import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
 import { BEHIND } from './ProjectPage';
+import { inSight, waitElsewhere, waitWords } from './sight';
 
 const GROUPS: [title: string, states: SessionState[]][] = [
   ['Needs you', ['needs-you']],
@@ -70,8 +71,13 @@ interface Props {
 
 export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
+  const seen = inSight(sessions, project.path, linked);
+  // what waits in another project is only said in this list, and a dot on its button says that there is something
+  const waits = waitElsewhere(sessions, project.path, linked);
   const list: Item[] = [
-    ...projects.filter((p) => p.path === project.path || !linked.some((l) => l.path === p.path)).map((p) => ({ value: p.path, label: p.name, hint: p.path, mark: letter(p.name) })),
+    ...projects.filter((p) => p.path === project.path || !linked.some((l) => l.path === p.path)).map((p) => { const n = waits.get(p.path)?.length; return { value: p.path, label: p.name, hint: n ? waitWords(n) : p.path, waits: Boolean(n), mark: letter(p.name) }; }),
+    // work in an engine can wait in a repo that was never opened here
+    ...[...waits].filter(([path]) => !projects.some((p) => p.path === path)).map(([path, all]) => { const name = path.split(/[\\/]/).at(-1)!; return { value: `wait ${all[0]!.id}`, label: name, hint: waitWords(all.length), waits: true, mark: letter(name) }; }),
     ...linked.filter((l) => l.path !== project.path).map((l, i) => ({ value: `repo ${l.repo}`, label: l.name, mark: letter(l.name), off: !l.path, heading: i ? undefined : 'Belongs with this one', hint: l.latest ? `${l.latest} is out` : l.path ? l.at : 'Not on this computer', fresh: Boolean(l.latest) })),
     ...unmade.map((u, i) => { const name = u.name || u.words.slice(0, 40); return { value: `new ${u.id}`, label: name, mark: letter(name), heading: i ? undefined : 'Not finished' }; }),
     { value: 'new ', label: 'Start a new project', mark: <Icon name="plus" />, apart: true, act: true },
@@ -85,8 +91,8 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       <div className="brand"><img src={logo} alt="" width="22" height="24" /><span className="wordmark">CAIRVIO</span></div>
       <div className="project">
         <Menu label="Project" items={list} value={project.path || `new ${start?.id ?? ''}`} find={projects.length >= 8 ? 'Find a project' : undefined}
-          onPick={(value) => (value === 'open' ? onAdd() : value.startsWith('new ') ? onStart(value.slice(4) || null) : value.startsWith('repo ') ? onLinked(value.slice(5)) : onProject(value))}>
-          {letter(project.name)}<span className="name">{project.name}{linked.length > 1 && <small>{linked.length} repos{linked.some((l) => l.latest) && <i className="fresh" role="img" aria-label="A new version is out" title="A new version is out" />}</small>}</span><Icon name="down" size={14} />
+          onPick={(value) => (value === 'open' ? onAdd() : value.startsWith('new ') ? onStart(value.slice(4) || null) : value.startsWith('repo ') ? onLinked(value.slice(5)) : value.startsWith('wait ') ? onOpen(value.slice(5)) : onProject(value))}>
+          {letter(project.name)}<span className="name">{project.name}{linked.length > 1 && <small>{linked.length} repos{linked.some((l) => l.latest) && <i className="fresh" role="img" aria-label="A new version is out" title="A new version is out" />}</small>}</span>{waits.size > 0 && <i className="waits" role="img" aria-label="Something waits for you in another project" title="Something waits for you in another project" />}<Icon name="down" size={14} />
         </Menu>
         <button className="tool" aria-label="Search (Ctrl K)" title="Search (Ctrl K)" onClick={onFind}><Icon name="search" /></button>
         {places.includes('settings') && <button className="tool" aria-label="Settings" title="Settings" aria-pressed={at === 'settings'} onClick={() => onPlace('settings')}><Icon name="settings" /></button>}
@@ -95,15 +101,14 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       {GROUPS.map(([title, states]) => {
-        // a session that needs you is shown from every project, the rest from this one and the repos that belong with it
-        const list = sessions.filter((s) => states.includes(s.state) && (s.project === project.path || s.state === 'needs-you' || linked.some((l) => l.path === s.project)));
+        const list = seen.filter((s) => states.includes(s.state));
         return list.length > 0 && (
           <section key={title}>
             <h2>{title}</h2>
             {list.map((s) => (
               <button key={s.id} className="row session" aria-current={s.id === openId} onClick={() => onOpen(s.id)}>
                 <Mark state={s.state} />
-                <span className="name">{s.title}<small className={s.state === 'needs-you' ? 'amber' : ''}>{[s.project === project.path ? '' : projects.find((p) => p.path === s.project)?.name, note(s)].filter(Boolean).join(' · ')}</small></span>
+                <span className="name">{s.title}<small className={s.state === 'needs-you' ? 'amber' : ''}>{[s.project === project.path ? '' : (projects.find((p) => p.path === s.project) ?? linked.find((l) => l.path === s.project))?.name, note(s)].filter(Boolean).join(' · ')}</small></span>
               </button>
             ))}
           </section>

@@ -206,13 +206,13 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 interface Tools {
   think: Thinker;
   maker: Maker;
-  draw: { make(project: string, words: string): string; others(id: string, words: string): void; get(id: string): Drawing; html(id: string, version: string): Promise<string> };
+  draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string> };
   /** The project exists now. */
   made(path: string): void;
   changed(all: Start[]): void;
 }
 
-const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}`;
+const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}`;
 
 /** The projects that are being started. Until the person says yes to how it fits together, nothing of one is anywhere but here. */
 export class Starts {
@@ -246,6 +246,7 @@ export class Starts {
       const found = await this.tools.think.wishes(this.get(id).words).catch(() => ({ name: '', wishes: [] }));
       const s = this.all.find((x) => x.id === id);
       // once it is being made its pages say what comes first, and a late idea would change that
+      if (s?.wishes?.length && (s.path || s.doing || s.answers.first !== undefined)) return;
       if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name });
     });
   }
@@ -264,6 +265,33 @@ export class Starts {
     const said = typeof answer === 'string' ? answer.trim().slice(0, 120) : '';
     if (said && known.choices.length && said !== UNSURE && !known.choices.some(([k]) => k === said)) throw Error('This isn’t one of the choices.');
     this.set(id, { answers: said ? { ...others, [q]: said } : others });
+  }
+
+  /** Words along the way. Before it is made they belong to the idea; after that they are about the look that was picked, or about all three. */
+  async say(id: string, text: string) {
+    const more = String(text).trim();
+    if (!more) throw Error('Say something first.');
+    const free = () => {
+      const s = this.get(id);
+      if (s.doing) throw Error('It is still busy. Send this again in a moment.');
+      if (s.taste) throw Error('The look is chosen already. Say in a session what should be different.');
+      return s;
+    };
+    const longer = (was: string | undefined) => { const all = was ? `${was}\n${more}` : more; if (all.length > 4000) throw Error('That is more than fits here. Say it shorter.'); return all; };
+    const s = free();
+    if (!s.path) {
+      this.set(id, { words: longer(s.words) });
+      // ideas for what it does first came from the old words
+      if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
+      return;
+    }
+    longer(s.look);
+    if (s.drawing) await this.tools.draw.halt(s.drawing);
+    const now = free();
+    const picked = now.drawing && chosen(now, this.tools.draw.get(now.drawing));
+    if (now.drawing && picked) return this.tools.draw.change(now.drawing, picked.id, more);
+    this.set(id, { look: longer(now.look) });
+    this.looks(id);
   }
 
   async make(id: string, name: string, parent: string) {

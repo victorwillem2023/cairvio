@@ -92,21 +92,21 @@ export class Studio {
     if (!asked) throw Error('Say what you want to see first.');
     const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}), ...(style && shape === 'scene' ? { style } : {}), ...(own ? { own } : {}) };
     this.all.set(d.id, d);
-    void this.round(d.id, asked, true);
+    this.run(d.id, asked, true);
     return d.id;
   }
   /** One quick drawing of a thought, instead of three versions of something that will be built. */
   sketch(project: string, words: string): string {
     const d: Drawing = { id: randomUUID(), project, name: words.split(/[\n:]/)[0]!.trim().slice(0, 70), shape: 'screen', at: Date.now(), state: 'drawing', rounds: [], notes: [] };
     this.all.set(d.id, d);
-    void this.round(d.id, words, false);
+    this.run(d.id, words, false);
     return d.id;
   }
   /** Three other looks for the same screen. */
   others(id: string, words: string) {
     if (this.busy.has(id)) throw Error('It is still drawing.');
     this.get(id);
-    void this.round(id, words, true);
+    this.run(id, words, true);
   }
 
   async again(id: string, version: string, words: string, three: boolean): Promise<void> {
@@ -121,8 +121,14 @@ export class Studio {
     let html: string;
     try { html = await this.html(id, version); } catch (e) { this.busy.delete(id); throw e; }
     if (stop.signal.aborted) { this.busy.delete(id); return; }
-    void this.round(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version, stop);
+    this.run(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version, stop);
   }
+
+  /** The rounds that are being drawn, to wait for their end. */
+  private readonly ends = new Map<string, Promise<void>>();
+  private run(id: string, ...how: Parameters<Studio['round']> extends [string, ...infer R] ? R : never) { this.ends.set(id, this.round(id, ...how)); }
+  /** Stops the round that is being drawn, and comes back when it is over. What was drawn of it stays. */
+  async halt(id: string) { this.stop(id); await this.ends.get(id); }
 
   private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController()) {
     this.busy.set(id, stop);

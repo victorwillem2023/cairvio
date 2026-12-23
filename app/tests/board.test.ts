@@ -152,6 +152,7 @@ describe('a notice on the desktop', () => {
     const question = { kind: 'reply' as const, id: 'q', title: 'Shall I build it?', choices: [] };
     expect(noticeFor('working', { title: 'A', state: 'needs-you' }, question)).toEqual({ title: 'A', body: 'Shall I build it?' });
     expect(noticeFor('needs-you', { title: 'A', state: 'needs-you' }, question)).toBeNull();
+    expect(noticeFor('working', { title: 'A', state: 'needs-you' }, null, 'Jump Game')?.title).toBe('Jump Game: A');
     expect(noticeFor('working', { title: 'A', state: 'quiet' }, null)).not.toBeNull();
     expect(noticeFor('needs-you', { title: 'A', state: 'working' }, null)).toBeNull();
   });

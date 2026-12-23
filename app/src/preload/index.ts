@@ -116,6 +116,7 @@ const api: Api = {
     begin: (words) => ipcRenderer.invoke('starting-begin', words),
     answer: (id, q, answer) => ipcRenderer.invoke('starting-answer', id, q, answer),
     where: (pick) => ipcRenderer.invoke('starting-where', pick),
+    say: (id, text) => ipcRenderer.invoke('starting-say', id, text),
     make: (id, name) => ipcRenderer.invoke('starting-make', id, name),
     looks: (id) => ipcRenderer.invoke('starting-looks', id),
     pick: (id, version) => ipcRenderer.invoke('starting-pick', id, version),

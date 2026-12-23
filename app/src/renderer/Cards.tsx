@@ -5,7 +5,7 @@ import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
 import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
-import { ScanButton, useScans } from './Scan';
+import { Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
@@ -37,8 +37,6 @@ const FEW = 6;
 
 /** What else can be done with a card than build it. */
 const WITH_CARD: Item[] = SKILLS.flatMap((s) => (s.card ? [{ value: s.name, label: s.card, act: true }] : []));
-/** What the box can do with the words, besides building it. */
-const WITH_WORDS: Item[] = [{ value: '', label: 'Build it' }, ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : []))];
 /** From this many later cards on the board is worth cleaning up. */
 const MANY = 20;
 
@@ -139,11 +137,6 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
   useEffect(() => { let here = true; void cairvio.live.can(project.path).then((c) => { if (here) setCan(c.open); }, () => undefined); return () => { here = false; }; }, [project.path]);
   const [adding, setAdding] = useState(false);
   const [find, setFind] = useState('');
-  /** The skill the words in the box are for; empty builds it. */
-  const [box, setBox] = useState('');
-  /** What the phone sent for the words in the box. */
-  const [scans, setScans] = useState<Pointed[]>([]);
-  useScans({ project: project.path }, setScans);
   const [showLater, setShowLater] = useState(false);
   const [shown, setShown] = useState(24);
 
@@ -231,9 +224,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
       }} />}
       {first && <TryCard project={project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
-        <Composer placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Or say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)}
-          before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<ScanButton into={{ project: project.path }} got={scans.length} /></>}
-          onSend={async (text) => { setBox(''); const id = await cairvio.begin({ project: project.path, ...(box ? ask(box, text) : { text }) }, scans.map((p) => p.id)); onOpen(id); }} />
+        <Say project={project} onOpen={onOpen} />
       </div></footer>
     </main>
   );

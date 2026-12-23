@@ -421,6 +421,8 @@ export interface Start {
   path?: string;
   /** The drawing with the looks in it. */
   drawing?: string;
+  /** What the person said about the looks. */
+  look?: string;
   /** The look the person picked, when the drawing had this many rounds. */
   picked?: { version: string; rounds: number };
   taste?: Taste;
@@ -956,6 +958,8 @@ export interface Api {
     answer(id: string, q: About, answer: string | null): Promise<void>;
     /** The folder new projects go in. `pick`: the person chooses another one. */
     where(pick: boolean): Promise<string>;
+    /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */
+    say(id: string, text: string): Promise<void>;
     /** Makes the project in a new folder, and starts drawing its looks. */
     make(id: string, name: string): Promise<void>;
     /** Three other looks, or the first three when that stopped halfway. */

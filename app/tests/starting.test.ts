@@ -24,7 +24,7 @@ function starts({ think = practiceThinker(0), make = practiceMaker() }: { think?
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   const tools = {
     think, maker: make, made: (p: string) => { made.push(p); }, changed: () => undefined,
-    draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) },
+    draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) },
   };
   const file = join(dir, 'starts.json');
   return { dir, made, studio, file, tools, all: new Starts(file, tools) };
@@ -169,4 +169,41 @@ test('looks are asked for as looks, and earlier ones are left out', () => {
   expect(ask(['Market sign'])).toMatch(/the look is another one each time[\s\S]*want other ones: Market sign/);
   expect(ask(['Market sign'])).not.toContain('differ in their idea');
   expect(ask()).toContain('differ in their idea');
+});
+
+test('there is always a way to say something while a project starts', async () => {
+  const asked: string[] = [];
+  const thought = practiceThinker(0);
+  const { all, studio, dir } = starts({ think: { ...thought, wishes: (w) => { asked.push(w); return thought.wishes(w); } } });
+  const id = all.begin('An app for dinners');
+  await expect(all.say(id, '  ')).rejects.toThrow('Say something');
+  // before it is made the words belong to the idea, and the ideas are thought of again
+  await all.say(id, 'Also for my parents');
+  expect(all.get(id).words).toBe('An app for dinners\nAlso for my parents');
+  await vi.waitFor(() => expect(asked).toEqual(['An app for dinners', 'An app for dinners\nAlso for my parents']));
+  await vi.waitFor(() => expect(all.get(id).wishes).toHaveLength(3));
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  const before = all.get(id).wishes;
+  await all.say(id, 'And quick');
+  expect(all.get(id).wishes).toBe(before);
+  await expect(all.say(id, 'x'.repeat(4000))).rejects.toThrow('shorter');
+  await all.make(id, 'Dinner plan', dir);
+  const d = () => studio.get(all.get(id).drawing!);
+  // while it still draws: that round stops, and three new looks hear the words
+  const others = vi.spyOn(studio, 'others');
+  await all.say(id, 'More like a cartoon');
+  expect(others.mock.calls.at(-1)![1]).toContain('What I said about the look: More like a cartoon');
+  expect(all.get(id).words).not.toContain('cartoon');
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  const round = d().rounds.filter((r) => r.three).at(-1)!;
+  expect(round.versions).toHaveLength(3);
+  // with a look picked the words change that one, and the pick stays
+  all.pick(id, round.versions[1]!.id);
+  await all.say(id, 'Bigger letters');
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  expect(others).toHaveBeenCalledTimes(1);
+  expect(d().rounds.at(-1)).toMatchObject({ three: false, from: round.versions[1]!.id, asked: 'Bigger letters' });
+  expect(chosen(all.get(id), d())!.id).toBe(d().rounds.at(-1)!.versions[0]!.id);
+  await all.agree(id);
+  await expect(all.say(id, 'Too late')).rejects.toThrow('session');
 });

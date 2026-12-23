@@ -345,7 +345,8 @@ function tell(s: Session) {
   const { id, state } = s.info;
   const before = states.get(id);
   if (before === state) return;
-  const say = noticeFor(before, s.info, s.view().question);
+  const where = store.projects.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
+  const say = noticeFor(before, s.info, s.view().question, where);
   states.set(id, state);
   notices.get(id)?.close();
   notices.delete(id);
@@ -929,6 +930,7 @@ handle('starting-where', async (pick: boolean) => {
   return newIn();
 });
 handle('starting-make', (id: string, name: string) => starts.make(id, name, newIn()));
+handle('starting-say', (id: string, text: string) => starts.say(id, text));
 handle('starting-looks', (id: string) => starts.looks(id));
 handle('starting-pick', (id: string, version: string) => starts.pick(id, version));
 handle('starting-agree', (id: string) => starts.agree(id));
@@ -1343,7 +1345,7 @@ function run(): Promise<void> {
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
-      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
+      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
       made: (path) => { store.addProject(path); },
       changed: (all) => win?.webContents.send('starting', all),
     });

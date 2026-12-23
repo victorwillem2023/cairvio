@@ -1299,6 +1299,8 @@ export interface Api {
     onState(cb: (s: ApkState) => void): () => void;
   };
   onView(cb: (view: SessionView) => void): () => void;
+  /** The text that is being written, and nothing else of the session. */
+  onLiveText(cb: (now: { id: string; live: string }) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
   /** The person clicked a notice on their desktop. */
   onShow(cb: (id: string) => void): () => void;

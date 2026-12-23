@@ -17,13 +17,34 @@ const CODE = /\.(?:[mc]?[jt]sx?|vue|svelte|rs|py|go)$/;
 const NOT_APP = /^(?:workflow|scripts|tools|\.[^/]+)\/|(?:^|\/)node_modules\/|^(?:(?!src\/)[^/]+\/)*(?:dist|build|out|target)\/|\.d\.[mc]?ts$|(?:^|\/)[^/]+\.config\.\w+$/;
 export const isApp = (f: string) => CODE.test(f) && !NOT_APP.test(f) && !FOLLOWS.test(f);
 
-/** Every file of a tree that `want` picks, read in one go. */
+/** Text of files by project and blob. A blob never changes, and two versions of a project share nearly all of theirs. The oldest go first. */
+const texts = new Map<string, string>();
+/** Blobs that are being read right now, so a second question about them waits for the same answer. */
+const coming = new Map<string, Promise<Map<string, string>>>();
+const ROOM = 32 << 20;
+let used = 0;
+
+/** Every file of a tree that `want` picks. What was read before comes from memory, the rest in one go. */
 export async function filesAt(project: string, tree: string, want: (path: string) => boolean): Promise<Map<string, string>> {
   const list = (await git(project, ['ls-tree', '-r', '-z', '--full-tree', tree])).split('\0').flatMap((l) => {
     const m = /^100\d+ blob (\w+)\t(.+)$/s.exec(l);
     return m && want(m[2]!) ? [[m[2]!, m[1]!] as const] : [];
   });
-  if (!list.length) return new Map();
+  const found = new Map<string, string>(), waits = new Set<Promise<Map<string, string>>>(), fresh: string[] = [];
+  for (const blob of new Set(list.map(([, b]) => b))) {
+    const key = `${project}\n${blob}`, text = texts.get(key), busy = coming.get(key);
+    if (text !== undefined) { texts.delete(key); texts.set(key, text); found.set(blob, text); } else if (busy) waits.add(busy); else fresh.push(blob);
+  }
+  if (fresh.length) {
+    const reading = readBlobs(project, fresh).finally(() => { for (const b of fresh) coming.delete(`${project}\n${b}`); });
+    for (const b of fresh) coming.set(`${project}\n${b}`, reading);
+    waits.add(reading);
+  }
+  for (const some of await Promise.all(waits)) for (const [blob, text] of some) found.set(blob, text);
+  return new Map(list.map(([path, blob]) => [path, found.get(blob)!]));
+}
+
+async function readBlobs(project: string, blobs: string[]): Promise<Map<string, string>> {
   const out = await new Promise<Buffer>((done, fail) => {
     const p = spawn('git', ['cat-file', '--batch'], { cwd: project, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     const parts: Buffer[] = [];
@@ -31,16 +52,22 @@ export async function filesAt(project: string, tree: string, want: (path: string
     p.on('error', fail);
     p.on('close', (code) => (code ? fail(Error('git could not read the files')) : done(Buffer.concat(parts))));
     p.stdin.on('error', () => undefined);
-    p.stdin.end(list.map(([, blob]) => blob).join('\n') + '\n');
+    p.stdin.end(blobs.join('\n') + '\n');
   });
   const files = new Map<string, string>();
   let at = 0;
-  for (const [path] of list) {
+  for (const blob of blobs) {
     const end = out.indexOf(10, at);
-    const size = Number(out.toString('latin1', at, end).split(' ')[2]);
-    files.set(path, out.toString('utf8', end + 1, end + 1 + size));
+    const [id, kind, long] = out.toString('latin1', at, end).split(' ');
+    const size = Number(long);
+    // it is kept, so half an answer may not pass for a file
+    if (id !== blob || kind !== 'blob' || out[end + size + 1] !== 10) throw Error('git could not read the files');
+    const text = out.toString('utf8', end + 1, end + 1 + size);
+    files.set(blob, text);
+    if (size <= ROOM / 8) { texts.set(`${project}\n${blob}`, text); used += text.length; }
     at = end + size + 2;
   }
+  for (const [key, text] of texts) { if (used <= ROOM) break; texts.delete(key); used -= text.length; }
   return files;
 }
 

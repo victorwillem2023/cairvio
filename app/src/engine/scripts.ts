@@ -89,7 +89,8 @@ class Trail {
     if (text === null) { this.missed = true; return; }
     this.text.push(text);
     const near = (p: string) => posix.join(posix.dirname(path), p);
-    for (const m of text.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) if (near(m[1]!).startsWith('../')) this.missed = true; else this.one([near(m[1]!), ...['.ts', '.js', '.mjs', '.cjs', '/index.ts', '/index.js'].map((end) => near(m[1]!) + end)]);
+    // a bundle can name the same file thousands of times, and looking for it once is enough
+    for (const to of new Set([...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)].map((m) => near(m[1]!)))) if (to.startsWith('../')) this.missed = true; else this.one([to, ...['.ts', '.js', '.mjs', '.cjs', '/index.ts', '/index.js'].map((end) => to + end)]);
     if (path.endsWith('.py')) for (const m of text.matchAll(/^\s*(?:from\s+(\.*[\w.]+)\s+import|import\s+([\w., ]+))/gm)) for (const name of (m[1] ?? m[2]!).split(',')) {
       const at = name.trim().split(/\s/)[0]!.replace(/^\.+/, '').replaceAll('.', '/');
       if (at) this.one([near(`${at}.py`), near(`${at}/__init__.py`), `${at}.py`]);

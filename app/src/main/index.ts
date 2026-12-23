@@ -222,7 +222,7 @@ async function workOf(project: string, c: Changes, asked: string, promises: Prom
   if (!folder) throw Error('The session has no folder anymore.');
   return { folder, patch, files: c.areas.flatMap((a) => a.files.map((f) => f.path)), asked, promises };
 }
-const compare: Tools['compare'] = async (project, c, asked, promises) => eyes.work(await workOf(project, c, asked, promises));
+const compare: Tools['compare'] = async (project, c, asked, promises, known) => eyes.work(await workOf(project, c, asked, promises), known);
 const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
 /** One command of Cairvio in a folder, with what it printed also when it ended with a fault: a page that got slower is one. */
 const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
@@ -249,6 +249,7 @@ const tools: Tools = {
   notes,
   look: readChanges,
   spike: lookAtSpike,
+  facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
   compare,
   promises: {
     read: async (project, plan, asked, card) => {
@@ -296,6 +297,7 @@ const tools: Tools = {
   },
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => seen.see.before(info, about), after: (info, about, stop) => seen.see.after(info, about, stop) },
+  wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
   changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
@@ -382,12 +384,21 @@ function tell(s: Session) {
   n.show();
 }
 
-/** Text comes in a few letters at a time, so the window gets at most twenty updates a second. */
+/** Text comes in a few letters at a time, so the window gets at most twenty updates a second. Only that text goes: a whole session can be long. */
+const writes = new Map<string, string>();
+let writeSoon: ReturnType<typeof setTimeout> | null = null;
+function sendWrites() {
+  writeSoon = null;
+  for (const [id, live] of writes) win?.webContents.send('live-text', { id, live });
+  writes.clear();
+}
+
 const news = new Set<Session>();
 let sendSoon: ReturnType<typeof setTimeout> | null = null;
 function sendNews() {
   sendSoon = null;
-  for (const s of news) { const v = s.view(); win?.webContents.send('view', v); proofs.seen(v); }
+  for (const s of news) { const v = s.view(); writes.delete(v.id); // it is in there already
+    win?.webContents.send('view', v); proofs.seen(v); }
   news.clear();
   win?.webContents.send('sessions', store.sessions);
   store.save();

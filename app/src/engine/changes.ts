@@ -84,18 +84,19 @@ export async function readChanges(project: string, topic: string, touches: strin
   if (!folder) return null;
   const main = (await git(project, ['rev-parse', 'HEAD'])).trim();
   const [base, tree] = await Promise.all([git(folder, ['merge-base', 'HEAD', main]).then((s) => s.trim()), treeOf(folder)]);
-  const [numbers, kinds, raw, parts, names] = await Promise.all([
-    git(folder, ['diff', '--numstat', '--no-renames', '-z', base, tree]),
-    git(folder, ['diff', '--name-status', '--no-renames', '-z', base, tree]),
-    git(folder, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', base, tree]),
+  const [diff, parts, names] = await Promise.all([
+    git(folder, ['diff', '--raw', '--numstat', '--no-abbrev', '--no-renames', '-z', base, tree]),
     git(folder, ['ls-tree', '-d', '--name-only', '-z', tree, 'src/']).catch(() => ''),
     namesIn(folder),
   ]);
   const kind = new Map<string, ChangedFile['kind']>();
-  const words = kinds.split('\0');
-  for (let i = 0; i + 1 < words.length; i += 2) kind.set(words[i + 1]!, words[i] === 'A' ? 'new' : words[i] === 'D' ? 'gone' : 'changed');
+  // first two words for each file, that start with a colon and end with what happened to it, and after those a line of numbers for each
+  const words = diff.split('\0');
+  let numbers = 0;
+  for (; words[numbers]?.startsWith(':'); numbers += 2) kind.set(words[numbers + 1]!, words[numbers]!.endsWith('A') ? 'new' : words[numbers]!.endsWith('D') ? 'gone' : 'changed');
+  const raw = words.slice(0, numbers).join('\0');
   const areas = new Map<string, Area>();
-  for (const line of numbers.split('\0').filter(Boolean)) {
+  for (const line of words.slice(numbers).filter(Boolean)) {
     const [added, removed, path] = line.split('\t') as [string, string, string];
     const area = areaOf(path, names);
     if (!areas.has(area.path)) areas.set(area.path, { ...area, files: [] });

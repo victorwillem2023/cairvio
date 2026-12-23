@@ -47,7 +47,7 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
-import { HANDED, portIn, Served } from '../engine/served';
+import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
@@ -305,9 +305,9 @@ const tools: Tools = {
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
   },
   worked: (info, from) => beside.worked(info, from),
-  see: { before: (info, about) => seen.see.before(info, about), after: (info, about, stop) => seen.see.after(info, about, stop) },
+  see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -1074,7 +1074,7 @@ const beside = handleBeside(handle, {
 });
 tools.extra = beside.eyes;
 const seen = handleSeen({
-  shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
+  shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled, waking: (id) => waking.get(id),
   isGame, mayChange,
 });
 handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
@@ -1203,7 +1203,7 @@ const ownApps = new Unwatched(HANDED);
 /** The localhost apps of work that nobody looks at: those Cairvio started for the agent, and those that Claude keeps running itself. */
 async function restServed() {
   await served.look(Date.now);
-  const all = new Map<string, { s: Session; port: number; topic: boolean }>(), runs: { id: string; needed: boolean }[] = [];
+  const all = new Map<string, { s: Session; at: string; folder: string; port: number; topic: boolean }>(), runs: { id: string; needed: boolean }[] = [];
   for (const s of open.values()) {
     const id = s.info.id, at = s.liveUrl ?? s.appUrl, { serving } = s;
     // without an address nobody can say whether it is in use
@@ -1211,11 +1211,13 @@ async function restServed() {
     const port = Number(new URL(at).port), folder = await folderOfApp(s);
     // only what comes back as it was: the same app, from the same folder, in the same place
     if (wayOf(folder)?.command !== 'npm run dev' || serving.some((to) => to !== undefined && samePlace(resolve(s.info.project, to)) !== samePlace(resolve(folder))) || (s.topic && portIn(folder) !== port)) continue;
-    runs.push({ id, needed: s.idleSince === null || id === wanted || shownAt(port) || await connected(port) || await whose(at, folder) !== 'mine' });
-    all.set(id, { s, port, topic: Boolean(s.topic) });
+    runs.push({ id, needed: s.idleSince === null || id === wanted || shownAt(port) || await inUse(port, connected) });
+    all.set(id, { s, at, folder, port, topic: Boolean(s.topic) });
   }
   for (const id of ownApps.look(runs, Date.now())) {
-    const { s, port, topic } = all.get(id)!;
+    const { s, at, folder, port, topic } = all.get(id)!;
+    // asked only now: on Windows it takes a while
+    if (await whose(at, folder) !== 'mine' || await inUse(port, connected)) continue;
     if (id === wanted || shownAt(port) || s.idleSince === null) continue;
     s.sleep();
     if (!topic) shop.placed(id, port);
@@ -1223,7 +1225,7 @@ async function restServed() {
   }
 }
 /** The agent goes on in a talk whose app sleeps, and looks at that app while it works. */
-function wakeApp({ info: { id, beside: at } }: Session) {
+function wakeApp({ id, beside: at }: SessionInfo) {
   if (!at || !unwatched.wakes(id)) return;
   const way = wayOf(at.folder);
   if (way) { const on = shop.start(id, at.folder, way).catch(() => undefined).finally(() => waking.delete(id)); waking.set(id, on); }

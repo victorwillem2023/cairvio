@@ -76,6 +76,7 @@ async function listeners(url: URL): Promise<number[]> {
     return numbers((await said('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fpn'])).split('\n').flatMap((l) => { if (l.startsWith('p')) pid = l.slice(1); return hosts.includes(l) ? [pid] : []; }));
   }
   const line = connect({ host: url.hostname.replace(/[[\]]/g, ''), port, timeout: 2500 });
+  line.once('connect', () => { if (line.localPort) looked.set(line.localPort, Date.now()); });
   line.on('error', () => undefined);
   try {
     if (!(await new Promise<boolean>((done) => { line.once('connect', () => done(true)); for (const on of ['error', 'timeout', 'close']) line.once(on, () => done(false)); }))) return [];
@@ -95,7 +96,7 @@ export const lineTo = (rows: string, port: number, ours: ReadonlySet<number> = n
   const [kind = '', ...ends] = row.trim().split(/\s+/), [here = 0, there = 0] = ends.slice(0, 2).map((e) => Number(/:(\d+)$/.exec(e)?.[1] ?? 0));
   return /^TCP/i.test(kind) && there > 0 && (here === port || there === port) && !ours.has(here) && !ours.has(there);
 });
-/** The ends of the lines that `listens` made, for as long as Windows can show them. */
+/** The ends of the lines that Cairvio made only to look, for as long as Windows can show them. */
 const looked = new Map<number, number>();
 /** Whether something answers on this port, without counting as someone who uses it. */
 export function listens(port: number): Promise<boolean> {

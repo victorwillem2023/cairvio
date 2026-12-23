@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { networkInterfaces } from 'node:os';
-import { join, resolve } from 'node:path';
+import { networkInterfaces, tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
 import { commitIn, git, makeRepo, PORTS, roots, run, type Repo, ran } from './session-repo';
 
 // (reads only the environment's PORT, as many apps do: none of them has to read the folder's .env itself)
@@ -69,13 +69,15 @@ describe('serving a session for the owner to try', () => {
     const out = run(r, '--rest', 'a');
     assert.match(out.out, /^The dev server of a rests\.$/m);
     assert.equal(await up(), false);
+    // the agent reads there why its server is gone
+    assert.match(readFileSync(join(tmpdir(), `${basename(r.main)}-a-dev.log`), 'utf8'), /nobody used it\. Start it again: .*--serve a$/m);
     assert.match(run(r, '--serve', 'a').out, new RegExp(`The dev server runs: ${url}`));
     assert.match(run(r, '--rest', 'a').out, /rests/);
     // what the person starts there themselves later is theirs, also after one of --serve that crashed
     assert.ok(run(r, '--serve', 'a').ok);
     process.kill(Number(readFileSync(pids.at(-1)!, 'utf8')), 'SIGKILL');
     while (await up()) await new Promise((ok) => setTimeout(ok, 50));
-    const own = spawn(process.execPath, ['server.cjs', pids.at(-1)!], { cwd: r.wt('a'), stdio: 'ignore' });
+    const own = spawn(process.execPath, ['server.cjs', pids.at(-1)!], { cwd: r.wt('a'), stdio: 'ignore', env: { ...process.env, PORT: portOf(r) } });
     while (!(await up())) await new Promise((ok) => setTimeout(ok, 50));
     assert.match(run(r, '--rest', 'a').out, /Left running/);
     assert.equal(await up(), true);

@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { HookInput, Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { toRest, Unwatched } from '../src/engine/rest';
+import { Agreed, alarmsIn, toRest, Unwatched } from '../src/engine/rest';
 import { Session, type AgentQuery } from '../src/engine/session';
 import { Workshop } from '../src/engine/workshop';
 
@@ -29,6 +29,37 @@ describe('which agents go to sleep', () => {
     expect(w.wakes('a')).toBe(true);
     expect(w.wakes('a')).toBe(false);
   });
+});
+
+it('keeps a yes for the whole session, and leaves the rest to the program that writes it down', () => {
+  const a = new Agreed();
+  expect([a.mode, a.dirs, a.settings]).toEqual(['default', [], {}]);
+  a.add([
+    { type: 'addRules', behavior: 'allow', destination: 'session', rules: [{ toolName: 'Read', ruleContent: '//tmp/a (b)/**' }, { toolName: 'WebSearch' }] },
+    { type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: 'Bash', ruleContent: 'touch a' }] },
+    { type: 'addDirectories', directories: ['/tmp/a'], destination: 'session' },
+    { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+    { type: 'setMode', mode: 'bypassPermissions', destination: 'session' },
+  ]);
+  expect([a.mode, a.dirs, a.settings]).toEqual(['acceptEdits', ['/tmp/a'], { settings: { permissions: { allow: ['Read(//tmp/a \\(b\\)/**)', 'WebSearch'] } } }]);
+  const rule = { type: 'addRules' as const, behavior: 'allow' as const, destination: 'session' as const, rules: [{ toolName: 'Edit', ruleContent: '/.claude/skills/a/**' }] }, any = { type: 'setMode' as const, mode: 'default' as const, destination: 'session' as const }, file = { type: 'addRules' as const, behavior: 'allow' as const, destination: 'localSettings' as const, rules: [{ toolName: 'Bash', ruleContent: 'touch a' }] };
+  a.add([rule, any]);
+  expect([[rule], [rule, file], [{ ...rule, rules: [{ toolName: 'Edit', ruleContent: '/.claude/**' }] }], [any], []].map((x) => a.covers(x))).toEqual([true, false, false, false, false]);
+  a.asksAgain();
+  expect(a.covers([rule])).toBe(false);
+  expect(a.mode).toBe('default');
+});
+
+it('knows the alarms that Claude wrote down for a folder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'rest-')), write = (text: string) => writeFileSync(join(dir, '.claude', 'scheduled_tasks.json'), text);
+  expect(alarmsIn(dir)).toBe(false);
+  mkdirSync(join(dir, '.claude'));
+  write('{"tasks":[]}');
+  expect(alarmsIn(dir)).toBe(false);
+  write('{"tasks":[{"id":"a"}]}');
+  expect(alarmsIn(dir)).toBe(true);
+  write('{"ta');
+  expect(alarmsIn(dir)).toBe(true);
 });
 
 /** An agent that says what `also` gives with each answer, and needs a moment to end. */
@@ -105,6 +136,36 @@ describe('a session that sleeps', () => {
     expect(log.filter((l) => l.startsWith('start'))).toEqual(['start 1']);
     // the alarm outlives a new start of the program
     expect(s.info.alarm).toBe(true);
+  });
+
+  it('may sleep again once its alarm has rung, and gets back what the person agreed to', async () => {
+    const seen: Options[] = [];
+    let alarms: object[] = [{ id: 'a' }];
+    const query = (({ prompt, options }: { prompt: AsyncIterable<unknown>; options: Options }) => {
+      seen.push(options);
+      return (async function* () {
+        const signal = new AbortController().signal, session = { session_id: 'talk' };
+        for await (const _ of prompt) {
+          if (seen.length === 1 && alarms.length) await options.canUseTool!('Read', { file_path: '/x/a' }, { signal, toolUseID: 't', requestId: 'r', suggestions: [{ type: 'addDirectories', directories: ['/x'], destination: 'session' }] });
+          await options.hooks!.Stop![0]!.hooks[0]!({ hook_event_name: 'Stop', session_crons: alarms } as unknown as HookInput, undefined, { signal });
+          yield { type: 'result', subtype: 'success', is_error: false, ...session } as unknown as SDKMessage;
+        }
+      })();
+    }) as unknown as AgentQuery;
+    const s = talk(query);
+    s.say('one');
+    const q = await vi.waitFor(() => { const { question } = s.view(); if (!question) throw Error('none'); return question; });
+    s.answer(q.id, ['always']);
+    await done(s);
+    expect([s.info.alarm, s.idleSince]).toEqual([true, null]);
+    alarms = [];
+    s.say('two');
+    await done(s);
+    expect(s.info.alarm).toBeUndefined();
+    s.sleep();
+    s.say('three');
+    await done(s);
+    expect(seen.map((o) => o.additionalDirectories)).toEqual([[], ['/x']]);
   });
 
   it('stays awake while it only makes a plan, and when nobody could know what else it runs', async () => {

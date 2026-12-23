@@ -3,7 +3,7 @@
 import { requireReview } from '../tools/lib/reviewstate.mjs';
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
@@ -41,6 +41,8 @@ function copyData(dir) {
 }
 
 const uiLoopPortOf = (port) => (Number(port) + 1000 <= 65535 ? Number(port) + 1000 : Number(port) - 1000);
+/** Where a session's dev server writes what it says (logs.mjs reads it). */
+const devLogOf = (topic) => join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-dev.log`);
 const samePath = (a, b) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 
 /** True when a ui-loop proxy at `baseUrl` answers and belongs to `dir` + `devUrl`. */
@@ -130,7 +132,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   }
   const address = lan ? lanAddress() : undefined;
   if (lan) Object.assign(extra, serveCfg().lan);
-  const log = join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-dev.log`);
+  const log = devLogOf(topic);
   // a shell only on Windows, where npm is a .cmd file; the arguments are fixed, never outside input. Started through
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
   const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, { PORT: port, ...extra }) });
@@ -166,6 +168,7 @@ export async function restServer(topic) {
   if (!restSessionServer(dir)) { console.log('Left running: what --serve started is gone already.'); return; }
   const port = sessionPort(dir);
   if (port && await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) { console.log(`Left running: something still answers on port ${port}.`); return; }
+  try { appendFileSync(devLogOf(topic), inMode`\nCairvio's window ended this server because nobody used it. Start it again: node workflow/scripts/session.mjs --serve ${topic}\n`); } catch { /* only a note */ }
   console.log(`The dev server of ${topic} rests.`);
 }
 

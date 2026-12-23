@@ -91,6 +91,11 @@ export const withMissed = (text: string, file: string) => `${text}${MISSED}- ${f
 export const withDrawing = (text: string, files: string[]) => `${text}${DRAWN}${files.map((f) => `- ${f}`).join('\n')}`;
 export const withMeasured = (text: string, file: string) => `${text}${MEASURED}- ${file}`;
 
+const CORRECTED = '\n\nThe brief as I corrected it is in this file (read it first):\n';
+/** The three lines about new work, after the person changed them. */
+export const BRIEFED_FILE = /^brief-\d+\.json$/;
+export const withCorrected = (text: string, file: string) => `${text}${CORRECTED}- ${file}`;
+
 const SHELF = '\n\nHow it goes with my shelf of parts:\n';
 /** How a part goes from an app to the person's shelf, or from there into an app. */
 export const withShelf = (text: string, how: string) => `${text}${SHELF}${how}`;
@@ -104,4 +109,4 @@ How: with the plugin skill of this project when it has one. Otherwise \`cairvio 
 export const TAKEN_BACK = 'Stop. Any yes to a commit or a push from before this no longer counts. The rest stands.\n\n';
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

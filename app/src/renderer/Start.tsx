@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Drawing, Project, Start as Started, Taste } from '../shared/types';
 import { chosen, firstOf, folderFor, madeFrom, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
+import { BriefLines } from './Brief';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { Along, Say } from './Say';
 import { Sketching } from './Sketching';
+import { Others } from './Others';
 import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
@@ -116,6 +118,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
               ))}</ul>
             )}
           </Moment>
+          {s.brief && <Moment icon="light" title="In short" side={s.path ? 'Kept in your docs' : 'Press a line that isn’t right'}><div className="frame"><BriefLines brief={s.brief} onChange={s.path || s.doing ? undefined : (to) => cairvio.starting.brief(s.id, to)} /></div></Moment>}
           {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
           {s.path && (round || drawing) && (
             <Moment icon="studio" title={looks.length > 1 ? 'Three other looks' : 'Three looks'} side="The same screen each time">
@@ -159,8 +162,8 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
           : !s.path ? <Make s={s} onMake={(name) => run(cairvio.starting.make(s.id, name))} />
           : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
-          : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Three other looks</button><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
-          : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div><button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>{round ? 'Three other looks' : 'Draw three looks'}</button></div>}
+          : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
+          : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Draw three looks</button>}</div>}
         {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && <Along s={s} />}
       </div></footer>
     </main>

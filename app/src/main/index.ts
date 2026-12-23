@@ -103,6 +103,8 @@ import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
+import { kindOf as likeKind, LikesShelf } from '../engine/likes';
+import { handleLikes, likesTools } from './likes';
 import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
@@ -172,7 +174,9 @@ const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, option
 const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how), join(home, 'models'));
 /** What the person kept from their scenes. */
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
+/** What the person likes, over all their projects. */
+const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }));
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -248,6 +252,7 @@ const tools: Tools = {
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), () => partsHint(home)),
   wanted: wantedTools(wantedShelf, home),
+  likes: likesTools(likes),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -743,6 +748,11 @@ handle('studio-kept', () => kept.list());
 handle('studio-keep', (scene: string, what: string, key: string) => { kept.add(readScene(String(scene)), what === 'material' ? 'material' : 'thing', String(key)); return kept.list(); });
 handle('studio-unkeep', (id: string) => { kept.drop(String(id)); return kept.list(); });
 handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
+handle('studio-others', async (id: string, why: string) => {
+  const d = studio.get(id), wrong = String(why ?? '').trim().slice(0, 1000);
+  await studio.none(id, wrong);
+  likes.turnedDown(d, wrong);
+});
 handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
 handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));
@@ -757,6 +767,8 @@ handle('studio-save', async (id: string, version: string, how: { phone: boolean;
   if (!to || to.canceled || !to.filePath) return false;
   if (shape === 'sprite') { writeFileSync(to.filePath, sheetPng(await studio.html(id, version))); return true; }
   writeFileSync(to.filePath, (await photograph(id, version, shape, [sizesOf(d).find((s) => how.phone && s.phone) ?? sizesOf(d)[0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
+  // a picture to share is never built: saving it is the choice
+  if (likeKind(shape) === 'picture') likes.picked(d, version);
   return true;
 });
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
@@ -778,11 +790,13 @@ handle('studio-film', (id: string, version: string, how: { phone: boolean; dark:
   studio.version(id, version);
   return film(id, version, sizes.find((s) => how.phone && s.phone) ?? sizes[0]!, how.dark === true, (done) => win?.webContents.send('film', done));
 });
-handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav') => {
+handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav', version?: string) => {
   const ext = (['mp4', 'wav'] as const).find((x) => x === kind) ?? 'webm', sound = ext === 'wav';
   const to = win && await dialog.showSaveDialog(win, { title: sound ? 'Save as a sound' : 'Save as a film', defaultPath: `${fileName(studio.get(id).name)}.${ext}`, filters: [{ name: sound ? 'Sound' : 'Film', extensions: [ext] }] });
   if (!to || to.canceled || !to.filePath) return false;
   await writeFile(to.filePath, bytes);
+  const d = studio.get(id);
+  if (version && (d.shape === 'video' || d.shape === 'music')) likes.picked(d, String(version));
   return true;
 });
 handle('studio-frames', async (id: string, version: string, from: number, to: number, perSecond: number) => {
@@ -868,6 +882,7 @@ async function reelFilesOf(d: Drawing, v: Version, made: ReelFile[]) {
 handle('studio-build', async (id: string, version: string, made?: ReelFile[]) => {
   const d = studio.get(id);
   const files = await filesOf(id, version, Array.isArray(made) ? made : []);
+  likes.picked(d, version);
   if (d.shape === 'video' || d.shape === 'music') {
     const words = `/work Put the ${d.shape} I made in the studio and picked in my project, where it belongs. Use the files as they are.`;
     return start(d.project, words, null, `Use: ${d.name}`, (session) => withDrawing(words, files(session)));
@@ -880,9 +895,12 @@ handle('studio-build', async (id: string, version: string, made?: ReelFile[]) =>
 handle('studio-taste', async (id: string, version: string) => {
   const d = studio.get(id);
   const files = await filesOf(id, version);
+  likes.picked(d, version);
   const words = '/work Make the look of the drawing I picked my style. Take its colours, letters, sizes and corners into my style sheet and docs/STYLE.md, with a taste line. Show me first which screens it changes.';
   return start(d.project, words, null, `My style: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
+handleLikes(handle, likes);
+handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(brief));
 handle('concepts-draw', (id: string) => {
   const s = sessionOf(id);
   if (!s.plan) throw Error('There is no plan to draw yet.');
@@ -893,7 +911,9 @@ handle('concepts-pick', async (id: string, version: string) => {
   const s = sessionOf(id);
   if (!s.info.concepts) return;
   if (studio.get(s.info.concepts.drawing).state === 'drawing') throw Error('It is still being drawn.');
-  s.drawn(version, (await filesOf(s.info.concepts.drawing, version))(id));
+  const { drawing } = s.info.concepts;
+  s.drawn(version, (await filesOf(drawing, version))(id));
+  if (s.info.concepts?.picked === version) likes.picked(studio.get(drawing), version);
 });
 handle('also', (id: string, tree: string) => {
   const s = sessionOf(id);
@@ -938,7 +958,8 @@ handle('starting-where', async (pick: boolean) => {
 });
 handle('starting-make', (id: string, name: string) => starts.make(id, name, newIn()));
 handle('starting-say', (id: string, text: string) => starts.say(id, text));
-handle('starting-looks', (id: string) => starts.looks(id));
+handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(why ?? '')));
+handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
 handle('starting-pick', (id: string, version: string) => starts.pick(id, version));
 handle('starting-agree', (id: string) => starts.agree(id));
 handle('starting-build', (id: string, card: number) => {
@@ -1361,6 +1382,7 @@ function run(): Promise<void> {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
+      likes,
       made: (path) => { store.addProject(path); },
       changed: (all) => win?.webContents.send('starting', all),
     });

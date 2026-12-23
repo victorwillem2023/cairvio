@@ -377,7 +377,18 @@ export interface Like { file: string; name: string; take: string[]; measured: st
 /** Something from a scene that is kept, to use again in any scene. The scene holds only that one thing, or a ball that wears the material. */
 export interface KeptPiece { id: string; name: string; what: 'thing' | 'material'; at: number; scene: Scene }
 /** `from`: the version it goes on from. */
-export interface Round { id: string; asked: string; three: boolean; from?: string; versions: Version[] }
+export interface Round { id: string; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
+/** `part`: what they pointed at. `shown`: what to take over from the example they showed, and what was measured in it. */
+export interface Asked { text: string; part?: string; shown?: string }
+/** What the person likes, over all their projects. It stays on this computer. */
+export type LikeKind = 'all' | 'screen' | 'picture' | 'scene' | 'sprite' | 'video' | 'music';
+/** `heard`: the session they said it in; left out, they wrote it down themselves. */
+export interface LikedLine { id: string; at: number; text: string; about: LikeKind; heard?: string }
+/** What came of one drawing: `picked` the ones they went on with, the last one first, `not` the ones they turned down, `said` what they asked for on the way. */
+export interface LikedPick { id: string; at: number; project: string; name: string; about: LikeKind; picked: { name: string; idea: string; why?: string }[]; not: { name: string; idea: string; why?: string }[]; said: Asked[] }
+export interface Likes { lines: LikedLine[]; picks: LikedPick[] }
+/** What a new piece of work is for, in three short lines. An agent fills it in; `own`: the lines the person corrected. */
+export interface Brief { for: string; good: string; not: string; own?: ('for' | 'good' | 'not')[] }
 export interface Drawing {
   id: string;
   project: string;
@@ -416,6 +427,7 @@ export interface Start {
   name: string;
   /** Null: still being thought of. */
   wishes: Wish[] | null;
+  brief?: Brief;
   /** The key of a choice, `unsure`, or for the last question the words of the choice itself. */
   answers: Partial<Record<About, string>>;
   /** Where the project is, once it is made. */
@@ -600,6 +612,8 @@ export interface SessionInfo {
   reuse?: Reuse;
   /** What it suggested to add to Cairvio, the newest last. */
   missing?: Wanted[];
+  /** What this work is for, when it makes something new. */
+  brief?: Brief;
   /** What this work will give the person, taken from the plan and their own words. */
   promises?: Promises;
   /** It only tries an idea out. */
@@ -903,6 +917,18 @@ export interface Api {
   made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
+  /** Tells the agent what the person changed in the brief. */
+  brief: { correct(session: string, brief: Brief): Promise<void> };
+  /** What the person likes. Each of them gives the list as it is then. */
+  likes: {
+    list(): Promise<Likes>;
+    add(text: string): Promise<Likes>;
+    change(id: string, text: string, about: LikeKind): Promise<Likes>;
+    /** Why they picked or turned down the drawing with this name. */
+    why(id: string, name: string, why: string): Promise<Likes>;
+    /** Throws one away; with `said` only that thing they asked for. */
+    drop(id: string, said?: string): Promise<Likes>;
+  };
   studio: {
     list(project: string): Promise<Drawing[]>;
     /** Whether it is a game, or a repo it is built on is: that decides what Studio offers first. */
@@ -923,6 +949,8 @@ export interface Api {
     dropKind(id: string): Promise<OwnKind[]>;
     /** Goes on from a version, with the words and the notes on it: one changed version, or three new ones. */
     again(id: string, version: string, words: string, three: boolean): Promise<void>;
+    /** None of these three: three others, with what was wrong when the person says so. */
+    others(id: string, why: string): Promise<void>;
     stop(id: string): Promise<void>;
     drop(id: string): Promise<void>;
     note(id: string, note: Omit<Note, 'id'>): Promise<void>;
@@ -939,7 +967,7 @@ export interface Api {
     /** Plays what moves and gives every picture of it. */
     film(id: string, version: string, how: { phone: boolean; dark: boolean }): Promise<Film>;
     /** Saves a film or a sound where the person says. */
-    keepFilm(id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav'): Promise<boolean>;
+    keepFilm(id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav', version?: string): Promise<boolean>;
     /** The pictures of a video, one after the other. Nothing is left to do after `to` is 0. */
     frames(id: string, version: string, from: number, to: number, perSecond: number): Promise<Uint8Array[]>;
     /** Puts a picture, film or sound of the person's own beside a drawing, and gives its address there. */
@@ -966,7 +994,8 @@ export interface Api {
     /** Makes the project in a new folder, and starts drawing its looks. */
     make(id: string, name: string): Promise<void>;
     /** Three other looks, or the first three when that stopped halfway. */
-    looks(id: string): Promise<void>;
+    looks(id: string, why?: string): Promise<void>;
+    brief(id: string, brief: Brief): Promise<void>;
     pick(id: string, version: string): Promise<void>;
     /** Keeps the look in the project and plans the first cards. */
     agree(id: string): Promise<void>;

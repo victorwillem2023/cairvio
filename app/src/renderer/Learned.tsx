@@ -4,6 +4,7 @@ import { ask } from '../shared/skills';
 import { capital } from './Collection';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
+import { Likes } from './Likes';
 
 const { cairvio } = window;
 const date = (at: string | number) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long' });
@@ -26,11 +27,12 @@ export function Learned({ project, onSession }: { project: Project; onSession: (
         <Composer placeholder="Say it once, like “always show distances in kilometres”" onSend={(t) => void teach(t)} />
         <p className="soft">{why || 'Your agent shows you the rule before it writes it down.'}</p>
       </section>
+      <Likes />
       {!kept && !why && <p className="thinking soft"><span className="spin" />Reading what it knows</p>}
       {kept && (
         <>
           <section>
-            <h2>What you like</h2>
+            <h2>The style of this app</h2>
             {kept.taste.length ? <ul className="liked">{kept.taste.map((t) => <li key={`${t.at} ${t.teaches}`}><Icon name="light" size={15} /><span className="grow">{capital(t.teaches)}{t.pick && <small>You picked {t.pick.replace(/^picked /, '')}</small>}</span><span className="dim">{date(t.at)}</span></li>)}</ul>
               : <p className="soft">Each time you pick a design, what you liked about it lands here. New screens start from it.</p>}
           </section>

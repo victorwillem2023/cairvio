@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
-import type { Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
+import type { Brief, Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
+import { corrected, toBrief } from './brief';
 import { coloursOf } from './taste';
 import { git } from './changes';
 import { putStopPoints } from './computer';
@@ -11,14 +12,14 @@ import type { OneShot } from './reader';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
-  wishes(words: string): Promise<{ name: string; wishes: Wish[] }>;
+  wishes(words: string): Promise<{ name: string; wishes: Wish[]; brief?: Brief }>;
   cards(about: string): Promise<FirstCard[]>;
 }
 
 const text = { type: 'string' } as const;
 const list = (properties: Record<string, unknown>) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties } });
 const object = (properties: Record<string, unknown>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
-const WISHES = object({ name: text, wishes: list({ label: text, part: text, does: text }) });
+const WISHES = object({ name: text, brief: object({ for: text, good: text, not: text }), wishes: list({ label: text, part: text, does: text }) });
 const CARDS = object({ cards: list({ title: text, what: text, size: { type: 'string', enum: ['Small', 'Medium', 'Large'] } }) });
 
 const fence = (name: string, body: string) => `<${name}>\n${body.replaceAll(`</${name}`, `<\\/${name}`)}\n</${name}>`;
@@ -30,6 +31,7 @@ ${PLAIN}
 ${fence('wanted', words)}
 
 - "name": a plain working name for the app, one or two words. When they named it themselves, that name.
+- "brief": what this app is about, one short sentence each, about this app and not about apps in general. "for": who it is for and what it gives them. "good": what they notice when it is good. "not": what it must not become. They correct what you guessed wrong.
 - "wishes": the three most useful things it could do first, the most important one first. "label" starts with a verb and has at most five words, like "Pick meals for the week". "part" is a name of one or two words for the part of the app that knows how this works, like "Week planner". "does" says what that part does, in at most five words, like "one meal for each day".`;
 
 export const cardsPrompt = (about: string) => `This is what a new app will be. Nothing is built yet. Say which three pieces of work come first, in order.
@@ -66,7 +68,8 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
   return {
     async wishes(wanted) {
       const out = await think(wishesPrompt(wanted), WISHES);
-      return { name: words(out.name, 40), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 3) };
+      const brief = toBrief(out.brief);
+      return { name: words(out.name, 40), ...(brief ? { brief } : {}), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 3) };
     },
     async cards(about) {
       return rows((await think(cardsPrompt(about), CARDS)).cards).map((r): FirstCard => ({ title: words(r.title, 80), what: words(r.what, 240), size: r.size === 'Medium' || r.size === 'Large' ? r.size : 'Small' })).filter((c) => c.title).slice(0, 3);
@@ -97,7 +100,12 @@ What this app is for. Every plan starts from this page, and it changes when what
 ## What it is
 ${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}
 
-## What was decided at the start
+${s.brief ? `## In short
+- **What it is for.** ${cell(s.brief.for)}
+- **What good looks like.** ${cell(s.brief.good)}
+- **What it must not become.** ${cell(s.brief.not)}
+
+` : ''}## What was decided at the start
 ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?? '')}${isUnsure(s, 'first') ? ' (not sure yet)' : ''}` : answer(q.id)}`).join('\n')}
 
 ## The smallest useful version
@@ -207,12 +215,13 @@ interface Tools {
   think: Thinker;
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string> };
+  likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** The project exists now. */
   made(path: string): void;
   changed(all: Start[]): void;
 }
 
-const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}`;
+const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
 /** The projects that are being started. Until the person says yes to how it fits together, nothing of one is anywhere but here. */
 export class Starts {
@@ -243,12 +252,19 @@ export class Starts {
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
   private wish(id: string): Promise<void> {
     return this.once(`wishes ${id}`, async () => {
-      const found = await this.tools.think.wishes(this.get(id).words).catch(() => ({ name: '', wishes: [] }));
+      const found: Awaited<ReturnType<Thinker['wishes']>> = await this.tools.think.wishes(this.get(id).words).catch(() => ({ name: '', wishes: [] }));
       const s = this.all.find((x) => x.id === id);
       // once it is being made its pages say what comes first, and a late idea would change that
       if (s?.wishes?.length && (!found.wishes.length || s.path || s.doing || s.answers.first !== undefined)) return;
-      if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name });
+      if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name, ...(found.brief ? { brief: found.brief } : {}) });
     });
+  }
+  /** The person corrects a line of it. Once the project is made it stands in its pages, and changes there. */
+  brief(id: string, to: unknown) {
+    const s = this.get(id);
+    if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
+    const b = corrected(s.brief, to);
+    if (b) this.set(id, { brief: b });
   }
   private once(key: string, run: () => Promise<void>): Promise<void> {
     const asked = this.thinking.get(key) ?? run().finally(() => this.thinking.delete(key));
@@ -326,11 +342,16 @@ export class Starts {
     });
   }
 
-  looks(id: string) {
+  looks(id: string, why = '') {
     const s = this.get(id);
     if (!s.path || s.taste) throw Error('The look is chosen already.');
     const { picked: _picked, ...rest } = s;
-    if (s.drawing) this.tools.draw.others(s.drawing, drawWords(s));
+    const wrong = why.trim().slice(0, 1000);
+    if (s.drawing) {
+      const before = this.tools.draw.get(s.drawing);
+      this.tools.draw.others(s.drawing, `${drawWords(s)}${wrong ? `\n\nWhat was wrong with the looks so far: ${wrong}` : ''}`);
+      this.tools.likes?.turnedDown(before, wrong);
+    }
     this.put(id, { ...rest, ...(s.drawing ? {} : { drawing: this.tools.draw.make(s.path, drawWords(s)) }) });
   }
   pick(id: string, version: string) {
@@ -364,6 +385,7 @@ export class Starts {
       const now = this.get(id);
       const taste = tasteOf(html, v);
       await this.tools.maker.keep(now, { 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10)), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
+      this.tools.likes?.picked(this.tools.draw.get(s.drawing!), v.id);
       this.set(id, { taste });
     });
   }

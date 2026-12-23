@@ -43,6 +43,8 @@ export interface DrawWork {
   /** For a new project: the versions differ in their look. Holds the names of the looks there were already. */
   looks?: string[];
   stop: AbortController;
+  /** What the person liked and turned down before, as far as it matters here. */
+  likes?: string;
   /** The letters the app brings itself: they show in a drawing under their own name. */
   fonts?: string[];
   /** Puts a version on the easel, and gives back how it looks. */
@@ -287,7 +289,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     try {
       w.doing(w.looks ? 'Thinking of three looks' : quick ? 'Working out the change' : 'Looking at your app');
       for await (const m of ask({
-        prompt: drawPrompt(w),
+        prompt: w.likes ? `${w.likes}\n\n${drawPrompt(w)}` : drawPrompt(w),
         options: {
           cwd: w.folder, abortController: w.stop, maxTurns: 80,
           // Reading this folder needs no permission; everything that isn't named here is refused.

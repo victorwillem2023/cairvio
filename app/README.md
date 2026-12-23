@@ -90,6 +90,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
 - **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
   before and now. `src/engine/story.ts` checks those steps and the window draws them. It never starts by itself, and one change is told once.
+- **It remembers what you like.** `src/engine/likes.ts` keeps which drawings you picked and turned down, what you asked for on the way, and why, for all your projects. An agent can add a sentence of yours, but only one you typed letter for
+  letter. A new drawing gets what fits its kind; a session finds it in a file it reads before it makes something you see or hear. You change it or throw it away under "What it learned". It stands in the program's own folder and in your backup, never in a project.
+- **New work starts with three lines.** What it is for, what good looks like, and what it must not become. The agent fills them in and goes straight on (`src/engine/brief.ts`). Press a line to correct it; small changes get none.
 - **What it learned is read, not kept apart.** That tab of “How it goes” shows your taste lines, the rules in `CLAUDE.md` where `/lesson` writes them, and what
   git says about repairs and files that keep changing. "Teach it something" starts `/lesson`, which shows you the rule first.
 - **It works by itself.** Claude Code runs in its auto mode, and Codex with its own reviewer: they go on without asking, and what looks dangerous

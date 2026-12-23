@@ -18,7 +18,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart } from './practice-parts';
-import { POSTERS, suggestInPractice } from './practice-wanted';
+import { briefInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -340,6 +340,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     await rest();
 
     stop.now = false;
+    if (turn === 1 && !card && /\bnew\b/i.test(text)) briefInPractice(options);
     const spike = spikeTurn(id, text, options.cwd ?? '', { talk, use, mine: (p) => made.has(p) });
     if (spike) {
       yield* spike;
@@ -352,6 +353,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Bash', { command: 'git commit -m "Quiet loops"', description: 'Commit the change' }, `[main ${mark}] Quiet loops\n 1 file changed`);
       yield* use('Bash', { command: 'git push origin v0.3.0', description: 'Put the new version online' });
       yield* talk('Version **v0.3.0** is out, with the quiet loops in it.');
+      yield done();
+    } else if (/brief-\d+\.json/.test(text)) {
+      yield* use('Read', { file_path: /^- (.+)$/m.exec(text)?.[1] ?? '' });
+      yield* talk('I go by your brief now. The page shows one line for each loop, with a small map beside it.\n\nNeeded from you: a yes to build it that way.');
       yield done();
     } else if (/is out now, with what this work waited for/.test(text)) {
       yield* use('Edit', { file_path: 'package.json', old_string: 'v0.1.0', new_string: 'v0.3.0' });

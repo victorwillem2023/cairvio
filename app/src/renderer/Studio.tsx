@@ -12,6 +12,7 @@ import { around, originOf, comesUp, openedOn, roundWith } from './easel';
 import { Pixels } from './Pixels';
 import { Ask, leaveNote, Notes, said } from './Notes';
 import { Menu } from './Menu';
+import { Others } from './Others';
 import { Timeline } from './Reel';
 import { Sketching } from './Sketching';
 import { Stage, viewOf } from './Stage';
@@ -237,7 +238,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anyti
               {notes.length > 0 && <button className="button main" onClick={() => run(cairvio.studio.again(d.id, from.id, '', false))}>{notes.length === 1 ? 'Do the note' : `Do the ${notes.length} notes`}</button>}
               <button className="button" onClick={() => run(cairvio.studio.again(d.id, from.id, '', true))}>Three more like this</button>
             </div>
-          ) : last?.versions.length ? <p className="soft center">Click the one you like best to go on with it.</p>
+          ) : last?.versions.length ? <div className="none-of"><span className="soft">Click the one you like best to go on with it.</span>{shown === last && last.three && !d.looks && <Others key={last.id} label="None of these" onOthers={(w) => run(cairvio.studio.others(d.id, w))} />}</div>
           : <p className="center"><button className="button" onClick={() => void cairvio.studio.drop(d.id).then(onBack)}>Throw it away</button></p>}
       </div></footer>
     </main>

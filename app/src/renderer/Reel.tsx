@@ -92,10 +92,10 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   /** After each wait: whether the person stopped it. */
   const still = () => stopping.current?.signal.throwIfAborted();
   const save = () => make('Making it', async () => {
-    if (reel!.frame) { const f = await film(); still(); await cairvio.studio.keepFilm(d.id, f.bytes, f.kind); return; }
+    if (reel!.frame) { const f = await film(); still(); await cairvio.studio.keepFilm(d.id, f.bytes, f.kind, v.id); return; }
     const s = await soundOf(null);
     still();
-    await cairvio.studio.keepFilm(d.id, wav(s.left, s.right, s.rate), 'wav');
+    await cairvio.studio.keepFilm(d.id, wav(s.left, s.right, s.rate), 'wav', v.id);
   });
   const use = () => make('Making it', async () => {
     const files: { name: string; bytes: Uint8Array }[] = [], whole = await soundOf(null);

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Drawing, Look, Made, MadeBy, Project } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
+import { Likes } from './Likes';
 import { Parts } from './Parts';
 import { IdeasShelf } from './Spike';
 import { Sheet } from './Studio';
@@ -51,7 +52,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
     <main className="main">
       <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1><div className="switch whose" role="group" aria-label="Of"><button aria-pressed={!shared} onClick={() => setShared(false)}>This project</button><button aria-pressed={shared} onClick={() => setShared(true)}>All my apps</button></div></header>
       <div className="scroll"><div className="column wide">
-        {shared ? <Parts project={project} onSession={onSession} /> : <>
+        {shared ? <><div className="learned"><Likes /></div><Parts project={project} onSession={onSession} /></> : <>
         {!all && <p className="thinking soft"><span className="spin" />Looking for what was made</p>}
         {all && !kinds.length && <p className="soft">Pictures, plans you approved, drawings and pages show up here as the work goes on.</p>}
         {kinds.length > 1 && (

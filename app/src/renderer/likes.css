@@ -1,0 +1,10 @@
+/* what the person likes, and the brief of new work */
+.likes form, .others { display: flex; gap: 8px; } .likes input, .likes select, .others input { min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); color: var(--text); } .likes form { flex: 1; } .likes form input, .others input { flex: 1; } .likes > form { margin-bottom: 8px; }
+.likes .words { padding: 0; border: 0; background: none; color: inherit; text-align: left; overflow-wrap: anywhere; } .likes .words:hover { color: var(--blue); } .likes > .soft { margin-top: 10px; font-size: 12px; }
+.liked > .pick { display: block; } .pick > div { display: flex; align-items: center; gap: 11px; } .pick > ul { margin: 6px 0 4px 26px; } .pick li > input { flex: 0 1 260px; } .pick > ul > li:last-child { border-bottom: 0; }
+.others { flex: 1 1 420px; }
+.brief { margin: 0; padding: 4px 16px 12px; } .brief > div { display: grid; grid-template-columns: 180px 1fr; gap: 4px 14px; padding: 7px 0; } .brief dt { color: var(--soft); } .brief dd { margin: 0; overflow-wrap: anywhere; }
+.brief button { width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: text; } .brief button:hover { color: var(--blue); } .brief textarea { width: 100%; padding: 6px 9px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; resize: none; }
+.birth .frame:has(> .brief) { padding: 4px 2px; }
+@media (max-width: 640px) { .brief > div { grid-template-columns: 1fr; } .pick li { flex-wrap: wrap; } .pick li > input { flex: 1 1 100%; } .others { flex-wrap: wrap; } .others input { flex: 1 1 100%; } }
+.none-of { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 16px; }

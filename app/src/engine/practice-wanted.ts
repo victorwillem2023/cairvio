@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { BRIEF_FILE } from './brief';
 import { WANTED_FILE } from './wanted';
 
 const POSTER = { make: 'kind', name: 'Route poster', why: 'You wanted Bruges on the wall of the club, and a post was too small to print.', gives: 'A poster of one route, to print on A4.', holds: ['Map', 'Distance', 'Start point'], size: [1240, 1754] };
@@ -13,6 +14,14 @@ export function suggestInPractice(options: Options, what: 'poster' | 'closed') {
   const file = join(folder, WANTED_FILE);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(what === 'poster' ? POSTER : CLOSED));
+}
+
+/** The practice agent says what new work is for, before it begins. */
+export function briefInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, BRIEF_FILE), JSON.stringify({ for: 'Walkers who want to compare a few loops before they leave.', good: 'You see at a glance which loop is the quietest, and how long it takes.', not: 'A page full of numbers, or a second map.' }));
 }
 
 const WAY = 'M250 760C150 420 520 250 700 420S1010 560 980 860 690 1110 480 1020 290 930 250 760';

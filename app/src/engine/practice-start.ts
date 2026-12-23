@@ -13,7 +13,7 @@ export function practiceThinker(pace = 1500): Thinker {
   return {
     async wishes() {
       await rest();
-      return { name: 'Dinner plan', wishes: [
+      return { name: 'Dinner plan', brief: { for: 'Your household, so nobody has to ask what is for dinner.', good: 'You see tonight’s meal at a glance, and filling a week takes two minutes.', not: 'A recipe site, or a list of chores nobody opens.' }, wishes: [
         { label: 'Pick meals for the week', part: 'Week planner', does: 'one meal for each day' },
         { label: 'Make a shopping list', part: 'List maker', does: 'what to buy, and how much' },
         { label: 'Show who cooks tonight', part: 'Cooking turns', does: 'everyone gets a turn' },

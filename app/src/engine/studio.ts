@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
+import type { Asked, Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
 import type { Style } from '../shared/scene';
 import { filesIn, readReel } from '../shared/reel';
 import type { Like } from '../shared/types';
@@ -27,7 +27,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => []) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '') {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -108,6 +108,23 @@ export class Studio {
     this.get(id);
     this.run(id, words, true);
   }
+  /** They want none of the last three: three others for the same request, on the same version when there was one. `why`: what was wrong, in their words. */
+  async none(id: string, why: string): Promise<void> {
+    const d = this.get(id), last = d.rounds.findLast((r) => r.three && r.versions.length);
+    if (this.busy.has(id)) throw Error('It is still drawing.');
+    if (!last || d.looks) throw Error('There is nothing to choose from yet.');
+    // what they asked then: a second time none of these goes back to the same words
+    const asked = last.request ?? (last.from ? (last.said ?? []).map((a) => (a.part ? `At ${a.part}: ${a.text}` : a.text)).join('\n') || 'Three more versions of this one.' : last.asked);
+    const words = `${asked}\n\nThey saw these and want none of them: ${last.versions.map((v) => `${v.name} (${v.idea})`).join('; ')}.${why ? ` What was wrong: ${why}` : ''}`;
+    const more = { called: why || 'Three others', request: asked, said: last.said ?? [] };
+    if (!last.from) { void this.round(id, words, true, undefined, [], undefined, undefined, more); return; }
+    const v = this.version(id, last.from), stop = new AbortController();
+    this.busy.set(id, stop);
+    let html: string;
+    try { html = await this.html(id, v.id); } catch (e) { this.busy.delete(id); throw e; }
+    if (stop.signal.aborted) { this.busy.delete(id); return; }
+    void this.round(id, words, true, { letter: v.letter, name: v.name, idea: v.idea, html }, [], v.id, stop, more);
+  }
 
   async again(id: string, version: string, words: string, three: boolean): Promise<void> {
     const d = this.get(id);
@@ -130,10 +147,10 @@ export class Studio {
   /** Stops the round that is being drawn, and comes back when it is over. What was drawn of it stays. */
   async halt(id: string) { this.stop(id); await this.ends.get(id); }
 
-  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController()) {
+  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request: string; said: Asked[] }) {
     this.busy.set(id, stop);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
-    const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(version ? { from: version } : {}), versions: [] };
+    const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more ? { request: more.request } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' }, cant = '';
@@ -141,6 +158,8 @@ export class Studio {
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
         folder: now.project, fonts, shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
+        ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');

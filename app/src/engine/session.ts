@@ -7,7 +7,7 @@ import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { TAKEN_BACK, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak } from './pointed';
+import { TAKEN_BACK, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -24,6 +24,8 @@ import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withou
 import { stepFor, WORDS } from './steps';
 import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
+import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
+import { HEARD_FILE } from './likes';
 import { isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
@@ -71,6 +73,8 @@ export interface Tools {
   guard?: (project: string, changes: Changes, list: Watched[]) => Promise<Guarded>;
   /** What an agent may suggest to add to Cairvio: a few lines about it, and what it wrote. */
   wanted?: { hint: (project: string, file: string) => string; take: (project: string, file: string) => Wanted | null };
+  /** What the person likes: lays what matters for this work in the folder of the session and gives a line about it, and keeps what they said about it there. */
+  likes?: { hint: (info: SessionInfo, words: string, folder: string) => string; heard: (info: SessionInfo, typed: string[], folder: string) => void };
   /** Measures what the change did to the shape of the code; null when it touched none of the app. */
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
   /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
@@ -120,6 +124,9 @@ const oldYes = ({ text, person }: { text: string; person: boolean }) => !person 
 
 /** Said when a session picks up again. It holds no approval, so it can never count as the owner's yes. */
 export const GO_ON = 'Continue where you stopped. Check first what is already finished, and repeat none of it.';
+
+/** What the program says for the person: never a wish of theirs. */
+const OURS = new Set([CORRECTED, MISSED, CHOSE, FIX, CHANGED, FIX_TRY, STRONGER, FIX_RAN, UNDO_RAN, MEANT_RAN, KEEP, LIKE_THIS, ROOM, MY_STYLE, NEW_STYLE, CAUSE, GO_ON]);
 
 /** The agents that sign in in a terminal of their own, and get their stop points from a press here. */
 const NEWER: Agent[] = ['opencode', 'antigravity', 'pi'];
@@ -729,7 +736,7 @@ export class Session {
     this.reading = key;
     this.info.reading = true;
     const { settled } = this;
-    const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps);
+    const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief);
     this.t = withIntent(this.t, 'reading');
     this.touch();
     const found = await Promise.all((this.info.changes ?? []).map((c) => compare(this.info.project, c, asked, this.unsettled))).catch(() => null);
@@ -923,6 +930,23 @@ export class Session {
     return list.length || reuse.kept ? { list, ...(reuse.kept ? { kept: reuse.kept } : {}) } : undefined;
   }
 
+  /** New work gets a brief at its first words. A try-out and a talk beside the open app never do. */
+  private get briefs() { return Boolean(this.tools.notes && !this.info.brief && !this.spiking && !this.info.beside && !this.info.agentId); }
+  private own(name: string) { return this.tools.notes ? join(this.tools.notes, this.info.id, name) : ''; }
+  private takeBrief() {
+    if (this.info.brief || !this.tools.notes) return;
+    const b = takeBrief(this.own(BRIEF_FILE));
+    if (b) this.info.brief = b;
+  }
+  /** The person changed a line of the brief: the agent goes by theirs from here. */
+  correct(to: unknown) {
+    const b = corrected(this.info.brief, to);
+    if (!b || !this.tools.notes) return;
+    if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
+    this.info.brief = b;
+    this.tell(CORRECTED, `brief-${this.now()}.json`, { whatItIsFor: b.for, whatGoodLooksLike: b.good, whatItMustNotBecome: b.not }, withCorrected);
+  }
+
   /** Where the agent writes what it suggests to add. */
   private get wantedFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, WANTED_FILE) : ''; }
   /** Taken once the turn is over, so nothing comes in between the work. */
@@ -936,6 +960,11 @@ export class Session {
     this.info.missing = (this.info.missing ?? []).map((w) => (w.id === id ? { ...w, ...how } : w));
     this.touch();
   }
+
+  /** A list that can't be written now never keeps the agent from working. */
+  private liked(folder: string) { try { return this.tools.likes?.hint(this.info, `${this.info.title} ${this.typed[0] ?? ''}`, folder); } catch { return undefined; } }
+  /** What the person typed themselves, without the words of the buttons and of the program. */
+  private get typed(): string[] { return this.t.items.flatMap((it) => (it.kind === 'you' && !OURS.has(it.text) && !it.text.startsWith('The session "') && !this.info.pressed?.includes(oneLine(it.text)) ? [it.text] : [])); }
 
   /** Has the agent put them in the project, as part of this change, or remembers that the person doesn't need them. */
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') {
@@ -1055,7 +1084,7 @@ export class Session {
     if (gap && this.waits && this.tools.notes) this.tell(MISSED, `missed-${this.now()}.json`, { iAskedFor: gap.say }, withMissed);
   }
 
-  get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps); }
+  get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief); }
   told(code: string, story: Story) {
     this.info.stories = Object.fromEntries([...Object.entries(this.info.stories ?? {}).filter(([k]) => k !== code), [code, story]].slice(-3));
     this.touch();
@@ -1187,9 +1216,10 @@ export class Session {
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
       const own = await this.tools.plugins?.(this.cwd).catch(() => undefined);
       if (this.run !== run) return;
-      const hint = [this.tools.scripts?.hint(this.info.project), own?.hint, this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
-      const extra = this.tools.extra?.(this.info);
       if (notes) mkdirSync(notes, { recursive: true });
+      const briefs = this.briefs;
+      const hint = [this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const extra = this.tools.extra?.(this.info);
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
@@ -1284,6 +1314,7 @@ export class Session {
           const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
           if (began.length) this.tools.worked?.(this.info, Math.min(...began));
+          this.takeBrief();
           void this.prove(before);
           this.enough();
           void this.look();
@@ -1319,6 +1350,8 @@ export class Session {
     this.info.state = this.closing ? 'needs-you' : 'quiet';
     this.handed = true;
     this.takeWanted();
+    this.takeBrief();
+    if (this.tools.notes) this.tools.likes?.heard(this.info, this.typed, join(this.tools.notes, this.info.id));
     void this.placed();
     void this.promise();
     this.takeLegs();
@@ -1440,8 +1473,9 @@ export class Session {
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
-    // its suggestion is only read here, so writing it down is no question for the person; Codex calls every change an edit
-    if ((tool === 'Write' || tool === 'Edit') && this.wantedFile && input.file_path === this.wantedFile && isPlain(this.wantedFile)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    // its suggestion, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
+    const file = String(input.file_path);
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     return new Promise((settle) => {

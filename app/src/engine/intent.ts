@@ -3,11 +3,14 @@ import { FIX_RAN, MEANT_RAN, PARTS, UNDO_RAN } from './behave';
 import { STRONGER } from './guards';
 import { FIX_TRY } from './trying';
 import { CHANGED } from './ways';
-import type { Choice, Item, Point, Question, Swap } from '../shared/types';
+import { CORRECTED, ownLines } from './brief';
+import type { Brief, Choice, Item, Point, Question, Swap } from '../shared/types';
 
 /** What the person asked for, in the order they said it: their own words and the plan they approved. */
-export function askedFor(title: string, items: Item[], kept: string[], swaps: Swap[] = []): string {
+export function askedFor(title: string, items: Item[], kept: string[], swaps: Swap[] = [], brief?: Brief): string {
+  const last = items.findLast((it) => it.kind === 'you' && it.text === CORRECTED);
   const said = items.flatMap((it) => {
+    if (it.kind === 'you' && it.text === CORRECTED) return it === last && brief?.own?.length ? [`${PARTS.you}${ownLines(brief)}`] : [];
     if (it.kind === 'you' && it.text !== CHOSE && it.text !== FIX && it.text !== CHANGED && it.text !== FIX_TRY && it.text !== STRONGER && it.text !== FIX_RAN && it.text !== UNDO_RAN && it.text !== MEANT_RAN && it.text !== MISSED) return [`${PARTS.you}${it.text}`];
     if (it.kind === 'plan' && it.state === 'approved') return [`${PARTS.plan}${it.text}`];
     return [];

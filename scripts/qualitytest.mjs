@@ -23,7 +23,7 @@ import { updateConfig } from '../payload/workflow/tools/lib/config.mjs';
 import { jsonAt } from './kitreview.mjs';
 import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUNT, WEEK_TOTAL } from './quality/fixtures.mjs';
 
-import { auditQuality, samePoints } from './quality/audit.mjs';
+import { auditQuality, samePoints, scoreSummary } from './quality/audit.mjs';
 import { decisionReviewScenarios } from './quality/decision-review.mjs';
 import { maintenance } from './quality/maintenance.mjs';
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -323,23 +323,6 @@ export function localScenario(file) {
   };
   const points = (c.points ?? []).map((p) => (p.pattern ? { id: p.id, what: p.what ?? p.pattern, test: (t) => new RegExp(p.pattern, 'i').test(t) } : { id: p.id, judge: p.judge }));
   return { name: c.name ?? 'local', s: { what: c.what ?? c.prompt, prompt: c.prompt, maxTurns: c.maxTurns ?? 80, answerFiles: c.answerFiles ?? [], secrets: c.secrets ?? [], points, pass: c.pass ?? {} }, prepare };
-}
-
-export function scoreSummary(records) {
-  const groups = new Map();
-  for (const r of records) {
-    const key = [r.scenario, r.agent ?? 'claude', r.judge ?? 'claude', r.variant ?? 'full'].join(' / ');
-    const list = groups.get(key) ?? [];
-    list.push(r);
-    groups.set(key, list);
-  }
-  return [...groups].map(([key, list]) => {
-    const last = list.at(-1);
-    const previous = list.slice(0, -1).findLast(x => x.runs === last.runs && samePoints(x.share ?? {}, last.share ?? {}));
-    const delta = previous ? ', change ' + (last.score - previous.score).toFixed(2) + ' since ' + previous.kit : '';
-    const cost = last.passed && last.cost != null ? '$' + (last.cost / last.passed).toFixed(2) : 'n/a';
-    return `${key} · ${last.kit} · ${last.passed}/${last.runs} passed · score ${last.score.toFixed(2)}${delta} · cost per pass ${cost}`;
-  });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

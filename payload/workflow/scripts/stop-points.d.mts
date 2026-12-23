@@ -6,7 +6,7 @@ export function saidInPrompt(prompt: string): Said;
 export function needsWord(command: string): 'commit' | 'push' | null;
 export function ownersOnly(command: string): string | null;
 export function deniedShell(command: string): string | null;
-export function siblingShell(command: string, ctx?: { main?: string; worktree?: string; worktrees?: string[]; standalone?: boolean }): string | null;
+export function siblingShell(command: string, ctx?: { main?: string; worktree?: string; worktrees?: string[]; real?: (path: string) => string; standalone?: boolean }): string | null;
 export function verdict(command: string, noted: Noted | undefined, now?: number, ctx?: { main?: string; worktree?: string; worktrees?: string[] }): { ok: boolean; why?: string };
 export function noteKey(input: { session_id?: string } | undefined, cwd: string): string;
 export function nextNote(all: Record<string, Noted>, key: string, said: Said, now?: number, print?: string | null): Record<string, Noted>;

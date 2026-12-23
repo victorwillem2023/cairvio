@@ -63,3 +63,21 @@ export function auditQuality(scenarios, records) {
   }
   return { errors, warnings, measured: measured.size };
 }
+
+/** One line per scenario: its last score, the change since the run before with the same points, and the cost per pass. */
+export function scoreSummary(records) {
+  const groups = new Map();
+  for (const r of records) {
+    const key = [r.scenario, r.agent ?? 'claude', r.judge ?? 'claude', r.variant ?? 'full'].join(' / ');
+    const list = groups.get(key) ?? [];
+    list.push(r);
+    groups.set(key, list);
+  }
+  return [...groups].map(([key, list]) => {
+    const last = list.at(-1);
+    const previous = list.slice(0, -1).findLast(x => x.runs === last.runs && samePoints(x.share ?? {}, last.share ?? {}));
+    const delta = previous ? ', change ' + (last.score - previous.score).toFixed(2) + ' since ' + previous.kit : '';
+    const cost = last.passed && last.cost != null ? '$' + (last.cost / last.passed).toFixed(2) : 'n/a';
+    return `${key} · ${last.kit} · ${last.passed}/${last.runs} passed · score ${last.score.toFixed(2)}${delta} · cost per pass ${cost}`;
+  });
+}

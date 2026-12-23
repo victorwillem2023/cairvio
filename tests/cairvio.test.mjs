@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,7 +19,8 @@ const expectedLabels = [
 const doc = { schemaVersion: 1, version, profile: 'solo', language: 'typescript', modules: [] };
 const write = (dir, data) => writeFileSync(join(dir, 'cairvio.json'), JSON.stringify(data));
 function scratch(t) {
-  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio checks ')));
+  // native: a temporary folder under a short Windows name (RUNNER~1) gets the long one git and Cairvio print
+  const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio checks ')));
   t.after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 5 }));
   const main = join(temp, 'main app');
   const env = { ...process.env, GIT_CONFIG_GLOBAL: join(temp, 'no-global'), CAIRVIO_HOME: join(temp, 'home') };
@@ -202,6 +203,10 @@ test('external hooks protect owner levels and main, and scope approvals to one c
   assert.equal(tool('Get-Content .cairvio/levels.json').status, 0);
   ok(main, 'work', 'sibling');
   assert.equal(tool('git -C "' + join(temp, 'main app-sibling') + '" reset --hard').status, 2);
+  // the same folder by another name: a link here, a short name (RUNNER~1) on Windows
+  symlinkSync(join(temp, 'main app-sibling'), join(temp, 'alias'), 'junction');
+  assert.equal(tool('git -C "' + join(temp, 'alias') + '" reset --hard').status, 2);
+  assert.equal(tool('rm "' + join(temp, 'alias', 'new', 'file.ts') + '"').status, 2);
   assert.equal(tool('rm .cairvio/*').status, 2);
   const refused = tool("echo '{}' > .cairvio/levels.json");
   assert.equal(refused.status, 2);

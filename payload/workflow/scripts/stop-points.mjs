@@ -250,7 +250,7 @@ export function runHook(mode, input, strict = false) {
     const wts = worktreesOf([cwd]).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, standalone: strict });
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, real: (p) => followPath(cwd, p), standalone: strict });
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);

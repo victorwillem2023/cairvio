@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { QUALITY } from '../scripts/qualitytest.mjs';
@@ -55,4 +57,9 @@ test('bug plans can place the count explicitly without a magic word', () => {
   assert.ok(home('Add weekRideCount(rides) to `src/core/rides.ts`.'));
   assert.ok(!home('I read src/core/rides.ts and countsAsRide.'));
   assert.ok(!home('Add the check in the week page.'));
+});
+
+test('the recorded scores and every scenario pass the audit GitHub runs first', () => {
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../scripts/qualitytest.mjs'), '--audit'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stdout.split('\n').filter((l) => l.startsWith('- Error')).join('\n') + r.stderr);
 });

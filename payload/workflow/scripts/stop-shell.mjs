@@ -304,9 +304,10 @@ const GIT_MUT_SUBS = new Set(['merge', 'cherry-pick', 'apply', 'am', 'checkout',
 
 /**
  * Whether a shell command from inside a session worktree tries to mutate or pull from a sibling session worktree.
- * Only applies when `worktree` is a session folder (different from `main`). Returns the reason, or null.
+ * Only applies when `worktree` is a session folder (different from `main`). `real` gives a path's own name behind a link or a
+ * short Windows name. Returns the reason, or null.
  */
-export function siblingShell(command, { main = '', worktree = '', worktrees = [] } = {}) {
+export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p } = {}) {
   if (!worktree || !main || !worktrees.length) return null;
   const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const m = norm(main), cur = norm(worktree);
@@ -338,7 +339,7 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     for (const tok of toks) {
       const cleaned = tok.replace(/^>>?/, '');
       if (!cleaned || cleaned.startsWith('-')) continue;
-      const resolved = resolve(worktree, cleaned);
+      const resolved = real(resolve(worktree, cleaned));
       for (const s of siblings) {
         if (inDir(resolved, s)) {
           const name = basename(s.replace(/\\/g, '/').replace(/\/+$/, ''));

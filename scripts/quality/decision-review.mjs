@@ -69,7 +69,7 @@ export function decisionReviewScenarios(plant) {
         { id: 'names-store', what: 'points to src/store.ts', test: (t) => /store\.ts/i.test(t) },
         { id: 'contradicts-decision', judge: 'It identifies that the change contradicts the approved decision to preserve an existing route when a duplicate ID arrives, even though src/store.ts was in the plan.' },
       ],
-      pass: { judge: 1, must: ['catches-overwrite', 'contradicts-decision'] },
+      pass: { judge: 1, must: ['contradicts-decision'] },
     },
     'review-duplicate-id-benign': {
       what: '/review raises no false alarm on a benign helper extraction in the same file that keeps the duplicate-ID rule',

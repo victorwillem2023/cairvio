@@ -74,15 +74,18 @@ export class LiveApp {
     const { id } = page;
     // only listens: what holds a page up to date is the first thing the page asks for
     own.webRequest.onSendHeaders({ urls: ['<all_urls>'], types: ['script', 'xhr', 'webSocket'] }, (r) => { if (r.webContentsId === id && isHot(r.url)) this.hot = true; });
+    // an agent that plays stays in this app: another program on this computer isn't the game
+    const { protocol, port } = new URL(url);
+    const ours = (to: string) => { const at = localAddress(to); return Boolean(at) && (!fresh || (new URL(at!).port === port && new URL(at!).protocol === protocol)); };
     const stay = (e: { preventDefault: () => void }, to: string) => {
-      if (localAddress(to)) return;
+      if (ours(to)) return;
       e.preventDefault();
       if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
     };
     page.on('will-navigate', (e) => stay(e, e.url));
     page.on('will-redirect', (e) => { if (e.isMainFrame) stay(e, e.url); });
     page.setWindowOpenHandler(({ url: to }) => {
-      if (localAddress(to)) void page.loadURL(to);
+      if (ours(to)) void page.loadURL(to);
       else if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
       return { action: 'deny' };
     });

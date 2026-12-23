@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
@@ -140,7 +140,7 @@ describe('how a game feels', () => {
     expect((await feelOf(dir, js(lookFeel())))!.knobs[0]).toMatchObject({ value: 7.300000001, kept: 5 });
     // without a file it is what it was before it was moved
     expect((await feelOf(null, js(lookFeel()), new Map([['speed', 6]])))!.knobs[0]).toMatchObject({ value: 7.300000001, kept: 6 });
-    const { feel: kept, missing } = await keepFeel(dir, js(lookFeel()), ['speed', 'glide']);
+    const { feel: kept, missing } = await keepFeel(dir, js(lookFeel()), new Map([['speed', 7.300000001], ['glide', 2]]));
     // a slider the file doesn't have is said, never called kept
     expect(missing).toEqual(['glide']);
     expect(kept.knobs[0]).toMatchObject({ value: 7.3, kept: 7.3 });
@@ -149,13 +149,24 @@ describe('how a game feels', () => {
   it('leaves alone what the agent changed in the file while the game still had the old number', async () => {
     const dir = repo({ 'feel.json': FEEL.replace('-9.8', '-20') }), { js } = inPage(JSON.parse(FEEL));
     js(turnFeel('speed', 9));
-    await keepFeel(dir, js(lookFeel()), ['speed']);
+    await keepFeel(dir, js(lookFeel()), new Map([['speed', 9]]));
     expect(readFileSync(join(dir, 'feel.json'), 'utf8')).toBe(FEEL.replace('-9.8', '-20').replace('"value": 5,  ', '"value": 9,  '));
+  });
+  it('writes what the person chose, also when the game has the old number again', async () => {
+    const dir = repo({ 'feel.json': FEEL }), { js } = inPage(JSON.parse(FEEL));
+    expect((await keepFeel(dir, js(lookFeel()), new Map([['speed', 9]]))).feel.knobs[0]).toMatchObject({ value: 9, kept: 9 });
+    expect(readFileSync(join(dir, 'feel.json'), 'utf8')).toBe(FEEL.replace('"value": 5,  ', '"value": 9,  '));
+  });
+  it.skipIf(process.platform === 'win32')('leaves a file outside the game alone when feel.json is a link to it', async () => {
+    const other = repo({ 'mine.json': FEEL }), dir = repo({ 'a.txt': '' }), { js } = inPage(JSON.parse(FEEL));
+    symlinkSync(join(other, 'mine.json'), join(dir, 'feel.json'));
+    await expect(keepFeel(dir, js(lookFeel()), new Map([['speed', 9]]))).rejects.toThrow('feel.json');
+    expect(readFileSync(join(other, 'mine.json'), 'utf8')).toBe(FEEL);
   });
   it('says so when there is no file to keep them in', async () => {
     const { js } = inPage({ speed: { value: 5 } });
-    await expect(keepFeel(repo({ 'a.txt': '' }), js(lookFeel()), ['speed'])).rejects.toThrow('feel.json');
-    await expect(keepFeel(repo({}), null, [])).rejects.toThrow('Try it again');
+    await expect(keepFeel(repo({ 'a.txt': '' }), js(lookFeel()), new Map([['speed', 6]]))).rejects.toThrow('feel.json');
+    await expect(keepFeel(repo({}), null, new Map())).rejects.toThrow('Try it again');
   });
   it('shows only the one sentence of what the button asks', () => { expect(withoutPointed(MAKE_FEEL)).toMatch(/^Give my game sliders[^\n]+$/); });
 });

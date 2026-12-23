@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import type { Feel, Knob } from '../shared/game';
 import { git } from './changes';
 import { FEEL_FILE } from './feel-words';
@@ -68,7 +68,10 @@ const parse = (text: string): Record<string, { value?: unknown }> | null => {
 export async function feelFile(folder: string, keys: string[]): Promise<{ path: string; text: string } | null> {
   const all = (await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', FEEL_FILE, `**/${FEEL_FILE}`]).catch(() => '')).split('\0').filter(Boolean);
   let best: { path: string; text: string } | null = null, most = 0;
+  const home = await realpath(folder).catch(() => folder);
   for (const path of new Set(all)) {
+    // a link can lead to a file that isn't the game's
+    if (!(await realpath(join(folder, path)).catch(() => '')).startsWith(home + sep)) continue;
     const text = await readFile(join(folder, path), 'utf8').catch(() => ''), v = parse(text);
     const knows = v ? keys.filter((k) => Object.hasOwn(v, k) && real(v[k]?.value)).length : 0;
     if (knows > most) { best = { path, text }; most = knows; }
@@ -129,15 +132,16 @@ function placeOf(text: string, wanted: string): [number, number] | null {
   return found;
 }
 
-/** Puts what the person chose in the game's own code. `picked`: the sliders they moved: another number can differ because the agent just changed it there. Says what stands there now, and which of them the file doesn't have (`missing`). */
-export async function keepFeel(folder: string, page: unknown, picked: string[], before?: ReadonlyMap<string, number>): Promise<{ feel: Feel; missing: string[] }> {
+/** Puts what the person chose in the game's own code. `picked`: the sliders they moved, and to where: another number can differ because the agent just changed it there. Says what stands there now, and which of them the file doesn't have (`missing`). */
+export async function keepFeel(folder: string, page: unknown, picked: ReadonlyMap<string, number>, before?: ReadonlyMap<string, number>): Promise<{ feel: Feel; missing: string[] }> {
   const now = await feelOf(folder, page, before);
   if (!now) throw Error('Your game doesn’t say its numbers right now. Try it again once it runs.');
   if (!now.file) throw Error('The file with these numbers wasn’t found in your game. Ask your agent to put them in one “feel.json”.');
   const file = (await feelFile(folder, now.knobs.map((k) => k.key)))!, there = parse(file.text)!;
   // a slider that wasn't touched stays exactly as it is written
   const has = (key: string) => Object.hasOwn(there, key) && real(there[key]?.value) && now.knobs.some((k) => k.key === key);
-  const moved = now.knobs.filter((k) => picked.includes(k.key) && k.value !== k.kept && has(k.key));
-  if (moved.length) await writeFile(join(folder, file.path), withValues(file.text, Object.fromEntries(moved.map((k) => [k.key, round(k.value, k.step)]))));
-  return { feel: { file: now.file, knobs: now.knobs.map((k) => (moved.includes(k) ? { ...k, value: round(k.value, k.step), kept: round(k.value, k.step) } : k)) }, missing: picked.filter((k) => !has(k)) };
+  const put = new Map(now.knobs.flatMap((k) => { const v = picked.get(k.key); return v !== undefined && has(k.key) ? [[k.key, round(v, k.step)] as const] : []; }));
+  const changed = [...put].filter(([k, v]) => there[k]!.value !== v);
+  if (changed.length) await writeFile(join(folder, file.path), withValues(file.text, Object.fromEntries(changed)));
+  return { feel: { file: now.file, knobs: now.knobs.map((k) => { const v = put.get(k.key); return v === undefined ? k : { ...k, value: v, kept: v }; }) }, missing: [...picked.keys()].filter((k) => !has(k)) };
 }

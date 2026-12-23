@@ -32,6 +32,7 @@ interface With {
 
 /** How often a picture is kept while the person plays, and while the tester does. Its width in pixels, and how well it is kept. */
 const EVERY = 150, TESTER_EVERY = 250, WIDE = 720, QUALITY = 72;
+const FROZEN = 'Your game doesn’t answer. Maybe it froze while it started.';
 /** How often the game is asked what it knows of itself. */
 const ASK = 500;
 /** Without a key or a click for this long nobody plays, and then nothing is kept. */
@@ -169,10 +170,10 @@ export function handleGame(handle: Handle, w: With) {
   handle('game-turn', async (key: string, value: number, done: boolean) => {
     const page = on ? w.live(on)?.web : null;
     if (!page || !Number.isFinite(value)) return;
-    if (await within(page.executeJavaScript(turnFeel(String(key), value)), 1500)) {
-      const k = String(key), was = kept.get(k);
-      if (was === value) forget(k); else { if (!moved.has(k) && was !== undefined) before.set(k, was); moved.set(k, value); }
-    }
+    const k = String(key), was = kept.get(k);
+    // it counts as moved before the game answers, so Keep right after it has it too
+    if (was === value) forget(k); else if (was !== undefined) { if (!moved.has(k)) before.set(k, was); moved.set(k, value); }
+    await within(page.executeJavaScript(turnFeel(k, value)), 1500);
     // the keys belong to the game again, not to the slider
     if (done === true) page.focus();
   });
@@ -182,7 +183,9 @@ export function handleGame(handle: Handle, w: With) {
     if (!page) throw Error('Your game isn’t running.');
     if (!folder) throw Error('This work has no folder of its own anymore, so there is no place to keep it.');
     await again(page);
-    const mine = [...moved], { feel, missing } = await keepFeel(folder, await feelIn(page), mine.map(([k]) => k), before);
+    const mine = [...moved];
+    if (!mine.length) throw Error('There was nothing to keep. Move a slider first.');
+    const { feel, missing } = await keepFeel(folder, await feelIn(page), new Map(mine), before);
     // one that was pulled on meanwhile isn't kept yet
     for (const [k, v] of mine) if (moved.get(k) === v && !missing.includes(k)) forget(k);
     if (missing.length) throw Error(`${missing.map((k) => `“${feel.knobs.find((x) => x.key === k)?.name ?? k}”`).join(' and ')} couldn’t be kept: ${missing.length === 1 ? 'it isn’t' : 'they aren’t'} in ${feel.file} yet. Ask your agent to put ${missing.length === 1 ? 'it' : 'them'} there.`);
@@ -221,7 +224,9 @@ export function handleGame(handle: Handle, w: With) {
       if (!came) throw Error('Your game took too long to open.');
       /** A game that hangs answers nothing anymore, and Stop still has to stop it. */
       const orHalted = async <T>(what: Promise<T>): Promise<T> => { const done = await Promise.race([what, halted]); if (stop.signal.aborted) { what.catch(() => undefined); throw Error(String(stop.signal.reason)); } return done as T; };
-      const hands = await orHalted(handsOf(page, tape, stop.signal, inside));
+      // a game can freeze right after it loaded
+      const late = setTimeout(() => stop.abort(FROZEN), 25_000);
+      const hands = await orHalted(handsOf(page, tape, stop.signal, inside, url)).finally(() => clearTimeout(late));
       const end = await orHalted(w.tester({
         folder: await w.folder(session).catch(() => null) ?? w.project(session), stop, hands,
         doing: (what) => { if (mine.now.busy) { mine.now.doing = what; news(); } },
@@ -275,7 +280,7 @@ export function handleGame(handle: Handle, w: With) {
 }
 
 /** Keys and a mouse for a page whose time is ours. They reach the page also while the window itself isn't in front. */
-export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>): Promise<Hands> {
+export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>, first: string): Promise<Hands> {
   const { debugger: way } = page;
   way.attach('1.3');
   await way.sendCommand('Page.enable');
@@ -286,6 +291,8 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
 
   /** How long the game ran before it was started over, so the recording is one line. */
   let before = 0, loads = 0, stands = 0, played = 0;
+  /** The game answers nothing anymore, so nothing is asked of it until it starts over. */
+  let frozen = false;
   let down = new Map<string, NonNullable<ReturnType<typeof keyOf>>>(), pointer: { x: number; y: number; down: boolean } | null = null;
   const errors: string[] = [], heard = new Set<string>();
   let lastAt = 0;
@@ -306,6 +313,11 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   const ask = <T>(code: string, ms = 3000) => within(page.executeJavaScript(`window.${CLOCK}?.${code}`) as Promise<T>, ms);
   const still = (on: boolean) => send('Animation.setPlaybackRate', { playbackRate: on ? 0 : 1 });
   const hold = async () => { await ask('hold()'); await still(true); stands = loads; };
+  /** Whether it answers nothing anymore. A big game can be busy for a while, building a level; a frozen one never comes back. */
+  const stuck = async () => {
+    for (let i = 0; i < 5; i++) { stopped(); if (typeof await ask('now()') === 'number') return (frozen = false); }
+    return (frozen = true);
+  };
   const time = async () => { const t = await ask<number>('now()'); if (t !== null && t !== undefined) lastAt = Math.max(lastAt, before + t); return lastAt; };
   /** The page as it is now, on the recording and for the tester. */
   const shoot = async (): Promise<{ at: number; jpeg: Buffer } | null> => {
@@ -319,18 +331,23 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   const start = async () => {
     before = lastAt;
     const nth = loads;
-    page.reload();
-    for (let i = 0; i < 60 && loads === nth && !signal.aborted; i++) await wait(50);
+    // what is stuck in a loop doesn't hear that it should load something else
+    if (frozen) { page.forcefullyCrashRenderer(); await wait(300); frozen = false; }
+    void page.loadURL(first).catch(() => undefined);
+    // going to another # of the same page loads nothing
+    for (let i = 0; i < 60 && loads === nth && !signal.aborted; i++) { if (i === 10) page.reload(); await wait(50); }
     await loaded();
     if (loads === nth) throw Error('The game would not start over.');
     // what a game shows first can wait for its own pictures and a countdown
     await wait(900);
+    if (await stuck()) throw Error(FROZEN);
     await hold();
   };
 
   /** The page can load again while the tester thinks: the agent changed the code, or the person pressed Reload. Then its clock is a new one. */
   const caught = async (): Promise<string> => {
     stopped();
+    if (frozen && await stuck()) throw Error('The game is frozen. Start it over to go on.');
     if (stands === loads) return '';
     before = lastAt;
     await loaded(); await wait(300); await hold();
@@ -362,6 +379,7 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   };
   const sizeOf = async () => (await within(page.executeJavaScriptInIsolatedWorld(1207, [{ code: '({ width: innerWidth, height: innerHeight })' }]) as Promise<{ width: number; height: number }>, 1500)) ?? { width: 1280, height: 800 };
   const release = async () => {
+    if (frozen) { down = new Map(); pointer = null; tape.letGo(lastAt); return; }
     for (const k of down.values()) await key(k, false).catch(() => undefined);
     down = new Map();
     if (pointer?.down) await mouse({ ...pointer, down: false }).catch(() => undefined);
@@ -374,15 +392,16 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
     let over = false;
     const film = (async () => { for (;;) { await wait(TESTER_EVERY); if (over || signal.aborted || loads !== nth) return; await shoot().catch(() => null); } })();
     const went = ask<number>(`run(${ms})`, ms * 4 + 4000).then((t) => t);
-    await Promise.race([went, (async () => { while (!over && loads === nth && !signal.aborted) await wait(40); })()]);
+    const answer = await Promise.race([went, (async () => { while (!over && loads === nth && !signal.aborted) await wait(40); })()]);
     over = true;
+    if (answer === null && loads === nth && !signal.aborted) { if (await stuck()) { lastAt = from + ms; return; } await hold(); }
     if (loads !== nth) { lastAt = from + ms; before = lastAt; await loaded(); await wait(300); await hold(); } else { await still(true); await time(); }
     await film;
     stopped();
   };
 
   const tell = async (from: number, pictures: { at: number; jpeg: Buffer }[], note = ''): Promise<Saw> => {
-    const now = await inside(page).catch(() => null);
+    const now = frozen ? null : await inside(page).catch(() => null);
     const about = insideNote(now) as { whatTheAppSaysAboutItself?: Record<string, unknown>; switchedOn?: string[] };
     if (now) tape.state(lastAt, about);
     const jumps = now?.actions.map((a) => a.name) ?? [];
@@ -392,7 +411,8 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       pictures: pictures.map((p) => ({ data: p.jpeg.toString('base64'), mimeType: 'image/jpeg' })),
       said: [
         note,
-        pictures.length > 1 ? `Played from ${said(from)}. The pictures are at ${pictures.map((p) => said(p.at)).join(', ')}. The last one is now.` : `It is ${said(lastAt)} in the game now.`,
+        frozen ? 'The game is frozen: it answers nothing anymore. What you did just before this is worth reporting. Start it over to go on.' : pictures.length ? '' : 'The game gave no picture this time.',
+        pictures.length > 1 ? `Played from ${said(from)}. The pictures are at ${pictures.map((p) => said(p.at)).join(', ')}.${frozen ? '' : ' The last one is now.'}` : `It is ${said(lastAt)} in the game now.`,
         about.whatTheAppSaysAboutItself ? `The game says about itself: ${JSON.stringify(about.whatTheAppSaysAboutItself)}` : '',
         jumps.length ? `Its own jumps and switches: ${jumps.join(', ')}` : '',
         wrong.length ? `New errors on the page:\n${wrong.join('\n')}` : '',
@@ -400,7 +420,12 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
       ].filter(Boolean).join('\n'),
     };
   };
-  const now = async () => { await ask('drawn()'); const p = await shoot(); return p ? [p] : []; };
+  const now = async () => {
+    // letting go of a key or the mouse can be what freezes it
+    if (frozen || (await ask('drawn()') === null && await stuck())) return [];
+    const p = await shoot();
+    return p ? [p] : [];
+  };
   await start();
   await shoot();
 
@@ -419,6 +444,7 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
           for (const [n, k] of want) if (!down.has(n)) { await pressable(k); await key(k, true); down.set(n, k); }
           if (m.mouse) await mouse({ x: m.mouse.x, y: m.mouse.y, down: m.mouse.down === true });
           await run(m.ms);
+          if (frozen) break;
         }
       } finally { await release(); }
       played += total;

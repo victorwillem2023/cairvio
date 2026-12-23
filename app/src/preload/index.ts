@@ -105,6 +105,14 @@ const api: Api = {
     drop: (id) => ipcRenderer.invoke('starting-drop', id),
     onChange: on('starting'),
   },
+  backup: {
+    read: () => ipcRenderer.invoke('backup'),
+    choose: () => ipcRenderer.invoke('backup-choose'),
+    off: () => ipcRenderer.invoke('backup-off'),
+    now: () => ipcRenderer.invoke('backup-now'),
+    back: () => ipcRenderer.invoke('backup-back'),
+    onChange: on('backup'),
+  },
   settings: {
     read: (project) => ipcRenderer.invoke('settings', project),
     save: (project, rules, stamp) => ipcRenderer.invoke('settings-save', project, rules, stamp),

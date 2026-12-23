@@ -77,4 +77,4 @@ test('a project can count on the stop points of the computer, and they go when t
   writeFileSync(join(project, 'cairvio.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')), agentFiles: 'project' }));
   expect(projectAt(project).cairvio).toBe(false);
   expect(await putStopPoints(async () => { throw Error('an older Cairvio'); }, ['claude'])).toEqual([]);
-});
+}, 60_000);

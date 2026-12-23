@@ -70,6 +70,7 @@ import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
 import { handleAllow } from './allow';
+import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
@@ -363,6 +364,9 @@ function terminalWith(cwd: string, command: string[]) {
 }
 /** One word of a shell command, inside a text of AppleScript. */
 const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]/g, '\\$&');
+
+const backup = handleBackup(handle, { store: () => store, win: () => win, busy: () => [...open.values()].some((s) => s.info.state === 'working'), demo,
+  cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 
 /** Practice may look at a real project, and changes only what practice made itself. */
 function mayChange(project: string): string {
@@ -1026,6 +1030,8 @@ else {
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
+    setTimeout(backup.daily, 60_000).unref();
+    setInterval(backup.daily, 3600_000).unref();
   });
   // what runs for this window ends with it, whichever way the program closes
   app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); });

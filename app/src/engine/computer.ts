@@ -6,13 +6,14 @@ import { delimiter, join, resolve } from 'node:path';
 // What the program puts on the computer, so that installing the exe is all there is to do: the `cairvio` command the agents call, and
 // the stop points and skills in each agent's own folder. Git and Node.js are other people's programs: missing ones are fetched after a yes.
 
-const windows = process.platform === 'win32';
+// asked when it is needed: the window reads some of the engine too, and has no process
+const windows = () => process.platform === 'win32';
 /** The oldest Node.js that Cairvio runs on. */
 const NODE = 24;
 
 /** The folders of the path, however Windows spells its name. */
 const foldersOf = (env: NodeJS.ProcessEnv) => (Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '').split(delimiter).filter(Boolean);
-export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
+export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows() ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
 
 let asked: { at: string; good: string | null } | null = null;
 /** The person's own Node.js, when there is one that is new enough. */
@@ -71,7 +72,7 @@ export function putCommand(program: string, self = process.execPath, env = proce
   for (const [name, text] of Object.entries(commandFiles(program, ownNode(), self, env))) {
     const file = join(folder, name);
     if (!existsSync(file) || readFileSync(file, 'utf8') !== text) writeFileSync(file, text);
-    if (!windows) chmodSync(file, 0o755);
+    if (!windows()) chmodSync(file, 0o755);
   }
   addToPath(env, [folder], true);
   return folder;
@@ -95,7 +96,7 @@ if ($new -ne $old) {
   [Environment]::SetEnvironmentVariable('CAIRVIO_BIN_PUT', $null, 'User') # tells the open programs that something changed
 }`;
 export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>((done) => {
-  if (!windows) return done(true);
+  if (!windows()) return done(true);
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PATH_SCRIPT, 'utf16le').toString('base64')], {
     windowsHide: true, timeout: 60_000, env: { ...process.env, CAIRVIO_BIN: folder, CAIRVIO_BIN_PUT: put ? '1' : '' },
   }, (e) => done(!e));

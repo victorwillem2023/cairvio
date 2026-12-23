@@ -498,6 +498,9 @@ export interface Kept { name: string; /** It still holds a key, or a folder of t
 /** `seen`: what was looked at already; `kept`: what the agent put in the project after a yes. */
 export interface Reuse { seen: string[]; readings: number; list: Handy[]; kept?: Kept[] }
 
+/** Where the copy of the sessions and plans goes, when the last one was made, and what went wrong with it. */
+export interface Backup { folder?: string; at?: number; why?: string; busy?: boolean }
+
 export interface SessionInfo {
   id: string;
   /** Left out: Claude Code. */
@@ -839,6 +842,15 @@ export interface Api {
     /** Forgets a project that wasn't made yet. */
     drop(id: string): Promise<void>;
     onChange(cb: (all: Start[]) => void): () => void;
+  };
+  backup: {
+    read(): Promise<Backup>;
+    choose(): Promise<Backup>;
+    off(): Promise<Backup>;
+    now(): Promise<Backup>;
+    /** Asks which one, adds what is missing here and opens the program again. */
+    back(): Promise<void>;
+    onChange(run: (b: Backup) => void): () => void;
   };
   settings: {
     /** Null: the project doesn't use Cairvio. */

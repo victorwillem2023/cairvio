@@ -14,7 +14,12 @@ export const UNSURE = 'unsure';
 
 /** What is taken when the person isn't sure: the choice that is easiest to change afterwards. */
 const TAKEN = { who: 'house', where: 'both', offline: 'no' } as const;
-export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a === UNSURE ? TAKEN[q] : a; };
+/** Whether the person asks for a game made in Godot, and not for something about Godot. */
+export const isGodotIdea = (words: string) => /\b(?:in|with|using) godot\b(?! (?:plugins?|add-?ons?))|\bgodot[ -](?:\w+ )?game\b/i.test(words);
+/** Whether the person asks for a game to play, and not for an app about games. */
+export const isGameIdea = (words: string) => isGodotIdea(words) || (/\b(?:game|platformer|roguelike|shooter|spelletje)\b/i.test(words) && !/\b(?:apps?|website|site|tracker|planner|tracks?|keeps? score|scores? of|results|game[ -](?:nights?|shop|store|library|club|collection))\b/i.test(words));
+// a game is played alone unless somebody says otherwise, and needs no code for the house
+export const answerOf = (s: Start, q: 'who' | 'where' | 'offline') => { const a = s.answers[q]; return a !== UNSURE ? a : q === 'who' && isGameIdea(s.words) ? 'me' : TAKEN[q]; };
 export const firstOf = (s: Start) => { const a = s.answers.first; return a === UNSURE ? s.wishes?.[0]?.label ?? 'The first screen' : a; };
 export const nextQuestion = (s: Start) => QUESTIONS.find((q) => s.answers[q.id] === undefined);
 export function said(s: Start, q: About): string {

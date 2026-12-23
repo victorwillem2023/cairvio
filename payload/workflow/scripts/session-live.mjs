@@ -133,7 +133,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   const log = join(tmpdir(), `${PREFIX}-${topic.replace(/[^\w.-]/g, '-')}-dev.log`);
   // a shell only on Windows, where npm is a .cmd file; the arguments are fixed, never outside input. Started through
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
-  const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, extra) });
+  const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, { PORT: port, ...extra }) });
   if (pid) writeFileSync(pidFileOf(dir), String(pid));
   const lastLines = () => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n') || '(the server printed nothing)';
   for (let i = 0; i < 120; i++) {

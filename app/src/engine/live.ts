@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { folderOf } from './changes';
 import { runNode } from './computer';
@@ -34,6 +35,13 @@ export async function addressOf(project: string, topic: string): Promise<string 
 export async function answers(url: string): Promise<boolean> {
   try { await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2500) }); return true; } catch { return false; }
 }
+
+/** Whether anything still takes calls there. It asks for no page, so it can be asked often. */
+export const listens = (url: string) => new Promise<boolean>((done) => {
+  const { hostname, port, protocol } = new URL(url);
+  const line = connect({ host: hostname.replace(/[[\]]/g, ''), port: Number(port) || (protocol === 'https:' ? 443 : 80), timeout: 2500 });
+  for (const on of ['connect', 'error', 'timeout'] as const) line.once(on, () => { line.destroy(); done(on === 'connect'); });
+});
 
 /** Starts the session's app the way Cairvio does, so `--finish` stops it again. Its last words when it didn't work. */
 export function serve(project: string, topic: string, program: string): Promise<{ url: string } | { why: string }> {

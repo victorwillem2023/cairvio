@@ -1179,6 +1179,8 @@ export interface Api {
     moment(): Promise<Pointed | null>;
     /** The app itself says something, from a menu of its own. It is a draft until the person sends it. */
     onSaid(cb: (said: { session: string; text: string; pointed?: Pointed }) => void): () => void;
+    /** The app of finished work was stopped, so its page went. */
+    onGone(cb: (session: string) => void): () => void;
     /** Does these tests in the app that is open, one after the other. Says why when it can't start now. */
     try(session: string, tests: number[]): Promise<string | null>;
     stopTry(): Promise<void>;

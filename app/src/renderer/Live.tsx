@@ -39,12 +39,14 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
 
-  const game = useGame(session, opened?.ok === true, app?.url);
+  const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
   useRoom(room, opened?.ok === true && !game.back, phone);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
   const tried = useRef(false);
+  // finished work isn't started again by itself
+  useEffect(() => cairvio.app.onGone((id) => { if (id === session) { tried.current = true; setOpened({ ok: false, start: true }); } }), [session]);
   useEffect(() => { if (own && opened && !opened.ok && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);
   const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
   /** The phone's door is open only while its panel is. */
@@ -63,7 +65,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
         {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
         <button className="tool" disabled={!live?.canBack} onClick={() => cairvio.app.back()} aria-label="Back"><Icon name="back" /></button>
-        <button className="tool" disabled={!live} onClick={() => cairvio.app.reload()} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
+        <button className="tool" disabled={!live} onClick={() => { if (game.back) game.on(); cairvio.app.reload(); }} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
         <span className="name dim">{path}</span>
         {live && live.errors > 0 && <button className="button small amber" title="Add them to your message" onClick={() => hand(cairvio.app.faults())}><Icon name="alert" size={14} />{live.errors === 1 ? '1 error' : `${live.errors} errors`}</button>}
         {live?.inside && <button className={`button small ${side?.is === 'inside' ? 'on' : ''}`} aria-pressed={side?.is === 'inside'} title="What goes on inside your app" onClick={() => toSide(side?.is === 'inside' ? null : { is: 'inside' })}><Icon name="run" size={14} />Debug</button>}

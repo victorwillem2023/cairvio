@@ -21,7 +21,7 @@ export function Begin({ onBegun }: { onBegun: (id: string) => void }) {
       <header className="top"><h1>New project</h1></header>
       <div className="scroll"><div className="column"><section className="begin">
         <h2>What do you want to make?</h2>
-        <Composer placeholder="I want an app that plans our dinners for the week" onSend={(t) => { cairvio.starting.begin(t).then(onBegun, (e) => setWhy(said(e))); }} />
+        <Composer focus placeholder="I want an app that plans our dinners for the week" onSend={(t) => { cairvio.starting.begin(t).then(onBegun, (e) => setWhy(said(e))); }} />
         <p className="soft">{why || 'One sentence is enough. Four short questions follow, and nothing is made until you say yes.'}</p>
       </section></div></div>
     </main>

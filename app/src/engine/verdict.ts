@@ -115,7 +115,7 @@ function tried(k: Known): VerdictLine[] {
 function eyes(k: Known): VerdictLine[] {
   const out: VerdictLine[] = [];
   const round = k.rounds?.at(-1);
-  if (round && round.result !== 'skipped') out.push(k.outdated ? { id: 'review', tone: 'note', say: 'It changed after the review' } : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
+  if (round && round.result !== 'skipped') out.push(k.outdated ? { id: 'review', tone: 'look', say: 'It changed after the review' } : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
   const { second } = k;
   if (second && second.state !== 'failed') {
     const name = NAMES[second.by].short;

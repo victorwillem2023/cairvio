@@ -1,5 +1,5 @@
 /** What the person clicked, as the page knows it. */
-export interface Picked { x: number; y: number; label: string; tag: string; text: string; selector: string; html: string; box: Record<string, number>; styles: Record<string, string> }
+export interface Picked { x: number; y: number; label: string; tag: string; text: string; selector: string; html: string; box: Record<string, number>; styles: Record<string, string>; /** Where in a drawn picture, such as a game: the page knows nothing of what is in it. */ iPointedAt?: { fromTheLeft: string; fromTheTop: string; note: string } }
 
 /**
  * Runs inside the app's page, in a world of its own the page's scripts can't reach. It draws a frame around what the mouse is on,
@@ -42,10 +42,13 @@ export function pick(): Promise<Picked | null> {
       stop();
       const r = el.getBoundingClientRect();
       const css = getComputedStyle(el);
+      const drawn = /^(?:canvas|video|img)$/i.test(el.tagName) && r.width > 0 && r.height > 0;
+      if (drawn) Object.assign(frame.style, { left: `${x - 22}px`, top: `${y - 22}px`, width: '44px', height: '44px', 'border-radius': '50%', 'border-color': '#fff', 'box-shadow': '0 0 0 2px #000', background: 'none' });
       const styles = Object.fromEntries(['color', 'background-color', 'font-size', 'font-weight', 'padding', 'margin', 'border', 'border-radius', 'display', 'gap'].map((k) => [k, css.getPropertyValue(k)]));
       done({
-        x, y, label: label(el), tag: el.tagName.toLowerCase(), text: ((el as HTMLElement).innerText ?? '').slice(0, 400), selector: selector(el), html: el.outerHTML.slice(0, 2000),
+        x, y, label: /^canvas$/i.test(el.tagName) && !el.getAttribute('aria-label') ? 'This spot' : label(el), tag: el.tagName.toLowerCase(), text: ((el as HTMLElement).innerText ?? '').slice(0, 400), selector: selector(el), html: el.outerHTML.slice(0, 2000),
         box: { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }, styles,
+        ...(drawn ? { iPointedAt: { fromTheLeft: `${Math.round(((x - r.left) / r.width) * 100)}%`, fromTheTop: `${Math.round(((y - r.top) / r.height) * 100)}%`, note: 'There is a white ring around it in the picture.' } } : {}),
       });
     };
     const key = (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') { eat(e); w.cairvioPick?.stop(); } };

@@ -12,7 +12,8 @@ Call `check_project`. When it finds no Godot: it is free, about 70 MB. On Window
 1. Scenes and nodes through the tools (`create_scene`, `add_node`, `attach_script`); scripts as ordinary files.
 2. `validate` every script and scene you changed, all in one call.
 3. `run_project` with `background: true`, `simulate_input` the keys a player presses, `take_screenshot`, and read `get_debug_output`. Then `stop_project`, always.
-4. Say what you saw on the screen. That the game runs says nothing about whether it plays well: that is for the person to try.
+4. Before the checks run: `godot --headless --path <game> --import`. Godot writes `.uid` and `.import` files by itself, and they belong in the commit; when they come after the checks, the work counts as changed.
+5. Say what you saw on the screen. That the game runs says nothing about whether it plays well: that is for the person to try.
 
 `run_script` runs any code inside the game. Use it only to read a value or to set up a moment to test, never on files of the computer.
 

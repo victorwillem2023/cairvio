@@ -25,8 +25,11 @@ export interface Game {
   play(): Promise<void>;
 }
 
-/** What the window knows of the game beside the talk. `url`: a page that opened again is asked again. */
-export function useGame(session: string, open: boolean, url: string | undefined): Game {
+/** How long after a page came in it is asked again whether it is a game: one that is still being made can't say it yet. */
+const ASKED = [0, 1500, 4000, 10_000, 30_000];
+
+/** What the window knows of the game beside the talk. `url`, `loading`: a page that opened again is asked again. */
+export function useGame(session: string, open: boolean, url: string | undefined, loading: boolean): Game {
   const [is, setIs] = useState(false);
   const [now, setNow] = useState<GameNow | null>(null);
   const [why, setWhy] = useState('');
@@ -36,12 +39,14 @@ export function useGame(session: string, open: boolean, url: string | undefined)
   const [spot, setSpot] = useState<Back['spot']>(null);
   useEffect(() => cairvio.game.onNow((n) => { if (n.session === session) setNow(n); }), [session]);
   useEffect(() => { setIs(false); setNow(null); setTape(null); setWhy(''); }, [session]);
+  // a page that opens again shows the game as it is now, and not the moment that was looked back at
+  useEffect(() => { if (!open) { setIs(false); setTape(null); setSpot(null); } }, [open]);
   useEffect(() => {
-    if (!open || !url) return;
+    if (!open || !url || loading) return;
     let here = true;
-    void cairvio.game.is(session).then((g) => { if (here) setIs(g); }, () => undefined);
-    return () => { here = false; };
-  }, [session, open, url]);
+    const timers = ASKED.map((ms) => setTimeout(() => { void cairvio.game.is(session).then((g) => { if (here && g) { setIs(true); timers.forEach(clearTimeout); } else if (here && ms === ASKED.at(-1)) setIs(false); }, () => undefined); }, ms));
+    return () => { here = false; timers.forEach(clearTimeout); };
+  }, [session, open, url, loading]);
   const n = tape ? frameAt(tape.times, at) : 0;
   useEffect(() => {
     if (!tape) { setPicture(''); return; }
@@ -194,7 +199,7 @@ export function FeelPanel({ session, busy, onMake }: { session: string; busy: bo
                 <span className="name">{k.name}</span><output>{shown(k, k.value)}</output>
                 <span className="pulls slide">
                   <i style={{ left: `calc(8px + (100% - 16px) * ${share(k.kept)})` }} title={`In your game: ${shown(k, k.kept)}`} />
-                  <input type="range" min={k.min} max={k.max} step="any" value={k.value} aria-valuetext={shown(k, k.value)} style={{ '--at': share(k.value) } as CSSProperties}
+                  <input type="range" aria-label={k.name} min={k.min} max={k.max} step="any" value={k.value} aria-valuetext={shown(k, k.value)} style={{ '--at': share(k.value) } as CSSProperties}
                     onPointerDown={() => { pulling.current = k.key; }} onPointerUp={(e) => { pulling.current = null; set(k, snap(k, Number(e.currentTarget.value)), true); }} onPointerCancel={() => { pulling.current = null; }}
                     onChange={(e) => set(k, snap(k, Number(e.target.value)), false)}
                     onKeyDown={(e) => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (by) { e.preventDefault(); set(k, snap(k, k.value + by * k.step), false); } }} />

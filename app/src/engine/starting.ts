@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { corrected, keptOwn, toBrief } from './brief';
 import type { Brief, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
@@ -196,7 +196,12 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
       if (existsSync(path) && !ours) throw Error(`There is already a folder “${folder}” there. Give it another name.`);
       if (!ours) {
         try { await cairvio(parent, ['--version']); } catch { throw Error('The command “cairvio” isn’t on this computer yet, and the stop points of a project need it. Install it once from your Cairvio folder (the README says how), then try again.'); }
-        try { await cairvio(parent, ['new', folder, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]); } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
+        const make = async (...more: string[]) => cairvio(parent, ['new', folder, ...more, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]);
+        try {
+          // a Cairvio from before this start says so before it makes anything
+          if (isGodotIdea(s.words)) await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
+          else await make();
+        } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
         writeFileSync(marker, s.id);
       }
       try { await cairvio(path, ['module', 'add', 'ui']); } catch (e) { throw Error(`Cairvio couldn’t finish the project: ${lastLine(e)}`); }

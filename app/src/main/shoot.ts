@@ -18,6 +18,11 @@ const MOVES = 500;
 /** A clip: this many pictures, this far apart. */
 const FRAMES = 6, BEAT = 330;
 
+/** Runs in the page: a game out of Godot still shows its loading bar. Its page is in long before the game is. */
+const LOADING = `(() => { const bar = document.querySelector('#status #status-progress'); return Boolean(bar && bar.checkVisibility()); })()`;
+/** How long a game may load before its picture is taken anyway. */
+const LOADS = 25_000;
+
 export interface Unseen { url: string; title: string; errors: string[]; shot: Electron.NativeImage | null; /** All pictures, when it moves. */ frames: Electron.NativeImage[]; why?: string | undefined; /** The app didn't answer. */ away: boolean }
 
 const open = new Set<BrowserWindow>();
@@ -47,7 +52,11 @@ export async function unseen(project: string, url: string, { steps = [], page = 
       run: <T>(code: string) => c.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T>,
     });
     const away = run.state === 'stuck' && run.steps === 0 && !steps.length;
-    if (!steps.length && !away) await rest(900);
+    if (!steps.length && !away) {
+      const loads = () => Promise.race([(c.executeJavaScriptInIsolatedWorld(1207, [{ code: LOADING }]) as Promise<boolean>).catch(() => false), rest(3000).then(() => true)]);
+      for (const from = Date.now(); Date.now() - from < LOADS && !stop.aborted && await loads();) await rest(250);
+      await rest(900);
+    }
     const over = await Promise.race([(c.executeJavaScriptInIsolatedWorld(1207, [{ code: OVERLAY }]) as Promise<string>).catch(() => ''), rest(1000).then(() => '')]);
     if (over && !errors.includes(over)) errors.push(over);
     let shot = await soon(c.capturePage());

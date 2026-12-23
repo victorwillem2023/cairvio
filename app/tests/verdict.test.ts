@@ -51,7 +51,8 @@ describe('one answer about a change', () => {
     const rounds = [{ result: 'ready' as const, findings: [] }] as unknown as NonNullable<Known['rounds']>;
     const tone = (more: Partial<Known>, id: string) => verdict(known(more)).lines.find((l) => l.id === id)?.tone;
     expect(tone({ rounds }, 'review')).toBe('good');
-    expect(tone({ rounds, outdated: true }, 'review')).toBe('note');
+    expect(tone({ rounds, outdated: true }, 'review')).toBe('look');
+    expect(verdict(known({ rounds, outdated: true })).state).toBe('look');
     expect(tone({}, 'tests')).toBe('good');
     expect(tone({ fresh: false }, 'tests')).toBeUndefined();
   });

@@ -18,13 +18,15 @@ interface Props {
   draft?: { text: string } | undefined;
   /** Under this name words that weren't sent stay, also when the box goes away for a moment or stands on another page. */
   keep?: string;
+  /** It is what the page is for, so typing can start right away. */
+  focus?: boolean;
 }
 
 const unsent = new Map<string, string>();
 /** The box that stands there now under a name, for words that come back after the page changed. */
 const boxes = new Map<string, (back: string) => void>();
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft, keep }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft, keep, focus }: Props) {
   const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
   const back = (was: string) => setText((now) => (now.trim() ? `${was}\n${now}` : was));
   useEffect(() => { if (!keep) return; boxes.set(keep, back); return () => { if (boxes.get(keep) === back) boxes.delete(keep); }; });
@@ -50,7 +52,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, be
       )}
       {before}
       <textarea
-        ref={field} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
+        ref={field} autoFocus={focus} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
       />
       {onStop && !text.trim()

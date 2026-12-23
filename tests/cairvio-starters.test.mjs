@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -81,4 +81,28 @@ test('Python starter: cairvio new, printed install command, and gate --all pass'
     cwd: dir, env, encoding: 'utf8', windowsHide: true,
   });
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+});
+
+test('Godot starter: a game in its own folder, with a preview and no web app, and gate --all passes', t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-starter-godot-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const env = cleanEnv(dir), dest = join(dir, 'moon-tower');
+  const run = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, env, encoding: 'utf8', windowsHide: true });
+
+  const created = run('new', dest, '--lang', 'godot');
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  for (const f of ['game/project.godot', 'game/main.tscn', 'game/main.gd', 'tools/preview.mjs']) assert.ok(existsSync(join(dest, f)), f);
+  for (const f of ['src', 'tsconfig.json']) assert.equal(existsSync(join(dest, f)), false, f);
+  assert.match(readFileSync(join(dest, 'game/project.godot'), 'utf8'), /name="moon-tower"/);
+
+  execFileSync('git', ['add', '-A'], { cwd: dest, env, windowsHide: true });
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'init'], { cwd: dest, env, windowsHide: true });
+  const gate = run('--project', dest, 'gate', '--all');
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+
+  // its one test notices a scene that names a file that went away
+  rmSync(join(dest, 'game/main.gd'));
+  const broken = spawnSync(process.execPath, ['--test', join(dest, 'tests/game.test.mjs')], { cwd: dest, env, encoding: 'utf8', windowsHide: true });
+  assert.notEqual(broken.status, 0);
+  assert.match(broken.stdout, /names main\.gd/);
 });

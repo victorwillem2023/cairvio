@@ -237,6 +237,7 @@ const api: Api = {
     stronger: (id, promise) => ipcRenderer.invoke('app-stronger', id, promise),
     example: (id, n, choice) => ipcRenderer.invoke('app-example', id, n, choice),
     onState: on('app'),
+    onGone: on('app-gone'),
   },
   game: {
     is: (session) => ipcRenderer.invoke('game-is', session),

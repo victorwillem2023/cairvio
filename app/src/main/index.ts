@@ -12,7 +12,7 @@ import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
-import { addressOf, answers, localAddress, serve } from '../engine/live';
+import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
@@ -1156,10 +1156,28 @@ const closing = new Set<string>();
 function finishing(s: Session) {
   const { id, stages } = s.info;
   if (!stages.includes('commit')) { closing.delete(id); return; }
+  void untilGone(id);
   if (closing.has(id)) return;
   closing.add(id);
   dropCopy(id);
   seen.letGo(id);
+}
+let watching = '';
+/** The app of finished work is stopped by whoever finishes it, now or later. A page without its app does nothing anymore, so it goes too. */
+async function untilGone(id: string) {
+  const url = wanted === id ? live?.opened : null;
+  if (!url || watching === `${id} ${url}`) return;
+  const mine = watching = `${id} ${url}`;
+  const still = () => watching === mine && wanted === id && live?.opened === url && open.get(id)?.info.stages.includes('commit');
+  // one that is busy or starts again misses a turn or two
+  for (let missed = 0; still();) {
+    await new Promise((r) => { setTimeout(r, 4000).unref(); });
+    missed = await listens(url) ? 0 : missed + 1;
+    if (missed < 3 || !still()) continue;
+    live!.close();
+    win?.webContents.send('app-gone', id);
+  }
+  if (watching === mine) watching = '';
 }
 
 const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null) ?? s.info.project;
@@ -1191,6 +1209,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     phone.follow(at);
     void live!.open(at, project, join(notes, id));
     beside.opened(id);
+    finishing(s);
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);

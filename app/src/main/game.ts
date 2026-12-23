@@ -150,6 +150,8 @@ export function handleGame(handle: Handle, w: With) {
     if (on !== session) { on = session; tapes = { ...tapes, you: new Tape('you') }; held = null; moved = new Map(); before = new Map(); }
     if (!rolled.has(page)) {
       rolled.add(page);
+      // the moment that was looked back at was of the page before this one, and nothing is kept while one is held
+      held = null;
       stopRolling();
       stopRolling = roll(page, session);
       page.once('destroyed', stopRolling);

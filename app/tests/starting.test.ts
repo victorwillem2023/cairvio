@@ -9,7 +9,7 @@ import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-st
 import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
-import { changesOf, chosen, folderFor, nextQuestion, piecesOf } from '../src/shared/starting';
+import { answerOf, changesOf, chosen, folderFor, isGodotIdea, nextQuestion, piecesOf } from '../src/shared/starting';
 import type { CodePlace, Drawing, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
@@ -40,6 +40,11 @@ test('the picture grows with the answers, and only draws lines between parts tha
   const few = piecesOf(about({ where: 'both', offline: 'yes' }));
   expect(few.map((p) => [p.id, p.uses])).toEqual([['screens', ['copy']], ['copy', []]]);
   expect(piecesOf(about({ who: 'unsure', where: 'unsure', offline: 'unsure', first: 'unsure' })).map((p) => p.name)).toEqual(['Phone and computer', 'Week planner', 'Shared storage', 'House code']);
+  // nobody signs in to a game to play, and an app about games is no game
+  const unsure = (words: string) => answerOf({ ...about({ who: 'unsure' }), words }, 'who');
+  expect(['A 3D game in Godot where you climb a tower', 'make a small platformer'].map(unsure)).toEqual(['me', 'me']);
+  expect(['An app that keeps score of our card game', 'A game-night planner', 'Track the results of every football game', 'Plan our dinners'].map(unsure)).toEqual(['house', 'house', 'house', 'house']);
+  expect(['A 3D game in Godot', 'a Godot game', 'a website that lists Godot plugins', 'An app with Godot plugins'].map(isGodotIdea)).toEqual([true, true, false, false]);
   expect(piecesOf(about({ first: 'Something of my own' }))[0]!.name).toBe('The rules');
 });
 
@@ -168,6 +173,21 @@ test('a project that can’t be made says why, and nothing of it stays', async (
   expect(all.get(id).why).toMatch('already a folder “mine”');
   await all.make(id, 'CON', dir);
   expect(all.get(id).why).toMatch('name with letters');
+});
+
+test('a game in Godot starts as one, and as an ordinary project with a Cairvio that has no such start', async () => {
+  for (const old of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), made: string[][] = [];
+    const m = maker(async (cwd, args) => {
+      if (args[0] !== 'new') return '';
+      made.push(args);
+      if (old && args.includes('godot')) throw Object.assign(Error('x'), { stderr: 'Cairvio: Invalid --lang: godot\n' });
+      const p = join(cwd, args[1]!); mkdirSync(join(p, '.cairvio'), { recursive: true }); writeFileSync(join(p, 'cairvio.json'), '{}'); git(p, 'init', '-q', '-b', 'main');
+      return '';
+    }, () => ['claude'], async () => undefined);
+    await m.make({ ...about(ALL), words: 'A 3D game in Godot about a tower' }, dir);
+    expect(made.map((a) => a.includes('godot'))).toEqual(old ? [true, false] : [true]);
+  }
 });
 
 test('a real project is made by Cairvio, saved once, and finished when the first try stopped halfway', async () => {

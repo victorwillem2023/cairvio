@@ -9,8 +9,8 @@ import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { commitIn, git, makeRepo, PORTS, roots, run, type Repo, ran } from './session-repo';
 
-// (as an app does: the environment's PORT first, the folder's .env only when it names none)
-const SERVER = `const fs=require('fs');const port=Number(process.env.PORT||/^PORT=(\\d+)\\s*$/m.exec(fs.readFileSync('.env','utf8'))[1]);
+// (reads only the environment's PORT, as many apps do: none of them has to read the folder's .env itself)
+const SERVER = `const fs=require('fs');const port=Number(process.env.PORT);
 fs.writeFileSync(process.argv[2],String(process.pid));require('http').createServer((q,s)=>s.end('ok')).listen(port,'127.0.0.1');`;
 const pids: string[] = [];
 

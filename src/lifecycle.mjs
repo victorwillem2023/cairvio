@@ -9,6 +9,7 @@ import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, strip
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 import { createContext, defaultRoots, js, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
+import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
@@ -197,13 +198,15 @@ export async function runInitCli(args, context, answered = null) {
 export async function runNewCli(args, context) {
   const targetArg = args[0];
   if (!targetArg || targetArg.startsWith('-')) {
-    throw Error('Usage: cairvio new <dir> [--lang typescript|python] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
+    throw Error('Usage: cairvio new <dir> [--lang typescript|python|godot] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
   }
-  const initArgs = args.slice(1);
+  const godot = args.some((a, i) => a === 'godot' && args[i - 1] === '--lang');
+  // what stands beside a Godot game runs in Node, so the checks go by that
+  const initArgs = args.slice(1).map((a, i, all) => (godot && a === 'godot' && all[i - 1] === '--lang' ? 'typescript' : a));
   const opts = parseInitFlags(initArgs);
   const language = opts.language ?? 'typescript';
   if (!['typescript', 'python'].includes(language)) {
-    throw Error('cairvio new currently scaffolds typescript or python projects.');
+    throw Error('cairvio new currently scaffolds typescript, python or godot projects.');
   }
   const dest = resolve(context.startDir, targetArg);
   const destStat = lstatSync(dest, { throwIfNoEntry: false });
@@ -232,7 +235,7 @@ export async function runNewCli(args, context) {
     },
     include: ['src', 'tests'],
   }, null, 2) + '\n';
-  const starterOps = language === 'typescript' ? [
+  const starterOps = godot ? godotStarter(name, context.runtimeRoot, blockNet) : language === 'typescript' ? [
     {
       kind: 'write', path: 'package.json', owner: 'project',
       content: JSON.stringify({
@@ -292,8 +295,8 @@ export async function runNewCli(args, context) {
 
   if (opts.dryRun) {
     const preview = starterOps.map(o => `  [project] create ${o.path}`).join('\n');
-    if (opts.json) console.log(JSON.stringify({ dryRun: true, destination: dest, language, starterFiles: starterOps.map(o => o.path) }, null, 2));
-    else console.log(`new ${dest} (${language}):\n${preview}\n  (followed by cairvio init)`);
+    if (opts.json) console.log(JSON.stringify({ dryRun: true, destination: dest, language: godot ? 'godot' : language, starterFiles: starterOps.map(o => o.path) }, null, 2));
+    else console.log(`new ${dest} (${godot ? 'godot' : language}):\n${preview}\n  (followed by cairvio init)`);
     return;
   }
 
@@ -312,7 +315,7 @@ export async function runNewCli(args, context) {
   applyPlan(scaffoldPlan);
   await runInitCli(initArgs, newCtx, { opts, uses });
   if (!opts.json) {
-    const installCmd = language === 'python' ? 'uv sync' : 'npm install';
+    const installCmd = godot ? 'npm run dev' : language === 'python' ? 'uv sync' : 'npm install';
     console.log(`Next: cd ${targetArg} && ${installCmd}`);
   }
 }

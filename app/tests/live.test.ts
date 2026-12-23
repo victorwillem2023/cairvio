@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { addressOf, answers, localAddress, openLine, serve, servedAt } from '../src/engine/live';
+import { addressOf, answers, listens, localAddress, openLine, serve, servedAt } from '../src/engine/live';
 import { isPointed, POINTED_FOLDER, withoutPointed, withPointed } from '../src/engine/pointed';
 import { practice } from '../src/engine/practice';
 import { Session, type AgentQuery } from '../src/engine/session';
@@ -14,6 +14,15 @@ vi.setConfig({ testTimeout: 60_000 });
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'ignore' });
 
 describe('where the app is', () => {
+  it('hears that an app is gone, without asking it for a page', async () => {
+    let asked = 0;
+    const app = createServer((_q, r) => { asked++; r.end(); }).listen(0, '127.0.0.1');
+    await new Promise((r) => app.once('listening', r));
+    const url = `http://127.0.0.1:${(app.address() as { port: number }).port}/plan`;
+    expect(await listens(url)).toBe(true);
+    await new Promise((r) => app.close(r));
+    expect([await listens(url), asked]).toEqual([false, 0]);
+  });
   it('reads the address from the hand-over, only on this computer', () => {
     expect(openLine('Built.\n> Open: http://127.0.0.1:5174/plan\n> Try this: press it')).toBe('http://127.0.0.1:5174/plan');
     expect(openLine('**Open:** [the app](x) ')).toBeNull();

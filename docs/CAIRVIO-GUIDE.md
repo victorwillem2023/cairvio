@@ -9,7 +9,7 @@
 | A repo with `cairvio.json` | Run `cairvio doctor` there. [Check your settings](../GUIDE.md). |
 | A new computer | Install the CLI once, then open the repo. |
 | A Git repo without Cairvio | [Preview initialization](#enable-a-repository). |
-| No project yet | Run `cairvio new my-app --lang typescript --agents codex`. Use `python` for the Python starter. |
+| No project yet | Run `cairvio new my-app --lang typescript --agents codex`. Use `python` for the Python starter, or `godot` for a game in Godot. |
 | An older copied `workflow/` installation | Keep using that project's existing commands. This release has no automatic migration. |
 
 ## Install the CLI

@@ -184,8 +184,8 @@ export class LiveApp {
       const parts = await page.executeJavaScript(`(${partsAt.toString()})(${picked.x}, ${picked.y})`).catch(() => []) as string[];
       const shot = await page.capturePage();
       await this.run('window.cairvioPick?.clear()');
-      const { x: _x, y: _y, ...about } = picked;
-      return await this.note(picked.label, { page: page.getURL(), ...(parts.length ? { reactParts: parts } : {}), ...about, ...insideNote(await this.inside()) }, shot, around(picked.box, page.getZoomFactor(), shot.getSize()));
+      const { x, y, ...about } = picked, near = picked.iPointedAt ? { left: x - 120, top: y - 72, width: 240, height: 144 } : picked.box;
+      return await this.note(picked.label, { page: page.getURL(), ...(parts.length ? { reactParts: parts } : {}), ...about, ...insideNote(await this.inside()) }, shot, around(near, page.getZoomFactor(), shot.getSize()));
     } catch { return null; } finally {
       page.off('did-start-navigation', away);
       page.off('destroyed', leave);

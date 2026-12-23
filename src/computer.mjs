@@ -30,9 +30,7 @@ function expectedHooks(agent, runtimeRoot) {
   return hooks;
 }
 const pluginSource = () => ADAPTERS.get('opencode').PLUGIN_SOURCE
-  .replace("['stop-points', flag]", "['stop-points', '--everywhere', flag]")
-  // Windows starts a .cmd only through a shell, and a hook that can't start would hold every folder; the arguments are fixed words
-  .replace('    windowsHide: true,', "    windowsHide: true,\n    shell: process.platform === 'win32',");
+  .replace("['stop-points', flag]", "['stop-points', '--everywhere', flag]");
 
 const holds = (groups, want) => Array.isArray(groups) && groups.some(g => g?.matcher === want.matcher
   && g.hooks?.some(h => h?.type === 'command' && h.command === want.hooks[0].command && !h.async && !h.if));

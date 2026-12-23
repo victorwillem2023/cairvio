@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { Gate, helperFor, knocked, knocks, letIn, whyOf, type Facts } from '../src/engine/letin';
+import { Gate, helperFor, keeperFor, knocked, knocks, letIn, whyOf, type Facts } from '../src/engine/letin';
 
 const HOME: Facts = { network: 'Private', on: true, shut: false, opens: false, managed: false, others: [], rules: [] };
 const rule = (allow: boolean, profiles = 2, protocol = 6, ports = '*') => ({ allow, profiles, protocol, ports });
@@ -60,7 +60,7 @@ describe('letting the phone in', () => {
   }
   it('asks Windows once for as long as a door is open, and closes after the last one', async () => {
     const { gate, asked, held } = start(), one = gate.opened(), two = gate.opened();
-    expect(await Promise.all([gate.open(), gate.open()])).toMatchObject([{ why: 'open' }, { why: 'open' }]);
+    expect(await Promise.all([gate.open(), gate.open()])).toMatchObject([{ why: 'open', passing: true }, { why: 'open' }]);
     expect(await gate.open()).toMatchObject({ why: 'open' });
     expect(asked).toHaveLength(1);
     one(); one();
@@ -72,6 +72,41 @@ describe('letting the phone in', () => {
     expect(held()).toHaveLength(1);
     three();
     await vi.waitFor(() => expect(held()).toEqual([]));
+  });
+  it('keeps a rule when the person wants that, and asks no more until they take it back', async () => {
+    let kept = false, code = 0;
+    const asked: boolean[] = [], folder = join(mkdtempSync(join(tmpdir(), 'cairvio-')), 'letin');
+    const ask = vi.fn((args: string[]) => {
+      const text = script(args);
+      if (!text.includes('RunAs')) return Promise.resolve({ code: 0, out: JSON.stringify({ ...HOME, rules: kept ? [{ ...rule(true), name: 'Cairvio: your phone, always' }] : [] }) });
+      const inner = Buffer.from(/-EncodedCommand (\S+?)'/.exec(text)![1]!, 'base64').toString('utf16le');
+      asked.push(inner.includes('New-NetFirewallRule'));
+      if (!code) kept = asked.at(-1)!;
+      return Promise.resolve({ code, out: '' });
+    });
+    const gate = new Gate({ folder, program: 'C:\\x.exe', address: () => '192.168.1.2', ask, windows: true, wait: 20 });
+    gate.opened();
+    code = 77;
+    expect(await gate.keep(true)).toMatchObject({ why: 'missing', refused: true });
+    code = 0;
+    expect(await gate.keep(true)).toMatchObject({ why: 'open', kept: true });
+    expect(await gate.keep(true)).toMatchObject({ kept: true });
+    expect(await gate.open()).toMatchObject({ kept: true });
+    expect(asked).toEqual([true, true]);
+    code = 77;
+    expect(await gate.keep(false)).toMatchObject({ kept: true, refused: true });
+    expect(await gate.look()).toMatchObject({ kept: true, refused: true });
+    code = 0;
+    // a no to that is no reason to stay silent at the next code
+    expect(await gate.keep(false)).toEqual({ why: 'missing' });
+    expect(asked).toEqual([true, true, false, false]);
+  });
+  it('makes the rule that stays as narrow as the other one', () => {
+    const at = "C:\\O'Neil & $(calc)\\Cairvio.exe", on = keeperFor(at, true), off = keeperFor(at, false);
+    expect(on).not.toContain('calc');
+    expect(on).toMatch(/New-NetFirewallRule .*-Program \$program .*-Profile Private -RemoteAddress LocalSubnet/);
+    expect(off).not.toContain('New-NetFirewallRule');
+    expect(off).toContain('Remove-NetFirewallRule');
   });
   it('closes at once when Cairvio stops', async () => {
     const { gate, held } = start();

@@ -1332,6 +1332,7 @@ const gate = demo || door ? null : new Gate({ folder: join(app.getPath('userData
 if (gate) guardedBy(gate);
 handle('letin-look', (to: LetInTo) => gate?.look(to === 'expo' ? onPath('node') : undefined) ?? { why: 'unsure' });
 handle('letin-open', () => { if (!gate) throw Error('Practice changes nothing on your computer.'); return gate.open(); });
+handle('letin-keep', (on: boolean) => { if (!gate) throw Error('Practice changes nothing on your computer.'); return gate.keep(on === true); });
 handle('letin-settings', (which: 'network' | 'firewall') => shell.openExternal(which === 'network' ? 'ms-settings:network-status' : 'windowsdefender://network/'));
 handle('phone-stop', () => phone.close());
 handle('phone-clear', () => phone.clear());

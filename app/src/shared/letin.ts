@@ -22,6 +22,10 @@ export interface LetIn {
   refused?: true;
   /** It was given, and still no rule came. */
   failed?: true;
+  /** Cairvio's own rule that stays, so Windows doesn't ask. */
+  kept?: true;
+  /** Cairvio's own rule for as long as a phone page is open. */
+  passing?: true;
 }
 /** Which program the phone has to reach: Cairvio, or the Node.js that Expo runs in. */
 export type LetInTo = 'cairvio' | 'expo';

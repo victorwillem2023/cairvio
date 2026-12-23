@@ -81,7 +81,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   and shuts when Cairvio closes, with the code when no phone came in, soon after the last page on a phone closes, or when the phones were silent for ten minutes.
 - **The firewall opens for your phone, and closes again.** Windows keeps phones out until a rule lets them in. When a code for your phone shows and there is no such rule, Windows asks for your permission, once for as long as a code or phone page is open.
   Then `src/engine/letin.ts` makes a rule for Cairvio only, on private networks only, for devices on your own network. A small helper takes it away when the last phone page shuts, and also when Cairvio stops or crashes.
-  Shutting Windows down or a power cut while it is open can leave that rule behind, until the next time you say yes. It never touches a rule you made yourself. For Expo Go, which runs in Node.js, Cairvio only says what is wrong.
+  Shutting Windows down or a power cut while it is open can leave that rule behind, until the next time you say yes. It never touches a rule you made yourself.
+  With "Don't ask again" the rule stays, for the same program and network, and Windows asks no more. Cairvio still only listens while a code or phone page is open. "Ask me each time" takes that rule away.
+  It stands under the code for your phone. Removing Cairvio leaves the rule behind: press that first, or delete "Cairvio: your phone, always" in the firewall of Windows. For Expo Go, which runs in Node.js, Cairvio only says what is wrong.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.

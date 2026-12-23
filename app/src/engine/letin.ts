@@ -36,8 +36,10 @@ export interface Facts {
 
 /** What a rule of ours is called. Behind it stands which one it is. */
 const OURS = 'Cairvio: your phone ';
+/** The one that stays, because the person asked for that. */
+const ALWAYS = 'Cairvio: your phone, always';
 /** `held`: the rule of ours that is kept now. One that is about to go, or stayed behind when the computer went out, doesn't count. */
-export function whyOf(f: Facts, held?: string): { why: LetInWhy; name?: string } {
+export function whyOf(f: Facts, held?: string): Pick<LetIn, 'why' | 'name' | 'kept' | 'passing'> {
   if (f.others.length) return { why: 'other', name: f.others[0]!.slice(0, 60) };
   if (!f.network) return { why: 'unsure' };
   if (!f.on) return { why: 'open' };
@@ -46,7 +48,10 @@ export function whyOf(f: Facts, held?: string): { why: LetInWhy; name?: string }
   // the port is another one each time, so only a rule for all of them counts
   const mine = f.rules.filter((r) => r.profiles & here && (r.protocol === TCP || r.protocol === ANY) && (!r.ports || r.ports === '*') && !(r.allow && r.name?.startsWith(OURS) && r.name !== OURS + held));
   const blocked = mine.some((r) => !r.allow); // that one wins from every rule that allows
-  if (!blocked && (f.opens || mine.some((r) => r.allow))) return { why: 'open' };
+  if (!blocked && (f.opens || mine.some((r) => r.allow))) {
+    const has = (name: string) => mine.some((r) => r.allow && r.name === name);
+    return { why: 'open', ...(has(ALWAYS) ? { kept: true } : has(OURS + held) ? { passing: true } : {}) };
+  }
   if (f.network === 'Public') return { why: 'public' };
   if (f.managed || here === DOMAIN) return { why: 'managed' };
   return { why: blocked ? 'blocked' : 'missing' };
@@ -101,6 +106,13 @@ try {
 } finally {
   Remove-NetFirewallRule -Name $name -ErrorAction SilentlyContinue
 }`;
+/** Makes the rule that stays, or takes it away. It asks nothing of what is on the disk, and ends at once. */
+export const keeperFor = (program: string, on: boolean) => `
+$env:PSModulePath = "$PSHOME\\Modules" # see above
+$ErrorActionPreference = 'Stop'
+$program = ${letters(program)}
+Get-NetFirewallRule -Name 'Cairvio-Always-*' -ErrorAction SilentlyContinue | Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -eq $program } | Remove-NetFirewallRule
+${on ? `New-NetFirewallRule -Name ('Cairvio-Always-' + [guid]::NewGuid().ToString('N')) -DisplayName '${ALWAYS}' -Description 'Lets devices on your own private network reach Cairvio. Cairvio only listens while a phone page is open.' -Direction Inbound -Action Allow -Program $program -Protocol TCP -Profile Private -RemoteAddress LocalSubnet | Out-Null` : ''}`;
 const REFUSED = 77;
 
 /**
@@ -113,7 +125,7 @@ export class Gate {
   private shuts: ReturnType<typeof setTimeout> | undefined;
   private asking: Promise<LetIn> | null = null;
   /** How the last question ended when it brought nothing. Then the next one waits for the button. */
-  private went: Pick<LetIn, 'refused' | 'failed'> = {};
+  private went: { at?: LetInWhy; how?: 'refused' | 'failed' } = {};
   constructor(private readonly o: { folder: string; program: string; address: () => string | null; ask?: Run; windows?: boolean; /** One door can open right after another shut. */ grace?: number; /** How long the rule may take to come. */ wait?: number }) {}
   /** A file from before leads to nothing: who waited for it saw that Cairvio stopped. Only for the one program that runs. */
   clear() { try { rmSync(this.o.folder, { recursive: true, force: true }); } catch { /* it is empty, and does no harm */ } }
@@ -140,30 +152,51 @@ export class Gate {
 
   async look(program: string | null = this.o.program): Promise<LetIn> {
     const now = await letIn(program, this.o.address(), this.held?.id, this.o.ask, this.o.windows);
-    return now.why === 'missing' ? { ...now, ...this.went } : now;
+    const { at, how } = this.went;
+    return how && at === now.why && (at === 'missing' || now.kept || now.passing) ? { ...now, [how]: true } : now;
   }
 
   /** Lets phones in for as long as a door is open, after Windows asked the person. */
   open(): Promise<LetIn> { return this.asking ??= this.start().finally(() => { this.asking = null; if (!this.doors) this.shut(); }); }
+  /** Makes a rule that stays, so Windows doesn't ask again, or takes it away. Windows asks the person for this too. */
+  keep(on: boolean): Promise<LetIn> { return this.asking ??= this.change(on).finally(() => { this.asking = null; if (!this.doors) this.shut(); }); }
+  private async change(on: boolean): Promise<LetIn> {
+    this.went = {};
+    const now = await this.look(), right = on ? now.why === 'missing' || now.passing : now.kept;
+    if (!right) return now;
+    const code = await this.asAdmin(keeperFor(this.o.program, on));
+    if (code) {
+      this.went = { at: now.why, how: code === REFUSED ? 'refused' : 'failed' };
+      return this.look();
+    }
+    for (const till = Date.now() + (this.o.wait ?? 25_000); ;) {
+      const then = await this.look();
+      if (Boolean(then.kept) === on && then.why !== 'unsure') return then;
+      if (Date.now() > till) { this.went = { at: then.why, how: 'failed' }; return { ...then, failed: true }; }
+    }
+  }
+  /** Runs this after Windows asked the person. Gives a code when it didn't start. */
+  private async asAdmin(script: string): Promise<number> {
+    return (await (this.o.ask ?? run)(scripted(`
+try { Start-Process -FilePath '${powershell.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -ArgumentList '${scripted(script).join(' ')}' } catch { exit ${REFUSED} }`), process.env, 5 * 60_000)).code;
+  }
   private async start(): Promise<LetIn> {
     this.went = {};
     const now = await this.look();
     // only what a rule can solve: never on a public network, not against a rule that keeps out, and not for a door that shut meanwhile
     if (now.why !== 'missing' || !this.doors) return now;
     this.shut();
-    const { folder, program, ask = run } = this.o, id = randomBytes(6).toString('hex'), file = join(folder, id);
+    const { folder, program } = this.o, id = randomBytes(6).toString('hex'), file = join(folder, id);
     mkdirSync(folder, { recursive: true });
     writeFileSync(file, '');
     const mine = this.held = { id, file };
-    const helper = scripted(helperFor({ program, file, id, pid: process.pid })).join(' ');
-    const { code } = await ask(scripted(`
-try { Start-Process -FilePath '${powershell.replace(/'/g, "''")}' -Verb RunAs -WindowStyle Hidden -ArgumentList '${helper}' } catch { exit ${REFUSED} }`), process.env, 5 * 60_000);
-    if (code) { if (this.held === mine) this.shut(); this.went = code === REFUSED ? { refused: true } : { failed: true }; return this.look(); }
+    const code = await this.asAdmin(helperFor({ program, file, id, pid: process.pid }));
+    if (code) { if (this.held === mine) this.shut(); this.went = { at: 'missing', how: code === REFUSED ? 'refused' : 'failed' }; return this.look(); }
     // the helper says nothing itself: Windows tells when the rule is there
     for (const till = Date.now() + (this.o.wait ?? 25_000); ;) {
       const then = await this.look();
       if (this.held !== mine || !this.doors || then.why !== 'missing') return then;
-      if (Date.now() > till) { this.shut(); this.went = { failed: true }; return { ...then, failed: true }; }
+      if (Date.now() > till) { this.shut(); this.went = { at: 'missing', how: 'failed' }; return { ...then, failed: true }; }
     }
   }
 }

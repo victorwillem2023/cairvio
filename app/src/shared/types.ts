@@ -1207,6 +1207,8 @@ export interface Api {
     look(to: LetInTo): Promise<LetIn>;
     /** Lets Cairvio be reached on private networks. Windows asks the person first. */
     open(): Promise<LetIn>;
+    /** The same with a rule that stays, or without that again. Windows asks for this too. */
+    keep(on: boolean): Promise<LetIn>;
     settings(which: 'network' | 'firewall'): Promise<void>;
   };
   /** The app that is open beside the timeline, on the person's phone. */

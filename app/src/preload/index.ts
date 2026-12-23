@@ -257,7 +257,7 @@ const api: Api = {
     make: (session) => ipcRenderer.invoke('live-make', session),
     install: (session) => ipcRenderer.invoke('live-install', session),
   },
-  letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
+  letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), keep: (on) => ipcRenderer.invoke('letin-keep', on), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
   phone: {
     open: (id) => ipcRenderer.invoke('phone-open', id),
     expo: (id) => ipcRenderer.invoke('phone-expo', id),

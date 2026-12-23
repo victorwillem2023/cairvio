@@ -132,4 +132,19 @@ test('a project that is away keeps what the last backup had of it', async () => 
   renameSync(a.project, `${a.project}-away`);
   for (let day = 2; day < 14; day++) await backUp(folder, 'PC a1b2', around, Date.UTC(2026, 0, day));
   expect(readFileSync(join((await backupsIn(folder))[0]!.from, 'projects/1 app/board.json'), 'utf8')).toBe('kept');
+  // the same while it is there but can't be read
+  renameSync(`${a.project}-away`, a.project);
+  const broken = { ...around, cairvio: async () => { throw Error('no'); } };
+  expect(await backUp(folder, 'PC a1b2', broken, Date.UTC(2026, 1, 1))).toEqual({ missed: ['the newest plan history of app', 'the newest cards of app'] });
+  expect(readFileSync(join((await backupsIn(folder))[0]!.from, 'projects/1 app/history.json'), 'utf8')).toBe('kept');
+});
+
+test('what you plugged in comes along, without what a plugin keeps for itself', async () => {
+  const a = computer(), b = computer(), folder = temp(), at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, CAIRVIO_HOME: join(c.home, '.cairvio') } });
+  put(join(a.home, '.cairvio/plugins/x/plugin.json'), 'x'); put(join(a.home, '.cairvio/plugins/.data/x'), 'own'); put(join(a.home, '.cairvio/plugins.json'), 'theirs');
+  put(join(b.home, '.cairvio/plugins.json'), 'mine');
+  await backUp(folder, 'PC a1b2', at(a));
+  await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
+  expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['x']);
+  expect(readFileSync(join(b.home, '.cairvio/plugins.json'), 'utf8')).toBe('mine');
 });

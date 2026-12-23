@@ -21,7 +21,6 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     const { folder, as = `${hostname()} ${randomBytes(2).toString('hex')}`, at } = store().backup;
     if (!folder) return;
     store().backup = { ...store().backup, as };
-    tell();
     let now: Backup;
     try {
       const { missed } = demo ? { missed: [] } : await backUp(folder, as, around());
@@ -30,7 +29,10 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     // the person can have stopped it or picked another folder meanwhile
     if (store().backup.folder === folder) store().backup = now;
   };
-  const make = () => making ??= run().finally(() => { making = null; tell(); });
+  const make = () => {
+    if (!making) { making = run().finally(() => { making = null; tell(); }); tell(); }
+    return making;
+  };
 
   handle('backup', state);
   handle('backup-now', async () => { await make(); return state(); });
@@ -40,7 +42,8 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     const picked = w && await dialog.showOpenDialog(w, { properties: ['openDirectory', 'createDirectory'], title: 'Where does your backup go?', defaultPath: store().backup.folder ?? homedir() });
     if (picked?.filePaths[0]) {
       store().backup = { folder: picked.filePaths[0], as: store().backup.as };
-      void Promise.resolve(making).then(make);
+      // one that is on its way still goes to the folder before
+      void (making ? making.then(make) : make());
     }
     return state();
   });

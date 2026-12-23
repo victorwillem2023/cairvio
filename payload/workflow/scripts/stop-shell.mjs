@@ -84,6 +84,8 @@ function guardNamed(command) {
 
 // a segment that takes its paths away or puts others in their place, by its first word (git's by its subcommand)
 const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
+// what only looks at a file, for the folder where nothing but the app writes
+const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi)$/i;
 const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|cpi|mi|(?:Copy|Move)-Item)$/i;
 const GIT_TAKES_AWAY = new Set(['rm', 'mv', 'checkout', 'restore']);
 const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
@@ -96,8 +98,12 @@ function guardReached(command) {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
+  const bin = homeGuards().at(-1);
+  // Git Bash writes C:\\ as /c/
+  const drive = (p) => (all.some((g) => /^[a-z]:/.test(g)) ? p.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?=\/|$)/i, '$1:') : p);
   const from = (t) => {
-    const p = t.replace(/\\/g, '/').replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=\/|$)/i, home);
+    const p = drive(t.replace(/\\/g, '/').replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=\/|$)/i, home)
+      .replace(/^(?:\$(?:env:)?(\w+)|\$\{(\w+)\}|%(\w+)%)(?=\/|$)/, (as, a, b, c) => (process.env[a ?? b ?? c] ?? as).replace(/\\/g, '/')));
     return posix.normalize(/^(?:\/|[a-z]:)/i.test(p) ? p : posix.join(at || '.', p)).replace(/\/+$/, '').toLowerCase();
   };
   // an absolute path is known by its end; the folders above the project are not judged
@@ -120,9 +126,10 @@ function guardReached(command) {
       if (to) at = from(to);
       continue;
     }
-    const redirects = [...seg.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => from(m[1].replace(/^["']|["']$/g, '')));
+    const redirects = [...seg.matchAll(/>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
     const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(/\)+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
+    if (!LOOKS.test(verb)) for (const p of paths) if (reaches(p, bin)) found.add(bin);
     const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
     for (const p of written) for (const g of all) if (reaches(p, g)) found.add(g);
     if (TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) || (/^find$/i.test(verb) && /\s-delete\b|\brm\b/.test(seg))) {
@@ -197,6 +204,17 @@ const INFRA_CMD = binRe('tofu|terraform');
 const PULUMI_CMD = binRe('pulumi');
 const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
 const WAIVER_LABEL = /(?:^|[-_])(ok|skip|bypass|waive|override|nocheck|force)(?:$|[-_])|^no-/i;
+
+const RUNS_TEXT = /^(?:cmd|powershell|pwsh|(?:ba|z)?sh|start|start-process|saps|call|sudo|exec|env|command|nohup|eval|iex|invoke-expression|wscript|explorer)$/i;
+/** Whether a command runs the app's uninstaller, or the app the way its uninstaller does. Naming one in a text or a search is fine. */
+function takesCairvioOff(seg) {
+  const [first = '', ...rest] = shellTokens(seg.replace(/\\ /g, '\u0001').replace(/^[&(.\s]+(?=["'])/, '')).map((t) => t.replaceAll('\u0001', ' '));
+  const name = first.replace(/\\/g, '/').split('/').at(-1).replace(/\.exe$/i, '');
+  if (/^winget$/i.test(name)) return /^(?:uninstall|remove|rm)$/i.test(rest[0] ?? '') && rest.some((t) => /cairvio/i.test(t));
+  if (/^uninstall(?: cairvio|.*[*?])/i.test(name)) return true;
+  if (/^cairvio$/i.test(name)) return rest.includes('--leave');
+  return RUNS_TEXT.test(name) && (/uninstall(?:\\? cairvio|[^\s"']*[*?])/i.test(seg) || (/cairvio(?:\.exe)?\b/i.test(seg) && /--leave\b/.test(seg)));
+}
 
 /** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */
 function shellTokens(seg) {
@@ -275,7 +293,7 @@ export function deniedShell(command, { standalone = false } = {}) {
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
     const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs)?$/i.test(t));
-    if ((cairvioIdx >= 0 && toks.includes('--leave')) || toks.some((t) => /(?:^|[\\/])uninstall cairvio(?:\.exe)?$/.test(t))) {
+    if (takesCairvioOff(seg)) {
       return 'only the owner takes Cairvio off this computer: it takes the stop points away for every project';
     }
     if (cairvioIdx >= 0) {

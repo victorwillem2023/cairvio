@@ -176,7 +176,7 @@ describe('switching Cairvio on', () => {
     const knows = async (cwd: string, args: string[]) => { if (args.includes('--found')) return JSON.stringify(uses); asked.push(args.join(' ')); return cairvio(cwd, args); };
     expect((await lookAtSwitch(knows, dir, ['claude', 'codex'])).uses).toEqual({ ...uses, own: ['claude', 'codex'], agents: { ...uses.agents, suggested: ['claude', 'codex'] } });
     await switchOn(knows, dir, ['claude'], 'pilot', { cards: 'github', agents: ['opencode', 'x --ci', 'codex'], checks: '& calc' });
-    expect([asked[0], asked.at(-1)]).toEqual(['init --agents claude,codex --cards cairvio --checks here --dry-run --json', 'init --agents claude,codex,opencode --cards github --checks here']);
+    expect([asked[0], asked.at(-1)]).toEqual(['init --agents claude,codex --cards cairvio --checks here --agent-files computer --dry-run --json', 'init --agents claude,codex,opencode --cards github --checks here --agent-files computer']);
   });
 
   it('never drops the answers when it can’t look at the project again', async () => {

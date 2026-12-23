@@ -17,6 +17,9 @@ const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 1
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
 const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier'];
 
+/** What the person plugged in, in Cairvio's own folder. */
+const PLUGINS = ['plugins', 'plugins.json'];
+const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
 const placesOf = (env: NodeJS.ProcessEnv): Record<Agent, string> => ({
   claude: join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'), codex: join(env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
 });
@@ -55,25 +58,27 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   const made: Made = { cairvio: 1, at, projects: [], missed: [] };
   await mkdir(join(next, 'app'), { recursive: true });
   for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true });
+  for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => basename(f) !== '.data' });
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
   for (const [i, path] of kept.projects.entries()) {
     const dir = `${i + 1} ${basename(path)}`, to = join(next, 'projects', dir);
-    if (!existsSync(path)) {
+    const was = before.find((p) => p.path === path);
+    if (!existsSync(join(path, 'cairvio.json'))) {
       // a project that is away keeps what the last backup had of it: that can be all there is
-      const was = before.find((p) => p.path === path);
       if (was) { await cp(join(all, last!, 'projects', was.dir), to, { recursive: true }); made.projects.push({ ...was, dir }); }
       continue;
     }
-    if (!existsSync(join(path, 'cairvio.json'))) continue;
     await mkdir(to, { recursive: true });
-    const history = await cairvio(path, ['history', '--export', join(to, 'history.json')]).then(() => true, () => false);
-    if (!history) made.missed.push(`the plan history of ${basename(path)}`);
+    // what can't be read today stays as it was in the last one
+    const older = async (file: string, had?: boolean) => { if (had) await copyFile(join(all, last!, 'projects', was!.dir, file), join(to, file)); return Boolean(had); };
+    let history = await cairvio(path, ['history', '--export', join(to, 'history.json')]).then(() => true, () => false);
+    if (!history) { history = await older('history.json', was?.history); made.missed.push(`the ${history ? 'newest ' : ''}plan history of ${basename(path)}`); }
     // an older Cairvio has no cards of its own, and a board somewhere else needs no copy
-    const own = await cairvio(path, ['board', '--where', '--json']).then((s) => Boolean((JSON.parse(s) as { here: unknown }).here), () => false);
-    const board = own && await cairvio(path, ['board', '--export', join(to, 'board.json')]).then(() => true, () => false);
-    if (own && !board) made.missed.push(`the cards of ${basename(path)}`);
+    const own = await cairvio(path, ['board', '--where', '--json']).then((s) => Boolean((JSON.parse(s) as { here: unknown }).here), () => Boolean(was?.board));
+    let board = own && await cairvio(path, ['board', '--export', join(to, 'board.json')]).then(() => true, () => false);
+    if (own && !board) { board = await older('board.json', was?.board); made.missed.push(`the ${board ? 'newest ' : ''}cards of ${basename(path)}`); }
     made.projects.push({ path, dir, history, board });
   }
   await writeFile(join(next, LIST), JSON.stringify(made, null, 2));
@@ -151,6 +156,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
     if (p.history && await cairvio(path, ['history', '--restore', join(from, 'projects', p.dir, 'history.json')]).then(() => true, () => false)) histories++;
     if (p.board && await cairvio(path, ['board', '--restore', join(from, 'projects', p.dir, 'board.json')]).then(() => true, () => false)) boards++;
   }
+  for (const name of PLUGINS) if (existsSync(join(from, 'home', name))) await cp(join(from, 'home', name), join(cairvioHome(env), name), { recursive: true, force: false, errorOnExist: false });
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));
   const talks = join(dirname(dirname(from)), TALKS);
@@ -170,6 +176,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   says.push(back || histories || boards
     ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
+  if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');
   if (away.length) says.push(`Not on this computer: ${away.join(', ')}. Open ${away.length === 1 ? 'that project' : 'those projects'} here first, then put the backup back again.`);
   return says;
 }

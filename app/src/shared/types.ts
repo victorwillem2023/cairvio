@@ -736,6 +736,15 @@ export interface Plugin {
   reach: string[]; unused: string[]; problems: string[];
 }
 
+/** A free tool that comes with Cairvio as a plugin, to add. `untried`, `first`, `also`: what the person should know about it, in whole sentences. */
+export interface FreeTool {
+  name: string; title: string; use: string; does: string; by: string; web?: string; untried?: string; first?: string; also?: string;
+  /** `least`: the oldest version that will do. Nothing looks at which one is here. */
+  needs: { name: string; least?: string; web: string; here: boolean }[];
+  /** `older`: one that differs from this is here, an earlier version or a changed copy; `other`: the person has a plugin of their own with this name. */
+  added: 'yes' | 'older' | 'other' | 'no';
+}
+
 /** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet; `missing`: what its checks still need. */
 export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; missing?: string[]; uses?: Uses }
 
@@ -987,6 +996,8 @@ export interface Api {
     list(project: string): Promise<Plugin[]>;
     /** The person picks a folder. Null: they picked none. */
     add(project: string): Promise<Plugin[] | null>;
+    free(project: string): Promise<FreeTool[]>;
+    addFree(project: string, name: string): Promise<Plugin[]>;
     on(project: string, name: string, print: string, everywhere: boolean): Promise<Plugin[]>;
     off(project: string, name: string): Promise<Plugin[]>;
     remove(project: string, name: string): Promise<Plugin[]>;

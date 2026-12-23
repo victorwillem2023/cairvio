@@ -30,7 +30,7 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     const [, maker, model, path] = /^\/m\/(\w+)\/([\w-]+)\/([\w./-]+)$/.exec(url.pathname) ?? [];
     if (maker && model && path) {
       const bytes = await from.model(maker, model, path).catch(() => null);
-      return bytes ? new Response(new Uint8Array(bytes), { headers: { 'content-type': MODEL_KINDS[path.split('.').at(-1)!] ?? 'application/octet-stream', 'access-control-allow-origin': '*', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'max-age=3600' } }) : new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
+      return bytes ? new Response(new Uint8Array(bytes), { headers: { 'content-type': MODEL_KINDS[path.split('.').at(-1)!] ?? 'application/octet-stream', 'access-control-allow-origin': '*', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': maker === 'own' ? 'no-store' : 'max-age=3600' } }) : new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
     }
     const [, folder, name] = /^\/([af])\/([\w.]+)$/.exec(url.pathname) ?? [];
     if (folder && name) {

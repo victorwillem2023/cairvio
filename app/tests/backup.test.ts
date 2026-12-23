@@ -163,8 +163,11 @@ test('what you plugged in comes along, without what a plugin keeps for itself', 
   put(join(a.home, '.cairvio/plugins/x/skills/s/.data/list'), 'its own file'); put(join(a.home, '.cairvio/plugins/y/old'), 'old'); put(join(a.home, '.cairvio/plugins/.before/x/plugin.json'), 'before');
   put(join(b.home, '.cairvio/plugins/y/new'), 'new');
   put(join(b.home, '.cairvio/plugins.json'), 'mine');
+  put(join(a.home, '.cairvio/models/old-chest.glb'), 'chest'); put(join(a.home, '.cairvio/models/hero.glb'), 'old hero'); put(join(b.home, '.cairvio/models/hero.glb'), 'new hero');
   await backUp(folder, 'PC a1b2', at(a));
-  await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
+  const says = await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
+  expect(says[0]).toContain('1 3D model of your own');
+  expect(['old-chest', 'hero'].map((n) => readFileSync(join(b.home, `.cairvio/models/${n}.glb`), 'utf8'))).toEqual(['chest', 'new hero']);
   expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['.before', 'x', 'y']);
   expect(readFileSync(join(b.home, '.cairvio/plugins/x/skills/s/.data/list'), 'utf8')).toBe('its own file');
   // a newer one that is here is not mixed with the older one

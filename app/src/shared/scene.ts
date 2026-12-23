@@ -2,7 +2,7 @@
  * A 3D scene as a file of plain data: no code, so an agent can write it and nothing in it can run.
  * Sizes are in metres, turns in degrees, y is up and the floor is at 0. `at` is the middle of the underside of a thing or a part.
  */
-import type { From } from './found';
+import { FROM, type From } from './found';
 
 export type Three = [number, number, number];
 export type Form = 'box' | 'cylinder' | 'cone' | 'shade' | 'ball' | 'ring';
@@ -41,7 +41,6 @@ export const roomPart = (id: number): 'floor' | 'walls' | null => (id === FLOOR 
 export const FORMS: Form[] = ['box', 'cylinder', 'cone', 'shade', 'ball', 'ring'];
 export const GRAINS: Grain[] = ['none', 'wood', 'cloth', 'stone'];
 export const STYLES: Style[] = ['soft', 'cartoon', 'real'];
-const SOURCE: From[] = ['kaykit', 'polyhaven'];
 export const EFFECTS: EffectKind[] = ['glow', 'smoke', 'rain', 'dust', 'sparks'];
 const MOST = { things: 200, blueprints: 80, materials: 60, effects: 30, parts: 60, drawn: 3000, moving: 24, text: 250_000 };
 const FAR = 200;
@@ -99,7 +98,7 @@ export function readScene(text: string): Scene {
   const materials = table(s.materials, 'materials', MOST.materials, (m, at): Material => ({
     name: words(m.name, `${at}.name`, 40), colour: colour(m.colour, `${at}.colour`), metal: number(m.metal, `${at}.metal`, 0, 1, 0), rough: number(m.rough, `${at}.rough`, 0, 1, 0.7),
     clear: number(m.clear, `${at}.clear`, 0, 1, 0), shine: number(m.shine, `${at}.shine`, 0, 1, 0), grain: one(m.grain, `${at}.grain`, GRAINS, 'none'),
-    photo: m.photo == null ? null : ((p) => ({ from: one(p.from, `${at}.photo.from`, SOURCE), name: named(p.name, `${at}.photo.name`), across: number(p.across, `${at}.photo.across`, 0.05, 50, 1) }))(object(m.photo, `${at}.photo`)),
+    photo: m.photo == null ? null : ((p) => ({ from: one(p.from, `${at}.photo.from`, FROM), name: named(p.name, `${at}.photo.name`), across: number(p.across, `${at}.photo.across`, 0.05, 50, 1) }))(object(m.photo, `${at}.photo`)),
   }));
   const effects = table(s.effects, 'effects', MOST.effects, (e, at): Effect => ({
     name: words(e.name, `${at}.name`, 40), kind: one(e.kind, `${at}.kind`, EFFECTS), colour: colour(e.colour, `${at}.colour`),
@@ -109,7 +108,7 @@ export function readScene(text: string): Scene {
   const blueprints = table(s.blueprints, 'blueprints', MOST.blueprints, (b, at): Blueprint => {
     const m = b.model == null ? null : object(b.model, `${at}.model`);
     const model: Model | null = m && {
-      from: one(m.from, `${at}.model.from`, SOURCE), name: named(m.name, `${at}.model.name`), title: words(m.title, `${at}.model.title`, 60, String(m.name)),
+      from: one(m.from, `${at}.model.from`, FROM), name: named(m.name, `${at}.model.name`), title: words(m.title, `${at}.model.title`, 60, String(m.name)),
       changed: Object.fromEntries(Object.entries(object(m.changed ?? {}, `${at}.model.changed`)).slice(0, 30).map(([k, v]) => { const c = object(v, `${at}.model.changed.${k.slice(0, 80)}`); return [k.slice(0, 80), { tint: c.tint == null ? null : colour(c.tint, `${at}.model.changed.tint`), material: c.material == null ? null : there(c.material, materials, `${at}.model.changed.material`, 'material') }]; })),
     };
     const parts = list(b.parts ?? [], `${at}.parts`, MOST.parts).map((p, i): Part => ({

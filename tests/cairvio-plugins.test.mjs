@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { runtimeRoot } from '../src/project.mjs';
 import { MCP_SCHEMA, PLUGIN_SCHEMA, readPlugin, reach } from '../src/plugin-format.mjs';
+import { freeFolder, freeTools, isHere } from '../src/free-tools.mjs';
 import { editVerdict, verdict } from '../payload/workflow/scripts/stop-points.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
@@ -240,4 +241,54 @@ test('a new plugin is ready to add, and the copy Cairvio keeps is never its own 
   assert.equal(see(a).skills.length, 1);
   ok(a, 'plugin', 'remove', 'mine');
   assert.deepEqual([JSON.parse(ok(a, 'plugin', 'list', '--json')), existsSync(dir)], [[], true]);
+});
+
+test('the free tools can all be used as they are, and say what they need', () => {
+  for (const t of freeTools({ copyOf: () => join(tmpdir(), 'cairvio-nothing-here'), oursOf: () => false })) {
+    const p = readPlugin(freeFolder(t.name));
+    assert.deepEqual([p.name, p.problems, p.unused], [t.name, [], []]);
+    assert.ok(p.skills.length === 1 && t.title && t.use && t.by, t.name);
+    // a version that could change by itself would be something else than the owner said yes to
+    for (const s of p.tools) if (s.type === 'stdio') assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+/, t.name);
+    for (const n of t.needs) assert.match(n.web, /^https:\/\//);
+  }
+  assert.throws(() => freeFolder('../x'), /no free tool/);
+});
+
+test('a free tool is added like any plugin, off, and never takes the place of one of the owner', t => {
+  const { dir, ok, run, project, made, see, home } = place(t);
+  const a = project('a'), said = () => Object.fromEntries(JSON.parse(ok(a, 'plugin', 'free', '--json')).map(x => [x.name, x.added]));
+  assert.equal(said().music, 'no');
+  ok(a, 'plugin', 'free', 'music');
+  assert.deepEqual([said().music, see(a, 'music').state], ['yes', 'off']);
+  // another Cairvio brought another version of it
+  writeFileSync(join(home, 'plugins/music/plugin.json'), readFileSync(join(home, 'plugins/music/plugin.json'), 'utf8').replace('"1.0.0"', '"0.9.0"'));
+  assert.equal(said().music, 'older');
+  ok(a, 'plugin', 'free', 'music');
+  assert.equal(said().music, 'yes');
+  ok(a, 'plugin', 'add', made(plugin({ 'plugin.json': { $schema: PLUGIN_SCHEMA, name: 'levels' } })));
+  assert.equal(said().levels, 'other');
+  const no = run(a, ['plugin', 'free', 'levels']);
+  assert.equal(no.status, 1);
+  assert.match(no.stderr, /of your own called levels/);
+  assert.equal(run(a, ['plugin', 'free', 'nothing']).status, 1);
+  // a changed copy of the owner stays theirs, also from a folder with the same name
+  ok(a, 'plugin', 'remove', 'music');
+  put(dir, { 'work/templates/plugins/music/plugin.json': { $schema: PLUGIN_SCHEMA, name: 'music' }, 'work/templates/plugins/music/skills/recipes/SKILL.md': skill('recipes') });
+  ok(a, 'plugin', 'add', join(dir, 'work/templates/plugins/music'));
+  assert.equal(said().music, 'other');
+  assert.equal(run(a, ['plugin', 'free', 'music']).status, 1);
+});
+
+test('a program a free tool needs is found on the PATH or in its usual folder', t => {
+  const { dir } = place(t);
+  put(dir, { 'bin/blender': '', 'bin/blender.exe': '', 'apps/Unity/6000/x': '' });
+  mkdirSync(join(dir, 'apps/Empty'));
+  assert.equal(isHere({ programs: ['blender'] }, { PATH: join(dir, 'bin') }), true);
+  assert.equal(isHere({ programs: ['blender'] }, { PATH: dir }), false);
+  assert.equal(isHere({ places: ['%Apps%/Unity'] }, { APPS: join(dir, 'apps') }), true);
+  assert.equal(isHere({ places: ['%Apps%/Empty'] }, { APPS: join(dir, 'apps') }), false);
+  assert.equal(isHere({ places: ['%Apps%/Unity'] }, {}), false);
+  assert.equal(isHere({ places: ['%Apps%/Un*'] }, { APPS: join(dir, 'apps') }), true);
+  assert.equal(isHere({ places: ['%Apps%/UE_*'] }, { APPS: join(dir, 'apps') }), false);
 });

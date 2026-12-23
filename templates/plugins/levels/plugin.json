@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "levels",
+  "version": "1.0.0",
+  "description": "Your agent makes levels as maps you can open in Tiled, looks at them, and checks that the way out can be reached.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Levels",
+      "use": "Maps for 2D games",
+      "by": "Cairvio",
+      "needs": [
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "node"
+          ]
+        }
+      ],
+      "also": "Tiled is a free editor to change the maps by hand: https://www.mapeditor.org"
+    }
+  }
+}

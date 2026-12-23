@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "godot",
+  "version": "1.0.0",
+  "description": "Your agent builds a game in Godot, runs it, presses keys and looks at the screen. It can run code of its own in the game.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Godot",
+      "use": "Game engine, for 2D and 3D",
+      "by": "Godot MCP Runtime 4.0.1, free (MIT)",
+      "web": "https://github.com/Erodenn/godot-mcp-runtime",
+      "needs": [
+        {
+          "name": "Godot",
+          "least": "4.5",
+          "web": "https://godotengine.org/download/",
+          "programs": [
+            "godot"
+          ],
+          "places": [
+            "%ProgramFiles%/Godot/Godot.exe",
+            "%USERPROFILE%/Godot/Godot.exe",
+            "/Applications/Godot.app"
+          ]
+        },
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "npx"
+          ]
+        }
+      ]
+    }
+  }
+}

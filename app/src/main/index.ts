@@ -77,7 +77,7 @@ import { Stills } from '../engine/stills';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
-import { SOURCES, type From } from '../shared/found';
+import { FROM, SOURCES, type From } from '../shared/found';
 import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
 import { readSprite, sheetOf } from '../shared/sprite';
 import { FRAMES, LONGEST, readReel } from '../shared/reel';
@@ -94,7 +94,7 @@ import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import { addPlugin, askPlugins, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
+import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
@@ -163,7 +163,7 @@ function lettersOf(project: string): Promise<Fonts> {
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
 /** The shelf with ready-made models for 3D scenes. */
-const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how));
+const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how), join(home, 'models'));
 /** What the person kept from their scenes. */
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
@@ -722,7 +722,7 @@ handle('made-open', async (id: string, thing: string) => {
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
   : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite', 'video', 'music'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
-handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
+handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', FROM.find((f) => f === from)));
 handle('studio-show', (id: string, jpg: Uint8Array) => {
   studio.get(id);
   if (!(jpg instanceof Uint8Array) || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg.length > 12 << 20) throw Error('This picture can’t be shown here.');
@@ -815,11 +815,11 @@ async function sceneFilesOf(d: Drawing, v: Version) {
   return (session: string): string[] => {
     const folder = join(notes, session, `scene-${Date.now()}`);
     mkdirSync(folder, { recursive: true });
-    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. The soft dark where things meet comes from the package n8ao on top of that (N8AOPass: aoRadius 0.6, distanceFalloff 0.6, intensity 2.4, gammaCorrection false), then OutputPass and SMAAPass of three.js. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first. The models and surfaces it uses are in m/, at <maker>/<name>/<file>: copy them into the app, and give take() the address they get there.', madeBy: beside.map((x) => `${x.name}: ${SOURCES[x.from].name}, free to use and change (CC0), ${SOURCES[x.from].web}`) };
+    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. The soft dark where things meet comes from the package n8ao on top of that (N8AOPass: aoRadius 0.6, distanceFalloff 0.6, intensity 2.4, gammaCorrection false), then OutputPass and SMAAPass of three.js. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first. The models and surfaces it uses are in m/, at <maker>/<name>/<file>: copy them into the app, and give take() the address they get there.', madeBy: beside.map((x) => (x.from === 'own' ? `${x.name}: the person’s own model` : `${x.name}: ${SOURCES[x.from].name}, free to use and change (CC0), ${SOURCES[x.from].web}`)) };
     for (const x of beside) {
       const to = join(folder, 'm', x.from, x.name);
       mkdirSync(to, { recursive: true });
-      if (x.from === 'kaykit') copyFileSync(join(x.at, `${x.name}.glb`), join(to, 'model.glb')); else cpSync(x.at, to, { recursive: true });
+      if (x.from === 'polyhaven') cpSync(x.at, to, { recursive: true }); else copyFileSync(join(x.at, `${x.name}.glb`), join(to, 'model.glb'));
     }
     const all: [string, string | Buffer][] = [['scene.json', scene], ['about.json', JSON.stringify(about, null, 2)], ['make.ts', makeSource.replace('../shared/scene', './scene').replace('../shared/found', './found')], ['found.ts', foundSource], ['scene.ts', sceneSource], ['day.png', day!.toPNG()], ['evening.png', evening!.toPNG()]];
     return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
@@ -1003,6 +1003,8 @@ handle('plugin-add', async (project: string) => {
   await addPlugin(askPlugin, mayChange(project), picked.filePaths[0]);
   return listPlugins(askPlugin, project);
 });
+handle('plugins-free', (project: string) => listFree(askPlugin, known(project)));
+handle('plugin-free', async (project: string, name: string) => { await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('plugin-on', async (project: string, name: string, print: string, everywhere: boolean) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), everywhere === true); return listPlugins(askPlugin, project); });
 handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });

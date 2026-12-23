@@ -7,11 +7,12 @@ import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFi
 import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { isAgentEnvironment } from './config.mjs';
+import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
 import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
-/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>] } } }. */
+/** What the owner said yes to: { plugins: { <name>: { from, free (it is one of Cairvio's own free tools), yes: <print>, everywhere, projects: [<folder>] } } }. */
 const recordOf = home => join(home, 'plugins.json');
 
 function readRecord(home) {
@@ -112,7 +113,7 @@ function aside(store, name) {
 }
 
 /** Copies a plugin into Cairvio's folder. Nothing in it is started, and it stays off until the owner's yes. */
-export function addPlugin(folder, context) {
+export function addPlugin(folder, context, { free = false } = {}) {
   const from = realpathSync.native(resolve(context.startDir, folder));
   const p = readPlugin(from, { source: true });
   notShelf(p.name);
@@ -132,10 +133,20 @@ export function addPlugin(folder, context) {
       // the one it replaces is kept: its own folder may be gone, and an agent can add but not take away
       if (existsSync(to)) { const old = aside(store, p.name); rmSync(before, { recursive: true, force: true }); mkdirSync(join(store, '.before'), { recursive: true }); renameSync(old, before); }
       try { renameSync(next, to); } catch (e) { if (!existsSync(to) && existsSync(before)) renameSync(before, to); throw e; }
-      record[p.name] = { ...record[p.name], from };
+      record[p.name] = { ...record[p.name], from, free };
     });
   } finally { rmSync(next, { recursive: true, force: true }); }
   return { ...look(p.name, context), ...(was ? { replaced: { version: was.version, from: was.from, on: was.state === 'on', kept: before } } : {}) };
+}
+
+/** The free tools that come with Cairvio (src/free-tools.mjs), and which of them are added. */
+export const listFree = context => { const record = readRecord(context.home); return freeTools({ copyOf: name => copyOf(context.home, name), oursOf: name => record[name]?.free === true }); };
+
+/** Adds one of them, like any plugin. One of the person's own with that name is never replaced by it. */
+export function addFree(name, context) {
+  const folder = freeFolder(name);
+  if (existsSync(copyOf(context.home, name)) && readRecord(context.home)[name]?.free !== true) throw Error(`You have a plugin of your own called ${name}. Take that one away first, or give it another name.`);
+  return addPlugin(folder, context, { free: true });
 }
 
 /** The owner's yes for what is in the plugin now (`print`: what they were shown), in this project or in all of them. */
@@ -149,7 +160,7 @@ export function switchPlugin(name, context, { print, everywhere = false }) {
     const was = record[name] ?? {};
     // a yes for other content than before counts for this place only: elsewhere it is asked again
     const same = was.yes === p.print;
-    record[name] = { from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
+    record[name] = { from: was.from ?? null, free: was.free === true, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
   });
   return look(name, context);
 }
@@ -264,7 +275,7 @@ function sayAll(p) {
     '', `Its files: ${p.dir}`].join('\n');
 }
 
-const USAGE = 'Usage: cairvio plugin list | look NAME | new NAME [FOLDER] | check FOLDER | add FOLDER | on NAME [--everywhere] | off NAME | remove NAME [--json]';
+const USAGE = 'Usage: cairvio plugin list | look NAME | free [NAME] | new NAME [FOLDER] | check FOLDER | add FOLDER | on NAME [--everywhere] | off NAME | remove NAME [--json]';
 
 export async function runPluginCli(args, context) {
   const [sub = 'list', ...rest] = args;
@@ -278,7 +289,7 @@ export async function runPluginCli(args, context) {
     else if (a.startsWith('-')) throw Error(`Unsupported plugin option: ${a}\n${USAGE}`);
     else pos.push(a);
   }
-  const wants = { list: [0, 0], look: [1, 1], new: [1, 2], check: [1, 1], add: [1, 1], on: [1, 1], off: [1, 1], remove: [1, 1], tools: [0, 0], serve: [2, 2] }[sub];
+  const wants = { list: [0, 0], look: [1, 1], free: [0, 1], new: [1, 2], check: [1, 1], add: [1, 1], on: [1, 1], off: [1, 1], remove: [1, 1], tools: [0, 0], serve: [2, 2] }[sub];
   if (!wants || pos.length < wants[0] || pos.length > wants[1]) throw Error(USAGE);
   const [name] = pos;
   const say = (p, text) => console.log(json ? JSON.stringify(p, null, 2) : text);
@@ -293,8 +304,9 @@ export async function runPluginCli(args, context) {
     return say({ ...p, reach: reach(p) }, sayAll({ ...p, dir, state: 'off', reach: reach(p) }));
   }
   if (sub === 'new') { const dir = newPlugin(name, pos[1], context); return say({ dir }, `Made ${dir}\nFill in plugin.json and skills/${name}/SKILL.md, then: cairvio plugin add ${JSON.stringify(dir)}`); }
-  if (sub === 'add') {
-    const p = addPlugin(name, context);
+  if (sub === 'free' && !name) { const all = listFree(context); return say(all, `${sayFree(all)}\n\nAdd one: cairvio plugin free NAME. It works only after the owner switched it on.`); }
+  if (sub === 'add' || sub === 'free') {
+    const p = sub === 'free' ? addFree(name, context) : addPlugin(name, context);
     const r = p.replaced, instead = r ? `\n\nIt replaces ${p.name}${r.version ? ` ${r.version}` : ''}${r.from ? ` from ${r.from}` : ''}${r.on ? ', which was on and is off now' : ''}. That one is kept in ${r.kept}` : '';
     return say(p, `${sayAll(p)}${instead}\n\n${p.state === 'on' ? 'Nothing changed: it stays on.' : `Added, and not on yet. The owner switches it on, in the app under Settings, Plugins, or in their own terminal: cairvio plugin on ${p.name}`}`);
   }

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "music",
+  "version": "1.0.0",
+  "description": "Your agent writes music and sounds for your game with code, as WAV files that repeat without a gap.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Music and sounds",
+      "use": "Music and sounds for games",
+      "by": "Cairvio",
+      "needs": [
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "node"
+          ]
+        }
+      ]
+    }
+  }
+}

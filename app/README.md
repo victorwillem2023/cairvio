@@ -141,6 +141,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **"Make it like this" goes with a note.** A note can carry an example (`Like` in `src/shared/types.ts`): a picture beside the
   drawing, or only what was measured in it, plus what to take over. The window reads it (`Ask` in `src/renderer/Notes.tsx`), so a
   photo loses the place where it was taken. The agent sees it with its tool `look`, and small pictures of the materials it finds.
+- **A model of your own** (from Blender, for example) is a `.glb` in `~/.cairvio/models`. `src/engine/models.ts` finds it by its file name, and refuses
+  one that is over 30 MB or has files beside it.
 - **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
   Each is a small scene of its own, so it is checked and shown the same way.
 - **A sprite is a drawing too.** Its file (`src/shared/sprite.ts`) holds each picture as rows of letters, one for each pixel, so an agent can

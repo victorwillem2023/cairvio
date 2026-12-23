@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "blender",
+  "version": "1.0.0",
+  "description": "Your agent builds 3D models and animations in Blender while you watch. Its safe mode stops most risky code, not all.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Blender",
+      "use": "3D models and animation",
+      "by": "MCP for Blender 2.7.0, free (GPL)",
+      "web": "https://github.com/ahujasid/mcp-for-blender",
+      "needs": [
+        {
+          "name": "Blender",
+          "web": "https://www.blender.org/download/",
+          "programs": [
+            "blender"
+          ],
+          "places": [
+            "%ProgramFiles%/Blender Foundation",
+            "/Applications/Blender.app"
+          ]
+        },
+        {
+          "name": "uv",
+          "web": "https://docs.astral.sh/uv/",
+          "programs": [
+            "uvx"
+          ]
+        }
+      ],
+      "first": "Your agent helps you put a small add-on in Blender the first time."
+    }
+  }
+}

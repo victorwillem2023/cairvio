@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "unity",
+  "version": "1.0.0",
+  "description": "Your agent works in the Unity editor you have open: scenes, scripts, materials and tests. It can run code of its own there.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Unity",
+      "use": "Game engine, for 2D and 3D",
+      "by": "MCP for Unity 10.3.0, free (MIT)",
+      "web": "https://github.com/CoplayDev/unity-mcp",
+      "untried": "Cairvio’s makers saw its server start, but haven’t tried it with Unity itself.",
+      "needs": [
+        {
+          "name": "Unity",
+          "least": "2021.3",
+          "web": "https://unity.com/download",
+          "programs": [],
+          "places": [
+            "%ProgramFiles%/Unity/Hub/Editor",
+            "/Applications/Unity/Hub/Editor"
+          ]
+        },
+        {
+          "name": "uv",
+          "web": "https://docs.astral.sh/uv/",
+          "programs": [
+            "uvx"
+          ]
+        }
+      ],
+      "first": "Unity is free for yourself, up to an income that Unity sets. Your agent helps you put a small package in your Unity project the first time."
+    }
+  }
+}

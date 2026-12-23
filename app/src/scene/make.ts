@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { From } from '../shared/found';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { modelFile, type From } from '../shared/found';
 import { FLOOR, WALLS, type Effect, type Form, type Grain, type Material, type Scene, type Style, type Three } from '../shared/scene';
 
 /** A scene as three.js draws it. `things`: each thing by its number, and the floor and the walls by theirs. `tick`: moves what moves, `t` in seconds. */
@@ -20,7 +21,7 @@ export async function take(s: Scene, taken: Taken, where: (from: From, name: str
     const key = `${from}/${name}`;
     if (taken.models.has(key)) return;
     try {
-      const made = (await new GLTFLoader().loadAsync(where(from, name, from === 'kaykit' ? 'model.glb' : 'model.gltf'))).scene, box = new Box3().setFromObject(made), whole = new Group();
+      const made = (await new GLTFLoader().loadAsync(where(from, name, modelFile(from)))).scene, box = new Box3().setFromObject(made), whole = new Group();
       // like everything here it stands on the middle of its underside
       made.position.sub(new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2));
       whole.add(made);
@@ -197,7 +198,8 @@ export function makeScene(s: Scene, { dark, taken }: { dark: boolean; taken: Tak
       g.add(box);
     }
     if (b.model && model) {
-      const own = model.clone(true), changed = b.model.changed;
+      // a character has bones, which a plain copy would leave with the first one
+      const own = clone(model), changed = b.model.changed;
       own.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const surface = (m: Paint): Paint => {

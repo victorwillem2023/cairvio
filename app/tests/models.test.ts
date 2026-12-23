@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -120,5 +120,30 @@ describe('a found model in a scene', () => {
     expect(ask()).not.toContain('They chose');
     // later on, what they say goes before what they chose at the start
     expect(drawPrompt({ shape: 'scene', words: 'Make it cartoony', three: false, notes: [], style: 'real', from: { letter: 'A', name: '', idea: '', html: '{}' } })).not.toContain('They chose');
+  });
+
+  it('of the person are found by their name, with their real size, and used in a scene', async () => {
+    const mine = mkdtempSync(join(tmpdir(), 'cairvio-test-')), no = vi.fn(async () => { throw Error('no web'); });
+    const glb = (over = {}) => {
+      const text = Buffer.from(JSON.stringify({ scenes: [{ nodes: [0] }], nodes: [{ translation: [1, 0, 0], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2], children: [1] }, { mesh: 0, scale: [2, 1, 1] }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ min: [-0.5, 0, -0.5], max: [0.5, 1, 0.5] }], materials: [{ name: 'iron' }], ...over }));
+      const head = Buffer.alloc(20); head.write('glTF'); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + text.length, 8); head.writeUInt32LE(text.length, 12); head.write('JSON', 16);
+      return Buffer.concat([head, text]);
+    };
+    writeFileSync(join(mine, 'old-chest.glb'), glb());
+    writeFileSync(join(mine, 'broken-chest.glb'), 'no');
+    writeFileSync(join(mine, 'odd-chest.glb'), glb({ scenes: [{ nodes: 5 }] }));
+    writeFileSync(join(mine, 'loose-chest.glb'), glb({ images: [{ uri: 'https://elsewhere.example/x.png' }] }));
+    const models = new Models(shipped, mkdtempSync(join(tmpdir(), 'cairvio-test-')), no as unknown as typeof fetch, mine);
+    expect(await models.find('chest', 'model')).toEqual([{ from: 'own', name: 'old-chest', title: 'Old chest', about: 'Made by the person', size: [1, 1, 2], what: 'model' }]);
+    expect(await models.find('chest', 'model', 'kaykit')).toEqual([]);
+    // a name in another language is found when only the person's own are asked for
+    expect((await models.find('coffin', 'model', 'own')).map((f) => f.name)).toEqual(['old-chest']);
+    await models.ready(scene('own', 'old-chest'));
+    expect(await models.surfaces(scene('own', 'old-chest'))).toEqual(['old-chest: "iron"']);
+    expect((await models.file('own', 'old-chest', 'model.glb')).toString('latin1', 0, 4)).toBe('glTF');
+    await expect(models.ready(scene('own', 'loose-chest'))).rejects.toThrow(/files beside it/);
+    await expect(models.ready(scene('own', 'gone'))).rejects.toThrow(/isn’t there/);
+    await expect(models.file('own', '../x', 'model.glb')).rejects.toThrow(/no such file/);
+    await expect(web().models.ready(scene('own', 'old-chest'))).rejects.toThrow(/isn’t there/);
   });
 });

@@ -144,6 +144,8 @@ const api: Api = {
   plugins: {
     list: (project) => ipcRenderer.invoke('plugins', project),
     add: (project) => ipcRenderer.invoke('plugin-add', project),
+    free: (project) => ipcRenderer.invoke('plugins-free', project),
+    addFree: (project, name) => ipcRenderer.invoke('plugin-free', project, name),
     on: (project, name, print, everywhere) => ipcRenderer.invoke('plugin-on', project, name, print, everywhere),
     off: (project, name) => ipcRenderer.invoke('plugin-off', project, name),
     remove: (project, name) => ipcRenderer.invoke('plugin-remove', project, name),

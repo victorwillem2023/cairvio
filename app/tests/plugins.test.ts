@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forCodex, listPlugins, pluginsFor, removePlugin, switchPlugin, type Ask } from '../src/engine/plugins';
+import { addFree, forCodex, listFree, listPlugins, pluginsFor, removePlugin, switchPlugin, type Ask } from '../src/engine/plugins';
 
 const plugin = (more: object = {}) => ({ name: 'mine', state: 'on', skills: [{ name: 'recipes', description: 'Checks a recipe.' }], tools: [{ name: 'one' }], ...more });
 const says = (all: object[], tools: object[] = []) => {
@@ -39,5 +39,9 @@ describe('the plugins of the person', () => {
     expect(asked).toEqual([['plugin', 'on', 'mine', '--as', print, '--everywhere'], ['plugin', 'on', 'mine', '--as', '-']]);
     await expect(removePlugin(ask, '/a', '--json')).rejects.toThrow(/no plugin with that name/);
     expect(await listPlugins(ask, '/a')).toEqual([]);
+    expect(await listFree(ask, '/a')).toEqual([]);
+    await addFree(ask, '/a', 'blender');
+    expect(asked.at(-1)).toEqual(['plugin', 'free', 'blender', '--json']);
+    await expect(addFree(ask, '/a', '../x')).rejects.toThrow(/no plugin with that name/);
   });
 });

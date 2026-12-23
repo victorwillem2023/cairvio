@@ -236,7 +236,7 @@ function OneModel({ blueprint, picked, surfaces, ...same }: Same & { blueprint: 
   };
   return (
     <>
-      <p className="soft">{model.title}, a free model from {from.name}.</p>
+      <p className="soft">{model.title}, {model.from === 'own' ? 'a model of your own' : `a free model from ${from.name}`}.</p>
       <button className="button" aria-expanded={!!others} onClick={look}>Another like this</button>
       {others && (others.some((f) => f.name !== model.name) ? <div className="made-of">{others.filter((f) => f.name !== model.name).map((f) => <button key={f.name} className="button" title={f.about} onClick={() => act({ do: 'swap', blueprint, model: { from: f.from, name: f.name, title: f.title } })}>{f.title}</button>)}</div> : <p className="soft">There is no other one like this.</p>)}
       {surfaces.length > 1 && <div className="made-of" role="group" aria-label="Surfaces">{surfaces.map((s, i) => <button key={s} className="button" title={s} aria-pressed={one === s} onClick={() => setOpen(s)}>{`Part ${i + 1}`}</button>)}</div>}

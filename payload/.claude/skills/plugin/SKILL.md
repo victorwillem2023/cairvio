@@ -8,7 +8,8 @@ tier: fast
 
 A plugin is one folder with the owner's own skills and tools. It works only after the owner switched it on, and only as they saw it.
 
-1. `cairvio plugin list`: when one there does this already, say so, or change that one in the folder it came from (`look <name>`).
+1. `cairvio plugin list`: when one there does this already, say so, or change that one in the folder it came from (`look <name>`). For Blender, Godot, Unity,
+   Unreal, levels or music: `cairvio plugin free <name>`, then step 7.
 2. A folder that is a plugin already: go to step 5.
 3. `cairvio plugin new <name>` makes the folder. In the main folder of a project code is not written, so work in a session folder,
    or name a folder outside the project: `cairvio plugin new <name> <folder>`.

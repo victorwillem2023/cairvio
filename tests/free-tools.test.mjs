@@ -1,0 +1,79 @@
+// The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
+import { notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
+
+const song = (more = {}, track = {}) => ({ bpm: 120, tracks: [{ sound: 'pluck', notes: 'A4:1 -:1 C5+E5:2', ...track }], ...more });
+
+test('notes become sound of the right length and height', () => {
+  const { notes, beats } = notesOf(song().tracks[0], 'track 1');
+  assert.deepEqual([notes.length, beats, Math.round(notes[0].hz)], [3, 4, 440]);
+  const { sound } = play(song({ loop: true }, { sound: 'square', notes: 'A4:4' }));
+  assert.equal(sound.length, 2 * 44100);
+  let turns = 0;
+  for (let i = 22051; i < 44100; i++) if (sound[i - 1] < 0 && sound[i] >= 0) turns++;
+  assert.ok(Math.abs(turns - 220) <= 1, `${turns} waves in half a second`);
+  assert.ok(Math.max(...sound.subarray(0, 44100)) <= 0.9);
+  const file = wav(sound);
+  assert.deepEqual([file.toString('latin1', 0, 4), file.length], ['RIFF', 44 + sound.length * 2]);
+});
+
+test('a song that repeats rings on into its start, and one that ends does not', () => {
+  const start = s => Math.max(...s.sound.subarray(0, 2000).map(Math.abs)), last = { sound: 'bell', notes: '-:3 A5:1' };
+  assert.ok(start(play(song({ loop: true }, last))) > 0.05);
+  assert.equal(start(play(song({}, last))), 0);
+});
+
+test('small notes add up to whole beats, and a script works through a link and with a mark at the start of the file', t => {
+  assert.deepEqual(play(song({}, { notes: Array(10).fill('A4:.1').join(' ') })).beats, [1]);
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-tune-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(join(import.meta.dirname, '../templates/plugins/music/skills/music'), join(dir, 'link'), 'junction');
+  writeFileSync(join(dir, 'a.json'), `\uFEFF${JSON.stringify(song())}`);
+  assert.match(execFileSync(process.execPath, [join(dir, 'link/tune.mjs'), join(dir, 'a.json'), join(dir, 'a.wav')], { encoding: 'utf8', windowsHide: true }), /^Made .*seconds/);
+});
+
+test('a song that is wrong says where', () => {
+  for (const [bad, why] of [[song({}, { notes: 'H4:1' }), /track 1: "H4" is no note/], [song({}, { notes: 'A4:0' }), /length above 0/], [song({}, { sound: 'flute' }), /no sound "flute"/], [song({ bpm: 0 }), /bpm/], [song({}, { sound: 'drums', notes: 'boom' }), /no drum/], [song({}, { notes: '' }), /should have notes/], [song({}, { notes: 'A4:9999' }), /10 minutes/]]) assert.throws(() => play(bad), why);
+});
+
+/** A map of 4 by 3 with a wall down the middle; `gap`: a hole in that wall. */
+function level(t, { gap = false, more = {} } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-level-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const pixels = Buffer.alloc(4 * 2 * 4);
+  for (let i = 0; i < 8; i++) pixels.set(i % 4 < 2 ? [0, 200, 0, 255] : [i % 4 === 2 ? 90 : 120, 90, 90, 255], i * 4);
+  writePng(join(dir, 'sheet.png'), { w: 4, h: 2, pixels });
+  const spot = (name, x, y) => ({ name, x: x * 2 + 1, y: y * 2 + 1 });
+  writeFileSync(join(dir, 'map.tmj'), JSON.stringify({ width: 4, height: 3, tilewidth: 2, tileheight: 2, orientation: 'orthogonal',
+    tilesets: [{ firstgid: 1, name: 'ground', image: 'sheet.png', tilewidth: 2, tileheight: 2, columns: 2, tilecount: 2, tiles: [{ id: 1, properties: [{ name: 'solid', value: true }] }] }],
+    layers: [{ type: 'tilelayer', name: 'ground', data: [1, 0x80000002, 1, 1, 1, gap ? 1 : 2, 1, 1, 1, 2, 1, 1] }, { type: 'objectgroup', objects: [spot('start', 0, 0), spot('exit', 3, 2)] }], ...more }));
+  return join(dir, 'map.tmj');
+}
+
+test('a level says whether the way out can be reached', t => {
+  assert.deepEqual(check(readLevel(level(t, { gap: true }))).wrong, []);
+  assert.match(check(readLevel(level(t))).wrong.join(), /exit at 3, 2 can’t be reached/);
+  assert.match(check(readLevel(level(t, { more: { layers: [{ type: 'tilelayer', name: 'g', data: [9] }] } }))).wrong.join(), /has 1 tiles, and 4 by 3 needs 12/);
+  assert.match(check(readLevel(level(t, { more: { layers: [{ type: 'tilelayer', name: 'g', data: [9, ...Array(11).fill(0)] }] } }))).wrong.join(), /uses tile 9 at 0, 0/);
+  const walls = visible => ({ layers: [{ type: 'tilelayer', name: 'g', data: Array(12).fill(1) }, { type: 'group', visible, layers: [{ type: 'tilelayer', name: 'walls', data: [0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0] }] }, { type: 'objectgroup', objects: [{ name: 'start', gid: 1, x: 0, y: 6 }, { name: 'exit', x: 7, y: 5 }] }] });
+  const hidden = readLevel(level(t, { more: walls(false) }));
+  assert.deepEqual(hidden.points[0], { name: 'start', x: 0, y: 2 }, 'a tile as an object stands on its underside');
+  assert.match(check(hidden).wrong.join(), /can’t be reached/, 'hidden walls stop the player');
+  assert.notDeepEqual(draw(hidden).pixels, draw(readLevel(level(t, { more: walls(true) }))).pixels, 'and are not drawn');
+  assert.throws(() => readLevel(level(t, { more: { infinite: true } })), /fixed size/);
+});
+
+test('a level is drawn from its sheet, and a turned tile is turned', t => {
+  const file = level(t), out = `${file}.png`;
+  writePng(out, draw(readLevel(file)));
+  const { w, h, pixels } = readPng(out), at = (x, y) => [...pixels.subarray((y * w + x) * 4, (y * w + x) * 4 + 4)];
+  assert.deepEqual([w, h], [8, 6]);
+  assert.deepEqual([at(2, 0), at(3, 0)], [[120, 90, 90, 255], [90, 90, 90, 255]], 'mirrored');
+  assert.deepEqual([at(2, 4), at(3, 4)], [[90, 90, 90, 255], [120, 90, 90, 255]]);
+});

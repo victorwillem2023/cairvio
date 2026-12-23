@@ -1,6 +1,6 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { runNode } from './computer';
-import type { Plugin } from '../shared/types';
+import type { FreeTool, Plugin } from '../shared/types';
 
 /** Runs one command of Cairvio in a project and gives what it printed; what went wrong comes as its own words. */
 export type Ask = (project: string, args: string[]) => Promise<string>;
@@ -25,6 +25,9 @@ export async function switchPlugin(ask: Ask, project: string, name: string, prin
 export async function stopPlugin(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'off', named(name)]); }
 export async function removePlugin(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'remove', named(name)]); }
 export const addPlugin = async (ask: Ask, project: string, folder: string) => JSON.parse(await ask(project, ['plugin', 'add', folder, '--json'])) as Plugin;
+
+export const listFree = async (ask: Ask, project: string) => JSON.parse(await ask(project, ['plugin', 'free', '--json'])) as FreeTool[];
+export async function addFree(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'free', named(name), '--json']); }
 
 type Servers = NonNullable<Options['mcpServers']>;
 interface Tool { plugin: string; tool: string; type: 'stdio' | 'streamable-http' | 'sse'; command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string> }

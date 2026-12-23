@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "unreal",
+  "version": "1.0.0",
+  "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Unreal",
+      "use": "Game engine, for large 3D games",
+      "by": "Epic, inside Unreal Engine. They still call it an experiment",
+      "web": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
+      "untried": "Cairvio’s makers haven’t tried it yet.",
+      "needs": [
+        {
+          "name": "Unreal Engine",
+          "least": "5.8",
+          "web": "https://www.unrealengine.com/download",
+          "programs": [],
+          "places": [
+            "%ProgramFiles%/Epic Games/UE_*",
+            "/Users/Shared/Epic Games/UE_*"
+          ]
+        }
+      ],
+      "first": "Unreal is free until a game earns more than Epic sets. Your agent helps you switch the server on in Unreal the first time."
+    }
+  }
+}

@@ -113,8 +113,8 @@ async function addFiles(from: string, files: Record<string, string[]>, studio: s
   return missed;
 }
 
-/** What the person plugged in, in Cairvio's own folder, and the older versions of the parts they keep. Not what they switched on (plugins.json): that yes is for one computer. */
-const PLUGINS = ['plugins', 'parts-before'];
+/** What the person has in Cairvio's own folder: what they plugged in, the older versions of the parts they keep, and the 3D models they made. Not what they switched on (plugins.json): that yes is for one computer. */
+const THEIRS = ['plugins', 'parts-before', 'models'];
 /** The person's shelf is a plugin too, but it grows by a part at a time. */
 const SHELF = join('plugins', 'my-parts', 'com.cairvio', 'parts');
 const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
@@ -166,7 +166,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   if (withFiles.length) made.files = beside.files;
   if (beside.failed) made.missed.push('some pictures, films or sounds in your drawings');
   if (last) await carryKeys(join(all, last, 'app', 'apk'), join(next, 'app', 'apk'));
-  for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
+  for (const name of THEIRS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
@@ -285,8 +285,8 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   // a plugin that is here stays whole: files of an older one in it would make a mix nobody said yes to
   const theirs = join(from, 'home'), mine = cairvioHome(env);
   const namesIn = async (at: string) => (await readdir(at).catch(() => [])).filter((n) => !n.startsWith('.'));
-  const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins')));
-  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', SHELF].map(async (at) => (await namesIn(join(theirs, at))).map((n) => join(at, n))))).flat();
+  const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins'))), modelsWere = new Set(await namesIn(join(mine, 'models')));
+  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', 'models', SHELF].map(async (at) => (await namesIn(join(theirs, at))).map((n) => join(at, n))))).flat();
   // half a part may not lie on the shelf either: all that lies there belongs to one plugin
   for (const at of plugged) if (!existsSync(join(mine, at))) await whole(join(mine, at), (next) => cp(join(theirs, at), next, { recursive: true }), join(mine, 'plugins', `.${basename(at)}.next`));
   const parts = (await namesIn(join(mine, SHELF))).filter((n) => !partsWere.has(n)).length;
@@ -294,6 +294,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   // a plugin that was only gone here keeps the yes it had on this computer
   const yes = await readFile(join(mine, 'plugins.json'), 'utf8').then((t) => (JSON.parse(t) as { plugins?: Record<string, { yes?: string }> }).plugins, () => undefined).catch(() => undefined);
   const off = came.filter((n) => !yes?.[n]?.yes).length;
+  const models = (await namesIn(join(mine, 'models'))).filter((n) => !modelsWere.has(n)).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   const files = join(dirname(from), FILES);
   if (made.files && Object.values(made.files).some((l) => l.length)) {
@@ -316,8 +317,8 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   }
   const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })) });
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-  says.unshift(back || histories || boards || proofs || parts || plugins || keys.back
-    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins'), keys.back && `the ${keys.back === 1 ? 'key' : 'keys'} of ${count(keys.back, 'Android app', 'Android apps')}`].filter(Boolean).join(', ')}.`
+  says.unshift(back || histories || boards || proofs || parts || plugins || models || keys.back
+    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins'), models && count(models, '3D model of your own', '3D models of your own'), keys.back && `the ${keys.back === 1 ? 'key' : 'keys'} of ${count(keys.back, 'Android app', 'Android apps')}`].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
   if (off) says.push(`${off === 1 ? 'One plugin' : `${off} plugins`} came back switched off, because you haven’t said yes to ${off === 1 ? 'it' : 'them'} on this computer. You switch ${off === 1 ? 'it' : 'them'} on in Settings, under Plugins.`);
   if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');

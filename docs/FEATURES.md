@@ -16,6 +16,7 @@
 | Change settings or agent permissions | [Settings and hooks](#settings-and-hooks) |
 | Add UI, testing or deployment tools | [Optional modules](#optional-modules) |
 | Bring my own skills and tools | [Plugins](#plugins) |
+| Make models, levels, music or a game with free tools | [Free tools for games](#free-tools-for-games) |
 | Use a part of one app in another | [Parts for every app](#parts-for-every-app) |
 | Manage versions, recover or uninstall | [Installation and recovery](#installation-and-recovery) |
 
@@ -239,6 +240,23 @@ cairvio plugin off recipes
 - **A plugin cannot loosen your protections.** The stop points and the gate never read plugins, and hooks or settings inside one are not used. A tool that runs a program is still a program on your computer: it can do what you can, so switch on only what you trust.
 - **Keys.** A tool on this computer starts without your keys, and an address or header can't ask for one. What stands in `mcp.json` is plain text, so don't put a key there.
 - An agent finds the skills with `cairvio skill list`, as `recipes:check`. The app gives the tools to its agents by itself, and names the skills to all but Antigravity, which finds them with that command. Tools with the older `sse` connection reach only an agent that still takes them. For an agent in a terminal, `cairvio plugin tools --json` prints how to start each one.
+
+### Free tools for games
+
+These come with Cairvio as plugins, ready to add: in the app under Settings, Plugins, or with `cairvio plugin free`. Like any plugin, one is off until your yes, and nothing is fetched or installed before that. Cairvio looks whether the programs it needs are on your computer and says where to get them; it never installs them.
+
+| Tool | For | Through | Tried |
+| --- | --- | --- | --- |
+| `blender` | 3D models and animation | [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Yes, on Linux |
+| `godot` | A game engine for 2D and 3D | [Godot MCP Runtime](https://github.com/Erodenn/godot-mcp-runtime) | Yes, on Linux |
+| `unity` | A game engine for 2D and 3D | [MCP for Unity](https://github.com/CoplayDev/unity-mcp) | Only that its server starts |
+| `unreal` | A game engine for large 3D games | [The server in Unreal Engine](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | No |
+| `levels` | Maps for 2D games, for the free editor [Tiled](https://www.mapeditor.org) | Cairvio's own script | Yes, compared with Tiled |
+| `music` | Music and sounds, as WAV files | Cairvio's own script | Yes, but nobody has judged the sound |
+
+- **Blender** runs code of the agent. Its safe mode is on and stops most risky code, but not all: a script can still get around it. While Blender is open, other programs on your computer can reach its add-on too. What it sends about its use is switched off. [Blender's own server](https://projects.blender.org/lab/blender_mcp) works too, but has no such safe mode, so Cairvio doesn't offer it.
+- **Versions stand still.** Each tool is started in the exact version you said yes to. A newer one comes with a newer Cairvio, and asks again.
+- **Your models in a 3D scene.** A `.glb` in `~/.cairvio/models` can be used in the Studio by its name, like a ready-made model. Use only letters, digits, hyphens and underscores in the name, and at most 30 MB. Your backup keeps them too. A scene shows it standing still, without its animation.
 
 ## Parts for every app
 

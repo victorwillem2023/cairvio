@@ -49,8 +49,8 @@ function Row({ session, e, n }: { session: string; e: Example; n: number }) {
       <div className="says-it">
         <span className={`${tone} mark`}><Icon name={icon} size={14} />{e.choice === 'keep' ? 'You kept this' : say}</span>
         {ran.is === 'else' && e.expect && <small className="dim">You agreed: “{e.expect.agreed}”</small>}
-        {ran.is === 'agreed' && ran.why && <small className="dim">{ran.why}</small>}
-        {ran.asked && <small className="dim">This is about “{ran.asked}”</small>}
+        {ran.before && ran.why && <small className="dim">{ran.why}</small>}
+        {ran.asked && <small className="dim">This may be about “{ran.asked}”</small>}
         {judge && <span className="keep-or"><button className="button small" onClick={() => send('keep')}>Keep it</button>{ran.asked ? <button className="button small" onClick={() => send('fix')}>Not what I meant</button> : <button className="button small" onClick={() => send('undo')}><Icon name="undo" size={14} />Undo it</button>}</span>}
         {ran.is === 'else' && !e.choice && <span className="keep-or"><button className="button small main" onClick={() => send('fix')}>Have it solved</button></span>}
       </div>

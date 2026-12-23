@@ -97,6 +97,17 @@ describe('the proof Cairvio asks for', () => {
     }
     expect(await ran({ 'src/list.mjs': "import { said } from './time.mjs';\nsaid(1);\n", 'test/other.test.mjs': 'export {};\n' })).toBe(false);
   });
+  it('counts no test that only changed itself', async () => {
+    const reach = (files: Record<string, string>, more: Record<string, string> = {}) => { const c = change({ 'README.md': 'x', ...more }, files); return reached(c.project, { tree: c.tree, areas: [{ name: 'A', files: Object.keys(files).map((path) => ({ path, kind: 'changed' })) }] } as unknown as Changes); };
+    const code = { 'src/time.mjs': 'export const said = 1;\n' }, uses = (at: string) => `import { x } from '${at}';\nx;\n`;
+    expect(await reach({ ...code, 'test/other.test.mjs': 'export {};\n' })).toBe(false);
+    expect(await reach({ ...code, 'tests/helpers/make.mjs': 'export const x = 1;\n' }, { 'tests/other.test.mjs': uses('./helpers/make.mjs') })).toBe(false);
+    expect(await reach({ ...code, 'src/test-utils.mjs': 'export const x = 1;\n' }, { 'src/other.test.mjs': uses('./test-utils.mjs') })).toBe(false);
+    expect(await reach({ ...code, 'test/other.test.mjs': 'export {};\n', 'test/time.test.mjs': "import '../src/time.mjs';\n" })).toBe(true);
+    // with only tests changed there is no code that misses one
+    expect(await reach({ 'test/other.js': 'export {};\n', 'README.md': 'y' })).toBe(true);
+    expect(await reach({ 'test/other.js': 'export {};\n', 'src/a.py': 'x = 1\n' })).toBe(false);
+  });
 });
 
 const SLOW = `speed (index): first screen 232 ms, usable 1.9 s, a tap answered 32 ms (a slow phone on slow 4G)

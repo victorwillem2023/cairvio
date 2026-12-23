@@ -819,7 +819,7 @@ export class Session {
     if (!e || !now || now === 'busy' || (e.choice && e.choice !== 'keep') || (choice === 'fix' ? e.ran?.is !== 'else' && !e.ran?.asked : !judged(e.ran)) || (choice !== 'keep' && !this.tools.notes)) return;
     this.info.examples = { ...now, list: now.list.map((x, i) => (i === n ? { ...x, choice } : x)) };
     if (choice === 'keep') { this.touch(); return; }
-    this.tell(choice === 'undo' ? UNDO_RAN : e.ran?.asked ? MEANT_RAN : FIX_RAN, `example-${this.now()}.json`, { example: e.input, file: e.file, function: e.fn, arguments: e.args, ...(e.look ? { partOfTheResult: e.look } : {}), before: e.ran?.before?.say, now: e.ran?.after?.say, ...(e.expect ? { shouldBe: e.expect.value, agreed: e.expect.agreed } : {}), ...(e.ran?.asked ? { asked: e.ran.asked } : {}) }, withRanFile);
+    this.tell(choice === 'undo' ? UNDO_RAN : e.ran?.asked ? MEANT_RAN : FIX_RAN, `example-${this.now()}.json`, { example: e.input, file: e.file, function: e.fn, arguments: e.args, ...(e.look ? { partOfTheResult: e.look } : {}), before: e.ran?.before?.say, now: e.ran?.after?.say, ...(e.ran?.why ? { alsoChanged: e.ran.why } : {}), ...(e.expect ? { shouldBe: e.expect.value, agreed: e.expect.agreed } : {}), ...(e.ran?.asked ? { asked: e.ran.asked } : {}) }, withRanFile);
   }
 
   private get ran() { return this.t.items.flatMap((it) => (it.kind === 'work' ? it.steps : [])); }

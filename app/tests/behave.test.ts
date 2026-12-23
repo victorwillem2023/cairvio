@@ -9,7 +9,8 @@ import { readChanges } from '../src/engine/changes';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { replay, sweep, type Pair } from '../src/engine/replay';
 import { Session, type Tools } from '../src/engine/session';
-import type { Changes, Example, PromiseView, Ran } from '../src/shared/types';
+import { askedFor } from '../src/engine/intent';
+import type { Changes, Example, Item, PromiseView, Ran } from '../src/shared/types';
 
 const AGREED = 'I’d show five in a city, and keep three everywhere else. Long starts above 25 km.';
 const raw = (more = {}) => ({ input: 'Bruges', file: 'src/a.ts', function: 'pick', args: '[1]', look: '', of: '', limit: '', promise: 1, same: false, expect: '5', agreed: 'five in a city', ...more });
@@ -38,6 +39,23 @@ describe('the examples a reader picks', () => {
     expect(cases(raw({ ...more, asked: 'five in a city' }))[0]).toMatchObject({ asked: 'five in a city' });
     expect(cases(raw({ ...more, asked: 'minutes as well' }))[0]!.asked).toBeUndefined();
     expect(cases(raw({ ...more, asked: 'five in a city', same: true }))[0]!.asked).toBeUndefined();
+  });
+  it('takes no single word, no label of Cairvio’s own and no title for something the person asked', () => {
+    const you = (text: string): Item => ({ id: text, kind: 'you', text });
+    const agreed = [askedFor('Routes for five people', [you('Well, show minutes as well, not 1.5 km'), { id: 'p', kind: 'plan', text: 'We round it down.', state: 'approved' }], ['The list is sorted by name'], [{ point: 'Show the old clock', to: 'Use a round clock' }]), 'The plan as it stands now.'].join('\n\n');
+    const asks = (asked: string, from = agreed) => toCases({ points: [raw({ expect: '', agreed: '', asked })] }, ['src/a.ts'], [], from, 't')[0]!.asked;
+    for (const no of ['', 'show', 'Well', 'minutes as', 'how minutes as well', 'The person:', 'The card:', 'The plan they approved:', 'The person: Well, show', 'Later they changed this in the plan:', 'Routes for five people', 'Show the old clock', 'The list is sorted by name', 'not 1.5 km We round it down']) expect(asks(no), no).toBeUndefined();
+    for (const yes of ['show minutes as well', 'We round it down', 'Use a round clock', 'plan as it stands']) expect(asks(yes), yes).toBe(yes);
+    expect(fromPlan(5, 'Routes for five people', agreed)).toBe(false);
+    expect(fromPlan(5, '5 km', agreed)).toBe(false);
+    expect(fromPlan(5, '5 km We round', 'Not 1.5 km We round')).toBe(false);
+    // a plan can talk about a card itself
+    expect(asks('shows five routes', askedFor('T', [{ id: 'p', kind: 'plan', text: 'x\nThe card: shows five routes', state: 'approved' }], []))).toBe('shows five routes');
+    // a request of two words is all there is to say, and an answer or a command is no request
+    const short = askedFor('T', [you('Dark mode'), you('yes')], []);
+    expect(asks('dark mode', short)).toBe('dark mode');
+    expect(asks('yes', short)).toBeUndefined();
+    expect(asks('/work 1', askedFor('T', [you('/work 1')], []))).toBeUndefined();
   });
   it('says what it can’t run', () => {
     const c = (...paths: string[]) => [{ areas: [{ files: paths.map((path) => ({ path, kind: 'changed' })) }] }] as unknown as Changes[];
@@ -73,6 +91,32 @@ describe('what two runs say', () => {
     expect(price).toMatchObject({ is: 'changed', after: { say: 'price: 2' } });
     expect(price.asked).toBeUndefined();
   });
+  it('never takes a crash for what was asked', () => {
+    const crash = is(gave(5), { state: 'threw', why: 'a' }, { asked: 'show minutes as well' });
+    expect(crash).toMatchObject({ is: 'changed', after: { say: 'It stops with an error' } });
+    expect(crash.asked).toBeUndefined();
+    expect(ranLine([{ ...e, ran: crash }])!.tone).toBe('look');
+  });
+  it('says that more changed than the place it shows', () => {
+    const asked = 'show minutes as well', was = { said: '61 s', price: 10 }, now = { said: '1:01', price: 0 };
+    const why = 'More in the result changed too, like price: from 10 to 0';
+    const looked = is(gave(was, { part: was.said }), gave(now, { part: now.said }), { look: 'said', asked });
+    expect(looked).toMatchObject({ is: 'changed', before: { say: '61 s' }, after: { say: '1:01' }, why });
+    expect(ranLine([{ ...e, ran: looked }])!.tone).toBe('look');
+    expect(is(gave({ price: 10, said: '61 s' }), gave({ price: 0, said: '1:01' }), { asked }).why).toBe('More in the result changed too, like said: from 61 s to 1:01');
+    expect(is(gave([1, 2]), gave([3, 4])).why).toBe('More in the result changed too, like 2.: from 2 to 4');
+    // the part it is about can hold more than one change itself
+    const top = [{ name: 'a', km: 1 }, { name: 'b', km: 2 }], other = [{ name: 'a', km: 5 }, { name: 'c', km: 2 }];
+    expect(is(gave({ top }, { part: top }), gave({ top: other }, { part: other }), { look: 'top', asked })).toMatchObject({ is: 'changed', after: { say: '1. km: 5' }, why: 'More in the result changed too, like top 2. name: from b to c' });
+    // one change, also inside a map, and also when a list only got longer
+    const map = (...of: number[]) => ({ $: 'map', in: of });
+    expect(is(gave({ all: map(1, 2) }), gave({ all: map(1, 3) }), { asked }).why).toBeUndefined();
+    expect(is(gave({ all: map(1, 2) }), gave({ all: map(4, 3) }), { asked }).why).toBeDefined();
+    const list = (n: number, price: number) => gave({ all: Array.from({ length: n }, (_, i) => i), price }, { part: n });
+    expect(is(list(3, 1), list(5, 1), { look: 'all.length', asked }).why).toBeUndefined();
+    expect(is(list(3, 1), list(5, 2), { look: 'all.length', asked }).why).toContain('price: from 1 to 2');
+    expect(is(gave({ said: 'a', price: 1 }, { part: 'a' }), gave({ said: 'b', price: 1 }, { part: 'b' }), { look: 'said', asked }).why).toBeUndefined();
+  });
   it('is never sure about what it can’t compare', () => {
     expect(is(gave({ $: 'nothing' }, { empty: true }), gave({ $: 'nothing' }, { empty: true })).is).toBe('unknown');
     expect(is(gave([1], { vague: true }), gave([1], { vague: true })).is).toBe('unknown');
@@ -91,7 +135,7 @@ describe('what two runs say', () => {
     const both = (was: { count: number; price: number }, now: { count: number; price: number }) => is(gave(was, { part: was.count }), gave(now, { part: now.count }), count);
     expect(both({ count: 5, price: 10 }, { count: 5, price: 0 })).toMatchObject({ is: 'changed', before: { say: 'price: 10' }, after: { say: 'price: 0' } });
     const more = both({ count: 3, price: 10 }, { count: 5, price: 0 });
-    expect(more).toMatchObject({ is: 'agreed', why: 'Something else in the result changed too' });
+    expect(more).toMatchObject({ is: 'agreed', why: 'More in the result changed too, like price: from 10 to 0' });
     expect(ranLine([{ ...e, ran: more }])!.tone).toBe('note');
     expect(both({ count: 3, price: 10 }, { count: 5, price: 10 }).why).toBeUndefined();
     expect(is(gave([1, 2, 3], { part: 3 }), gave([1, 2, 3, 4, 5], { part: 5 }), { ...count, look: 'length' })).toMatchObject({ is: 'agreed' });
@@ -126,9 +170,10 @@ describe('what it means for the rest', () => {
     expect(withRan({ state: 'good', look: 0, lines: [] }, 'busy').state).toBe('busy');
     expect(withRan({ state: 'good', look: 0, lines: [] }, { key: '', plan: '', list: [], cannot: 'language' }).lines).toEqual([]);
   });
-  it('raises no alarm over what was asked for, and still says that it changed', () => {
+  it('says in calm words what the person still has to look at, also when they asked for it', () => {
     const asked = { ...e, ran: { ...ran('changed').ran!, asked: 'minutes' } };
-    expect(ranLine([ran('agreed'), asked])).toMatchObject({ tone: 'note', say: expect.stringContaining('What you asked for changed') as string });
+    expect(ranLine([ran('agreed'), asked])).toMatchObject({ tone: 'look', say: 'Something changed. See if that is what you want' });
+    expect(withRan({ state: 'good', look: 0, lines: [] }, { key: '', plan: '', list: [asked] })).toMatchObject({ state: 'look', look: 1 });
     expect(ranLine([asked, ran('changed')])).toMatchObject({ tone: 'look', say: 'Something changed. See if that is what you want' });
     expect(ranLine([asked, ran('changed'), ran('also')])!.say).toBe('Something changed that you never asked for');
     expect(ranLine([{ ...asked, choice: 'keep' }])!.tone).toBe('good');

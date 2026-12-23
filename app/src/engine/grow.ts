@@ -66,13 +66,16 @@ export function readPlan(output: string): Proof | null {
   };
 }
 
+/** A test, or something only tests use. */
+const ofTests = (f: string) => isUsualTest(f) || /(?:^|\/)(?:tests?|__tests__|__mocks__|e2e)\/|\.(?:test|spec)\.\w+$|(?:^|\/)test[-_.]?(?:utils?|helpers?|setup)\b[^/]*$/i.test(f);
 const SCRIPT = /\.[cm]?[jt]sx?$/;
 /** Cairvio's plan knows only the tests in the place the settings name. A project can keep them beside the code or under another ending. */
 export async function reached(project: string, c: Pick<Changes, 'tree' | 'areas'>): Promise<boolean> {
   const all = await filesAt(project, c.tree, (f) => (SCRIPT.test(f) && !/(?:^|\/)node_modules\//.test(f)) || /(?:^|\/)tsconfig[^/]*\.json$/.test(f) || f === 'cairvio.json');
   const graph = buildGraph(new Map([...all].filter(([f]) => SCRIPT.test(f))), [], { aliases: projectAliases(parse(all.get('cairvio.json')).apps as { root?: string }[] | undefined, (f) => all.get(f) ?? null) });
-  const changed = c.areas.flatMap((a) => a.files.map((f) => f.path)).filter((f) => graph.files.has(f));
-  return affectedTests(graph, changed, { isTest: isUsualTest }).tests.length > 0;
+  // a test that changed runs itself, and says nothing about the code
+  const changed = c.areas.flatMap((a) => a.files.map((f) => f.path)).filter((f) => (SCRIPT.test(f) || isApp(f)) && !ofTests(f));
+  return !changed.length || affectedTests(graph, changed.filter((f) => graph.files.has(f)), { isTest: isUsualTest }).tests.length > 0;
 }
 
 /** Everything that is measured on a change before the person looks at it. Null when it touched no code of the app. */

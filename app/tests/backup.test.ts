@@ -154,6 +154,18 @@ test('what you plugged in comes along, without what a plugin keeps for itself', 
   expect(readFileSync(join(b.home, '.cairvio/plugins.json'), 'utf8')).toBe('mine');
 });
 
+test('the parts on the shelf come back one by one, also beside those that are here', async () => {
+  const a = computer(), b = computer(), folder = temp(), at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, CAIRVIO_HOME: join(c.home, '.cairvio') } });
+  const shelf = (c: typeof a, name: string) => join(c.home, '.cairvio/plugins/my-parts/com.cairvio/parts', name, 'part.json');
+  put(shelf(a, 'menu'), 'theirs'); put(shelf(a, 'card'), 'theirs'); put(join(a.home, '.cairvio/parts-before/menu~1/part.json'), 'older');
+  put(shelf(b, 'menu'), 'mine');
+  await backUp(folder, 'PC a1b2', at(a));
+  const says = await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
+  expect(says[0]).toBe('Back: 1 part on your shelf.');
+  expect([readFileSync(shelf(b, 'menu'), 'utf8'), readFileSync(shelf(b, 'card'), 'utf8')]).toEqual(['mine', 'theirs']);
+  expect(readFileSync(join(b.home, '.cairvio/parts-before/menu~1/part.json'), 'utf8')).toBe('older');
+});
+
 test('the proof pages of a project come along once, and go to where the project stands now', async () => {
   const a = computer(), folder = temp(), page = join(a.project, '.git/cairvio-proof/route.html');
   a.store.addSession(session(a.project));

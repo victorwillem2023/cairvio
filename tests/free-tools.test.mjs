@@ -1,12 +1,14 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
+import { mixes, stepOf, sum } from '../templates/plugins/godot/skills/godot/play.mjs';
+import { filesOf, noted, score, triangles } from '../templates/plugins/scans/skills/scans/scans.mjs';
 import { notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
 
 const kit = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -168,4 +170,128 @@ test('a Godot export ends with its server, and a name with quotes in it is still
   const last = alive();
   await new Promise(done => setTimeout(done, 400));
   assert.equal(alive(), last, 'Godot is gone too');
+});
+
+test('what to do in a game is read from a few words', () => {
+  assert.deepEqual(stepOf('Right+Space:0.5'), { do: 'hold', keys: ['Right', 'Space'], seconds: 0.5, say: 'Right and Space for 0.5 s' });
+  assert.deepEqual(stepOf('wait:1').keys, []);
+  assert.deepEqual([stepOf('by:careful:3').what, stepOf('by:3').what], ['careful', '']);
+  assert.equal(stepOf('go:12:30').what, '12:30');
+  assert.deepEqual([stepOf('click:0.5,1').y, stepOf('turn:engine=1.2').value], [1, 1.2]);
+  for (const bad of ['Right', 'Right:fast', 'click:2,1', 'click:1', 'turn:engine', 'Right:1:2']) assert.throws(() => stepOf(bad), Error, bad);
+  assert.deepEqual(mixes(['a=1,2', 'b=3']), [[['a', 1], ['b', 3]], [['a', 2], ['b', 3]]]);
+  assert.equal(sum([{ seconds: 3, end: 'crash', state: { metres: 10, end: 'crash', name: 'x' } }, { seconds: 5, end: '', state: { metres: 30, end: '', name: 'x' } }]), 'crash 1x, not over 1x | seconds 3 / 4 / 5 | metres 10 / 20 / 30');
+});
+
+test('the slowest frame of a game counts, but not when only the computer was busy', async () => {
+  const { slow } = await import('../templates/plugins/godot/skills/godot/play.mjs');
+  const play = busy => [{ after: 'Right for 1 s', times: Array.from({ length: 60 }, (_, i) => (i === 30 ? 20000 : i === busy ? 90000 : 500)) }];
+  const [line] = slow([play(3), play(7), play(9)]);
+  assert.match(line, /takes 0\.5 ms, the slowest 20 \(at 0\.5 s\), 0\.5 /);
+  assert.match(line, / 1 of 60 frames took over 4 ms/);
+});
+
+test('a game is played without the saved things of the person, and its files are taken in once', { skip: process.platform === 'win32' }, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'godot-play-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // stands in for Godot: says what it was asked, and where the game would save
+  writeFileSync(join(dir, 'godot'), `#!${process.execPath}
+const fs = require('node:fs');
+if (process.argv.includes('--import')) { fs.writeFileSync((process.env.XDG_DATA_HOME || process.env.HOME) + '/saved', 'x'); fs.appendFileSync(${JSON.stringify(join(dir, 'count'))}, 'x'); process.exit(0); }
+const job = JSON.parse(process.env.CAIRVIO_PLAY), home = process.env.XDG_DATA_HOME || process.env.HOME;
+fs.appendFileSync(${JSON.stringify(join(dir, 'homes'))}, home + ' ' + fs.readdirSync(home).length + '\\n');
+fs.writeFileSync(home + '/saved', 'x');
+console.error('ERROR: no card\\n   at: x (drivers/vulkan/a.cpp:1)');
+if (job.by === 'odd') { console.error('SCRIPT ERROR: Oops\\n   at: _process (res://main.gd:3)'); }
+if (job.by === 'stuck') { console.log('@play ' + JSON.stringify({ kind: 'wrong', what: 'There is no key.' })); process.exit(1); }
+console.log('@play ' + JSON.stringify({ kind: 'run', what: { seconds: 2, end: 'crash', state: { metres: job.seed * (job.turns[0]?.[1] ?? 1), end: 'crash' } } }));
+`, { mode: 0o755 });
+  const game = join(dir, 'game'), mine = join(dir, 'mine'), env = { ...process.env, GODOT: join(dir, 'godot'), HOME: mine, XDG_DATA_HOME: mine, XDG_CONFIG_HOME: mine };
+  mkdirSync(mine);
+  mkdirSync(game); writeFileSync(join(game, 'project.godot'), '');
+  const runs = (...more) => spawnSync(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/play.mjs'), 'runs', game, ...more], { env, encoding: 'utf8' });
+  assert.match(runs().stderr, /needs a helper/);
+  writeFileSync(join(game, 'play.gd'), 'extends RefCounted\nfunc state(game): return {}\n');
+  assert.match(runs().stderr, /has no func by/);
+  writeFileSync(join(game, 'play.gd'), 'extends RefCounted\nfunc state(game): return {}\nfunc by(game, how): return []\n');
+  const good = runs('--turn', 'engine=1,10', '--times', '3');
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stdout, /^6 games, 12 seconds of play[\s\S]*engine 1: crash 3x \| seconds 2 \| metres 1 \/ 2 \/ 3\nengine 10: .*metres 10 \/ 20 \/ 30/);
+  assert.doesNotMatch(good.stdout, /no card/);
+  const odd = runs('--by', 'odd', '--times', '1');
+  assert.equal(odd.status, 1);
+  assert.match(odd.stdout, /Oops \(_process \(res:\/\/main\.gd:3\)\)/);
+  assert.match(runs('--by', 'stuck').stderr, /no key/);
+  const homes = readFileSync(join(dir, 'homes'), 'utf8').trim().split('\n');
+  assert.equal(new Set(homes).size, homes.length, 'each game has its own place to save');
+  assert.ok(homes.every(h => h.endsWith(' 0') && !existsSync(h.slice(0, -2))), 'which was empty, and is gone afterwards');
+  assert.equal(readFileSync(join(dir, 'count'), 'utf8'), 'x');
+  assert.deepEqual(readdirSync(mine), [], 'also taking in the files leaves the place of the person alone');
+});
+
+test('a scan is found by its name first, and what is fetched is only what is needed', () => {
+  const rock = { name: 'Mossy Rock', categories: ['nature'], tags: ['boulder'], description: 'On a beach' };
+  assert.deepEqual([['rock'], ['rocks'], ['nature'], ['beach'], ['chair']].map(w => score(w, 'rock_moss_01', rock)), [4, 4, 2, 1, 0]);
+  assert.equal(score(['rock'], 'coast', { ...rock, polycount: 2e6 }), 2);
+  const f = (size) => ({ url: 'https://dl.polyhaven.org/x', md5: '', size });
+  assert.deepEqual(filesOf('model', 'rock', { gltf: { '1k': { gltf: { ...f(1), include: { 'rock.bin': f(2) } } } } }, '1k').map(([p]) => p), ['rock.gltf', 'rock.bin']);
+  assert.deepEqual(filesOf('surface', 'mud', { Diffuse: { '1k': { jpg: f(1) } }, nor_gl: { '1k': { jpg: f(1) } } }, '1k').map(([p]) => p), ['colour.jpg', 'relief.jpg']);
+  assert.throws(() => filesOf('sky', 'dusk', {}, '2k'), /can't be had at 2k/);
+  assert.equal(triangles({ meshes: [{ primitives: [{ indices: 0, attributes: { POSITION: 1 } }, { attributes: { POSITION: 1 } }] }], accessors: [{ count: 30 }, { count: 9 }] }), 13);
+  const once = noted('', { name: 'mud', kind: 'surface', title: 'Mud', by: 'Rob' });
+  assert.match(once, /CC0[\s\S]*\| \[Mud\]\(https:\/\/polyhaven\.com\/a\/mud\) \| surface \| Rob \|\n$/);
+  assert.equal(noted(once, { name: 'mud', kind: 'surface', title: 'Mud', by: 'Rob' }), once);
+});
+
+const shade = code => JSON.stringify({ nodes: [{ new: 'MeshInstance3D', material_override: { new: 'ShaderMaterial', shader: { new: 'Shader', code } } }] });
+const REFUSED = {
+  include: '#include "/tmp/x.tres"\nvoid fragment(){}', 'include after a space': '  # include "res://x.gd"\nvoid fragment(){}', 'include in a comment': '/* */#include "x"\nvoid fragment(){}', define: '#define A while\nvoid fragment(){}',
+  while: 'void fragment(){while(true){}}', 'while after a comment': 'void fragment(){while/**/(true){}}', do: 'void fragment(){do {} while(true);}',
+  'while behind a comment mark in a text': 'uniform int x : hint_enum("//","b") = 0; void fragment(){while(true){}}', 'while after a return': 'void fragment(){//\r while(true){}}',
+};
+const RIGHT = 'float n(vec2 p){float v=0.0;for(int i = 0; i < 5; i++){v+=sin(p.x*float(i));}return v;} // do it while you can\nvoid fragment(){ALBEDO=vec3(n(UV));}';
+
+test('a scene is only data: a shader opens no file and always ends', async () => {
+  const { dataOnly } = await import('../templates/plugins/godot/skills/godot/play.mjs');
+  for (const [name, code] of Object.entries(REFUSED)) assert.throws(() => dataOnly(shade(code)), /shader can't be used/, name);
+  assert.throws(() => dataOnly(shade(['#include "x"'])), /shader can't be used/);
+  assert.throws(() => dataOnly('{ nodes: }'), /no JSON/);
+  assert.equal(dataOnly(shade(RIGHT)), shade(RIGHT));
+});
+
+const engine = [process.env.GODOT, ...(process.env.PATH ?? '').split(delimiter).map(d => join(d, 'godot'))].find(f => f && existsSync(f));
+test('Godot itself refuses them too, and a model that names other files', { skip: !engine && 'there is no Godot here' }, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'godot-scene-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const refused = { ...REFUSED,
+    'a counter that goes back': 'void fragment(){for(int i=0;i<8;i++){if(true){}else (i)=0;}}',
+    'a counter in many brackets': `void fragment(){for(int i=0;i<8;i++){${'('.repeat(30)}i${')'.repeat(30)}--;}}`,
+    'calls that double': `${Array.from({ length: 26 }, (_, i) => `float f${i}(float x, float a[(2)]){return ${i ? `f${i - 1}(f${i - 1}(x,a),a)` : 'x'};}`).join('\n')}\nvoid fragment(){}` };
+  const good = [RIGHT, `void fragment(){float a=0.0;${'for(int i=0;i<32;i++){a+=0.01;}'.repeat(3)}ALBEDO=vec3(a);}`, 'float h(vec2 p){vec2 i=floor(p);return i.x;}\nvoid fragment(){float a=0.0;for(int i=0;i<8;i++){a+=h(UV);}ALBEDO=vec3(a);}'];
+  const uris = { 'a.png': true, 'textures/a%20b.jpg': true, 'a.bin': true, 'data:image/png;base64,AA': true, 'x.tres': false, '../a.png': false, '%2e%2e/a.png': false, '/a.png': false, 'res://a.png': false, 'x.gd': false, 'gone.png': false };
+  mkdirSync(join(dir, 'textures'));
+  for (const f of ['a.png', 'textures/a b.jpg', 'a.bin', 'x.tres', 'x.gd']) writeFileSync(join(dir, f), 'x');
+  const glb = json => { const b = Buffer.from(json), h = Buffer.alloc(20); h.write('glTF'); h.writeUInt32LE(b.length, 12); h.write('JSON', 16); return Buffer.concat([h, b]); };
+  const models = Object.entries(uris).flatMap(([uri, ok], i) => { const text = JSON.stringify({ images: [{ uri }] }); writeFileSync(join(dir, `${i}.gltf`), text); writeFileSync(join(dir, `${i}.glb`), glb(text)); return [[join(dir, `${i}.gltf`), ok], [join(dir, `${i}.glb`), ok]]; });
+  // plain text that calls itself a glb is read as what it is
+  writeFileSync(join(dir, 'text.glb'), `{"aaaaaaaaaa    ": {}, "images":[{"uri":"../x.tres"}]}`);
+  models.push([join(dir, 'text.glb'), false]);
+  writeFileSync(join(dir, 'project.godot'), 'config_version=5\n');
+  writeFileSync(join(dir, 'ask.json'), JSON.stringify({ codes: [...Object.values(refused), ...good], models: models.map(([f]) => f) }));
+  writeFileSync(join(dir, 'ask.gd'), `extends SceneTree
+func _initialize():
+	var s = load(${JSON.stringify(join(kit, 'templates/plugins/godot/skills/godot/scene.gd'))})
+	var ask = JSON.parse_string(FileAccess.get_file_as_string("res://ask.json"))
+	print("@", JSON.stringify([ask.codes.map(func(c): return s._harmless(c)), ask.models.map(func(m):
+		var all = s._whole(m)
+		return all.size() > 0 and all.get_string_from_ascii().count('"uri":"data:') + (1 if m.ends_with('.glb') else 0) > 0)]))
+	quit()
+`);
+  const ran = spawnSync(engine, ['--headless', '--path', dir, '--script', join(dir, 'ask.gd')], { encoding: 'utf8', env: { ...process.env, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir } });
+  const said = /^@(.*)$/m.exec(ran.stdout)?.[1];
+  assert.ok(said, ran.stdout + ran.stderr);
+  const [codes, alone] = JSON.parse(said);
+  assert.deepEqual(Object.fromEntries(Object.keys(refused).map((k, i) => [k, codes[i]])), Object.fromEntries(Object.keys(refused).map(k => [k, false])));
+  assert.deepEqual(codes.slice(-good.length), good.map(() => true));
+  assert.deepEqual(models.map(([f], i) => [f, alone[i]]), models);
 });

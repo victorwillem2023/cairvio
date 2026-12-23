@@ -84,6 +84,7 @@ import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
+import { godotEngine, hasGodot } from '../engine/engine';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
@@ -191,7 +192,11 @@ const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('us
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }));
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
+  const script = join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', 'play.mjs');
+  // without Godot the looks of a game are drawn, like those of any app
+  return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
+});
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -1564,7 +1569,7 @@ function run(): Promise<void> {
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
-      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
+      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: (path) => { store.addProject(path); },

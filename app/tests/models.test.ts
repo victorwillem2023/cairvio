@@ -17,6 +17,7 @@ function web(over: (f: ReturnType<typeof sofa>) => unknown = (f) => f) {
   const answers: Record<string, () => string> = {
     '/assets?type=models': () => JSON.stringify({ sofa_02: { name: 'Sofa 02', categories: ['seating'], tags: ['leather'], description: 'A sofa', dimensions: [1800, 820, 710] }, lamp_01: { name: 'Lamp 01', tags: ['sofa'], dimensions: [100, 100, 400] } }),
     '/assets?type=textures': () => JSON.stringify({ oak: { name: 'Oak floor', dimensions: [2000, 2000] } }),
+    '/assets?type=hdris': () => JSON.stringify({ dusk: { name: 'Dusk', tags: ['evening'] } }), '/files/dusk': () => JSON.stringify({ hdri: { '2k': { hdr: file('dusk.hdr', 'light') } } }), '/dusk.hdr': () => 'light',
     '/files/sofa_02': () => JSON.stringify(over(sofa())),
     '/files/oak': () => JSON.stringify({ Diffuse: { '1k': { jpg: file('oak.jpg', 'brown') } } }),
     '/sofa.gltf': () => GLTF, '/sofa.bin': () => 'shape', '/sofa.jpg': () => 'look', '/oak.jpg': () => 'brown',
@@ -42,6 +43,16 @@ describe('ready-made models', () => {
     expect(found.find((f) => f.name === 'sofa_02')!.size).toEqual([1.8, 0.71, 0.82]);
     expect((await models.find('floor', 'surface'))[0]).toMatchObject({ name: 'oak', size: [2, 0, 2] });
     expect(await models.find('submarine', 'model')).toEqual([]);
+  });
+
+  it('and skies stand at one place, by their name alone', async () => {
+    const { models, folder } = web();
+    expect(await models.find('evening', 'sky')).toMatchObject([{ name: 'dusk', what: 'sky' }]);
+    expect(await models.placeOf('dusk', 'sky')).toBe(join(folder, 'skys', 'dusk', 'sky.hdr'));
+    expect(await models.placeOf('sofa_02', 'model')).toBe(join(folder, 'models', 'sofa_02', 'model.gltf'));
+    expect(await models.placeOf('oak', 'surface')).toBe(join(folder, 'surfaces', 'oak', 'colour.jpg'));
+    expect(await models.placeOf('couch', 'model')).toBe(join(shipped, 'kaykit', 'couch.glb'));
+    await expect(models.placeOf('../x', 'model')).rejects.toThrow(/no model/);
   });
 
   it('that come with the program are all there, and need no web', async () => {

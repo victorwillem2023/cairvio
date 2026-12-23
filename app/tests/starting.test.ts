@@ -26,7 +26,7 @@ function starts({ think = practiceThinker(0), make = practiceMaker() }: { think?
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   const tools = {
     think, maker: make, place: async (path: string, p: CodePlace) => { places.push([path, p]); if (p.address === 'wrong') throw Error('This is not an address.'); }, made: (p: string) => { made.push(p); }, changed: () => undefined,
-    draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) },
+    draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v), beside: async (id: string, name: string) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
   };
   const file = join(dir, 'starts.json');
   return { dir, made, places, studio, file, tools, all: new Starts(file, tools) };

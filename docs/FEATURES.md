@@ -250,13 +250,16 @@ These come with Cairvio as plugins, ready to add: in the app under Settings, Plu
 | Tool | For | Through | Tried |
 | --- | --- | --- | --- |
 | `blender` | 3D models and animation | [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Yes, on Linux |
-| `godot` | A game engine for 2D and 3D | [Godot MCP Runtime](https://github.com/Erodenn/godot-mcp-runtime) | Yes, on Linux |
+| `godot` | A game engine for 2D and 3D | [Godot MCP Runtime](https://github.com/Erodenn/godot-mcp-runtime), and Cairvio's own script to look and play | Yes, on Linux |
 | `unity` | A game engine for 2D and 3D | [MCP for Unity](https://github.com/CoplayDev/unity-mcp) | Only that its server starts |
 | `unreal` | A game engine for large 3D games | [The server in Unreal Engine](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | No |
+| `scans` | 3D models, surfaces and skies, scanned from real ones | [Poly Haven](https://polyhaven.com), free to use, also in what you sell (CC0) | Yes |
 | `levels` | Maps for 2D games, for the free editor [Tiled](https://www.mapeditor.org) | Cairvio's own script | Yes, compared with Tiled |
 | `music` | Music and sounds, as WAV files | Cairvio's own script | Yes, but nobody has judged the sound |
 
 - **Blender** runs code of the agent. Its safe mode is on and stops most risky code, but not all: a script can still get around it. While Blender is open, other programs on your computer can reach its add-on too. What it sends about its use is switched off. Its add-on still asks GitHub for a newer version each time Blender opens, and installs one only when you press it. [Blender's own server](https://projects.blender.org/lab/blender_mcp) works too, but has no such safe mode, so Cairvio doesn't offer it.
+- **Godot** can be played by your agent: it jumps to a spot, presses keys and looks at pictures of the game while it builds, and plays many whole games in seconds without a picture to see how hard it is. It also finds the slowest moments of the game and the parts that cost the most to draw. What you saved in the game stays out of it. On Windows and Mac a window of the game opens far outside your screen for the pictures.
+- **Free scans** says how big each model is, how many triangles it has and how much there is to fetch. Where each came from is written in `SOURCES.md` beside it.
 - **Versions stand still.** Blender, Godot and Unity's tools are started in the exact version you said yes to, with nothing they use newer than one fixed day. Unreal's tool is part of Unreal itself. A newer one comes with a newer Cairvio, and asks again.
 - **Your models in a 3D scene.** A `.glb` in `~/.cairvio/models` can be used in the Studio by its name, like a ready-made model. Use only letters, digits, hyphens and underscores in the name, at most 30 MB, and export without compression. Your backup keeps one copy of each, also of one you deleted. A scene shows it standing still, without its animation.
 

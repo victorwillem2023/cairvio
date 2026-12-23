@@ -32,7 +32,7 @@ export function practiceThinker(pace = 1500): Thinker {
 
 export function practiceMaker(): Maker {
   const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Practice', '-c', 'user.email=practice@example.invalid', ...args], { cwd: dir, stdio: 'ignore', windowsHide: true });
-  const write = (dir: string, files: Record<string, string>) => { for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); } };
+  const write = (dir: string, files: Record<string, string | Buffer>) => { for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); } };
   return {
     async make(s, parent) {
       const path = join(parent, folderFor(s.name));

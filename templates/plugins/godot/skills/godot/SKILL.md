@@ -11,11 +11,32 @@ Call `check_project`. When it finds no Godot: it is free, about 70 MB. On Window
 ## Working
 1. Scenes and nodes through the tools (`create_scene`, `add_node`, `attach_script`); scripts as ordinary files.
 2. `validate` every script and scene you changed, all in one call.
-3. `run_project` with `background: true`, `simulate_input` the keys a player presses, `take_screenshot`, and read `get_debug_output`. Then `stop_project`, always.
+3. Look at it with `play.mjs`, below. To try something that has to go on while you think: `run_project` with `background: true`, `simulate_input` the keys a player presses, `take_screenshot`, and read `get_debug_output`. Then `stop_project`, always.
 4. Before the checks run: `godot --headless --path <game> --import`. Godot writes `.uid` and `.import` files by itself, and they belong in the commit; when they come after the checks, the work counts as changed.
 5. Say what you saw on the screen. That the game runs says nothing about whether it plays well: that is for the person to try.
 
 `run_script` runs any code inside the game. Use it only to read a value or to set up a moment to test, never on files of the computer.
+
+## Look at it while you build
+`play.mjs` stands beside this file, and stays there. It plays the game without the person and keeps nothing it saves.
+
+`node <folder>/play.mjs look <game> Right:2 Right+Space:0.5 go:300 by:careful:3` gives a picture and the numbers of the game after each step. Keys have Godot's names, or are actions of the game; `wait:1`, `click:0.5,0.4` (from the left and the top) and `turn:engine=1.2` work too. Do this after each change that can be seen, at more than one spot, read the pictures, and repair what you see before you show anything. Add `--web` when the game is meant for the browser or is shown beside the talk: light and shadow can differ there.
+
+`node <folder>/play.mjs runs <game> --by careful,bold --turn engine=0.8,1,1.2 --times 5` plays whole games without a picture, many in seconds, and says how each way ended. Use it to tune how hard a game is, before and after. A player that always holds one key shouldn't win, and a careful one shouldn't always lose. It says nothing about fun.
+
+`node <folder>/play.mjs speed <game> by:careful:30` finds what makes a game stutter: the slowest frames, not the average, and which parts cost the most to draw. Run it before you call a game done, with `--web` for the browser. What helps: one mesh for parts that move together, `MultiMesh` for many of the same, building new land over several frames, and `scaling_3d/scale` below 1 on large screens. On the web leave `audio/general/default_playback_type.web` as it is.
+
+For the numbers, jumping and playing by itself the game has a small `play.gd` next to `project.godot`, or in its `tests` folder. Leave out what a game has no use for:
+```gdscript
+extends RefCounted
+# `end` says why the game is over, and is empty until then
+func state(game: Node) -> Dictionary: return { "metres": int(game.far), "end": game.over }
+func go(game: Node, spot: String) -> void: game.start_at(float(spot))
+func turn(game: Node, key: String, value: float) -> void: game.feel[key] = value
+# the keys a player holds now, asked at each frame. `how` is a way to play, like careful or bold
+func by(game: Node, how: String) -> Array: return ["Right"] if how == "bold" or game.tilt < 0.5 else ["Left"]
+```
+`game` is the root of the main scene. Move the game on only by the `delta` it gets, never by the clock of the computer, or it plays differently here. Take chance from `randf()` and its kind without `randomize()`, so a run can be played again with `--seed`.
 
 ## Beside the talk
 Cairvio shows a Godot game while you work on it, and its playtester, rewind and feel sliders work there. It needs the game as a web page:

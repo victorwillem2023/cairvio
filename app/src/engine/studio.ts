@@ -7,7 +7,8 @@ import type { Style } from '../shared/scene';
 import { filesIn, readReel } from '../shared/reel';
 import type { Like } from '../shared/types';
 import { keepLast, TIDY } from '../shared/kinds';
-import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
+import { besideIn, godotIn, type Engine } from './engine';
+import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
 /** Why no scene can be drawn here at all, so an agent has no use for going on. */
@@ -27,7 +28,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '') {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -73,6 +74,24 @@ export class Studio {
     mkdirSync(join(this.folder, id, 'a'), { recursive: true });
     writeFileSync(join(this.folder, id, 'a', name), bytes);
     return `a/${name}`;
+  }
+  /** The scene a picture from a game engine was made of, or null for any other picture. */
+  sceneOf(id: string, name: string): string | null {
+    this.get(id);
+    const file = join(this.folder, id, 'a', `${name}.scene.json`);
+    return /^[\da-f]{16}\.\w+$/.test(name) && existsSync(file) ? readFileSync(file, 'utf8') : null;
+  }
+  private engineFor(id: string, made: NonNullable<Awaited<ReturnType<Studio['engine']>>>, from: Sheet | undefined): NonNullable<DrawWork['engine']> {
+    return {
+      scenes: besideIn(from?.html ?? '').flatMap((name) => { const scene = this.sceneOf(id, name); return scene === null ? [] : [{ address: `a/${name}`, scene }]; }),
+      picture: async (scene) => {
+        const { png, trouble } = await made.make(scene);
+        if (!this.all.has(id)) throw Error('The person stopped this.');
+        const jpeg = made.jpeg(png), address = this.keep(id, jpeg, 'image/jpeg');
+        this.write(id, `${address}.scene.json`, scene);
+        return { address, trouble, shot: { data: jpeg.toString('base64'), mimeType: 'image/jpeg' } };
+      },
+    };
   }
   async kept(id: string, name: string): Promise<{ bytes: Buffer; kind: string }> {
     this.get(id);
@@ -155,9 +174,10 @@ export class Studio {
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' }, cant = '';
     try {
+      const engine = now.looks && godotIn(now.project) ? await this.engine(now.project).catch(() => null) : null;
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
-        folder: now.project, fonts, shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
         ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },

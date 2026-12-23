@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "scans",
+  "version": "1.0.0",
+  "description": "Your agent searches free 3D models, surfaces and skies, looks at them, and puts the ones that fit in your game, with where they came from.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Free scans",
+      "use": "3D models, surfaces and skies",
+      "by": "Cairvio, powered by Poly Haven: all of it free to use, also in what you sell (CC0)",
+      "web": "https://polyhaven.com",
+      "needs": [
+        {
+          "name": "Node.js",
+          "web": "https://nodejs.org/",
+          "programs": [
+            "node"
+          ]
+        }
+      ]
+    }
+  }
+}

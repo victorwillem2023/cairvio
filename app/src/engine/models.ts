@@ -19,6 +19,8 @@ export const SURFACE = { 'colour.jpg': 'Diffuse', 'rough.jpg': 'Rough', 'relief.
 type Listed = Record<string, { name?: string; description?: string; tags?: string[]; categories?: string[]; dimensions?: number[]; type?: number }>;
 interface File { url: string; md5: string; size: number; include?: Record<string, File> }
 type What = Found['what'];
+/** What Poly Haven calls each kind. */
+const THEIRS: Record<What, string> = { model: 'models', surface: 'textures', sky: 'hdris' };
 /** What a picture is by its first letters, whatever its name says. */
 const kindOf = (b: Buffer) => (b.subarray(1, 4).toString('latin1') === 'PNG' ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null);
 
@@ -94,10 +96,10 @@ export class Models {
     if (what === 'model' && (!from || from === 'own')) for (const f of await this.owned(asked, from === 'own')) add(f, `${f.name.replace(/[-_]+/g, ' ')} ${f.name}`, '', 1);
     if (what === 'model' && (!from || from === 'kaykit')) for (const [name, { about, size }] of Object.entries(this.own)) add({ from: 'kaykit', name, title: about.split(',')[0]!, about, size, what }, about, '');
     if (!from || from === 'polyhaven') {
-      const all = await this.list(what).catch((e) => { if (from || what === 'surface') throw e; return {} as Listed; });
+      const all = await this.list(what).catch((e) => { if (from || what !== 'model') throw e; return {} as Listed; });
       for (const [name, a] of Object.entries(all)) {
         const [w = 1000, d = w, h = w] = a.dimensions ?? [];
-        const size = (what === 'model' ? [w, h, d] : [w, 0, d]).map((mm) => Math.round(mm / 10) / 100) as Found['size'];
+        const size = (what === 'model' ? [w, h, d] : what === 'sky' ? [0, 0, 0] : [w, 0, d]).map((mm) => Math.round(mm / 10) / 100) as Found['size'];
         if (NAME.test(name)) add({ from: 'polyhaven', name, title: a.name ?? name, about: (a.description ?? '').slice(0, 160), size, what }, `${a.name ?? ''} ${name} ${(a.categories ?? []).join(' ')}`, (a.tags ?? []).join(' '));
       }
     }
@@ -174,6 +176,15 @@ export class Models {
     return readFile(join(await this.fetched(maker, name, Object.hasOwn(SURFACE, path) ? 'surface' : 'model'), maker === 'kaykit' ? `${name}.glb` : path));
   }
 
+  /** The file or folder of something by its name alone, fetched first when it isn't here yet. The person's own comes before what others made. */
+  async placeOf(name: string, what: What): Promise<string> {
+    if (!NAME.test(name)) throw Error(`There is no ${what} "${name}".`);
+    if (what === 'model' && this.mine && existsSync(join(this.mine, `${name}.glb`))) return join(await this.fetched('own', name, what), `${name}.glb`);
+    if (what === 'model' && Object.hasOwn(this.own, name)) return join(await this.fetched('kaykit', name, what), `${name}.glb`);
+    const at = await this.fetched('polyhaven', name, what);
+    return what === 'model' ? join(at, 'model.gltf') : what === 'sky' ? join(at, 'sky.hdr') : join(at, 'colour.jpg');
+  }
+
   /** The folder it is in. */
   fetched(from: From, name: string, what: What): Promise<string> {
     if (from === 'own') return what === 'model' ? this.ownFile(name).then(() => this.mine!) : Promise.reject(Error('Only models can be your own.'));
@@ -195,7 +206,8 @@ export class Models {
     if (what === 'model') {
       const main = all.gltf?.['1k']?.gltf;
       if (main) files.push(['model.gltf', main], ...Object.entries(main.include ?? {}));
-    } else for (const [path, key] of Object.entries(SURFACE)) { const f = all[key]?.['1k']?.jpg; if (f) files.push([path, f]); }
+    } else if (what === 'sky') { const f = all.hdri?.['2k']?.hdr; if (f) files.push(['sky.hdr', f]); }
+    else for (const [path, key] of Object.entries(SURFACE)) { const f = all[key]?.['1k']?.jpg; if (f) files.push([path, f]); }
     if (!files.length || (what === 'surface' && files[0]![0] !== 'colour.jpg')) throw Error(`Poly Haven has "${name}", but not in a form that fits here. Take another one.`);
     if (files.reduce((n, [, f]) => n + f.size, 0) > MOST) throw Error(`"${name}" is too heavy for a scene. Take another one.`);
     const half = `${to}.${randomUUID()}`;
@@ -225,10 +237,10 @@ export class Models {
     const age = await stat(file).then((s) => Date.now() - s.mtimeMs, () => Infinity);
     const kept = () => readFile(file, 'utf8').then((t) => JSON.parse(t) as Listed);
     let all: Listed;
-    if (age < FRESH) all = await kept().catch(() => this.json(`${API}/assets?type=${what === 'model' ? 'models' : 'textures'}`) as Promise<Listed>);
+    if (age < FRESH) all = await kept().catch(() => this.json(`${API}/assets?type=${THEIRS[what]}`) as Promise<Listed>);
     else {
       try {
-        all = await this.json(`${API}/assets?type=${what === 'model' ? 'models' : 'textures'}`) as Listed;
+        all = await this.json(`${API}/assets?type=${THEIRS[what]}`) as Listed;
         await mkdir(this.folder, { recursive: true });
         await writeFile(file, JSON.stringify(all));
       } catch (e) { if (age === Infinity) throw e; all = await kept(); }

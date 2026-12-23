@@ -8,7 +8,7 @@ import { runtimeRoot } from './project.mjs';
 
 const FOLDER = join(runtimeRoot, 'templates', 'plugins');
 /** The order in which they are shown. */
-const NAMES = ['blender', 'godot', 'unity', 'unreal', 'levels', 'music'];
+const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music'];
 
 const isFile = f => { try { return statSync(f).isFile(); } catch { return false; } };
 const onPath = (program, env) => (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean).some(d => (process.platform === 'win32' ? ['.exe', '.cmd', '.bat'] : ['']).some(e => isFile(join(d, program + e))));

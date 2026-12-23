@@ -7,6 +7,7 @@ import { saidBefore } from '../shared/story';
 import { corrected, keptOwn, toBrief } from './brief';
 import type { Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
+import { besideIn } from './engine';
 import { git } from './changes';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
@@ -135,14 +136,16 @@ Each rule of the app has one home, in ${cell(pieces.find((p) => p.id === 'rules'
 /** The colours of a drawing, by day and by night, from the variables it was asked to use. */
 export const tasteOf = (html: string, look: Pick<Version, 'name' | 'idea'>): Taste => ({ name: look.name, idea: look.idea, colours: coloursOf(html) });
 
-export function stylePage(s: Start, t: Taste, date: string): string {
+/** `scene`: what the picture of the game was made of, when it came from its engine. */
+export function stylePage(s: Start, t: Taste, date: string, scene = ''): string {
   return `# ${cell(s.name)}: style
 
 The style every screen follows. Change this page in the same commit as a new colour, size or component.
 
 ## Look
 - **${cell(t.name)}.** ${cell(t.idea)}
-- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet.
+- **The screen it comes from.** docs/design/first-screen.html, picked by the owner. Letters, sizes, corners and spaces are in its style sheet.${scene ? `
+- **The world comes from Godot itself.** The picture in that screen was made of ${scene}: Godot's own nodes with their properties, and the names of ready-made models, surfaces and skies. Most are of Poly Haven; a model it doesn't have is of KayKit or the person's own, so ask for it. Build the first scene of the game from it, so that it looks like this picture.` : ''}
 
 ## Colour
 | Name | By day | By night |
@@ -168,7 +171,7 @@ export const ownCairvio = own('cairvio');
 export const ownPackages = (cwd: string) => own('npm')(cwd, ['install', '--no-audit', '--no-fund']);
 
 const TAKEN_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
-export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string>, says: string): Promise<void> }
+export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string | Buffer>, says: string): Promise<void> }
 
 export async function commit(project: string, files: string[], says: string) {
   try {
@@ -180,7 +183,7 @@ export async function commit(project: string, files: string[], says: string) {
     throw Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
   }
 }
-function write(project: string, files: Record<string, string>) {
+function write(project: string, files: Record<string, string | Buffer>) {
   for (const [path, body] of Object.entries(files)) { mkdirSync(dirname(join(project, path)), { recursive: true }); writeFileSync(join(project, path), body); }
 }
 
@@ -220,7 +223,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 interface Tools {
   think: Thinker;
   maker: Maker;
-  draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string> };
+  draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
@@ -451,7 +454,14 @@ export class Starts {
       await this.plan(id);
       const now = this.get(id);
       const taste = tasteOf(html, v);
-      await this.tools.maker.keep(now, { 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10)), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
+      const beside: Record<string, string | Buffer> = {};
+      let scene = '';
+      for (const name of besideIn(html)) {
+        const one = await this.tools.draw.beside(s.drawing!, name);
+        beside[`docs/design/a/${name}`] = one.bytes;
+        if (one.scene !== null) { scene = `docs/design/a/${name}.scene.json`; beside[scene] = one.scene; }
+      }
+      await this.tools.maker.keep(now, { ...beside, 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10), scene), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
       this.tools.likes?.picked(this.tools.draw.get(s.drawing!), v.id);
       this.did(id, { kind: 'yes', text: '', version: v.id });
       this.set(id, { taste });

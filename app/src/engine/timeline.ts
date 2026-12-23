@@ -1,7 +1,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Stage, Step } from '../shared/types';
-import { asksToBuild, plainYes, withoutAsk } from './ask';
+import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
@@ -171,9 +171,12 @@ function reach(t: Timeline, stage: Stage): Timeline {
   let next: Timeline = { ...t, stages: [...t.stages, stage] };
   // The plan and the checks have a card of their own that says it.
   const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state !== 'older');
-  if (stage === 'plan' && plan >= 0) return answered(next, 'approved');
-  // Without a card nothing saves the plan, and the work just starts. A plan the person never answered isn't one they said yes to.
-  if (plan >= 0) next = answered(next, t.items.slice(plan).some((it) => it.kind === 'you') ? 'approved' : 'older');
+  if (plan >= 0) {
+    // Without a card nothing saves the plan, and the work just starts. A plan the person never said yes to isn't called approved.
+    const said = t.items.slice(plan).findLast((it) => it.kind === 'you');
+    next = answered(next, said?.kind === 'you' && agreed(said.text, stage === 'plan' || stage === 'build') ? 'approved' : 'older');
+    if (stage === 'plan') return next;
+  }
   if (stage === 'check' && t.items.some((it) => it.kind === 'checks')) return next;
   return add(next, { id: newId('s'), kind: 'stage', stage });
 }
@@ -181,7 +184,9 @@ function reach(t: Timeline, stage: Stage): Timeline {
 function said(t: Timeline, text: string): Timeline {
   const url = openLine(text);
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
-  if (t.stages.length || !asksToBuild(text)) return add(t, { id: newId('a'), kind: 'say', text });
+  const asks = t.stages.length ? null : asksToBuild(text);
+  // a small question doesn't push away the plan that waits
+  if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text });
   const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
   return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
 }

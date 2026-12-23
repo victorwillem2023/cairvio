@@ -431,17 +431,29 @@ describe('the question at the end of a turn', () => {
     expect(askFrom('All good. Shall I go on?', 'q')).toMatchObject({ title: 'Shall I go on?', choices: [{ key: 'yes' }] });
     for (const ask of ['Shall I go ahead and make this change?', 'Would you like me to build it?', 'Does this look right?', 'try the map files (#985) first?', 'I’ll keep the old one, is that okay?']) expect(keys(`Needed from you: ${ask}`)).toEqual(['yes']);
     expect(keys('Reply "yes" to go ahead.')).toEqual(['yes']);
+    expect(keys('Shall I rename the "Push" button to "Publish"?')).toEqual(['yes']);
   });
   it('offers no yes where a yes says nothing', () => {
     for (const ask of ['Shall I build it, or draw it first?', 'Want me to use red? Or is blue better?', 'Which colour do you want?', 'Which one shall I build?']) expect(keys(ask)).toEqual([]);
     expect(askFrom('Needed from you:\n1. Shall I keep the old page?\n2. Tell me the colour', 'q')).toMatchObject({ title: '2 things need your answer', choices: [] });
     expect(keys('Needed from you:\n1. Lines look better\n2. Pictures look better')).toEqual(['1', '2']);
   });
+  it('offers nothing in doubt, because a yes also opens the commit', () => {
+    for (const ask of [
+      'Shall I add a test for this before I commit?', 'Should I wait until you tried it before I commit?', 'Is there anything you want me to change before I commit?', 'Do you want me to show you the diff before I push?',
+      'Shall I push the title a bit lower?', 'Can I push notifications to everyone who signed up?', 'Should I commit to one colour everywhere?', 'Shall I commit it but not push it yet?', 'Shall I commit this and leave the push for later?',
+      'Should the button say "Done"?', 'What should happen when someone presses "OK"?', 'Then type "yes" in the terminal.', 'Please type "done" in the terminal when it asks.',
+      'Anything else you want me to change?', 'Is there a colour you want me to use?', 'Shall I build it, and what should it be called?', 'Can I ask which city you live in?', 'Can I see a screenshot of it?', 'May I have the address of the server?', 'Shall I use red / blue?',
+      'Does this look broken on your phone too?', 'Which approval screen do you mean?', 'Who approves a new rider?', '1. Which colour should late rides get?\n2. Shall I go ahead?', 'Shall I build it? Or do you want me to draw it first?',
+    ]) expect([ask, keys(ask) ?? []]).toEqual([ask, []]);
+  });
   it('sends the word a commit or a push waits for, never a bare yes', () => {
     expect(keys('It works. Shall I commit it?')).toEqual(['done']);
     expect(keys('Reply "commit" to go ahead.')).toEqual(['done']);
     expect(keys('Shall I push it to GitHub?')).toEqual(['push']);
     expect(keys('Shall I commit and push it?')).toEqual(['done', 'push']);
+    expect(keys('Can I commit this and push it to main?')).toEqual(['done', 'push']);
+    expect(keys('Shall I go ahead and commit the change to main?')).toEqual(['done']);
     expect(keys('Shall I make this change and commit it?')).toEqual(['yes']);
   });
   it('shows a closing question that needs words without buttons, and nothing when nothing is asked', () => {
@@ -471,8 +483,17 @@ describe('a plan without a card', () => {
     expect(plan(starts(youSaid(t, 'yes, but only on the list')))).toMatchObject({ state: 'approved' });
     expect(plan(starts(t))).toMatchObject({ state: 'older' });
   });
-  it('is no plan when a small question on the way asks for a yes', () => {
-    expect(plan(says(empty(), 'I read the list. Shall I look at the tests as well?'))).toBeUndefined();
+  it('is no plan the person refused, or only asked about', () => {
+    const t = says(empty(), PLAN);
+    for (const no of ['No, not this. Fix the login first.', 'What does this cost me?', 'wait, not yet']) expect([no, plan(starts(youSaid(t, no)))]).toMatchObject([no, { state: 'older' }]);
+    for (const yes of ['yes, please', 'sure', 'OK, do it', 'Sounds good!', 'Yes, build it']) expect([yes, plan(youSaid(t, yes))]).toMatchObject([yes, { state: 'approved' }]);
+  });
+  it('is no plan when a small question on the way asks for a yes, and leaves the one that waits', () => {
+    const long = 'I read the list and the page of a run, and I think I know where the time is written down.\n\n';
+    for (const ask of ['Shall I look at the tests as well?', 'Can I go ahead and look at your logs?', 'Shall I start the dev server so you can look?', 'Shall I run the build again?', 'Do you want me to explain the plan in more detail?']) expect([ask, plan(says(empty(), long + ask))]).toEqual([ask, undefined]);
+    expect(says(says(empty(), PLAN), `${long}Shall I fix it?`).items.filter((it) => it.kind === 'plan')).toMatchObject([{ state: 'open' }]);
+    expect(plan(says(empty(), `${long}- The list says it\n- The page says it\n\nDoes this look right?`))).toMatchObject({ state: 'open' });
+    expect(plan(says(empty(), `${long}Shall I proceed?`))).toMatchObject({ state: 'open' });
   });
 });
 

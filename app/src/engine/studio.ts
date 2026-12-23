@@ -9,6 +9,8 @@ import { keepLast, TIDY } from '../shared/kinds';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
+/** Why no scene can be drawn here at all, so an agent has no use for going on. */
+export const NO_3D = 'This computer can’t show 3D here.';
 const MOST_UNDO = 40;
 const KEPT = /^a\/[\da-f]{16}\.\w+$/;
 /** What can stand beside a drawing. An SVG is only ever shown as a picture, where nothing in it runs. */
@@ -124,7 +126,7 @@ export class Studio {
     const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(version ? { from: version } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
-    let end: Partial<Drawing> = { state: 'ready' };
+    let end: Partial<Drawing> = { state: 'ready' }, cant = '';
     try {
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
@@ -132,12 +134,18 @@ export class Studio {
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
-          return this.shots(id, this.put(id, round.id, s).id, now.shape, now.shape in TIDY || /data-theme=['"]?dark/.test(s.html), now.own).catch(() => []);
+          return this.shots(id, this.put(id, round.id, s).id, now.shape, now.shape in TIDY || /data-theme=['"]?dark/.test(s.html), now.own).catch((e: unknown) => {
+            if (!(e instanceof Error) || e.message !== NO_3D) return [];
+            cant = NO_3D;
+            stop.abort();
+            throw e;
+          });
         },
       });
     } catch (e) {
       end = stop.signal.aborted ? { state: 'ready' } : { state: 'stopped', why: e instanceof Error ? e.message : 'It stopped halfway.' };
     }
+    if (cant) end = { state: 'stopped', why: cant };
     this.busy.delete(id);
     const d = this.all.get(id);
     if (!d) return;

@@ -43,7 +43,7 @@ function guard(partition: string, web: boolean) {
 async function look(link: string, web: boolean): Promise<Peek | null> {
   const partition = web ? 'peek-web' : 'peek-app';
   guard(partition, web);
-  const win = new BrowserWindow({ ...SIZE, show: false, webPreferences: { offscreen: true, partition, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
+  const win = new BrowserWindow({ ...SIZE, show: false, webPreferences: { offscreen: true, partition, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, webgl: !web } });
   const page = win.webContents;
   page.setAudioMuted(true);
   page.setWindowOpenHandler(() => ({ action: 'deny' }));

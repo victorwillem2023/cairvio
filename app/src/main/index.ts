@@ -123,6 +123,8 @@ process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((p) => !/[\\
 
 declareDrawings();
 /** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
+// Without a usable graphics card Chromium draws 3D only with this. It is unsafe for pages of strangers, but scenes run only our script on checked data, and a page of the web gets no 3D (peek.ts).
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 const door = demo && process.connected ? new Door() : null;
 
 let win: BrowserWindow | null = null;

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { BrowserWindow, nativeImage, protocol } from 'electron';
 import { atNight, sizesOf, type Shot } from '../engine/draw';
 import type { Fonts } from '../engine/fonts';
-import { KINDS } from '../engine/studio';
+import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
@@ -98,9 +98,9 @@ export async function photograph(id: string, version: string, shape: Shape, size
         await win.loadURL(address);
         let drawn = false;
         for (let i = 0; i < 200 && !drawn; i++) {
-          const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p') ? 'none' : document.querySelector('img')?.complete ? 'drawn' : ''` }) as { result: { value?: string } };
-          if (result.value === 'none') throw Error('This computer can’t show 3D here.');
+          const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p')?.textContent ?? (document.querySelector('img')?.complete ? 'drawn' : '')` }) as { result: { value?: string } };
           drawn = result.value === 'drawn';
+          if (!drawn && result.value) throw Error(result.value === NO_3D ? NO_3D : 'This scene couldn’t be drawn.');
           if (!drawn) await new Promise((r) => setTimeout(r, 150));
         }
         if (!drawn) throw Error('The scene took too long to draw. Try again.');

@@ -5,7 +5,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { drawer, drawPrompt, type Drawer, type Sheet } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
-import { Studio } from '../src/engine/studio';
+import { NO_3D, Studio } from '../src/engine/studio';
 import { keepLast } from '../src/shared/kinds';
 import { act, readScene, readView, viewText, writeScene, type Scene } from '../src/shared/scene';
 
@@ -115,6 +115,20 @@ describe('a 3D scene in the studio', () => {
     expect(next.things[0]!.scale).toBeGreaterThan(1);
     expect(next.things.slice(1)).toEqual(readScene(was).things.slice(1));
     expect(studio.get(id).notes).toEqual([]);
+  });
+
+  it('stops with the reason when this computer can’t show 3D, and goes on without a picture for anything else', async () => {
+    const can = vi.fn(async (): Promise<never[]> => { throw Error(NO_3D); });
+    const { studio } = studioWith(practiceDrawer(0), can);
+    const id = studio.make('/p', 'scene', 'My living room');
+    await quiet(studio, id);
+    expect(studio.get(id)).toMatchObject({ state: 'stopped', why: NO_3D });
+    expect(can).toHaveBeenCalledTimes(1);
+    const slow = studioWith(practiceDrawer(0), vi.fn(async (): Promise<never[]> => { throw Error('The scene took too long to draw.'); })).studio;
+    const other = slow.make('/p', 'scene', 'My living room');
+    await quiet(slow, other);
+    expect(slow.get(other).state).toBe('ready');
+    expect(slow.get(other).rounds[0]!.versions).toHaveLength(3);
   });
 
   it('is made by an agent that hears what is wrong with it', async () => {

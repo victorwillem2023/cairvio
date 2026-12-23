@@ -190,6 +190,10 @@ test('your own 3D models are kept once, and one that can’t be copied holds not
   expect(readdirSync(join(all, 'models'))).toEqual(['chest.glb', 'hero.glb']);
   // their folder is lost: the backup may be all that is left of them
   rmSync(join(a.home, '.cairvio/models'), { recursive: true });
+  // a folder that can't be read is not an empty one
+  bad.folder = join(a.home, '.cairvio/models');
+  expect((await backUp(folder, 'PC a1b2', at, 1e12 + 7000)).missed).toContain('one or more of your own 3D models');
+  bad.folder = null;
   await backUp(folder, 'PC a1b2', at, 1e12 + 9000);
   expect(readdirSync(join(all, 'models'))).toEqual(['chest.glb', 'hero.glb']);
   expect(readdirSync(all).filter((n) => /^2001/.test(n) && existsSync(join(all, n, 'home/models')))).toEqual([]);

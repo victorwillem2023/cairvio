@@ -169,7 +169,7 @@ export async function reelFrames(id: string, version: string, size: { width: num
     const w = await mine.page.on;
     for (let i = from; i < to; i++) {
       const one = async () => { if (await w.run(`reelAt(${i / perSecond})`) === false) throw Error(CANT_PLAY); return w.picture({ format: 'jpeg', quality: 92 }); };
-      out.push(new Uint8Array(await within(PATIENCE, one(), 'The video stopped halfway. Try again.')));
+      out.push(new Uint8Array(await within(PATIENCE, one(), 'The video stopped halfway. One of its pictures takes too long to draw. Ask for a simpler one, or try again.')));
     }
   } catch (e) { if (filming === mine) close(); throw e; }
   if (filming === mine) mine.gone = setTimeout(close, 60_000);

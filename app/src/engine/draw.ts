@@ -229,7 +229,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
       shown.add(s.letter);
       w.doing(`Looking at how ${s.name} turned out`);
       const named = w.shape === 'scene' ? await shelf?.surfaces(readScene(s.html)).catch(() => []) : [];
-      return { content: [{ type: 'text' as const, text: `It is on the easel. ${shots.length ? 'This is how it looks. Check it before you go on.' : ''}${named?.length ? ` The surfaces of its models: ${named.join('; ')}.` : ''}${reel ? `\n${await heard(readReel(s.html))}` : ''}` }, ...shots.map((p) => ({ type: 'image' as const, ...p }))] };
+      return { content: [{ type: 'text' as const, text: `It is on the easel. ${shots.length ? 'This is how it looks. Check it before you go on.' : w.shape === 'video' ? 'No picture of it could be made. A shot may be too heavy to draw: use fewer shapes, copies and filters, and show it again.' : ''}${named?.length ? ` The surfaces of its models: ${named.join('; ')}.` : ''}${reel ? `\n${await heard(readReel(s.html))}` : ''}` }, ...shots.map((p) => ({ type: 'image' as const, ...p }))] };
     };
     const tried = (run: () => Promise<Awaited<ReturnType<typeof put>>>) => run().catch((e: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : 'That did not work.' }] }));
     const letter = z.string().describe(`One of: ${letters.join(', ')}`);

@@ -35,12 +35,15 @@ async function whole(to: string, fill: (next: string) => Promise<unknown>, next 
 
 /** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
 const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');
-const pagesIn = async (dir: string) => (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && !f.name.endsWith('.next')).map((f) => f.name);
+/** Whether it is there. A disk that can't be read for a moment is no answer: then this fails. */
+const isThere = (at: string) => stat(at).then(() => true, (e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });
+/** None when the folder isn't there, and it fails when it can't be read. */
+const pagesIn = async (dir: string) => (await isThere(dir) ? await readdir(dir, { withFileTypes: true }) : []).filter((f) => f.isFile() && !f.name.endsWith('.next')).map((f) => f.name);
 /** The project keeps sixty pages, each with a file beside it. They are big, so there is one copy of each and not one a day. */
 const PROOF = 'proof', PAGES = 120;
 /** The 3D models the person made are big too. One that is gone from their folder stays in the backup: this can be the only one left. */
 const MODELS = 'models';
-const modelsIn = async (dir: string) => (await readdir(dir).catch(() => [])).filter((f) => /^[^.].*\.glb$/i.test(f));
+const modelsIn = async (dir: string) => (await isThere(dir) ? await readdir(dir) : []).filter((f) => /^[^.].*\.glb$/i.test(f));
 /** One copy of each file. What can't be read holds the others up no more, and is told at the end. */
 async function keepOne(from: string, to: string, most: number, list = pagesIn) {
   const here = await list(from);
@@ -62,7 +65,9 @@ async function keepOne(from: string, to: string, most: number, list = pagesIn) {
 /** Adds the pages that aren't here. One that can't be written holds nothing else up. */
 async function addProof(from: string, project: string): Promise<{ pages: number; failed: boolean }> {
   let pages = 0, failed = false;
-  const names = await pagesIn(from), to = names.length ? await proofOf(project).catch(() => null) : null;
+  const names = await pagesIn(from).catch(() => null);
+  if (!names) return { pages, failed: true };
+  const to = names.length ? await proofOf(project).catch(() => null) : null;
   for (const f of names) {
     if (!to) return { pages, failed: true };
     if (existsSync(join(to, f))) continue;
@@ -73,8 +78,6 @@ async function addProof(from: string, project: string): Promise<{ pages: number;
 
 /** The pictures, films and sounds beside a drawing. They can be big and never change under their name, so there is one copy of each and not one a day. */
 const FILES = 'files';
-/** Whether it is there. A disk that can't be read for a moment is no answer: then this fails. */
-const isThere = (at: string) => stat(at).then(() => true, (e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; });
 /** The names in a folder; none when it isn't there, and it fails when it can't be read. */
 const namesAt = async (at: string) => (await isThere(at) ? (await readdir(at)).filter((n) => !n.endsWith('.next')) : []);
 /** The drawings with a folder of files. One of which that can't be seen counts too, so it is said. */
@@ -174,7 +177,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   if (last) await carryKeys(join(all, last, 'app', 'apk'), join(next, 'app', 'apk'));
   for (const name of THEIRS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
   await keepOne(join(cairvioHome(env), MODELS), join(all, MODELS), Infinity, modelsIn).catch(() => { made.missed.push('one or more of your own 3D models'); });
-  made.models = (await modelsIn(join(all, MODELS))).length;
+  made.models = await modelsIn(join(all, MODELS)).then((l) => l.length, () => 0);
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
@@ -307,7 +310,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const yes = await readFile(join(mine, 'plugins.json'), 'utf8').then((t) => (JSON.parse(t) as { plugins?: Record<string, { yes?: string }> }).plugins, () => undefined).catch(() => undefined);
   const off = came.filter((n) => !yes?.[n]?.yes).length;
   let models = 0, modelsLeft = false;
-  for (const f of await modelsIn(join(dirname(from), MODELS))) if (!existsSync(join(mine, MODELS, f))) try { await whole(join(mine, MODELS, f), (next) => copyFile(join(dirname(from), MODELS, f), next)); models++; } catch { modelsLeft = true; }
+  for (const f of await modelsIn(join(dirname(from), MODELS)).catch(() => { modelsLeft = true; return []; })) if (!existsSync(join(mine, MODELS, f))) try { await whole(join(mine, MODELS, f), (next) => copyFile(join(dirname(from), MODELS, f), next)); models++; } catch { modelsLeft = true; }
   if (made.models && !existsSync(join(dirname(from), MODELS))) says.push('Your own 3D models aren’t in this folder. They are in the folder “models” beside it.');
   if (modelsLeft) says.push('Not all your own 3D models could be put back.');
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));

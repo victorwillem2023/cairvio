@@ -55,7 +55,7 @@ export const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'tom', 'shaker', '
 export const MOTIONS: Motion[] = ['still', 'closer', 'away', 'left', 'right'];
 export const FRAMES: Record<Frame, { width: number; height: number }> = { wide: { width: 1920, height: 1080 }, tall: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } };
 export const LONGEST = 180;
-const MOST = { tracks: 14, clips: 200, shots: 24, notes: 600, played: 6000, drawn: 1500, shot: 40_000, /** Shapes in one shot, with each copy counted. */ shapes: 8000, /** Seconds of different notes on one track, and on all. */ sung: [400, 2500], /** Seconds of notes one after the other. */ laid: 30_000, text: 400_000 };
+const MOST = { tracks: 14, clips: 200, shots: 24, notes: 600, played: 6000, drawn: 1500, shot: 40_000, /** Shapes in one shot, with each copy counted. */ shapes: 8000, /** How often the rules of its style may be laid beside its shapes. */ matched: 200_000, /** Seconds of different notes on one track, and on all. */ sung: [400, 2500], /** Seconds of notes one after the other. */ laid: 30_000, text: 400_000 };
 /** The shortest a clip can be. */
 export const SHORTEST = 0.1;
 
@@ -114,11 +114,37 @@ const PASSED_ON = /fill|stroke|marker|--/;
 interface Drawn { tag: string; id: string; classes: string[]; uses: string[]; holds: Drawn[]; corners: number; all?: number }
 const refs = (s: string) => [...s.matchAll(/url\(\s*["']?#([\w.-]+)["']?\s*\)/gi)].map((m) => m[1]!);
 
+/** The text without what stands between these two signs. One that is never closed stays. */
+function without(s: string, open: string, close: string, instead = ''): string {
+  let out = '', at = 0;
+  for (;;) {
+    const from = s.indexOf(open, at), to = from < 0 ? -1 : s.indexOf(close, from + open.length);
+    if (to < 0) return out + s.slice(at);
+    out += s.slice(at, from) + instead;
+    at = to + close.length;
+  }
+}
+/** The shapes a rule can be for, looking only at the last word of each selector. When that says too little, it is for all. */
+function drawnBy(whom: string, every: Drawn[]): Drawn[] {
+  if (whom.includes('(')) return every;
+  const hit = new Set<Drawn>(), tags = new Set<string>(), classes = new Set<string>(), ids = new Set<string>();
+  for (const one of whom.split(',')) {
+    const last = one.trim().split(/[\s>+~]+/).at(-1)!.replace(/:.*|\[.*/s, '');
+    if (!last || last === '*' || /^(?:from|to|[\d.]+%)$/.test(last)) return every;
+    // one name of it is enough to look for: that finds a few too many and never too few
+    const id = /#([\w-]+)/.exec(last)?.[1], cls = /\.([\w-]+)/.exec(last)?.[1], tag = /^[a-zA-Z][\w-]*/.exec(last)?.[0];
+    if (id) ids.add(id); else if (cls) classes.add(cls); else if (tag) tags.add(tag); else return every;
+  }
+  for (const d of every) if (tags.has(d.tag) || ids.has(d.id) || d.classes.some((c) => classes.has(c))) hit.add(d);
+  return [...hit];
+}
+
 /** A drawn shot: one SVG where nothing runs and nothing is fetched. The page that shows it reads it as XML, so it has to be whole. */
 function shot(v: unknown, where: string): string {
   if (typeof v !== 'string') return wrong(where, 'should be the text of one SVG');
   if (v.length > 2 * MOST.shot) wrong(where, `is bigger than ${MOST.shot} characters`);
-  let still = v.trim().replace(/^<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->/g, '');
+  let still = v.trim().replace(/^<\?xml[^>]*>\s*/, '');
+  still = without(still, '<!--', '-->');
   if (!/^<svg[\s>]/.test(still) || !/<\/svg>$/.test(still)) wrong(where, 'should start with <svg and end with </svg>');
   const fetches = () => wrong(where, 'can’t start something or fetch something');
   if (/@import/i.test(still)) fetches();
@@ -162,29 +188,33 @@ function shot(v: unknown, where: string): string {
   if (odd) wrong(where, `has a tag that isn’t written right, at "${odd[0]}": each value stands between quotes`);
   for (const [, dec, hex] of rest.matchAll(/&#(?:(\d+)|x([\da-f]+));/gi)) { const n = dec ? Number(dec) : parseInt(hex!, 16); if (!(n === 9 || n === 10 || n === 13 || (n >= 32 && n < 0xd800) || (n >= 0xe000 && n <= 0x10ffff && n !== 0xfffe && n !== 0xffff))) wrong(where, 'holds a sign that can’t be in XML'); }
   // a few words can stand for thousands of shapes when a copy holds copies, so each is counted as often as it is drawn
-  const css = [...still.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!).join('\n').replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const css = without([...still.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!).join('\n'), '/*', '*/', ' ');
   if (/&#|\\/.test(css)) wrong(where, 'its style can’t have a sign written as a code');
-  const loose = css.replace(/([^{}]*)\{([^{}]*)\}/g, (_, whom: string, how: string) => {
-    const ids = refs(how);
-    if (!ids.length) return whom;
-    const hit = every.filter((d) => whom.split(',').some((one) => {
-      const last = one.trim().split(/[\s>+~]+/).at(-1)!.replace(/:.*|\[.*/s, ''), tag = /^[a-zA-Z][\w-]*/.exec(last)?.[0];
-      if (!last || /^(?:from|to|[\d.]+%)$/.test(last)) return true;
-      return (!tag || tag === d.tag) && [...last.matchAll(/\.([\w-]+)/g)].every((m) => d.classes.includes(m[1]!)) && [...last.matchAll(/#([\w-]+)/g)].every((m) => d.id === m[1]);
-    }));
+  const bits = css.split(/([{}])/);
+  let loose = '', matched = 0;
+  for (let i = 0; i < bits.length; i += 2) {
+    // a rule is what stands between two brackets without another in between; around it can stand an @media
+    if (bits[i + 1] !== '{' || bits[i + 3] !== '}') { loose += `${bits[i]}\n`; continue; }
+    const whom = bits[i]!, how = bits[i + 2]!, ids = [...new Set(refs(how))];
+    loose += `${whom}\n`;
+    i += 2;
+    if (!ids.length) continue;
+    const hit = drawnBy(whom, every);
+    // a long list of rules may not hold the program up: counting is done where the person works too
+    if ((matched += hit.length * ids.length) > MOST.matched) wrong(where, 'has a style with url(#name) for too many shapes: put the mask, pattern or filter on one group around them');
     for (const d of hit) d.uses.push(...ids);
     if (PASSED_ON.test(how) && hit.some((d) => d.holds.length || d.tag === 'use')) for (const id of ids) everywhere.add(id);
-    return whom;
-  });
+  }
   for (const id of refs(loose)) everywhere.add(id);
   const count = (d: Drawn): number => {
     if (d.all !== undefined) return d.all;
     d.all = 0;
     let all = 1;
-    for (const x of d.holds) all += count(x);
+    for (const x of d.holds) if ((all += count(x)) > MOST.shapes) return (d.all = all);
     // a marker is drawn at each corner
-    for (const id of d.tag ? new Set([...d.uses, ...everywhere]) : []) { const to = named.get(id); if (to && !/Gradient$/.test(to.tag)) all += count(to) * (to.tag === 'marker' ? Math.max(1, d.corners) : 1); }
-    return (d.all = Math.min(all, 1e9));
+    for (const id of d.tag ? new Set([...d.uses, ...everywhere]) : []) { const to = named.get(id); if (to && !/Gradient$/.test(to.tag)) all += count(to) * (to.tag === 'marker' ? Math.max(1, d.corners) : 1); if (all > MOST.shapes) break; }
+    // past the limit the rest makes no difference
+    return (d.all = all);
   };
   if (count(root) > MOST.shapes) wrong(where, `draws more than ${MOST.shapes} shapes, counting every copy, and every corner that has a marker`);
   if (!/^<svg[^>]*\sviewBox\s*=/.test(still)) wrong(where, 'needs a viewBox');

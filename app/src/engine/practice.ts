@@ -9,6 +9,9 @@ import { advise } from './health';
 import { isPointed } from './pointed';
 import { LOOKS, STOP } from './practice-start';
 import type { Reader } from './reader';
+import type { SecondLook } from './second';
+import type { Ways } from './ways';
+import { toStory, type Teller } from './story';
 import type { AgentQuery } from './session';
 
 /**
@@ -24,6 +27,7 @@ const PRACTICE_CARDS: Card[] = [
   { number: 3, title: 'Practise the plan limit', labels: ['practice'], column: 'Backlog', summary: 'See what happens when your plan runs out halfway.' },
   { number: 4, title: 'Practise a stop halfway', labels: ['practice'], column: 'Backlog', summary: 'See what happens when the agent closes by itself.' },
   { number: 5, title: 'Practise signing in again', labels: ['practice'], column: 'Backlog', summary: 'See what happens when Claude no longer knows you.' },
+  { number: 9, title: 'Practise the same mistake', labels: ['practice'], column: 'Backlog', summary: 'See what happens when the agent keeps failing the same way.' },
 ];
 
 /** The practice board follows what the person does in the practice sessions, like the real one follows the agents. */
@@ -47,6 +51,35 @@ export const practiceHealth = async (): Promise<Advised[]> => advise({
   fit: '6 modules; 1 change to the map approved in 90 days\n0 proposals waiting for the owner\nthe map still fits', proposals: '', drift: '',
 });
 
+/** How the practice change works, for the picture that moves. */
+export const practiceTeller = (pace = 2000): Teller => async () => {
+  await new Promise((r) => setTimeout(r, pace));
+  const ask = { from: 'You', to: 'The screens', carries: 'Bruges', many: 0, say: 'You type a place.' };
+  const find = { from: 'The screens', to: 'The route planner', carries: 'Bruges', many: 0, say: 'The planner looks for loops around it.' };
+  return toStory({ points: [
+    ...[ask, find, { from: 'The route planner', to: 'The screens', carries: '3 routes', many: 3, say: 'Three routes come back, wherever you are.' }, { from: 'The screens', to: 'You', carries: '3 routes', many: 3, say: 'You pick one of three.' }].map((p) => ({ ...p, side: 'before' })),
+    ...[ask, find, { from: 'The route planner', to: 'The route planner', carries: 'A city?', many: 0, say: 'It sees that Bruges is a city, with more good loops.' }, { from: 'The route planner', to: 'The screens', carries: '5 routes', many: 5, say: 'Five routes come back, the best one first.' }, { from: 'The screens', to: 'You', carries: '5 routes', many: 5, say: 'You pick one of five.' }].map((p) => ({ ...p, side: 'now' })),
+  ] });
+};
+
+/** Two other ways for any point of the practice plan. */
+export const practiceWays = (pace = 1200): Ways => async () => {
+  await new Promise((r) => setTimeout(r, pace));
+  return [
+    { what: 'Show four routes, so all fit on a phone', good: 'Nobody has to scroll', bad: 'One good loop stays hidden' },
+    { what: 'Show three, with a button for more', good: 'The list stays short', bad: 'Most people never press it' },
+  ];
+};
+
+/** What the other agent sees in the practice change, until the practice agent repaired it. */
+export const practiceSecond = (pace = 2400): SecondLook => async ({ patch }) => {
+  await new Promise((r) => setTimeout(r, pace));
+  return patch.includes('checked') ? [] : [
+    { what: 'A city without a name stops the app instead of showing three routes.', why: 'howMany reads place.name before it knows there is a place. Give back the usual three when the place is missing.', where: 'src/routes/options.ts:4', weight: 'fix' },
+    { what: 'The test would still pass if the best route came last.', why: 'It counts the routes and never looks at their order.', where: 'tests/options.test.ts:3', weight: 'advice' },
+  ];
+};
+
 /** The practice reader finds one difference in the change, and none once the practice agent settled it. */
 export function practiceReader(pace = 1600): Reader {
   const rest = () => new Promise((r) => setTimeout(r, pace));
@@ -57,7 +90,7 @@ export function practiceReader(pace = 1600): Reader {
     { asked: '', does: 'A route you saw stays the same for a minute, also after the roads change.', state: 'extra', where: 'src/server/app.ts:2' },
   ];
   return {
-    async work({ patch }) { await rest(); return patch.includes('cacheSeconds') ? work : work.slice(0, 3); },
+    async work({ patch, asked }) { await rest(); return patch.includes('cacheSeconds') && !asked.includes(work[3]!.does) ? work : work.slice(0, 3); },
     async page(_folder, path) {
       await rest();
       return /routes/.test(path) ? [
@@ -127,12 +160,13 @@ export const practiceSignIn = async () => { for (const id of said.keys()) signed
 
 export function practice(pace = 350): AgentQuery {
   return ({ prompt, options }) => {
-    const play = run(prompt, options ?? {}, pace);
-    return Object.assign(play, { interrupt: async () => undefined });
+    const stop = { now: false };
+    const play = run(prompt, options ?? {}, pace, stop);
+    return Object.assign(play, { interrupt: async () => { stop.now = true; return undefined; } });
   };
 }
 
-async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number): AsyncGenerator<SDKMessage> {
+async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number, stop: { now: boolean }): AsyncGenerator<SDKMessage> {
   const id = options.resume ?? uuid();
   const base = { session_id: id, parent_tool_use_id: null };
   const rest = (k = 1) => new Promise((r) => setTimeout(r, pace * k));
@@ -160,7 +194,42 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     const card = /\/work (\d)/.exec(text)?.[1];
     await rest();
 
-    if (card === '3') {
+    stop.now = false;
+    if (/make a new version of this package/.test(text)) {
+      yield* use('Read', { file_path: 'src/loops.ts' });
+      yield* use('Edit', { file_path: 'src/loops.ts', old_string: 'loops = []', new_string: 'loops = [quiet]' });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (3.1s)'));
+      const mark = release(options.cwd ?? '');
+      yield* use('Bash', { command: 'git commit -m "Quiet loops"', description: 'Commit the change' }, `[main ${mark}] Quiet loops\n 1 file changed`);
+      yield* use('Bash', { command: 'git push origin v0.3.0', description: 'Put the new version online' });
+      yield* talk('Version **v0.3.0** is out, with the quiet loops in it.');
+      yield done();
+    } else if (/is out now, with what this work waited for/.test(text)) {
+      yield* use('Edit', { file_path: 'package.json', old_string: 'v0.1.0', new_string: 'v0.3.0' });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.0s)'));
+      yield* talk('The app uses the new version now, and all checks pass.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
+      yield done();
+    } else if (/handed-\d+\.json/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      yield* use('Edit', { file_path: 'src/map/load.ts', old_string: 'draw(list)', new_string: 'whenReady(() => draw(list))' });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (7.9s)'));
+      yield* talk('I read what was already done and finished the rest. The list waits for the map now.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
+      yield done();
+    } else if (card === '9') {
+      yield* use('Read', { file_path: 'src/map/load.ts' });
+      for (const attempt of ['Wait a bit longer for the map', 'Load the list a second time', 'Change the order', 'Try something else']) {
+        if (stop.now) break;
+        yield* use('Edit', { file_path: 'src/map/load.ts', new_string: `// ${attempt}` });
+        yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('FAIL tests (6.1s)\nThe map is empty after a refresh'), true);
+      }
+      yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
+    } else if (/^\/debug/.test(text)) {
+      yield* use('Read', { file_path: 'src/map/load.ts' });
+      yield* use('Grep', { pattern: 'draw(list)' }, 'src/map/load.ts');
+      yield* talk('**The list draws before the map is there.** Waiting longer only hides it on a fast computer. The list should start when the map says it is ready.\n\nNeeded from you: a yes to fix it that way.');
+      yield done();
+    } else if (card === '3') {
       yield* use('Read', { file_path: 'src/routes/options.ts' });
       yield { type: 'rate_limit_event', uuid: uuid(), session_id: id, rate_limit_info: { status: 'rejected', resetsAt: Math.floor(Date.now() / 1000) + 5400 } } as unknown as SDKMessage;
       yield msg([{ type: 'text', text: 'limit' }], { error: 'rate_limit' });
@@ -216,6 +285,22 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
         else yield* use('Bash', { command: 'npm run board -- --comment 1 --text "A route is kept for a minute"', description: 'Write it in the plan' });
         yield* talk(`${out ? 'I took it out of the code. Now it does only what you asked.' : 'It stays, and the plan says so now.'}\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       }
+      yield done();
+    } else if (/instead-\d+\.json/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      yield* use('Bash', { command: 'npm run board -- --plan-save 1 --touches "src/routes,src/web" --approved --text "Changed by the owner"', description: 'Save the plan on the card' });
+      four(options.cwd ?? '');
+      yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX_IN_CITY = 5;', new_string: 'const MAX_IN_CITY = 4;' });
+      yield* talk('I changed that point in the plan and in the code. The rest stays as it was.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
+      yield done();
+    } else if (/remarks-\d+\.json/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      repair(options.cwd ?? '');
+      yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX = 3;', new_string: '// checked: a place can be missing\nconst MAX = 3;' });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.3s)'));
+      yield* talk(`It was right, and it is fixed. A test guards it now.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
     } else if (/^Make room first/.test(text)) {
       yield* use('Read', { file_path: 'src/routes/options.ts' });
@@ -307,21 +392,31 @@ const COUNTED = `export function howMany(routes: Route[], place: Place) {
 }
 `;
 
+const names = (web: Record<string, string>) => JSON.stringify({ src: { routes: { name: 'The route planner', 'options.ts': 'The option picker', 'score.ts': 'Route scores' }, web: { name: 'The screens', 'list.ts': 'The route list', ...web }, server: { name: 'The server' }, races: { name: 'Races' }, core: { name: 'The app’s rules' } } }, null, 2);
+
+const DATE = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+const LOOK = '# Practice: style\n\n## Look\n- Quiet paper, with green paths.\n\n## Taste lines\n';
 /** The practice project before and after the change. */
 const FILES: Record<string, [before: string | null, after?: string]> = {
   '.claude/settings.json': [STOP],
   '.codex/hooks.json': [STOP],
-  '.cairvio/names.json': [JSON.stringify({ src: { routes: { name: 'The route planner', 'options.ts': 'The option picker', 'score.ts': 'Route scores' }, web: { name: 'The screens', 'list.ts': 'The route list' }, server: { name: 'The server' }, races: { name: 'Races' }, core: { name: 'The app’s rules' } } }, null, 2)],
-  'docs/routes.md': ['# How a route gets its place\n\nYou always get three routes (`src/routes/options.ts`). A quiet route scores highest (`routes/score.ts`), and you can hide busy roads (`src/routes/busy.ts`).\n\n1. The planner finds loops.\n2. Each loop gets a score.\n3. The best ones show in the list (`web/list.ts`).\n'],
+  '.cairvio/names.json': [names({}), names({ 'list.css': 'How the list looks' })],
+  'docs/routes.md': ['# How a route gets its place\n\nYou always get three routes (`src/routes/options.ts`). A quiet route scores highest (`routes/score.ts`), and you can hide busy roads (`src/routes/busy.ts`).\n\n1. The planner finds loops.\n2. Each loop gets a score.\n3. The best ones show in the list (`web/list.ts`).\n',
+    '# How a route gets its place\n\nIn a city you get five routes, and three everywhere else (`src/routes/options.ts`). A quiet route scores highest (`routes/score.ts`), and you can hide busy roads (`src/routes/busy.ts`).\n\n1. The planner finds loops.\n2. Each loop gets a score.\n3. The best ones show in the list (`web/list.ts`).\n'],
   'docs/guide/start.md': ['# Your first route\n\nType a place, like Bruges, and pick a loop. See also [how a route gets its place](../routes.md).\n'],
   'docs/guide/share.md': ['# Share a route\n\nSend a loop to a friend with a link.\n'],
+  'docs/decisions/five-in-a-city.md': [null, '# Five routes in a city\n\nA city has enough good loops to show five. A village keeps three, because more would look alike there.\n'],
   'docs/decisions/three-routes.md': ['# Three routes, not ten\n\nMore than three made people doubt. Decided in November.\n'],
+  'docs/STYLE.md': [`${LOOK}- ${DATE(41)} · the first list · picked "Quiet paper" · calm colours, so the map stands out\n- ${DATE(12)} · best match · picked the signpost · the best one gets a sign, like on a trail\n`],
+  'src/web/styles.css': [':root {\n  --page: #f6f4ee;\n  --card: #ffffff;\n  --text: #1d2420;\n  --soft: #66706a;\n  --path: #2f7d4f;\n  --sign: #f2b705;\n}\n:root[data-theme="dark"] {\n  --page: #101412;\n  --card: #181e1a;\n  --text: #eef2ee;\n  --soft: #9aa69e;\n  --path: #58b27d;\n  --sign: #ffcc33;\n}\n'],
+  'CLAUDE.md': ['# Practice\n\n## This project\'s own rules\n- Show distances in kilometres, never in miles.\n- A map tile is never drawn twice: ask the list of tiles first.\n'],
+  'src/web/CLAUDE.md': ['# The screens\n\n## Rules here\n- Every button is as large as a thumb.\n'],
   'README.md': ['# Practice\n\nA small app that shows loops in a city. It starts at `src/server/app.ts`.\n'],
   'src/routes/options.ts': [
     `import { score } from './score';\n\nconst MAX = 3;\n\nexport const pick = (routes: Route[]) =>\n  best(routes, score).slice(0, MAX);\n\n${COUNTED}`,
     `import { score } from './score';\n\nconst MAX = 3;\nconst MAX_IN_CITY = 5;\n\nexport const pick = (routes: Route[], place: Place) =>\n  best(routes, score).slice(0, place.city ? MAX_IN_CITY : MAX);\n\n${COUNTED}`,
   ],
-  'cairvio.json': ['{ "schemaVersion": 1, "version": "6.3.0", "profile": "solo", "language": "typescript", "modules": ["ui"] }\n'],
+  'cairvio.json': ['{ "schemaVersion": 1, "version": "6.3.0", "profile": "solo", "language": "typescript", "modules": ["ui"], "boundaries": [{ "name": "The screens have no server code", "from": "src/web/**", "forbid": ["src/server/**"] }, { "name": "The rules need nobody else", "from": "src/core/**", "forbid": ["src/web/**", "src/routes/**", "src/server/**"], "forbidNode": true }] }\n'],
   '.cairvio/levels.json': ['{\n  "phase": "prototype",\n  "checks": {\n    "size": "fail"\n  }\n}\n'],
   '.cairvio/baseline.json': ['{ "sizes": { "src/routes/options.ts": 251 }, "functions": { "src/routes/options.ts:pick": 71, "src/web/list.ts:rows": 64 }, "untested": ["src/core/geo.ts"] }\n'],
   'package.json': ['{ "name": "practice", "dependencies": { "loop-engine": "github:practice/loop-engine#v0.1.0" } }\n'],
@@ -361,8 +456,27 @@ function undo(project: string) {
   if (made.has(project) && existsSync(folder)) writeFileSync(join(folder, 'src/server/app.ts'), FILES['src/server/app.ts']![0]!);
 }
 
+function repair(project: string) {
+  const file = join(`${project}-city-options`, 'src/routes/options.ts');
+  if (made.has(project) && existsSync(file)) writeFileSync(file, `// checked: a place can be missing\n${readFileSync(file, 'utf8')}`);
+}
+
+function four(project: string) {
+  const file = join(`${project}-city-options`, 'src/routes/options.ts');
+  if (made.has(project) && existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replace('MAX_IN_CITY = 5', 'MAX_IN_CITY = 4'));
+}
+
+function release(path: string): string {
+  const file = join(path, 'src/loops.ts');
+  if (!made.has(path) || !existsSync(file)) return '0000000';
+  writeFileSync(file, "export const version = 'v0.3.0';\nexport const loops = ['quiet'];\n");
+  git(path, 'commit', '-am', 'v0.3.0'); git(path, 'tag', 'v0.3.0');
+  return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: path, windowsHide: true, encoding: 'utf8' }).trim();
+}
+
 /** The repo the practice project is built on, with a version it doesn't use yet. */
 function engine(path: string) {
+  made.add(path);
   mkdirSync(join(path, 'src'), { recursive: true });
   git(path, 'init', '-b', 'main');
   for (const v of ['v0.1.0', 'v0.2.0']) {
@@ -373,7 +487,13 @@ function engine(path: string) {
 }
 
 /** A small made-up project to practise in, so nothing real can be touched. It has the stop points on, like a real Cairvio project. */
-export function practiceProject(path: string): string {
+/** How the practice app grew: which folder came how many days ago. */
+const GREW: [days: number, folder: string, name: string][] = [[84, 'src/core', 'feat: distances'], [66, 'src/server', 'feat: a first server'], [41, 'src/web', 'feat: the list of routes'], [18, 'src/races', 'feat: races']];
+/** The look before the signpost came. */
+const PLAIN = (css: string) => css.replace(/\n {2}--sign.*/g, '').replace('#2f7d4f', '#3a6ea5').replace('#58b27d', '#7aa7d9');
+
+/** `grown`: with some weeks of history, for the page that shows it. */
+export function practiceProject(path: string, grown = false): string {
   mkdirSync(path, { recursive: true });
   made.add(path);
   write(path, 0);
@@ -381,9 +501,19 @@ export function practiceProject(path: string): string {
   try {
     // Two files change after their page was written, so there is a page to look at again.
     for (const file of ['src/routes/options.ts', 'src/routes/score.ts']) writeFileSync(join(path, file), '// a first try\n');
-    git(path, 'init', '-b', 'main'); git(path, 'config', 'user.name', 'Practice'); git(path, 'config', 'user.email', 'practice@example.invalid'); git(path, 'add', '-A'); git(path, 'commit', '-m', 'Practice project');
+    git(path, 'init', '-b', 'main'); git(path, 'config', 'user.name', 'Practice'); git(path, 'config', 'user.email', 'practice@example.invalid');
+    if (grown) {
+      writeFileSync(join(path, 'src/web/styles.css'), PLAIN(readFileSync(join(path, 'src/web/styles.css'), 'utf8')));
+      writeFileSync(join(path, 'docs/STYLE.md'), readFileSync(join(path, 'docs/STYLE.md'), 'utf8').trimEnd().split('\n').slice(0, -1).join('\n') + '\n');
+    }
+    for (const [days, folder, name] of grown ? GREW : []) {
+      const on = new Date(Date.now() - days * 86_400_000).toISOString();
+      git(path, 'add', folder, ...(folder === 'src/web' ? ['docs/STYLE.md'] : []));
+      execFileSync('git', ['commit', '-m', name], { cwd: path, windowsHide: true, stdio: 'ignore', env: { ...process.env, GIT_AUTHOR_DATE: on, GIT_COMMITTER_DATE: on } });
+    }
+    git(path, 'add', '-A'); git(path, 'commit', '-m', 'Practice project');
     write(path, 0);
-    git(path, 'commit', '-am', 'Better routes');
+    git(path, 'commit', '-am', 'feat: better routes, with a signpost on the best one');
     git(path, 'remote', 'add', 'origin', 'https://github.com/practice/practice.git');
     engine(join(dirname(path), 'loop-engine'));
   } catch { /* no git here */ }

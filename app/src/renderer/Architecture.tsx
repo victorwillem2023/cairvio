@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Level, Linked, Part, Project, Start, Whole } from '../shared/types';
+import type { Level, Linked, Moment, Part, Project, Start, Tried, Whole } from '../shared/types';
 import { Icon } from './Icon';
+import { Rules } from './Rules';
 import { Fits } from './Start';
 
 const { cairvio } = window;
@@ -34,6 +35,15 @@ function layout({ parts, links }: Level): { spots: Map<string, Spot>; wide: numb
   return { spots, wide: across * WIDE + (across - 1) * gap, high: TOP + each * DOWN };
 }
 
+/** The plan of an earlier moment: every part keeps its place of now, and what is gone since stands below it. */
+function layoutThen(now: Level, then: Level): ReturnType<typeof layout> {
+  const { spots, wide, high } = layout(now);
+  const gone = then.parts.filter((p) => !spots.has(p.name));
+  const across = Math.max(1, Math.floor((wide + 40) / (WIDE + 40)));
+  gone.forEach((part, i) => spots.set(part.name, { part, x: (i % across) * (WIDE + 40), y: high + 20 + Math.floor(i / across) * DOWN }));
+  return { spots, wide: Math.max(wide, WIDE), high: high + (gone.length ? 20 + Math.ceil(gone.length / across) * DOWN : 0) };
+}
+
 /** So many parts still read well beside each other. With more, the page starts with the big parts. */
 const FEW = 24;
 
@@ -49,8 +59,31 @@ export function Architecture({ project, start, linked, onLinked, onSession }: { 
     cairvio.whole(project.path).then((w) => { if (here) setWhole(w); }, () => { if (here) setFailed(true); });
     return () => { here = false; };
   }, [project.path]);
+  const [moments, setMoments] = useState<Moment[]>([]);
+  /** The moment that is shown; null is now. */
+  const [at, setAt] = useState<number | null>(null);
+  const [past, setPast] = useState<Record<number, Whole>>({});
+  const [growing, setGrowing] = useState(false);
+  const [tried, setTried] = useState<Tried | null>(null);
+  useEffect(() => { let here = true; cairvio.moments(project.path).then((m) => { if (here) setMoments(m); }, () => undefined); return () => { here = false; }; }, [project.path]);
+  const last = moments.length - 1;
+  const nameAt = (m: Moment) => (moments.filter((x) => day(x.at) === day(m.at)).length > 1 ? `${new Date(m.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${hour(m.at)}` : day(m.at));
+  const fetchAt = (i: number) => (past[i] ? Promise.resolve() : cairvio.whole(project.path, moments[i]!.commit, moments[i - 1]?.commit).then((w) => setPast((p) => ({ ...p, [i]: w }))).catch(() => undefined));
+  const show = (i: number) => { setAt(i >= last ? null : i); setName(null); setInner(null); if (i < last) void fetchAt(i); };
+  // the next moment comes when it is read, so a big app grows a little slower
+  useEffect(() => {
+    if (!growing) return;
+    let here = true;
+    const i = at ?? last;
+    if (i >= last) { setGrowing(false); return; }
+    void Promise.all([i + 1 < last ? fetchAt(i + 1) : null, new Promise((r) => setTimeout(r, past[i] ? 1100 : 300))]).then(() => { if (here && past[i]) show(i + 1); });
+    return () => { here = false; };
+  }, [growing, at, past]);
   const deep = Boolean(whole && whole.small.parts.length > FEW && whole.big.parts.length > 2);
   const level = whole && (deep ? whole.big : whole.small);
+  const then = at === null ? null : past[at] ?? null;
+  const shown = then ? (deep ? then.big : then.small) : level;
+  const placeOf = (n: string) => (deep ? whole?.small.parts.find((p) => p.name === n)?.group ?? n : n);
   const part = level?.parts.find((p) => p.name === name);
   const small = deep ? whole?.small.parts.find((p) => p.name === inner) : undefined;
   const pick = (n: string | null) => { setInner(null); setName(n); };
@@ -64,15 +97,39 @@ export function Architecture({ project, start, linked, onLinked, onSession }: { 
         {whole && !whole.small.parts.length && <p className="soft">This project has no code yet. Its parts show up here as they are built.</p>}
         {whole && start && whole.small.parts.length < 2 && <section className="agreed"><h2>What you agreed at the start</h2><Fits s={start} /></section>}
         {whole && level && level.parts.length > 0 && <>
-          <Moved since={whole.since} level={level} />
-          <Plan level={level} name={part?.name ?? null} onPick={(n) => pick(n === name ? null : n)} />
-          {small ? <About level={whole.small} part={small} onPick={go} back={{ name: small.group ?? '', go: () => setInner(null) }} />
+          {at === null ? <Moved since={whole.since} level={level} /> : <Then level={then && shown} />}
+          {last > 0 && (
+            <div className="time">
+              <button className="button" onClick={() => { if (growing) { setGrowing(false); return; } show(0); setGrowing(true); }}><Icon name={growing ? 'stop' : 'run'} size={14} />{growing ? 'Stop' : 'Let it grow'}</button>
+              <input type="range" min={0} max={last} value={at ?? last} aria-label="Moment in the project" aria-valuetext={at === null ? 'Now' : nameAt(moments[at]!)} onChange={(e) => { setGrowing(false); show(Number(e.target.value)); }} />
+              <span className="when">{at === null ? 'Now' : nameAt(moments[at]!)}</span>
+            </div>
+          )}
+          <Plan level={shown!} now={level} name={at === null ? part?.name ?? null : null} still={at !== null} tried={at === null && tried ? { from: placeOf(tried.from), to: placeOf(tried.to) } : null} onPick={(n) => { setTried(null); pick(n === name ? null : n); }} />
+          {at !== null ? null : small ? <About level={whole.small} part={small} onPick={go} back={{ name: small.group ?? '', go: () => setInner(null) }} />
             : part ? <About level={level} part={part} onPick={pick} inside={deep ? whole.small.parts.filter((p) => p.group === part.name) : undefined} onInside={go} />
             : <p className="soft">Press a part to see what uses it and what is in it.</p>}
-          {linked.find((l) => l.root)?.path === project.path && <Engines whole={whole} deep={deep} linked={linked.filter((l) => !l.root)} onOpen={onLinked} onUpdate={async (repo) => onSession(await cairvio.linked.update(project.path, repo))} />}
+          {at === null && whole.rules && whole.rules.length > 0 && <Rules project={project.path} rules={whole.rules} onTry={(t) => { setTried(t); if (t) { pick(null); document.querySelector('.plan-of')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }} />}
+          {at === null && linked.find((l) => l.root)?.path === project.path && <Engines whole={whole} deep={deep} linked={linked.filter((l) => !l.root)} onOpen={onLinked} onUpdate={async (repo) => onSession(await cairvio.linked.update(project.path, repo))} />}
         </>}
       </div></div>
     </main>
+  );
+}
+
+const day = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: new Date(at).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+const hour = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** An earlier moment in numbers. */
+function Then({ level }: { level: Level | null }) {
+  if (!level) return <div className="state"><span className="soft thinking"><span className="spin" />Reading how it was then</span></div>;
+  const fresh = level.parts.filter((p) => p.fresh);
+  return (
+    <div className="state">
+      <span className="soft">{count(level.parts.length, 'part')}, {count(level.parts.reduce((n, p) => n + p.files.length, 0), 'file')}</span>
+      {fresh.slice(0, 5).map((p) => <span className="tag fresh" key={p.name}>{p.name} appeared</span>)}
+      {fresh.length > 5 && <span className="tag fresh">and {fresh.length - 5} more</span>}
+    </div>
   );
 }
 
@@ -114,11 +171,18 @@ function Engines({ whole, deep, linked, onOpen, onUpdate }: { whole: Whole; deep
   );
 }
 
-function Plan({ level, name, onPick }: { level: Level; name: string | null; onPick: (name: string) => void }) {
-  const { spots, wide, high } = useMemo(() => layout(level), [level]);
+/** `now`: the parts of today, which keep their place in every moment. `still`: an earlier moment, only to look at. `tried`: the line that is not allowed. */
+function Plan({ level, now, name, still, tried, onPick }: { level: Level; now: Level; name: string | null; still: boolean; tried: { from: string; to: string } | null; onPick: (name: string) => void }) {
+  const { spots, wide, high } = useMemo(() => (still ? layoutThen(now, level) : layout(level)), [level, now, still]);
+  const then = new Map(level.parts.map((p) => [p.name, p]));
   const near = new Set(name ? [name, ...level.links.flatMap((l) => (l.from === name ? [l.to] : l.to === name ? [l.from] : []))] : []);
   const lit = (l: Level['links'][number]) => name !== null && (l.from === name || l.to === name);
-  const line = (l: Level['links'][number]) => {
+  const cross = (a?: Spot, b?: Spot) => {
+    if (!a || !b || a === b) return null;
+    const x = a.x === b.x ? (a.x > 0 && a.x + WIDE >= wide ? a.x - 33 : a.x + WIDE + 33) : (Math.min(a.x, b.x) + WIDE + Math.max(a.x, b.x)) / 2, y = (a.y + b.y + TALL) / 2;
+    return <g className="cross" aria-hidden="true"><circle cx={x} cy={y} r="11" /><path d={`M${x - 4} ${y - 4}l8 8m0-8l-8 8`} /></g>;
+  };
+  const line = (l: Level['links'][number], as?: string) => {
     const a = spots.get(l.from), b = spots.get(l.to);
     if (!a || !b) return null;
     const [ay, by] = [a.y + TALL / 2, b.y + TALL / 2];
@@ -128,19 +192,19 @@ function Plan({ level, name, onPick }: { level: Level; name: string | null; onPi
     const [edge, out] = last ? [a.x, a.x - 44] : [a.x + WIDE, a.x + WIDE + 44];
     const d = a.x === b.x ? `M${edge} ${ay}C${out} ${ay} ${out} ${by} ${edge} ${by}`
       : (([x1, x2]) => `M${x1} ${ay}C${(x1! + x2!) / 2} ${ay} ${(x1! + x2!) / 2} ${by} ${x2} ${by}`)(a.x < b.x ? [a.x + WIDE, b.x] : [a.x, b.x + WIDE]);
-    const kind = !name ? '' : l.from === name ? 'uses' : l.to === name ? 'used' : 'off';
-    return <path key={`${l.from}\n${l.to}`} className={`${kind}${l.fresh ? ' fresh' : ''}`} d={d} strokeWidth={Math.min(1 + Math.sqrt(l.files) * 0.6, 5)} />;
+    const kind = as ?? (tried ? 'off' : !name ? '' : l.from === name ? 'uses' : l.to === name ? 'used' : 'off');
+    return <path key={`${as ?? ''}${l.from}\n${l.to}`} className={`${kind}${l.fresh && !as ? ' fresh' : ''}`} d={d} strokeWidth={Math.min(1 + Math.sqrt(l.files) * 0.6, 5)} />;
   };
   return (
     <div className="plan-of">
       <svg viewBox={`-3 0 ${wide + 6} ${high}`} style={{ width: wide + 6, minWidth: Math.min(wide + 6, 860) }} role="group" aria-label="The parts of your app">
         {level.links.length > 0 && <text className="label" x="0" y="12">Uses other parts</text>}
         {level.links.length > 0 && <text className="label" x={wide} y="12" textAnchor="end">Other parts build on it</text>}
-        <g className="lines">{level.links.filter((l) => !lit(l)).map(line)}</g>
-        {[...spots.values()].map(({ part: p, x, y }) => (
+        <g className="lines">{level.links.filter((l) => !lit(l)).map((l) => line(l))}</g>
+        {[...spots.values()].map(({ part, x, y }) => ({ p: then.get(part.name) ?? part, x, y })).map(({ p, x, y }) => (
           <g
-            key={p.name} className={`part${p.name === name ? ' here' : name && !near.has(p.name) ? ' off' : ''}${p.fresh ? ' fresh' : ''}`} role="button" tabIndex={0} aria-pressed={p.name === name} aria-label={p.name}
-            onClick={() => onPick(p.name)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p.name); } }}
+            key={p.name} className={`part${still ? ' still' : ''}${then.has(p.name) ? '' : ' not-yet'}${p.name === name ? ' here' : (name && !near.has(p.name)) || (tried && p.name !== tried.from && p.name !== tried.to) ? ' off' : ''}${p.fresh ? ' fresh' : ''}`} role="button" tabIndex={still ? -1 : 0} aria-hidden={!then.has(p.name)} aria-pressed={p.name === name} aria-label={p.name}
+            onClick={() => { if (!still) onPick(p.name); }} onKeyDown={(e) => { if (!still && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPick(p.name); } }}
           >
             {p.name.length > 25 && <title>{p.name}</title>}
             <rect x={x} y={y} width={WIDE} height={TALL} rx="8" />
@@ -150,7 +214,8 @@ function Plan({ level, name, onPick }: { level: Level; name: string | null; onPi
           </g>
         ))}
         {/* the lines of the pressed part run over the parts in between, so you see where they end */}
-        <g className="lines over">{level.links.filter(lit).map(line)}</g>
+        <g className="lines over">{level.links.filter(lit).map((l) => line(l))}{tried && line({ ...tried, files: 4 }, 'no')}</g>
+        {tried && cross(spots.get(tried.from), spots.get(tried.to))}
       </svg>
     </div>
   );

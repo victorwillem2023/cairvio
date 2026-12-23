@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppState, Opened, Pointed } from '../shared/types';
 import { Icon } from './Icon';
+import { useRoom } from './room';
 
 const { cairvio } = window;
 
-const PHONE = { width: 390, height: 844 };
-
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
-export function Live({ session, turn, page, onPointed, onClose }: { session: string; turn: number; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
+export function Live({ session, turn, page, onPointed, onDraw, onClose }: { onDraw: () => Promise<void>; session: string; turn: number; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
   const [phone, setPhone] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [missed, setMissed] = useState(false);
   const room = useRef<HTMLDivElement>(null);
   /** How often something else was opened here, so a late start doesn't take its place. */
   const asks = useRef(0);
@@ -27,20 +28,7 @@ export function Live({ session, turn, page, onPointed, onClose }: { session: str
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
 
-  useEffect(() => {
-    const el = room.current;
-    if (!el || !opened?.ok) return;
-    const put = () => {
-      const r = el.getBoundingClientRect();
-      const fit = phone ? Math.min(1, (r.height - 32) / PHONE.height, (r.width - 32) / PHONE.width) : 1;
-      const [width, height] = phone ? [PHONE.width * fit, PHONE.height * fit] : [r.width, r.height];
-      void cairvio.app.put({ x: r.left + (r.width - width) / 2, y: r.top + (r.height - height) / 2, width, height, phone });
-    };
-    const watch = new ResizeObserver(put);
-    watch.observe(el);
-    put();
-    return () => { watch.disconnect(); void cairvio.app.put(null); };
-  }, [opened, phone]);
+  useRoom(room, opened?.ok === true, phone);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
@@ -59,8 +47,10 @@ export function Live({ session, turn, page, onPointed, onClose }: { session: str
           <button aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
         </div>
         <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live} aria-pressed={live?.pointing ?? false} onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
+        <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
       </header>
+      {missed && <p className="hint">This screen could not be copied.</p>}
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
       <div className="room" ref={room}>
         {!opened && <span className="soft thinking"><span className="spin" />Opening your app</span>}

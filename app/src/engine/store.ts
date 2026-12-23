@@ -50,6 +50,10 @@ export class Store {
 
   /** What the person said "not now" to, with how bad it was then, so it stays quiet until it is clearly worse. */
   aside(project: string, part: string): Aside | undefined { return this.data.aside[`${project}\n${part}`]; }
+  asides(project: string): { id: string; at: number }[] {
+    return Object.entries(this.data.aside).flatMap(([key, a]) => (key.startsWith(`${project}\n`) && a.at ? [{ id: key.slice(project.length + 1), at: a.at }] : []));
+  }
+  lookNow(project: string, part: string) { delete this.data.aside[`${project}\n${part}`]; this.save(); }
   setAside(project: string, part: string, { kind, weight }: Aside) { this.data.aside[`${project}\n${part}`] = { kind, weight, at: Date.now() }; this.save(); }
 
   save() {

@@ -2,7 +2,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { callsOf, codex, codexHistory, codexSignIn, findCodex, fromCodex, linesOf, toCodex, troubleOf, unwrapped } from '../src/engine/codex';
+import { callsOf, codex, codexHistory, codexOnce, codexSignIn, findCodex, fromCodex, linesOf, toCodex, troubleOf, unwrapped } from '../src/engine/codex';
+import { second } from '../src/engine/second';
 import { Session, type Tools } from '../src/engine/session';
 import type { SessionInfo } from '../src/shared/types';
 
@@ -88,6 +89,15 @@ describe('Codex as the agent', () => {
     // whatever the person's own Codex settings say, it asks before it changes anything here
     expect(heard().find((h) => h.method === 'thread/start')?.params).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' });
     s.close();
+  });
+
+  it('answers one question in a fixed form, only reading and without asking anything', async () => {
+    const f = fake({ turns: [[{ ask: { method: 'item/commandExecution/requestApproval', params: { command: 'rm -rf x' } } }, { say: '{"points":[{"what":"It breaks","why":"","where":"","weight":"fix"}]}' }]] });
+    const look = second(codexOnce(f.program), f.env);
+    expect(await look({ folder: f.dir, patch: '+x', files: [], asked: 'five' })).toEqual([{ what: 'It breaks', why: '', weight: 'fix' }]);
+    expect(f.heard().find((h) => h.method === 'thread/start')?.params).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true });
+    expect(f.heard().find((h) => h.method === 'turn/start')?.params).toMatchObject({ outputSchema: { required: ['points'] } });
+    expect(f.heard().flatMap((h) => (h.answered ? [h.answered] : []))).toEqual([{ decision: 'decline' }]);
   });
 
   it('names the one skill it means when several have that name', async () => {

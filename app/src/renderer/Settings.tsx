@@ -3,9 +3,11 @@ import type { Agent, Agents, Answer, Asking, Block, Command, Force, Phase, Proje
 import { NAMES } from '../shared/agents';
 import { ALWAYS, CHECKS, GROUPS, type Group } from '../shared/checks';
 import { Icon, type IconName } from './Icon';
+import { Learned } from './Learned';
+import { SwitchOn } from './SwitchOn';
 
 const { cairvio } = window;
-const TABS = [['gate', 'The gate'], ['work', 'How you work'], ['project', 'Your project'], ['help', 'Help']] as const;
+const TABS = [['gate', 'The gate'], ['work', 'How you work'], ['project', 'Your project'], ['learned', 'What it learned'], ['help', 'Help']] as const;
 type Tab = (typeof TABS)[number][0];
 
 const PHASES: [Phase, string, string][] = [
@@ -19,7 +21,7 @@ const nameOfPhase = (p: Phase) => PHASES.find(([x]) => x === p)![1];
 /** What counts for a check: the person's own choice, or else what the phase says. */
 const forceOf = (rules: Rules, s: Read, check: string, phase: Phase = rules.phase ?? 'production'): Force => rules.checks?.[check] ?? s.presets[phase].checks[check] ?? 'fail';
 
-export function Settings({ project, onSession }: { project: Project; onSession: (id: string) => void }) {
+export function Settings({ project, onSession, onSwitched }: { project: Project; onSession: (id: string) => void; onSwitched: () => void }) {
   const [tab, setTab] = useState<Tab>('gate');
   const [read, setRead] = useState<Read | null>();
   const [rules, setRules] = useState<Rules>({});
@@ -50,8 +52,9 @@ export function Settings({ project, onSession }: { project: Project; onSession: 
       <div className="scroll"><div className="column wide">
         {tab === 'help' ? <Help project={project} onSession={onSession} />
           : read === undefined ? null
-          : read === null ? <p className="notice">{why || 'This project doesn’t use Cairvio yet, so it has no gate to set.'}</p>
+          : read === null ? (why ? <p className="notice">{why}</p> : <SwitchOn project={project} onDone={onSwitched} />)
           : tab === 'project' ? <Ask project={project} />
+          : tab === 'learned' ? <Learned project={project} onSession={onSession} />
           : <>{read.why && <p className="notice">{read.why}</p>}{tab === 'gate' ? <Gate {...edit} /> : <Work {...edit} onSession={onSession} />}</>}
       </div></div>
       {changed.length > 0 && (tab === 'gate' || tab === 'work') && (

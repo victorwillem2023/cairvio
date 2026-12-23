@@ -1,20 +1,30 @@
-import { useEffect, useState } from 'react';
-import type { Made, MadeBy, Project } from '../shared/types';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { Drawing, Look, Made, MadeBy, Project } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
+import { Sheet } from './Studio';
+import { versionsIn } from './versions';
 
 const { cairvio } = window;
-const KINDS: [Made['kind'], string, IconName][] = [['picture', 'Pictures', 'app'], ['plan', 'Plans', 'read'], ['page', 'Docs', 'docs'], ['link', 'Pages on claude.ai', 'web']];
-type Open = { by: MadeBy; thing: Made; src: string };
+type Kind = Made['kind'] | 'look' | 'drawing';
+const KINDS: [Kind, string, IconName][] = [['look', 'Taste', 'light'], ['drawing', 'Screens', 'studio'], ['picture', 'Pictures', 'app'], ['plan', 'Plans', 'read'], ['page', 'Docs', 'docs'], ['link', 'Pages on claude.ai', 'web']];
+type Open = { by: MadeBy; things: Made[]; at: number };
+const day = (at: number) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'long' });
+export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const count = (n: number) => (n > 1 ? <small>{n} versions</small> : null);
 
-/** Everything the sessions of a project made, in one place. */
-export function Collection({ project, onSession, onPage }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void }) {
+/** Everything the sessions of a project made, in one place, with the versions of one thing behind each other. */
+export function Collection({ project, onSession, onPage, onDrawing, onArchitecture }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onArchitecture: () => void }) {
   const [all, setAll] = useState<MadeBy[] | null>(null);
-  const [kind, setKind] = useState<Made['kind'] | null>(null);
-  const [open, setOpen] = useState<Open | null>(null);
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [looks, setLooks] = useState<Look[]>([]);
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [open, setOpen] = useState<Open | 'looks' | null>(null);
   useEffect(() => {
     let here = true;
     void cairvio.made.list(project.path).then((l) => { if (here) setAll(l); });
+    void cairvio.studio.list(project.path).then((l) => { if (here) setDrawings(l.filter((d) => d.rounds.some((r) => r.versions.length))); });
+    cairvio.made.looks(project.path).then((l) => { if (here) setLooks(l); }, () => {});
     return () => { here = false; };
   }, [project.path]);
   useEffect(() => {
@@ -23,44 +33,93 @@ export function Collection({ project, onSession, onPage }: { project: Project; o
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [open]);
-  const things = (all ?? []).flatMap((by) => by.things);
-  const kinds = KINDS.filter(([k]) => things.some((t) => t.kind === k));
-  const shown = (all ?? []).map((by) => ({ ...by, things: by.things.filter((t) => !kind || t.kind === kind) })).filter((by) => by.things.length);
-  const press = (by: MadeBy, thing: Made, src: string) => {
-    if (thing.kind === 'page') onPage(thing.path!);
-    else if (thing.kind === 'link') window.open(thing.url);
-    else if (src) setOpen({ by, thing, src });
+  const shelves = (all ?? []).map((by) => ({ by, groups: versionsIn(by.things) }));
+  const many: Partial<Record<Kind, number>> = { look: looks.length ? 1 : 0, drawing: drawings.length };
+  for (const g of shelves.flatMap((s) => s.groups)) many[g[0]!.kind] = (many[g[0]!.kind] ?? 0) + 1;
+  const kinds = KINDS.filter(([k]) => many[k]);
+  const press = (by: MadeBy, things: Made[]) => {
+    const last = things.at(-1)!;
+    if (last.kind === 'page') onPage(last.path!);
+    else if (last.kind === 'link') window.open(last.url);
+    else setOpen({ by, things, at: things.length - 1 });
   };
+  const now = looks.at(-1);
   return (
     <main className="main">
       <header className="top"><h1>Collection</h1></header>
       <div className="scroll"><div className="column wide">
         {!all && <p className="thinking soft"><span className="spin" />Looking for what was made</p>}
-        {all && !things.length && <p className="soft">Pictures, plans you approved and pages show up here as the work goes on.</p>}
+        {all && !kinds.length && <p className="soft">Pictures, plans you approved, drawings and pages show up here as the work goes on.</p>}
         {kinds.length > 1 && (
           <div className="kinds" role="group" aria-label="Show">
             <button className="button quiet" aria-pressed={!kind} onClick={() => setKind(null)}>Everything</button>
-            {kinds.map(([k, label]) => <button key={k} className="button quiet" aria-pressed={kind === k} onClick={() => setKind(k)}>{label} <span className="dim">{things.filter((t) => t.kind === k).length}</span></button>)}
+            {kinds.map(([k, label]) => <button key={k} className="button quiet" aria-pressed={kind === k} onClick={() => setKind(k)}>{label} <span className="dim">{many[k]}</span></button>)}
           </div>
         )}
-        {shown.map((by) => (
+        {now && (!kind || kind === 'look') && (
+          <section className="shelf made">
+            <h2>Your app</h2>
+            <ul>
+              <li><button className="tile" onClick={() => setOpen('looks')}><span className="face"><Swatches look={now} /></span><span className="name">Your taste{count(looks.length)}</span></button></li>
+              {!kind && <li><button className="tile" onClick={onArchitecture}><span className="face"><Icon name="shape" size={26} /></span><span className="name">How it fits together<small>From the first day to now</small></span></button></li>}
+            </ul>
+          </section>
+        )}
+        {drawings.length > 0 && (!kind || kind === 'drawing') && (
+          <section className="shelf made drawings">
+            <h2>From the Studio</h2>
+            <ul>{drawings.slice(0, kind ? undefined : 6).map((d) => {
+              const round = d.rounds.findLast((r) => r.versions.length)!;
+              return <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet d={d} v={round.versions[0]!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>;
+            })}</ul>
+          </section>
+        )}
+        {shelves.map(({ by, groups }) => ({ by, groups: groups.filter((g) => !kind || g[0]!.kind === kind) })).filter((s) => s.groups.length).map(({ by, groups }) => (
           <section className="shelf made" key={by.session}>
-            <h2><button className="link" onClick={() => onSession(by.session)}>{by.title}</button><span className="dim">{new Date(by.at).toLocaleDateString([], { day: 'numeric', month: 'long' })}</span></h2>
-            <ul>{by.things.map((t) => <li key={t.id}><Tile by={by} thing={t} onPress={press} /></li>)}</ul>
+            <h2><button className="link" onClick={() => onSession(by.session)}>{by.title}</button><span className="dim">{day(by.at)}</span></h2>
+            <ul>{groups.map((g) => <li key={g.at(-1)!.id}><Tile by={by} things={g} onPress={press} /></li>)}</ul>
           </section>
         ))}
       </div></div>
-      {open && (
-        <div className="big sheet" role="dialog" aria-label={open.thing.name} onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}>
-          <div className="choices"><button className="button" onClick={() => onSession(open.by.session)}>Open the session</button><button className="button" autoFocus onClick={() => setOpen(null)}>Close</button></div>
-          {open.thing.kind === 'picture' ? <div className="shot"><img src={open.src} alt={open.thing.name} onLoad={(e) => { const i = e.currentTarget; i.classList.toggle('tall', i.naturalHeight > i.naturalWidth * 2.5); }} /></div> : <div className="paper"><Markdown text={open.src} /></div>}
-        </div>
+      {open === 'looks' ? (
+        <Large name="Your taste" onClose={() => setOpen(null)}>
+          <ol className="looks">{looks.map((l, i) => (
+            <li key={l.commit}>
+              <h2>{i === looks.length - 1 ? 'Now' : i || looks.length > 7 ? `Version ${i + 1}` : 'The start'}<span className="dim">{day(l.at)}</span></h2>
+              <Swatches look={l} />
+              <p>{l.name}</p>
+              {l.changed.length > 0 && <p className="soft">New colours for {l.changed.slice(0, 5).map((c) => c.replaceAll('-', ' ')).join(', ')}{l.changed.length > 5 ? ` and ${l.changed.length - 5} more` : ''}</p>}
+              {l.taught.map((t) => <p key={t} className="learnt"><Icon name="light" size={14} />{capital(t)}</p>)}
+            </li>
+          ))}</ol>
+        </Large>
+      ) : open && (
+        <Large name={open.things[0]!.name} onClose={() => setOpen(null)} beside={<>
+          {open.things.length > 1 && <div className="switch" role="group" aria-label="Version">{open.things.map((t, i) => <button key={t.id} aria-pressed={open.at === i} onClick={() => setOpen({ ...open, at: i })}>{i === open.things.length - 1 ? 'Now' : `Version ${i + 1}`}</button>)}{<button aria-pressed={open.at < 0} onClick={() => setOpen({ ...open, at: -1 })}>Side by side</button>}</div>}
+          <button className="button" onClick={() => onSession(open.by.session)}>Open the session</button>
+        </>}>
+          <div className={`side-by-side ${open.at < 0 ? 'all' : ''}`}>{(open.at < 0 ? open.things : [open.things[open.at]!]).map((t) => <Whole key={t.id} by={open.by} thing={t} />)}</div>
+        </Large>
       )}
     </main>
   );
 }
 
-function Tile({ by, thing, onPress }: { by: MadeBy; thing: Made; onPress: (by: MadeBy, thing: Made, src: string) => void }) {
+function Large({ name, beside, onClose, children }: { name: string; beside?: ReactNode; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="big sheet" role="dialog" aria-label={name} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="choices">{beside}<button className="button" autoFocus onClick={onClose}>Close</button></div>
+      {children}
+    </div>
+  );
+}
+
+function Swatches({ look }: { look: Look }) {
+  if (!look.colours.length) return <span className="note">{look.taught.at(-1)}</span>;
+  return <span className="hues">{look.colours.map((c) => <i key={c.name} className={look.changed.includes(c.name) ? 'fresh' : ''} title={c.name.replaceAll('-', ' ')}><b style={{ background: c.day }} />{c.night && <b style={{ background: c.night }} />}</i>)}</span>;
+}
+
+function useThing(by: MadeBy, thing: Made) {
   const [src, setSrc] = useState<string | null>(null);
   const inside = thing.kind === 'picture' || thing.kind === 'plan';
   useEffect(() => {
@@ -69,13 +128,26 @@ function Tile({ by, thing, onPress }: { by: MadeBy; thing: Made; onPress: (by: M
     void cairvio.made.open(by.session, thing.id).then((s) => { if (here) setSrc(s); });
     return () => { here = false; };
   }, [by.session, thing.id, inside]);
+  return { src, inside };
+}
+
+function Whole({ by, thing }: { by: MadeBy; thing: Made }) {
+  const { src } = useThing(by, thing);
+  if (src === null) return <span className="spin" />;
+  if (!src) return <p className="soft">This version isn’t saved anymore.</p>;
+  return thing.kind === 'picture' ? <div className="shot"><img src={src} alt={thing.name} onLoad={(e) => { const i = e.currentTarget; i.classList.toggle('tall', i.naturalHeight > i.naturalWidth * 2.5); }} /></div> : <div className="paper"><Markdown text={src} /></div>;
+}
+
+function Tile({ by, things, onPress }: { by: MadeBy; things: Made[]; onPress: (by: MadeBy, things: Made[]) => void }) {
+  const thing = things.at(-1)!;
+  const { src, inside } = useThing(by, thing);
   const [, , icon] = KINDS.find(([k]) => k === thing.kind)!;
   return (
-    <button className="tile" disabled={inside && !src} onClick={() => onPress(by, thing, src ?? '')}>
-      <span className="face">
+    <button className="tile" disabled={inside && !src} onClick={() => onPress(by, things)}>
+      <span className={`face ${things.length > 1 ? 'pile' : ''}`}>
         {thing.kind === 'picture' && src ? <img src={src} alt="" /> : thing.kind === 'plan' && src ? <span className="note">{src.replace(/[#*_`>]/g, '').slice(0, 260)}</span> : <Icon name={icon} size={26} />}
       </span>
-      <span className="name">{thing.name}{inside && src === '' && <small>It isn’t saved anymore</small>}</span>
+      <span className="name">{thing.name}{inside && src === '' ? <small>It isn’t saved anymore</small> : count(things.length)}</span>
     </button>
   );
 }

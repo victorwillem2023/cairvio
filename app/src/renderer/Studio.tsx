@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Drawing, Project, Shape, Version } from '../shared/types';
-import type { Do, Move, Told, Touched } from '../main/touch';
+import type { Do, Move, Piece, Told, Touched } from '../main/touch';
 import { Composer } from './Composer';
+import { FromApp } from './FromApp';
+import { filmOf } from './film';
 import { Icon } from './Icon';
 
 const { cairvio } = window;
@@ -10,13 +12,15 @@ const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, 
 const PICTURE: Record<Exclude<Shape, 'screen'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 } };
 const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see']];
 export const mainSize = (shape: Shape) => (shape === 'screen' ? BROWSER : PICTURE[shape]);
-const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop']];
+const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
+const PIECES: [Piece, string][] = [['title', 'Title'], ['text', 'Text'], ['button', 'Button'], ['choices', 'Choices'], ['slider', 'Slider'], ['numbers', 'Numbers'], ['card', 'Card'], ['photo', 'Photo']];
 export const said = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : 'That didn’t work.');
 
 /** Where you see something before it is built: ask for it, pick one, change it, and have it built. */
-export function Studio({ project, onSession }: { project: Project; onSession: (id: string) => void }) {
+export function Studio({ project, first = null, onSession }: { first?: string | null; project: Project; onSession: (id: string) => void }) {
   const [all, setAll] = useState<Drawing[] | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(first);
+  const [app, setApp] = useState(false);
   useEffect(() => {
     let here = true;
     void cairvio.studio.list(project.path).then((l) => { if (here) setAll(l); });
@@ -25,11 +29,12 @@ export function Studio({ project, onSession }: { project: Project; onSession: (i
   }, [project.path]);
   const open = all?.find((d) => d.id === openId);
   if (open) return <Easel key={open.id} d={open} onBack={() => { setOpenId(null); void cairvio.studio.list(project.path).then(setAll); }} onSession={onSession} />;
+  if (app) return <FromApp project={project} onMade={(id) => { setApp(false); setOpenId(id); }} onClose={() => setApp(false)} />;
   return (
     <main className="main">
       <header className="top"><h1>Studio</h1></header>
       <div className="scroll"><div className="column wide">
-        <Start project={project} onMade={setOpenId} />
+        <Start project={project} onMade={setOpenId} onApp={() => setApp(true)} />
         {all && all.length > 0 && (
           <section className="made drawings">
             <h2>Your drawings</h2>
@@ -46,13 +51,13 @@ export function Studio({ project, onSession }: { project: Project; onSession: (i
   );
 }
 
-function Start({ project, onMade }: { project: Project; onMade: (id: string) => void }) {
+function Start({ project, onMade, onApp }: { onApp: () => void; project: Project; onMade: (id: string) => void }) {
   const [shape, setShape] = useState<Shape>('screen');
   const [why, setWhy] = useState('');
   return (
     <section className="begin">
       <h2>What do you want to see?</h2>
-      <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}</div>
+      <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
       <Composer placeholder={SHAPES.find(([s]) => s === shape)![2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t).then(onMade, (e) => setWhy(said(e))); }} />
       <p className="soft">{why || 'You get three versions in the style of your app. Nothing in your project changes until you say “Build this”.'}</p>
     </section>
@@ -86,11 +91,12 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */
-export function Easel({ d, onBack, onSession, onUse, first }: { d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
+export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first }: { use?: string; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
   const last = d.rounds.at(-1);
   const [picked, setPicked] = useState<string | null>(first ?? (last && !last.three ? last.versions[0]?.id ?? null : null));
   const [round, setRound] = useState(last?.id);
-  const [dark, setDark] = useState(false);
+  const [light, setLight] = useState<'day' | 'night' | 'sun'>('day');
+  const dark = light === 'night';
   const [on, setOn] = useState<'both' | 'browser' | 'phone'>('both');
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,7 +115,7 @@ export function Easel({ d, onBack, onSession, onUse, first }: { d: Drawing; onBa
   const from = v ?? null;
   const notes = d.notes.filter((n) => n.version === v?.id);
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
-  const build = async () => { setBusy(true); try { onSession(await cairvio.studio.build(d.id, v!.id)); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
+  const begin = async (what: 'build' | 'taste') => { setBusy(true); try { onSession(await cairvio.studio[what](d.id, v!.id)); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
 
   return (
     <main className="main studio">
@@ -121,11 +127,12 @@ export function Easel({ d, onBack, onSession, onUse, first }: { d: Drawing; onBa
             {(['both', 'browser', 'phone'] as const).map((x) => <button key={x} aria-pressed={on === x} onClick={() => setOn(x)}>{x === 'both' ? 'Both' : x === 'browser' ? 'Browser' : 'Phone'}</button>)}
           </div>
         )}
-        <button className="tool" aria-pressed={dark} onClick={() => setDark(!dark)} aria-label={dark ? 'Show it by day' : 'Show it by night'} title={dark ? 'By day' : 'By night'}><Icon name="light" /></button>
+        <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => setLight(x)}>{label}</button>)}</div>
         {v && <button className={`button ${d.shape === 'screen' ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark }))}>Save as picture</button>}
-        {v && onUse ? <button className="button main" onClick={() => onUse(v.id)}>Use this one</button> : v && d.shape === 'screen' && <button className="button main" disabled={drawing || busy} onClick={build}>{busy ? <span className="spin" /> : null}Build this</button>}
+        {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
+        {v && onUse ? <button className="button main" disabled={drawing || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && d.shape === 'screen' && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}Build this</button>}
       </header>
-      {v ? <Touch key={v.id} d={d} v={v} dark={dark} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
+      {v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
         : (
           <div className="scroll"><div className="column wide">
             <ul className={`versions ${d.shape}`}>
@@ -163,7 +170,7 @@ export function Easel({ d, onBack, onSession, onUse, first }: { d: Drawing; onBa
 }
 
 /** One version, alive: click a part and change it yourself, or say what should change. */
-function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version; dark: boolean; on: 'both' | 'browser' | 'phone'; drawing: boolean; onTrouble: (why: string) => void }) {
+function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Version; dark: boolean; sun: boolean; on: 'both' | 'browser' | 'phone'; drawing: boolean; onTrouble: (why: string) => void }) {
   const room = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const frames = useRef<(HTMLIFrameElement | null)[]>([]);
@@ -171,7 +178,10 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
   const at = useRef(0);
   const [part, setPart] = useState<Touched | null>(null);
   const [colours, setColours] = useState<{ name: string; value: string }[]>([]);
+  const [whole, setWhole] = useState({ corners: false, spaces: false });
   const [moving, setMoving] = useState(false);
+  /** How far the film is, or what went wrong. */
+  const [film, setFilm] = useState<number | null>(null);
   /** How often each page was read again, because the other one was changed. */
   const [reads, setReads] = useState([0, 0]);
   const notes = d.notes.filter((n) => n.version === v.id);
@@ -195,6 +205,7 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
       const m = e.data as Told;
       if (m.cairvio === 'ready') {
         setColours(m.colours);
+        setWhole({ corners: m.corners, spaces: m.spaces });
         send(i, { do: 'theme', dark: now.current.dark });
         send(i, { do: 'notes', list: pins() });
         send(i, { do: 'pick', at: now.current.part?.at ?? null });
@@ -215,6 +226,21 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
   useEffect(() => all({ do: 'notes', list: pins() }), [pinned]);
   const act = useCallback((m: Do) => send(frames.current[at.current] ? at.current : on === 'phone' ? 1 : 0, m), [on]);
 
+  const add = async (what: Piece) => {
+    try {
+      const src = what === 'photo' ? await cairvio.studio.photo(d.id) : undefined;
+      if (src !== null) act({ do: 'add', what, at: part?.at ?? null, ...(src ? { src } : {}) });
+    } catch (e) { onTrouble(said(e)); }
+  };
+  const save = async () => {
+    setFilm(0);
+    const off = cairvio.studio.onFilm(setFilm);
+    try {
+      const made = await filmOf(await cairvio.studio.film(d.id, v.id, { phone: on === 'phone', dark }));
+      await cairvio.studio.keepFilm(d.id, made.bytes, made.kind);
+    } catch (e) { onTrouble(said(e)); } finally { off(); setFilm(null); }
+  };
+
   const browser = mainSize(d.shape), gap = 28;
   const both = on === 'both', grow = 1.3;
   const fit = both ? Math.min((box.width - gap * 3) / (browser.width + PHONE.width * grow), (box.height - gap * 2) / (PHONE.height * grow), 1)
@@ -225,7 +251,7 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
     <div className="desk">
       <div className="room canvas" ref={room} style={{ gap }}>
         {fit > 0 && pages.map(([size, scale], i) => scale > 0 && (
-          <span key={i} className={i ? 'page phone' : 'page'} style={{ width: size.width * scale, height: size.height * scale }}>
+          <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
             <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
           </span>
         ))}
@@ -237,9 +263,21 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
             (go ? ask.then(() => cairvio.studio.again(d.id, v.id, '', false)) : ask).catch((e) => onTrouble(said(e)));
           }} />
           : <div className="words"><strong>{v.name}</strong><p className="soft">{v.idea}</p><p className="soft">Click a part to change it.</p></div>}
+        {!part && (colours.length > 0 || whole.corners || whole.spaces) && (
+          <div className="part-of">
+            <h3>The whole look</h3>
+            <div className="paints">{colours.map((c) => <label key={c.name} style={{ background: c.value }} title={plain(c.name)}><input type="color" aria-label={plain(c.name)} defaultValue={hex(c.value)} onBlur={(e) => { if (e.currentTarget.value !== hex(c.value)) act({ do: 'paint', name: c.name, value: e.currentTarget.value }); }} /></label>)}</div>
+            <div className="hand">
+              {whole.corners && <><button className="button" onClick={() => act({ do: 'all', what: 'corners', by: 1 / 1.4 })}>Sharper</button><button className="button" onClick={() => act({ do: 'all', what: 'corners', by: 1.4 })}>Rounder</button></>}
+              {whole.spaces && <><button className="button" onClick={() => act({ do: 'all', what: 'spaces', by: 1 / 1.15 })}>Closer</button><button className="button" onClick={() => act({ do: 'all', what: 'spaces', by: 1.15 })}>Airier</button></>}
+            </div>
+          </div>
+        )}
+        <details className="add"><summary><Icon name="plus" size={14} />Add something{part ? ' after this' : ''}</summary><div className="hand">{PIECES.map(([what, label]) => <button key={what} className="button" onClick={() => void add(what)}>{label}</button>)}</div></details>
         {(moving || (v.back ?? 0) > 0) && (
           <div className="choices">
             {moving && <button className="button" onClick={() => all({ do: 'play' })}><Icon name="run" size={14} />Play</button>}
+            {moving && <button className="button" disabled={film !== null} onClick={() => void save()}>{film === null ? 'Save as film' : `${Math.round(film * 100)}%`}</button>}
             {(v.back ?? 0) > 0 && <button className="button" onClick={() => { setPart(null); void cairvio.studio.undo(d.id, v.id); }}><Icon name="undo" size={14} />Undo</button>}
           </div>
         )}
@@ -247,6 +285,14 @@ function Touch({ d, v, dark, on, drawing, onTrouble }: { d: Drawing; v: Version;
       </aside>
     </div>
   );
+}
+
+const plain = (name: string) => name.replace(/^--/, '').replace(/-/g, ' ');
+/** A colour the way a colour box wants it. */
+function hex(value: string): string {
+  const pen = document.createElement('canvas').getContext('2d')!;
+  pen.fillStyle = value;
+  return /^#[\da-f]{6}$/i.test(pen.fillStyle) ? pen.fillStyle : '#808080';
 }
 
 function Part({ part, colours, drawing, act, onNote, onClose }: { part: Touched; colours: { name: string; value: string }[]; drawing: boolean; act: (m: Do) => void; onNote: (text: string, go: boolean) => void; onClose: () => void }) {
@@ -263,15 +309,18 @@ function Part({ part, colours, drawing, act, onNote, onClose }: { part: Touched;
       <div className="choices"><button className="button main" disabled={!note.trim() || drawing} onClick={() => leave(true)}>Change it</button><button className="button" disabled={!note.trim()} onClick={() => leave(false)}>Leave as note</button></div>
       <h3>Or do it yourself</h3>
       {part.text !== null && <input value={words} aria-label="Words" onChange={(e) => setWords(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') keep(); }} />}
-      {colours.length > 0 && <div className="paints" role="group" aria-label="Colour">{colours.map((c) => <button key={c.name} style={{ background: c.value }} aria-label={c.name.replace(/^--/, '').replace(/-/g, ' ')} title={c.name.replace(/^--/, '').replace(/-/g, ' ')} onClick={() => act({ do: 'colour', at, value: `var(${c.name})` })} />)}</div>}
+      {colours.length > 0 && <div className="paints" role="group" aria-label="Colour">{colours.map((c) => <button key={c.name} style={{ background: c.value }} aria-label={plain(c.name)} title={plain(c.name)} onClick={() => act({ do: 'colour', at, value: `var(${c.name})` })} />)}</div>}
       <div className="hand">
         <button className="button" onClick={() => act({ do: 'size', at, by: 1 / 1.1 })}>Smaller</button><button className="button" onClick={() => act({ do: 'size', at, by: 1.1 })}>Bigger</button>
         <button className="button" onClick={() => act({ do: 'move', at, by: -1 })}>Earlier</button><button className="button" onClick={() => act({ do: 'move', at, by: 1 })}>Later</button>
         <button className="button" onClick={() => act({ do: 'copy', at })}>Copy</button><button className="button" onClick={() => act({ do: 'remove', at })}>Remove</button>
       </div>
       <h3>How it appears</h3>
-      <div className="hand">{MOVES.map(([how, label]) => <button key={label} className="button" aria-pressed={(part.move?.how ?? null) === how} onClick={() => act({ do: 'come', at, how, wait: part.move?.wait ?? 0 })}>{label}</button>)}</div>
-      {part.move && <label className="wait">After <input type="range" min="0" max="3" step="0.1" defaultValue={part.move.wait} onPointerUp={(e) => act({ do: 'come', at, how: part.move!.how, wait: Number(e.currentTarget.value) })} onKeyUp={(e) => act({ do: 'come', at, how: part.move!.how, wait: Number(e.currentTarget.value) })} /> {part.move.wait} s</label>}
+      <div className="hand">{MOVES.filter(([how]) => how !== 'draw' || part.lines).map(([how, label]) => <button key={label} className="button" aria-pressed={(part.move?.how ?? null) === how} onClick={() => act({ do: 'come', at, how, wait: part.move?.wait ?? 0, long: part.move?.long ?? (how === 'draw' ? 1.6 : 0.6) })}>{label}</button>)}</div>
+      {part.move && ([['After', 'wait', 0, 3], ['Takes', 'long', 0.2, 4]] as const).map(([label, key, min, max]) => {
+        const now = part.move!, set = (e: { currentTarget: HTMLInputElement }) => act({ do: 'come', at, ...now, [key]: Number(e.currentTarget.value) });
+        return <label key={key} className="wait">{label} <input type="range" min={min} max={max} step="0.1" defaultValue={now[key]} onPointerUp={set} onKeyUp={set} /> {now[key]} s</label>;
+      })}
       {part.outer && <button className="more" onClick={() => act({ do: 'outer' })}>Take the part around it</button>}
     </div>
   );

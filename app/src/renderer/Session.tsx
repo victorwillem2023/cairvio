@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Item, Pointed, SessionView, Stage, Step, Trouble } from '../shared/types';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import type { Agent, Item, Linked, Pointed, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
 import { Ask } from './Ask';
@@ -11,13 +11,17 @@ import { LOCAL, Markdown } from './Markdown';
 import { IntentCard } from './Points';
 import { EffectCard } from './Shape';
 import { ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
+import { AddLeg, Legs } from './Legs';
+import { SecondCard } from './Second';
+import { Concepts, useDrawing } from './Concepts';
+import { Easel } from './Studio';
 
 const { cairvio } = window;
 const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check', 'Checks'], ['commit', 'Your yes'], ['push', 'On GitHub']];
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
-const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway' });
+const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ view }: { view: SessionView }) {
+export function Session({ view, sessions, linked, onSession, onDrawing }: { onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -32,6 +36,12 @@ export function Session({ view }: { view: SessionView }) {
   }, []);
   const busy = view.state === 'working';
   const q = view.question;
+  const lastChange = view.items.findLast((it) => it.kind === 'changes');
+
+  // only the app on top asks its engines for something, and only while its own work isn't on main yet
+  const engines = linked.some((l) => l.root && l.path === view.project) && !view.stages.includes('commit') ? linked.filter((l) => !l.root && l.path) : [];
+  const [adding, setAdding] = useState(false);
+  const waiter = sessions.find((s) => s.id === view.waiting);
 
   // The app opens by itself each time the agent hands something over to try; closed, it stays closed until the next time.
   const turn = view.app?.turn ?? 0;
@@ -41,14 +51,26 @@ export function Session({ view }: { view: SessionView }) {
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
+  const drawing = useDrawing(view.project, view.concepts?.drawing);
+  const [version, setVersion] = useState<string | null>(null);
+  const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
+  if (drawing && version) {
+    const waits = plan?.kind === 'plan' && plan.state === 'open';
+    return <Easel key={version} d={drawing} first={version} use={!waits ? 'Build it like this' : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: (v: string) => { setVersion(null); void cairvio.concepts.pick(view.id, v); } })} />;
+  }
+
   return (
     <main className={app ? 'main split' : 'main'}>
       <div className="talk">
       <header className="top">
         <h1>{view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
-        {view.app && !app && <button className="button quiet open" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
+        {engines.length > 0 && <button className="button quiet" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="shape" />Change an engine first</button>}
+        {view.app && !app && <button className="button quiet" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
         <button className="button quiet" disabled={!view.agentId || busy} title="Go on in your terminal" onClick={() => cairvio.terminal(view.id)}><Icon name="terminal" />Terminal</button>
       </header>
+      {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
+      {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
       {view.card && <Rail reached={view.stages} />}
       <div className="scroll" onScroll={(e) => {
         // only scrolling up lets go of the end, not a timeline that got longer
@@ -61,7 +83,7 @@ export function Session({ view }: { view: SessionView }) {
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }
         }}>
-          {view.items.filter((it, i) => !onlyProof(it, view.items[i + 1])).map((it, i, all) => <Row key={it.id} session={view.id} item={it} last={i === all.length - 1} busy={busy} asking={q?.kind === 'differs'} agent={NAMES[view.agent ?? 'claude'].short} />)}
+          {view.items.filter((it, i) => !onlyProof(it, view.items[i + 1])).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} asking={q?.kind === 'differs'} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}</Fragment>)}
           {view.live && <li className="say"><Markdown text={view.live} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}
@@ -75,7 +97,7 @@ export function Session({ view }: { view: SessionView }) {
         <p className="foot">{view.model && `${NAMES[view.agent ?? 'claude'].full}, ${view.model}`}{view.account === 'key' && <span className="amber"> · uses an API key, billed per use</span>}{view.account === 'plan' && ' · on your own plan'}</p>
       </div></footer>
       </div>
-      {app && <Live session={view.id} turn={turn} page={page} onPointed={(p) => setPointed((l) => [...l, p])} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {app && <Live session={view.id} turn={turn} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onClose={() => { setApp(false); setPage(undefined); }} />}
     </main>
   );
 }
@@ -96,19 +118,23 @@ function Rail({ reached }: { reached: Stage[] }) {
   );
 }
 
-function Row({ session, item, last, busy, asking, agent }: { session: string; item: Item; last: boolean; busy: boolean; asking: boolean; agent: string }) {
+/** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
+function Row({ session, item, last, busy, asking, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; asking: boolean; agent: Agent; other?: Agent }) {
   switch (item.kind) {
     case 'you': return <li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li>;
     case 'say': return <li className="say"><Markdown text={item.text} /></li>;
-    case 'plan': return <Plan item={item} />;
-    case 'changes': return <ChangesCard session={session} changes={item.changes} />;
+    case 'plan': return <Plan item={item} view={view} />;
+    case 'changes': return <ChangesCard session={session} changes={item.changes} {...(other ? { other } : {})} />;
     case 'effect': return <EffectCard effect={item.effect} />;
     case 'intent': return <IntentCard state={item.state} points={item.points} asking={asking} />;
+    case 'second': return <SecondCard session={session} item={item} agent={agent} busy={busy} />;
     case 'checks': return <Checks checks={item.checks} tries={item.tries} />;
     case 'review': return <Review rounds={item.rounds} />;
     case 'pictures': return <Pictures session={session} pictures={item.pictures} />;
     case 'stage': return <li className="stage"><Icon name="ok" />{REACHED[item.stage]}</li>;
-    case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(agent)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
+    case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(NAMES[item.by ?? agent].short)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
+    case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
+    case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
     case 'work': return <Work steps={item.steps} open={last && busy} />;
   }
 }

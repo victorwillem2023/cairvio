@@ -1,9 +1,11 @@
 /** How a part comes in. */
-export type Move = 'rise' | 'fade' | 'slide' | 'pop';
-/** What the person clicked in a drawing. `text`: its words, when it holds nothing else. `move`: how it comes in, and after how many seconds. */
-export interface Touched { at: number[]; name: string; text: string | null; outer: boolean; move: { how: Move; wait: number } | null }
+export type Move = 'rise' | 'fade' | 'slide' | 'pop' | 'draw';
+/** What can be added. A part that is in the drawing already is made again; else it gets a plain look in the colours of the page. */
+export type Piece = 'title' | 'text' | 'button' | 'choices' | 'slider' | 'numbers' | 'card' | 'photo';
+/** What the person clicked in a drawing. `text`: its words, when it holds nothing else. `move`: how it comes in, and after how many seconds, and in how many. `lines`: it holds lines a pen can draw. */
+export interface Touched { at: number[]; name: string; text: string | null; outer: boolean; move: { how: Move; wait: number; long: number } | null; lines: boolean }
 export type Told =
-  | { cairvio: 'ready'; colours: { name: string; value: string }[]; dark: boolean }
+  | { cairvio: 'ready'; colours: { name: string; value: string }[]; dark: boolean; corners: boolean; spaces: boolean }
   | { cairvio: 'pick'; part: Touched | null }
   /** Whether anything in it moves. */
   | { cairvio: 'moves'; any: boolean }
@@ -17,7 +19,12 @@ export type Do =
   | { do: 'size'; at: number[]; by: number }
   | { do: 'colour'; at: number[]; value: string }
   | { do: 'move'; at: number[]; by: 1 | -1 }
-  | { do: 'come'; at: number[]; how: Move | null; wait: number }
+  | { do: 'come'; at: number[]; how: Move | null; wait: number; long: number }
+  /** `src`: the picture for a photo. */
+  | { do: 'add'; what: Piece; at: number[] | null; src?: string }
+  /** Changes one colour, all corners or all spaces of the whole page. */
+  | { do: 'paint'; name: string; value: string }
+  | { do: 'all'; what: 'corners' | 'spaces'; by: number }
   | { do: 'play' }
   | { do: 'copy' | 'remove'; at: number[] };
 
@@ -77,11 +84,14 @@ export function touch() {
       Object.assign(n.pin.style, r ? { display: 'grid', left: `${Math.max(2, r.right - 14)}px`, top: `${Math.max(2, r.top - 14)}px` } : { display: 'none' });
     }
   };
-  const MOVES = '@keyframes come-rise{from{opacity:0;transform:translateY(28px)}}@keyframes come-fade{from{opacity:0}}@keyframes come-slide{from{opacity:0;transform:translateX(-46px)}}@keyframes come-pop{0%{opacity:0;transform:scale(.7)}65%{opacity:1;transform:scale(1.06)}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}';
+  const MOVES = '@keyframes come-rise{from{opacity:0;transform:translateY(28px)}}@keyframes come-fade{from{opacity:0}}@keyframes come-slide{from{opacity:0;transform:translateX(-46px)}}@keyframes come-pop{0%{opacity:0;transform:scale(.7)}65%{opacity:1;transform:scale(1.06)}}@keyframes come-draw{from{stroke-dashoffset:1}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}';
+  /** The lines in a picture that have a colour of their own, without a filled inside. */
+  const linesIn = (el: Element) => (el instanceof SVGElement ? [el, ...el.querySelectorAll('*')].filter((x) => x instanceof SVGGeometryElement && getComputedStyle(x).stroke !== 'none') as SVGGeometryElement[] : []);
+  const seconds = (time: string) => parseFloat(time) / (/ms$/.test(time) ? 1000 : 1);
   const moveOf = (el: Element) => {
-    const css = (el as HTMLElement).style;
-    const how = /come-(rise|fade|slide|pop)/.exec(css?.animationName ?? '')?.[1] as Move | undefined;
-    return how ? { how, wait: parseFloat(css.animationDelay) || 0 } : null;
+    const css = ([el, ...linesIn(el)].find((x) => /come-/.test((x as HTMLElement).style?.animationName ?? '')) as HTMLElement | undefined)?.style;
+    const how = /come-(\w+)/.exec(css?.animationName ?? '')?.[1] as Move | undefined;
+    return how && css ? { how, wait: seconds(css.animationDelay) || 0, long: seconds(css.animationDuration) || 0.6 } : null;
   };
   /** All that moved so far: the page itself forgets what has ended. */
   const moved = new Set<Animation>();
@@ -93,13 +103,79 @@ export function touch() {
     on = el && el !== document.body && el !== root ? el : null;
     over.style.display = 'none';
     lay();
-    if (say) tell({ cairvio: 'pick', part: on && { at: way(on), name: name(on), text: on.children.length ? null : (on.textContent ?? '').trim() || null, outer: Boolean(on.parentElement && on.parentElement !== document.body), move: moveOf(on) } });
+    if (say) tell({ cairvio: 'pick', part: on && { at: way(on), name: name(on), text: on.children.length ? null : (on.textContent ?? '').trim() || null, outer: Boolean(on.parentElement && on.parentElement !== document.body), move: moveOf(on), lines: linesIn(on).length > 0 } });
   };
   const keep = () => {
     const copy = root.cloneNode(true) as HTMLElement;
     copy.querySelector('cairvio-marks')?.remove();
+    copy.querySelector('style[data-own-letters]')?.remove();
     if (own === null) copy.removeAttribute('data-theme'); else copy.setAttribute('data-theme', own);
     tell({ cairvio: 'html', html: `<!doctype html>\n${copy.outerHTML}` });
+  };
+
+  const values = getComputedStyle(root);
+  const named = new Set<string>();
+  for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSStyleRule && /:root|^html/.test(rule.selectorText)) for (const p of rule.style) if (p.startsWith('--')) named.add(p);
+  const all = [...named].map((n) => ({ name: n, value: values.getPropertyValue(n).trim() })).filter((c) => /^(#|rgb|hsl|oklch|color\()/i.test(c.value) && CSS.supports('color', c.value));
+  const colours = all.filter((c, i) => all.findIndex((x) => x.value === c.value) === i).slice(0, 14);
+  const sized = (kind: RegExp) => [...named].filter((n) => kind.test(n) && /^[\d.]+px$/.test(values.getPropertyValue(n).trim()));
+  const kinds = { corners: sized(/radius|corner|round/i), spaces: sized(/space|gap|pad/i) };
+
+  const colour = (...names: RegExp[]) => { for (const n of names) { const c = colours.find((x) => n.test(x.name)); if (c) return `var(${c.name})`; } return null; };
+  const piece = (what: Piece, src?: string): HTMLElement => {
+    const like = (css: string, words?: string) => {
+      const old = [...document.body.querySelectorAll<HTMLElement>(css)].find((e) => e.getBoundingClientRect().width > 0 && (words === undefined || !e.children.length));
+      if (!old) return null;
+      const twin = old.cloneNode(true) as HTMLElement;
+      twin.removeAttribute('id');
+      twin.removeAttribute('data-part');
+      if (words !== undefined) twin.textContent = words;
+      return twin;
+    };
+    const make = (tag: string, css: string, words = '') => { const e = document.createElement(tag); e.style.cssText = css; e.textContent = words; return e; };
+    const go = colour(/go|main|primary|accent|brand/i) ?? '#1f7a4d', edge = colour(/line|edge|border|rule/i) ?? 'rgb(128 128 128 / 35%)';
+    const button = 'min-height:44px;padding:0 18px;border-radius:10px;font:inherit;font-weight:600;';
+    const plain = `${button}border:1px solid ${edge};background:none;color:inherit;`;
+    switch (what) {
+      case 'title': return like('h2, h3, h1', 'A new title') ?? make('h2', 'margin:16px 0 8px;font-size:22px', 'A new title');
+      case 'text': return like('p', 'Say here what it is about.') ?? make('p', 'margin:8px 0', 'Say here what it is about.');
+      case 'button': return like('button, a[role=button], .button, .btn', 'New button') ?? make('button', `${button}border:0;background:${go};color:#fff`, 'New button');
+      case 'choices': {
+        const row = make('div', 'display:flex;flex-wrap:wrap;gap:8px;margin:10px 0');
+        row.setAttribute('data-part', 'Choices');
+        ['First', 'Second', 'Third'].forEach((t, i) => row.append(make('button', i ? plain : `${plain}border-color:${go};box-shadow:inset 0 0 0 1px ${go}`, t)));
+        return row;
+      }
+      case 'slider': {
+        const label = make('label', 'display:grid;gap:6px;margin:10px 0', 'How much');
+        label.setAttribute('data-part', 'Slider');
+        const bar = make('input', `width:100%;accent-color:${go}`);
+        bar.setAttribute('type', 'range');
+        label.append(bar);
+        return label;
+      }
+      case 'numbers': {
+        const row = make('div', 'display:flex;flex-wrap:wrap;gap:24px;margin:10px 0');
+        row.setAttribute('data-part', 'Numbers');
+        for (const [n, t] of [['12.4 km', 'Distance'], ['1 h 08', 'Time']]) { const one = make('div', 'display:grid'); one.append(make('strong', 'font-size:20px', n), make('small', 'opacity:.7', t)); row.append(one); }
+        return row;
+      }
+      case 'card': {
+        const old = like('[class*=card], article, li');
+        if (old) return old;
+        const box = make('div', `display:grid;gap:6px;margin:10px 0;padding:16px;border:1px solid ${edge};border-radius:12px`);
+        box.setAttribute('data-part', 'Card');
+        box.append(make('strong', '', 'A new card'), make('span', 'opacity:.75', 'What it says'));
+        return box;
+      }
+      default: {
+        const photo = make('img', 'display:block;width:100%;max-height:360px;margin:10px 0;border-radius:12px;object-fit:cover');
+        photo.setAttribute('data-part', 'Photo');
+        photo.setAttribute('alt', 'Photo');
+        if (src) photo.setAttribute('src', src);
+        return photo;
+      }
+    }
   };
 
   document.addEventListener('mousemove', (e) => {
@@ -128,6 +204,30 @@ export function touch() {
       lay();
       return;
     }
+    if (m.do === 'paint') {
+      // in the rule of the day or of the night, whichever is on, so the other one keeps its own colour
+      const night = root.getAttribute('data-theme') === 'dark';
+      let done = false;
+      for (const s of document.querySelectorAll('style')) {
+        const next = s.textContent!.replace(/((?::root|html)[^{}]*)\{([^{}]*)\}/g, (whole, who: string, body: string) => {
+          if (done || who.includes('dark') !== night) return whole;
+          const to = body.replace(/(--[\w-]+)(\s*:\s*)[^;]+/g, (one, n: string, mid: string) => { if (n !== m.name) return one; done = true; return `${n}${mid}${m.value}`; });
+          return `${who}{${to}}`;
+        });
+        if (next !== s.textContent) s.textContent = next;
+      }
+      if (!done && root.style.getPropertyValue(m.name)) root.style.setProperty(m.name, m.value);
+      else if (!done) {
+        // no rule for this side yet: it gets its own. The one of the day comes first, so one of the night still wins
+        const own = document.createElement('style');
+        own.textContent = `${night ? ':root[data-theme="dark"]' : ':root'}{${m.name}:${m.value}}`;
+        if (night) document.head.append(own); else document.head.prepend(own);
+      }
+      keep();
+      return;
+    }
+    if (m.do === 'all') { for (const n of kinds[m.what]) root.style.setProperty(n, `${Math.round(parseFloat(getComputedStyle(root).getPropertyValue(n)) * m.by * 10) / 10}px`); lay(); keep(); return; }
+    if (m.do === 'add') { const made = piece(m.what, m.src); const beside = m.at && find(m.at); if (beside) beside.after(made); else (document.querySelector('main') ?? document.body).append(made); const see = () => { window.scrollBy(0, Math.max(0, made.getBoundingClientRect().bottom + 24 - innerHeight)); lay(); }; see(); made.addEventListener('load', see, { once: true }); pick(made); keep(); return; }
     const el = find(m.at) as HTMLElement | SVGElement | null;
     if (!el) return;
     const css = getComputedStyle(el);
@@ -149,7 +249,13 @@ export function touch() {
       if (m.by < 0) next.before(el); else next.after(el);
     } else if (m.do === 'come') {
       if (m.how && !document.querySelector('style[data-moves]')) { const s = document.createElement('style'); s.setAttribute('data-moves', ''); s.textContent = MOVES; document.head.append(s); }
-      el.style.animation = m.how ? `come-${m.how} 600ms cubic-bezier(.2,.7,.3,1) ${m.wait}s both` : '';
+      const lines = linesIn(el);
+      for (const x of [el, ...lines]) x.style.animation = '';
+      for (const x of m.how === 'draw' ? lines : m.how ? [el] : []) {
+        if (m.how === 'draw') { x.setAttribute('pathLength', '1'); x.style.strokeDasharray = '1'; }
+        x.style.animation = `come-${m.how} ${m.long}s cubic-bezier(.2,.7,.3,1) ${m.wait}s both`;
+      }
+      if (m.how !== 'draw') for (const x of lines) if (x.style.strokeDasharray === '1') { x.style.strokeDasharray = ''; x.removeAttribute('pathLength'); }
       play();
       tell({ cairvio: 'moves', any: moved.size > 0 });
     } else if (m.do === 'copy') { const twin = el.cloneNode(true) as Element; el.after(twin); pick(twin, on === el); keep(); return; }
@@ -158,9 +264,5 @@ export function touch() {
     keep();
   });
 
-  const values = getComputedStyle(root);
-  const named = new Set<string>();
-  for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSStyleRule && /:root|^html/.test(rule.selectorText)) for (const p of rule.style) if (p.startsWith('--')) named.add(p);
-  const colours = [...named].map((n) => ({ name: n, value: values.getPropertyValue(n).trim() })).filter((c) => /^(#|rgb|hsl|oklch|color\()/i.test(c.value) && CSS.supports('color', c.value));
-  tell({ cairvio: 'ready', colours: colours.filter((c, i) => colours.findIndex((x) => x.value === c.value) === i).slice(0, 14), dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('data-theme'))) });
+  tell({ cairvio: 'ready', colours, corners: kinds.corners.length > 0, spaces: kinds.spaces.length > 0, dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('data-theme'))) });
 }

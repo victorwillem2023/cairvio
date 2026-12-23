@@ -1,0 +1,43 @@
+import { useEffect, useState } from 'react';
+import type { Drawing } from '../shared/types';
+import { Icon } from './Icon';
+import { Sheet } from './Studio';
+
+const { cairvio } = window;
+
+/** The drawing that belongs to a session, as it grows. */
+export function useDrawing(project: string, id: string | undefined): Drawing | undefined {
+  const [d, setD] = useState<Drawing>();
+  useEffect(() => {
+    if (!id) return;
+    let here = true;
+    void cairvio.studio.list(project).then((l) => { if (here) setD((now) => (now?.id === id ? now : l.find((x) => x.id === id))); });
+    const off = cairvio.studio.onChange((x) => { if (x.id === id) setD(x); });
+    return () => { here = false; off(); };
+  }, [project, id]);
+  return d?.id === id ? d : undefined;
+}
+
+/** Three ways a card can look, in the timeline. A click opens one large, where it can be changed too. */
+export function Concepts({ d, picked, onOpen }: { d: Drawing; picked: string | undefined; onOpen: (version: string) => void }) {
+  const round = d.rounds.findLast((r) => r.versions.some((v) => v.id === picked)) ?? d.rounds.at(-1);
+  const drawing = d.state === 'drawing';
+  const shown = picked ? round?.versions.filter((v) => v.id === picked) ?? [] : round?.versions ?? [];
+  return (
+    <li className="report concepts">
+      <div className="head"><span className="name">{picked ? 'How it will look' : 'Three ways it can look'}</span>{drawing ? <span className="blue mark"><span className="spin" />{d.doing ?? 'Starting'}</span> : picked ? <span className="green mark"><Icon name="ok" size={14} />You picked it</span> : shown.length > 0 && <span className="amber mark">Open one to pick it</span>}</div>
+      <ul className={picked ? 'one' : ''}>
+        {shown.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong><span className="soft">{v.idea}</span></span></button></li>)}
+        {!picked && drawing && round?.three && Array.from({ length: Math.max(0, 3 - shown.length) }, (_, i) => <li key={`w${i}`} className="waiting"><span className="spin" /></li>)}
+      </ul>
+      {d.state === 'stopped' && <p className="notice">{d.why}</p>}
+      {d.state === 'stopped' && !shown.length && d.session && <Draw session={d.session} />}
+    </li>
+  );
+}
+
+/** Offered under a plan as long as nothing is drawn for it, and when the drawing came to nothing. */
+export function Draw({ session }: { session: string }) {
+  const [why, setWhy] = useState('');
+  return <div className="under"><button className="button" onClick={() => cairvio.concepts.draw(session).catch((e: Error) => setWhy(e.message))}><Icon name="studio" />Show me three ways it can look</button><span className="soft">{why || 'For a card with a screen in it. Takes a few minutes.'}</span></div>;
+}

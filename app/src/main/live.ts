@@ -3,11 +3,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { session, shell, WebContentsView, type BrowserWindow } from 'electron';
 import { localAddress } from '../engine/live';
+import { stillOf, type Screen } from '../engine/screen';
+import { screenOf } from './snapshot';
 import type { AppState, Place, Pointed } from '../shared/types';
 import { partsAt, pick, type Picked } from './pick';
 
 const WORLD = 1207;
 const MAX_ERRORS = 20;
+/** What a copy of a screen may bring along. */
+const MOST_FILES = 80, MOST_BYTES = 5 << 20;
 
 /** The part of the picture around what was clicked, wide enough to recognise the place. */
 function around(box: Record<string, number>, zoom: number, size: { width: number; height: number }): Electron.Rectangle {
@@ -138,6 +142,46 @@ export class LiveApp {
       this.pointing = false;
       this.news();
     }
+  }
+
+  /**
+   * The screen that is open now as one still page. `keep` puts a picture or a font away under a name. Everything comes from where the
+   * app got it itself, with the app's own sign-in.
+   */
+  async still(keep: (bytes: Buffer, kind: string) => string): Promise<{ name: string; html: string }> {
+    const page = this.view?.webContents;
+    if (!page) throw Error('Open your app first.');
+    const s = await this.run<Screen>(`(${screenOf.toString()})()`);
+    const shot = s.holes.length ? await this.only('canvas, video, iframe') : null;
+    const zoom = page.getZoomFactor();
+    const get = async (url: string) => {
+      if (!/^https?:/.test(url)) throw Error('Not from the web.');
+      const answer = await page.session.fetch(url, { signal: AbortSignal.timeout(8000) });
+      if (!answer.ok) throw Error(String(answer.status));
+      if (Number(answer.headers.get('content-length')) > MOST_BYTES) throw Error('Too big.');
+      const bytes = Buffer.from(await answer.arrayBuffer());
+      if (bytes.length > MOST_BYTES) throw Error('Too big.');
+      return { bytes, kind: answer.headers.get('content-type')?.split(';')[0]!.trim() ?? '' };
+    };
+    let left = MOST_FILES;
+    const html = await stillOf(s,
+      async (url) => { if (left-- <= 0) return null; const { bytes, kind } = await get(url); return keep(bytes, kind || (/\.(\w+)(?:$|[?#])/.exec(url)?.[1] ?? '')); },
+      async (url) => (await get(url)).bytes.toString('utf8'),
+      (i) => {
+        const h = s.holes[i]!, all = shot!.getSize();
+        const x = Math.max(0, Math.round(h.left * zoom)), y = Math.max(0, Math.round(h.top * zoom));
+        // to where it ends, so a part that starts above or beside the window isn't taken too big
+        const width = Math.min(all.width, Math.round((h.left + h.width) * zoom)) - x, height = Math.min(all.height, Math.round((h.top + h.height) * zoom)) - y;
+        return width > 0 && height > 0 ? keep(shot!.crop({ x, y, width, height }).toPNG(), 'image/png') : null;
+      });
+    return { name: s.title.trim().slice(0, 70) || s.page, html };
+  }
+
+  /** A picture of only these parts, without what lies over them. */
+  private async only(parts: string) {
+    const page = this.view!.webContents;
+    const key = await page.insertCSS(`* { visibility: hidden !important } ${parts} { visibility: visible !important }`);
+    try { await new Promise((r) => setTimeout(r, 120)); return await page.capturePage(); } finally { await page.removeInsertedCSS(key); }
   }
 
   /** The page's own errors, to hand to the agent. */

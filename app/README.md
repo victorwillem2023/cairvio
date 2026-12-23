@@ -37,21 +37,44 @@ new work goes to. Cards come from GitHub through `gh`.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.
+- **The other agent can check the work.** "Let Codex check it" stands under what changed, or "Let Claude check it" when Codex built it. That agent
+  gets the change and what you asked, can only read, and lists what is wrong. You tick what goes back; the list travels as a file, because
+  another agent wrote it. It never starts by itself, since it uses that agent's plan.
+- **It stops when it keeps failing.** The same check or command failing the same way three times in a row stops the agent, and you choose: find the
+  cause first, let the other agent look, or let it try again. The other agent can also go on when a plan is used up or a sign-in ran out. It
+  works in the same session, and reads where the work stands from a file. Each agent keeps its own part of the conversation.
+- **A plan can still change.** Before you say yes you can see three ways it can look, and after it you can take one point back ("Change something in it"). An
+  agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
+- **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
+  before and now. `src/engine/story.ts` checks those steps and the window draws them. It never starts by itself, and one change is told once.
+- **What it learned is read, not kept apart.** That page in Settings shows your taste lines, the rules in `CLAUDE.md` where `/lesson` writes them, and what
+  git says about repairs and files that keep changing. "Teach it something" starts `/lesson`, which shows you the rule first.
+- **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
+  asked about, once, and you say who goes first.
+- **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
+  a session that undoes it as a new change, with its own plan, checks and your yes.
+- **One piece of work can cross repos.** "Change an engine first" starts a session in a linked repo, with its own folder, checks and yes, because
+  Cairvio keeps each repo's edits in that repo. The app's session shows the row of repos and waits. `src/engine/legs.ts` waits
+  until GitHub has the version that holds this very change, or, without versions, until main there has it. Another new version is not enough.
+  Then it tells the app's agent to take it in. That message comes from the program, so it never counts as your yes. "Go on now" stops the waiting.
 - **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that
   Cairvio warns about. After the work, the timeline shows whether the change made the code simpler or more tangled, measured from
   git with Cairvio's own rules on both sides of the change. "What's next" recommends one design review at a time, only on numbers
   from `cairvio health`, `arch` and `drift`. What you set aside stays quiet until it is clearly worse; only a change
   to the map of your app that waits for your answer comes back after a day. That change stays yours: the window only opens a terminal for it.
 - **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on
-  main, and lays them beside a month ago. Blue is new since then.
+  main, and lays them beside a month ago. Blue is new since then. The slider reads the same from earlier commits. "Try to break it" adds one line to
+  the picture only and lets Cairvio's own check judge it, so no file changes.
 - **Linked repos are found, not set up.** `src/engine/linked.ts` reads a project's packages and the table in its README for repos of the
   same owner, and looks for their folders beside it. "Is out" means a newer version tag in that folder, not yet used by the project.
 - **The collection keeps a copy.** Once a session got long, the agent's own saved session no longer gives back its oldest pictures. So
-  each picture and plan is kept beside the program's list as well.
+  each picture and plan is kept beside the program's list as well. Things with the same name in one session are versions of each other. "Your taste"
+  comes from git: each commit on main that changed the colours of your style sheet or a taste line in `docs/STYLE.md`.
 - **The studio draws before anything is built.** `src/engine/draw.ts` starts a fresh Claude that can read the project's style and put
   drawings on the easel, and has no way to change a file or run anything. After each drawing it gets a picture of it back, so it sees
   its own mistakes. Drawings stay in the program's own folder until you press "Build this". They are shown as still pages: no script of
   theirs runs and nothing in them can reach the web. The one script in there is ours (`src/main/touch.ts`), for clicking and changing parts.
+  You can also start from a screen of your running app (`src/main/snapshot.ts` copies how it looks, without its scripts), and save parts that move as a film.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are
@@ -60,6 +83,8 @@ new work goes to. Cards come from GitHub through `gh`.
   Decisions and plans are records, so they are never marked. "Compare with the code" reads one page against the code.
 - **Cairvio picks what comes first.** The window asks this repo's own `cairvio board --next` and `--room` and only shows the
   answer, so the window and the agents never disagree. The cards themselves come from `gh`, and stand there while it thinks.
+- **Switching Cairvio on adds one commit.** For a project without it, `src/engine/switchon.ts` asks your own `cairvio` what it would add, shows that, and
+  commits only those files. It refuses when one of them has changes of yours that aren't committed.
 - **Settings are Cairvio's own.** The gate page reads and writes the project's `.cairvio/levels.json` and holds it against Cairvio's own list of
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
   one file on main, because sessions start from there, and undoes itself when git refuses. "Your project" runs commands that only read, and

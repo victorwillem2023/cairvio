@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
-import { stillMissing, askings, commands, drawn, model, readWho } from '../src/engine/asking';
+import { describe, expect, it, test, vi } from 'vitest';
+import { askings, commands, drawn, model, readWho, stillMissing } from '../src/engine/asking';
 import { readSettings, saidIn, saveRules } from '../src/engine/settings';
+import { ownPackages } from '../src/engine/starting';
+import { lookAtSwitch, switchOn } from '../src/engine/switchon';
 import { ALWAYS, CHECKS } from '../src/shared/checks';
 
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -132,4 +134,64 @@ test('who does what comes from the person’s own models', () => {
   expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', agent: 'codex' }]);
   expect(readWho('Cairvio: No models configured')).toEqual([]);
   expect(model('claude-haiku-5-5-20261001')).toBe('Claude Haiku 5.5');
+});
+
+describe('switching Cairvio on', () => {
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' });
+  /** A stand-in for the command: it says what it would add, and adds that. */
+  const cairvio = async (cwd: string, args: string[]) => {
+    if (args.includes('--dry-run')) return JSON.stringify({ corePaths: ['cairvio.json'], optInPaths: ['AGENTS.md'] });
+    writeFileSync(join(cwd, 'cairvio.json'), '{}\n');
+    writeFileSync(join(cwd, 'AGENTS.md'), 'mine\nCairvio\n');
+    return '';
+  };
+  const folder = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    git(dir, 'init', '-q', '-b', 'main'); git(dir, 'config', 'user.name', 'T'); git(dir, 'config', 'user.email', 't@example.invalid');
+    writeFileSync(join(dir, 'AGENTS.md'), 'mine\n');
+    return dir;
+  };
+
+  it('commits only what it added, and leaves other work alone', async () => {
+    const dir = folder();
+    expect((await lookAtSwitch(cairvio, dir, ['claude'])).why).toMatch(/at least one commit/);
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    writeFileSync(join(dir, 'busy.ts'), 'half');
+    expect(await lookAtSwitch(cairvio, dir, ['claude'])).toEqual({ files: [{ path: 'cairvio.json', there: false }, { path: 'AGENTS.md', there: true }, { path: '.cairvio/levels.json', there: false }] });
+    await switchOn(cairvio, dir, ['claude'], 'pilot');
+    expect(git(dir, 'show', '--format=%s', '--name-only', 'HEAD').trim().split('\n').filter(Boolean)).toEqual(['Switch Cairvio on', '.cairvio/levels.json', 'AGENTS.md', 'cairvio.json']);
+    expect(git(dir, 'status', '--porcelain').trim()).toBe('?? busy.ts');
+    expect(JSON.parse(readFileSync(join(dir, '.cairvio/levels.json'), 'utf8'))).toEqual({ phase: 'pilot' });
+  });
+
+  it('changes nothing when a file it needs has open changes', async () => {
+    const dir = folder();
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    writeFileSync(join(dir, 'AGENTS.md'), 'half');
+    await expect(switchOn(cairvio, dir, ['claude'], 'pilot')).rejects.toThrow(/aren’t committed: AGENTS\.md/);
+    expect(readFileSync(join(dir, 'AGENTS.md'), 'utf8')).toBe('half');
+  });
+
+  it('stays away from another branch, a folder inside a project, and files git leaves out', async () => {
+    const dir = folder();
+    mkdirSync(join(dir, 'app'));
+    writeFileSync(join(dir, 'app/a.ts'), '1');
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    expect((await lookAtSwitch(cairvio, join(dir, 'app'), ['claude'])).why).toMatch(/folder inside a project/);
+    git(dir, 'switch', '-qc', 'try-out');
+    await expect(switchOn(cairvio, dir, ['claude'], 'pilot')).rejects.toThrow(/stand on “main”/);
+    git(dir, 'switch', '-q', 'main');
+    writeFileSync(join(dir, '.git/info/exclude'), 'cairvio.json\n');
+    writeFileSync(join(dir, 'cairvio.json'), 'my own');
+    await expect(switchOn(cairvio, dir, ['claude'], 'pilot')).rejects.toThrow(/leave these files out: cairvio\.json/);
+    expect(readFileSync(join(dir, 'cairvio.json'), 'utf8')).toBe('my own');
+  });
+
+  it.runIf(process.platform === 'win32')('never runs a program of the project itself with that name', async () => {
+    const dir = folder();
+    writeFileSync(join(dir, 'npm.cmd'), '@echo ran> ran.txt\r\n');
+    vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined);
+    try { await ownPackages(dir).catch(() => undefined); } finally { vi.unstubAllEnvs(); }
+    expect(existsSync(join(dir, 'ran.txt'))).toBe(false);
+  });
 });

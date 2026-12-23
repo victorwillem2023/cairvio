@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
 import type { Line } from './timeline';
 
@@ -152,6 +153,8 @@ export function codex(find: () => Program, guarded: (project: string) => boolean
   };
 }
 
+const formed = (text: string): unknown => { try { return JSON.parse(text); } catch { return null; } };
+
 const STOPS = /stop-points/;
 /** Whether a stop point looks at commands. Its filter is a pattern for the whole name of the tool. */
 function holds(matcher: string | null | undefined): boolean {
@@ -160,6 +163,16 @@ function holds(matcher: string | null | undefined): boolean {
 }
 /** In this window Codex changes nothing by itself: it may read, and asks the person for the rest. Their own Codex settings stay as they are. */
 const ASKS = { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+/** One question that nobody sits beside: it only reads, what would need a yes is refused, and nothing of it is kept. */
+const READS = { sandbox: 'read-only', approvalPolicy: 'never', ephemeral: true };
+
+/** Codex for one question with an answer in a fixed form. */
+export function codexOnce(find: () => Program): OneShot {
+  return ({ prompt, options }) => codex(find)({
+    prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: prompt }, parent_tool_use_id: null }; })(),
+    options: { ...options, persistSession: false },
+  });
+}
 
 class Run {
   private readonly out: (SDKMessage | Error | null)[] = [];
@@ -175,6 +188,8 @@ class Run {
   private readonly changes = new Map<string, Json>();
   private readonly asking = new Map<string, AbortController>();
   private said = 0;
+  /** What it said last. */
+  private words = '';
 
   constructor(private readonly find: () => Program, private readonly guarded: (project: string) => boolean, private readonly prompt: AsyncIterable<SDKUserMessage>, private readonly options: Options) {}
 
@@ -221,7 +236,7 @@ class Run {
       this.give(null);
       return;
     }
-    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...ASKS, ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
+    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : ASKS), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
     this.thread = thread.id;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
     for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)));
@@ -265,7 +280,7 @@ class Run {
       const joined = await this.server!.ask('turn/steer', { threadId: this.thread, input, expectedTurnId: this.turn }).then(() => true, () => false);
       if (joined) return;
     }
-    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input });
+    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) });
     // a short turn can be over before this answer is read
     if (this.last !== turn.id) this.turn = turn.id;
   }
@@ -295,7 +310,7 @@ class Run {
   }
 
   private async ended(item: Item) {
-    if ((item.type === 'agentMessage' || item.type === 'plan') && str(item.text)) { this.agent([{ type: 'text', text: item.text }]); return; }
+    if ((item.type === 'agentMessage' || item.type === 'plan') && str(item.text)) { this.words = str(item.text); this.agent([{ type: 'text', text: item.text }]); return; }
     this.began(item);
     for (const c of callsOf(item)) this.give({ type: 'user', ...this.base(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: c.id, content: await resultOf(c), is_error: c.failed }] } });
     this.changes.delete(item.id);
@@ -305,7 +320,7 @@ class Run {
     this.turn = '';
     this.last = turn.id;
     const end = (extra: Json) => { this.give(this.result(extra)); this.rest(); };
-    if (turn.status !== 'failed') { end({}); return; }
+    if (turn.status !== 'failed') { end(this.options.outputFormat ? { structured_output: formed(this.words) } : {}); return; }
     const why = turn.error?.message ?? '';
     const kind = troubleOf(turn.error?.codexErrorInfo);
     if (kind === 'rate_limit') {

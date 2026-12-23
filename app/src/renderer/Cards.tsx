@@ -4,6 +4,8 @@ import type { Advice, Agents, Card, CardList, Project, SessionInfo, Start } from
 import { NAMES } from '../shared/agents';
 import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
+import { SwitchOn } from './SwitchOn';
+import { Shipped } from './Shipped';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { Mark } from './Sidebar';
@@ -88,7 +90,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   );
 }
 
-export function Cards({ project, start, sessions, onOpen, onPage }: { project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void }) {
+export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: { project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -125,7 +127,7 @@ export function Cards({ project, start, sessions, onOpen, onPage }: { project: P
       </header>
       <div className="scroll">
         <div className="column wide">
-          {!project.cairvio && <p className="notice">Cairvio isn’t switched on in this project, so a commit won’t wait for your yes here.</p>}
+          {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {project.without && project.without === agents?.pick && <p className="notice">{NAMES[project.without].short} has no stop points in this project yet, so its commits won’t wait for your yes. {NAMES[project.without === 'claude' ? 'codex' : 'claude'].short} has them.</p>}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} />}
           {!list && <p className="soft">Reading your cards…</p>}
@@ -158,6 +160,7 @@ export function Cards({ project, start, sessions, onOpen, onPage }: { project: P
               )}
             </>
           )}
+          {!words && <Shipped project={project} onOpen={onOpen} />}
         </div>
       </div>
       <footer className="dock"><div className="column">

@@ -1,9 +1,9 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
-import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Stage, Step } from '../shared/types';
+import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Stage, Step } from '../shared/types';
 import { askFrom, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
-import { gateChecks, gatePassed, readReview } from './report';
+import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
 import { readCommand, stepFor, type Command } from './steps';
@@ -14,6 +14,8 @@ export interface Timeline {
   items: Item[];
   live: string;
   stages: Stage[];
+  /** Where the last commit went, see SessionInfo. */
+  landed?: string;
   /** The sessions this work runs in: each has its own folder and branch. */
   topics: string[];
   /** What the approved plan said it would touch. */
@@ -21,13 +23,15 @@ export interface Timeline {
   /** What Cairvio warned about when the agent read the card, and the values the last checks found outside the style. */
   heed: Heed | null;
   drifted: Drifted[];
+  /** What failed the same way, and how often in a row. Words of the person start the count again. */
+  fails: Record<string, { what: string; times: number }>;
   /** Where the work can be tried, and how often the agent handed it over. */
   app: { url?: string; turn: number };
   /** The pictures themselves, by id. The timeline holds only their names, because it is sent to the window often. */
   album: Map<string, string>;
 }
 
-export const empty = (card?: number): Timeline => ({ ...(card ? { card } : {}), items: [], live: '', stages: [], topics: [], touches: [], heed: null, drifted: [], app: { turn: 0 }, album: new Map() });
+export const empty = (card?: number): Timeline => ({ ...(card ? { card } : {}), items: [], live: '', stages: [], topics: [], touches: [], heed: null, drifted: [], fails: {}, app: { turn: 0 }, album: new Map() });
 
 interface Block { type: string; [key: string]: unknown }
 /** What the timeline reads from a message, live or from a saved session. */
@@ -64,7 +68,7 @@ export function add(t: Timeline, item: Item): Timeline {
   return { ...t, live: '', items: [...t.items, item] };
 }
 
-export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add(t, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
+export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...t, fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -115,6 +119,18 @@ const isReading = (it: Item) => it.kind === 'intent' && it.state === 'reading';
 /** The change it was reading is not the change anymore. */
 export const withoutReading = (t: Timeline): Timeline => ({ ...t, items: t.items.filter((it) => !isReading(it)) });
 
+/** What the other agent thinks of the change. Null takes away a look that no longer fits it. */
+export function withSecond(t: Timeline, state: Extract<Item, { kind: 'second' }>['state'] | null, look: Omit<Second, 'key'>): Timeline {
+  if (!state) return { ...t, items: t.items.filter((it) => it.kind !== 'second' || it.state === 'read') };
+  const at = t.items.findLast((it) => it.kind === 'second' && it.state !== 'read') ?? (look.sent ? t.items.findLast((it) => it.kind === 'second' && !it.sent) : undefined);
+  // remarks nothing was done with go once there are newer ones: what the person ticks there would be taken from the new list
+  const items = t.items.filter((it) => it.kind !== 'second' || it === at || (it.state === 'read' && (it.sent || state !== 'read')));
+  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}) };
+  // a look that ends stays where it began, also when the person said something meanwhile
+  if (at) return { ...t, items: items.map((it) => (it === at ? { id: at.id, ...card } : it)) };
+  return { ...renew({ ...t, items }, 'second', () => ({ id: newId('o'), ...card })), live: t.live };
+}
+
 /** Takes the card away when the agent undid everything on it. */
 export function withoutChanges(t: Timeline, topic: string): Timeline {
   const at = t.items.findLastIndex((it) => it.kind === 'changes' && it.changes.topic === topic);
@@ -154,7 +170,8 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-export type Running = Map<string, { command: Command | null; path: string }>;
+interface Call { command: Command | null; path: string; ran: string }
+export type Running = Map<string, Call>;
 
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
 function proved(command: Command, output: string, failed: boolean): Stage | null {
@@ -163,9 +180,37 @@ function proved(command: Command, output: string, failed: boolean): Stage | null
   return command.stage;
 }
 
-function finished(t: Timeline, call: { command: Command | null; path: string }, content: unknown, failed: boolean): Timeline {
+/** Where a commit went. Cairvio makes one new commit of all the work, on its main, or first on a pull request that still has to be merged. */
+function landedAt(command: Command, output: string): string | null {
+  if (/^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on )/m.test(output)) return 'main';
+  if (command.stage !== 'commit' && command.stage !== 'push') return null;
+  // one command can commit and push; a push alone says nothing about a new commit
+  return [...output.matchAll(/^\[[^\]\n]*\b([0-9a-f]{7,40})\] /gm)].at(-1)?.[1] ?? (command.stage === 'commit' ? '?' : null);
+}
+
+const TRIES = 3;
+/** Numbers differ between two runs that fail the same way: times, ports, counts. */
+const same = (output: string) => output.replace(/\d+(?:[.,:]\d+)*/g, '#').trim().slice(-800);
+function counted(fails: Timeline['fails'], { command, ran }: Call, output: string, failed: boolean): Timeline['fails'] {
+  const next = { ...fails };
+  const more = (key: string, what: string) => { next[key] = { what, times: (next[key]?.times ?? 0) + 1 }; };
+  if (command?.gate) {
+    for (const c of readChecks(output)) if (c.state === 'failed') more(`check ${c.name}`, c.label); else delete next[`check ${c.name}`];
+    return next;
+  }
+  const own = `run ${ran}\n`;
+  const key = own + same(output);
+  for (const k of Object.keys(next)) if (k.startsWith(own) && k !== key) delete next[k];
+  if (failed && output.trim()) more(key, stepFor('', 'Bash', { command: ran }).label); else delete next[key];
+  return next;
+}
+/** The check or command that keeps failing the same way. */
+export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fails).find((f) => f.times >= TRIES)?.what;
+
+function finished(t: Timeline, call: Call, content: unknown, failed: boolean): Timeline {
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
+  if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
@@ -182,6 +227,8 @@ function finished(t: Timeline, call: { command: Command | null; path: string }, 
   if (round) t = withRound(t, round);
   if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
+  const landed = failed ? null : landedAt(command, output);
+  if (landed) t = { ...t, landed };
   const stage = proved(command, output, failed);
   return stage ? reach(t, stage) : t;
 }
@@ -194,7 +241,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, path: typeof input.file_path === 'string' ? input.file_path : '' });
+        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '' });
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
         else if (!QUESTIONS.has(String(b.name))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }

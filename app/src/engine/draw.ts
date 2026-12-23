@@ -24,6 +24,8 @@ export interface DrawWork {
   /** For a new project: the versions differ in their look. Holds the names of the looks there were already. */
   looks?: string[];
   stop: AbortController;
+  /** The letters the app brings itself: they show in a drawing under their own name. */
+  fonts?: string[];
   /** Puts a version on the easel, and gives back how it looks. */
   show(s: Sheet): Promise<Shot[]>;
   doing(what: string): void;
@@ -33,10 +35,13 @@ export interface Shot { data: string; mimeType: string }
 export type Drawer = (w: DrawWork) => Promise<void>;
 
 const MOST = 600_000;
+/** A copy of a real screen holds more than a drawing, and an agent can go on from it up to here. */
+export const MOST_OF_APP = 1_500_000;
+const MOST_TO_READ = 250_000;
 
 /** A drawing is one still page: nothing in it runs, and nothing in it comes from somewhere else. */
-export function clean(html: string): string {
-  if (html.length > MOST) throw Error('This drawing is too big. Leave out what is not needed.');
+export function clean(html: string, most = MOST): string {
+  if (html.length > most) throw Error('This drawing is too big. Leave out what is not needed.');
   const still = html
     .replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, '')
     .replace(/<(iframe|object|embed)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
@@ -74,8 +79,9 @@ const FOR: Record<Shape, string> = {
 const looksPrompt = (before: string[]) => `Then draw the same screen three times, A, B and C, with "show", one at a time. The words, the numbers and what it can do stay the same; the look is another one each time. Take each look from a real thing in the world of the subject, like order slips on a rail or a painted sign at a market, and let it decide the colours, the letters, the shapes and how a row is made, on a phone too. It stays quick to read and easy to press. "name" is that thing in two words, "idea" one short sentence that says where it comes from and what its strongest colour means.${before.length ? `
 They saw these looks already and want other ones: ${before.join(', ')}.` : ''}`;
 
-export function drawPrompt(w: Pick<DrawWork, 'shape' | 'words' | 'from' | 'notes' | 'three' | 'looks'>): string {
+export function drawPrompt(w: Pick<DrawWork, 'shape' | 'words' | 'from' | 'notes' | 'three' | 'looks' | 'fonts'>): string {
   const screen = w.shape === 'screen';
+  if (w.from && w.from.html.length > MOST_TO_READ) throw Error('This screen is too big to draw again. Change it by hand here, or press “Build this” and say what you want.');
   return `You draw for a person who thinks in pictures and doesn't read code. Draw ${FOR[w.shape]}
 
 ${fence('asked', w.words || 'Make the changes in the notes.')}
@@ -97,7 +103,7 @@ ${w.three ? `Then draw three versions, A, B and C, with "show", one at a time. T
     : `Then change it with "fix", under letter ${w.from?.letter ?? 'A'}. Use "show" only when almost everything changes. Everything they didn't mention stays exactly as it is.`}`}
 
 How to draw:
-- One whole HTML page with its own <style>. No scripts, no links to other files, no web fonts, no pictures from elsewhere: draw maps, pictures and icons as inline SVG.
+- One whole HTML page with its own <style>. No scripts, no links to other files, no web fonts, no pictures from elsewhere: draw maps, pictures and icons as inline SVG.${w.fonts?.length ? ` These letters of the app work here by their name alone: ${w.fonts.join(', ')}.` : ''}${w.from && /url\(a\/|src="a\//.test(w.from.html) ? ' Pictures and letters that start with a/ belong to this version: leave them as they are.' : ''}
 - ${w.looks ? 'Put the colours, letter sizes, corners and spaces as variables on :root under plain names (--paper, --ink, --go), at most ten colours, and use only those variables. Each look has a dark side too: put that on' : "Put the app's own colours, letter sizes, corners and spaces as variables on :root, under the names the app uses and with exactly its values, and use only those variables. When the app has a dark look, put it on"} :root[data-theme='dark'], so it can be switched.
 - Give each part a person would point at a plain name in their own words: data-part="Distance". A part is a card, a button, a title, a map, a row.
 - Real content: the app's own words, odd numbers like 5.8 km and 1 h 47, one long name. No lorem ipsum, no "John Doe".

@@ -22,7 +22,7 @@ export function ReviewAdvice({ project, onOpen, onPage }: { project: Project; on
   const { page, around } = a;
   const act = async (run: () => Promise<void>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
   return (
-    <section className="advice" aria-label="A review Cairvio recommends">
+    <section className="advised" aria-label="A review Cairvio recommends">
       <div className="words">
         <h2><Icon name="shape" />{a.title}</h2>
         <Facts facts={a.facts} />

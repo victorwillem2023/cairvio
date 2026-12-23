@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import type { Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
+import { coloursOf } from './taste';
 import { git } from './changes';
 import type { OneShot } from './reader';
 
@@ -121,14 +122,8 @@ Each rule of the app has one home, in ${cell(pieces.find((p) => p.id === 'rules'
 `;
 }
 
-const COLOUR = /^(?:#[\da-f]{3,8}|(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\([^)]*\))$/i;
 /** The colours of a drawing, by day and by night, from the variables it was asked to use. */
-export function tasteOf(html: string, look: Pick<Version, 'name' | 'idea'>): Taste {
-  const read = (night: boolean) => new Map([...html.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/:root([^{},]*)\{([^}]*)\}/g)].filter((m) => /data-theme=['"]?dark/.test(m[1]!) === night)
-    .flatMap((m) => [...m[2]!.matchAll(/--([\w-]+)\s*:\s*([^;]+)/g)].map((v) => [v[1]!, v[2]!.trim()] as const)).filter(([, v]) => COLOUR.test(v)));
-  const [day, night] = [read(false), read(true)];
-  return { name: look.name, idea: look.idea, colours: [...day].slice(0, 12).map(([name, value]) => ({ name, day: value, ...(night.has(name) ? { night: night.get(name)! } : {}) })) };
-}
+export const tasteOf = (html: string, look: Pick<Version, 'name' | 'idea'>): Taste => ({ name: look.name, idea: look.idea, colours: coloursOf(html) });
 
 export function stylePage(s: Start, t: Taste, date: string): string {
   return `# ${cell(s.name)}: style
@@ -149,12 +144,13 @@ ${t.colours.map((c) => `| --${c.name} | ${c.day} | ${c.night ?? 'the same'} |`).
 `;
 }
 
-const lastLine = (e: unknown) => { const x = e as { stderr?: string; message?: string }; return String(x.stderr || x.message).trim().split('\n').at(-1)!.replace(/^(?:fatal|error|Cairvio): /i, ''); };
+export const lastLine = (e: unknown) => { const x = e as { stderr?: string; message?: string }; return String(x.stderr || x.message).trim().split('\n').at(-1)!.replace(/^(?:fatal|error|Cairvio): /i, ''); };
 
 const own = (program: string) => (cwd: string, args: string[]) => new Promise<string>((done, fail) => {
   // the words are all from this program, so nothing here needs a quote
   const [file, all] = process.platform === 'win32' ? ['cmd.exe', ['/d', '/c', program, ...args]] as const : [program, args] as const;
-  execFile(file, all, { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, encoding: 'utf8' }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out)));
+  // Windows looks in the folder itself first, and a project could bring a program with this name
+  execFile(file, all, { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, encoding: 'utf8', env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' } }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out)));
 });
 /** The person's own Cairvio, the one their agents call in this project. A project made by another version would find its stop points missing. */
 export const ownCairvio = own('cairvio');
@@ -164,7 +160,7 @@ export const ownPackages = (cwd: string) => own('npm')(cwd, ['install', '--no-au
 const TAKEN_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string>, says: string): Promise<void> }
 
-async function commit(project: string, files: string[], says: string) {
+export async function commit(project: string, files: string[], says: string) {
   try {
     await git(project, ['add', '--', ...files]);
     // the files of someone else's work stay out of it

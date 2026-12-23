@@ -4,6 +4,7 @@ import { Architecture } from './Architecture';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
 import { Docs } from './Docs';
+import { Find } from './Find';
 import { Session } from './Session';
 import { Settings } from './Settings';
 import { Sidebar, type Where } from './Sidebar';
@@ -52,9 +53,12 @@ export function App() {
 
   const show = useCallback((id: string) => {
     const project = sessions.find((s) => s.id === id)?.project;
-    if (project) { setUnmade(null); setPath(project); }
+    // a session in an engine can be in a repo that was never opened here
+    if (project && !projects?.some((p) => p.path === project)) void cairvio.projects().then((l) => { setProjects(l); setPath(project); });
+    else if (project) setPath(project);
+    if (project) setUnmade(null);
     setOpenId(id);
-  }, [sessions]);
+  }, [sessions, projects]);
   useEffect(() => cairvio.onShow(show), [show]);
 
   /** Opens on the start of a project as long as that isn't finished. */
@@ -76,6 +80,8 @@ export function App() {
   const made = starts.find((s) => s.id === unmade)?.path;
   useEffect(() => { if (made) void cairvio.projects().then((p) => { setProjects(p); go(made); }); }, [made, go]);
 
+  // a new version of an engine came in
+  const legs = sessions.flatMap((s) => (s.legs ?? []).map((l) => l.state)).join(' ');
   const [linked, setLinked] = useState<Linked[]>([]);
   useEffect(() => {
     // the same repos stay in sight while they are read again, so the buttons under them don't jump away from the mouse
@@ -84,7 +90,7 @@ export function App() {
     let here = true;
     cairvio.linked.list(path).then((l) => { if (here) setLinked(l); }, () => undefined);
     return () => { here = false; };
-  }, [path, visit]);
+  }, [path, visit, legs]);
   const openLinked = useCallback(async (repo: string) => {
     if (!path) return;
     const p = await cairvio.linked.open(path, repo);
@@ -92,6 +98,17 @@ export function App() {
     setPath(p.path);
     setOpenId(null);
   }, [path]);
+
+  const switched = useCallback(() => { void cairvio.projects().then((l) => { setProjects(l); setVisit((n) => n + 1); }); }, []);
+
+  /** The drawing the studio opens on. */
+  const [drawn, setDrawn] = useState<string | null>(null);
+  const [finding, setFinding] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinding((f) => !f); } };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
 
   const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
 
@@ -112,22 +129,24 @@ export function App() {
   /** A project started here keeps the name it got; its folder only has a simple one. */
   const named = (p: Project): Project => ({ ...p, name: starts.find((s) => s.path && s.path === p.path)?.name || p.name });
   const open = start && !start.done ? start : undefined;
+  const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setPlace(p); setVisit((n) => n + 1); };
   return (
     <div className="shell">
       <Sidebar
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={unmade ? [] : linked} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={addProject} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        place={place} onPlace={(p) => { setOpenId(null); setPage(null); setPlace(p); setVisit((n) => n + 1); }}
+        place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
       />
-      {openId ? (view && <Session key={view.id} view={view} />)
+      {finding && <Find project={project} projects={projects.map(named)} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
+      {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={linked} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />)
         : unmade && !begun ? <Begin onBegun={setUnmade} />
         : open && (unmade || place === 'start') ? <Start key={open.id} s={open} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
-        : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} onSession={setOpenId} />
+        : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} onSession={setOpenId} />
         : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} />
-        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} />
-        : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSession={setOpenId} />
+        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} />
+        : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
         : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} />
-        : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
+        : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
     </div>
   );
 }

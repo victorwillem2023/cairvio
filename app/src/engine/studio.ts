@@ -1,12 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, Round, Shape, Version } from '../shared/types';
-import { clean, type Drawer, type Sheet, type Shot } from './draw';
+import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
 const MOST_UNDO = 40;
+/** What can stand beside a drawing. An SVG is only ever shown as a picture, where nothing in it runs. */
+export const KINDS: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 
 /**
  * The drawings of all projects, each in a folder of the program's own. Nothing of a drawing is in the project until the person
@@ -18,7 +20,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => []) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -41,14 +43,39 @@ export class Studio {
     if (!v) throw Error('This version isn’t there anymore.');
     return v;
   }
+  /** A copy of a screen of the app, to change it here. `draw` gets the way to put its pictures and letters away. */
+  async copy(project: string, draw: (keep: (bytes: Buffer, kind: string) => string) => Promise<{ name: string; html: string }>): Promise<string> {
+    const id = randomUUID(), v: Version = { id: randomUUID(), letter: 'A', name: 'As it is now', idea: 'This is how it looks in your app now.', stamp: 1 };
+    try {
+      const { name, html } = await draw((bytes, kind) => this.keep(id, bytes, kind));
+      this.write(id, `${v.id}.html`, clean(html, MOST_OF_APP));
+      this.set({ id, project, name, shape: 'screen', at: Date.now(), state: 'ready', rounds: [{ id: randomUUID(), asked: 'As it is now', three: false, versions: [v] }], notes: [] });
+    } catch (e) { rmSync(join(this.folder, id), { recursive: true, force: true }); throw e; }
+    return id;
+  }
+  /** Puts a picture or a font beside a drawing, and gives back the address a page uses for it. */
+  keep(id: string, bytes: Buffer, kind: string): string {
+    const ext = Object.keys(KINDS).find((k) => KINDS[k] === kind || k === kind) ?? (/jpe?g/.test(kind) ? 'jpg' : null);
+    if (!ext) throw Error('This kind of file can’t be shown here.');
+    const name = `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${ext}`;
+    mkdirSync(join(this.folder, id, 'a'), { recursive: true });
+    writeFileSync(join(this.folder, id, 'a', name), bytes);
+    return `a/${name}`;
+  }
+  async kept(id: string, name: string): Promise<{ bytes: Buffer; kind: string }> {
+    this.get(id);
+    const ext = /^[\da-f]{16}\.(\w+)$/.exec(name)?.[1];
+    if (!ext || !KINDS[ext]) throw Error('This isn’t there.');
+    return { bytes: await readFile(join(this.folder, id, 'a', name)), kind: KINDS[ext] };
+  }
   file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, `${version}.html`); }
   html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }
 
-  /** `looks`: the first screen of a new project, under this name. */
-  make(project: string, shape: Shape, words: string, looks?: string): string {
+  /** `looks`: the first screen of a new project, under this name. `forCard`: three ways a card can look, before it is built. */
+  make(project: string, shape: Shape, words: string, looks?: string, forCard?: { session: string; name: string }): string {
     const asked = words.trim();
     if (!asked) throw Error('Say what you want to see first.');
-    const d: Drawing = { id: randomUUID(), project, name: looks ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}) };
+    const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}) };
     this.all.set(d.id, d);
     void this.round(d.id, asked, true);
     return d.id;
@@ -79,8 +106,9 @@ export class Studio {
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' };
     try {
+      const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
-        folder: now.project, shape: now.shape, words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        folder: now.project, fonts, shape: now.shape, words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
@@ -131,7 +159,7 @@ export class Studio {
   unnote(id: string, note: string) { const d = this.get(id); this.set({ ...d, notes: d.notes.filter((n) => n.id !== note) }); }
 
   async edit(id: string, version: string, html: string) {
-    const next = clean(html);
+    const next = clean(html, MOST_OF_APP);
     const was = await this.html(id, version);
     if (was === next) return;
     const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);

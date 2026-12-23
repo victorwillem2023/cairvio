@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react';
-import type { ChangedFile, Changes, Check, Item, Picture, ReviewRound } from '../shared/types';
+import type { Agent, ChangedFile, Changes, Check, Item, Picture, ReviewRound, SessionView } from '../shared/types';
+import { NAMES } from '../shared/agents';
 import { UNFINISHED } from '../engine/report';
+import { Also } from './Also';
+import { Draw } from './Concepts';
 import { Diff } from './Diff';
+import { Moving } from './Moving';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { Swap } from './Swap';
 
 const { cairvio } = window;
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
-export function Plan({ item }: { item: Extract<Item, { kind: 'plan' }> }) {
+/** `view`: the session, on the plan that counts now. */
+export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; view?: SessionView | undefined }) {
+  const [changing, setChanging] = useState(false);
   if (item.state === 'older') {
     return <li className="report"><details><summary className="head"><span className="name dim">An earlier plan</span><Icon name="down" size={14} /></summary><div className="body"><Markdown text={item.text} /></div></details></li>;
   }
@@ -16,13 +23,17 @@ export function Plan({ item }: { item: Extract<Item, { kind: 'plan' }> }) {
     <li className={`report plancard ${item.state}`}>
       <div className="head"><span className="name">The plan</span>{item.state === 'approved' ? <span className="green mark"><Icon name="ok" size={14} />You said yes</span> : <span className="amber mark">Waits for you</span>}</div>
       <div className="body"><Markdown text={item.text} /></div>
+      {view?.swaps && <ul className="swapped">{view.swaps.map((s) => <li key={s.point}><span className="tag">You changed this</span><s className="dim">{s.point}</s><Icon name="right" size={14} /><strong>{s.to}</strong></li>)}</ul>}
+      {view && item.state === 'open' && view.concepts?.plan !== item.text && view.state !== 'working' && <Draw session={view.id} />}
+      {view && item.state === 'approved' && !view.stages.includes('commit') && (changing ? <Swap session={view.id} plan={item.text} swaps={view.swaps ?? []} onClose={() => setChanging(false)} />
+        : <div className="under"><button className="button" onClick={() => setChanging(true)}><Icon name="change" />Change something in it</button><span className="soft">Also while it builds.</span></div>)}
     </li>
   );
 }
 
 const KIND = { new: 'New', changed: 'Changed', gone: 'Removed' } as const;
 
-export function ChangesCard({ session, changes }: { session: string; changes: Changes }) {
+export function ChangesCard({ session, changes, other }: { session: string; changes: Changes; other?: Agent }) {
   const [open, setOpen] = useState<string | null>(null);
   const files = changes.areas.flatMap((a) => a.files);
   const extra = files.filter((f) => f.unplanned).length;
@@ -43,6 +54,9 @@ export function ChangesCard({ session, changes }: { session: string; changes: Ch
           </section>
         ))}
       </div>
+      <Moving key={changes.tree} session={session} tree={changes.tree} />
+      <Also session={session} tree={changes.tree} />
+      {other && <div className="under"><button className="button" onClick={() => void cairvio.second(session)}><Icon name="search" />Let {NAMES[other].short} check it</button><span className="soft">Looks for mistakes with fresh eyes. Takes a few minutes of your {NAMES[other].short} plan.</span></div>}
     </li>
   );
 }

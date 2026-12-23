@@ -27,7 +27,7 @@ export function Mark({ state }: { state: SessionState }) {
 export type Where = 'start' | 'board' | 'docs' | 'architecture' | 'collection' | 'studio' | 'settings';
 
 /** `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started. */
-const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later'][] = [
+export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later'][] = [
   ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['settings', 'settings', 'Settings', 'made'],
 ];
@@ -56,9 +56,10 @@ interface Props {
   onOpen: (id: string | null) => void;
   place: Where;
   onPlace: (place: Where) => void;
+  onFind: () => void;
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind }: Props) {
   // menus appear once there is something in them
   const menus = MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path));
   return (
@@ -83,6 +84,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
           ))}
         </ul>
       )}
+      <button className="row seek" onClick={onFind}><Icon name="search" /><span className="name">Search</span><kbd>Ctrl K</kbd></button>
       {start && <button className="row" aria-current={openId === null && place === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start)}</small></span></button>}
       {menus.map(([to, icon, label]) => <button key={to} className="row" aria-current={openId === null && place === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!menus.length && <p className="dim menus">Menus appear once there is something in them.</p>}

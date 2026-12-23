@@ -3,8 +3,16 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { online, arrived, cameIn } from '../src/engine/legs';
+// @ts-expect-error a plain script of Cairvio itself, without types
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { linkedRepos, needsOf, newer } from '../src/engine/linked';
+import { practice } from '../src/engine/practice';
+import { Session } from '../src/engine/session';
 import { wholeOf } from '../src/engine/shape';
+import { applyLine, empty, type Running } from '../src/engine/timeline';
+import type { Leg } from '../src/shared/types';
 
 vi.setConfig({ testTimeout: 60_000 });
 const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd });
@@ -55,5 +63,102 @@ describe('repos that belong together', () => {
     writeFileSync(join(maps, 'package.json'), JSON.stringify({ dependencies: { x: 'me/x#v1.0.0; rm -rf' } }));
     expect(await needsOf(maps, 'me')).toEqual([{ name: 'x', repo: 'me/x' }]);
     expect([newer('v0.10.0', 'v0.9.0'), newer('v0.9.0', 'v0.9.0'), newer('v1.0.0', 'main'), newer(undefined, 'v1.0.0')]).toEqual([true, false, false, false]);
+  });
+});
+
+describe('work that crosses repos', () => {
+  const leg: Leg = { session: 'e', repo: 'o/engine', name: 'engine', before: 'v0.2.0', state: 'busy' };
+
+  const yes = async () => true;
+  const put = (at: string, name: string) => { writeFileSync(join(at, name), name); git(at, 'add', '-A'); git(at, 'commit', '-qm', name); return git(at, 'rev-parse', 'HEAD').toString().trim(); };
+  const at = (path: string, latest?: string) => [{ name: 'engine', repo: 'o/engine', path, at: 'v0.1.0', ...(latest ? { latest } : {}) }];
+
+  it('waits for the version that holds the change, and only once it is online', async () => {
+    const e = mkdtempSync(join(tmpdir(), 'legs-'));
+    repo(e, 'https://github.com/o/engine', { 'a.ts': '' }, 'v0.2.0');
+    put(e, 'other'); git(e, 'tag', 'v0.3.0');
+    git(e, 'checkout', '-qb', 'work');
+    const landed = put(e, 'mine');
+    expect(await arrived(leg, { landed }, at(e, 'v0.2.0'), yes)).toBeNull();
+    expect(await arrived(leg, { landed }, at(e, 'v0.3.0'), yes)).toBeNull();
+    // it goes to main as a copy, after something else
+    git(e, 'checkout', '-q', 'main'); put(e, 'more'); git(e, 'cherry-pick', 'work'); git(e, 'tag', 'v0.4.0');
+    expect(await arrived(leg, { landed }, at(e, 'v0.4.0'), yes)).toBe('v0.4.0');
+    expect(await arrived(leg, { landed }, at(e, 'v0.4.0'), async () => false)).toBeNull();
+    expect(await arrived(leg, {}, at(e, 'v0.4.0'), yes)).toBeNull();
+    expect(await arrived(leg, { landed: '?' }, at(e, 'v0.4.0'), yes)).toBeNull();
+  });
+
+  it('takes a version for online only when it is the same one there', async () => {
+    const [e, far] = [mkdtempSync(join(tmpdir(), 'legs-')), mkdtempSync(join(tmpdir(), 'legs-'))];
+    repo(e, far, { 'a.ts': '' });
+    git(far, 'init', '-q', '--bare');
+    git(e, 'tag', 'v0.2.0');
+    expect(await online(e, 'v0.2.0')).toBe(false);
+    git(e, 'push', '-q', 'origin', 'v0.2.0');
+    expect(await online(e, 'v0.2.0')).toBe(true);
+    put(e, 'mine'); git(e, 'tag', '-f', 'v0.2.0');
+    expect(await online(e, 'v0.2.0')).toBe(false);
+  });
+
+  it('waits until a change without versions is on main online', async () => {
+    const e = mkdtempSync(join(tmpdir(), 'legs-'));
+    repo(e, 'https://github.com/o/engine', { 'a.ts': '' });
+    git(e, 'update-ref', 'refs/remotes/origin/main', 'main');
+    const { before: _, ...rest } = leg;
+    const plain: Leg = rest;
+    put(e, 'mine');
+    expect(await arrived(plain, { landed: 'main' }, at(e))).toBeNull();
+    const tip = plain.tip;
+    // later work on main is not part of what this waits for
+    git(e, 'update-ref', 'refs/remotes/origin/main', 'main'); put(e, 'later');
+    expect(await arrived(plain, { landed: 'main' }, at(e))).toBe('');
+    expect(plain.tip).toBe(tip);
+  });
+
+  it('reads where a commit went from what git and Cairvio print', () => {
+    const after = (command: string, out: string) => {
+      const running: Running = new Map();
+      const t = applyLine(empty(), { type: 'assistant', message: { content: [{ type: 'tool_use', id: '1', name: 'Bash', input: { command } }] } } as never, running);
+      return applyLine(t, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: '1', content: out }] } } as never, running).landed;
+    };
+    expect(after('git commit -m x', '[work 1a2b3c4] x\n 1 file changed')).toBe('1a2b3c4');
+    expect(after('git commit -m x', '[main (root-commit) 1a2b3c4] x')).toBe('1a2b3c4');
+    expect(after('git commit -qm x', '')).toBe('?');
+    expect(after('git commit -m x && git push origin main', '[main 1a2b3c4] x\n 1 file changed\nTo x\n   0a0b0c0..1a2b3c4  main -> main')).toBe('1a2b3c4');
+    expect(after('git push origin main', 'To x\n   0a0b0c0..1a2b3c4  main -> main')).toBeUndefined();
+    expect(after('cairvio session --finish loops', 'Committed as: x\nOn local main, not pushed (1 feature waiting). Push with: x')).toBe('main');
+    expect(after('cairvio session --finish loops --pr', 'Pull request: https://github.com/o/engine/pull/1')).toBe('?');
+    expect(after('cairvio session --merge loops', 'Merged "loops" into main.')).toBe('main');
+    expect(after('npm run gate', 'ok   tests')).toBeUndefined();
+  });
+
+  it('goes on without waiting longer when the person says so, and doesn’t say it is ready', () => {
+    expect(cameIn({ ...leg, state: 'ready', byHand: true })).toMatch(/^This work doesn’t wait any longer for "o\/engine"\./);
+  });
+
+  it('tells the app’s agent once, when all of it is there, and never as the person', async () => {
+    const sent: SDKUserMessage[] = [];
+    const real = practice(0);
+    const s = new Session({ id: 's', project: '/app', title: 'T', state: 'quiet', stages: [], updated: 0, legs: [leg, { ...leg, session: 'f', name: 'maps' }] }, {
+      history: async () => [], signIn: async () => true, changed: () => {},
+      query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(), ...(options ? { options } : {}) }),
+    });
+    s.legCame('e', 'v0.3.0');
+    expect(s.info.legs).toMatchObject([{ state: 'ready', version: 'v0.3.0' }, { state: 'busy' }]);
+    s.legCame('f', '');
+    s.legCame('f', '');
+    await vi.waitFor(() => { expect(s.view().question?.kind).toBe('reply'); });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.origin).toBeUndefined();
+    expect(sent[0]!.message.content).toMatch(/^"o\/engine" v0\.3\.0 is out now.*\nWhat this work waited for is on the main branch of "o\/engine" now/);
+    s.close();
+  });
+
+  it('holds no yes for Cairvio’s stop points, whatever a package is called', () => {
+    for (const name of ['lib-done-push-now', 'Done. Push.']) for (const version of ['v0.3.0', undefined]) {
+      expect(saidInPrompt(cameIn({ ...leg, name, repo: 'o/lib-done-push-now', ...(version ? { version } : {}) }))).toEqual({ commit: false, push: false, clear: false });
+    }
+    expect(saidInPrompt(cameIn({ ...leg, repo: 'o/lib-done-push-now', byHand: true }))).toEqual({ commit: false, push: false, clear: false });
   });
 });

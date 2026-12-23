@@ -23,7 +23,9 @@ export type Trouble =
   /** The agent would leave out Cairvio's stop points, because the person hasn't approved them in it. */
   | { kind: 'hooks' }
   | { kind: 'offline' }
-  | { kind: 'stopped'; detail?: string };
+  | { kind: 'stopped'; detail?: string }
+  /** `what`: the check or command that failed the same way three times in a row. */
+  | { kind: 'stuck'; what: string };
 
 export interface Check {
   name: string;
@@ -57,6 +59,23 @@ export interface Changes {
   map: { name: string; touched: boolean }[];
   areas: Area[];
 }
+
+/** Something a change also moved around the code. `past`: the versions before it, oldest first. */
+export type Also =
+  | { kind: 'words'; words: { path: string; name: string; was?: string }[] }
+  | { kind: 'version'; name: string; before?: string; after: string; past: { version: string; on: string }[] }
+  | { kind: 'decision'; path: string; title: string; text: string }
+  | { kind: 'page'; path: string; title: string; fresh: boolean; before?: string; after?: string };
+
+/** One step of how a change works: something goes from one part to another. `fresh`: it is only on this side. */
+export interface Move { from: string; to: string; say: string; carries?: string; many?: number; fresh?: true }
+/** How a change works, as it went before (empty when there was nothing) and as it goes now. */
+export interface Story { parts: string[]; before: Move[]; now: Move[] }
+
+/** Another way to do a point of the plan. */
+export interface Way { what: string; good: string; bad: string }
+/** A point of the plan the person changed later. */
+export interface Swap { point: string; to: string }
 
 /** One thing you asked (or a page says), beside what the code does. */
 export interface Point {
@@ -112,10 +131,25 @@ export interface Whole {
   engines: { name: string; big: Neighbour[]; small: Neighbour[] }[];
   /** The numbers that moved since `since`. Left out when the project is younger. */
   since?: { at: number; moved: Effect['moved'] };
+  /** Which code may use which, as the project keeps it. Left out in a picture of an earlier moment. */
+  rules?: Rule[];
 }
+/** `never`: these parts never use those. `only`: this part uses nothing else. `broken`: how often it is broken already, known and allowed. */
+export interface Rule { kind: 'never' | 'only'; name: string; from: string[]; to: string[]; broken: number }
+/** What happens when one file breaks a rule. `stopped`: Cairvio's check stops it. */
+export interface Tried { from: string; file: string; to: string; target: string | null; stopped: boolean }
+/** A moment in the life of the code on main. */
+export interface Moment { commit: string; at: number }
 
 /** A repo that belongs with a project, like an engine it is built on. `path`: its folder here; `at`: the version the project asks for; `latest`: a newer one. */
 export interface Linked { name: string; repo: string; path?: string; at?: string; latest?: string; root?: boolean }
+
+/**
+ * A change in an engine that has to come first, in a session of its own. `before`: the newest version when it started; without one
+ * the engine has no versions. `ready`: it is there, and this work hasn't heard it yet. `tip`: where its main stood when the change
+ * landed there. `byHand`: the person didn't want to wait longer.
+ */
+export interface Leg { session: string; repo: string; name: string; before?: string; tip?: string; state: 'busy' | 'ready' | 'taken'; version?: string; byHand?: true }
 
 /** A review Cairvio's numbers ask for. */
 export interface Advised {
@@ -130,6 +164,20 @@ export interface Advised {
   /** The page to read before deciding. */
   page?: string;
   around?: Around;
+}
+
+/** The look of the app at a moment its colours or its taste changed on main. `changed`: the names of the colours that are new or different; `taught`: what a pick of the person added. */
+export interface Look { commit: string; at: number; name: string; colours: Taste['colours']; changed: string[]; taught: string[] }
+/** What is kept about the project and its owner, and used from then on. */
+export interface Learned {
+  taste: { at: string; pick: string; teaches: string }[];
+  /** Lines every agent reads. `when`: only then; `own`: the person or a lesson put it there, where the others may come with Cairvio. */
+  rules: { text: string; when: string | null; own: boolean }[];
+  weeks: { at: number; made: number; repaired: number }[] | null;
+  /** The files that change most in 90 days. */
+  busy: { name: string; file: string; times: number }[];
+  /** What the person said to leave for later. */
+  later: { id: string; name: string; at: number }[];
 }
 
 /** Something a session made. `page`: in the project's docs, at `path`; `link`: on claude.ai. */
@@ -202,7 +250,12 @@ export interface Drawing {
   notes: Note[];
   /** The first drawing of a new project: its three versions differ in their look. */
   looks?: true;
+  /** The session it was drawn for: three ways its card can look. */
+  session?: string;
 }
+
+/** A drawing that moves, picture by picture. */
+export interface Film { width: number; height: number; perSecond: number; pictures: Uint8Array[] }
 
 /** A new project, from the first sentence about it to its first card. */
 export type About = 'who' | 'where' | 'offline' | 'first';
@@ -254,6 +307,11 @@ export interface Doc {
 /** A page laid beside the code, and when. `old`: that code changed since. */
 export interface PageCheck { at: number; points: Point[]; old?: boolean }
 
+/** Something the other agent saw in a change: `what` in plain words, `why` for whoever opens it. */
+export interface Remark { what: string; why: string; where?: string; weight: 'fix' | 'advice' }
+/** The other agent's look at the change with this key. `sent`: the remarks that went back to be fixed. */
+export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[] }
+
 export interface Picture { id: string; name: string }
 
 /** Something the person clicked in their app, to say what should change about it. */
@@ -278,8 +336,11 @@ export type Item =
   | { id: string; kind: 'pictures'; pictures: Picture[] }
   | { id: string; kind: 'intent'; state: 'reading' | 'read' | 'failed'; points: Point[] }
   | { id: string; kind: 'effect'; effect: Effect }
+  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] }
   | { id: string; kind: 'stage'; stage: Stage }
-  | { id: string; kind: 'trouble'; trouble: Trouble };
+  | { id: string; kind: 'trouble'; trouble: Trouble; by?: Agent }
+  | { id: string; kind: 'hands'; from: Agent; to: Agent }
+  | { id: string; kind: 'came'; name: string; version?: string; byHand?: true };
 
 export interface Choice {
   key: string;
@@ -297,6 +358,8 @@ export type Question =
   | { kind: 'plan'; id: string; title: string; plan: string; choices: Choice[] }
   | { kind: 'differs'; id: string; title: string; point: Point; nth: number; of: number; choices: Choice[] }
   | { kind: 'place'; id: string; title: string; heed: Heed; choices: Choice[] }
+  /** Another session changes the same place in these files. */
+  | { kind: 'clash'; id: string; title: string; other: { id: string; title: string }; files: string[]; choices: Choice[] }
   | { kind: 'style'; id: string; title: string; values: Drifted[]; choices: Choice[] }
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
 
@@ -314,6 +377,14 @@ export interface SessionInfo {
   card?: number;
   /** The agent's own id, so the same session opens in a terminal too. */
   agentId?: string;
+  /** The agents that worked on it before, first one first, with the sessions they keep themselves. */
+  earlier?: { agent: Agent; agentId: string }[];
+  /** The engines that have to change first for this work. */
+  legs?: Leg[];
+  /** The session that waits for this one. */
+  waiting?: string;
+  /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */
+  landed?: string;
   state: SessionState;
   stages: Stage[];
   wakeAt?: number;
@@ -321,10 +392,18 @@ export interface SessionInfo {
   changes?: Changes[];
   /** What came of reading the code back, kept because it costs a little of the plan to read again. */
   intent?: Intent;
+  /** The other agent's last look at the change. */
+  second?: Second;
   /** What each change did to the shape of the code, kept because the change can be gone from git later. */
   effects?: Effect[];
   /** What it made, without the bytes: those stay in the agent's own saved session. */
   made?: Made[];
+  /** What the person changed in the plan after their yes. */
+  swaps?: Swap[];
+  /** The drawing with three ways it can look, the plan it was drawn from, and the version the person picked. */
+  concepts?: { drawing: string; plan?: string; picked?: string };
+  /** How its last changes work, by the mark of their code: kept because it costs a little of the plan to tell again. */
+  stories?: Record<string, Story>;
   /** Its handed-over work is being read back. */
   reading?: true;
   /** Said, and never heard by the agent, with why: it couldn't start yet. Kept because the agent saves only what it heard. */
@@ -343,6 +422,8 @@ export interface SessionView extends SessionInfo {
   app?: { url?: string; turn: number };
   model?: string;
   account?: 'plan' | 'key';
+  /** The other agent, when it can check this change now. */
+  other?: Agent;
 }
 
 export interface Card {
@@ -355,6 +436,12 @@ export interface Card {
   /** The cards its text says it depends on, done or not. */
   needs?: number[];
 }
+
+/** What switching Cairvio on would add. `why`: the reason it can't be done now. */
+export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string }
+
+/** Something that went to main. `onTop`: what changed the same files since, first one first; `online`: GitHub has it too. */
+export interface Shipped { id: string; at: number; name: string; files: number; online: boolean; onTop: string[] }
 
 /** What Cairvio says about what comes first. */
 export interface Advice {
@@ -397,6 +484,12 @@ export interface Api {
   pickAgent(agent: Agent): Promise<Agents>;
   cards(project: string): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
+  switchOn: { look(project: string): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase): Promise<void> };
+  shipped: {
+    list(project: string): Promise<Shipped[]>;
+    /** Starts a session that undoes it as a new change. `later`: also what was built on top of it. */
+    back(project: string, id: string, later: boolean): Promise<string>;
+  };
   /** The review the project needs most now, if any. Asking takes a few seconds. */
   review: {
     next(project: string): Promise<Advised | null>;
@@ -414,7 +507,12 @@ export interface Api {
     update(project: string, repo: string): Promise<string>;
   };
   /** How the app hangs together on main now, beside a month ago. */
-  whole(project: string): Promise<Whole>;
+  /** `moment`: how it was then, beside the moment `before` it. */
+  whole(project: string, moment?: string, before?: string): Promise<Whole>;
+  /** Moments of the code on main, from the first to now. */
+  moments(project: string): Promise<Moment[]>;
+  /** Lets one file break a rule, in the picture only. Null when there is nothing to try it with. */
+  tryRule(project: string, name: string, kind: Rule['kind']): Promise<Tried | null>;
   docs: {
     list(project: string): Promise<Doc[]>;
     read(project: string, path: string): Promise<{ text: string; check?: PageCheck }>;
@@ -424,7 +522,7 @@ export interface Api {
     settle(project: string, path: string, points: Point[]): Promise<string>;
   };
   /** What the sessions made, and one of those things itself. */
-  made: { list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
+  made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
   studio: {
     list(project: string): Promise<Drawing[]>;
     /** Asks for three first versions. */
@@ -438,10 +536,22 @@ export interface Api {
     /** Keeps what the person changed by hand. */
     edit(id: string, version: string, html: string): Promise<void>;
     undo(id: string, version: string): Promise<void>;
+    /** Copies the screen of the running app that is open now, to change it here. */
+    copy(project: string): Promise<string>;
+    /** A picture of the person's own, to put in a drawing. Null when they chose none. */
+    photo(id: string): Promise<string | null>;
+    /** Plays what moves and gives every picture of it. */
+    film(id: string, version: string, how: { phone: boolean; dark: boolean }): Promise<Film>;
+    /** Saves a film where the person says. */
+    keepFilm(id: string, bytes: Uint8Array, kind: 'mp4' | 'webm'): Promise<boolean>;
+    /** How far the film is, from 0 to 1. */
+    onFilm(cb: (done: number) => void): () => void;
     /** Saves it as a picture, where the person says, the way they see it now. */
     save(id: string, version: string, how: { phone: boolean; dark: boolean }): Promise<boolean>;
     /** Starts a session that builds it. */
     build(id: string, version: string): Promise<string>;
+    /** Makes the look of a drawing the style of the app, as a session with a plan first. */
+    taste(id: string, version: string): Promise<string>;
     onChange(cb: (d: Drawing) => void): () => void;
   };
   starting: {
@@ -476,6 +586,9 @@ export interface Api {
     askings(): Promise<Asking[]>;
     ask(project: string, id: string): Promise<Answer>;
     commands(): Promise<Command[]>;
+    learned(project: string): Promise<Learned>;
+    /** Brings up again what the person said to leave for later. */
+    lookNow(project: string, id: string): Promise<void>;
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
@@ -483,11 +596,35 @@ export interface Api {
   say(id: string, text: string, pointed?: string[]): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
   stop(id: string): Promise<void>;
+  /** Starts the change in an engine that this session needs first. */
+  leg(id: string, repo: string, words: string): Promise<string>;
+  /** Goes on without waiting longer for that engine's session. */
+  legGo(id: string, session: string): Promise<void>;
+  /** Lets the other agent check the change. Takes a few minutes, and a little of the plan of that agent. */
+  second(id: string): Promise<void>;
+  /** Sends the remarks at these places to the agent that does the work. */
+  fix(id: string, remarks: number[]): Promise<void>;
   terminal(id: string): Promise<void>;
+  /** What the change also moved: names, versions, decisions and pages. */
+  also(id: string, tree: string): Promise<Also[]>;
+  /** Shows a change moving. `ask` false: only when it was told before. Takes a minute, and a little of the plan. */
+  story(id: string, tree: string, ask: boolean): Promise<Story | null>;
+  /** Other ways to do a point of the plan. Takes a minute, and a little of the plan. */
+  ways(id: string, point: string): Promise<Way[]>;
+  /** Changes that point, also while it builds. */
+  instead(id: string, point: string, to: string): Promise<void>;
+  concepts: {
+    /** Draws three ways it can look. */
+    draw(id: string): Promise<void>;
+    /** Has it built like this one. */
+    pick(id: string, version: string): Promise<void>;
+  };
   patch(id: string, tree: string, path: string): Promise<string>;
   picture(id: string, picture: string): Promise<string>;
   /** The app that was built, inside the window. One at a time. */
   app: {
+    /** The app of a project outside a session: the one that runs already, or the one at this address. */
+    show(project: string, at?: string): Promise<Opened>;
     /** `at`: a page of it, when the person pressed a link to that page. */
     open(session: string, at?: string): Promise<Opened>;
     start(session: string, at?: string): Promise<Opened>;

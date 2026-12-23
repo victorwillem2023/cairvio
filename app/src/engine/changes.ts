@@ -10,7 +10,7 @@ export type Names = { [key: string]: string | Names };
 export const git = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<string>((done, fail) => {
   execFile('git', ['-c', 'core.quotepath=off', ...args], {
     cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
-  }, (error, out) => (error ? fail(error) : done(out)));
+  }, (error, out) => (error ? fail(Object.assign(error, { out })) : done(out)));
 });
 
 /** The project's main branch. Its folder can stand on another branch, and what the program says about main has to stay true then. */
@@ -120,7 +120,7 @@ function at(path: string, names: Names): string | Names | undefined {
 }
 export const nameOf = (path: string, names: Names) => { const n = at(path, names); return typeof n === 'string' ? n : words(basename(path)); };
 
-function titleOf(folder: string, names: Names): string {
+export function titleOf(folder: string, names: Names): string {
   const own = at(folder, names);
   if (typeof own === 'object' && typeof own.name === 'string') return own.name;
   return ({ tests: 'The tests', docs: 'The docs', '.': 'Project files' } as Record<string, string>)[folder] ?? words(basename(folder));

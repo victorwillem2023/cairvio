@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
-import type { Around, Changes, Effect, Level, Neighbour, Part, Whole } from '../shared/types';
+import type { Around, Changes, Effect, Level, Moment, Neighbour, Part, Rule, Tried, Whole } from '../shared/types';
 import { copiedFunctions, longFunctions } from '../../../payload/workflow/tools/lib/funclen.mjs';
 import { buildGraph, projectAliases, type Graph } from '../../../payload/workflow/tools/lib/graph.mjs';
 import { importCycles } from '../../../payload/workflow/tools/lib/structure.mjs';
 import { areaOf, bigOf, FOLLOWS, git, mainOf, nameOf, namesAt, namesIn, type Names } from './changes';
+import { breakRule, keptAt, rulesOf } from './rules';
 
 /**
  * How the code hangs together, read from git at one moment with Cairvio's own measures. Two moments beside each other say whether
@@ -59,8 +60,8 @@ function shapeOf(project: string, tree: string): Promise<Shape> {
   known.delete(key);
   known.set(key, asked);
   asked.catch(() => known.delete(key));
-  // the two sides of the last few changes are enough
-  if (known.size > 4) known.delete(known.keys().next().value!);
+  // the two sides of the last few changes, or a walk through time
+  if (known.size > 10) known.delete(known.keys().next().value!);
   return asked;
 }
 
@@ -133,14 +134,46 @@ export async function effectOf(project: string, c: Changes): Promise<Effect | nu
 
 const MONTH = 30 * 24 * 3600;
 
-/** The whole app on main: its parts, what uses what, and what is new since a month ago. */
-export async function wholeOf(project: string, engines: string[] = []): Promise<Whole> {
-  const treeAt = async (commit: string) => (await git(project, ['rev-parse', `${commit}^{tree}`])).trim();
+const COMMIT = /^[\da-f]{40}$/;
+const treeAt = async (project: string, commit: string) => (await git(project, ['rev-parse', `${commit}^{tree}`])).trim();
+
+const MOMENTS = 9;
+/** Moments of main with about as much work between them, from the first commit to now: at most one a day, unless the project is only a few days old. */
+export async function momentsOf(project: string): Promise<Moment[]> {
   const main = await mainOf(project);
+  const days = new Map<string, Moment>(), each: Moment[] = [];
+  for (const line of (await git(project, ['log', '--first-parent', '--format=%H %ct %cs', main])).split('\n')) {
+    const [commit, at, day] = line.split(' ');
+    // the last commit of a day comes first in the list
+    if (!commit || !day) continue;
+    each.push({ commit, at: Number(at) * 1000 });
+    if (!days.has(day)) days.set(day, each.at(-1)!);
+  }
+  const all = (days.size < 4 ? each : [...days.values()]).reverse();
+  const steps = Math.min(MOMENTS, all.length);
+  return steps < 2 ? all : Array.from({ length: steps }, (_, i) => all[Math.round((i * (all.length - 1)) / (steps - 1))]!);
+}
+
+async function rulesHere(project: string) {
+  const main = await mainOf(project);
+  const [shape, names, kept] = await Promise.all([treeAt(project, main).then((t) => shapeOf(project, t)), namesAt(project, main), keptAt(project, main)]);
+  return { graph: shape.graph, names, kept, partOf: (f: string) => areaOf(f, names).name };
+}
+/** Lets one file break a rule of the project, in the picture of the code only. */
+export async function tryRule(project: string, name: string, kind: Rule['kind']): Promise<Tried | null> {
+  const { graph, names, kept, partOf } = await rulesHere(project);
+  return breakRule(graph, kept, name, kind, partOf, (f) => nameOf(f, names));
+}
+
+/** The whole app on main: its parts, what uses what, and what is new since a month ago. `then`: at an earlier moment, and what was new since the one before it. */
+export async function wholeOf(project: string, engines: string[] = [], then?: { commit: string; before?: string | undefined }): Promise<Whole> {
+  if (then && ![then.commit, then.before ?? then.commit].every((c) => COMMIT.test(c))) throw Error('This moment isn’t known.');
+  const today = await mainOf(project);
+  const main = then?.commit ?? today;
   const at = Math.floor(Date.now() / 1000) - MONTH;
-  const old = (await git(project, ['rev-list', '-1', `--before=${at}`, main])).trim();
+  const old = then ? then.before ?? '' : (await git(project, ['rev-list', '-1', `--before=${at}`, main])).trim();
   const [now, was, names, renamed] = await Promise.all([
-    treeAt(main).then((t) => shapeOf(project, t)), old ? treeAt(old).then((t) => shapeOf(project, t)) : null, namesAt(project, main),
+    treeAt(project, main).then((t) => shapeOf(project, t)), old ? treeAt(project, old).then((t) => shapeOf(project, t)) : null, namesAt(project, today),
     old ? git(project, ['diff', '--name-status', '-M', '--diff-filter=R', '-z', old, main]) : '',
   ]);
   const tied = new Set(now.circles.flat());
@@ -173,12 +206,14 @@ export async function wholeOf(project: string, engines: string[] = []): Promise<
     };
   };
   const big = (f: string) => bigOf(f, names);
+  const kept = then ? null : await keptAt(project, main);
   return {
+    ...(kept ? { rules: rulesOf(now.graph, kept, (f) => areaOf(f, names).name) } : {}),
     big: level(big), small: level((f) => areaOf(f, names).name, big),
     engines: engines.map((name) => {
       const users = [...now.outside].flatMap(([f, uses]) => (uses.has(name) ? [f] : []));
       return { name, big: parts(users, names, big), small: parts(users, names) };
     }),
-    ...(was ? { since: { at: at * 1000, moved: compared(was, now, names).moved } } : {}),
+    ...(was && !then ? { since: { at: at * 1000, moved: compared(was, now, names).moved } } : {}),
   };
 }

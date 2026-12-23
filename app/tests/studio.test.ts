@@ -1,4 +1,5 @@
-import { mkdtempSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
@@ -6,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { atNight, clean, drawer, drawPrompt, patch, type Drawer, type Sheet } from '../src/engine/draw';
 import { withDrawing, withoutPointed } from '../src/engine/pointed';
 import { practiceDrawer } from '../src/engine/practice';
+import { fontsOf } from '../src/engine/fonts';
+import { stillOf } from '../src/engine/screen';
 import { Studio } from '../src/engine/studio';
 import type { Drawing } from '../src/shared/types';
 
@@ -167,5 +170,48 @@ describe('the studio', () => {
 
   it('hands the picked drawing over as files, not as words of the person', () => {
     expect(withoutPointed(withDrawing('/work Build it', ['/n/cairvio-pointed/s/drawing-1.html']))).toBe('/work Build it');
+  });
+});
+
+describe('from the app', () => {
+  it('copies a screen with its pictures and letters beside it, and leaves nothing behind when that fails', async () => {
+    const { studio, at } = studioWith(practiceDrawer(0));
+    const id = await studio.copy('/p', async (keep) => ({
+      name: 'Loops', html: await stillOf({
+        title: 'Loops', page: '/', html: '<html><head></head><body><img src="cairvio-picture:0"><img src="cairvio-picture:1"><img src="cairvio-hole:0"><script>x</script></body></html>',
+        css: [{ text: '@font-face{font-family:Own;src:url("own.woff2")} b{background:url(data:x)} i{background:url(gone.png)}', base: 'http://localhost:1/css/a.css' }, { href: 'http://localhost:1/b.css' }],
+        pictures: ['http://localhost:1/a.png', 'http://localhost:1/gone.png'], holes: [{ left: 0, top: 0, width: 1, height: 1 }],
+      }, async (url) => { if (url.includes('gone')) throw Error('404'); return keep(Buffer.from(url), url.endsWith('png') ? 'image/png' : 'font/woff2'); }, async () => 'p{color:red}</style><b>', () => 'a/hole.png'),
+    }));
+    const d = studio.get(id), html = await studio.html(id, d.rounds[0]!.versions[0]!.id);
+    expect(d).toMatchObject({ name: 'Loops', state: 'ready', shape: 'screen' });
+    const [picture, font] = [/<img src="(a\/\w+\.png)"><img src="data:,"><img src="a\/hole.png">/.exec(html)![1]!, /src:url\((a\/\w+\.woff2)\)/.exec(html)![1]!];
+    expect(String((await studio.kept(id, picture.slice(2))).bytes)).toBe('http://localhost:1/a.png');
+    expect(await studio.kept(id, font.slice(2))).toMatchObject({ kind: 'font/woff2' });
+    expect(html).toContain('b{background:url(data:x)} i{background:none}');
+    expect(html).not.toMatch(/<script|<\/style><b>/);
+    await expect(studio.kept(id, '../drawing.json')).rejects.toThrow();
+    expect(() => studio.keep(id, Buffer.from('x'), 'text/html')).toThrow('can’t be shown');
+    await expect(studio.copy('/p', async (keep) => { keep(Buffer.from('x'), 'image/png'); throw Error('closed'); })).rejects.toThrow('closed');
+    expect(readdirSync(at)).toEqual([id]);
+  });
+
+  it('finds the letters an app brings, only inside its own folder', async () => {
+    const dir = folder(), out = folder();
+    writeFileSync(join(out, 'secret.woff2'), 'x');
+    mkdirSync(join(dir, 'src'));
+    mkdirSync(join(dir, 'public'));
+    writeFileSync(join(dir, 'src/sign.woff2'), 'x');
+    writeFileSync(join(dir, 'public/wide.ttf'), 'x');
+    symlinkSync(out, join(dir, 'src/link'), 'junction');
+    const face = (name: string, src: string) => `@font-face { font-family: '${name}'; font-weight: 700; src: ${src}; }`;
+    writeFileSync(join(dir, 'src/a.css'), [face('Sign', "url('./sign.woff2?v=1') format('woff2')"), face('Wide', 'url(/wide.ttf)'), face('Out', 'url(link/secret.woff2)'), face('Web', 'url(https://x.example/a.woff2)'), face('Gone', 'url(gone.woff2)')].join('\n'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    const f = await fontsOf(dir);
+    expect(f.families).toEqual(['Sign', 'Wide']);
+    expect(f.css.replace(/\s+/g, ' ')).toBe("@font-face { font-family: 'Sign'; font-weight: 700;src:url(f/0.woff2)} @font-face { font-family: 'Wide'; font-weight: 700;src:url(f/1.ttf)}");
+    expect(f.files).toEqual([join(dir, 'src/sign.woff2'), join(dir, 'public/wide.ttf')]);
+    expect(drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true, fonts: f.families })).toContain('Sign, Wide');
   });
 });

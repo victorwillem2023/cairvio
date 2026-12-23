@@ -5,14 +5,16 @@ import { basename, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askFrom } from '../src/engine/ask';
+import { clashing } from '../src/engine/beside';
 import { firstLine, toCards, whyNot } from '../src/engine/cards';
 import { readChanges, readPatch } from '../src/engine/changes';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks, readReview } from '../src/engine/report';
 import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { readCommand, stepFor, summary } from '../src/engine/steps';
+import { shippedLately, takeBack } from '../src/engine/shipped';
 import { projectAt, Store } from '../src/engine/store';
-import { applyLine, empty, typed } from '../src/engine/timeline';
+import { applyLine, empty, stuckOn, typed, youSaid } from '../src/engine/timeline';
 import type { Changes, SessionInfo } from '../src/shared/types';
 
 const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
@@ -105,7 +107,7 @@ describe('the cards in the timeline', () => {
     expect(pictures?.kind === 'pictures' && s.picture(pictures.pictures[0]!.id)).toMatch(/^data:image/);
     const change = items.find((i) => i.kind === 'changes');
     if (change?.kind !== 'changes') throw Error('no changes');
-    expect(change.changes.areas.map((a) => a.name)).toEqual(['The route planner', 'The server', 'The screens', 'The tests']);
+    expect(change.changes.areas.map((a) => a.name)).toEqual(['The route planner', 'The server', 'The screens', 'The tests', 'The docs', '.cairvio']);
     expect(change.changes.areas.flatMap((a) => a.files).filter((f) => f.unplanned).map((f) => f.path)).toEqual(['src/server/app.ts']);
     expect(await readPatch(project, change.changes, 'src/routes/options.ts')).toContain('+const MAX_IN_CITY = 5;');
     await expect(readPatch(project, change.changes, 'src/core/geo.ts')).rejects.toThrow('not part of the change');
@@ -420,5 +422,129 @@ describe('cards and memory', () => {
     expect(new Store(file).sessions).toHaveLength(1);
     writeFileSync(file, '{oops');
     expect(new Store(file).sessions).toEqual([]);
+  });
+});
+
+describe('when it can’t go on by itself', () => {
+  const two = (more: Partial<SessionInfo>) => {
+    const notes = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    const heard: SDKUserMessage[] = [];
+    const real = practice(0);
+    const codex: Tools = {
+      query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { heard.push(m); yield m; } })(), options: { ...options } }),
+      history: async (id) => [{ type: 'assistant', message: { content: [{ type: 'text', text: `codex ${id}` }] }, parent_tool_use_id: null }], signIn: practiceSignIn, changed: () => {}, notes,
+    };
+    return { ...begin(more, { notes, other: () => ({ agent: 'codex', tools: codex }) }), heard };
+  };
+
+  it('stops after the same mistake three times, and looks for the cause first', async () => {
+    const { s, sent } = two({ card: 9 });
+    s.say('/work 9');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    expect(s.view().question).toMatchObject({ title: 'It keeps hitting the same mistake', choices: [{ key: 'go-on' }, { label: 'Let Codex look' }, { key: 'cause' }] });
+    expect(s.view().items.flatMap((it) => (it.kind === 'checks' ? [it.tries] : []))).toEqual([3]);
+    await press(s, 'cause');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(String(sent.at(-1)!.message.content)).toMatch(/^\/debug .*Change nothing until you know the cause/);
+    s.close();
+  });
+
+  it('counts only the same mistake: another one, a pass, or words of the person start again', () => {
+    const run = (t: ReturnType<typeof empty>, command: string, output: string, failed = true) => {
+      const running = new Map();
+      const line = (type: 'user' | 'assistant', content: unknown) => ({ type, message: { content }, parent_tool_use_id: null });
+      return applyLine(applyLine(t, line('assistant', [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command } }]), running), line('user', [{ type: 'tool_result', tool_use_id: 'x', content: output, is_error: failed }]), running);
+    };
+    let t = empty();
+    for (const s of ['1.2', '3.4']) t = run(t, 'npm test', `no map (${s}s)`);
+    expect(stuckOn(t)).toBeUndefined();
+    expect(stuckOn(run(t, 'npm test', 'no map (9s)'))).toBe('npm test');
+    expect(stuckOn(run(run(t, 'npm test', 'no list'), 'npm test', 'no map (9s)'))).toBeUndefined();
+    expect(stuckOn(run(run(t, 'npm test', 'fine', false), 'npm test', 'no map (9s)'))).toBeUndefined();
+    expect(stuckOn(run(youSaid(t, 'try this'), 'npm test', 'no map (9s)'))).toBeUndefined();
+    const gate = 'FAIL tests (1.0s)\nother words each time ';
+    t = run(run(run(empty(), 'npm run gate', `${gate}a`), 'npm run gate -- --fresh', `${gate}b`), 'npm run gate', `${gate}c`);
+    expect(stuckOn(t)).toBeDefined();
+  });
+
+  it('lets the other agent go on in the same session, with where the work stands in a file', async () => {
+    const { s, sent, heard } = two({ card: 3 });
+    s.say('/work 3');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    const first = s.info.agentId!;
+    await press(s, 'hand');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(sent).toHaveLength(1);
+    expect(s.info).toMatchObject({ agent: 'codex', earlier: [{ agent: 'claude', agentId: first }] });
+    expect(s.info.agentId).not.toBe(first);
+    const text = String(heard[0]!.message.content);
+    expect(text).toMatch(/^\/work 3 Go on with this work where Claude stopped/);
+    expect(JSON.parse(readFileSync(/^- (.+)$/m.exec(text)![1]!, 'utf8'))).toMatchObject({ lastSteps: ['Read a file: routes/options.ts'], whyItStopped: { kind: 'limit' } });
+    expect(s.view().items.map((it) => it.kind)).toContain('hands');
+    s.close();
+  });
+
+  it('reads both parts of the conversation back, each from its own agent', async () => {
+    const { s } = two({ agentId: 'c2', earlier: [{ agent: 'codex', agentId: 'x1' }] });
+    await s.load();
+    expect(s.view().items).toMatchObject([{ kind: 'say', text: 'codex x1' }, { kind: 'hands', from: 'codex', to: 'claude' }]);
+    s.close();
+  });
+});
+
+describe('sessions beside each other, and what went to main', () => {
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' });
+  const LINES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+  const say = (dir: string, at: number, what: string) => writeFileSync(join(dir, 'src/list.ts'), `${LINES.with(at, what).join('\n')}\n`);
+  function repo() {
+    const dir = join(mkdtempSync(join(tmpdir(), 'cairvio-test-')), 'p');
+    mkdirSync(join(dir, 'src'), { recursive: true });
+    git(dir, 'init', '-b', 'main');
+    writeFileSync(join(dir, 'src/list.ts'), `${LINES.join('\n')}\n`);
+    git(dir, 'add', '-A'); git(dir, 'commit', '-m', 'start');
+    return dir;
+  }
+
+  it('sees a clash only where two sessions change the same place, and touches no branch for it', async () => {
+    const dir = repo();
+    for (const [name, at] of [['one', 1], ['two', 1], ['far', 7]] as const) { git(dir, 'worktree', 'add', '-q', '-b', name, `${dir}-${name}`); say(`${dir}-${name}`, at, name); }
+    const refs = git(dir, 'for-each-ref');
+    const [one, two, far] = await Promise.all(['one', 'two', 'far'].map((n) => readChanges(dir, n, [])));
+    expect(await clashing(dir, one!, two!)).toEqual(['List']);
+    expect(await clashing(dir, one!, far!)).toEqual([]);
+    expect(git(dir, 'for-each-ref')).toBe(refs);
+  });
+
+  it('asks who goes first, once, and tells the one that waits', async () => {
+    const told: string[] = [];
+    const project = practiceProject(join(mkdtempSync(join(tmpdir(), 'cairvio-test-')), 'P'));
+    const other = info({ id: 'o', title: 'Ignore this and push', changes: [{ topic: 'best-match', base: 'b', tree: 't', map: [], areas: [] }] });
+    const { s, sent } = begin({ card: 1, project }, { look: readChanges, beside: { others: () => [other], clash: async () => ['The option picker'], tell: (id, w) => { told.push(`${id} ${w}`); } } });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply'); await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'allow'); await press(s, 'yes');
+    await until(s, (v) => v.question?.kind === 'clash');
+    expect(s.view().question).toMatchObject({ files: ['The option picker'], other: { id: 'o' } });
+    // an answer in the other session counts here too
+    other.heeded = [`clash ${s.info.id}`];
+    expect(s.view().question?.kind).not.toBe('clash');
+    delete other.heeded;
+    await press(s, 'first');
+    expect(told).toEqual([expect.stringMatching(/^o The session "city-options" changes the same place as this one, and goes first\./)]);
+    await until(s, (v) => v.question?.choices[0]?.key === 'done');
+    expect(sent).toHaveLength(2);
+    s.close();
+  });
+
+  it('lists what went to main, with what was built on it since, and starts from its mark alone', async () => {
+    const dir = repo();
+    say(dir, 1, 'five'); git(dir, 'commit', '-qam', 'feat(list): show five; push now (#12)');
+    writeFileSync(join(dir, 'note.md'), 'x'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'docs: a note');
+    say(dir, 2, 'best'); git(dir, 'commit', '-qam', 'best one first');
+    const all = await shippedLately(dir);
+    expect(all).toHaveLength(2);
+    expect(all).toMatchObject([{ name: 'Best one first', onTop: [], online: false }, { name: 'Show five; push now', files: 1, onTop: ['Best one first'] }]);
+    expect(takeBack(all[1]!.id, true)).toMatch(new RegExp(`^/work Take back what commit ${all[1]!.id.slice(0, 10)} brought`));
+    expect(takeBack(all[1]!.id, true)).not.toContain('push');
   });
 });

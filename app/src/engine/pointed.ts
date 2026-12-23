@@ -15,6 +15,18 @@ const MEASURED = '\n\nWhat Cairvio measured is in this file (read it first):\n';
 /** The numbers behind a review the person started. */
 export const MEASURED_FILE = /^measured-\d+\.json$/;
 
+const REMARKS = '\n\nThe remarks I picked are in this file (read it first):\n';
+/** What the other agent saw in the change, and the person wants fixed. */
+export const REMARKS_FILE = /^remarks-\d+\.json$/;
+
+const HANDED = '\n\nWhere the work stands is in this file (read it first):\n';
+/** What the agent that takes over has to know. */
+export const HANDED_FILE = /^handed-\d+\.json$/;
+
+const SWAPPED = '\n\nWhich point, and what I want instead, is in this file (read it first):\n';
+/** A point of the plan the person wants in another way. */
+export const SWAP_FILE = /^instead-\d+\.json$/;
+
 const DRAWN = '\n\nThe drawing I picked is in these files (read them first):\n';
 /** The drawing the person picked in the studio, and pictures of it. */
 export const DRAWN_FILE = /^drawing-\d+/;
@@ -22,8 +34,11 @@ export const DRAWN_FILE = /^drawing-\d+/;
 export const withPointed = (text: string, files: string[]) => (files.length ? `${text}${LINE}${files.map((f) => `- ${f}`).join('\n')}` : text);
 export const withChoices = (text: string, file: string) => `${text}${CHOICES}- ${file}`;
 
+export const withRemarks = (text: string, file: string) => `${text}${REMARKS}- ${file}`;
+export const withHanded = (text: string, file: string) => `${text}${HANDED}- ${file}`;
+export const withSwap = (text: string, file: string) => `${text}${SWAPPED}- ${file}`;
 export const withDrawing = (text: string, files: string[]) => `${text}${DRAWN}${files.map((f) => `- ${f}`).join('\n')}`;
 export const withMeasured = (text: string, file: string) => `${text}${MEASURED}- ${file}`;
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!;
+export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!;

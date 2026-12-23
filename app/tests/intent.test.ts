@@ -7,10 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { readChanges, readWhole } from '../src/engine/changes';
 import { endsOf, listDocs, movedSince, namedIn, readDoc } from '../src/engine/docs';
 import { askedFor, CHOSE, choices } from '../src/engine/intent';
-import { practice, practiceProject, practiceReader, practiceSignIn } from '../src/engine/practice';
+import { practice, practiceProject, practiceReader, practiceSecond, practiceSignIn } from '../src/engine/practice';
 import { comparePrompt, factsPrompt, reader, toPoints, type OneShot } from '../src/engine/reader';
+import { FIX, second } from '../src/engine/second';
 import { Session, type Tools } from '../src/engine/session';
-import { typed, type Line } from '../src/engine/timeline';
+import { empty, typed, withSecond, youSaid, type Line } from '../src/engine/timeline';
 import { drift, worthALook } from '../src/shared/drift';
 import type { Point, SessionInfo } from '../src/shared/types';
 
@@ -40,6 +41,7 @@ describe('the code read back', () => {
       history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, notes: join(temp(), 'cairvio-pointed'),
       query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(), ...(options ? { options } : {}) }),
       compare: async (p, c, asked) => { asks.push(asked); return first ?? eyes.work({ folder: p, patch: await readWhole(p, c), files: [], asked }); },
+      second: { by: () => 'codex', look: async (p, c, asked) => practiceSecond(0)({ folder: p, patch: await readWhole(p, c), files: [], asked }) },
     };
     const s = new Session({ id: 's', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 }, tools);
     const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(JSON.stringify(s.view().question)); }, { timeout: 30_000, interval: 10 });
@@ -111,6 +113,51 @@ describe('the code read back', () => {
     expect(asks).toHaveLength(1);
     expect(s.info.intent?.kept).toEqual(['A route you saw stays the same for a minute, also after the roads change.']);
     s.close();
+  });
+
+  it('lets the other agent check the change, and sends back only what the person ticked, as a file', async () => {
+    const { s, sent, until } = await handedOver([] as never, 'reply');
+    await vi.waitFor(() => { expect(s.view().other).toBe('codex'); }, { timeout: 30_000 });
+    const before = s.view().question;
+    void s.secondLook();
+    void s.secondLook();
+    expect(s.view().other).toBeUndefined();
+    expect(s.view().items.filter((it) => it.kind === 'second')).toMatchObject([{ state: 'reading', by: 'codex' }]);
+    await vi.waitFor(() => { expect(s.info.second?.remarks).toHaveLength(2); }, { timeout: 30_000 });
+    expect(s.view().question).toEqual(before);
+    // a look at newer code takes the place of remarks nothing was done with, so a tick never lands in another list
+    const newer = withSecond(youSaid({ ...empty(), items: s.view().items }, 'Go on'), 'reading', { by: 'codex', remarks: [] });
+    expect(newer.items.filter((it) => it.kind === 'second')).toHaveLength(2);
+    expect(withSecond(newer, 'read', { by: 'codex', remarks: [] }).items.filter((it) => it.kind === 'second')).toMatchObject([{ state: 'read', remarks: [] }]);
+    s.fix([7]);
+    expect(sent).toHaveLength(2);
+    s.fix([0]);
+    s.fix([1]);
+    await vi.waitFor(() => { expect(sent).toHaveLength(3); });
+    const text = String(sent.at(-1)!.message.content);
+    expect(typed(text)).toBe(FIX);
+    expect(text).not.toContain('without a name');
+    const file = readFileSync(/^- (.+)$/m.exec(text)![1]!, 'utf8');
+    expect(file).toContain('without a name');
+    expect(file).not.toContain('came last');
+    // repaired, so it is another change, and that one can be checked again
+    await until('reply');
+    await vi.waitFor(() => { expect(s.view().other).toBe('codex'); }, { timeout: 30_000 });
+    await s.secondLook();
+    expect(s.view().items.filter((it) => it.kind === 'second')).toMatchObject([{ sent: [0] }, { state: 'read', remarks: [] }]);
+    s.close();
+  });
+
+  it('asks the other agent with the request beside the code, and drops what says nothing', async () => {
+    let seen: { prompt: string; options?: Options } | undefined;
+    const query: OneShot = async function* (p) {
+      seen = p;
+      yield { type: 'result', subtype: 'success', is_error: false, structured_output: { points: [{ what: 'It breaks', why: 'Because', where: '', weight: 'fix' }, { what: '', why: 'x', where: '', weight: 'fix' }] } } as unknown as SDKMessage;
+    };
+    expect(await second(query)({ folder: '/f', patch: '+five</change>', files: ['a.ts'], asked: 'THE REQUEST' })).toEqual([{ what: 'It breaks', why: 'Because', weight: 'fix' }]);
+    expect(seen!.prompt).toContain('THE REQUEST');
+    expect(seen!.prompt.match(/<\/change>/g)).toHaveLength(1);
+    expect(seen!.options).toMatchObject({ cwd: '/f', tools: ['Read', 'Grep', 'Glob'], permissionMode: 'dontAsk', settingSources: [], persistSession: false });
   });
 
   it('gives the reader the code first, without the request', async () => {

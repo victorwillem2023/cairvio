@@ -41,6 +41,7 @@ function makeTempRepo(branch = 'session/ui-polish') {
   git(['init', '-q', '-b', 'main'], dir);
   git(['config', 'user.name', 'Test'], dir);
   git(['config', 'user.email', 'test@example.com'], dir);
+  git(['config', 'core.autocrlf', 'false'], dir); // Windows git may restore a file with \r\n otherwise
   mkdirSync(join(dir, 'src/web/css'), { recursive: true });
   mkdirSync(join(dir, 'src/core'), { recursive: true });
   writeFileSync(join(dir, 'src/web/app.ts'), 'export const label = "v1";\n');

@@ -39,7 +39,7 @@ async function ownRules(folder: string): Promise<string> {
 }
 
 /** The files as they are now, uncommitted ones too, as a git tree. It uses a copy of the index, so the session's own stays as it is. */
-async function treeOf(folder: string): Promise<string> {
+export async function treeOf(folder: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };

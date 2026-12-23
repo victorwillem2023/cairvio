@@ -7,7 +7,7 @@ const SKILL: Record<string, string> = {
 };
 export const COMMAND: Record<string, string> = {
   status: 'Where the project stands now', doctor: 'Is Cairvio set up right?', board: 'The cards, and what comes first', gate: 'Run the checks', work: 'Make a folder for a new session', ship: 'Can this session go to main?',
-  session: 'The session folders', 'stop-points': 'Asks for your yes', harness: 'The hooks in your agents', init: 'Start using Cairvio in a project', new: 'Start a new project', setup: 'Fetch a version of Cairvio',
+  session: 'The session folders', computer: 'Keep the hooks and skills once on this computer', 'stop-points': 'Asks for your yes', harness: 'The hooks in your agents', init: 'Start using Cairvio in a project', new: 'Start a new project', setup: 'Fetch a version of Cairvio',
   sync: 'Refresh Cairvio’s own files in the project', eject: 'Take Cairvio out of the project', restore: 'Bring back files from a backup', update: 'Move the project to another version of Cairvio', module: 'Switch extras on or off',
   skill: 'The skills and guides', config: 'Look at or change the settings', models: 'Which model does what', levels: 'Which checks stop you', phase: 'Prototype, pilot or production', 'build:loop': 'Build an approved card by itself',
   verify: 'Which proof a change needs', review: 'A review by fresh eyes', stage: 'What stage the project is in', pilot: 'Is the work getting better?', map: 'One line for every file', health: 'The numbers of the code', anatomy: 'How a part is built',

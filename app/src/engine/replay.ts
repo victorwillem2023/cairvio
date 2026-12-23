@@ -14,12 +14,14 @@ export interface Pair { before: Gave; after: Gave }
 const SECONDS = 8;
 const LARGE = 5_000_000;
 const NAME = 'cairvio-replay-';
+/** What a practice run kept, also of a live copy of this program. */
+const PRACTICE = 'cairvio-practice-';
 const HOUR = 3_600_000;
 
 /** Copies that stayed behind because the program closed while they were used. A young one can still be in use. */
 export async function sweep(now = Date.now()): Promise<void> {
-  const left = (await readdir(tmpdir()).catch(() => [])).filter((f) => f.startsWith(NAME)).map((f) => join(tmpdir(), f));
-  await Promise.all(left.map(async (dir) => { if (now - (await stat(dir)).mtimeMs > HOUR) await rm(dir, { recursive: true, force: true }); }).map((p) => p.catch(() => undefined)));
+  const left = (await readdir(tmpdir()).catch(() => [])).filter((f) => f.startsWith(NAME) || f.startsWith(PRACTICE)).map((f) => join(tmpdir(), f));
+  await Promise.all(left.map(async (dir) => { if (now - (await stat(dir)).mtimeMs > (dir.includes(PRACTICE) ? 48 : 1) * HOUR) await rm(dir, { recursive: true, force: true }); }).map((p) => p.catch(() => undefined)));
 }
 
 const feed = (cwd: string, args: string[], env: Record<string, string>, input: string) => new Promise<void>((done, fail) => {

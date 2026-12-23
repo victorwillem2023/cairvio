@@ -64,9 +64,11 @@ interface Props {
   place: Where;
   onPlace: (place: Where) => void;
   onFind: () => void;
+  /** Change Cairvio itself while it is open. */
+  onOwn: () => void;
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const list: Item[] = [
     ...projects.filter((p) => p.path === project.path || !linked.some((l) => l.path === p.path)).map((p) => ({ value: p.path, label: p.name, hint: p.path, mark: letter(p.name) })),
@@ -107,6 +109,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
           </section>
         );
       })}
+      <button className="row own" title="Change this program while it is open" onClick={onOwn}><Icon name="change" /><span className="name">Change Cairvio</span></button>
     </nav>
   );
 }

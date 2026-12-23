@@ -14,9 +14,11 @@ interface Props {
   before?: ReactNode;
   /** Stands in the box already, to read and change before it is sent. */
   first?: string;
+  /** Words that came in from elsewhere while it is open, added to what stands there. */
+  draft?: { text: string } | undefined;
 }
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '' }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft }: Props) {
   const [text, setText] = useState(first);
   const field = useRef<HTMLTextAreaElement>(null);
   const send = () => {
@@ -26,6 +28,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, be
     if (going instanceof Promise) going.catch(() => setText((now) => now || text));
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
+  useEffect(() => { if (draft?.text) { setText((t) => (t.trim() ? `${t.trimEnd()}\n${draft.text}` : draft.text)); field.current?.focus(); } }, [draft]);
   const hint = pointed.length ? 'Say what should change about it' : placeholder;
   return (
     <div className="composer">

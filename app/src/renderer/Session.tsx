@@ -51,9 +51,16 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
 
   // The app opens by itself each time the agent hands something over to try; closed, it stays closed until the next time.
   const turn = view.app?.turn ?? 0;
-  const [app, setApp] = useState(false);
+  /** The app is open beside it from the start, and takes changes in by itself. */
+  const live = Boolean(view.beside) && !view.stages.includes('push');
+  const [app, setApp] = useState(live);
   const [page, setPage] = useState<{ url: string }>();
   const [pointed, setPointed] = useState<Pointed[]>([]);
+  const [draft, setDraft] = useState<{ text: string }>();
+  useEffect(() => {
+    if (view.beside) void cairvio.live.waiting(view.id).then((all) => { if (all.length) setPointed((l) => [...l, ...all]); });
+    return cairvio.app.onSaid((s) => { if (s.session !== view.id) return; if (s.text) setDraft({ text: s.text }); const p = s.pointed; if (p) setPointed((l) => [...l, p]); });
+  }, [view.id]);
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
@@ -78,7 +85,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
         <h1>{view.spike ? 'Trying an idea first' : view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
         {engines.length > 0 && <button className="button quiet" title="Change an engine first" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="shape" />Change an engine first</button>}
-        {view.app && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        {(view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
         <button className="button quiet" disabled={!view.agentId || busy} title="Go on in your terminal" onClick={() => cairvio.terminal(view.id)}><Icon name="terminal" />Terminal</button>
       </header>
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
@@ -92,6 +99,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
         else if (el.scrollTop < top.current - 2) follow.current = false;
         top.current = el.scrollTop;
       }}>
+        {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>Each change shows at once, and the agent sees what you see.</p></div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }
@@ -110,12 +118,12 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
       </div>
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
-        <Composer placeholder={q ? 'Or say it in your own words' : 'Say what should change'} pointed={pointed} onDrop={(id) => setPointed((l) => l.filter((p) => p.id !== id))}
+        <Composer draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => setPointed((l) => l.filter((p) => p.id !== id))}
           onSend={(t) => { follow.current = true; void cairvio.say(view.id, t, pointed.map((p) => p.id)); setPointed([]); }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
-      {app && <Live session={view.id} turn={turn} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {app && <Live session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed([]); }} onClose={() => { setApp(false); setPage(undefined); }} />}
     </main>
   );
 }

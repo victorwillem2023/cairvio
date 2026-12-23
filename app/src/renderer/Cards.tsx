@@ -104,12 +104,17 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   );
 }
 
-export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onSwitched }: { onIdeas: () => void; project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
   useEffect(() => { void cairvio.agents().then(setAgents); }, []);
   const [first, setFirst] = useState<Card | null>(null);
+  /** Its app can be opened here, with a talk beside it. */
+  const [can, setCan] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [whyNot, setWhyNot] = useState('');
+  useEffect(() => { let here = true; void cairvio.live.can(project.path).then((c) => { if (here) setCan(c.open); }, () => undefined); return () => { here = false; }; }, [project.path]);
   const [find, setFind] = useState('');
   /** The skill the words in the box are for; empty builds it. */
   const [box, setBox] = useState('');
@@ -140,6 +145,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onSwi
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
+        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={async () => { setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); } finally { setOpening(false); } }}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
         <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
         {list?.ok && list.cards.length > 0 && (
@@ -148,9 +154,10 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onSwi
       </header>
       <div className="scroll">
         <div className="column wide">
+          {whyNot && <p className="notice" role="alert">{whyNot}</p>}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {project.without && project.without === agents?.pick && <p className="notice">{NAMES[project.without].short} has no stop points in this project yet, so its commits won’t wait for your yes. {NAMES[project.without === 'claude' ? 'codex' : 'claude'].short} has them.</p>}
-          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} />}
+          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && !list.ok && start?.cards && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {list && !list.ok && !start?.cards && <p className="notice">{list.why} You can still say below what you want.</p>}

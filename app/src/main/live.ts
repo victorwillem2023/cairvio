@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { session, shell, WebContentsView, type BrowserWindow } from 'electron';
+import { nativeImage, session, shell, WebContentsView, type BrowserWindow } from 'electron';
 import { localAddress } from '../engine/live';
 import { stillOf, type Screen } from '../engine/screen';
 import { screenOf } from './snapshot';
-import type { AppState, Place, Pointed, TryRun, TryTest } from '../shared/types';
+import type { AppState, Inside, Place, Pointed, TryRun, TryTest } from '../shared/types';
 import { drive } from './drive';
+import { insideNote, lookInside, pressInside, readInside } from '../engine/inside';
 import { partsAt, pick, type Picked } from './pick';
 
 const WORLD = 1207;
@@ -14,8 +15,11 @@ const MAX_ERRORS = 20;
 /** What a copy of a screen may bring along. */
 const MOST_FILES = 80, MOST_BYTES = 5 << 20;
 
+/** What Vite lays over a page that doesn't build, for when its error came before this one listened. */
+export const OVERLAY = `(document.querySelector('vite-error-overlay')?.shadowRoot?.querySelector('.message')?.textContent ?? '').trim()`;
+
 /** Where an app of this project keeps its sign-in and what it saved. */
-const placeOf = (project: string) => `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
+export const placeOf = (project: string) => `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
 
 /** The part of the picture around what was clicked, wide enough to recognise the place. */
 function around(box: Record<string, number>, zoom: number, size: { width: number; height: number }): Electron.Rectangle {
@@ -41,8 +45,13 @@ export class LiveApp {
   private covered = false;
   private notes = '';
   private driving = false;
+  private offers = false;
+  /** The page was asked what goes on in it and hasn't answered yet, so it isn't asked again meanwhile. */
+  private late: Promise<unknown> | null = null;
+  private looks: ReturnType<typeof setInterval> | undefined;
 
-  constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void) {}
+  /** `door`: the script that lets the app hand something over; `heard`: who takes what it hands over, asked the moment it comes in. */
+  constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void, private readonly door?: string, private readonly heard?: () => (text: string, note: PointedAt | null) => void) {}
 
   /** `notes`: the session's own folder for what the person points at. */
   async open(url: string, project: string, notes: string) {
@@ -51,7 +60,7 @@ export class LiveApp {
     const partition = placeOf(project);
     const own = session.fromPartition(partition);
     own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
-    const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    const view = new WebContentsView({ webPreferences: { ...(this.door ? { preload: this.door } : {}), partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     this.view = view;
     this.url = url;
     const page = view.webContents;
@@ -67,7 +76,14 @@ export class LiveApp {
       else if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
       return { action: 'deny' };
     });
-    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.errors = []; this.pointing = false; this.news(); } });
+    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.errors = []; this.pointing = false; this.offers = false; this.late = null; this.news(); } });
+    // a debug menu can come later than the page: once a level starts, after signing in, or because the agent just made it
+    page.on('did-stop-loading', () => { setTimeout(() => { if (this.view === view) void this.inside(); }, 100).unref(); });
+    this.looks = setInterval(() => { if (!this.offers && this.shown) void this.inside(); }, 3000);
+    this.looks.unref();
+    page.ipc.on('beside-tell', (e, said) => { if (e.senderFrame === page.mainFrame) void this.hear(said).catch(() => undefined); });
+    // an app that takes in a change without loading again has left its earlier mistake behind
+    page.on('console-message', (e) => { if (/^\[vite\] (?:\(client\) )?hot updated/.test(e.message) && this.errors.length) { this.errors = []; this.news(); } });
     page.on('console-message', (e) => { if (e.level === 'error') this.fault(e.message); });
     page.on('did-fail-load', (_e, code, why, _to, main) => { if (main && code !== -3) this.fault(`The page did not load: ${why}`); });
     page.on('render-process-gone', (_e, d) => this.fault(`The page stopped: ${d.reason}`));
@@ -80,8 +96,11 @@ export class LiveApp {
   close() {
     const { view } = this;
     this.view = null;
+    clearInterval(this.looks);
     this.errors = [];
     this.pointing = false;
+    this.offers = false;
+    this.late = null;
     if (!view) return;
     if (!this.win.isDestroyed()) this.win.contentView.removeChildView(view);
     view.webContents.close();
@@ -116,7 +135,7 @@ export class LiveApp {
   private news() {
     const page = this.view?.webContents;
     if (!page || page.isDestroyed()) return;
-    this.tell({ url: page.getURL() || this.url, loading: page.isLoading(), canBack: page.navigationHistory.canGoBack(), errors: this.errors.length, pointing: this.pointing });
+    this.tell({ url: page.getURL() || this.url, loading: page.isLoading(), canBack: page.navigationHistory.canGoBack(), errors: this.errors.length, pointing: this.pointing, ...(this.offers ? { inside: true } : {}) });
   }
 
   /** The person clicks something in the app. Null when they stop, or when the page goes away. */
@@ -140,7 +159,7 @@ export class LiveApp {
       const shot = await page.capturePage();
       await this.run('window.cairvioPick?.clear()');
       const { x: _x, y: _y, ...about } = picked;
-      return await this.note(picked.label, { page: page.getURL(), ...(parts.length ? { reactParts: parts } : {}), ...about }, shot, around(picked.box, page.getZoomFactor(), shot.getSize()));
+      return await this.note(picked.label, { page: page.getURL(), ...(parts.length ? { reactParts: parts } : {}), ...about, ...insideNote(await this.inside()) }, shot, around(picked.box, page.getZoomFactor(), shot.getSize()));
     } catch { return null; } finally {
       page.off('did-start-navigation', away);
       page.off('destroyed', leave);
@@ -212,11 +231,71 @@ export class LiveApp {
     catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; }
   }
 
+  /** What the person has in front of them, for the agent that works on it. `settled`: once a change that just came in is drawn. */
+  async now(settled = false): Promise<{ url: string; title: string; errors: string[]; shot: Electron.NativeImage | null } | null> {
+    const page = this.view?.webContents;
+    if (!page) return null;
+    // a change that just came in is still being drawn, or loads the page again
+    for (let i = 0; settled && i < 25 && (i < 3 || page.isLoading()); i++) await new Promise((r) => setTimeout(r, 120));
+    if (page.isDestroyed()) return null;
+    const over = await Promise.race([page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: OVERLAY }]).catch(() => '') as Promise<string>, new Promise<string>((r) => setTimeout(() => r(''), 1000))]);
+    if (over) this.fault(over);
+    const shot = this.shown ? await Promise.race([page.capturePage().then((s) => (s.isEmpty() ? null : s), () => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null;
+    return { url: page.getURL(), title: page.getTitle(), errors: [...this.errors], shot };
+  }
+
+  private heardAt = 0;
+  /** Something from a menu in the app itself. Any script in the page can send it, so it is only ever a draft, and what isn't words goes into a file. */
+  private async hear(said: unknown) {
+    if (!this.heard || !said || typeof said !== 'object' || Date.now() - this.heardAt < 400) return;
+    this.heardAt = Date.now();
+    const heard = this.heard();
+    const { text, picture, where, state } = said as Record<string, unknown>;
+    const words = typeof text === 'string' ? text.trim().slice(0, 2000) : '';
+    const about = JSON.stringify(state ?? null);
+    const shot = typeof picture === 'string' && picture.length < 2 << 20 && /^data:image\/(?:png|jpeg);base64,/.test(picture) ? nativeImage.createFromDataURL(picture) : null;
+    const more = shot || where !== undefined || state !== undefined;
+    if (!words && !more) return;
+    heard(words, more ? await this.note(typeof where === 'string' && where.trim() ? where.trim().slice(0, 60) : 'From the app', { page: this.view?.webContents.getURL(), where: typeof where === 'string' ? where.slice(0, 500) : undefined, state: about.length < 50_000 ? state : 'Too much to send along.' }, shot) : null);
+  }
+
   /** The page's own errors, to hand to the agent. */
   async faults(): Promise<PointedAt | null> {
     if (!this.view || !this.errors.length) return null;
     const n = this.errors.length;
     return this.note(n === 1 ? '1 error on the page' : `${n} errors on the page`, { page: this.view.webContents.getURL(), errors: this.errors }, null);
+  }
+
+  /** What the app says about itself now, when it offers that. Only plain values come out of the page, and all of it is the app's word. */
+  async inside(): Promise<Inside | null> {
+    const page = this.view?.webContents;
+    // a page that still loads answers only when it is done, and that says nothing about the app
+    if (!page || page.isDestroyed() || page.isLoadingMainFrame() || this.late) return null;
+    const late = Symbol('late');
+    const answer = page.executeJavaScript(lookInside()).catch(() => null);
+    const said = await Promise.race([answer, new Promise((r) => setTimeout(r, 1500, late))]);
+    if (page !== this.view?.webContents) return null;
+    if (said === late) { this.late = answer; void answer.then(() => { if (this.late === answer) this.late = null; }); return null; }
+    const inside = readInside(said);
+    if (this.offers !== Boolean(inside)) { this.offers = Boolean(inside); this.news(); }
+    return inside;
+  }
+
+  /** Presses a switch or a jump of the app itself, because the person pressed it beside the app. */
+  async press(nth: number, id: string): Promise<string | null> {
+    const page = this.view?.webContents;
+    if (!page) return 'Your app isn’t running.';
+    if (this.driving) return 'Cairvio is trying something in your app. Wait until that is done.';
+    const why: unknown = await page.executeJavaScript(pressInside(nth, id)).catch(() => 'It gave no answer.');
+    return why === null ? null : why === 'gone' ? 'Your app doesn’t offer this anymore.' : String(why).slice(0, 200);
+  }
+
+  /** How the app is at this moment: a picture, and what it says about itself. */
+  async moment(): Promise<PointedAt | null> {
+    const page = this.view?.webContents;
+    if (!page) return null;
+    const [shot, inside] = await Promise.all([page.capturePage(), this.inside()]);
+    return this.note('This moment in your app', { page: page.getURL(), ...insideNote(inside), ...(this.errors.length ? { errors: this.errors } : {}) }, shot);
   }
 
   private async note(label: string, about: unknown, shot: Electron.NativeImage | null, part?: Electron.Rectangle): Promise<PointedAt> {

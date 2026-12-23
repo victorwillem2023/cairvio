@@ -165,7 +165,7 @@ export interface LooseRule { id: string; say: string; before?: string; after?: s
  * What a change reaches that main doesn't. `key`: the code it was read from; `unlisted`: the project keeps a list, and it isn't on it;
  * `no`: its licence forbids it here; `away`: the code reads it and git doesn't hold it; `unread`: what nobody could look at this time.
  */
-export interface Reach { key: string; hosts: { host: string; parts: string[]; unlisted?: true }[]; data: { folder: string; files: string[]; no?: true; away?: true }[]; rules: LooseRule[]; unread?: 'rules' | 'all' }
+export interface Reach { key: string; hosts: { host: string; parts: string[]; unlisted?: true }[]; data: { folder: string; files: string[]; no?: true; away?: true }[]; rules: LooseRule[]; unread?: 'rules' | 'all'; /** The debug menu is in the build people would get, or nobody could look. */ left?: 'in' | 'unknown' }
 export type ReachAsk = ({ what: 'host' } & Reach['hosts'][number]) | ({ what: 'data' } & Reach['data'][number]) | { what: 'rules'; rules: LooseRule[] };
 
 /** Something outside the app that it uses: a service, or data somebody made. */
@@ -255,8 +255,8 @@ export interface Leg { session: string; repo: string; name: string; before?: str
 /** A review Cairvio's numbers ask for. */
 export interface Advised {
   id: string;
-  do: 'find-map' | 'review-map' | 'review-part' | 'one-home' | 'decide';
-  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent' | 'twin';
+  do: 'find-map' | 'review-map' | 'review-part' | 'one-home' | 'decide' | 'split' | 'product' | 'screens' | 'debug-menu' | 'agent-menu';
+  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent' | 'twin' | 'part' | 'alike' | 'full' | 'menu';
   weight: number;
   title: string;
   facts: string[];
@@ -267,7 +267,15 @@ export interface Advised {
   around?: Around;
   /** The places it is about, for the agent. */
   spots?: string[];
+  /** A part that could leave the app. `other`: the project of the person that holds it too; `door`: the app has to reach it one way first. */
+  apart?: { name: string; files: number; other?: string; door?: true };
+  /** The nearly equal pieces, to lay beside each other. */
+  looks?: Outline[];
+  /** What a full screen holds, beside what the others hold. */
+  full?: { all: number; fill: number; usual: number; usualFill: number };
 }
+/** One piece of a screen as its style says it, and the screen it is on. */
+export interface Outline { kind: 'button' | 'card' | 'dialog'; on: string; draw: { back?: string; ink?: string; round?: string; line?: string } }
 
 /** The look of the app at a moment its colours or its taste changed on main. `changed`: the names of the colours that are new or different; `taught`: what a pick of the person added. */
 export interface Look { commit: string; at: number; name: string; colours: Taste['colours']; changed: string[]; taught: string[] }
@@ -423,7 +431,11 @@ export interface Pointed { id: string; label: string; picture?: string }
 /** Where the window leaves room for the app, in its own pixels. */
 export interface Place { x: number; y: number; width: number; height: number; phone: boolean }
 
-export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean }
+export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
+/** One thing the app says about itself. `under`: the part it belongs to; `many`: how many there are in a list. */
+export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 'many'; value: number } | { kind: 'yes'; value: boolean } | { kind: 'text'; value: string });
+/** What the app offers while it is being built: what goes on in it, and its own switches (`on`) and jumps. `bad`: why it couldn't say. */
+export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
 export type Opened = { ok: true } | { ok: false; start: boolean; why?: string };
@@ -548,6 +560,8 @@ export interface SessionInfo {
   spike?: Spike;
   /** Cairvio had the agent tidy this work up once. */
   tidied?: true;
+  /** The app is open beside it from the start: the folder that app runs from, and its branch. */
+  beside?: { folder: string; topic: string };
   updated: number;
 }
 
@@ -705,8 +719,10 @@ export interface Api {
   /** The review the project needs most now, if any. Asking takes a few seconds. */
   review: {
     next(project: string): Promise<Advised | null>;
-    /** Starts it: a new session, or a terminal when only the person may decide. */
-    start(project: string, id: string): Promise<string | null>;
+    /** Starts it: a new session, or a terminal when only the person may decide. `other`: the second thing a card about a part offers. */
+    start(project: string, id: string, other?: boolean): Promise<string | null>;
+    /** Has the Studio draw other ways for it, and gives the drawing. */
+    draw(project: string, id: string): Promise<string>;
     /** Quiet until it gets clearly worse. */
     later(project: string, id: string): Promise<Advised | null>;
   };
@@ -897,6 +913,14 @@ export interface Api {
     /** Waits for a click in the app; called again, it stops waiting. */
     point(): Promise<Pointed | null>;
     faults(): Promise<Pointed | null>;
+    /** What the app says about itself now. Null when it says nothing. */
+    inside(): Promise<Inside | null>;
+    /** Presses one of the app's own switches or jumps. Says what went wrong, if anything. */
+    press(nth: number, id: string): Promise<string | null>;
+    /** A picture of the app at this moment, with what it says about itself. */
+    moment(): Promise<Pointed | null>;
+    /** The app itself says something, from a menu of its own. It is a draft until the person sends it. */
+    onSaid(cb: (said: { session: string; text: string; pointed?: Pointed }) => void): () => void;
     /** Does these tests in the app that is open, one after the other. Says why when it can't start now. */
     try(session: string, tests: number[]): Promise<string | null>;
     stopTry(): Promise<void>;
@@ -910,6 +934,22 @@ export interface Api {
   };
   /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
   peek(link: string): Promise<Peek | null>;
+  /** Changing an app while it is open. */
+  live: {
+    /** What this project can do: be opened, and become a program again. */
+    can(project: string): Promise<{ open: boolean }>;
+    /** Opens the app with an empty talk beside it. */
+    begin(project: string): Promise<string>;
+    /** The same for Cairvio itself, with a picture of what the person sees now. Null when they chose no folder. */
+    own(): Promise<string | null>;
+    /** What waits to go along with the first words. */
+    waiting(session: string): Promise<Pointed[]>;
+    /** Whether what is made here can become a program, and what came of that. Null: it is ready. */
+    makes(session: string): Promise<boolean>;
+    make(session: string): Promise<string | null>;
+    /** Closes this program and opens the installer of the new one. */
+    install(session: string): Promise<void>;
+  };
   onView(cb: (view: SessionView) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
   /** The person clicked a notice on their desktop. */

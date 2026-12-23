@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import type { Advised, Drifted, Heed, Spot } from '../shared/types';
+import { MENU_STARTS } from './menus';
 
 /**
  * What Cairvio measures about the shape of the code, in words short enough for a card. The window adds no numbers of its own
@@ -103,7 +104,8 @@ export function advise(said: { health: string; fit: string; proposals: string; d
 }
 
 /** What a recommendation says to the agent when the person presses its button. The numbers behind it go in a file. */
-export const STARTS: Record<Exclude<Advised['do'], 'decide'>, string> = {
+export const STARTS: Record<Exclude<Advised['do'], 'decide' | 'split' | 'product' | 'screens'>, string> = {
+  ...MENU_STARTS,
   'find-map': '/work Cairvio can’t find the map of my app’s modules anymore. Find out where it went, and show me a plan to put it back.',
   'review-map': '/arch design',
   'one-home': '/work Two pieces of my code do the same job. Look at both, and show me a plan to make them one that keeps everything working the same.',
@@ -116,6 +118,6 @@ export async function askHealth(project: string, program: string): Promise<Advis
     execFile('node', [program, ...args], { cwd: project, windowsHide: true, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure your code.')) : done(out)));
   });
   // A project without a map or a style has nothing to say about those, so only the measuring itself has to work.
-  const [health, fit, proposals, drift] = await Promise.all([ask('health', '--hotspots'), ...[['arch', '--fit'], ['arch', '--proposals'], ['drift']].map((a) => ask(...a).catch(() => ''))]) as [string, string, string, string];
+  const [health, fit, proposals, drift] = await Promise.all([ask('health', '--hotspots', '--offline'), ...[['arch', '--fit'], ['arch', '--proposals'], ['drift']].map((a) => ask(...a).catch(() => ''))]) as [string, string, string, string];
   return advise({ health, fit, proposals, drift });
 }

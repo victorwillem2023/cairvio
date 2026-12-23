@@ -159,6 +159,8 @@ export function reachLine(r: Reach | undefined, heeded: string[]): VerdictLine[]
     const say = first.what === 'host' ? `It talks to ${first.host}` : first.what === 'rules' ? 'It makes a rule looser' : first.no ? 'It uses data it may not use' : 'It uses data nobody checked';
     return [{ id: 'reach', tone: 'look', say, more: left.length > 1 ? `and ${left.length - 1} more` : said('out') ? 'You said no to this' : said('look') ? 'Its licence isn’t checked yet' : 'You didn’t say yes yet' }];
   }
+  if (r.left === 'in') return [{ id: 'reach', tone: 'look', say: 'Your debug menu is still in what people get', more: 'It was found in the release build' }];
   if (r.unread) return [{ id: 'reach', tone: 'note', say: r.unread === 'all' ? 'Nobody could look what it reaches this time' : 'Nobody could look if it makes a rule looser' }];
+  if (r.left) return [{ id: 'reach', tone: 'note', say: 'Nobody looked yet if your debug menu stays out of the release', more: 'There is no release build of this code here' }];
   return r.hosts.length || r.data.length || r.rules.length ? [{ id: 'reach', tone: 'good', say: 'What it reaches is what you allowed', ...(r.hosts.length ? { more: r.hosts.map((h) => h.host).slice(0, 3).join(', ') } : {}) }] : [];
 }

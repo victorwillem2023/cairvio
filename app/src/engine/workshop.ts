@@ -1,0 +1,212 @@
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { appendFile, copyFile, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { basename, dirname, join } from 'node:path';
+import { git, mainOf } from './changes';
+import { answers, localAddress } from './live';
+
+/** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
+export interface Way { command: string; build?: string; made?: string }
+
+/** A project says so itself under "cairvio" in its package.json; otherwise its "dev" script does it. */
+export function wayOf(folder: string): Way | null {
+  try {
+    const { cairvio, scripts } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { cairvio?: Record<string, unknown>; scripts?: Record<string, unknown> };
+    const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+    const command = word(cairvio?.live) ?? (word(scripts?.dev) ? 'npm run dev' : undefined);
+    if (!command) return null;
+    const build = word(cairvio?.build), made = word(cairvio?.made);
+    return { command, ...(build && made && !made.split(/[\\/]/).includes('..') ? { build, made } : {}) };
+  } catch { return null; }
+}
+
+/** Cairvio's own code, the project that can show Cairvio itself. */
+export const isCairvio = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name === 'cairvio' && existsSync(join(folder, 'app', 'beside', 'run.mjs')); } catch { return false; } };
+
+export interface Folder { folder: string; topic: string }
+
+/**
+ * A folder of its own for one talk, on a branch of its own, so the person's own folder stays as it is. Where Cairvio is on, Cairvio makes
+ * it (`own`), and its stop points know it. The packages are those of the main folder.
+ */
+export async function makeFolder(project: string, id: string, own?: (topic: string) => Promise<unknown>): Promise<Folder> {
+  const topic = `live-${id.replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}`;
+  const listed = async () => {
+    const block = (await git(project, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).find((b) => b.split(/\r?\n/).includes(`branch refs/heads/${topic}`));
+    return /^worktree (.+)$/m.exec(block ?? '')?.[1]?.trim() ?? null;
+  };
+  // a project that isn't on GitHub yet gets no folder from Cairvio, and then git's own way does it
+  if (own) await own(topic).catch(() => undefined);
+  let folder = await listed();
+  if (!folder) {
+    await git(project, ['worktree', 'add', '-b', topic, join(dirname(project), `${basename(project)}-${topic}`), 'HEAD']);
+    folder = await listed();
+    if (!folder) throw Error('The folder for this could not be made.');
+    await furnish(project, folder);
+  }
+  return { folder, topic };
+}
+
+/** What git leaves out and the app needs: the packages, and the settings of this computer. */
+async function furnish(project: string, folder: string) {
+  // a link is a file to git, so "node_modules/" in .gitignore doesn't cover it
+  const exclude = (await git(folder, ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'])).trim();
+  if (!(existsSync(exclude) ? readFileSync(exclude, 'utf8') : '').split(/\r?\n/).includes('node_modules')) { await mkdir(dirname(exclude), { recursive: true }); await appendFile(exclude, '\nnode_modules\n'); }
+  await linkPackages(project, folder);
+  // its port is left out: that is where the main one runs
+  for (const env of ['.env', '.env.local']) if (existsSync(join(project, env)) && !existsSync(join(folder, env))) await writeFile(join(folder, env), (await readFile(join(project, env), 'utf8')).replace(/^[ \t]*(?:export[ \t]+)?PORT[ \t]*=.*(?:\r?\n|$)/gm, ''), { mode: 0o600 });
+}
+/** The packages of the main folder, where this one has none yet. */
+export async function linkPackages(project: string, folder: string) {
+  for (const pack of (await git(folder, ['ls-files', '--', 'package.json', '**/package.json'])).split('\n').filter(Boolean)) {
+    const from = join(project, dirname(pack), 'node_modules'), to = join(folder, dirname(pack), 'node_modules');
+    if (existsSync(from) && !existsSync(to)) await symlink(await realpath(from), to, 'junction').catch(() => undefined);
+  }
+}
+
+const freePort = () => new Promise<number>((done, fail) => {
+  const s = createServer();
+  s.on('error', fail);
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); });
+});
+const plain = (text: string) => text.replace(/\x1b\[[\d;]*[a-zA-Z]/g, '');
+/** The first address on this computer in what a program said. */
+export function saidAddress(text: string): string | null {
+  for (const [url] of plain(text).matchAll(/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s"'<>)]*/g)) { const at = localAddress(url.replace(/[.,;]+$/, '')); if (at) return at; }
+  return null;
+}
+
+interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; said: string; url: string | null; over: boolean; starting: Promise<{ url: string } | { why: string }> }
+const END = 'It ended by itself.';
+
+/** The apps that run beside a talk. They belong to this program and end with it. */
+export class Workshop {
+  private readonly all = new Map<string, Running>();
+  constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000) {}
+
+  url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
+  /** What it said last, for the agent when something is wrong. */
+  said(id: string): string { return plain(this.all.get(id)?.said ?? '').trim().split('\n').slice(-25).join('\n').slice(-3000); }
+
+  start(id: string, folder: string, way: Way): Promise<{ url: string } | { why: string }> {
+    const known = this.all.get(id);
+    // one that was there already can be gone by now, and nothing told us
+    if (known && !known.over && !known.child) return answers(known.url!).then((on) => { if (on) return known.starting; this.all.delete(id); return this.run(id, folder, way.command); });
+    return known && !known.over ? known.starting : this.run(id, folder, way.command);
+  }
+
+  private async run(id: string, folder: string, command: string): Promise<{ url: string } | { why: string }> {
+    const inFile = /^PORT=(\d+)\s*$/m.exec(existsSync(join(folder, '.env')) ? readFileSync(join(folder, '.env'), 'utf8') : '')?.[1];
+    // two presses at once: the second one waits for the first
+    const own = inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
+    const port = own || await freePort();
+    // Cairvio gives each folder a port no other folder has, so what answers there is this very app
+    const there = own ? `http://127.0.0.1:${own}/` : '';
+    const runs = Boolean(there) && await answers(there);
+    const known = this.all.get(id);
+    if (known && !known.over) return known.starting;
+    if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { said: '', url: there, over: false, starting }); return starting; }
+    const child = spawn(command, {
+      cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
+    });
+    const r: Running = { child, said: '', url: null, over: false, starting: Promise.resolve({ why: END }) };
+    const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
+    child.stdout!.on('data', hear);
+    child.stderr!.on('data', hear);
+    child.stdin!.on('error', () => undefined);
+    child.on('error', (e) => { r.said += e.message; r.over = true; });
+    child.on('exit', () => { r.over = true; });
+    this.all.set(id, r);
+    r.starting = (async () => {
+      for (const until = Date.now() + this.patience; Date.now() < until && !r.over;) {
+        for (const at of [saidAddress(r.said), `http://127.0.0.1:${port}/`]) if (at && !r.over && await answers(at)) { r.url = at; return { url: at }; }
+        await new Promise((done) => setTimeout(done, 200));
+      }
+      const why = this.said(id) || END;
+      this.end(r);
+      return { why };
+    })();
+    return r.starting;
+  }
+
+  stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }
+  stopAll() { for (const id of [...this.all.keys()]) this.stop(id); }
+
+  /** With all it started: a shell in between would leave the app running. */
+  private end(r: Running) {
+    if (r.over) return;
+    r.over = true;
+    r.child?.stdin?.end();
+    if (r.child) endTree(r.child);
+  }
+}
+function endTree({ pid }: ChildProcess) {
+  if (!pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  else try { process.kill(-pid, 'SIGTERM'); } catch { /* gone already */ }
+}
+
+const busy = new Set<ChildProcess>();
+/** Ends what `runOnce` still runs, for when this program closes. */
+export const stopRuns = () => { for (const c of busy) endTree(c); busy.clear(); };
+
+/** Runs one command to its end. Its last words when it didn't work. */
+export const runOnce = (folder: string, command: string, env: NodeJS.ProcessEnv) => new Promise<string | null>((done) => {
+  let said = '';
+  const child = spawn(command, { cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', env, stdio: ['ignore', 'pipe', 'pipe'] });
+  busy.add(child);
+  const hear = (d: Buffer) => { said = (said + d.toString('utf8')).slice(-8000); };
+  child.stdout!.on('data', hear);
+  child.stderr!.on('data', hear);
+  child.on('error', (e) => { busy.delete(child); done(e.message); });
+  child.on('close', (code) => { busy.delete(child); done(code === 0 ? null : plain(said).trim().split('\n').slice(-12).join('\n') || END); });
+});
+
+/** Where packages are fetched before they go in. */
+export const besideOf = (folder: string) => `${folder}-packages`;
+
+/** The newest of the project's own folder in a folder where nothing was done yet. What is in the way stays as it is. */
+export async function freshen(project: string, folder: string): Promise<void> {
+  if ((await git(folder, ['status', '--porcelain'])).trim()) return;
+  await git(folder, ['merge', '--ff-only', '-q', (await git(project, ['rev-parse', 'HEAD'])).trim()]);
+}
+/** Whether the folder has all that is on main now. */
+export const upToDate = async (project: string, folder: string) => git(folder, ['merge-base', '--is-ancestor', (await git(project, ['rev-parse', await mainOf(project)])).trim(), 'HEAD']).then(() => true, () => false);
+
+/**
+ * Gives a folder packages of its own where it only points at those of the main one. What becomes a program needs them: a packer leaves out
+ * what lies behind a link. They are fetched beside it first, so the app goes on running, and the main folder's are never touched.
+ */
+export async function ownPackages(folder: string, env: NodeJS.ProcessEnv, install = 'npm ci --no-audit --no-fund'): Promise<string | null> {
+  for (const lock of (await git(folder, ['ls-files', '--', 'package-lock.json', '**/package-lock.json'])).split('\n').filter(Boolean)) {
+    const at = join(folder, dirname(lock)), link = join(at, 'node_modules');
+    const there = await lstat(link).catch(() => null);
+    if (there && !there.isSymbolicLink()) continue;
+    const next = besideOf(folder);
+    await rm(next, { recursive: true, force: true });
+    await mkdir(next, { recursive: true });
+    try {
+      for (const file of ['package.json', 'package-lock.json']) await copyFile(join(at, file), join(next, file));
+      const why = await runOnce(next, install, env);
+      if (why !== null) return why;
+      await mkdir(join(next, 'node_modules'), { recursive: true });
+      if (there) await unlink(link).catch(() => rmdir(link)); // only the link: what it points at stays. Windows can want the second one
+      await rename(join(next, 'node_modules'), link);
+    } finally { await rm(next, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined); }
+  }
+  return null;
+}
+
+/** What the agent has to know once, in a file, because these are not the person's words. */
+export const houseRules = ({ folder, topic, cairvio, sees }: { folder: string; topic: string; cairvio: boolean; sees: boolean }) => `# How we work in this talk
+
+- The app is open beside this talk and I am looking at it. It runs from this folder: \`${folder}\` (branch \`${topic}\`). What you save there shows at once. Change nothing outside it.
+- Make the change I ask for directly, in small steps I can watch. No plan first, unless it is big or I ask for one.
+${sees ? '- `look` (mcp__cairvio__look) shows you what I see. Use it after each change you can see, before you say it is done. It can also press through the app in a window of its own, so mine stays where it is.' : '- Each message of mine brings a new picture of what I see.'}
+- The app restarts by itself, so don't start or stop it. When a change breaks it, ${sees ? '`look` says why' : 'its errors come along with my next message'}: repair that first.
+- The packages in node_modules can be those of the main folder. Never run \`npm ci\` or remove them here. Ask me before you add one.
+- Say in one or two lines what changed, and if you see something that would feel better, name it. I decide.
+- Commit when I say it is good, on this branch. Taking it to main or to GitHub is a separate yes.
+${cairvio ? '- This app is Cairvio itself (`app/`). What you change is a copy that runs beside the one we talk in, with made-up projects and a made-up agent, so nothing real can break. Run the tests in `app/` before a commit.\n' : ''}`;

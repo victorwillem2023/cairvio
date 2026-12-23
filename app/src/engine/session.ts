@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
@@ -6,7 +6,7 @@ import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
+import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -67,9 +67,11 @@ export interface Tools {
   quiet?: { has: (project: string, spot: Spot) => boolean; keep: (project: string, spot: Spot) => void };
   around?: (project: string, path: string) => Promise<Around | null>;
   /** What a change reaches that main doesn't, the looser rules that still wait for a yes, a terminal to type it in, and a yes to a service that is kept. */
-  reach?: { of: (project: string, changes: Changes) => Promise<Omit<Reach, 'key'>>; loose: (project: string, topic: string) => Promise<LooseRule[] | null>; type: (project: string, topic: string) => Promise<void>; yes: (project: string, host: string) => void };
+  reach?: { of: (project: string, changes: Changes) => Promise<Omit<Reach, 'key'>>; loose: (project: string, topic: string) => Promise<LooseRule[] | null>; /** Whether what is only for building is in the last release build. */ left?: (project: string, changes: Changes) => Promise<Reach['left']>; type: (project: string, topic: string) => Promise<void>; yes: (project: string, host: string) => void };
   /** The folder with what the person pointed at in their app. The agent may read the part of its own session. */
   notes?: string;
+  /** What the agent gets extra in this session: its eyes on the app that is open beside it. */
+  extra?: (info: SessionInfo) => Partial<Options>;
   env?: Record<string, string | undefined>;
   /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
   asks?: () => boolean;
@@ -180,7 +182,7 @@ export class Session {
   private lookAgain: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
-    this.t = empty(info.card);
+    this.t = this.fresh();
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
@@ -229,11 +231,11 @@ export class Session {
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
     const other = this.tools.other?.();
-    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools : other?.tools)?.history(p.agentId, this.info.project).catch(() => []) ?? []));
+    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools : other?.tools)?.history(p.agentId, this.cwd).catch(() => []) ?? []));
     if (this.run || this.t.items.length) return;
     // the program closed while the work was being read back, so it is read again
     if (this.info.reading) this.handed = true;
-    let t = empty(this.info.card);
+    let t = this.fresh();
     const running: Running = new Map();
     read.forEach((part, i) => {
       if (i) t = add(cut(t), { id: this.nextId(), kind: 'hands', from: parts[i - 1]!.agent, to: parts[i]!.agent });
@@ -273,14 +275,18 @@ export class Session {
     this.touch();
   }
 
-  /** What the person typed, or the words on the button they pressed. */
-  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false) {
+  /** Where the agent works. A talk beside the open app has a folder of its own from the start, until the work is finished; otherwise the agent makes one. */
+  get cwd() { const own = this.info.beside?.folder; return own && existsSync(own) ? own : this.info.project; }
+  private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
+
+  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. */
+  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = []) {
     const words = text.trim();
     if (!words) return;
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
-    this.send(withPointed(words, pointed.flatMap((p) => p.files)), true);
+    this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
   async answer(id: string, keys: string[]) {
@@ -500,11 +506,20 @@ export class Session {
   private async reaches() {
     const { reach } = this.tools;
     const key = this.lookedKey();
-    if (!reach || !key || (this.info.reach?.key === key && !this.info.reach.unread)) return;
+    if (!reach || !key) return;
+    if (this.info.reach?.key === key && !this.info.reach.unread) {
+      // a release build can come after the code was read, without a change to the code
+      if (!reach.left) return;
+      const all = await Promise.all((this.info.changes ?? []).map((c) => reach.left!(this.info.project, c))).catch(() => null);
+      if (!all || key !== this.lookedKey() || this.info.reach?.key !== key) return;
+      const { left: _left, ...rest } = this.info.reach, left = all.find((l) => l === 'in') ?? all.find(Boolean);
+      this.info.reach = { ...rest, ...(left ? { left } : {}) };
+      return;
+    }
     const all = await Promise.all((this.info.changes ?? []).map((c) => reach.of(this.info.project, c))).catch(() => null);
     if (key !== this.lookedKey()) return;
     // no answer is said, and asked again the next time the same code is looked at
-    this.info.reach = all ? { key, hosts: all.flatMap((r) => r.hosts), data: all.flatMap((r) => r.data), rules: all.flatMap((r) => r.rules), ...(all.some((r) => r.unread) ? { unread: 'rules' as const } : {}) } : { key, hosts: [], data: [], rules: [], unread: 'all' };
+    this.info.reach = all ? { key, hosts: all.flatMap((r) => r.hosts), data: all.flatMap((r) => r.data), rules: all.flatMap((r) => r.rules), ...(all.some((r) => r.unread) ? { unread: 'rules' as const } : {}), ...((left) => (left ? { left } : {}))(all.some((r) => r.left === 'in') ? 'in' as const : all.find((r) => r.left)?.left) } : { key, hosts: [], data: [], rules: [], unread: 'all' };
     this.typing = '';
   }
   private async allow(ask: ReachAsk, key: string) {
@@ -1055,7 +1070,7 @@ export class Session {
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
-          cwd: this.info.project,
+          cwd: this.cwd,
           abortController: run.abort,
           systemPrompt: { type: 'preset', preset: 'claude_code', ...(hint ? { append: hint } : {}) },
           settingSources: ['user', 'project', 'local'],
@@ -1068,6 +1083,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           ...(notes ? { additionalDirectories: [notes] } : {}),
           ...(this.tools.env ? { env: this.tools.env } : {}),
+          ...this.tools.extra?.(this.info),
         },
       });
       for await (const m of run.query) {

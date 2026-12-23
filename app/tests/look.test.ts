@@ -17,7 +17,7 @@ vi.mock('../src/main/shoot', () => ({
 }));
 const { handleSeen } = await import('../src/main/seen');
 const { pageOn, Workshop } = await import('../src/engine/workshop');
-const { runsIn, startedIn } = await import('../src/engine/whose');
+const { launchedIn, runsIn, startedIn, whose } = await import('../src/engine/whose');
 
 vi.setConfig({ testTimeout: 60_000 });
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir });
@@ -44,12 +44,12 @@ function app(watches = true) {
 }
 
 /** Another project's app, running already. */
-async function other() {
-  const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), s = createServer().listen(0, '127.0.0.1');
+async function other(from?: string, at = 0) {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), s = createServer().listen(at, '127.0.0.1');
   const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
   await new Promise((r) => { s.close(r); });
   put(dir, 'server.mjs', "import { createServer } from 'http'; createServer((q, r) => r.end('OTHER PROJECT PRIVATE')).listen(process.env.PORT, '127.0.0.1');");
-  const ran = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...process.env, PORT: String(port) } });
+  const ran = spawn(process.execPath, [join(dir, 'server.mjs')], { cwd: from ?? dir, env: { ...process.env, PORT: String(port) } });
   ends.push(() => ran.kill());
   const url = `http://127.0.0.1:${port}/`;
   await vi.waitFor(async () => { await fetch(url); }, { timeout: 5000 });
@@ -101,11 +101,11 @@ describe('another project on the same port', () => {
 
   it('does not open for the person either, and their page opens in the copy of this app', async () => {
     const { dir, shop } = app(), o = await other(), dead = 'http://127.0.0.1:9/';
-    expect(await shop.find('s', dir, [null, dead])).toEqual({ url: null, other: false });
-    expect(await shop.find('s', dir, [`${o.url}list`, dead])).toEqual({ url: null, other: true });
+    expect(await shop.find('s', dir, [null, dead])).toMatchObject({ url: null, other: false, unknown: false });
+    expect(await shop.find('s', dir, [`${o.url}list`, dead], { handed: [`${o.url}list`] })).toMatchObject({ url: null, other: true, unknown: false });
     const { url } = await shop.start('s', dir, way) as { url: string };
-    expect(await shop.find('s', dir, [`${o.url}list`, shop.url('s')])).toEqual({ url, other: true });
-    expect(await shop.find('s', dir, [`${url}list`, o.url])).toEqual({ url: `${url}list`, other: false });
+    expect(await shop.find('s', dir, [`${o.url}list`, shop.url('s')])).toMatchObject({ url, sure: true, other: true });
+    expect(await shop.find('s', dir, [`${url}list`, o.url])).toMatchObject({ url: `${url}list`, sure: true, other: false });
     expect(pageOn('http://127.0.0.1:5/', 'http://localhost:7//q.example/list?a=1#b')).toBe('http://127.0.0.1:5//q.example/list?a=1#b');
   });
 
@@ -121,13 +121,39 @@ describe('another project on the same port', () => {
     const fixed = app(), shop = new Workshop(() => process.env, 4000);
     ends.push(() => shop.stopAll());
     put(fixed.dir, 'server.mjs', `${head} console.log('${o.url}'); ${serves}.listen(${o.port}, '127.0.0.1');`);
-    const start = () => shop.start('s', fixed.dir, { command: 'node --watch server.mjs' });
+    const start = () => shop.start('s', fixed.dir, { command: 'node --watch server.mjs' }, true);
     expect(await start()).toHaveProperty('why');
     // once the port is free, it is the app's own
     ends.shift()!();
     await vi.waitFor(async () => { await expect(fetch(o.url)).rejects.toThrow(); }, { timeout: 5000 });
     expect(await start()).toEqual({ url: o.url });
     expect(await shop.holds('s', o.url, fixed.dir)).toBe(true);
+  });
+
+  it('opens for the person when nobody can tell whose it is, but only where the agent handed it over, and gives the agent no picture', async () => {
+    const { dir, shop, see, info, speak } = app(), o = await other('/');
+    expect(await whose(o.url, dir)).toBe('unknown');
+    expect(await shop.find('s', dir, [o.url])).toEqual({ url: null, sure: false, other: false, unknown: true });
+    expect(await shop.find('s', dir, [o.url], { handed: [o.url] })).toEqual({ url: o.url, sure: false, other: false, unknown: false });
+    await speak(); put(dir, 'src/page.js', 'MINE');
+    expect(await see.after(info, { ...nothing, url: o.url }, none)).not.toBeNull();
+    expect(calls).toEqual([expect.stringContaining('p MINE')]);
+  });
+
+  it('is never opened when it takes the port of this folder while the app starts', async () => {
+    const { dir, shop } = app(), s = createServer().listen(0, '127.0.0.1');
+    const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
+    await new Promise((r) => { s.close(r); });
+    mkdirSync(join(dir, '.cairvio')); put(dir, '.env', `PORT=${port}\n`);
+    put(dir, 'slow.mjs', "setTimeout(() => import('./server.mjs'), 2500);");
+    for (const command of ['node slow.mjs', 'node --watch slow.mjs']) {
+      const starting = shop.start('s', dir, { command });
+      await rest(700);
+      const o = await other(undefined, port), got = await starting as { url: string };
+      expect(got.url).not.toBe(o.url);
+      expect(await (await fetch(got.url)).text()).toContain('p OLD');
+      shop.stop('s'); ends.pop()!(); await rest(400);
+    }
   });
 
   it('knows a folder with letters of any language', async () => {
@@ -152,16 +178,25 @@ describe('another project on the same port', () => {
     const top = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio-test-'))), [main, side, else_] = ['p', 'p-city', 'q'].map((n) => join(top, n)) as [string, string, string];
     for (const d of [main, side, else_]) { mkdirSync(join(d, '.git'), { recursive: true }); put(d, 'src/server.js', ''); }
     put(main, 'node_modules/tsx/cli.mjs', ''); symlinkSync(join(main, 'node_modules'), join(side, 'node_modules'), 'junction');
-    const one = (command: string, runner = '"node.exe" npm-cli.js run dev') => [{ pid: 3, above: 2, name: 'node.exe', command }, { pid: 2, above: 1, name: 'node.exe', command: runner }, { pid: 1, above: 0, name: 'explorer.exe', command: `"${main}"` }];
+    const one = (command: string, runner = '"node.exe" npm-cli.js run dev', name = 'node.exe') => [{ pid: 3, above: 2, name, command }, { pid: 2, above: 1, name: 'node.exe', command: runner }, { pid: 1, above: 0, name: 'explorer.exe', command: `"${main}"` }];
     const says = (all: ReturnType<typeof one>) => [main, side, else_].map((d) => startedIn(3, all, d));
-    expect(says(one('node src/server.js'))).toEqual([false, false, false]);
-    expect(says(one(`node "${join(main, 'src/server.js')}"`))).toEqual([true, false, false]);
-    expect(says(one(`node "${join(else_, 'src/server.js')}"`))).toEqual([false, false, true]);
-    // a name with a loose %, and a plain start under a program that names a project
-    expect(says(one(`node file://${main}/100%.js "${join(main, 'src/server.js')}"`))).toEqual([true, false, false]);
-    expect(says(one('node src/server.js', `cmd /c "${main}"`))).toEqual([false, false, false]);
+    expect(says(one(`node "${join(main, 'src/server.js')}"`))).toEqual(['mine', 'other', 'other']);
+    expect(says(one(`node "${join(else_, 'src/server.js')}"`))).toEqual(['other', 'other', 'mine']);
+    // ordinary ways to start one that name no folder: nobody can tell, and that is no other project
+    for (const [command, name] of [['node server.js'], ['node --watch server.js'], ['python -m http.server', 'python.exe'], ['target\\debug\\app.exe', 'app.exe'], ['"/usr/lib/docker/backend"', 'com.docker.backend.exe']] as const) expect(says(one(command, undefined, name)), command).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(says(one('node src/server.js', `cmd /c "${main}"`))).toEqual(['unknown', 'unknown', 'unknown']);
+    expect(says(one(`php -S localhost:8000 -t "${main}"`, undefined, 'php.exe'))).toEqual(['mine', 'other', 'other']);
+    // a name with a loose %
+    expect(says(one(`node file://${main}/100%.js "${join(main, 'src/server.js')}"`))).toEqual(['mine', 'other', 'other']);
     // the packages of the main folder, started from the other one
-    expect(says(one(`node --import file://${join(main, 'node_modules/tsx/cli.mjs')} src/server.js`, `node "${join(side, 'node_modules/tsx/cli.mjs')}" src/server.js`))).toEqual([false, true, false]);
+    expect(says(one(`node --import file://${join(main, 'node_modules/tsx/cli.mjs')} src/server.js`, `node "${join(side, 'node_modules/tsx/cli.mjs')}" src/server.js`))).toEqual(['other', 'mine', 'other']);
+    // a part of a bigger project, with the packages of the whole
+    put(main, 'apps/web/index.html', '');
+    expect(startedIn(3, one(`node "${join(main, 'node_modules/tsx/cli.mjs')}"`), join(main, 'apps/web'))).toBe('unknown');
+    // Cairvio's own launcher says the folder
+    const launcher = (cwd: string) => `"node.exe" "${main}/workflow/tools/lib/hidden.mjs" "${JSON.stringify({ command: 'npm', args: ['run', 'dev'], cwd, log: 'x', shell: true }).replaceAll('"', '\\"')}"`;
+    expect(says(one('node server.js', launcher(side)))).toEqual(['other', 'mine', 'other']);
+    expect(launchedIn(launcher('C:\\Users\\René\\p-city'))).toBe('C:\\Users\\René\\p-city');
   });
 });
 

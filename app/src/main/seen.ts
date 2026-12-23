@@ -206,6 +206,8 @@ export function handleSeen(w: With) {
     address: async (info: SessionInfo, topic: string | undefined, handed: string | undefined) => { const folder = await folderFor(info, topic); return folder && address(info, topic, folder, handed, true); },
     /** What the app it was pictured in said last. */
     said: (id: string) => w.shop.said(used.get(id) ?? id),
+    /** The work is being finished: nothing may hold its folder. */
+    letGo: (id: string) => { for (const [key, timer] of ours) if (key.startsWith(`${id} `)) { clearTimeout(timer); ours.delete(key); w.shop.stop(key); } },
     pictures: async (session: string, look: string) => Promise.all((await files(session, look)).map(async (f) => `data:image/jpeg;base64,${(await readFile(f)).toString('base64')}`)),
   };
 }

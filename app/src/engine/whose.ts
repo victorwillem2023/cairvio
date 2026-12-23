@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { connect } from 'node:net';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { powershell, scripted, system } from './apk-family';
 
 /** What a system command said, with the letters of every language in folder names; nothing when it failed or isn't there. */
@@ -19,27 +19,45 @@ function rootOf(path: string, folder: string): string | null {
 }
 
 export interface Process { pid: number; above: number; name: string; command: string }
+/** `other`: it runs from another project. `unknown`: nothing says where it runs from. */
+export type Whose = 'mine' | 'other' | 'unknown';
+
+/** The runners that can stand above an app; anything else there, such as an editor or an agent, says nothing about it. */
+const RUNNER = /^(?:node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|py|uvicorn|php|ruby|cargo|go|dotnet|cmd|sh|bash|dash)(?:\.exe|\.cmd)?$/i;
+const AGENT = /claude-code|[\\/]codex|pi-coding-agent/i;
+/** The folder in the command of Cairvio's own launcher (payload/workflow/tools/lib/hidden.mjs): Windows writes the quotes in it as \". */
+export const launchedIn = (command: string) => (/hidden\.mjs/.test(command) ? /\\?"cwd\\?":\\?"(.*?)\\?"[,}]/.exec(command)?.[1]?.replaceAll('\\\\', '\\') : undefined);
 
 /**
- * Windows doesn't say where a program runs, only how it was started. So its command, and those of the runners above it, have to name
- * this folder and no other project, and its own command has to name one of them at least. One other may be named: the one this folder borrows its packages from.
+ * Windows doesn't say where a program runs, only how it was started. So its own command has to name a folder, and it and the runners above
+ * it no other project. One other may be named: the one this folder borrows its packages from. Cairvio's own launcher says the folder itself.
  */
-export function startedIn(pid: number, all: Process[], folder: string): boolean {
-  const byPid = new Map(all.map((p) => [p.pid, p])), roots = new Set<string>();
+export function startedIn(pid: number, all: Process[], folder: string): Whose {
+  const byPid = new Map(all.map((p) => [p.pid, p])), roots = new Set<string>(), borrowed = new Set<string>();
+  let silent = false;
   for (let at = byPid.get(pid), n = 0; at && n < 20; at = byPid.get(at.above), n++) {
-    if (!/^(?:node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|py|uvicorn|cmd|sh|bash|dash)(?:\.exe|\.cmd)?$/i.test(at.name) || /claude-code|[\\/]codex|pi-coding-agent/i.test(at.command)) break;
+    if ((n > 0 && !RUNNER.test(at.name)) || AGENT.test(at.command)) break;
+    const launched = launchedIn(at.command);
+    if (launched !== undefined) { const from = real(launched); return from === null ? 'unknown' : ranIn(from, folder); }
+    if (silent) continue;
     for (const [, quoted, bare] of at.command.matchAll(/"([^"]*)"|([^\s"]+)/g)) {
       const word = quoted ?? bare ?? '', path = /(?<![a-z])[a-z]:[\\/](?![\\/]).*/i.exec(word)?.[0] ?? /(?:^|=|file:\/\/)(\/[^/].*)/.exec(word)?.[1];
       const there = path && real(/file:/i.test(word) ? decoded(path) : path), root = there && rootOf(there, folder);
       // through a borrowed folder of packages it still names the folder it was started from
       const named = path && rootOf(path.replace(/[\\/]node_modules[\\/].*/i, ''), folder);
-      for (const r of [root, named && real(named)]) if (r) roots.add(r);
+      for (const r of [root, named && real(named)]) if (r) (/[\\/]node_modules[\\/]/i.test(path!) && r !== folder ? borrowed : roots).add(r);
     }
-    if (!roots.size) return false;
+    // `node server.js` can be anyone's: what stands above it can name a project for another reason
+    silent = !roots.size && !borrowed.size;
   }
   const packs = real(join(folder, 'node_modules')), lends = packs && rootOf(packs, folder);
-  return roots.has(folder) && [...roots].every((r) => r === folder || r === lends);
+  // a folder this one is a part of can be named for its packages, and says nothing about which part runs
+  if ([...roots, ...[...borrowed].filter((r) => r !== lends)].some((r) => r !== folder && !within(folder, r))) return 'other';
+  return roots.has(folder) ? 'mine' : 'unknown';
 }
+const within = (path: string, folder: string) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+/** Whose it is by the folder it runs in. One above this folder, such as the whole disk, says nothing. */
+const ranIn = (at: string, folder: string): Whose => (rootOf(at, folder) === folder ? 'mine' : within(folder, at) ? 'unknown' : 'other');
 
 /** Whether one program was started by another, or by one that came from it. */
 function comesFrom(pid: number, top: number, all: { pid: number; above: number }[]): boolean {
@@ -68,25 +86,29 @@ async function listeners(url: URL): Promise<number[]> {
   } finally { line.destroy(); }
 }
 
-/** Whether what answers at an address runs from this folder. Another project can have the same port, so an answer alone says nothing. When it can't be known, it isn't. `inside`: the app of practice answers from this very program. `under`: a program started here, and all it started counts too. */
-export async function runsIn(url: string, folder: string, { inside = false, under }: { inside?: boolean | undefined; under?: number | undefined } = {}): Promise<boolean> {
+/** From which folder what answers at an address runs. Another project can have the same port, so an answer alone says nothing. `inside`: the app of practice answers from this very program. `under`: a program started here, and all it started counts too. */
+export async function whose(url: string, folder: string, { inside = false, under }: { inside?: boolean | undefined; under?: number | undefined } = {}): Promise<Whose> {
   const at = real(folder);
   let pids = await listeners(new URL(url));
-  if (!at || !pids.length) return false;
-  if (inside && pids.every((p) => p === process.pid)) return true;
+  if (!at || !pids.length) return 'unknown';
+  if (inside && pids.every((p) => p === process.pid)) return 'mine';
   if (process.platform === 'win32') {
     const out = await said(powershell, scripted('Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'));
     let rows: { ProcessId: number; ParentProcessId: number; Name: string | null; CommandLine: string | null }[];
-    try { rows = [JSON.parse(out)].flat() as typeof rows; } catch { return false; }
+    try { rows = [JSON.parse(out)].flat() as typeof rows; } catch { return 'unknown'; }
     const all = rows.map((r) => ({ pid: r.ProcessId, above: r.ParentProcessId, name: r.Name ?? '', command: r.CommandLine ?? '' }));
-    return pids.every((p) => (under !== undefined && comesFrom(p, under, all)) || startedIn(p, all, at));
+    return together(pids.map((p) => (under !== undefined && comesFrom(p, under, all) ? 'mine' : startedIn(p, all, at))));
   }
   if (under !== undefined) {
     const all = (await said('ps', ['-A', '-o', 'pid=,ppid=,pgid='])).split('\n').map((l) => l.trim().split(/\s+/).map(Number)).map(([pid = 0, above = 0, group = 0]) => ({ pid, above, group }));
     // it leads a group of its own, so one that lost its parent on the way is still known
     pids = pids.filter((p) => all.find((x) => x.pid === p)?.group !== under && !comesFrom(p, under, all));
-    if (!pids.length) return true;
+    if (!pids.length) return 'mine';
   }
   const where = (await said('lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fn'])).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
-  return where.length === pids.length && where.every((d) => rootOf(d, at) === at);
+  return together([...where.map((d) => ranIn(d, at)), ...(where.length < pids.length ? ['unknown' as const] : [])]);
 }
+/** More than one program can answer on a port, and which one does isn't known. */
+const together = (all: Whose[]): Whose => (all.includes('other') ? 'other' : all.includes('unknown') ? 'unknown' : 'mine');
+/** Whether it is this folder's for sure. */
+export const runsIn = async (...of: Parameters<typeof whose>): Promise<boolean> => await whose(...of) === 'mine';

@@ -26,6 +26,8 @@ interface With {
   folder: (project: string) => ((topic: string) => Promise<unknown>) | null;
   /** The app of this session, when that is what the window shows. */
   live: (session: string) => LiveApp | null;
+  /** Whether what is open there is this session's own app for sure. Only then the agent sees it without the person pointing at it. */
+  sure: (session: string) => boolean;
   /** Where the app of a session without an open page answers, started when that can be done quietly. */
   address: (session: string) => Promise<string | null>;
   /** What the app said that a session was pictured in. */
@@ -137,7 +139,7 @@ export function handleBeside(handle: Handle, w: With) {
       await writeFile(file, houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees: (info.agent ?? 'claude') === 'claude' }));
       files.push(file);
     }
-    const now = await w.live(id)?.now().catch(() => null);
+    const now = await (w.sure(id) ? w.live(id) : null)?.now().catch(() => null);
     if (!now) return files;
     const at = join(folder, `now-${Date.now()}`);
     await writeFile(`${at}.json`, JSON.stringify({ page: now.url, title: now.title, errors: now.errors, ...(now.errors.length ? { theAppSaid: w.shop.said(id) } : {}) }, null, 2));
@@ -161,7 +163,7 @@ export function handleBeside(handle: Handle, w: With) {
         const steps = (press ?? []).map((on): TryStep => ({ do: 'press', on, say: on }));
         const no = steps.find((s) => notMine(s, [s.on]));
         if (no) throw Error(`“${no.on}” is the person’s to press.`);
-        const theirs = page || steps.length || screen ? null : await w.live(info.id)?.now(true).catch(() => null);
+        const theirs = page || steps.length || screen || !w.sure(info.id) ? null : await w.live(info.id)?.now(true).catch(() => null);
         if (!theirs?.shot && !url) throw Error(`The app isn’t running.\n${w.said(info.id)}`);
         const now = theirs?.shot ? { ...theirs, why: undefined } : await unseen(info.project, url!, { steps, page: page ?? '', size: SIZE[screen ?? 'browser'] });
         w.looked(info.id, theirs?.shot ? null : { page: page ?? '', screen: screen ?? 'browser' });

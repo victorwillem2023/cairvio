@@ -5,7 +5,7 @@ import { connect, createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { git, mainOf } from './changes';
 import { answers, localAddress } from './live';
-import { runsIn } from './whose';
+import { runsIn, whose } from './whose';
 
 /** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
 export interface Way { command: string; build?: string; made?: string }
@@ -111,15 +111,16 @@ export class Workshop {
   constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined) {}
 
   url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
-  /** The first of these addresses where the app of this folder answers. `other`: something answers that is another project's app, or can be. */
-  async find(id: string, folder: string, at: (string | null | undefined)[], inside = false): Promise<{ url: string | null; other: boolean }> {
-    let other = false;
-    for (const url of at) {
+  /** The first of these addresses where the app of this folder answers. `handed`: the one that may also be opened when nobody can tell whose it is (`sure` is false then). `other` and `unknown`: what answered elsewhere. */
+  async find(id: string, folder: string, at: (string | null | undefined)[], { inside = false, handed = [] }: { inside?: boolean; handed?: (string | null | undefined)[] } = {}): Promise<{ url: string | null; sure: boolean; other: boolean; unknown: boolean }> {
+    let other = false, unknown = false;
+    for (const url of new Set(at)) {
       if (!url || !(await answers(url))) continue;
-      if (await this.holds(id, url, folder) || await runsIn(url, folder, { inside })) return { url, other };
-      other = true;
+      const is = await this.holds(id, url, folder) ? 'mine' : await whose(url, folder, { inside });
+      if (is === 'mine' || (is === 'unknown' && handed.includes(url))) return { url, sure: is === 'mine', other, unknown };
+      if (is === 'other') other = true; else unknown = true;
     }
-    return { url: null, other };
+    return { url: null, sure: false, other, unknown };
   }
   /** Whether what answers there is the one that was started here. An app with a fixed port can be down while another project's is there. */
   async holds(id: string, url: string, folder: string): Promise<boolean> {
@@ -143,7 +144,7 @@ export class Workshop {
     // two presses at once: the second one waits for the first
     const own = !apart && inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
     // the same place as last time: what the person saved in the app belongs to its address
-    const was = this.all.get(id)?.port;
+    const last = this.all.get(id), was = last?.sure ? last.port : undefined;
     const there = own ? `http://127.0.0.1:${own}/` : '';
     const taken = Boolean(there) && await answers(there);
     // another project can have the same port: then this one gets another
@@ -173,13 +174,16 @@ export class Workshop {
       for (const until = Date.now() + this.patience; Date.now() < until && !r.over;) {
         for (const at of [...saidAddresses(r.said), `http://127.0.0.1:${port}/`]) {
           if (r.over || (later.get(at)?.at ?? 0) > Date.now() || !(await answers(at))) continue;
-          // it can print an address that it only talks to, or one that another project has already. Its own port was free just before
-          if (Number(new URL(at).port) === port || await runsIn(at, folder, { under: child.pid })) { r.url = at; return { url: at }; }
+          // it can print an address that it only talks to, or one that another project has already. Only a port picked by chance is surely its own
+          if ((r.sure && Number(new URL(at).port) === port) || await runsIn(at, folder, { under: child.pid })) { r.url = at; return { url: at }; }
           const wait = Math.min((later.get(at)?.wait ?? 500) * 2, 10_000);
           later.set(at, { at: Date.now() + wait, wait });
+          // another app came first on the port this folder has for itself, or nobody can tell: a port of its own then
+          if (!r.sure && Number(new URL(at).port) === port && wait > 1000) { this.end(r); return this.run(id, folder, command, true); }
         }
         await new Promise((done) => setTimeout(done, 200));
       }
+      if (!r.sure && r.over && this.all.get(id) === r && await answers(`http://127.0.0.1:${port}/`)) return this.run(id, folder, command, true);
       const why = this.said(id) || END;
       this.end(r);
       return { why };
@@ -225,6 +229,8 @@ export class Workshop {
     }
   }
 
+  /** Whether one is there that was started here. */
+  has(id: string): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over); }
   stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }
   stopAll() { for (const id of [...this.all.keys()]) this.stop(id); }
 

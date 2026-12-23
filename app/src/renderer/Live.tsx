@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
+import { said } from './Notes';
 import { useRoom } from './room';
 import { answered, heard, type Side } from './side';
 
@@ -33,7 +34,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
     let here = true;
     asks.current++;
     setOpened(null);
-    void cairvio.app.open(session, page?.url).then((o) => { if (here) setOpened(o); });
+    void cairvio.app.open(session, page?.url).then((o) => { if (here) setOpened(o); }, (e) => { if (here) setOpened({ ok: false, start: true, why: said(e) }); });
     return () => { here = false; };
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
@@ -41,7 +42,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const game = useGame(session, opened?.ok === true, app?.url);
   useRoom(room, opened?.ok === true && !game.back, phone);
 
-  const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url); if (nth === asks.current) setOpened(o); setStarting(false); };
+  const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
   const tried = useRef(false);
   useEffect(() => { if (own && opened && !opened.ok && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);

@@ -66,6 +66,7 @@ import { practiceAllow } from '../engine/practice-allow';
 import { twinOf, weighed, type Asked } from '../engine/grow';
 import { isForGame, isGame, MENU_TITLES, menusOf } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
+import { whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { practiceMenus } from '../engine/practice-menus';
@@ -88,7 +89,7 @@ import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
 import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
-import { besideOf, hasHistory, here as runsHere, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
+import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
@@ -285,7 +286,7 @@ const tools: Tools = {
   },
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => seen.see.before(info, about), after: (info, about, stop) => seen.see.after(info, about, stop) },
-  changed: (s) => { tell(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -1003,7 +1004,7 @@ const beside = handleBeside(handle, {
   shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
-  live: (id) => (wanted === id ? live : null),
+  live: (id) => (wanted === id ? live : null), sure: () => surely,
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
   looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
@@ -1125,6 +1126,24 @@ let wanted: string | null = null;
 /** How often a page was asked for: only the last one opens. */
 let asks = 0;
 
+/** Whether the app that is open is the session's own for sure. */
+let surely = true;
+/** Copies that "Open the app" started, and when each goes after its page was closed. */
+const copies = new Map<string, ReturnType<typeof setTimeout> | null>();
+const dropCopy = (id: string) => { clearTimeout(copies.get(id) ?? undefined); if (copies.delete(id)) shop.stop(id); };
+/** Those nobody looks at go after a while: until then they open again right away, with what the person did in them. */
+const leaveCopies = () => { for (const [id, timer] of copies) if (!timer && id !== wanted) { const gone = setTimeout(() => dropCopy(id), 90_000); gone.unref(); copies.set(id, gone); } };
+const closing = new Set<string>();
+/** A folder that something runs in can't go away on Windows, so what Cairvio started there stops when the work is being finished. */
+function finishing(s: Session) {
+  const { id, stages } = s.info;
+  if (!stages.includes('commit')) { closing.delete(id); return; }
+  if (closing.has(id)) return;
+  closing.add(id);
+  dropCopy(id);
+  seen.letGo(id);
+}
+
 const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null) ?? s.info.project;
 /**
  * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
@@ -1133,29 +1152,31 @@ const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? aw
 async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
   const { project } = s.info, folder = await folderOfApp(s), way = wayOf(folder);
+  if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
   if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
-    const { served } = await seenIn(project, folder, () => isGame(folder));
+    const { served } = await seenIn(project, folder, () => isGame(folder)).catch(() => ({ served: 0 }));
     if (served && shop.olderThan(id, served)) await shop.again(id, folder, way);
   }
-  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)], demo);
-  let at = found.url, why: string | undefined;
+  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)], { inside: demo, handed: [page, s.liveUrl] });
+  let { url: at, sure } = found, why: string | undefined;
   // an answer can take a while, and the person may have gone to another session by then
   const still = () => Boolean(live) && wanted === id && nth === asks;
   if (!at && way && still() && (pressed || (found.other && startsQuietly(folder, way)))) {
     mayChange(project);
     const got = await shop.start(id, folder, way);
-    if ('url' in got) at = got.url; else ({ why } = got);
+    if ('url' in got) { at = got.url; sure = true; if (!s.info.beside && shop.has(id)) { copies.set(id, null); leaveCopies(); } } else ({ why } = got);
   }
   if (at && still()) {
-    if (found.other && page) at = pageOn(at, page);
+    if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
+    surely = sure;
     phone.follow(at);
     void live!.open(at, project, join(notes, id));
     beside.opened(id);
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, start: Boolean(s.topic) || (found.other && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, start: Boolean(s.topic) || ((found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1179,7 +1200,9 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
   const typed = typeof at === 'string' && at.trim() ? localAddress(/^\w+:\/\//.test(at.trim()) ? at.trim() : `http://${at.trim()}`) : undefined;
   // an address that the person types is their own choice; any other has to be of this project
   for (const [url, of] of typed !== undefined ? [[typed, null] as const] : [[port ? `http://127.0.0.1:${port}/` : null, from] as const, ...sessions.map((s) => [s.appUrl, s] as const)]) {
-    if (!url || !(await (of ? runsHere(url, typeof of === 'string' ? of : await folderOfApp(of), demo) : answers(url)))) continue;
+    if (!url || !(await answers(url))) continue;
+    const is = of ? await whose(url, typeof of === 'string' ? of : await folderOfApp(of), { inside: demo }) : 'mine';
+    if (is === 'other' || (is === 'unknown' && (typeof of === 'string' || of?.liveUrl !== url))) continue;
     if (!live || wanted !== from || nth !== asks) break;
     void live.open(url, from, join(notes, 'studio'));
     return { ok: true };
@@ -1264,7 +1287,14 @@ handle('proof', async (id: string): Promise<string | null> => {
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-stronger', (id: string, promise: unknown) => sessionOf(id).stronger(String(promise)));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
-handle('app-close', () => { wanted = null; game.closed(); testing?.stop.abort('Your app was closed halfway.'); live?.close(); return phone.close(); });
+handle('app-close', () => {
+  wanted = null;
+  leaveCopies();
+  game.closed();
+  testing?.stop.abort('Your app was closed halfway.');
+  live?.close();
+  return phone.close();
+});
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());

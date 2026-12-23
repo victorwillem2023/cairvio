@@ -8,6 +8,7 @@ import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { MOST_EVENTS, type PhoneEvent, type PhoneState, type ServerLine } from '../shared/phone';
 import type { Fix } from '../shared/played';
 import { CODES, isPrivate, lock, page } from './entry';
+import { doorOpened, knocks } from './letin';
 import { localAddress } from './live';
 import { serverLine, short, tail, type Heard } from './phone-log';
 import { OWN, watchScript } from './phone-watch';
@@ -440,6 +441,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     });
     up.end();
   });
+  server.on('connection', knocks(address));
   server.on('clientError', (_e, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy(); });
 
   const stopTail = o.log ? await tail(o.log, heard) : null;
@@ -447,6 +449,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port: 0, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
   } catch (e) { clearInterval(watching); await stopTail?.(); throw e; }
   server.on('error', () => {});
+  server.once('close', doorOpened());
   const port = (server.address() as AddressInfo).port;
   host = `${address}:${port}`;
   door = `http://${host}`;

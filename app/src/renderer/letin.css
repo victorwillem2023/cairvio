@@ -1,0 +1,3 @@
+.letin { display: grid; gap: 8px; justify-items: start; width: 100%; max-width: 360px; margin: 14px auto 0; padding: 12px 14px; border: 1px solid #6b5226; border-radius: var(--in); background: #1a160d; text-align: left; text-wrap: pretty; } .letin.calm { border-color: var(--line); background: var(--card); }
+.letin p { margin: 0; color: var(--soft); } .letin strong { display: flex; align-items: center; gap: 8px; font-size: 14px; } .onphone .middle .letin strong { font-size: 14px; } .onphone .middle .letin .button { margin: 2px 0 0; }
+.scan > .letin { max-width: none; margin: 0 0 14px; }

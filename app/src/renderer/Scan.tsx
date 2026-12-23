@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneWay, Pointed, ScanInto } from '../shared/types';
 import { Icon } from './Icon';
+import { LetIn } from './LetIn';
 
 const { cairvio } = window;
 const plain = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e));
@@ -43,7 +44,7 @@ function ScanBox({ into, got, onClose }: { into: ScanInto; got: number; onClose:
     void ask();
     // a phone that came in used the code up, so the one on the screen is asked for again
     const off = cairvio.scan.onScan((what) => { if (what === 'shut') onClose(); else void ask(); });
-    return () => { here = false; off(); void cairvio.app.cover(false); };
+    return () => { here = false; off(); void cairvio.scan.close(); void cairvio.app.cover(false); };
   }, []);
   return (
     <dialog className="trycard scan" ref={box} aria-label="Scan with your phone" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
@@ -54,6 +55,7 @@ function ScanBox({ into, got, onClose }: { into: ScanInto; got: number; onClose:
         {way.qr && <img src={way.qr} alt="The code for your phone" />}
         <div>{way.code && <p>Code: <strong>{way.code}</strong></p>}{way.qr && <p className="soft">Or type this on your phone:</p>}<p className="at">{way.url}</p></div>
       </div>}
+      {way?.qr && !way.phone && <LetIn />}
       {!way && !why && <p className="soft"><span className="spin" /> Making the code</p>}
       <div className="ends"><span className="soft" role="status">{came > 0 ? `${came} came in. ${came > 1 ? 'They wait' : 'It waits'} beside your words.` : way?.phone ? `Your ${way.phone === 'Phone' ? 'phone' : way.phone} is connected. Take a photo there.` : 'Photos, PDFs, drawings and 3D scans work. They stay on your own network.'}</span><button className="button main" onClick={onClose}>Done</button></div>
     </dialog>

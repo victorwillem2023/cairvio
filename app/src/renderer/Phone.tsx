@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ExpoApp, PhoneEvent, PhoneOpened, PhoneState } from '../shared/phone';
 import { Icon } from './Icon';
+import { LetIn } from './LetIn';
 import { broken, clock, cut, files, going, problem, readable, rows, same, size, slow, SLOW, took, words, type Place, type Request, type Row } from './phone-rows';
 import type { Play } from '../shared/played';
 import { PlayPlace } from './PlayPlace';
@@ -72,12 +73,13 @@ function Scan({ qr, expo, onApk }: { qr: string | null; expo?: ExpoApp | undefin
       </div>
       <strong>Scan it with your phone’s camera</strong>
       <span className="soft">{expo ? 'It opens in Expo Go, a free app. Same Wi-Fi as this computer.' : 'Your phone has to be on the same Wi-Fi'}</span>
+      <LetIn key={expo ? 'expo' : 'app'} to={expo ? 'expo' : 'cairvio'} />
       {old && <p className="warns amber"><Icon name="alert" size={14} />{old}</p>}
       {expo && !old && !expo.account && <p className="warns"><Icon name="lock" size={14} /><span>An iPhone asks for a free Expo account, the same one here and in Expo Go. Sign in here once yourself: type <code>npx expo login</code> in the terminal, in your app’s folder. Then press Stop and open this again.</span></p>}
       <details>
         <summary>It doesn’t open?<Icon name="down" size={14} /></summary>
         <ul>
-          <li>Does Windows ask whether Cairvio may use the network? Press Allow for private networks.</li>
+          <li>Does Windows ask for your permission? Say yes, or your phone can’t get in.</li>
           <li>Guest Wi-Fi often keeps devices apart. Use your normal Wi-Fi on both.</li>
           {expo ? <li>While this is on, others on your Wi-Fi can open the app too. Press Stop when you’re done.</li> : <li>Over Wi-Fi, a phone’s browser blocks your real location, the camera and offline use on this address. Cairvio can play a location instead.</li>}
         </ul>

@@ -21,12 +21,17 @@ export class ScanWay {
   private seen = '';
 
   private at: string | null = null;
+  private asked = 0;
+  /** The code is on the screen, so another phone can still come. */
+  private sight = false;
 
   /** `changed`: a phone came in, so there is another code, or it shut by itself. `address`: where this computer is on the network. */
-  constructor(private readonly changed: (shut: boolean) => void, private readonly address: () => string | null = lanAddress, private readonly every = 60_000) {}
+  constructor(private readonly changed: (shut: boolean) => void, private readonly address: () => string | null = lanAddress, private readonly every = 5_000) {}
 
   /** Opens it, or says how the phone gets in now. */
   async open(desk: ScanDesk): Promise<PhoneWay> {
+    this.asked++;
+    this.sight = true;
     const at = this.address();
     if (!at) throw Error('This computer isn’t on a network your phone can reach. Connect it to the same Wi-Fi as your phone.');
     // on another network the old door is at an address no phone can reach
@@ -53,9 +58,16 @@ export class ScanWay {
       changed: (s) => { if (this.seen && s.url !== this.seen) { this.seen = s.url; this.changed(false); } },
     });
     clearInterval(this.looks);
-    this.looks = setInterval(() => { if (desk.quiet) { void this.close(); this.changed(true); } }, this.every);
+    this.looks = setInterval(() => { if (desk.quiet || (!this.sight && desk.empty)) { void this.close(); this.changed(true); } }, this.every);
     this.looks.unref();
     return door;
+  }
+
+  /** The code is out of sight. A phone that is in can go on, and without one there is nothing to stay open for. */
+  async leave() {
+    this.sight = false;
+    const { up, asked } = this, door = await up?.catch(() => null);
+    if (door && up === this.up && asked === this.asked && !door.state().phone) await this.close();
   }
 
   async close() {

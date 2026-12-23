@@ -5,6 +5,7 @@ import { pipeline, Readable } from 'node:stream';
 import type { ApkDoor } from '../shared/apk';
 import { ASKS } from '../shared/apk-words';
 import { CODES, isPrivate, lock, page, type Came } from './entry';
+import { doorOpened, knocks } from './letin';
 import { lanAddress } from './phone';
 
 export interface FileDoor { state(): ApkDoor; close(): Promise<void> }
@@ -121,6 +122,7 @@ export async function openFileDoor(o: Options): Promise<FileDoor> {
     // this runs in the program itself: a request that goes wrong ends there
     try { answer(req, res); } catch { res.destroy(); }
   });
+  server.on('connection', knocks(address));
   server.on('clientError', (_e, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); else socket.destroy(); });
 
   let closing: Promise<void> | null = null;
@@ -149,6 +151,7 @@ export async function openFileDoor(o: Options): Promise<FileDoor> {
     await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port: 0, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
   } catch (e) { clearInterval(watching); await file.close(); throw e; }
   server.on('error', () => {});
+  server.once('close', doorOpened());
   const { port } = server.address() as AddressInfo;
   host = `${address}:${port}`;
   own.cookie = `cairvio_${port}`;

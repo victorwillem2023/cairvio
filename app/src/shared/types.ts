@@ -1,6 +1,7 @@
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { Found, From } from './found';
 import type { Scene, Style } from './scene';
+import type { LetIn, LetInTo } from './letin';
 import type { PhoneOpened, PhoneState } from './phone';
 import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
@@ -1124,6 +1125,8 @@ export interface Api {
   scan: {
     /** Lets scans come in here, and says how the phone gets there. */
     open(into: ScanInto): Promise<PhoneWay>;
+    /** The code is out of sight, so without a phone the way shuts. */
+    close(): Promise<void>;
     /** What waits for this place. */
     list(into: ScanInto): Promise<Pointed[]>;
     /** Leaves one out, and throws it away. */
@@ -1148,6 +1151,13 @@ export interface Api {
     make(session: string): Promise<string | null>;
     /** Closes this program and opens the installer of the new one. */
     install(session: string): Promise<void>;
+  };
+  /** Whether the firewall of this computer lets the person's phone in. */
+  letin: {
+    look(to: LetInTo): Promise<LetIn>;
+    /** Lets Cairvio be reached on private networks. Windows asks the person first. */
+    open(): Promise<LetIn>;
+    settings(which: 'network' | 'firewall'): Promise<void>;
   };
   /** The app that is open beside the timeline, on the person's phone. */
   phone: {

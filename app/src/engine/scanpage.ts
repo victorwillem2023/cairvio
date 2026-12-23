@@ -96,6 +96,11 @@ const $ = (id) => document.getElementById(id), LONG = 3000;
 const canvas = $('photo'), pen = canvas.getContext('2d', { willReadFrequently: true });
 let corners = null, held = -1, nth = 0, shown = 1;
 const todo = [];
+// Cairvio keeps the way open while this page is there, and shuts it soon after the page is closed
+const ME = Math.random().toString(36).slice(2, 12);
+const here = () => { if (!document.hidden) fetch('here?' + ME, { method: 'POST' }).catch(() => {}); };
+setInterval(here, 8000); document.addEventListener('visibilitychange', here); addEventListener('pageshow', here);
+addEventListener('pagehide', () => navigator.sendBeacon('bye?' + ME));
 let sending = false;
 
 /** A photo is drawn again before it goes: upright, not needlessly big, and without the place it was taken. */
@@ -134,7 +139,7 @@ async function next() {
       x.setRequestHeader('Content-Type', 'application/octet-stream');
       x.upload.onprogress = (e) => { if (e.lengthComputable && e.loaded < e.total) job.row.say(Math.round(e.loaded / e.total * 100) + '%'); };
       x.onload = () => (x.status === 200 ? done() : fail(Error(x.status < 500 && x.responseText ? x.responseText.slice(0, 300) : 'That didn’t work.')));
-      x.onerror = () => fail(Error('Cairvio can’t be reached. Is your phone on the same Wi-Fi, and is Cairvio open?'));
+      x.onerror = () => fail(Error('Cairvio can’t be reached. Is your phone on the same Wi-Fi, and is Cairvio open? After a long break, scan a new code there.'));
       x.send(body);
     });
     job.row.say('In Cairvio', 'good'); $('why').textContent = '';

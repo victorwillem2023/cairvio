@@ -235,7 +235,7 @@ const api: Api = {
     onNow: on('game'),
   },
   proof: (session) => ipcRenderer.invoke('proof', session),
-  scan: { open: (into) => ipcRenderer.invoke('scan-open', into), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
+  scan: { open: (into) => ipcRenderer.invoke('scan-open', into), close: () => ipcRenderer.invoke('scan-close'), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
   peek: (link) => ipcRenderer.invoke('peek', link),
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),
@@ -246,6 +246,7 @@ const api: Api = {
     make: (session) => ipcRenderer.invoke('live-make', session),
     install: (session) => ipcRenderer.invoke('live-install', session),
   },
+  letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
   phone: {
     open: (id) => ipcRenderer.invoke('phone-open', id),
     expo: (id) => ipcRenderer.invoke('phone-expo', id),

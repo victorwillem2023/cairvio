@@ -13,8 +13,10 @@ export interface Into { key: string; name: string }
 const markOf = (into: Into) => createHash('sha256').update(into.key).digest('hex').slice(0, 12);
 /** So many files wait at most until the person sends them along. */
 const MOST = 40;
-/** Without a new scan for this long, the phone has to be asked again. */
-const QUIET = 60 * 60_000;
+/** Without a word from the page on the phone for this long, the phone has to be asked again. It says nothing while the phone's camera is open or its screen is off. */
+const QUIET = 10 * 60_000;
+/** The page on the phone was closed. A page that only loads again is back sooner than this. */
+const LEFT = 30_000;
 
 /**
  * Takes in what a phone sends, for the one place the person chose in the window. Who may knock is up to the link with the phone: it
@@ -23,14 +25,26 @@ const QUIET = 60 * 60_000;
 export class ScanDesk {
   private into: Into | null = null;
   private last = 0;
+  /** The pages that are open on phones, and when each was heard. A phone says nothing while its camera is open. */
+  private readonly pages = new Map<string, number>();
+  /** When the last of them closed. */
+  private left: number | null = null;
   private readonly waiting = new Map<string, Kept[]>();
   private coming = 0;
   constructor(private readonly folder: string, private readonly came: (key: string) => void, private readonly now = Date.now, /** So long an upload may stand still: a phone that is gone says nothing. */ private readonly patience = 60_000) {}
 
-  open(into: Into) { this.into = into; this.last = this.now(); }
+  private heard(page = '') { this.last = this.now(); this.left = null; if (page) this.pages.set(page, this.last); }
+  private closed(page: string) {
+    this.pages.delete(page);
+    for (const [p, at] of this.pages) if (this.now() - at > QUIET) this.pages.delete(p);
+    if (!this.pages.size) this.left = this.now();
+  }
+  open(into: Into) { this.into = into; this.heard(); }
   close() { this.into = null; }
   /** Nothing is expected, and nothing is on its way. */
   get quiet() { return !this.coming && (!this.into || this.now() - this.last > QUIET); }
+  /** Every page on a phone was closed, a while ago. */
+  get empty() { return !this.coming && this.left !== null && this.now() - this.left > LEFT; }
   /** What waits for this place, also after the person looked elsewhere in between. */
   list(key: string): Kept[] { return this.waiting.get(key) ?? []; }
   /** It went along with the person's words, or they left it out. */
@@ -57,16 +71,18 @@ export class ScanDesk {
     const [at, query] = path.replace(/^\//, '').split('?', 2);
     if (at === '' && req.method === 'GET') {
       if (!into) return say(200, 'Press “Scan with your phone” in Cairvio first, and open this page again.');
+      this.heard();
       const nonce = randomBytes(16).toString('base64');
       return say(200, scanPage(nonce, into.name, markOf(into)), {
         'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY',
         'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       });
     }
-    if (at !== 'send' || req.method !== 'POST') return no(404, 'There is nothing here.');
+    if (!['send', 'here', 'bye'].includes(at!) || req.method !== 'POST') return no(404, 'There is nothing here.');
     // another page in the phone's browser can't send something along
     const { origin, host } = req.headers;
     if (origin !== `http://${host}` && origin !== `https://${host}`) return no(403, 'Not allowed.');
+    if (at !== 'send') { req.resume(); const page = (query ?? '').slice(0, 20); if (at === 'here') this.heard(page); else this.closed(page); return say(200, ''); }
     if (!into) return no(409, 'Press “Scan with your phone” in Cairvio first, and try again.');
     // the page says where it goes, and that can have changed since it was opened
     const said = new URLSearchParams(query), meant = said.get('to');
@@ -78,7 +94,7 @@ export class ScanDesk {
     req.setTimeout(this.patience, () => req.destroy());
     try {
       const kept = await keepScan(req, join(this.folder, into.key), name, name.replace(/\.\w+$/, '').replace(/[^\w ]/g, '').slice(0, 40) || 'Scan');
-      this.last = this.now();
+      this.heard();
       this.waiting.set(into.key, [...(this.waiting.get(into.key) ?? []), kept]);
       this.came(into.key);
       say(200, 'ok');

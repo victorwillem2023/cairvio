@@ -54,15 +54,43 @@ describe('the way from a phone to the desk', () => {
     expect((await fetch(new URL('/', at), { headers: { cookie } })).status).toBe(404);
     expect(desk.list('s1')).toEqual([]);
   });
-  it('shuts when nothing came for an hour, and opens again when asked', async () => {
+  it('shuts when nothing came for ten minutes, and opens again when asked', async () => {
     const { desk, way, later, changed } = start(20), { url } = await way.open(desk);
     desk.open({ key: 's1', name: 'x' });
     await new Promise((r) => setTimeout(r, 80));
     expect((await fetch(url)).status).toBe(200);
-    later(61 * 60_000);
+    later(11 * 60_000);
     await vi.waitFor(async () => expect(await fetch(url).then(() => true, () => false)).toBe(false));
     expect(changed).toHaveBeenLastCalledWith(true);
     expect((await fetch((await way.open(desk)).url)).status).toBe(200);
+  });
+  it('shuts soon after the page on the phone closed, but not when that only loads again', async () => {
+    const { desk, way, later, changed } = start(20), { url } = await way.open(desk);
+    desk.open({ key: 's1', name: 'x' });
+    const { to, cookie } = await comeIn(url), say = (what: string, origin = new URL(to).origin) => fetch(new URL(what, to), { method: 'POST', headers: { cookie, origin } }).then((r) => r.status);
+    const rests = () => new Promise((r) => setTimeout(r, 80));
+    later(9 * 60_000); expect(await say('here')).toBe(200);
+    later(9 * 60_000); await rests();
+    expect(await say('bye', 'http://elsewhere.example')).toBe(403);
+    expect(await say('bye')).toBe(200);
+    expect(await say('here')).toBe(200);
+    later(40_000); await rests();
+    expect(changed).not.toHaveBeenCalledWith(true);
+    const other = await comeIn((await way.open(desk)).url), stays = () => fetch(new URL('here?b', to), { method: 'POST', headers: { cookie: other.cookie, origin: new URL(to).origin } });
+    await stays(); await say('bye?a'); await way.leave(); later(40_000); await rests(); // the other phone has its camera open
+    expect(changed).not.toHaveBeenCalledWith(true);
+    await say('bye?b'); later(40_000);
+    await vi.waitFor(() => expect(changed).toHaveBeenLastCalledWith(true));
+  });
+  it('shuts with the code when no phone came in, and stays for one that did', async () => {
+    const { desk, way } = start(), up = (url: string) => fetch(url).then(() => true, () => false), a = await way.open(desk);
+    await way.leave();
+    expect(await up(a.url)).toBe(false);
+    const b = await way.open(desk), left = way.leave();
+    await way.open(desk); await left; // the code is back in sight already
+    expect(await up(b.url)).toBe(true);
+    await comeIn(b.url); await way.leave();
+    expect(await up(b.url)).toBe(true);
   });
   it('opens once when it is asked twice at the same time', async () => {
     const { desk, way } = start(), [a, b] = await Promise.all([way.open(desk), way.open(desk)]);

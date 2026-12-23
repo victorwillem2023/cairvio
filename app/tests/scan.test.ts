@@ -68,14 +68,14 @@ describe('what a phone sends', () => {
     closing.push(() => phone.destroy());
     phone.on('error', () => undefined).write(`POST /send?name=a.jpg HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: http://127.0.0.1:${port}\r\nContent-Length: 5000\r\n\r\n`);
     phone.write(JPG);
-    // while it sends, the hour doesn't count
+    // while it sends, the time doesn't count
     await new Promise((r) => setTimeout(r, 40));
     now = 61 * 60_000;
     expect(d.quiet).toBe(false);
     await vi.waitFor(() => expect(d.quiet).toBe(true));
     expect(d.list('a')).toEqual([]);
   });
-  it('takes nothing before the person asks for it, or after an hour of quiet', async () => {
+  it('takes nothing before the person asks for it, or after ten minutes of quiet', async () => {
     let now = 0;
     const { d, at, url, send } = await desk(() => now);
     expect((await send('a.jpg', JPG)).status).toBe(409);

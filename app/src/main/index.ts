@@ -15,7 +15,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putStopPoints, runNode, takenOff } from '../engine/computer';
+import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putStopPoints, runNode, takenOff } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
@@ -113,6 +113,9 @@ import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Drawing, Lea
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
+import { Gate, guardedBy } from '../engine/letin';
+import { lanAddress } from '../engine/phone';
+import type { LetInTo } from '../shared/letin';
 import { Apk, handleApk } from './apk';
 import type { Play } from '../shared/played';
 
@@ -1243,6 +1246,12 @@ handle('phone-open', async (id: string) => {
   const opened = expo && (expo.whole || !at) ? await phone.openExpo(expo.folder, address) : await phone.open(at, s.info.project, s.topic ?? null, address);
   return opened.ok ? { ...opened, state: { ...opened.state, qr: qrOf(opened.state.url) } } : opened;
 });
+// Practice looks at nothing real and changes nothing. A live copy opens no door, so it has nothing to let in.
+const gate = demo || door ? null : new Gate({ folder: join(app.getPath('userData'), 'letin'), program: process.execPath, address: lanAddress });
+if (gate) guardedBy(gate);
+handle('letin-look', (to: LetInTo) => gate?.look(to === 'expo' ? onPath('node') : undefined) ?? { why: 'unsure' });
+handle('letin-open', () => { if (!gate) throw Error('Practice changes nothing on your computer.'); return gate.open(); });
+handle('letin-settings', (which: 'network' | 'firewall') => shell.openExternal(which === 'network' ? 'ms-settings:network-status' : 'windowsdefender://network/'));
 handle('phone-stop', () => phone.close());
 handle('phone-clear', () => phone.clear());
 handle('phone-play', (id: string, what: Play) => phone.play(what, sessionOf(id).info.project));
@@ -1269,6 +1278,7 @@ const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
 const scanWay = new ScanWay((shut) => win?.webContents.send('scan', shut ? 'shut' : null), tryAt ? () => tryAt : undefined);
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
+  left: () => void scanWay.leave(),
   way: demo && !tryAt ? practiceWay() : (desk) => scanWay.open(desk),
   session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
@@ -1337,7 +1347,7 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { gate?.shut(); stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
@@ -1345,6 +1355,7 @@ function run(): Promise<void> {
     if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath); // notices need a name
     mkdirSync(notes, { recursive: true });
     scans.clear();
+    gate?.clear();
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),

@@ -16,6 +16,8 @@ interface With {
   project: (path: string) => string;
   /** The link with the phone. It lets phones in, and gives what they ask to the desk. */
   way: (desk: ScanDesk) => Promise<PhoneWay>;
+  /** The code is out of sight. */
+  left: () => void;
   forWindow: (p: PointedAt) => { id: string; label: string; picture?: string };
   tell: () => void;
 }
@@ -26,6 +28,7 @@ export function handleScans(handle: Handle, w: With) {
     ? { key: into.session, name: w.session(into.session) }
     : { key: `new-${createHash('sha256').update(into.project).digest('hex').slice(0, 16)}`, name: w.project(into.project) });
   handle('scan-open', async (into: ScanInto) => { const at = place(into); const way = await w.way(desk); desk.open(at); return way; });
+  handle('scan-close', () => w.left());
   const shown = new Map<string, PointedAt>();
   handle('scan-list', (into: ScanInto) => desk.list(place(into).key).map((k) => {
     const shot = !shown.has(k.id) && PICTURES.includes(k.ext) ? nativeImage.createFromPath(k.files[0]!) : null;

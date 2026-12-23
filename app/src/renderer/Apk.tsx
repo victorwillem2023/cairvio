@@ -3,6 +3,7 @@ import type { ApkAsk, ApkFailed, ApkFirst, ApkKey, ApkLook, ApkMade, ApkReady, A
 import { ASKS } from '../shared/apk-words';
 import type { Pointed } from '../shared/types';
 import { Icon } from './Icon';
+import { LetIn } from './LetIn';
 import './phone.css';
 import './apk.css';
 
@@ -169,6 +170,7 @@ function Door({ door, onStop }: { door: NonNullable<ApkState['door']>; onStop: (
       <div className="code" style={{ width: wide, height: wide }}>{count > 0 && <svg role="img" aria-label="QR code that brings the app to your phone" width={wide} height={wide} viewBox={`0 0 ${count} ${count}`} shapeRendering="crispEdges"><path d={door.qr!.slice(bar + 1)} /></svg>}</div>
       <strong role="status">{door.phone === 'none' ? 'Scan it with your Android phone' : door.phone === 'in' ? 'Your phone is here. Press “Get the app” on it' : door.phone === 'loading' ? 'Your phone is getting the app' : 'Sent to your phone. Open the file there'}</strong>
       <span className="soft">On the same Wi-Fi as this computer. The code works until {new Date(door.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.</span>
+      {door.phone === 'none' && <LetIn />}
       <div className="first-time"><span>The first time, Android asks:</span><ul>{ASKS.map((a) => <li key={a}>{a}</li>)}</ul></div>
       <details>
         <summary>It doesn’t work?<Icon name="down" size={14} /></summary>

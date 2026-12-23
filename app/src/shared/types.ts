@@ -752,6 +752,8 @@ export interface ShelfPart {
   needs: string[]; packages: string[]; files: string[];
   /** A picture, or a small page that shows it. */
   shows?: { picture: string } | { page: string };
+  /** It is a whole system or a way of working: how it works, what it was made for, and where a project can add something of its own. */
+  system?: { guide: string; madeFor: string; slots: { title: string; adds: string }[] };
   /** The apps on this computer that have it, and in which version. `old`: the one on the shelf is newer. */
   apps: { project: string; name: string; version: string; old?: true }[];
 }
@@ -1036,8 +1038,8 @@ export interface Api {
     laid(project: string): Promise<LaidPart[]>;
     /** Starts a session that puts a part in this app, or brings in its newer version. Gives the session. */
     use(project: string, name: string, where: string): Promise<string>;
-    /** Starts a session that makes a loose copy of a part of this app. */
-    make(project: string, words: string): Promise<string>;
+    /** Starts a session that makes a loose copy of a part of this app, or of a whole system. */
+    make(project: string, words: string, system?: boolean): Promise<string>;
     /** These give everything as it is after it. */
     keep(project: string, id: string, print: string): Promise<PartsNow>;
     no(project: string, id: string): Promise<PartsNow>;

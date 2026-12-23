@@ -274,6 +274,17 @@ cairvio parts news                  # which parts here have a newer version
 
 The colours and sizes of all parts stand in one `look.css` beside them. Your shelf is on this computer, in `~/.cairvio/plugins/my-parts`; earlier versions stay in `~/.cairvio/parts-before`.
 
+### Whole systems and ways of working
+
+A system is larger than a part: how a game makes its world, how quests work, or how your 3D models are built, named and put together. It can be code, a way of working without code, or both, and it can bring models and textures along.
+
+- **Keep one**: in the same place, choose "A whole system" and say what you want to keep. The agent splits what always stays the same from what differs per project, writes a guide, and tries the copy in an empty folder.
+- **Add to it**: a system names the places where a project can add something, like a new kind of land. What you add stands in files of your own, outside the system. So the system stays whole, and a newer version still fits.
+- **Another engine or tool**: the agent then builds the same setup there, with the guide as the example, instead of copying files that don't fit.
+- **It stays known**: an agent that starts in a project with a system hears where its guide is. In other projects it only hears the name, and takes the system in when you ask.
+
+In `part.json` a system has a `system` with its `guide` (an .md file), `madeFor`, and `slots` with a `title`, what one `adds`, and an `example`. At most 200 files, 10 MB each and 40 MB together.
+
 ## Installation and recovery
 
 | Goal | Command and effect |

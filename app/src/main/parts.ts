@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dropPart, newer, shelfOf } from '../../../src/parts.mjs';
-import { dropLaid, keepLaid, laidNow, makeHow, shelfNow, takeHow, takenBy } from '../engine/parts';
+import { dropLaid, keepLaid, laidNow, makeHow, makeSystemHow, shelfNow, takeHow, takenBy, takeSystemHow } from '../engine/parts';
 import { withShelf } from '../engine/pointed';
 import { practiceShelf } from '../engine/practice-parts';
 import type { PartsNow, Project, SessionInfo } from '../shared/types';
@@ -27,17 +27,18 @@ export function handleParts(handle: Handle, { home, notes, demo, known, mayChang
     const has = (await takenBy(mayChange(project)))[part.name], at = said(where);
     if (has && !newer(part.version, has.version)) throw Error('This app has it already.');
     // its name and not its title: these are the person's words, and a title can be a stranger's
-    const words = has ? `Bring the newer version of my part “${part.name}” into this app` : `Use my part “${part.name}” in this app`;
-    return start(project, `${words}${at ? `: ${at}` : '.'}`, has ? `Renew ${part.name}` : `Use ${part.name}`, () => withShelf(`${words}${at ? `: ${at}` : '.'}`, takeHow(part.name)));
+    const what = part.system ? 'system' : 'part';
+    const words = has ? `Bring the newer version of my ${what} “${part.name}” into this app` : `Use my ${what} “${part.name}” in this app`;
+    return start(project, `${words}${at ? `: ${at}` : '.'}`, has ? `Renew ${part.name}` : `Use ${part.name}`, () => withShelf(`${words}${at ? `: ${at}` : '.'}`, part.system ? takeSystemHow(part.name, Boolean(part.mine)) : takeHow(part.name)));
   });
-  handle('part-make', (project: string, asked: string) => {
+  handle('part-make', (project: string, asked: string, system?: boolean) => {
     const what = said(asked);
-    if (!what) throw Error('Say which part first.');
-    const words = `Make a loose copy of a part of this app, for my other apps: ${what}`;
-    return start(mayChange(project), words, `Keep a part: ${what}`.slice(0, 80), (id) => {
+    if (!what) throw Error(system === true ? 'Say which system first.' : 'Say which part first.');
+    const words = system === true ? `Make a loose copy of a whole system or way of working of this app, for my other projects: ${what}` : `Make a loose copy of a part of this app, for my other apps: ${what}`;
+    return start(mayChange(project), words, `Keep a ${system === true ? 'system' : 'part'}: ${what}`.slice(0, 80), (id) => {
       const folder = join(notes, id);
       mkdirSync(join(folder, 'part'), { recursive: true });
-      return withShelf(words, makeHow(folder));
+      return withShelf(words, (system === true ? makeSystemHow : makeHow)(folder));
     });
   });
   handle('part-keep', (project: string, id: string, print: string) => { keepLaid(home, notes, of(known(project)), id, print); return now(project); });

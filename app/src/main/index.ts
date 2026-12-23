@@ -55,7 +55,7 @@ import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
-import { partsHint } from '../engine/parts';
+import { partsHint, systemsHint } from '../engine/parts';
 import { practiceKeeper } from '../engine/practice-scripts';
 import { screensOf } from '../engine/alike';
 import { splitOf } from '../engine/split';
@@ -254,7 +254,7 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), () => partsHint(home)),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
   wanted: wantedTools(wantedShelf, home),
   likes: likesTools(likes),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),

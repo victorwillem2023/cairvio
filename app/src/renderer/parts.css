@@ -7,9 +7,9 @@
 .parts .tile iframe, .laid .face iframe { position: absolute; top: 0; left: 0; width: calc(100% / .7); height: calc(100% / .7); transform: scale(.7); transform-origin: 0 0; }
 .parts .face img { object-position: center; }
 .parts .composer { margin-top: 10px; }
-.laid li { display: flex; gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
-.laid li + li { margin-top: 10px; }
-.laid ul { margin-top: 8px; }
+.laid > ul > li { display: flex; gap: 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.laid > ul > li + li { margin-top: 10px; }
+.laid > ul { margin-top: 8px; }
 .laid .face { flex: 0 0 220px; }
 .laid .choices { align-items: center; margin-top: 12px; }
 .laid .amber, .part .has { display: flex; align-items: center; gap: 6px; }
@@ -24,4 +24,13 @@
 .part > .button { align-self: start; }
 .part .off { align-self: start; margin: 0; padding: 0; color: var(--soft); }
 .part .choices { align-items: center; }
-@media (max-width: 760px) { .laid li { flex-direction: column; } .laid .face { flex: none; } }
+/* A whole system: what can be added to it, and its guide. */
+.which { width: max-content; margin: 8px 0; }
+.slots { display: grid; gap: 6px; }
+.slots li { display: flex; gap: 8px; }
+.slots svg { margin-top: 3px; color: var(--green); }
+.laid h3 { margin: 12px 0 6px; font-size: 13px; }
+.guide summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; }
+.guide pre { max-height: 320px; margin: 4px 0 8px; padding: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--in); white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide .md { padding: 4px 0 8px; }
+@media (max-width: 760px) { .laid > ul > li { flex-direction: column; } .laid .face { flex: none; } }

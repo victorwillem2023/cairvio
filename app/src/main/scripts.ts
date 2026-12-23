@@ -29,8 +29,8 @@ export class ScriptShelf {
 }
 
 /** What a session needs for the project's scripts. `also`: what else an agent should know of that is there already. */
-export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, also: () => string = () => ''): NonNullable<Tools['scripts']> => ({
-  hint: (project) => [scriptsHint(project), also()].filter(Boolean).join('\n\n'),
+export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, also: (project: string) => string = () => ''): NonNullable<Tools['scripts']> => ({
+  hint: (project) => [scriptsHint(project), also(project)].filter(Boolean).join('\n\n'),
   used: (project, commands) => shelf.used(project, usedIn(project, commands), 'agent'),
   sort: async (project, topic, session, found) => {
     const folder = await folderOf(project, topic);

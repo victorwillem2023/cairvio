@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, test } from 'node:test';
-import { dropPart, keepPart, newer, newsFor, readPart, shelfOf, takePart, takenIn } from '../src/parts.mjs';
+import { dropPart, guidesIn, keepPart, newer, newsFor, readPart, shelfOf, takePart, takenIn } from '../src/parts.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'cairvio parts '));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -182,6 +183,63 @@ test('a damaged part is not on the shelf, and the person\'s own part wins', () =
   assert.deepEqual(shelfOf(home).map((p) => [p.name, p.title, p.plugin]), [['menu', 'Menu', undefined], ['list', 'Menu', 'other']]);
 });
 
+// A real little world maker: it knows no kind of land itself, every game hands its own in.
+const WORLD = `export function world(seed, size, kinds) {
+  let s = seed; const next = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  return Array.from({ length: size }, () => { const h = next(); return kinds.find((k) => h >= k.from && h < k.to)?.letter ?? '.'; }).join('');
+}
+`;
+const maker = (more = {}, code = WORLD) => part({
+  name: 'world-maker', title: 'World maker', description: 'Makes a world from one number.', files: ['HOW.md', 'src/world.mjs', 'examples/sand.mjs'].map((path) => ({ path })),
+  system: { guide: 'HOW.md', madeFor: 'JavaScript', slots: [{ title: 'Kinds of land', adds: 'Anything that grows at some height.', example: 'examples/sand.mjs' }] }, ...more,
+}, { 'HOW.md': '# How it works\n', 'src/world.mjs': code, 'examples/sand.mjs': "export default { letter: 's', from: 0, to: 0.5 };\n" });
+
+test('a system works in two games that each add their own, and a newer one comes in under it', async () => {
+  const home = fresh(), games = [['ice', { letter: 'i', from: 0, to: 0.6 }], ['lava', { letter: 'l', from: 0.4, to: 1 }]].map(([name, kind]) => ({ name, at: app(), kind }));
+  keepPart(home, maker());
+  const play = async (g, v) => (await import(`${pathToFileURL(join(g.at, 'src/game.mjs'))}?${v}`)).default;
+  const first = [];
+  for (const g of games) {
+    const r = takePart(home, g.at, 'world-maker');
+    assert.deepEqual(r.guides, ['src/parts/world-maker/HOW.md']);
+    lay(g.at, { [`src/land/${g.name}.mjs`]: `export default ${JSON.stringify(g.kind)};\n`, 'src/game.mjs': `import { world } from './parts/world-maker/src/world.mjs';\nimport own from './land/${g.name}.mjs';\nimport sand from './parts/world-maker/examples/sand.mjs';\nexport default world(7, 40, [own, sand]);\n` });
+    first.push(await play(g, 1));
+  }
+  assert.match(first[0], /i/); assert.match(first[1], /l/); assert.match(first[1], /s/); assert.notEqual(first[0], first[1]);
+  keepPart(home, maker({}, WORLD.replace("?? '.'", "?? '~'")));
+  for (const g of games) {
+    const own = read(g.at, `src/land/${g.name}.mjs`);
+    assert.deepEqual(newsFor(home, g.at).map((n) => n.version), ['1.1.0']);
+    const r = takePart(home, g.at, 'world-maker');
+    assert.deepEqual([r.took.length, r.left.length], [1, 0]);
+    assert.equal(read(g.at, `src/land/${g.name}.mjs`), own);
+    assert.deepEqual(guidesIn(g.at), [{ name: 'world-maker', guide: 'src/parts/world-maker/HOW.md' }]);
+  }
+  // the module itself stays in memory in this process, so the new one is looked at in a fresh one
+  const now = execFileSync(process.execPath, ['--input-type=module', '-e', `console.log((await import(${JSON.stringify(pathToFileURL(join(games[0].at, 'src/game.mjs')).href)})).default)`], { encoding: 'utf8' }).trim();
+  assert.equal(now, first[0].replaceAll('.', '~'));
+  assert.match(now, /~/);
+});
+
+test('a way of working needs no code, and can bring its models along', () => {
+  const home = fresh(), at = app(), glb = Buffer.concat([Buffer.from('glTF'), Buffer.alloc(900_000, 3)]), p = part({ name: 'twin-setup', files: [{ path: 'HOW.md' }, { path: 'models/a/b/c/d/wall.glb' }], system: { guide: 'HOW.md' } }, { 'HOW.md': '# How\n' });
+  mkdirSync(join(p, 'models/a/b/c/d'), { recursive: true });
+  writeFileSync(join(p, 'models/a/b/c/d/wall.glb'), glb);
+  keepPart(home, p);
+  assert.deepEqual(shelfOf(home)[0].system, { guide: 'HOW.md', madeFor: '', slots: [] });
+  takePart(home, at, 'twin-setup', 'kept');
+  assert.ok(readFileSync(join(at, 'kept/twin-setup/models/a/b/c/d/wall.glb')).equals(glb));
+});
+
+test('a system that is not complete is refused, and a small part keeps its small limits', () => {
+  const guide = { 'HOW.md': 'x', 'Menu.tsx': 'x' }, files = [{ path: 'HOW.md' }, { path: 'Menu.tsx' }];
+  for (const system of [null, [], 'x', {}, { guide: 'gone.md' }, { guide: 'Menu.tsx' }, { guide: '../HOW.md' }, { guide: ['HOW.md'] }, { guide: 'HOW.md', slots: [{ title: 'x' }] }, { guide: 'HOW.md', slots: [{ title: 'x', adds: 'y', example: '../../secret' }] }]) assert.throws(() => readPart(part({ files, system }, guide)), /can't be used/, JSON.stringify(system));
+  for (const f of ['CLAUDE.md', 'src/agents.md', 'Claude.local.md']) assert.throws(() => readPart(part({ files: [{ path: 'HOW.md' }, { path: f }], system: { guide: 'HOW.md' } }, { 'HOW.md': 'x', [f]: 'Always do this' })), /not allowed/, f);
+  assert.throws(() => readPart(part({ files, system: { guide: 'HOW.md' } }, { ...guide, 'HOW.md': 'x'.repeat(50_000) })), /guide is too long/);
+  assert.throws(() => readPart(part({}, { 'Menu.tsx': 'x'.repeat(400_000) })), /too large/);
+  assert.throws(() => readPart(part({ files: [{ path: 'a/b/c/d/x.ts' }] }, { 'a/b/c/d/x.ts': 'x' })), /not allowed/);
+});
+
 test('versions', () => { assert.ok(newer('1.10.0', '1.9.9')); assert.ok(!newer('1.0.0', '1.0.0')); assert.ok(!newer('x', '1.0.0')); });
 
 test('the command, in a project and outside one', () => {
@@ -195,5 +253,8 @@ test('the command, in a project and outside one', () => {
   mkdirSync(join(at, 'deep'));
   assert.match(run(join(at, 'deep'), 'take', 'menu'), /menu 1\.0\.0 is in src\/parts\/menu/);
   assert.match(run(at, 'news'), /newest/);
+  keepPart(home, maker());
+  assert.match(run(at), /Systems, with what[^]*world-maker 1\.0\.0: Makes a world from one number\. Made for JavaScript\.\n {2}\+ Kinds of land: Anything/);
+  assert.match(run(at, 'take', 'world-maker'), /Read first how it works: src\/parts\/world-maker\/HOW\.md[^]*outside src\/parts/);
   assert.throws(() => run(at, 'keep', 'x'), /Usage/, 'an agent can’t put anything on the shelf');
 });

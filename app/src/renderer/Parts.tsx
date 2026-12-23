@@ -3,6 +3,7 @@ import type { LaidPart, PartsNow, Project, ShelfPart } from '../shared/types';
 import { Large } from './Collection';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
+import { Markdown } from './Markdown';
 import './parts.css';
 
 const { cairvio } = window;
@@ -14,11 +15,18 @@ function Shows({ part }: { part: Pick<ShelfPart, 'title' | 'shows'> }) {
   return 'picture' in part.shows ? <img src={part.shows.picture} alt="" /> : <iframe srcDoc={part.shows.page} sandbox="" scrolling="no" tabIndex={-1} title={part.title} />;
 }
 
+type System = NonNullable<ShelfPart['system']>;
+/** Where a project can add something of its own to a system. */
+const Slots = ({ system }: { system: System }) => (system.slots.length > 0 ? <><h3>What you can add</h3><ul className="slots">{system.slots.map((s) => <li key={s.title}><Icon name="plus" size={14} /><span><strong>{s.title}</strong> <span className="soft">{s.adds}</span></span></li>)}</ul></> : null);
+/** `whole`: every letter of it, before the person says yes. Agents will read it, and a page leaves out what stands in a comment. */
+const Guide = ({ system, whole }: { system: System; whole?: boolean }) => <details className="guide"><summary>{whole ? 'Read the guide your agents get' : 'How it works'}<Icon name="down" size={14} /></summary>{whole ? <pre>{system.guide}</pre> : <Markdown text={system.guide} />}</details>;
+
 /** The parts kept on this computer, for every app. */
 export function Parts({ project, onSession }: { project: Project; onSession: (id: string) => void }) {
   const [now, setNow] = useState<PartsNow>();
   const [open, setOpen] = useState<string>();
   const [sure, setSure] = useState(false);
+  const [whole, setWhole] = useState(false);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   /** How often a press changed something: an answer from before it is old. */
@@ -50,19 +58,20 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
     <div className="parts">
       {why && !part && <p className="notice" role="alert">{why}</p>}
       {now.laid.length > 0 && <section className="shelf laid"><h2>Ready to keep</h2><ul>{now.laid.map((l) => <Laid key={l.id} l={l} busy={busy} onSession={onSession} onKeep={() => void act(() => cairvio.parts.keep(project.path, l.id, l.print))} onNo={() => void act(() => cairvio.parts.no(project.path, l.id))} />)}</ul></section>}
-      {now.shelf.length > 0 && (
-        <section className="shelf made">
-          <h2>Your parts</h2>
-          <ul>{now.shelf.map((p) => {
+      {([['Your systems', now.shelf.filter((p) => p.system)], ['Your parts', now.shelf.filter((p) => !p.system)]] as const).map(([name, list]) => list.length > 0 && (
+        <section className="shelf made" key={name}>
+          <h2>{name}</h2>
+          <ul>{list.map((p) => {
             const has = p.apps.find((a) => a.project === project.path);
             return <li key={p.name}><button className="tile" onClick={() => { setWhy(''); setOpen(p.name); }}><span className="face"><Shows part={p} /></span><span className="name">{p.title}<small>{has ? (has.old ? 'Newer than in this app' : 'In this app') : p.apps.length ? `In ${p.apps.map((a) => a.name).join(', ')}` : 'Not in an app yet'}</small></span></button></li>;
           })}</ul>
         </section>
-      )}
+      ))}
       <section className="shelf">
-        <h2>Keep a part of {project.name}</h2>
-        <p className="soft">Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.</p>
-        <Composer placeholder="Like “the menu above the list”" onSend={(t) => go(cairvio.parts.make(project.path, t))} />
+        <h2>Keep something of {project.name}</h2>
+        <div className="switch which" role="group" aria-label="What to keep"><button aria-pressed={!whole} onClick={() => setWhole(false)}>One part</button><button aria-pressed={whole} onClick={() => setWhole(true)}>A whole system</button></div>
+        <p className="soft">{whole ? 'Say which system or way of working you want in other projects too: how a world is made, or how your 3D models are set up. An agent makes a loose copy with a guide, and you look at it before it goes on your shelf.' : 'Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.'}</p>
+        <Composer placeholder={whole ? 'Like “how the islands are made”' : 'Like “the menu above the list”'} onSend={(t) => go(cairvio.parts.make(project.path, t, whole))} />
       </section>
       {part && (
         <Large name={part.title} onClose={close}>
@@ -70,7 +79,9 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
             <span className="face"><Shows part={part} /></span>
             <h2>{part.title}</h2>
             <p>{part.description}</p>
+            {part.system && <><Slots system={part.system} /><Guide key={part.name} system={part.system} /></>}
             <dl>
+              {part.system?.madeFor && <><dt>Made for</dt><dd>{part.system.madeFor}</dd></>}
               {part.apps.length > 0 && <><dt>Used in</dt><dd>{part.apps.map((a) => `${a.name}${a.old ? ' (an older version)' : ''}`).join(', ')}</dd></>}
               {part.from && <><dt>Comes from</dt><dd>{part.from}</dd></>}
               {part.plugin && <><dt>In the plugin</dt><dd>{part.plugin}</dd></>}
@@ -80,9 +91,9 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
             {why && <p className="notice" role="alert">{why}</p>}
             {here && !here.old ? <p className="green has"><Icon name="ok" size={14} />{project.name} has it</p>
               : here ? <button className="button main" disabled={busy} onClick={() => void go(cairvio.parts.use(project.path, part.name, '')).catch(() => undefined)}>Bring the newer one into {project.name}</button>
-                : <><h3>Use it in {project.name}</h3><Composer placeholder="Say where, like “to sort the list of routes”" onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
+                : <><h3>Use it in {project.name}</h3><Composer placeholder={part.system ? 'Say what you want to make with it' : 'Say where, like “to sort the list of routes”'} onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
             {!part.plugin && (sure
-              ? <p className="choices"><span className="grow soft">Take it off your shelf? Apps that have it keep it.</span><button className="button" autoFocus onClick={() => setSure(false)}>Leave it</button><button className="button" disabled={busy} onClick={() => { close(); void act(() => cairvio.parts.drop(project.path, part.name)); }}>Take it off</button></p>
+              ? <p className="choices"><span className="grow soft">Take it off your shelf? Projects that have it keep it.</span><button className="button" autoFocus onClick={() => setSure(false)}>Leave it</button><button className="button" disabled={busy} onClick={() => { close(); void act(() => cairvio.parts.drop(project.path, part.name)); }}>Take it off</button></p>
               : <button className="link off" onClick={() => setSure(true)}>Take it off your shelf</button>)}
           </div>
         </Large>
@@ -100,6 +111,7 @@ function Laid({ l, busy, onSession, onKeep, onNo }: { l: LaidPart; busy: boolean
         <strong>{part?.title ?? l.id.split('/')[1]}</strong>
         {part && <p className="soft">{part.description}</p>}
         {part && <small className="dim">{[part.from && `From ${part.from}`, `Licence ${part.license}`, part.files.length === 1 ? 'One file' : `${part.files.length} files`, l.after && 'Follows the one on your shelf'].filter(Boolean).join(' · ')}</small>}
+        {part?.system && <><Slots system={part.system} /><Guide system={part.system} whole /></>}
         {l.why && <p className="amber"><Icon name="alert" size={14} />{l.why}</p>}
         <div className="choices">
           <button className="button quiet" onClick={() => onSession(l.session)}>Open the session</button><span className="grow" />

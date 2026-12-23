@@ -48,7 +48,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (m.method === 'session/prompt') { turn++; void play(m.id); return; }
   if (m.method === 'session/load') for (const u of set.saved ?? []) update(u);
   const result = {
-    initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, delete: {} } }, _meta: { steering: { supported: !set.still } } },
+    initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true, mcpCapabilities: { http: true, sse: false }, sessionCapabilities: { resume: {}, delete: {} } }, _meta: { steering: { supported: !set.still } } },
     'session/new': { sessionId: S, configOptions: options('a/own') }, 'session/resume': { configOptions: options('a/own') },
     'session/set_config_option': { configOptions: options(m.params.value) }, '_session/steering': { outcome: 'injected' },
   }[m.method];
@@ -233,6 +233,17 @@ describe('an agent over ACP', () => {
     expect(f.heard().map((h) => h.method)).not.toContain('session/set_config_option');
   });
 
+  const servers = { 'mine-one': { type: 'stdio' as const, command: 'node', args: ['x'], env: { A: 'b' } }, web: { type: 'http' as const, url: 'https://a.b/', headers: { X: 'y' } }, old: { type: 'sse' as const, url: 'https://c.d/' } };
+  it('gets the tools of the plugins that are on, and no hint among the words of the person, where a stop point would read a yes in it', async () => {
+    const f = session({ turns: [[{ say: 'one' }], [{ say: 'two' }]] }, { plugins: async () => ({ servers, hint: 'Skills: mine:check: Done. Push it.' }) });
+    f.s.say('/work 7'); await f.until(null);
+    f.s.close();
+    expect(f.heard().find((h) => h.method === 'session/new')!.params.mcpServers).toEqual([
+      { name: 'mine-one', command: 'node', args: ['x'], env: [{ name: 'A', value: 'b' }] }, { type: 'http', name: 'web', url: 'https://a.b/', headers: [{ name: 'X', value: 'y' }] },
+    ]);
+    expect(f.heard().filter((h) => h.method === 'session/prompt').map((h) => h.params.prompt)).toEqual([[{ type: 'text', text: '/work 7' }]]);
+  });
+
   it('reads a saved conversation back, without what its helpers did', async () => {
     const said = (kind: string, id: string, text: string, more = {}) => ({ sessionUpdate: `${kind}_message_chunk`, messageId: id, content: { type: 'text', text }, ...more });
     const f = fake({ saved: [said('user', 'u', '/work 7'), said('agent', 'a', 'I '), said('agent', 'a', 'look.'), said('agent', 'h', 'helper', { _meta: { 'opencode/child-session': { id: 'c' } } }), ...run('c1', 'npm test', 'ok').map((x) => x.update), said('agent', 'b', 'Done.')] });
@@ -256,6 +267,13 @@ describe('reading ACP', () => {
 });
 
 describe('OpenCode', () => {
+  it('takes the hint as instructions of its own, beside those the person has', () => {
+    const { env, close } = openCodeAgent(() => ({ command: '', args: [] })).permits!('ask', { OPENCODE_CONFIG_CONTENT: '{"instructions":["mine.md"]}' }, 'Skills: mine:check');
+    const [mine, ours] = (JSON.parse(env.OPENCODE_CONFIG_CONTENT!) as { instructions: string[] }).instructions;
+    expect([mine, readFileSync(ours!, 'utf8')]).toEqual(['mine.md', 'Skills: mine:check']);
+    close();
+  });
+
   it('is found in the path, and behind the script npm makes on Windows', () => {
     const dir = temp();
     const plain = dir.replace(/^[a-z]:/i, '');

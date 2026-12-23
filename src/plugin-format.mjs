@@ -114,8 +114,8 @@ function wrongServer(s) {
     return null;
   }
   let url;
-  // an agent may fill in ${NAME} from the person's environment, and their keys are there
-  if (JSON.stringify([s.url, s.headers]).includes('${')) return 'an address or a header may not ask for something of this computer (${...})';
+  // an agent may fill in $NAME, ${NAME} or {env:NAME} from the person's environment, where their keys are, and run what follows a !
+  if (/\$[\w{]|\{(?:env|file):|"\s*!/i.test(JSON.stringify([s.url, s.headers]))) return 'an address or a header may not ask for something of this computer ($NAME, {env:...} or !...)';
   try { if (/[\s\\]/.test(s.url)) throw 0; url = new URL(s.url); } catch { return '"url" is no address'; }
   const here = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(url.hostname);
   if (url.username || url.password || url.hash || !(url.protocol === 'https:' || (url.protocol === 'http:' && here))) return '"url" should be an https address without a sign-in in it';

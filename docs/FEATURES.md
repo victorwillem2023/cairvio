@@ -238,7 +238,7 @@ cairvio plugin off recipes
 - **Only you switch one on**: in the app under Settings, Plugins, or in your own terminal. An agent can make and add one, and then asks you.
 - **A plugin cannot loosen your protections.** The stop points and the gate never read plugins, and hooks or settings inside one are not used. A tool that runs a program is still a program on your computer: it can do what you can, so switch on only what you trust.
 - **Keys.** A tool on this computer starts without your keys, and an address or header can't ask for one. What stands in `mcp.json` is plain text, so don't put a key there.
-- An agent finds the skills with `cairvio skill list`, as `recipes:check`. The app gives the tools to its agents by itself. For an agent in a terminal, `cairvio plugin tools --json` prints how to start each one.
+- An agent finds the skills with `cairvio skill list`, as `recipes:check`. The app gives the tools to its agents by itself, and names the skills to all but Antigravity, which finds them with that command. Tools with the older `sse` connection reach only an agent that still takes them. For an agent in a terminal, `cairvio plugin tools --json` prints how to start each one.
 
 ## Parts for every app
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { findPi, formed, harmless, linesOf, pi, PI_EXTENSION, piHistory, piOnce, toolOf, troubleOf } from '../src/engine/pi';
+import { findPi, formed, harmless, linesOf, pi, PI_EXTENSION, piHistory, piOnce, toolOf, toolsFor, troubleOf } from '../src/engine/pi';
 import { Session, type Tools } from '../src/engine/session';
 import type { SessionInfo } from '../src/shared/types';
 
@@ -197,6 +197,11 @@ describe('what Pi may do by itself', () => {
 });
 
 describe('the extension inside Pi', () => {
+  it('is given the tools of the plugins with each value as it stands, never a key of the person', () => {
+    expect(toolsFor({ one: { type: 'stdio', command: 'node', env: { A: '$HOME/x', B: '!echo hi' } }, web: { type: 'http', url: 'https://a.b/', headers: { X: '${KEY}' } }, old: { type: 'sse', url: 'https://c.d/' } }))
+      .toEqual({ one: { command: 'node', args: [], env: { A: '$$HOME/x', B: '$!echo hi' } }, web: { url: 'https://a.b/', headers: { X: '$${KEY}' } } });
+  });
+
   it('asks the stop points first, then the window, and holds when either fails', async () => {
     const dir = temp();
     writeFileSync(join(dir, 'cairvio.mjs'), "import { appendFileSync, readFileSync } from 'node:fs'; const i = JSON.parse(readFileSync(0, 'utf8')); appendFileSync(new URL('log', import.meta.url), JSON.stringify([process.argv.slice(2), i]) + '\\n'); if (/commit/.test(i.tool_input?.command ?? '') || i.prompt === 'fail') { console.error('held'); process.exit(2); }");
@@ -205,7 +210,12 @@ describe('the extension inside Pi', () => {
     const on: Record<string, (e: unknown, ctx: unknown) => unknown> = {};
     const mod = await import(/* @vite-ignore */ pathToFileURL(join(dir, 'window.mjs')).href) as { default: (pi: unknown) => void };
     delete process.env.CAIRVIO_STOP_POINTS;
-    mod.default({ on: (e: string, f: never) => { on[e] = f; }, registerCommand: () => undefined });
+    const given: unknown[] = [];
+    process.env.CAIRVIO_TOOLS = JSON.stringify({ 'not right': {}, mine: { command: 'node' } });
+    // a tool that Pi refuses doesn't keep the rest from standing
+    mod.default({ on: (e: string, f: never) => { on[e] = f; }, registerCommand: () => undefined, registerMcpServer: (name: string, s: unknown) => { if (name.includes(' ')) throw Error('no'); given.push([name, s]); } });
+    delete process.env.CAIRVIO_TOOLS;
+    expect(given).toEqual([['mine', { command: 'node' }]]);
     const asked: string[] = [];
     let says: string | undefined = 'yes';
     const ctx = { cwd: dir, sessionManager: { getSessionId: () => 's1' }, ui: { input: async (_: string, m: string) => { asked.push(m); return says; } } };

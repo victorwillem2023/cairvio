@@ -29,7 +29,8 @@ export interface AcpAgent {
   name: string;
   blocked?: (cwd: string) => Promise<'hooks' | 'authentication_failed' | null>;
   env?: (own: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
-  permits?: (mode: Mode, own: NodeJS.ProcessEnv) => Permits;
+  /** `hint`: what the agent should know in this session, for one that takes it beside the person's words. */
+  permits?: (mode: Mode, own: NodeJS.ProcessEnv, hint?: string) => Permits;
   /** The names of the agent's own modes, for one that has them. */
   modes?: Partial<Record<Mode, string>>;
 }
@@ -95,6 +96,13 @@ class Wire {
   /** It gets a moment to close what it started itself. */
   close() { this.child.stdin.end(); setTimeout(() => this.child.kill(), 1500).unref(); }
 }
+
+/** The tools of the person's plugins, in the words of this protocol. One over the internet only for an agent that says it can. */
+export const serversOf = (servers: Options['mcpServers'], can: Json): Json[] => Object.entries(servers ?? {}).flatMap(([name, s]): Json[] => {
+  const pairs = (o: Record<string, string> | undefined) => Object.entries(o ?? {}).map(([key, value]) => ({ name: key, value }));
+  if ('command' in s) return [{ name, command: s.command, args: s.args ?? [], env: pairs(s.env) }];
+  return (s.type === 'http' || s.type === 'sse') && can[s.type] === true ? [{ type: s.type, name, url: s.url, headers: pairs(s.headers) }] : [];
+});
 
 /** What a step is so far. The agent tells it in pieces. */
 interface Call { id: string; name: string; kind: string; title: string; status: string; input: Json; content: Json[]; at: string; out: string; parent: string | null; shown: number }
@@ -252,6 +260,8 @@ class Run {
     if (own && this.id) await this.wire?.ask('session/set_mode', { sessionId: this.id, modeId: own });
   }
 
+  /** Never put with the person's words: the stop points read those for a yes, and a hint holds names and lines of others. */
+  private get hint() { const { systemPrompt: s } = this.options; return s && typeof s === 'object' && 'append' in s ? s.append : undefined; }
   private get choice() { return this.settings.find((o) => o.category === 'model' || o.id === 'model'); }
   private get current() { return str(this.choice?.currentValue) || str(this.older?.currentModelId); }
 
@@ -275,7 +285,7 @@ class Run {
     const sent = this.person.all();
     const own = { ...((this.options.env ?? process.env) as NodeJS.ProcessEnv) };
     const env = this.of.env?.(own) ?? own;
-    this.permits = this.of.permits?.(this.now, env);
+    this.permits = this.of.permits?.(this.now, env, this.hint);
     const wire = new Wire(this.of.find(), this.of.args, { ...env, ...this.permits?.env }, cwd);
     this.wire = wire;
     const stop = () => { this.end(); this.give(null); };
@@ -331,7 +341,7 @@ class Run {
 
   private async open(cwd: string, resume: string | undefined) {
     const more = obj(this.can.sessionCapabilities);
-    const where = { cwd, mcpServers: [], ...(more.additionalDirectories && this.options.additionalDirectories?.length ? { additionalDirectories: this.options.additionalDirectories } : {}) };
+    const where = { cwd, mcpServers: serversOf(this.options.mcpServers, obj(this.can.mcpCapabilities)), ...(more.additionalDirectories && this.options.additionalDirectories?.length ? { additionalDirectories: this.options.additionalDirectories } : {}) };
     if (resume) this.id = resume;
     // loading says everything again; that is only for an agent that can't pick up quietly, and not shown then
     this.replays = Boolean(resume && !more.resume);

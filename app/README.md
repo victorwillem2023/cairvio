@@ -60,6 +60,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
+- **Your phone can hand in papers.** The phone button beside the words takes scans, photos, PDFs, drawings and 3D scans (`src/engine/scan.ts`,
+  `scandesk.ts`, `scanpage.ts`). The page on the phone finds the paper and lays it flat before it is sent. A scan waits beside your words until
+  you send those, reaches the agent as a file with a name of ours, and one you leave out is thrown away. The desk only takes in files. Who may
+  knock is up to the link with the phone.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.

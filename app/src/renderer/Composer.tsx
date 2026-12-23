@@ -29,13 +29,13 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, be
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
   useEffect(() => { if (draft?.text) { setText((t) => (t.trim() ? `${t.trimEnd()}\n${draft.text}` : draft.text)); field.current?.focus(); } }, [draft]);
-  const hint = pointed.length ? 'Say what should change about it' : placeholder;
+  const hint = pointed.length ? (pointed.every((p) => p.scan) ? 'Say what to do with it' : 'Say what should change about it') : placeholder;
   return (
     <div className="composer">
       {pointed.length > 0 && (
         <ul className="points">
           {pointed.map((p) => (
-            <li key={p.id}>{p.picture ? <img src={p.picture} alt="" /> : <span className="amber"><Icon name="alert" size={14} /></span>}<span className="name">{p.label}</span><button onClick={() => onDrop?.(p.id)} aria-label={`Leave out ${p.label}`}><Icon name="close" size={13} /></button></li>
+            <li key={p.id}>{p.picture ? <img src={p.picture} alt="" /> : <span className={p.scan ? undefined : 'amber'}><Icon name={p.scan ? 'docs' : 'alert'} size={14} /></span>}<span className="name">{p.label}</span><button onClick={() => onDrop?.(p.id)} aria-label={`Leave out ${p.label}`}><Icon name="close" size={13} /></button></li>
           ))}
         </ul>
       )}

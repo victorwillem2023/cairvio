@@ -561,3 +561,6 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .split .report button.head { flex-wrap: wrap; height: auto; padding-block: 8px; } .split .report button.head > .name { white-space: normal; overflow: visible; }
 .plugins h3 { margin-top: 28px; } .plugins .opens { min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; } .plugins .sees { padding: 4px 0 18px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; } .plugins .sees ul { margin: 0; padding-left: 18px; color: var(--soft); overflow-wrap: anywhere; } .plugins .sees li + li { margin-top: 6px; } .plugins .sees summary { cursor: pointer; color: var(--soft); } .plugins p .link { margin-left: 2px; color: var(--blue); }
 .plugins .sees summary { display: flex; align-items: center; gap: 6px; list-style: none; } .plugins .sees details ul { margin-top: 8px; }
+
+/* scan with your phone */
+.scan .way { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; } .scan .way img { flex: none; width: 190px; height: 190px; padding: 8px; border-radius: 9px; background: #fff; image-rendering: pixelated; } .scan .way > div { min-width: 0; } .scan .at { margin-top: 4px; overflow-wrap: anywhere; user-select: text; } .scan .ends { margin: 0 -18px -18px; }

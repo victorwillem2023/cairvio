@@ -29,6 +29,7 @@ import { reopen, Shelf } from '../engine/made';
 import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
+import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
 import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
@@ -83,6 +84,7 @@ import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
+import { handleScans } from './scan';
 import { peekAt } from './peek';
 import { Proofs } from './proof';
 import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
@@ -315,20 +317,21 @@ function sessionOf(id: string): Session {
   return s;
 }
 
-function begin(what: Begin): string {
+function begin(what: Begin, scans: string[] = []): string {
   const card = 'card' in what ? what.card : null;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
   const idea = spikeIn(text);
-  if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text);
+  if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text, scans);
   // only a button gives a title or a card along
   const title = 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined;
-  return start(what.project, text, card, title, undefined, Boolean(card || title));
+  return start(what.project, text, card, title, undefined, Boolean(card || title), scans);
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true, scans: string[] = []): string {
   if (!text) throw Error('Say what you want to make first.');
-  const info = add(project, title, card);
-  sessionOf(info.id).say(send(info.id), [], button);
+  const id = randomUUID(), files = along(id, scans);
+  const info = add(project, title, card, id);
+  sessionOf(info.id).say(send(info.id), files, button);
   return info.id;
 }
 
@@ -344,14 +347,22 @@ function add(project: string, title: string, card: Card | null, id: string = ran
 }
 
 /** An idea is tried in a session of its own, and says so from the start. */
-function beginSpike(project: string, question: string, card?: number, title = card ? `Try card #${card} first` : '', typed?: string): string {
+function beginSpike(project: string, question: string, card?: number, title = card ? `Try card #${card} first` : '', typed?: string, scans: string[] = []): string {
   const asked = headOf(question) || title;
   if (!asked) throw Error('Say first what you want to find out.');
   const words = trySomething(question, card, typed);
   return start(project, words, null, asked.slice(0, 80), (id) => {
     sessionOf(id).info.spike = { question: asked, ...(card ? { card } : {}) };
     return words;
-  });
+  }, true, scans);
+}
+
+/** What the person points at or scanned, to go along with their words: each once, in the folder that this agent may read. */
+function along(id: string, ids: string[]): PointedAt[] {
+  // first everything has to be there; only then it is gone from beside the words
+  const all = ids.flatMap((p) => { const at = pointed.get(p); return at ? [at.scan ? { ...at, files: moveTo(at.files, join(notes, id)) } : at] : []; });
+  for (const at of all) { pointed.delete(at.id); if (at.scan) scans.sent(at.id); }
+  return all;
 }
 
 /** Work starts only in a folder the person added themselves. */
@@ -764,7 +775,7 @@ handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
-handle('begin', (what: Begin) => begin(what));
+handle('begin', (what: Begin, scans: string[]) => begin(what, scans));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
 const EARLIER = join(app.getPath('userData'), 'earlier');
@@ -846,8 +857,8 @@ async function say(id: string, text: string, found: PointedAt[]) {
   s.say(text, found, false, files);
 }
 handle('say', async (id: string, text: string, ids: string[]) => {
-  await say(id, text, ids.flatMap((p) => pointed.get(p) ?? []));
-  for (const p of ids) pointed.delete(p);
+  sessionOf(id); // one that is gone takes no scans with it
+  await say(id, text, along(id, ids));
 });
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
 handle('stop', (id: string) => sessionOf(id).stop());
@@ -1016,6 +1027,11 @@ handle('phone-solve', async (id: string, event: string) => {
   if (s.info.state !== 'quiet') return forWindow(found);
   await say(id, 'Something went wrong in the app on my phone. Find out why, and fix it.', [found]);
   return null;
+});
+const scans = handleScans(handle, {
+  folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
+  way: demo ? practiceWay() : () => Promise.reject(Error('The link with your phone isn’t in this version yet.')),
+  session: (id) => sessionOf(id).info.title, project: (path) => store.projects.find((p) => p.path === known(path))!.name,
 });
 
 function createWindow() {

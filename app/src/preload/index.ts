@@ -155,7 +155,7 @@ const api: Api = {
     build: (session) => ipcRenderer.invoke('spike-build', session),
     drop: (session) => ipcRenderer.invoke('spike-drop', session),
   },
-  begin: (what) => ipcRenderer.invoke('begin', what),
+  begin: (what, scans) => ipcRenderer.invoke('begin', what, scans ?? []),
   say: (id, text, pointed) => ipcRenderer.invoke('say', id, text, pointed ?? []),
   answer: (id, question, keys) => ipcRenderer.invoke('answer', id, question, keys),
   stop: (id) => ipcRenderer.invoke('stop', id),
@@ -197,6 +197,7 @@ const api: Api = {
     onState: on('app'),
   },
   proof: (session) => ipcRenderer.invoke('proof', session),
+  scan: { open: (into) => ipcRenderer.invoke('scan-open', into), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
   peek: (link) => ipcRenderer.invoke('peek', link),
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),

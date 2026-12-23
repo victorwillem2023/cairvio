@@ -13,6 +13,7 @@ import { ProofLine } from './ProofLine';
 import { EffectCard } from './Shape';
 import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
+import { ScanButton, useScans } from './Scan';
 import { SecondCard } from './Second';
 import { Examples } from './Replay';
 import { Menu } from './Menu';
@@ -25,6 +26,8 @@ import { agentSaid } from '../shared/plain';
 import { Easel } from './Studio';
 
 const { cairvio } = window;
+/** A scan leaves the list once it really went along: then it comes in as news. */
+const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
 const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check', 'Checks'], ['commit', 'Your yes'], ['push', 'On GitHub']];
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
@@ -63,6 +66,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
     if (view.beside) void cairvio.live.waiting(view.id).then((all) => { if (all.length) setPointed((l) => [...l, ...all]); });
     return cairvio.app.onSaid((s) => { if (s.session !== view.id) return; if (s.text) setDraft({ text: s.text }); const p = s.pointed; if (p) setPointed((l) => [...l, p]); });
   }, [view.id]);
+  useScans({ session: view.id }, (all) => setPointed((l) => [...l.filter((p) => !p.scan), ...all]));
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
@@ -128,12 +132,12 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
       </div>
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
-        <Composer draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => setPointed((l) => l.filter((p) => p.id !== id))}
-          onSend={(t) => { follow.current = true; void cairvio.say(view.id, t, pointed.map((p) => p.id)); setPointed([]); }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
+        <Composer before={<ScanButton into={{ session: view.id }} got={pointed.filter((p) => p.scan).length} />} draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id)); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
-      {app && <Live session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed([]); }} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {app && <Live session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
     </main>
   );
 }

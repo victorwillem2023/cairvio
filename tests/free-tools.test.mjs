@@ -1,13 +1,15 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
 import { notesOf, play, wav } from '../templates/plugins/music/skills/music/tune.mjs';
 
+const kit = dirname(dirname(fileURLToPath(import.meta.url)));
 const song = (more = {}, track = {}) => ({ bpm: 120, tracks: [{ sound: 'pluck', notes: 'A4:1 -:1 C5+E5:2', ...track }], ...more });
 
 test('notes become sound of the right length and height', () => {
@@ -76,4 +78,55 @@ test('a level is drawn from its sheet, and a turned tile is turned', t => {
   assert.deepEqual([w, h], [8, 6]);
   assert.deepEqual([at(2, 0), at(3, 0)], [[120, 90, 90, 255], [90, 90, 90, 255]], 'mirrored');
   assert.deepEqual([at(2, 4), at(3, 4)], [[90, 90, 90, 255], [120, 90, 90, 255]]);
+});
+
+test('a Godot game is exported when its page is opened, and again only after a change', { skip: process.platform === 'win32' }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'godot-preview-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'bin')); mkdirSync(join(dir, 'game'));
+  // stands in for Godot: counts its exports, and stops when the script is wrong
+  writeFileSync(join(dir, 'bin', 'godot'), `#!${process.execPath}
+const fs = require('node:fs'), out = process.argv.at(-1), code = fs.readFileSync('main.gd', 'utf8');
+fs.appendFileSync(${JSON.stringify(join(dir, 'count'))}, process.argv.at(-2) + '\\n');
+if (code.includes('bad')) { console.error('SCRIPT ERROR: Parse Error: <bad>'); process.exit(1); }
+fs.writeFileSync('main.gd.uid', String(Math.random()));
+fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"index.service.worker.js","x":1}' : ''));
+`, { mode: 0o755 });
+  const game = join(dir, 'game'), main = join(game, 'main.gd'), exports = () => readFileSync(join(dir, 'count'), 'utf8').trim().split('\n');
+  writeFileSync(join(game, 'project.godot'), ''); writeFileSync(main, 'one');
+  writeFileSync(join(game, 'export_presets.cfg'), '[preset.0]\n\nname="Windows"\nplatform="Windows Desktop"\n\n[preset.0.options]\n\nx=1\n');
+  const start = async () => {
+    const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: game, env: { ...process.env, PATH: join(dir, 'bin'), GODOT: '', PORT: '0' } });
+    t.after(() => run.kill());
+    const url = await new Promise((done, fail) => { run.stdout.on('data', d => { const m = /http:\S+/.exec(d); if (m) done(m[0]); }); run.on('exit', () => fail(Error('it stopped'))); });
+    return { run, get: async (path = '') => { const r = await fetch(url + path); return { code: r.status, text: await r.text() }; } };
+  };
+  const { run, get } = await start();
+  assert.equal((await get()).text, 'made of one');
+  assert.equal((await get()).text, 'made of one');
+  assert.deepEqual(exports(), ['Web'], 'nothing changed, so nothing is made again');
+  const presets = readFileSync(join(game, 'export_presets.cfg'), 'utf8');
+  assert.match(presets, /^\[preset\.0\][\s\S]*x=1\n\n\[preset\.1\]\n\nname="Web"/, 'the export of the person stays, and one for the web comes after it');
+  writeFileSync(main, 'bad');
+  assert.match((await get()).text, /could not be made[\s\S]*Parse Error: &lt;bad>/);
+  writeFileSync(main, 'two!');
+  assert.equal((await get()).text, 'made of two!');
+  writeFileSync(main, 'app');
+  assert.equal((await get()).text, 'made of app{"x":1}', 'nothing keeps an old copy');
+  assert.match((await get('index.service.worker.js')).text, /unregister/);
+  writeFileSync(main, 'two!');
+  assert.equal((await get()).text, 'made of two!');
+  assert.equal((await get('..%2f..%2fproject.godot')).code, 404);
+  assert.equal(readFileSync(join(game, 'export_presets.cfg'), 'utf8'), presets);
+  rmSync(join(game, '.godot'), { recursive: true });
+  assert.equal((await get()).text, 'made of two!', 'it is made again when Godot’s own folder was emptied');
+  mkdirSync(join(dir, 'addon')); writeFileSync(join(dir, 'addon', 'a.gd'), 'a'); symlinkSync(join(dir, 'addon'), join(game, 'addon')); symlinkSync(game, join(dir, 'addon', 'back'));
+  await get();
+  let before = exports().length;
+  writeFileSync(join(dir, 'addon', 'a.gd'), 'ab'); await get();
+  assert.equal(exports().length, before + 1, 'a change in a linked folder counts');
+  before = exports().length;
+  run.removeAllListeners('exit'); run.kill();
+  assert.equal((await (await start()).get()).text, 'made of two!');
+  assert.equal(exports().length, before, 'started again, it still has what it made');
 });

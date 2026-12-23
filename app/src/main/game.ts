@@ -32,6 +32,8 @@ interface With {
 
 /** How often a picture is kept while the person plays, and while the tester does. Its width in pixels, and how well it is kept. */
 const EVERY = 150, TESTER_EVERY = 250, WIDE = 720, QUALITY = 72;
+/** What an engine says at each start and no player notices: Godot with threads does. */
+const NOTHING_WRONG = /^Blocking on the main thread is very dangerous/;
 const FROZEN = 'Your game doesn’t answer. Maybe it froze while it started.';
 /** How often the game is asked what it knows of itself. */
 const ASK = 500;
@@ -104,7 +106,7 @@ export function handleGame(handle: Handle, w: With) {
       else if (e.type === 'mouseDown' || e.type === 'mouseUp') tape.key(at(), `Mouse ${e.button ?? 'left'}`, e.type === 'mouseDown');
     });
     page.on('blur', () => { const when = at(); last = last.then(() => tape.letGo(when)); });
-    page.on('console-message', (e) => { if (e.level === 'error' && !test?.now.busy) tape.fault(at(), e.message); });
+    page.on('console-message', (e) => { if (e.level === 'error' && !NOTHING_WRONG.test(e.message) && !test?.now.busy) tape.fault(at(), e.message); });
     page.on('did-stop-loading', () => { if (moved.size) setTimeout(() => { void againUntil(page); }, 150).unref(); });
     return () => clearInterval(timer);
   }
@@ -296,7 +298,7 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
   let down = new Map<string, NonNullable<ReturnType<typeof keyOf>>>(), pointer: { x: number; y: number; down: boolean } | null = null;
   const errors: string[] = [], heard = new Set<string>();
   let lastAt = 0;
-  page.on('console-message', (e) => { if (e.level === 'error' && !signal.aborted) { tape.fault(lastAt, e.message); if (!heard.has(e.message) && errors.length < 12) { heard.add(e.message); errors.push(e.message.slice(0, 300)); } } });
+  page.on('console-message', (e) => { if (e.level === 'error' && !NOTHING_WRONG.test(e.message) && !signal.aborted) { tape.fault(lastAt, e.message); if (!heard.has(e.message) && errors.length < 12) { heard.add(e.message); errors.push(e.message.slice(0, 300)); } } });
   page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) loads++; });
 
   // a message of the game holds the whole page until somebody answers it

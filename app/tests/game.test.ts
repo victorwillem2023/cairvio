@@ -173,6 +173,13 @@ describe('how a game feels', () => {
 const runFeel = (feel: unknown) => inPage(feel).js(lookFeel());
 
 describe('what counts as a game', () => {
+  it('sees one that is made in an engine, also in a folder of its own', async () => {
+    expect(await isGame(repo({ 'project.godot': 'config_version=5', 'main.gd': 'extends Node2D' }))).toBe(true);
+    expect(await isGame(repo({ 'game/ProjectSettings/ProjectVersion.txt': 'm_EditorVersion: 6000.3' }))).toBe(true);
+    expect(await isGame(repo({ 'Lantern.uproject': '{}' }))).toBe(true);
+    expect(await isGame(repo({ 'examples/project.godot': '', 'packages/lib/demo/project.godot': '' }))).toBe(false);
+    expect(await isGame(repo({ 'docs/project.godot.md': 'How to start' }))).toBe(false);
+  });
   it('sees one, also when it is small and has no commit yet, and leaves other apps alone', async () => {
     expect(await isGame(practiceGame(join(mkdtempSync(join(tmpdir(), 'cairvio-game-')), 'g')))).toBe(true);
     expect(await isGame(repo({ 'index.html': '<canvas></canvas><script>let score = 0; c.getContext("2d")</script>' }))).toBe(true);

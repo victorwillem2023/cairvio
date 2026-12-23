@@ -16,6 +16,12 @@ Call `check_project`. When it finds no Godot: it is free, about 70 MB. On Window
 
 `run_script` runs any code inside the game. Use it only to read a value or to set up a moment to test, never on files of the computer.
 
+## Beside the talk
+Cairvio shows a Godot game while you work on it, and its playtester, rewind and feel sliders work there. It needs the game as a web page:
+1. Put `preview.mjs`, a file of this skill, in the project as `tools/preview.mjs`, and in package.json `"dev": "node tools/preview.mjs"`. It exports again by itself after a change, and adds a "Web" export to `export_presets.cfg` when there is none.
+2. It needs Godot's export templates, once: in Godot, Editor, Manage Export Templates. That is over 1 GB, so say it first. C# games can't be exported for the web.
+3. What the game shows of itself goes on the window from GDScript, only where `OS.has_feature("web") and OS.is_debug_build()`. Send plain values with `JavaScriptBridge.eval("window.__s = " + JSON.stringify(state), true)`, a few times a second, and let `state` return `window.__s`. For `feel.json`, read it from `res://`, put it on the window once, make a callback with `JavaScriptBridge.create_callback` that takes a key and a value into your own Dictionary, and call it from `felt`, which gets only the key: `felt(k) { window.__felt(k, this.feel[k].value) }`. Keep the callback in a variable of the node, or it stops working.
+
 ## What Cairvio made
 - A sprite from the Studio: `sheet.png` with `sheet.json`, which says where each picture is and how fast it goes. Make a `SpriteFrames` of it, and set the texture filter to Nearest so the pixels stay sharp.
 - A 3D model: the `.glb`, which Godot takes in by itself.

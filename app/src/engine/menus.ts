@@ -13,6 +13,8 @@ import { filesAt, isApp } from './shape';
 const SCREEN = /\.(?:[jt]sx|vue|svelte)$/;
 const SCREENS = /^(?:react-dom|preact|vue|svelte|solid-js|lit|@angular\/core|astro|next|nuxt)$/;
 const ENGINES = /^(?:phaser|pixi\.js|babylonjs|@babylonjs\/core|excalibur|kaplay|kaboom|playcanvas|melonjs|matter-js|planck|@dimforge\/rapier.*|@react-three\/rapier)$/;
+/** What Godot, Unity and Unreal keep of a game. Deeper, or under one of these names, it is an example that came with something else. */
+const ENGINE_PROJECT = /^(?!(?:examples?|demos?|samples?|tests?|node_modules)\/)(?:[^/]+\/)?(?:project\.godot|ProjectSettings\/ProjectVersion\.txt|[^/]+\.uproject)$/;
 const STORES = /^(?:zustand|redux|@reduxjs\/toolkit|mobx|jotai|pinia|vuex|xstate|valtio|nanostores)$/;
 /** Its window isn't a page that can open here. */
 const ELSEWHERE = /^(?:react-native|expo|electron|@tauri-apps\/api)$/;
@@ -78,7 +80,9 @@ export async function menusOf(project: string): Promise<Advised[]> {
  * in one file, or in its page.
  */
 export async function isGame(folder: string): Promise<boolean> {
-  const all = (await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0')
+  const here = (await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0');
+  if (here.some((f) => ENGINE_PROJECT.test(f))) return true;
+  const all = here
     .filter((f) => f && !/(?:^|\/)node_modules\//.test(f) && (isApp(f) || /(?:^|\/)package\.json$|\.html$/.test(f))).slice(0, 600);
   const files = new Map((await Promise.all([...new Set(all)].map(async (f): Promise<[string, string][]> => {
     const at = join(folder, f), size = (await stat(at).catch(() => null))?.size ?? Infinity;

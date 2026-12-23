@@ -179,6 +179,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   opens without your saved game, and with a clock of ours (`src/engine/clock.ts`) that stands still while it thinks. That is why it isn't Playwright's MCP:
   there the game goes on between two moves. It reports what is broken, too hard, not clear or no fun yet, each with its moment, and you tick what the agent solves. It never starts by itself.
   It hears nothing, and sound and web workers don't stand still with the rest.
+- **A Godot game works there too**, as its web export. The free Godot tool has a small server for it (`templates/plugins/godot/skills/godot/preview.mjs`)
+  that exports the game again when a file changed. Tried with Godot 4.8, with and without threads, on Linux. A Unity or Unreal project is seen as a game,
+  but nothing here makes it into a page yet.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

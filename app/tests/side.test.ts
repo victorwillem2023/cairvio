@@ -23,6 +23,9 @@ describe('one panel beside the app', () => {
     expect(heard(inside, state)).toBe(inside);
     expect(heard(inside, null)).toBe(inside);
     expect(heard(null, state)).toBe(null);
+    // the door of the phone shuts to make room for that of the app file
+    const apk: Side = { is: 'apk' };
+    expect(heard(apk, null)).toBe(apk);
   });
   it('goes away when the program shut the door, but a refusal stays to be read', () => {
     const refused: Side = { is: 'phone', opened: { ok: false, why: 'no-network' } };

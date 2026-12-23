@@ -6,6 +6,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
 import { readKnown, withKnown } from './wanted';
+import { bringKeys, carryKeys, keysOf } from './apk-key';
+import { renamed } from './rename';
 
 // A copy of what git doesn't keep: the sessions and what was said in them, the drawings, and of each project its plan history and the cards on
 // this computer. It goes to a folder the person picks. Putting one back only adds what is missing here: nothing is ever written over.
@@ -18,7 +20,7 @@ export interface Around { /** The program's own folder. */ data: string; kept: K
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
 const KNOWN = 'kinds.json';
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', KNOWN];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN];
 
 /** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
 const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');
@@ -96,7 +98,8 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   const last = (await datedIn(all)).at(-1), before = last ? (await listOf(join(all, last)))?.projects ?? [] : [];
   const made: Made = { cairvio: 1, at, projects: [], missed: [] };
   await mkdir(join(next, 'app'), { recursive: true });
-  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true });
+  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true, filter: (f) => name !== 'apk' || !f.endsWith('.next') });
+  if (last) await carryKeys(join(all, last, 'app', 'apk'), join(next, 'app', 'apk'));
   for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
@@ -124,19 +127,19 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
     made.projects.push({ path, dir, history, board });
   }
   await writeFile(join(next, LIST), JSON.stringify(made, null, 2));
-  await rename(next, next.slice(0, -'.next'.length));
+  await renamed(next, next.slice(0, -'.next'.length));
   // the oldest go, and what an earlier try left halfway
   const there = (await readdir(all)).sort();
   for (const old of [...there.filter((n) => DATED.test(n)).slice(0, -KEEP), ...there.filter((n) => n.endsWith('.next') && DATED.test(n.slice(0, -5)))]) await rm(join(all, old), { recursive: true, force: true });
   return { missed: made.missed };
 }
 
-export interface Found { from: string; computer: string; at: number; projects: number; sessions: number }
+export interface Found { from: string; computer: string; at: number; projects: number; sessions: number; /** Of Android apps. */ keys: number }
 /** The backups in the folder the person pointed at: that one itself, or the newest of each computer. The empty ones of a new computer are left out. */
 export async function backupsIn(folder: string): Promise<Found[]> {
   const look = async (from: string): Promise<Found[]> => {
     const made = await listOf(from), saved = made && await savedIn(from);
-    return made ? [{ from, computer: basename(dirname(from)).replace(/ [0-9a-f]{4}$/, ''), at: made.at, projects: saved?.projects?.length ?? 0, sessions: saved?.sessions?.length ?? 0 }] : [];
+    return made ? [{ from, computer: basename(dirname(from)).replace(/ [0-9a-f]{4}$/, ''), at: made.at, projects: saved?.projects?.length ?? 0, sessions: saved?.sessions?.length ?? 0, keys: keysOf(join(from, 'app', 'apk')) }] : [];
   };
   const itself = await look(folder);
   if (itself.length) return itself;
@@ -145,7 +148,7 @@ export async function backupsIn(folder: string): Promise<Found[]> {
   if (own.length) return own;
   const root = rootIn(folder), found: Found[] = [];
   for (const name of await readdir(root).catch(() => [])) if (name !== TALKS) found.push(...await newest(join(root, name)));
-  return found.filter((f) => f.projects || f.sessions).sort((a, b) => b.at - a.at);
+  return found.filter((f) => f.projects || f.sessions || f.keys).sort((a, b) => b.at - a.at);
 }
 
 const savedIn = async (from: string) => JSON.parse(await readFile(join(from, 'app', 'cairvio.json'), 'utf8').catch(() => '{}')) as Partial<Kept>;
@@ -169,7 +172,7 @@ const stampOf = (path: string) => createHash('sha256').update(path).digest('hex'
 
 /** Adds the program's own files that aren't here yet. Where a project stands somewhere else, its files say so. */
 async function addOwn(from: string, data: string, moved: [string, string][]) {
-  for (const name of OWN.filter((n) => n !== 'cairvio.json')) {
+  for (const name of OWN.filter((n) => n !== 'cairvio.json' && n !== 'apk')) {
     const files = existsSync(join(from, name)) ? (await stat(join(from, name))).isFile() ? [''] : (await filesIn(join(from, name))).map((f) => f.slice(join(from, name).length + 1)) : [];
     for (const f of files) {
       const own = moved.find(([was]) => basename(f) === `${stampOf(was)}.json`);
@@ -217,6 +220,8 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const parts = (await namesIn(join(mine, SHELF))).filter((n) => !partsWere.has(n)).length;
   const plugins = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
+  // these say themselves what came back, because an app without its key can't go over the one on the phone
+  const keys = await bringKeys(join(from, 'app', 'apk'), join(data, 'apk'), (p) => now.get(p) ?? p);
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));
   const talks = join(dirname(dirname(from)), TALKS);
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
@@ -232,10 +237,12 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   }
   const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })) });
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-  says.unshift(back || histories || boards || proofs || parts || plugins
-    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins')].filter(Boolean).join(', ')}.`
+  says.unshift(back || histories || boards || proofs || parts || plugins || keys.back
+    ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins'), keys.back && `the ${keys.back === 1 ? 'key' : 'keys'} of ${count(keys.back, 'Android app', 'Android apps')}`].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
   if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');
+  if (keys.waits.length) says.push(`${keys.waits.join(', ')}: the backup has a key for an Android app, but Cairvio isn’t sure that it belongs to this one. It kept the key. Press “Make an app for Android” in that project, and it asks.`);
+  if (keys.two.length) says.push(`${keys.two.join(', ')}: here is another key for the Android app than in the backup. Cairvio keeps both, and nothing changed yet. Press “Make an app for Android” in that project, and it asks which one to use.`);
   if (away.length) says.push(`Not on this computer: ${away.join(', ')}. Open ${away.length === 1 ? 'that project' : 'those projects'} here first, then put the backup back again.`);
   return says;
 }

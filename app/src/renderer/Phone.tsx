@@ -11,7 +11,7 @@ const LIMIT = 'Camera, offline use and your real location can’t be tried over 
 const EXPO_LIMIT = 'You see the messages and errors of the app here. Its requests don’t pass through Cairvio.';
 
 /** The app on the person's own phone: first the code to scan, then what the phone does, as it happens. */
-export function Phone({ opened, qr, onSolve, onPlay, onRoutes, onClear, onStop, onRetry }: { onPlay: (what: Play) => Promise<void>; onRoutes: () => Promise<string[]>; opened: PhoneOpened | null; qr: string | null; onSolve: (e: PhoneEvent) => void; onClear: () => void; onStop: () => void; onRetry: () => void }) {
+export function Phone({ opened, qr, onSolve, onPlay, onRoutes, onClear, onStop, onRetry, onApk }: { /** Makes a file of the app for Android. Only an Expo app can. */ onApk?: (() => void) | undefined; onPlay: (what: Play) => Promise<void>; onRoutes: () => Promise<string[]>; opened: PhoneOpened | null; qr: string | null; onSolve: (e: PhoneEvent) => void; onClear: () => void; onStop: () => void; onRetry: () => void }) {
   /** The address the code was asked for again with. The address changes once a phone comes in, and then the code goes away by itself. */
   const [again, setAgain] = useState<string | null>(null);
   const state = opened?.ok ? opened.state : null;
@@ -26,36 +26,40 @@ export function Phone({ opened, qr, onSolve, onPlay, onRoutes, onClear, onStop, 
         <button className="button small quiet" onClick={onStop}>{opened && !opened.ok ? 'Close' : 'Stop'}</button>
       </header>
       {!opened ? <div className="middle"><span className="soft thinking"><span className="spin" />Getting it ready for your phone</span></div>
-        : !opened.ok ? <Refused opened={opened} onRetry={onRetry} />
-        : opened.state.expo?.native.length ? <NotInGo app={opened.state.expo} />
-        : !phone || showing ? <Scan qr={qr} expo={opened.state.expo} />
+        : !opened.ok ? <Refused opened={opened} onRetry={onRetry} onApk={onApk} />
+        : opened.state.expo?.native.length ? <NotInGo app={opened.state.expo} onApk={onApk} />
+        : !phone || showing ? <Scan qr={qr} expo={opened.state.expo} onApk={onApk} />
         : <>{state?.blind && <p className="limit">Cairvio can’t look into this page. You see its requests here, not its errors. A played location doesn’t reach it.</p>}{!opened.state.expo && <PlayPlace played={opened.state.played ?? null} onPlay={onPlay} onRoutes={onRoutes} />}<Timeline state={opened.state} onSolve={onSolve} /></>}
       {state && !state.expo?.native.length && <p className="limit">{state.expo ? EXPO_LIMIT : LIMIT}</p>}
     </section>
   );
 }
 
-function Refused({ opened, onRetry }: { opened: Extract<PhoneOpened, { ok: false }>; onRetry: () => void }) {
+const ToApk = ({ onApk, main = false }: { onApk: (() => void) | undefined; main?: boolean }) => onApk && <button className={main ? 'button main' : 'button'} onClick={onApk}>Make an app for Android</button>;
+
+function Refused({ opened, onRetry, onApk }: { opened: Extract<PhoneOpened, { ok: false }>; onRetry: () => void; onApk: (() => void) | undefined }) {
   return (
     <div className="middle">
       <strong>{opened.why === 'no-app' ? 'Start your app first, then it can go to your phone' : opened.why === 'no-network' ? 'This computer isn’t on a network your phone can reach' : 'Your app couldn’t go to your phone'}</strong>
       {opened.why === 'no-network' && <span className="soft">Connect it to the same Wi-Fi as your phone.</span>}
       {opened.why === 'failed' && opened.detail && <pre>{opened.detail}</pre>}
       <button className="button" onClick={onRetry}>Try again</button>
+      <ToApk onApk={onApk} />
     </div>
   );
 }
 
 /** Expo Go is a finished app: it runs only the native parts it came with. */
-const NotInGo = ({ app }: { app: ExpoApp }) => (
+const NotInGo = ({ app, onApk }: { app: ExpoApp; onApk: (() => void) | undefined }) => (
   <div className="middle">
     <strong>This app needs a build of its own</strong>
     <span className="soft">Expo Go can’t run {app.native.slice(0, 3).join(', ')}{app.native.length > 3 && ` and ${app.native.length - 3} more`}.</span>
-    <span className="soft">On Android that is free: an APK of your own. Ask the agent to set it up. An iPhone needs Apple’s paid program for it.</span>
+    <span className="soft">On Android that is free, and Cairvio makes it. An iPhone needs Apple’s paid program for it.</span>
+    <ToApk onApk={onApk} main />
   </div>
 );
 
-function Scan({ qr, expo }: { qr: string | null; expo?: ExpoApp | undefined }) {
+function Scan({ qr, expo, onApk }: { qr: string | null; expo?: ExpoApp | undefined; onApk?: (() => void) | undefined }) {
   const old = expo?.sdk && expo.store && expo.sdk !== expo.store ? `Expo Go on an iPhone runs Expo ${expo.store}, and your app uses Expo ${expo.sdk}. ${expo.sdk < expo.store ? 'Have the agent update your app first.' : 'Wait for the new Expo Go, or have the agent go back a version.'}` : null;
   const bar = qr?.indexOf('|') ?? -1;
   const count = qr ? Number(qr.slice(0, bar)) : 0;
@@ -78,6 +82,7 @@ function Scan({ qr, expo }: { qr: string | null; expo?: ExpoApp | undefined }) {
           {expo ? <li>While this is on, others on your Wi-Fi can open the app too. Press Stop when you’re done.</li> : <li>Over Wi-Fi, a phone’s browser blocks your real location, the camera and offline use on this address. Cairvio can play a location instead.</li>}
         </ul>
       </details>
+      {onApk && <div className="or"><span className="soft">Or try the real app on an Android phone, also away from home.</span><ToApk onApk={onApk} /></div>}
     </div>
   );
 }

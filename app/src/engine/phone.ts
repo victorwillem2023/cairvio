@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createServer, request as plainRequest, type ClientRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as safeRequest } from 'node:https';
 import { isIPv4, type AddressInfo } from 'node:net';
@@ -7,6 +7,7 @@ import { pipeline, Transform, type Duplex } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { MOST_EVENTS, type PhoneEvent, type PhoneState, type ServerLine } from '../shared/phone';
 import type { Fix } from '../shared/played';
+import { CODES, isPrivate, lock, page } from './entry';
 import { localAddress } from './live';
 import { serverLine, short, tail, type Heard } from './phone-log';
 import { OWN, watchScript } from './phone-watch';
@@ -30,8 +31,6 @@ export interface DoorOptions {
 }
 type Request = Extract<PhoneEvent, { kind: 'request' }>;
 
-const CODES = `${OWN}in/`;
-const MOST_TRIES = 10;
 const MOST_REPORT = 64 * 1024;
 const MOST_SERVER_LINES = 20;
 /** The phone went to another page before the app had answered. That is no fault of the app. */
@@ -42,7 +41,6 @@ const LEFT = 'The phone stopped waiting for the answer.';
 const VIRTUAL = /vethernet|wsl|docker|vmware|virtualbox|vbox|hyper-v|vpn|tailscale|zerotier|wireguard|hamachi|nordlynx|loopback|bluetooth|^(?:wg|tun|tap|utun|br-|bridge|veth|virbr|ham|ppp|lxc|podman)/i;
 /** VirtualBox names its adapter "Ethernet 2", so its hardware address has to tell. */
 const VIRTUAL_MAC = /^(?:0a:00:27|00:50:56|00:15:5d|02:42)/i;
-const isPrivate = (ip: string) => /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(ip);
 
 /** The address a phone on the same network most likely reaches: a real adapter before a virtual one, a private address before a public one. */
 export function pickAddress(all: Record<string, Pick<NetworkInterfaceInfo, 'address' | 'family' | 'internal' | 'mac'>[] | undefined>): string | null {
@@ -63,8 +61,6 @@ function endToEnd(headers: IncomingHttpHeaders): OutgoingHttpHeaders {
   const drop = new Set([...HOP, ...String(headers.connection ?? '').toLowerCase().split(',').map((n) => n.trim()).filter((n) => n !== 'content-length')]);
   return Object.fromEntries(Object.entries(headers).filter(([k, v]) => v !== undefined && !drop.has(k)));
 }
-const page = (words: string, more = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Cairvio</title><body style="font:18px system-ui;margin:3em 1.5em">${words}${more}</body></html>`;
-const PAGE = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
 const REFUSED = page('<p>Scan the code in Cairvio to open the app here.</p>');
 const DEAD = page('<p>The app doesn’t answer.</p><p>Is it still running on the computer?</p>');
 
@@ -156,8 +152,6 @@ function withScript(tag: string, door: string): Transform {
 }
 const DECODERS: Record<string, () => Transform> = { gzip: createGunzip, 'x-gzip': createGunzip, deflate: createInflate, br: createBrotliDecompress };
 
-const deviceOf = (agent: string) => /iPhone/.test(agent) ? 'iPhone' : /iPad/.test(agent) ? 'iPad' : /Android/.test(agent) ? 'Android phone' : 'Phone';
-const same = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 const failed = (e: PhoneEvent) => e.kind === 'log' ? e.level === 'error'
   : e.kind === 'request' && ((e.failed !== undefined && e.failed !== LEFT) || (e.status ?? 0) >= 500 || (e.use === 'data' && (e.status ?? 0) >= 400));
 
@@ -173,12 +167,9 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   const to = { host: target.hostname.replace(/^\[|\]$/g, ''), port: Number(target.port || (target.protocol === 'https:' ? 443 : 80)) };
   const send = target.protocol === 'https:' ? safeRequest : plainRequest;
 
-  let events: PhoneEvent[] = [], count = 0, closed = false, code = '';
-  const newCode = () => { code = randomBytes(32).toString('base64url'); };
-  newCode();
-  /** The phones that came in, by their cookie, the last one last. */
-  const phones = new Map<string, { device: string; seen: number }>();
-  const tries = new Map<string, { n: number; until: number }>();
+  let events: PhoneEvent[] = [], count = 0, closed = false;
+  const guard = lock({ landing, button: o.pages ? 'Open' : 'Open the app', refused: REFUSED, came: () => { wasLive = true; tell(); } });
+  const { phones, who, answer, comeIn } = guard;
   const open = new Set<{ destroy: () => unknown }>();
   const hold = <T extends Duplex | ClientRequest>(x: T): T => { open.add(x); x.once('close', () => open.delete(x)); return x; };
 
@@ -188,10 +179,10 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   const tell = () => { if (!closed) timer ??= setTimeout(() => { timer = null; o.changed(state()); }, 100); };
   const live = (p: { seen: number }) => Date.now() - p.seen < goneAfter;
   const current = () => { const all = [...phones.values()].reverse(); return all.find(live) ?? all[0]; };
-  let host = '', door = '', cookie = '';
+  let host = '', door = '';
   const state = (): PhoneState => {
     const p = current();
-    return { url: `${door}${CODES}${code}`, phone: p ? { device: p.device, live: !closed && live(p) } : null, events: [...events], errors: events.filter(failed).length, ...(blind ? { blind } : {}) };
+    return { url: `${door}${CODES}${guard.code()}`, phone: p ? { device: p.device, live: !closed && live(p) } : null, events: [...events], errors: events.filter(failed).length, ...(blind ? { blind } : {}) };
   };
   /** A page came through and its script never said a word: it isn't in there, or the page keeps it out. */
   let blind = false, silence: ReturnType<typeof setTimeout> | undefined;
@@ -281,48 +272,6 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
     };
   };
   const why = (e: NodeJS.ErrnoException) => /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT/.test(`${e.code}${e.message}`) ? 'The app doesn’t answer.' : 'The app broke off without an answer.';
-
-  // ---- who may come in
-
-  const who = (req: IncomingMessage) => {
-    for (const part of String(req.headers.cookie ?? '').split(';')) {
-      const at = part.indexOf('=');
-      const p = part.slice(0, at).trim() === cookie ? phones.get(part.slice(at + 1).trim()) : undefined;
-      if (p) return p;
-    }
-    return null;
-  };
-  const answer = (res: ServerResponse, status: number, body: string, headers: OutgoingHttpHeaders = {}) => {
-    res.writeHead(status, { ...PAGE, ...(status >= 400 ? { connection: 'close' } : {}), ...headers });
-    res.end(body);
-  };
-  const comeIn = (req: IncomingMessage, res: ServerResponse, given: string) => {
-    req.resume();
-    const from = req.socket.remoteAddress ?? '', now = Date.now();
-    const known = tries.get(from), t = known && known.until > now ? known : { n: 0, until: now + 60_000 };
-    if (t.n >= MOST_TRIES) return answer(res, 429, page('<p>Too many tries. Wait a minute, then scan the code again.</p>'));
-    if (!same(given, code)) {
-      if (who(req)) return answer(res, 303, '', { location: landing });
-      if (tries.size > 1000) tries.clear();
-      tries.set(from, { ...t, n: t.n + 1 });
-      return answer(res, 403, page('<p>This code was used already.</p><p>Scan the one that is in Cairvio now.</p>'));
-    }
-    if (req.method === 'GET' || req.method === 'HEAD') {
-      // An app that shows a preview of a link only gets this far, so the code is still good for the phone.
-      // No form-action: a browser holds it against every redirect that follows, and the app may send who isn't signed in elsewhere.
-      const nonce = randomBytes(16).toString('base64');
-      return answer(res, 200, page('<form method="post"><button style="font:inherit">Open</button></form>', `<script nonce="${nonce}">document.forms[0].submit()</script>`),
-        { 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'` });
-    }
-    if (req.method !== 'POST') return answer(res, 405, REFUSED);
-    newCode();
-    const mine = randomBytes(32).toString('base64url');
-    phones.set(mine, { device: deviceOf(String(req.headers['user-agent'] ?? '')), seen: now });
-    if (phones.size > 50) phones.delete(phones.keys().next().value!);
-    wasLive = true;
-    tell();
-    answer(res, 303, '', { location: landing, 'set-cookie': `${cookie}=${mine}; HttpOnly; SameSite=Lax; Path=/` });
-  };
 
   /** The page is not to be trusted: only what has the right shape goes on. */
   const report = (body: string) => {
@@ -502,7 +451,7 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
   host = `${address}:${port}`;
   door = `http://${host}`;
   // a cookie is shared by all ports of an address, so each door has a name of its own
-  cookie = `cairvio_${port}`;
+  guard.cookie = `cairvio_${port}`;
 
   let closing: Promise<void> | null = null;
   return {

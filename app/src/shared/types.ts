@@ -1,5 +1,6 @@
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { PhoneOpened, PhoneState } from './phone';
+import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
 import type { StormApi } from './storm';
@@ -1096,6 +1097,24 @@ export interface Api {
     solve(session: string, event: string): Promise<Pointed | null>;
     /** Null once it is off again. */
     onState(cb: (s: PhoneState | null) => void): () => void;
+  };
+  /** An app file for Android of the Expo app in a session. One is made at a time. */
+  apk: {
+    look(session: string): Promise<ApkLook>;
+    /** `key`: what the person said about the key of this app: "new", or the print of the one it is. */
+    make(session: string, key?: string): Promise<ApkLook>;
+    /** It answers once everything the build started is gone. */
+    cancel(): Promise<void>;
+    /** Opens the door for the file that was made last, and shuts any other. */
+    show(session: string): Promise<ApkShown>;
+    shut(): Promise<void>;
+    /** Lets the person point at the folder with the Android tools. */
+    tools(session: string): Promise<ApkLook>;
+    /** Installs Node.js, as when Cairvio starts for the first time. */
+    node(session: string): Promise<ApkLook>;
+    /** Hands what went wrong to the agent of this session, the way `phone.solve` does. */
+    solve(session: string): Promise<Pointed | null>;
+    onState(cb: (s: ApkState) => void): () => void;
   };
   onView(cb: (view: SessionView) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;

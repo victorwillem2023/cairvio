@@ -100,6 +100,7 @@ import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Drawing, Lea
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
+import { Apk, handleApk } from './apk';
 import type { Play } from '../shared/played';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -119,7 +120,8 @@ const door = demo && process.connected ? new Door() : null;
 
 let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
-const phone = new Phone((s) => win?.webContents.send('phone', s ? { ...s, qr: qrOf(s.url) } : null));
+const phone = new Phone((s) => win?.webContents.send('phone', s ? { ...s, qr: qrOf(s.url) } : null), undefined, () => apk.shut());
+const apk: Apk = new Apk({ data: app.getPath('userData'), phone, tell: (s) => win?.webContents.send('apk', s), env: cleanEnv, demo });
 /** This repo's own Cairvio. The exe has a copy of it beside it. */
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
 // practice has plugins and a board of its own, in a folder that goes away with it
@@ -1100,8 +1102,9 @@ handle('app-inside', () => live?.inside() ?? null);
 handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);
 handle('app-moment', async () => forWindow(await live?.moment()));
 async function expoOf(id: string) {
-  const s = sessionOf(id);
-  return findExpo(s.info.beside?.folder || (s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project);
+  const s = sessionOf(id), root = s.info.beside?.folder || (s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project;
+  const found = await findExpo(root);
+  return found && { ...found, root };
 }
 handle('phone-expo', async (id: string) => Boolean(await expoOf(id)));
 handle('phone-open', async (id: string) => {
@@ -1120,12 +1123,21 @@ handle('phone-clear', () => phone.clear());
 handle('phone-play', (id: string, what: Play) => phone.play(what, sessionOf(id).info.project));
 handle('phone-routes', (id: string) => routesOf(sessionOf(id).info.project));
 handle('phone-solve', async (id: string, event: string) => {
-  const s = sessionOf(id), found = await phone.note(String(event), join(notes, id));
+  return solve(id, await phone.note(String(event), join(notes, id)), 'Something went wrong in the app on my phone. Find out why, and fix it.');
+});
+async function solve(id: string, found: PointedAt | null, words: string) {
+  const s = sessionOf(id);
   if (!found) throw Error('That is gone from the list.');
   // a question that waits for an answer, or work under way, is not swept aside for this
   if (s.info.state !== 'quiet') return forWindow(found);
-  await say(id, 'Something went wrong in the app on my phone. Find out why, and fix it.', [found]);
+  await say(id, words, [found]);
   return null;
+}
+handleApk(handle, apk, {
+  copy: Boolean(door), notes: (id) => join(notes, id), hand: solve,
+  where: async (id) => { const found = await expoOf(id); return found && { project: sessionOf(id).info.project, root: found.root, part: relative(found.root, found.folder) }; },
+  pickFolder: async (now) => (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where are the Android tools?', defaultPath: now })).filePaths[0]) || null,
+  node: async () => demo || fetchNeeded(missing().find((n) => n.program === 'node')!),
 });
 /** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
 const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
@@ -1147,7 +1159,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => win?.flashFrame(false));
-  win.on('closed', () => { win = null; live = null; void phone.close(); void scanWay.close(); });
+  win.on('closed', () => { win = null; live = null; void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -1200,7 +1212,7 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); });
+  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);

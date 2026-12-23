@@ -57,6 +57,14 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Your app can go to your phone.** "On your phone" shows a code to scan, on the same Wi-Fi. Only then `src/engine/phone.ts` opens a port on your network. It leads to the app you have open and to nothing else, and
   only a phone that scanned the code gets in, but it is plain http: who listens in on your Wi-Fi can read along and get in too. It shuts when you press Stop, open the debug panel, go to another session or app, or close the window, and soon after the app itself stays away. An Expo app
   opens in Expo Go instead, from its own dev server: while that is on, others on your Wi-Fi can open it too. A live copy of Cairvio never opens a port for a phone.
+- **An Expo app can become a real app for Android.** "Make an app for Android" in that same column makes one file (an APK), and a code to scan brings it to the phone. `src/engine/apk.ts` builds it in a copy
+  in `.cvapk` in your home folder, with a short path because Windows needs that, so your project's folder never changes. The copy holds your `.env` too, and stays for the next time: throw `.cvapk` away and only time is lost.
+  With a long name, or one with spaces, that folder is `C:\cvapk`, closed to the other accounts of the computer. Cairvio touches nothing in a folder that it didn't make itself.
+  The Android tools stand in `cairvio-android` in your home folder, or where you say. Cairvio says what is missing there, and doesn't fetch it.
+- **Each app has a key of its own.** `src/engine/apk-key.ts` makes it once and never writes over it: with another key, Android refuses the new version until the old one is gone, with its data. The build never
+  sees the key, since the file is signed afterwards. Key and password stand together, readable, in the program's own folder and in your backup, because a lock of this computer would make the backup worthless. So keep that backup to yourself.
+  A lost key stays in every next backup. When a project was moved, another app stands in its folder, or a backup brings a second key, Cairvio asks which one is right and keeps the other.
+- **The file leaves through a door of its own.** `src/engine/apk-door.ts` gives that one file, on your own network, to who scanned the code. It closes after a quarter of an hour, but not halfway through a download. One door is open at a time.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.

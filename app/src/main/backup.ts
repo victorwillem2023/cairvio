@@ -57,7 +57,7 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     const when = (at: number) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     const { response } = await dialog.showMessageBox(w, {
       type: 'question', title: 'Cairvio', message: found.length > 1 ? 'Which backup do you want back?' : 'Put this backup back?', noLink: true, defaultId: 0, cancelId: found.length,
-      detail: found.map((f) => `${f.computer}, ${when(f.at)}: ${f.projects} ${f.projects === 1 ? 'project' : 'projects'} and ${f.sessions} ${f.sessions === 1 ? 'session' : 'sessions'}.`).join('\n'),
+      detail: found.map((f) => `${f.computer}, ${when(f.at)}: ${f.projects} ${f.projects === 1 ? 'project' : 'projects'} and ${f.sessions} ${f.sessions === 1 ? 'session' : 'sessions'}${f.keys ? `, and the ${f.keys === 1 ? 'key of 1 Android app' : `keys of ${f.keys} Android apps`}` : ''}.`).join('\n'),
       buttons: [...found.map((f) => (found.length > 1 ? `${f.computer}, ${when(f.at)}` : 'Put it back')), 'Cancel'],
     });
     const from = found[response]?.from;

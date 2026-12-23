@@ -44,7 +44,7 @@ export class Phone {
   private looks: ReturnType<typeof setInterval> | undefined;
 
   /** `patience`: how long the app may be away, as it is when it starts again, before the door shuts. */
-  constructor(private readonly tell: (s: PhoneState | null) => void, private readonly patience = 15_000) {}
+  constructor(private readonly tell: (s: PhoneState | null) => void, private readonly patience = 15_000, /** Shuts the door for an app file, that never stands open beside this one and never outlives it. */ private readonly other: () => Promise<void> | undefined = () => undefined) {}
 
   private fresh() { return new Player(() => { if (this.door) this.tell(this.with(this.door.state())); }); }
   private with(s: PhoneState): PhoneState { return { ...s, played: this.player.state() }; }
@@ -100,6 +100,7 @@ export class Phone {
 
   async close() {
     this.nth++;
+    const other = this.other();
     this.starting?.abort();
     this.starting = null;
     this.to = null;
@@ -107,9 +108,9 @@ export class Phone {
     const { door } = this;
     this.door = null;
     this.player = this.fresh();
-    if (!door) return;
-    this.tell(null);
-    await door.close();
+    if (!door && !other) return;
+    if (door) this.tell(null);
+    await Promise.all([door?.close(), other]);
   }
 
   /** The window opens the app at this address now. The door stays only when that is the same app. Null: it finds none just now, as while an app starts again; `watch` decides how long that may last. */

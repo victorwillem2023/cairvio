@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
@@ -166,6 +166,40 @@ describe('the studio', () => {
     await quiet(studio, id);
     expect(studio.get(id)).toMatchObject({ state: 'ready', notes: [{ text: 'Bigger' }] });
     expect(studio.get(id).why).toBeUndefined();
+  });
+
+  it('starts one round when it is asked twice at once, and Stop stops that one', async () => {
+    const rounds: AbortSignal[] = [];
+    const plain = practiceDrawer(0);
+    const { studio } = studioWith(async (w) => { if (w.three) { await plain(w); return; } rounds.push(w.stop.signal); await new Promise((r) => w.stop.signal.addEventListener('abort', r)); });
+    const id = studio.make('/p', 'post', 'A picture');
+    await quiet(studio, id);
+    const v = studio.get(id).rounds[0]!.versions[0]!.id;
+    const both = await Promise.allSettled([studio.again(id, v, 'warmer', false), studio.again(id, v, 'colder', false)]);
+    expect(both.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    await vi.waitFor(() => { expect(rounds).toHaveLength(1); });
+    studio.stop(id);
+    await quiet(studio, id);
+    expect(rounds.map((s) => s.aborted)).toEqual([true]);
+    // stopped before it really began
+    const early = studio.again(id, v, 'warmer', false);
+    studio.stop(id);
+    await early;
+    expect(studio.get(id).state).toBe('ready');
+    expect(rounds).toHaveLength(1);
+  });
+
+  it('gives the place back when a round can’t start', async () => {
+    const { studio } = studioWith(practiceDrawer(0));
+    const id = studio.make('/p', 'post', 'A picture');
+    await quiet(studio, id);
+    const v = studio.get(id).rounds[0]!.versions[0]!.id, file = studio.file(id, v), was = readFileSync(file);
+    rmSync(file);
+    await expect(studio.again(id, v, 'warmer', false)).rejects.toThrow();
+    writeFileSync(file, was);
+    await studio.again(id, v, 'warmer', false);
+    await quiet(studio, id);
+    expect(studio.get(id).rounds).toHaveLength(2);
   });
 
   it('hands the picked drawing over as files, not as words of the person', () => {

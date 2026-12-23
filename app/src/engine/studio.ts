@@ -109,12 +109,16 @@ export class Studio {
     const v = this.version(id, version);
     const notes = d.notes.filter((n) => n.version === version);
     if (!words.trim() && !notes.length && !three) throw Error('Say what should change first.');
-    const html = await this.html(id, version);
-    void this.round(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version);
+    // its place is taken before the wait, or two quick requests would both start
+    const stop = new AbortController();
+    this.busy.set(id, stop);
+    let html: string;
+    try { html = await this.html(id, version); } catch (e) { this.busy.delete(id); throw e; }
+    if (stop.signal.aborted) { this.busy.delete(id); return; }
+    void this.round(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version, stop);
   }
 
-  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string) {
-    const stop = new AbortController();
+  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController()) {
     this.busy.set(id, stop);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
     const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(version ? { from: version } : {}), versions: [] };

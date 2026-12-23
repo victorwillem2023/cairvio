@@ -3,7 +3,8 @@
 // test suite (tests/kit + tests/modules), script size & top-level stretch checks, aged-fact checks,
 // typecheck across all 9 modules + runtime declarations, packed tarball dry-run, and slow skill tests.
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { lines } from '../payload/workflow/tools/lib/text.mjs';
@@ -11,14 +12,24 @@ import { runKitSuite } from './selftest-kit.mjs';
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
+/** What a failed check said: from the test runner's list of failures on, so that every failed test shows, else its last lines. */
+function failureText(out) {
+  const all = out.trim().split('\n');
+  const from = all.findIndex(l => l.includes('failing tests:'));
+  return (from < 0 ? all.slice(-40) : all.slice(from, from + 300)).join('\n');
+}
+
 function runCheck(label, args) {
   const r = spawnSync(process.execPath, args, { cwd: kit, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
   const ok = r.status === 0;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : `\n${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split('\n').slice(-40).join('\n')}`}`);
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : `\n${failureText(`${r.stdout ?? ''}${r.stderr ?? ''}`)}`}`);
   if (!ok) process.exit(1);
 }
 
 async function main() {
+  // Windows can give the temp folder by its short name (GitHub's runner: C:\Users\RUNNER~1), while git answers with the long
+  // one; a test comparing the two would fail on the name alone, so every check gets the long name.
+  if (process.platform === 'win32') process.env.TEMP = process.env.TMP = realpathSync.native(tmpdir());
   runCheck('Cairvio & tooling tests (tests/)', ['--test', 'tests/*.test.mjs']);
   runCheck('slow skill tests (tests/slow/)', ['--test', 'tests/slow/*.test.mjs']);
   const suite = runKitSuite(kit);

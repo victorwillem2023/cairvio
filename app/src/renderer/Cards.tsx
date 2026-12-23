@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { Menu, type Item } from './Menu';
 import { Mark } from './Sidebar';
+import { TryCard } from './Spike';
 
 const { cairvio } = window;
 
@@ -108,6 +109,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
   useEffect(() => { void cairvio.agents().then(setAgents); }, []);
+  const [first, setFirst] = useState<Card | null>(null);
   const [find, setFind] = useState('');
   /** The skill the words in the box are for; empty builds it. */
   const [box, setBox] = useState('');
@@ -130,7 +132,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
   const seen = (spots: Spot[]) => (words ? spots.filter((s) => `#${s.card.number} ${s.card.title}`.toLowerCase().includes(words)) : spots);
   const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => onOpen(session ? session.id : await cairvio.begin({ project: project.path, card }));
   const skill = async (name: string, said?: string, title?: string) => onOpen(await cairvio.begin({ project: project.path, ...ask(name, said, title) }));
-  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => void skill(name, String(card.number), card.title) } : {}) };
+  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => (name === 'spike' ? setFirst(card) : void skill(name, String(card.number), card.title)) } : {}) };
   const later = seen(board.later);
   const { goal, places } = advice ?? {};
 
@@ -181,6 +183,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
           {!words && <Shipped project={project} onOpen={onOpen} />}
         </div>
       </div>
+      {first && <TryCard project={project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
         <Composer placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Or say what you want to make'} {...(project.cairvio ? { before: <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" /> } : {})}
           onSend={async (text) => { setBox(''); if (box) await skill(box, text); else onOpen(await cairvio.begin({ project: project.path, text })); }} />

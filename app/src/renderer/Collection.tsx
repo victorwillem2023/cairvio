@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Drawing, Look, Made, MadeBy, Project } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
+import { IdeasShelf } from './Spike';
 import { Sheet } from './Studio';
 import { versionsIn } from './versions';
 
@@ -14,7 +15,7 @@ export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const count = (n: number) => (n > 1 ? <small>{n} versions</small> : null);
 
 /** Everything the sessions of a project made, in one place, with the versions of one thing behind each other. */
-export function Collection({ project, onSession, onPage, onDrawing, onArchitecture, onBack }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onArchitecture: () => void; onBack: () => void }) {
+export function Collection({ project, onSession, onPage, onDrawing, onArchitecture, onIdeas, onBack }: { project: Project; onSession: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onArchitecture: () => void; onIdeas: () => void; onBack: () => void }) {
   const [all, setAll] = useState<MadeBy[] | null>(null);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [looks, setLooks] = useState<Look[]>([]);
@@ -65,6 +66,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
             </ul>
           </section>
         )}
+        {!kind && <IdeasShelf project={project.path} onAll={onIdeas} onSession={onSession} onPage={onPage} />}
         {drawings.length > 0 && (!kind || kind === 'drawing') && (
           <section className="shelf made drawings">
             <h2>From the Studio</h2>

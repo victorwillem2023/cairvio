@@ -106,6 +106,7 @@ export function advise(said: { health: string; fit: string; proposals: string; d
 export const STARTS: Record<Exclude<Advised['do'], 'decide'>, string> = {
   'find-map': '/work Cairvio can’t find the map of my app’s modules anymore. Find out where it went, and show me a plan to put it back.',
   'review-map': '/arch design',
+  'one-home': '/work Two pieces of my code do the same job. Look at both, and show me a plan to make them one that keeps everything working the same.',
   'review-part': '/anatomy This part keeps asking for work. Draw me how it is built now and how it could be, and let me choose.',
 };
 

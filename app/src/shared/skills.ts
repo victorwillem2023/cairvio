@@ -16,7 +16,7 @@ export const SKILLS: Skill[] = [
   { name: 'spec', about: 'Write a plan without building it', needs: 'A card number', card: 'Plan it without building' },
   { name: 'estimate', about: 'What would this really take?', needs: 'A card number or an idea', card: 'What would it really take?' },
   { name: 'shape', about: 'Is this idea worth building?', needs: 'The idea', card: 'Is it worth building?' },
-  { name: 'spike', about: 'Try something out and throw it away', needs: 'The question', card: 'Try it out first' },
+  { name: 'spike', about: 'Try something out and throw it away', needs: 'What do you want to find out?', card: 'Try it out first', box: 'Try it out first' },
   { name: 'ui', about: 'Design a screen, or look for a style', needs: 'A card number, or “look”' },
   { name: 'debug', about: 'Find out why something goes wrong', needs: 'What you saw', box: 'Find out why it goes wrong' },
   { name: 'check', about: 'Run the checks and say what failed' },

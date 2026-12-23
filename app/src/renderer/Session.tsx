@@ -8,11 +8,15 @@ import { Diff } from './Diff';
 import { Icon } from './Icon';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
-import { IntentCard } from './Points';
+import { Promises } from './Promises';
 import { EffectCard } from './Shape';
 import { ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
 import { SecondCard } from './Second';
+import { ReplayCard } from './Replay';
+import { TryItCard } from './TryIt';
+import { VerdictCard } from './Verdict';
+import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
 import { Easel } from './Studio';
 
@@ -39,7 +43,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
   const lastChange = view.items.findLast((it) => it.kind === 'changes');
 
   // only the app on top asks its engines for something, and only while its own work isn't on main yet
-  const engines = linked.some((l) => l.root && l.path === view.project) && !view.stages.includes('commit') ? linked.filter((l) => !l.root && l.path) : [];
+  const engines = linked.some((l) => l.root && l.path === view.project) && !view.stages.includes('commit') && !view.spike ? linked.filter((l) => !l.root && l.path) : [];
   const [adding, setAdding] = useState(false);
   const waiter = sessions.find((s) => s.id === view.waiting);
 
@@ -50,6 +54,12 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
   const [pointed, setPointed] = useState<Pointed[]>([]);
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
+
+  // open once there is something in it to see, unless the person folded it away
+  const { promised } = view;
+  const [folded, setUnfolded] = useState<boolean | null>(null);
+  const unfolded = folded ?? (!busy && promised?.open === true);
+  const watch = () => { if (!app) { setPage(undefined); setApp(true); } };
 
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
@@ -63,7 +73,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
     <main className={app ? 'main split' : 'main'}>
       <div className="talk">
       <header className="top">
-        <h1>{view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
+        <h1>{view.spike ? 'Trying an idea first' : view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
         {engines.length > 0 && <button className="button quiet" title="Change an engine first" aria-expanded={adding} onClick={() => setAdding(!adding)}><Icon name="shape" />Change an engine first</button>}
         {view.app && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
@@ -71,7 +81,8 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
       </header>
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
-      {view.card && <Rail reached={view.stages} />}
+      {view.spike ? <SpikeTop view={view} spike={view.spike} /> : view.card && <Rail reached={view.stages} />}
+      {promised && <Promises session={view.id} view={promised} trying={view.trying} busy={busy} open={unfolded} onOpen={setUnfolded} onWatch={watch} />}
       <div className="scroll" onScroll={(e) => {
         // only scrolling up lets go of the end, not a timeline that got longer
         const el = e.currentTarget;
@@ -83,7 +94,11 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }
         }}>
-          {view.items.filter((it, i) => !onlyProof(it, view.items[i + 1])).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} asking={q?.kind === 'differs'} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}</Fragment>)}
+          {view.items.filter((it, i) => it.kind !== 'intent' && !onlyProof(it, view.items[i + 1]) && !(view.spike && i === 0 && it.kind === 'you')).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || view.spike ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}</Fragment>)}
+          {view.trying && <TryItCard session={view.id} trying={view.trying} promises={promised?.rows} onWatch={watch} />}
+          {view.replayed && <ReplayCard session={view.id} now={view.replayed} />}
+          {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} />}
+          {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.live && <li className="say"><Markdown text={view.live} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}
@@ -119,14 +134,14 @@ function Rail({ reached }: { reached: Stage[] }) {
 }
 
 /** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
-function Row({ session, item, last, busy, asking, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; asking: boolean; agent: Agent; other?: Agent }) {
+function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Agent }) {
   switch (item.kind) {
     case 'you': return <li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li>;
     case 'say': return <li className="say"><Markdown text={item.text} /></li>;
-    case 'plan': return <Plan item={item} view={view} />;
+    case 'plan': return view?.spike ? <li className="say"><Markdown text={item.text} /></li> : <Plan item={item} view={view} />;
     case 'changes': return <ChangesCard session={session} changes={item.changes} {...(other ? { other } : {})} />;
     case 'effect': return <EffectCard effect={item.effect} />;
-    case 'intent': return <IntentCard state={item.state} points={item.points} asking={asking} />;
+    case 'intent': return null; // the promises on top show it
     case 'second': return <SecondCard session={session} item={item} agent={agent} busy={busy} />;
     case 'checks': return <Checks checks={item.checks} tries={item.tries} />;
     case 'review': return <Review rounds={item.rounds} />;
@@ -134,6 +149,7 @@ function Row({ session, item, last, busy, asking, agent, other, view }: { view?:
     case 'stage': return <li className="stage"><Icon name="ok" />{REACHED[item.stage]}</li>;
     case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(NAMES[item.by ?? agent].short)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
+    case 'back': return <li className="stage"><Icon name="reload" />Cairvio sent it back once to tidy up<span className="dim">{item.facts.join(', ')}</span></li>;
     case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
     case 'work': return <Work steps={item.steps} open={last && busy} />;
   }

@@ -5,13 +5,17 @@ import { session, shell, WebContentsView, type BrowserWindow } from 'electron';
 import { localAddress } from '../engine/live';
 import { stillOf, type Screen } from '../engine/screen';
 import { screenOf } from './snapshot';
-import type { AppState, Place, Pointed } from '../shared/types';
+import type { AppState, Place, Pointed, TryRun, TryTest } from '../shared/types';
+import { drive } from './drive';
 import { partsAt, pick, type Picked } from './pick';
 
 const WORLD = 1207;
 const MAX_ERRORS = 20;
 /** What a copy of a screen may bring along. */
 const MOST_FILES = 80, MOST_BYTES = 5 << 20;
+
+/** Where an app of this project keeps its sign-in and what it saved. */
+const placeOf = (project: string) => `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
 
 /** The part of the picture around what was clicked, wide enough to recognise the place. */
 function around(box: Record<string, number>, zoom: number, size: { width: number; height: number }): Electron.Rectangle {
@@ -36,6 +40,7 @@ export class LiveApp {
   private place: Place | null = null;
   private covered = false;
   private notes = '';
+  private driving = false;
 
   constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void) {}
 
@@ -43,7 +48,7 @@ export class LiveApp {
   async open(url: string, project: string, notes: string) {
     this.close();
     this.notes = notes;
-    const partition = `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
+    const partition = placeOf(project);
     const own = session.fromPartition(partition);
     own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
     const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -53,13 +58,13 @@ export class LiveApp {
     const stay = (e: { preventDefault: () => void }, to: string) => {
       if (localAddress(to)) return;
       e.preventDefault();
-      if (/^https:\/\//.test(to)) void shell.openExternal(to);
+      if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
     };
     page.on('will-navigate', (e) => stay(e, e.url));
     page.on('will-redirect', (e) => { if (e.isMainFrame) stay(e, e.url); });
     page.setWindowOpenHandler(({ url: to }) => {
       if (localAddress(to)) void page.loadURL(to);
-      else if (/^https:\/\//.test(to)) void shell.openExternal(to);
+      else if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
       return { action: 'deny' };
     });
     page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.errors = []; this.pointing = false; this.news(); } });
@@ -182,6 +187,29 @@ export class LiveApp {
     const page = this.view!.webContents;
     const key = await page.insertCSS(`* { visibility: hidden !important } ${parts} { visibility: visible !important }`);
     try { await new Promise((r) => setTimeout(r, 120)); return await page.capturePage(); } finally { await page.removeInsertedCSS(key); }
+  }
+
+  /** The address the app was opened at, which answered then. */
+  get opened(): string | null { return this.view ? this.url : null; }
+
+  /** What the app shows now, when that is the page behind this link. */
+  async pictureOf(link: string): Promise<{ title: string; shot: Electron.NativeImage } | null> {
+    const page = this.view?.webContents;
+    if (!page || !this.shown || page.isLoading() || page.getURL().replace(/\/$/, '') !== link.replace(/\/$/, '')) return null;
+    return { title: page.getTitle(), shot: await page.capturePage() };
+  }
+
+  /** The app is on the screen, so there is something to watch. */
+  get shown(): boolean { return Boolean(this.view && this.place && !this.covered); }
+
+  /** Does a test in the app while the person watches. A link that leads off this computer stays shut meanwhile. */
+  async try(test: TryTest, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>): Promise<TryRun> {
+    const page = this.view?.webContents;
+    if (!page) return { state: 'stuck', steps: 0, why: 'Your app isn’t running.' };
+    if (this.pointing) await this.run('window.cairvioPick?.stop()');
+    this.driving = true;
+    try { return await drive(test, { ...how, page, run: (code) => this.run(code), faults: () => this.errors }); }
+    catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; }
   }
 
   /** The page's own errors, to hand to the agent. */

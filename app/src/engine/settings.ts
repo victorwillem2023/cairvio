@@ -44,7 +44,7 @@ export async function readSettings(project: string): Promise<Settings | null> {
 }
 
 /** Sessions start from what is committed on main, so the rules only count once they are there. */
-async function blocked(project: string): Promise<string | undefined> {
+export async function blocked(project: string): Promise<string | undefined> {
   const branch = (await git(project, ['symbolic-ref', '--short', 'HEAD']).catch(() => '')).trim();
   const main = (await git(project, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim().replace(/^origin\//, '');
   return branch && (main ? branch === main : branch === 'main' || branch === 'master') ? undefined : 'The project folder isn’t on its main branch now, so rules can’t be saved.';

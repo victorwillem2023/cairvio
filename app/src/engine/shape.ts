@@ -15,10 +15,10 @@ interface Shape { /** Every file with the packages it uses. */ outside: Map<stri
 const CODE = /\.(?:[mc]?[jt]sx?|vue|svelte|rs|py|go)$/;
 // "build" is made by a program beside src, and a part of the app like any other inside it
 const NOT_APP = /^(?:workflow|scripts|tools|\.[^/]+)\/|(?:^|\/)node_modules\/|^(?:(?!src\/)[^/]+\/)*(?:dist|build|out|target)\/|\.d\.[mc]?ts$|(?:^|\/)[^/]+\.config\.\w+$/;
-const isApp = (f: string) => CODE.test(f) && !NOT_APP.test(f) && !FOLLOWS.test(f);
+export const isApp = (f: string) => CODE.test(f) && !NOT_APP.test(f) && !FOLLOWS.test(f);
 
 /** Every file of a tree that `want` picks, read in one go. */
-async function filesAt(project: string, tree: string, want: (path: string) => boolean): Promise<Map<string, string>> {
+export async function filesAt(project: string, tree: string, want: (path: string) => boolean): Promise<Map<string, string>> {
   const list = (await git(project, ['ls-tree', '-r', '-z', '--full-tree', tree])).split('\0').flatMap((l) => {
     const m = /^100\d+ blob (\w+)\t(.+)$/s.exec(l);
     return m && want(m[2]!) ? [[m[2]!, m[1]!] as const] : [];

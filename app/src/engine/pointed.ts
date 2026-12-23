@@ -27,9 +27,24 @@ const SWAPPED = '\n\nWhich point, and what I want instead, is in this file (read
 /** A point of the plan the person wants in another way. */
 export const SWAP_FILE = /^instead-\d+\.json$/;
 
+const WRONG = '\n\nWhat was tried, and where it went wrong, is in this file (read it first):\n';
+/** A test in the running app that went wrong. */
+export const WRONG_FILE = /^tried-\d+\.json$/;
+
+const RAN = '\n\nThe input, and what came out before and now, is in this file (read it first):\n';
+/** An example that gave something the person doesn't want. */
+export const RAN_FILE = /^example-\d+\.json$/;
+
+const MISSED = '\n\nWhat I asked for is in this file (read it first):\n';
+/** Something the person asked for that the plan doesn't have. */
+export const MISSED_FILE = /^missed-\d+\.json$/;
+
 const DRAWN = '\n\nThe drawing I picked is in these files (read them first):\n';
 /** The drawing the person picked in the studio, and pictures of it. */
 export const DRAWN_FILE = /^drawing-\d+/;
+
+const TRIED = '\n\nHow the window shows this spike:\n';
+export const withTried = (text: string, about: string) => `${text}${TRIED}${about}`;
 
 export const withPointed = (text: string, files: string[]) => (files.length ? `${text}${LINE}${files.map((f) => `- ${f}`).join('\n')}` : text);
 export const withChoices = (text: string, file: string) => `${text}${CHOICES}- ${file}`;
@@ -37,8 +52,11 @@ export const withChoices = (text: string, file: string) => `${text}${CHOICES}- $
 export const withRemarks = (text: string, file: string) => `${text}${REMARKS}- ${file}`;
 export const withHanded = (text: string, file: string) => `${text}${HANDED}- ${file}`;
 export const withSwap = (text: string, file: string) => `${text}${SWAPPED}- ${file}`;
+export const withWrong = (text: string, file: string) => `${text}${WRONG}- ${file}`;
+export const withRan = (text: string, file: string) => `${text}${RAN}- ${file}`;
+export const withMissed = (text: string, file: string) => `${text}${MISSED}- ${file}`;
 export const withDrawing = (text: string, files: string[]) => `${text}${DRAWN}${files.map((f) => `- ${f}`).join('\n')}`;
 export const withMeasured = (text: string, file: string) => `${text}${MEASURED}- ${file}`;
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!;
+export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!;

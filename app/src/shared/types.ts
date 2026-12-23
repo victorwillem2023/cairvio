@@ -77,6 +77,21 @@ export interface Way { what: string; good: string; bad: string }
 /** A point of the plan the person changed later. */
 export interface Swap { point: string; to: string }
 
+/** Who does a step of an idea: the person, a screen, the app's own rules, what it keeps, something outside the app, or what comes out. */
+export type Actor = 'you' | 'screen' | 'rule' | 'data' | 'outside' | 'result';
+/** `gives`: what goes on to the next one. `where`: the file and line that do it. */
+export interface IdeaStep { who: string; kind: Actor; say: string; gives?: string; where?: string }
+export interface Option extends Way { chosen?: true }
+/** What an agent answers when the person doubts a choice, both sides of it. */
+export interface Challenge { at: number; doubt: string; keep: string[]; change: string[]; ways: Way[]; advice: string; /** The person looked at it and left it as it is. */ kept?: true }
+/** `page`: the page of the project that says so. Left out: an agent saw it in the code. */
+export interface Decision { about: string; options: Option[]; page?: string; where?: string; challenge?: Challenge }
+/** Something the app does for a person: the idea, how it goes, and what was decided for it. `old`: its code changed since. */
+export interface Idea { name: string; idea: string; steps: IdeaStep[]; decisions: Decision[]; old?: true }
+/** `written`: the choices the project wrote down itself. `reading`: an agent is busy with it now. */
+export interface Ideas { at?: number; ideas: Idea[]; written: { title: string; path: string }[]; reading?: true }
+export interface CodeAt { path: string; from: number; text: string }
+
 /** One thing you asked (or a page says), beside what the code does. */
 export interface Point {
   asked: string;
@@ -85,7 +100,24 @@ export interface Point {
   where?: string;
   /** Which side you said is right. */
   right?: 'asked' | 'code';
+  /** The promise it is about, by its id. */
+  promise?: string;
+  /** A test in the project that checks it, by the name it has there. */
+  test?: { name: string; at: string };
 }
+/** Something the person will notice in the app once the work is done. `point`: the point of the plan it says; `asked`: the person asked it, and the plan doesn't have it; `test`: the name the spec gives its test. */
+export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string }
+/** `from`: the mark of the plan, the spec or the request they were taken from. */
+export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true }
+/** What shows that a promise is kept. `code`: read back by someone who didn't know it was asked. */
+export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; at: string } | { by: 'film'; test: number; of: TryTest } | { by: 'ran'; input: string; after: string };
+/**
+ * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
+ * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
+ */
+export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true }
+/** All promises of a session. `now`: what is being read; `open`: there is something in it for the person to see. */
+export interface PromiseView { rows: PromiseRow[]; now?: 'finding' | 'reading'; failed?: true; open: boolean }
 /** The code read back by an agent that didn't know the request, and laid beside it. */
 export interface Intent {
   /** The change it read. */
@@ -93,6 +125,8 @@ export interface Intent {
   points: Point[];
   /** What you accepted earlier, so it is not asked again. */
   kept: string[];
+  /** The promises where you let the code decide, in earlier readings. */
+  settled?: Point[];
 }
 
 /** A place in the code, or an area of the app, that Cairvio's numbers point at. `weight`: how bad, among spots of its kind. */
@@ -117,7 +151,72 @@ export interface Effect {
   /** The parts it changed, and the parts that use what changed without being changed themselves. */
   parts: string[];
   usedBy: Neighbour[];
+  grow?: Grow;
+  proof?: Proof;
+  /** Comes later than the rest, because the app has to be built for it. */
+  pace?: Pace;
 }
+
+/** One rule that got looser: the old and the new value when Cairvio's line could be read. `id`: how the project's own list knows it. */
+export interface LooseRule { id: string; say: string; before?: string; after?: string }
+/**
+ * What a change reaches that main doesn't. `key`: the code it was read from; `unlisted`: the project keeps a list, and it isn't on it;
+ * `no`: its licence forbids it here; `away`: the code reads it and git doesn't hold it; `unread`: what nobody could look at this time.
+ */
+export interface Reach { key: string; hosts: { host: string; parts: string[]; unlisted?: true }[]; data: { folder: string; files: string[]; no?: true; away?: true }[]; rules: LooseRule[]; unread?: 'rules' | 'all' }
+export type ReachAsk = ({ what: 'host' } & Reach['hosts'][number]) | ({ what: 'data' } & Reach['data'][number]) | { what: 'rules'; rules: LooseRule[] };
+
+/** Something outside the app that it uses: a service, or data somebody made. */
+export interface Source {
+  id: string;
+  kind: 'web' | 'data';
+  name: string;
+  tone: 'good' | 'look' | 'no';
+  say: string;
+  hosts: { host: string; ok: boolean }[];
+  files: string[];
+  /** The parts of the app that use it. */
+  parts: string[];
+  /** Whether it may be used in this app. `free`: the app is only for its maker; `none`: the app takes nothing from it. */
+  may: 'yes' | 'no' | 'unchecked' | 'free' | 'none';
+  licence?: string;
+  terms?: string;
+  credit?: string;
+  can: ('allow' | 'look' | 'out')[];
+}
+/** A limit with what was really measured. Without `value` nobody measured it. */
+export interface Gauge { id: 'weight' | 'speed' | 'size'; value?: number; limit?: number; unit: string; at?: number; note?: string; rows: { name: string; value?: number; limit?: number; was?: number; /** The limit when today becomes the measure. */ next?: number }[]; take?: true; /** The app changed after it was measured. */ stale?: true }
+/** Exceptions that were there before a rule. `was`: how many there were, oldest first; no `items`: never counted. */
+export interface OldOnes { id: 'layers' | 'sizes' | 'copies' | 'unused'; items?: { id: string; say: string; where: string[] }[]; was: number[]; /** How many Cairvio counted later, when that is fewer than were accepted. */ now?: number }
+export interface Allowing {
+  /** Without it the project doesn't use Cairvio. */
+  on: boolean;
+  listed: boolean;
+  sources: Source[];
+  gauges: Gauge[];
+  old: OldOnes[];
+  loose: { session: string; title: string; rules: LooseRule[] }[];
+  parts: { path: string; name: string; files: number; own: boolean }[];
+  /** Why nothing can be saved now. */
+  why?: string;
+  measuring?: true;
+}
+/** What the project file becomes when the person says yes: the lines that go and come, and how many others then still wait. */
+export interface AllowPlan { file: string; gone: string[]; came: string[]; stamp: string; left: number }
+
+/** Whether a change leaves the code ready to grow. */
+export interface Grow {
+  /** What it wrote a second time, and what was there. `where` is said to the person, `at` to the agent. */
+  again: { kind: 'code' | 'rule'; name: string; like: string; where: string[]; at: string[] }[];
+  /** Files that went over the most a file may hold, or grew past it. */
+  big: { file: string; at: string; lines: number; most: number; was?: number }[];
+  /** Packages the app didn't use before. */
+  packages: string[];
+}
+/** What Cairvio says about the proof of a change. `early`: the project is still a prototype; `timed`: the checks on speed that are due for it. */
+export interface Proof { untested: boolean; early: boolean; timed: ('page weight' | 'speed')[] }
+/** How fast the pages open. `kb`: what a page downloads before it works; the times are of a slow phone, as Cairvio says them. */
+export interface Pace { worse: { say: string; where: string[] }[]; pages: { name: string; kb?: number; most?: number; first?: string; usable?: string; tap?: string; compared?: true }[] }
 
 /** A part of the app as the architecture page shows it. `long`: its very long functions; `tied`: its files that need each other in a circle. */
 export interface Part { name: string; files: { path: string; name: string; users: number }[]; long: number; tied: number; fresh?: boolean; /** The big part it is in. */ group?: string }
@@ -154,8 +253,8 @@ export interface Leg { session: string; repo: string; name: string; before?: str
 /** A review Cairvio's numbers ask for. */
 export interface Advised {
   id: string;
-  do: 'find-map' | 'review-map' | 'review-part' | 'decide';
-  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent';
+  do: 'find-map' | 'review-map' | 'review-part' | 'one-home' | 'decide';
+  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent' | 'twin';
   weight: number;
   title: string;
   facts: string[];
@@ -164,6 +263,8 @@ export interface Advised {
   /** The page to read before deciding. */
   page?: string;
   around?: Around;
+  /** The places it is about, for the agent. */
+  spots?: string[];
 }
 
 /** The look of the app at a moment its colours or its taste changed on main. `changed`: the names of the colours that are new or different; `taught`: what a pick of the person added. */
@@ -342,7 +443,9 @@ export type Item =
   | { id: string; kind: 'stage'; stage: Stage }
   | { id: string; kind: 'trouble'; trouble: Trouble; by?: Agent }
   | { id: string; kind: 'hands'; from: Agent; to: Agent }
-  | { id: string; kind: 'came'; name: string; version?: string; byHand?: true };
+  | { id: string; kind: 'came'; name: string; version?: string; byHand?: true }
+  /** Cairvio sent the work back by itself, because the change made this worse. */
+  | { id: string; kind: 'back'; facts: string[] };
 
 export interface Choice {
   key: string;
@@ -363,6 +466,7 @@ export type Question =
   /** Another session changes the same place in these files. */
   | { kind: 'clash'; id: string; title: string; other: { id: string; title: string }; files: string[]; choices: Choice[] }
   | { kind: 'style'; id: string; title: string; values: Drifted[]; choices: Choice[] }
+  | { kind: 'reach'; id: string; title: string; ask: ReachAsk; choices: Choice[] }
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
 
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
@@ -400,6 +504,8 @@ export interface SessionInfo {
   second?: Second;
   /** What each change did to the shape of the code, kept because the change can be gone from git later. */
   effects?: Effect[];
+  /** What the change reaches that main doesn't, as it was read last. */
+  reach?: Reach;
   /** What it made, without the bytes: those stay in the agent's own saved session. */
   made?: Made[];
   /** What the person changed in the plan after their yes. */
@@ -414,11 +520,80 @@ export interface SessionInfo {
   unheard?: { text: string; why: Trouble };
   /** The warnings about a place or the style that the person answered here. */
   heeded?: string[];
+  /** The code the last checks and the last review were about. */
+  proven?: { checks?: string; review?: string };
+  /** What to try in the app, and what came of it. */
+  tries?: Tries;
+  /** The same input on the old and the new code. */
+  examples?: Examples;
+  /** What this work will give the person, taken from the plan and their own words. */
+  promises?: Promises;
+  /** It only tries an idea out. */
+  spike?: Spike;
+  /** Cairvio had the agent tidy this work up once. */
+  tidied?: true;
   updated: number;
 }
 
 export interface Model { value: string; name: string; about: string; /** The full name it stands for. */ full?: string }
 
+/** What stands behind a link: a picture of the page. */
+export interface Peek { title: string; picture: string }
+
+/** One thing Cairvio does in the app to try it. `on`: the words a person sees on it; `text`: what gets filled in. */
+export interface TryStep { do: 'press' | 'fill' | 'see' | 'gone'; on: string; text?: string; say: string }
+/** `bad`: the app didn't do what it should; `stuck`: Cairvio couldn't do a step, which says nothing about the app. */
+export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string }
+/** Something a person would do in the app to see that the change works. `page`: where it starts. */
+export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true }
+/**
+ * What came of running an example on the old and the new code. `agreed`: the plan says so; `else`: the plan says something else; `also`: it
+ * changed and nobody agreed to it; `unknown`: Cairvio couldn't check it, which is never good news.
+ */
+export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'unknown'; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
+/** What a person reads of a result. `count`: when it is a number of things small enough to draw. */
+export interface Outcome { say: string; count?: number }
+/** One real run of one function. `input`: what goes in, in plain words; `expect`: what has to come out, taken from `agreed`: the words of the plan or the person. */
+export interface Example {
+  input: string; topic: string; file: string; fn: string; /** The arguments, as JSON. */ args: string;
+  /** The bit of the result it is about, and what that counts, like "routes". */
+  look?: string; of?: string;
+  /** Where the input is beside a limit. */
+  limit?: 'under' | 'on' | 'over';
+  promise?: string; same?: true; expect?: { value: unknown; agreed: string };
+  ran?: Ran; choice?: 'keep' | 'undo' | 'fix';
+}
+/** `key`: the code they ran on. `cannot`: why there are none. */
+export interface Examples { key: string; list: Example[]; cannot?: 'language' | 'screens' | 'failed'; /** The plan they were picked for. */ plan: string }
+/** `key`: the change they are for. */
+export interface Tries { key: string; tests: TryTest[] }
+/** One way that was tried, beside the others. `picked`: the one the note would take. */
+export interface SpikeWay { name: string; picked?: true }
+/** What a spike taught, read from its own note. `part`: how long a number is beside the longest one in its row. */
+export interface SpikeNote {
+  page: string;
+  at: number;
+  question: string;
+  answer: string;
+  advice?: 'build' | 'change' | 'drop';
+  ways: SpikeWay[];
+  rows: { label: string; cells: { says: string; part?: number }[] }[];
+  /** What building it would take. */
+  size?: 'small' | 'medium' | 'large';
+  covers: string[];
+}
+/** The folder a try-out had, and when it was made: a later one can get the same name. */
+export interface SpikePlace { path: string; made: number }
+/** An idea that is tried before it is built. Its code is thrown away; what it taught stays. `folder`: that code is still there. */
+/** `card`: the card it tries something for. That card's own session comes later. */
+export interface Spike { question: string; card?: number; note?: SpikeNote; /** `gone`: its code went away without a press here. */ end?: 'built' | 'dropped' | 'gone'; /** The session that builds it. */ into?: string; folder?: true; topic?: string; place?: SpikePlace }
+/** One idea that was tried, now or earlier. */
+export interface SpikeRow { topic: string; question: string; answer?: string; at: number; page?: string; session?: string; state: 'trying' | 'decide' | 'building' | 'built' | 'build' | 'change' | 'drop' | 'known' }
+
+/** `look`: needs the person's eye; `note`: good to know, and no reason to wait. */
+export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
+/** Can the person say yes to this change? `look`: how many lines need their eye. */
+export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[] }
 export interface SessionView extends SessionInfo {
   items: Item[];
   /** Text that is still being written. */
@@ -433,6 +608,13 @@ export interface SessionView extends SessionInfo {
   models?: Model[];
   /** The other agent, when it can check this change now. */
   other?: Agent;
+  /** Work that is handed over and not committed yet. */
+  verdict?: Verdict;
+  /** The tests for the change as it is now. `now`: the one that runs, and the step it is at. */
+  trying?: { tests: TryTest[]; now?: { test: number; step: number } };
+  promised?: PromiseView;
+  /** What the change does with real input, as the code is now. */
+  replayed?: Examples | 'busy';
 }
 
 export interface Card {
@@ -525,6 +707,29 @@ export interface Api {
   moments(project: string): Promise<Moment[]>;
   /** Lets one file break a rule, in the picture only. Null when there is nothing to try it with. */
   tryRule(project: string, name: string, kind: Rule['kind']): Promise<Tried | null>;
+  ideas: {
+    list(project: string): Promise<Ideas>;
+    /** Has the ideas read from the code. It uses some of the person's plan. */
+    read(project: string): Promise<Ideas>;
+    code(project: string, where: string): Promise<CodeAt>;
+    challenge(project: string, idea: string, about: string, doubt: string): Promise<Ideas>;
+    keep(project: string, idea: string, about: string): Promise<Ideas>;
+    /** Starts a session that changes the choice, and gives its id. */
+    change(project: string, idea: string, about: string, to: string): Promise<string>;
+  };
+  allow: {
+    get(project: string): Promise<Allowing>;
+    /** What allowing one source writes, or with null everything that waits. It writes nothing yet. */
+    plan(project: string, source: string | null): Promise<AllowPlan>;
+    yes(project: string, source: string | null, stamp: string): Promise<Allowing>;
+    /** Starts a session about a source, and gives its id. */
+    source(project: string, source: string, what: 'look' | 'out'): Promise<string>;
+    clean(project: string, kind: OldOnes['id'], id: string): Promise<string>;
+    rename(project: string, path: string, name: string): Promise<Allowing>;
+    /** Builds the app and times its pages. It can take minutes. */
+    measure(project: string): Promise<Allowing>;
+    take(project: string, what: 'speed' | 'unused'): Promise<Allowing>;
+  };
   docs: {
     list(project: string): Promise<Doc[]>;
     read(project: string, path: string): Promise<{ text: string; check?: PageCheck }>;
@@ -605,6 +810,15 @@ export interface Api {
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
+  spikes: {
+    list(project: string): Promise<SpikeRow[]>;
+    /** Tries an idea out in a session of its own. Without a question it is the card's own one. */
+    begin(project: string, question: string, card?: Card): Promise<string>;
+    /** Starts the real work from what the spike taught. */
+    build(session: string): Promise<string>;
+    /** Throws the try-out code away. The reason when that didn't work. */
+    drop(session: string): Promise<string | null>;
+  };
   begin(what: Begin): Promise<string>;
   say(id: string, text: string, pointed?: string[]): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
@@ -628,6 +842,10 @@ export interface Api {
   ways(id: string, point: string): Promise<Way[]>;
   /** Changes that point, also while it builds. */
   instead(id: string, point: string, to: string): Promise<void>;
+  /** The code that keeps a promise. */
+  promiseCode(id: string, where: string): Promise<CodeAt>;
+  /** Asks for a plan that has this in it too. */
+  promiseMissed(id: string, promise: string): Promise<void>;
   concepts: {
     /** Draws three ways it can look. */
     draw(id: string): Promise<void>;
@@ -651,8 +869,19 @@ export interface Api {
     /** Waits for a click in the app; called again, it stops waiting. */
     point(): Promise<Pointed | null>;
     faults(): Promise<Pointed | null>;
+    /** Does these tests in the app that is open, one after the other. Says why when it can't start now. */
+    try(session: string, tests: number[]): Promise<string | null>;
+    stopTry(): Promise<void>;
+    /** The pictures of a test that ran, one per step. */
+    film(session: string, test: number): Promise<string[]>;
+    /** Sends a test that went wrong to the agent. */
+    fixTry(session: string, test: number): Promise<void>;
+    /** Keeps what changed, or has it put back or solved. */
+    example(session: string, n: number, choice: NonNullable<Example['choice']>): Promise<void>;
     onState(cb: (s: AppState) => void): () => void;
   };
+  /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
+  peek(link: string): Promise<Peek | null>;
   onView(cb: (view: SessionView) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
   /** The person clicked a notice on their desktop. */

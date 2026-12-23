@@ -170,7 +170,7 @@ function pairOf(pictures: Picture[]): [Picture, Picture] | null {
   return before && after && pictures.length === 2 ? [before, after] : null;
 }
 
-function Shot({ session, picture }: { session: string; picture: Picture }) {
+export function Shot({ session, picture }: { session: string; picture: Picture }) {
   const [src, setSrc] = useState('');
   useEffect(() => { let here = true; void cairvio.picture(session, picture.id).then((s) => { if (here) setSrc(s); }); return () => { here = false; }; }, [session, picture.id]);
   return src ? <img src={src} alt={picture.name} /> : null;

@@ -7,6 +7,7 @@ import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
 import { readCommand, stepFor, type Command } from './steps';
+import { tidiedIn } from './verdict';
 
 export interface Timeline {
   /** The card this session is for. */
@@ -23,6 +24,11 @@ export interface Timeline {
   /** What Cairvio warned about when the agent read the card, and the values the last checks found outside the style. */
   heed: Heed | null;
   drifted: Drifted[];
+  /** Nothing was edited since the checks passed, as far as the agent's own steps tell. `reviewed`: since the last review. */
+  fresh: boolean;
+  /** How many edits there were. */
+  edits: number;
+  reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
   fails: Record<string, { what: string; times: number }>;
   /** Where the work can be tried, and how often the agent handed it over. */
@@ -31,7 +37,7 @@ export interface Timeline {
   album: Map<string, string>;
 }
 
-export const empty = (card?: number): Timeline => ({ ...(card ? { card } : {}), items: [], live: '', stages: [], topics: [], touches: [], heed: null, drifted: [], fails: {}, app: { turn: 0 }, album: new Map() });
+export const empty = (card?: number): Timeline => ({ ...(card ? { card } : {}), items: [], live: '', stages: [], topics: [], touches: [], heed: null, drifted: [], edits: 0, fresh: false, reviewed: false, fails: {}, app: { turn: 0 }, album: new Map() });
 
 interface Block { type: string; [key: string]: unknown }
 /** What the timeline reads from a message, live or from a saved session. */
@@ -43,6 +49,7 @@ export type Line = Pick<Extract<SDKMessage, { type: 'user' | 'assistant' }>, 'ty
 
 const MAX_OUTPUT = 4000;
 /** Tools that become a question above the chat instead of a step. */
+const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 const QUESTIONS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 const blocksOf = (message: unknown): Block[] => {
@@ -57,7 +64,7 @@ const textOf = (content: unknown): string =>
 /** What a person typed, out of a saved session; null for lines Claude Code wrote itself. */
 export function typed(text: string): string | null {
   const name = /<command-name>\/?([\w:-]+)<\/command-name>/.exec(text)?.[1];
-  if (name) return `/${name} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? ''}`.trim();
+  if (name) return withoutPointed(`/${name} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? ''}`).trim();
   if (/^\s*(?:<[a-z][\w-]*[\s>]|Caveat: The messages below|This session is being continued|\[Request interrupted)/.test(text)) return null;
   return withoutPointed(text).trim() || null;
 }
@@ -69,6 +76,9 @@ export function add(t: Timeline, item: Item): Timeline {
 }
 
 export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...t, fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
+
+/** Cairvio sent it back by itself. */
+export const sentBack = (t: Timeline, facts: string[]) => add(t, { id: newId('b'), kind: 'back', facts });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -170,7 +180,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean }
 export type Running = Map<string, Call>;
 
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
@@ -211,6 +221,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
+  if (call.edits && !failed) t = { ...t, edits: t.edits + 1, fresh: false, reviewed: false };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
@@ -218,13 +229,13 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   // the agent reads neighbouring cards too, before or after its own
   if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
   const checks = command.gate ? gateChecks(output) : [];
-  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output) };
+  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: gatePassed(output) };
   // The last run counts: checks that passed before a new edit prove nothing about it.
   if (command.gate && !gatePassed(output) && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
   const served = failed ? null : servedAt(output);
   if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
-  if (round) t = withRound(t, round);
+  if (round) t = { ...withRound(t, round), reviewed: true };
   if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = failed ? null : landedAt(command, output);
@@ -241,7 +252,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '' });
+        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)) });
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
         else if (!QUESTIONS.has(String(b.name))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }
@@ -258,7 +269,9 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
     } else if (b.type === 'text' && !helper) {
       const text = typed(String(b.text ?? ''));
-      if (text) t = youSaid(t, text);
+      const back = text && tidiedIn(text);
+      if (back) t = sentBack(t, back);
+      else if (text) t = youSaid(t, text);
     }
   }
   return t;

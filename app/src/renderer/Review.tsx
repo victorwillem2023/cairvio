@@ -28,7 +28,7 @@ export function ReviewAdvice({ project, onOpen, onPage }: { project: Project; on
         <Facts facts={a.facts} />
         <p className="soft">{a.why}</p>
         <div className="choices">
-          <button className="button main" disabled={busy} onClick={() => act(async () => { const id = await cairvio.review.start(project.path, a.id); if (id) onOpen(id); })}>{{ 'find-map': 'Bring it back', 'review-map': 'Review the architecture', 'review-part': 'Review its design', decide: 'Decide in a terminal' }[a.do]}</button>
+          <button className="button main" disabled={busy} onClick={() => act(async () => { const id = await cairvio.review.start(project.path, a.id); if (id) onOpen(id); })}>{{ 'find-map': 'Bring it back', 'review-map': 'Review the architecture', 'review-part': 'Review its design', 'one-home': 'Make them one', decide: 'Decide in a terminal' }[a.do]}</button>
           {page && <button className="button" onClick={() => onPage(page)}>Read it first</button>}
           <button className="button quiet" disabled={busy} title={a.do === 'decide' ? 'It comes back tomorrow' : 'It comes back when it gets clearly worse'} onClick={() => act(async () => setA(await cairvio.review.later(project.path, a.id)))}>Not now</button>
         </div>

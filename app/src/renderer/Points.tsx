@@ -1,4 +1,4 @@
-import type { Item, Point } from '../shared/types';
+import type { Point } from '../shared/types';
 import { labels } from '../engine/intent';
 import { Icon } from './Icon';
 
@@ -35,23 +35,5 @@ export function PointList({ points, left, onRight }: { points: Point[]; left: st
         </details>
       )}
     </>
-  );
-}
-
-/** `asking`: the open ones stand in the question above the chat already. */
-export function IntentCard({ state, points, asking }: Pick<Extract<Item, { kind: 'intent' }>, 'state' | 'points'> & { asking: boolean }) {
-  const off = points.filter((p) => p.state !== 'same');
-  const left = off.filter((p) => !p.right).length;
-  return (
-    <li className={`report ${state === 'read' && left ? 'open' : state === 'read' && points.length ? 'approved' : ''}`}>
-      <div className="head">
-        <span className="name">Asked and built</span>
-        {state === 'reading' && <span className="mark soft"><span className="spin" />Reading the code</span>}
-        {state === 'failed' && <span className="mark dim">Couldn’t read it this time</span>}
-        {state === 'read' && (left ? <span className="amber mark"><Icon name="alert" size={14} />{left} to decide</span> : points.length > 0 && <span className="green mark"><Icon name="ok" size={14} />{off.length ? 'You decided' : 'The same'}</span>)}
-      </div>
-      {state === 'reading' && <p className="path pad">Someone new reads the code without knowing what you asked, then lays the two side by side.</p>}
-      {state === 'read' && (points.length ? <PointList points={asking ? points.filter((p) => p.state === 'same' || p.right) : points} left="You asked" /> : <p className="path pad">There was nothing in it you would notice in the app.</p>)}
-    </li>
   );
 }

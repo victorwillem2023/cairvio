@@ -1,5 +1,5 @@
 import { FIX } from './second';
-import { FIX_RAN, UNDO_RAN } from './behave';
+import { FIX_RAN, MEANT_RAN, UNDO_RAN } from './behave';
 import { FIX_TRY } from './trying';
 import { CHANGED } from './ways';
 import type { Choice, Item, Point, Question, Swap } from '../shared/types';
@@ -7,7 +7,7 @@ import type { Choice, Item, Point, Question, Swap } from '../shared/types';
 /** What the person asked for, in the order they said it: their own words and the plan they approved. */
 export function askedFor(title: string, items: Item[], kept: string[], swaps: Swap[] = []): string {
   const said = items.flatMap((it) => {
-    if (it.kind === 'you' && it.text !== CHOSE && it.text !== FIX && it.text !== CHANGED && it.text !== FIX_TRY && it.text !== FIX_RAN && it.text !== UNDO_RAN && it.text !== MISSED) return [`The person: ${it.text}`];
+    if (it.kind === 'you' && it.text !== CHOSE && it.text !== FIX && it.text !== CHANGED && it.text !== FIX_TRY && it.text !== FIX_RAN && it.text !== UNDO_RAN && it.text !== MEANT_RAN && it.text !== MISSED) return [`The person: ${it.text}`];
     if (it.kind === 'plan' && it.state === 'approved') return [`The plan they approved:\n${it.text}`];
     return [];
   });

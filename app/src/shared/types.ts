@@ -583,19 +583,19 @@ export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps we
 export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true }
 /**
  * What came of running an example on the old and the new code. `agreed`: the plan says so; `else`: the plan says something else; `also`: it
- * changed and nobody agreed to it; `unknown`: Cairvio couldn't check it, which is never good news.
+ * changed and should have stayed the same; `changed`: it changed, and nobody said to what, `asked` with the words that asked for it; `unknown`: Cairvio couldn't check it, which is never good news.
  */
-export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'unknown'; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
+export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'changed' | 'unknown'; asked?: string; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
 /** What a person reads of a result. `count`: when it is a number of things small enough to draw. */
 export interface Outcome { say: string; count?: number }
-/** One real run of one function. `input`: what goes in, in plain words; `expect`: what has to come out, taken from `agreed`: the words of the plan or the person. */
+/** One real run of one function. `input`: what goes in, in plain words; `expect`: what has to come out, taken from `agreed`: the words of the plan or the person; `asked`: their words that ask for another result, without saying which. */
 export interface Example {
   input: string; topic: string; file: string; fn: string; /** The arguments, as JSON. */ args: string;
   /** The bit of the result it is about, and what that counts, like "routes". */
   look?: string; of?: string;
   /** Where the input is beside a limit. */
   limit?: 'under' | 'on' | 'over';
-  promise?: string; same?: true; expect?: { value: unknown; agreed: string };
+  promise?: string; same?: true; expect?: { value: unknown; agreed: string }; asked?: string;
   ran?: Ran; choice?: 'keep' | 'undo' | 'fix';
 }
 /** `key`: the code they ran on. `cannot`: why there are none. */

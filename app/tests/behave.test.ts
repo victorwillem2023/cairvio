@@ -2,9 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { again, fromPlan, outcome, ranLine, runnable, settled, toCases, withRan, withRuns } from '../src/engine/behave';
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { again, fromPlan, MEANT_RAN, outcome, ranLine, runnable, settled, toCases, withRan, withRuns } from '../src/engine/behave';
+import { readChanges } from '../src/engine/changes';
+import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { replay, sweep, type Pair } from '../src/engine/replay';
+import { Session, type Tools } from '../src/engine/session';
 import type { Changes, Example, PromiseView, Ran } from '../src/shared/types';
 
 const AGREED = 'I’d show five in a city, and keep three everywhere else. Long starts above 25 km.';
@@ -29,6 +33,12 @@ describe('the examples a reader picks', () => {
     expect(cases(raw({ expect: '4' }))[0]!.expect).toBeUndefined();
     expect(cases(raw({ same: true }))[0]).toEqual({ input: 'Bruges', topic: 't', file: 'src/a.ts', fn: 'pick', args: '[1]', same: true });
   });
+  it('keeps the words that ask for a change only when somebody said them', () => {
+    const more = { expect: '', agreed: '' };
+    expect(cases(raw({ ...more, asked: 'five in a city' }))[0]).toMatchObject({ asked: 'five in a city' });
+    expect(cases(raw({ ...more, asked: 'minutes as well' }))[0]!.asked).toBeUndefined();
+    expect(cases(raw({ ...more, asked: 'five in a city', same: true }))[0]!.asked).toBeUndefined();
+  });
   it('says what it can’t run', () => {
     const c = (...paths: string[]) => [{ areas: [{ files: paths.map((path) => ({ path, kind: 'changed' })) }] }] as unknown as Changes[];
     expect(runnable(c('src/a.ts', 'src/b.py'))).toBe('yes');
@@ -51,6 +61,18 @@ describe('what two runs say', () => {
     expect(is(gave(3), gave(4), { same: true }).is).toBe('also');
     expect(is(stuck, gave(5), five)).toEqual({ is: 'unknown', why: 'It needs the internet, in the old code' });
   });
+  it('keeps a change that was asked for apart from one that wasn’t, and says neither when it isn’t known', () => {
+    const was = gave('61 seconds'), now = gave('1:01 minutes'), asked = 'show minutes as well', both = { before: { say: '61 seconds' }, after: { say: '1:01 minutes' } };
+    expect(is(was, now, { asked })).toMatchObject({ is: 'changed', asked, ...both });
+    expect(is(was, now)).toMatchObject({ is: 'changed', ...both });
+    expect(is(was, now).asked).toBeUndefined();
+    expect(is(was, now, { same: true })).toMatchObject({ is: 'also', ...both });
+    expect(is(was, { state: 'threw', why: 'a' }, { same: true }).is).toBe('also');
+    // the words are about the count, and the price is what changed
+    const price = is(gave({ count: 3, price: 1 }, { part: 3 }), gave({ count: 3, price: 2 }, { part: 3 }), { look: 'count', asked: 'five of them' });
+    expect(price).toMatchObject({ is: 'changed', after: { say: 'price: 2' } });
+    expect(price.asked).toBeUndefined();
+  });
   it('is never sure about what it can’t compare', () => {
     expect(is(gave({ $: 'nothing' }, { empty: true }), gave({ $: 'nothing' }, { empty: true })).is).toBe('unknown');
     expect(is(gave([1], { vague: true }), gave([1], { vague: true })).is).toBe('unknown');
@@ -58,16 +80,16 @@ describe('what two runs say', () => {
     expect(is(gave(1), { state: 'absent' }).is).toBe('unknown');
     expect(is({ state: 'absent' }, gave(5)).is).toBe('unknown');
     expect(is({ state: 'absent' }, gave(5), five).is).toBe('agreed');
-    expect(is(gave(5), { state: 'threw', why: 'a' }).is).toBe('also');
+    expect(is(gave(5), { state: 'threw', why: 'a' }).is).toBe('changed');
   });
   it('shows the first thing that differs', () => {
-    expect(is(gave([{ topSpeed: 20, name: 'a' }]), gave([{ topSpeed: 30, name: 'a' }]))).toMatchObject({ is: 'also', before: { say: '1. top speed: 20' }, after: { say: '1. top speed: 30' } });
-    expect(is(gave([1, 2], { part: 2 }), gave([1, 3], { part: 2 }), { look: 'length' })).toMatchObject({ is: 'also', before: { say: '2.: 2' }, after: { say: '2.: 3' } });
+    expect(is(gave([{ topSpeed: 20, name: 'a' }]), gave([{ topSpeed: 30, name: 'a' }]))).toMatchObject({ is: 'changed', before: { say: '1. top speed: 20' }, after: { say: '1. top speed: 30' } });
+    expect(is(gave([1, 2], { part: 2 }), gave([1, 3], { part: 2 }), { look: 'length' })).toMatchObject({ is: 'changed', before: { say: '2.: 2' }, after: { say: '2.: 3' } });
   });
   it('says when more changed than what was agreed', () => {
     const count = { look: 'count', expect: { value: 5, agreed: 'five' } };
     const both = (was: { count: number; price: number }, now: { count: number; price: number }) => is(gave(was, { part: was.count }), gave(now, { part: now.count }), count);
-    expect(both({ count: 5, price: 10 }, { count: 5, price: 0 })).toMatchObject({ is: 'also', before: { say: 'price: 10' }, after: { say: 'price: 0' } });
+    expect(both({ count: 5, price: 10 }, { count: 5, price: 0 })).toMatchObject({ is: 'changed', before: { say: 'price: 10' }, after: { say: 'price: 0' } });
     const more = both({ count: 3, price: 10 }, { count: 5, price: 0 });
     expect(more).toMatchObject({ is: 'agreed', why: 'Something else in the result changed too' });
     expect(ranLine([{ ...e, ran: more }])!.tone).toBe('note');
@@ -75,7 +97,7 @@ describe('what two runs say', () => {
     expect(is(gave([1, 2, 3], { part: 3 }), gave([1, 2, 3, 4, 5], { part: 5 }), { ...count, look: 'length' })).toMatchObject({ is: 'agreed' });
   });
   it('never shows two results that look alike as a change', () => {
-    expect(is(gave({ $: 'set', in: [1, 2] }), gave({ $: 'set', in: [1, 3] }))).toMatchObject({ is: 'also', before: { say: '2.: 2' }, after: { say: '2.: 3' } });
+    expect(is(gave({ $: 'set', in: [1, 2] }), gave({ $: 'set', in: [1, 3] }))).toMatchObject({ is: 'changed', before: { say: '2.: 2' }, after: { say: '2.: 3' } });
     const long = 'a'.repeat(100);
     expect(is(gave(`${long}x`), gave(`${long}y`)).after!.say).toBe(`…${'a'.repeat(15)}y`);
     expect(is(gave({ $: '…' }, { whole: 'one' }), gave({ $: '…' }, { whole: 'two' }))).toMatchObject({ is: 'unknown' });
@@ -104,12 +126,47 @@ describe('what it means for the rest', () => {
     expect(withRan({ state: 'good', look: 0, lines: [] }, 'busy').state).toBe('busy');
     expect(withRan({ state: 'good', look: 0, lines: [] }, { key: '', plan: '', list: [], cannot: 'language' }).lines).toEqual([]);
   });
+  it('raises no alarm over what was asked for, and still says that it changed', () => {
+    const asked = { ...e, ran: { ...ran('changed').ran!, asked: 'minutes' } };
+    expect(ranLine([ran('agreed'), asked])).toMatchObject({ tone: 'note', say: expect.stringContaining('What you asked for changed') as string });
+    expect(ranLine([asked, ran('changed')])).toMatchObject({ tone: 'look', say: 'Something changed. See if that is what you want' });
+    expect(ranLine([asked, ran('changed'), ran('also')])!.say).toBe('Something changed that you never asked for');
+    expect(ranLine([{ ...asked, choice: 'keep' }])!.tone).toBe('good');
+  });
   it('proves a promise, or asks to look at it', () => {
     const view: PromiseView = { rows: [{ id: 'p1', say: 'Five', stage: 'built', proof: [], says: 'x' }], open: true };
     expect(withRuns(view, [ran('agreed', { promise: 'p1' })])).toMatchObject({ open: false, rows: [{ stage: 'proven', proof: [{ by: 'ran', after: 'b' }] }] });
     expect(withRuns(view, [ran('agreed', { promise: 'p1' }), ran('else', { promise: 'p1' })])!.rows[0]!.stage).toBe('look');
     expect(withRuns(view, [ran('unknown', { promise: 'p1' })])!.rows[0]!.stage).toBe('built');
   });
+});
+
+describe('what the person does with a change they asked for', () => {
+  it('goes back in words that fit, or stays', async () => {
+    const top = mkdtempSync(join(tmpdir(), 'cairvio-test-')), project = practiceProject(join(top, 'P'));
+    const sent: string[] = [], real = practice(0);
+    const tools: Tools = {
+      history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, asks: () => false, notes: join(top, 'notes'),
+      query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(String((m as SDKUserMessage).message.content)); yield m; } })(), ...(options ? { options } : {}) }),
+      examples: { pick: async () => [{ ...e, asked: 'minutes' }, { ...e, args: '[1]' }], run: async (_p, _c, list) => list.map(() => ({ before: gave('a'), after: gave('b') })) },
+    };
+    const s = new Session({ id: 's', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 }, tools);
+    const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(kind); }, { timeout: 30_000, interval: 10 });
+    s.say('/work 1');
+    await until('reply'); await s.answer(s.view().question!.id, ['yes']);
+    await until('allow'); await s.answer(s.view().question!.id, ['yes']);
+    const list = () => s.view().examples?.list ?? [];
+    await vi.waitFor(() => expect(list().map((x) => x.ran?.is)).toEqual(['changed', 'changed']), { timeout: 30_000 });
+    // without words that ask for it there is nothing it could have been meant as: that one is kept or undone
+    s.decide(1, 'fix');
+    expect(list()[1]!.choice).toBeUndefined();
+    s.decide(1, 'keep');
+    expect(list()[1]!.choice).toBe('keep');
+    s.decide(0, 'fix');
+    await vi.waitFor(() => expect(sent.some((m) => m.startsWith(MEANT_RAN))).toBe(true), { timeout: 30_000 });
+    s.close();
+    rmSync(top, { recursive: true, force: true, maxRetries: 3 });
+  }, 60_000);
 });
 
 describe('really running it', () => {
@@ -172,7 +229,7 @@ export const env = () => Object.keys(process.env).sort();
 
   it('gives both results for the same input', async () => {
     expect(((all) => all.map((r) => { const { mark: _mark, ...rest } = r!; return rest; }))(await run([go('src/a.ts', 'size', '[24]'), go('src/a.ts', 'size', '[25]'), go('src/a.ts', 'size', '[26]'), go('src/kept.mjs', 'kept'), { ...go('src/new.ts', 'fresh', '[2]'), expect: { value: 4, agreed: 'four' } }]))).toEqual([
-      { is: 'same', before: { say: 'Short' }, after: { say: 'Short' } }, { is: 'also', before: { say: 'Short' }, after: { say: 'Long' } }, { is: 'same', before: { say: 'Long' }, after: { say: 'Long' } },
+      { is: 'same', before: { say: 'Short' }, after: { say: 'Short' } }, { is: 'changed', before: { say: 'Short' }, after: { say: 'Long' } }, { is: 'same', before: { say: 'Long' }, after: { say: 'Long' } },
       { is: 'same', before: { say: '100' }, after: { say: '100' } }, { is: 'agreed', before: { say: 'Not there yet' }, after: { say: '4' } },
     ]);
   }, 40_000);
@@ -190,9 +247,9 @@ export const env = () => Object.keys(process.env).sort();
   }, 40_000);
   it('shows the place that differs in something large', async () => {
     const got = await run([go('src/wrong.mjs', 'wrong'), go('src/wrong.mjs', 'bytes'), go('src/wrong.mjs', 'big')]);
-    expect(got[0]).toMatchObject({ is: 'also', before: { say: 'Failed (ONE)' }, after: { say: 'Failed (TWO)' } });
+    expect(got[0]).toMatchObject({ is: 'changed', before: { say: 'Failed (ONE)' }, after: { say: 'Failed (TWO)' } });
     expect(got[1]!.is).toBe('unknown');
-    expect(got[2]).toMatchObject({ is: 'also', before: { say: '8001.: 8000' }, after: { say: '8001.: 1' } });
+    expect(got[2]).toMatchObject({ is: 'changed', before: { say: '8001.: 8000' }, after: { say: '8001.: 1' } });
   }, 40_000);
   it('clears copies that stayed behind, but not one that is in use', async () => {
     const [old, young] = ['old', 'young'].map((n) => mkdtempSync(join(tmpdir(), `cairvio-replay-${n}-`))) as [string, string];

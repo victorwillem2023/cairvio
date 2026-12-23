@@ -10,10 +10,11 @@ export type Caser = (w: ReadWork, agreed: string) => Promise<Example[]>;
 /** Said by the buttons under an example. The file holds an agent's words and the project's own data. */
 export const UNDO_RAN = 'This changed, and I never asked for it. Put it back the way it was, keep the rest of your work, and hand it over again.';
 export const FIX_RAN = 'This gives something else than we agreed. Find out why, solve it, and hand it over again.';
+export const MEANT_RAN = 'I asked for a change here, but this isn’t what I meant. Read my request again, ask me when it isn’t clear, and hand it over again.';
 
 const MOST = 6;
 const text = { type: 'string' } as const;
-const FIELDS = { input: text, file: text, function: text, args: text, look: text, of: text, limit: { type: 'string', enum: ['', 'under', 'on', 'over'] }, promise: { type: 'integer' }, same: { type: 'boolean' }, expect: text, agreed: text };
+const FIELDS = { input: text, file: text, function: text, args: text, look: text, of: text, limit: { type: 'string', enum: ['', 'under', 'on', 'over'] }, promise: { type: 'integer' }, same: { type: 'boolean' }, expect: text, agreed: text, asked: text };
 const CASES = list(FIELDS, Object.keys(FIELDS));
 
 export const casesPrompt = (w: Pick<ReadWork, 'patch' | 'files' | 'promises'>, agreed: string) => `Someone changed an app. Its owner doesn't read code, and wants to see what the change does with real input. A program will run the same input through the old code and the new code, and show both results beside each other. Pick at most ${MOST} examples for it.
@@ -28,7 +29,8 @@ Where the change has a limit, take one example just under it, one on it and one 
 - "of": when the result is a number, what it counts, in one or two words, like "routes"; otherwise empty.
 - "limit": where the input is beside a limit, or empty.
 - "promise": the number of the promise it shows, or 0.
-- "same": true when this should give the same as before.
+- "same": true when nobody asked for this result to change, so it should give the same as before, also when you see that it doesn't.
+- "asked": when this result was meant to change, the words that ask for that, copied letter by letter from what was agreed, also when they don't tell the exact result. Leave it empty when you find no such words.
 - "expect": what has to come out, as JSON, and "agreed": the words that say so, copied letter by letter from what was agreed. Take it only from there, never from the code: the code is what is being checked. It is a number or a text, never true or false. When those words don't tell the exact result, leave both empty. That is fine.
 
 Changed files:
@@ -50,10 +52,12 @@ export function runnable(changes: Changes[]): 'yes' | 'language' | 'screens' | n
 
 const flat = (s: string) => s.toLowerCase().replace(/[\s*_`"“”'’]+/g, ' ').trim();
 const COUNT = [['zero', 'no', 'none', 'nul', 'geen'], ['one', 'een', 'één'], ['two', 'twee'], ['three', 'drie'], ['four', 'vier'], ['five', 'vijf'], ['six', 'zes'], ['seven', 'zeven'], ['eight', 'acht'], ['nine', 'negen'], ['ten', 'tien'], ['eleven', 'elf'], ['twelve', 'twaalf']];
+/** Whether somebody really said this. */
+const stands = (quote: string, agreed: string) => flat(quote).length >= 4 && flat(agreed).includes(flat(quote));
 /** An expected result counts only when the plan or the person said it: their words have to stand there, with that very value in them. */
 export function fromPlan(value: unknown, quote: string, agreed: string): boolean {
+  if (!stands(quote, agreed)) return false;
   const said = flat(quote);
-  if (said.length < 4 || !flat(agreed).includes(said)) return false;
   const all = said.split(/[^\p{L}\p{N}.,-]+/u).map((x) => x.replace(/^[.,-]+(?=\p{L})|[.,]+$/gu, ''));
   if (typeof value === 'number') return all.some((x) => x !== '' && Number(x.replace(',', '.')) === value) || (COUNT[value] ?? []).some((x) => all.includes(x));
   if (typeof value === 'string') return value.trim() !== '' && said.includes(flat(value));
@@ -71,12 +75,12 @@ export function toCases(out: unknown, files: string[], promises: Promised[], agr
     const key = `${file} ${fn} ${args}`;
     if (!input || !files.includes(file) || !runs(file) || !/^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(fn) || !Array.isArray(json(args)?.value) || seen.has(key)) return [];
     seen.add(key);
-    const look = words(r.look, 80), of = words(r.of, 24), quote = words(r.agreed, 300), expect = json(words(r.expect, 500));
+    const look = words(r.look, 80), of = words(r.of, 24), quote = words(r.agreed, 300), expect = json(words(r.expect, 500)), asked = words(r.asked, 300);
     const promise = typeof r.promise === 'number' ? promises[r.promise - 1]?.id : undefined;
     return [{
       input, topic, file, fn, args, ...(look ? { look } : {}), ...(of ? { of } : {}),
       ...(r.limit === 'under' || r.limit === 'on' || r.limit === 'over' ? { limit: r.limit } : {}),
-      ...(r.same === true ? { same: true as const } : { ...(promise ? { promise } : {}), ...(expect && fromPlan(expect.value, quote, agreed) ? { expect: { value: expect.value, agreed: quote } } : {}) }),
+      ...(r.same === true ? { same: true as const } : { ...(promise ? { promise } : {}), ...(expect && fromPlan(expect.value, quote, agreed) ? { expect: { value: expect.value, agreed: quote } } : {}), ...(stands(asked, agreed) ? { asked } : {}) }),
     }];
   }).slice(0, MOST);
 }
@@ -147,18 +151,22 @@ export function outcome(e: Example, { before, after }: Pair): Ran {
     return { is: equal(e.look ? after.part : after.value, e.expect.value) ? 'agreed' : 'else', before: { say: 'Not there yet' }, after: now };
   }
   const stops: Outcome = { say: 'It stops with an error' };
-  if (after.state === 'threw') return { is: e.expect ? 'else' : 'also', before: before.state === 'gave' ? read(e.look ? before.part : before.value, e.of) : stops, after: stops, mark: markOf(before, after) };
+  // only what should have stayed the same is a change nobody asked for; the rest is for the person to judge
+  const kind = (of: Example): Pick<Ran, 'is' | 'asked'> => (of.same ? { is: 'also' } : { is: 'changed', ...(of.asked ? { asked: of.asked } : {}) });
+  if (after.state === 'threw') return { ...(e.expect ? { is: 'else' } : kind(e)), before: before.state === 'gave' ? read(e.look ? before.part : before.value, e.of) : stops, after: stops, mark: markOf(before, after) };
   const now = e.look ? after.part : after.value;
-  if (before.state === 'threw') return { is: e.expect ? (equal(now, e.expect.value) ? 'agreed' : 'else') : 'also', before: stops, after: read(now, e.of), mark: markOf(before, after) };
+  if (before.state === 'threw') return { ...(e.expect ? { is: equal(now, e.expect.value) ? 'agreed' : 'else' } : kind(e)), before: stops, after: read(now, e.of), mark: markOf(before, after) };
   const changed = (of: Example): Ran => {
     const [was, is] = both(of, before, after);
-    return was.say === is.say ? unknown('It changed, but the difference can’t be shown here') : { is: 'also', before: was, after: is, mark: markOf(before, after) };
+    // the words are about one part, and another one changed
+    const { asked, ...rest } = of, about = asked !== undefined && (of.look === undefined || !equal(before.part, after.part));
+    return was.say === is.say ? unknown('It changed, but the difference can’t be shown here') : { ...kind(about ? of : rest), before: was, after: is, mark: markOf(before, after) };
   };
   const [was, is] = both(e, before, after);
   if (e.expect && !equal(now, e.expect.value)) return { is: 'else', before: was, after: is };
   if (e.expect && before.whole !== after.whole) {
     // what was agreed was so already, and something nobody spoke about changed
-    if (equal(e.look ? before.part : before.value, now)) { const { look: _look, expect: _expect, ...whole } = e; return changed(whole); }
+    if (equal(e.look ? before.part : before.value, now)) { const { look: _look, expect: _expect, asked: _asked, ...whole } = e; return changed(whole); }
     const path = e.look?.split('.') ?? [];
     const more = path.length > 0 && path.at(-1) !== 'length' && !equal(without(before.value, path), without(after.value, path));
     return { is: 'agreed', before: was, after: is, ...(more ? { why: 'Something else in the result changed too' } : {}) };
@@ -170,18 +178,21 @@ export function outcome(e: Example, { before, after }: Pair): Ran {
   return { is: 'same', before: was, after: is };
 }
 
+/** It changed, and only the person can say whether that is right. */
+export const judged = (ran: Ran | undefined) => ran?.is === 'also' || ran?.is === 'changed';
+
 /** The outcomes with what the person decided earlier: a change they kept stays kept as long as it still gives the same. */
 export const settled = (list: Example[], pairs: Pair[], was: Example[] = []): Example[] => list.map(({ ran: _ran, choice: _choice, ...e }, i) => {
   const ran = pairs[i] ? outcome(e, pairs[i]) : { is: 'unknown' as const, why: 'It didn’t run' };
   const old = was.find((o) => o.choice === 'keep' && o.file === e.file && o.fn === e.fn && o.args === e.args && o.look === e.look);
-  return { ...e, ran, ...(ran.is === 'also' && ran.mark !== undefined && old?.ran?.mark === ran.mark ? { choice: 'keep' as const } : {}) };
+  return { ...e, ran, ...(judged(ran) && ran.mark !== undefined && old?.ran?.mark === ran.mark ? { choice: 'keep' as const } : {}) };
 });
 
 /** What went wrong, or had to go back, is run again with the same input, so the person sees it was solved. That needs no new reading. */
 export const again = (was: Examples | undefined): Example[] | null => (was?.list.some((e) => e.choice === 'undo' || e.choice === 'fix') ? was.list : null);
 
-/** Still for the person: it does something else, or changed without being asked. */
-export const open = (e: Example) => e.ran?.is === 'else' || (e.ran?.is === 'also' && e.choice !== 'keep');
+/** Still for the person: it does something else, or it changed and they didn't say yet that this is right. */
+export const open = (e: Example) => e.ran?.is === 'else' || (judged(e.ran) && e.choice !== 'keep');
 
 /** A promise with a run that gave what was agreed is proven by it, and one that gave something else needs the person's eye. */
 export function withRuns(view: PromiseView | null, list: Example[]): PromiseView | null {
@@ -200,9 +211,12 @@ export function withRuns(view: PromiseView | null, list: Example[]): PromiseView
 /** The light for it. What couldn't be checked is said out loud, and never makes it green. */
 export function ranLine(list: Example[]): VerdictLine | null {
   if (!list.length) return null;
-  const n = (is: Ran['is']) => list.filter((e) => e.ran?.is === is).length, left = list.filter(open).length, no = n('unknown');
+  const n = (is: Ran['is']) => list.filter((e) => e.ran?.is === is).length, left = list.filter(open), no = n('unknown');
   const more = no ? { more: `${no} of ${list.length} couldn’t be checked` } : {};
-  if (left) return { id: 'ran', tone: 'look', say: n('else') ? 'An example gives something else than you agreed' : 'Something changed that you never asked for', ...more };
+  if (n('else')) return { id: 'ran', tone: 'look', say: 'An example gives something else than you agreed', ...more };
+  if (left.some((e) => e.ran!.is === 'also')) return { id: 'ran', tone: 'look', say: 'Something changed that you never asked for', ...more };
+  if (left.some((e) => e.ran!.asked === undefined)) return { id: 'ran', tone: 'look', say: 'Something changed. See if that is what you want', ...more };
+  if (left.length) return { id: 'ran', tone: 'note', say: 'What you asked for changed. See if it is what you meant', ...more };
   if (no) return { id: 'ran', tone: 'note', say: no === list.length ? 'No example could be checked' : 'Not every example could be checked', ...(no === list.length ? {} : more) };
   if (list.some((e) => e.ran?.is === 'agreed' && e.ran.why)) return { id: 'ran', tone: 'note', say: 'More changed than you agreed' };
   return { id: 'ran', tone: 'good', say: 'Every example gives what it should', more: `${list.length} ${list.length === 1 ? 'example' : 'examples'} run on the old and the new code` };

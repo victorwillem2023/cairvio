@@ -1,5 +1,7 @@
 import type { Advised, Changes, Effect, Grow, Proof } from '../shared/types';
 import { matchesAny } from '../../../payload/workflow/tools/lib/glob.mjs';
+import { affectedTests, buildGraph, projectAliases } from '../../../payload/workflow/tools/lib/graph.mjs';
+import { isUsualTest } from '../../../payload/workflow/tools/lib/jsproject.mjs';
 import { addedRanges, lookAlikes, reuseFindings, withoutOwnHome } from '../../../payload/workflow/tools/lib/likeness.mjs';
 import { byKind, limitOf, measureOf, oversize } from '../../../payload/workflow/tools/lib/size.mjs';
 import { git, mainOf, nameOf, namesIn, type Names } from './changes';
@@ -64,6 +66,15 @@ export function readPlan(output: string): Proof | null {
   };
 }
 
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+/** Cairvio's plan knows only the tests in the place the settings name. A project can keep them beside the code or under another ending. */
+export async function reached(project: string, c: Pick<Changes, 'tree' | 'areas'>): Promise<boolean> {
+  const all = await filesAt(project, c.tree, (f) => (SCRIPT.test(f) && !/(?:^|\/)node_modules\//.test(f)) || /(?:^|\/)tsconfig[^/]*\.json$/.test(f) || f === 'cairvio.json');
+  const graph = buildGraph(new Map([...all].filter(([f]) => SCRIPT.test(f))), [], { aliases: projectAliases(parse(all.get('cairvio.json')).apps as { root?: string }[] | undefined, (f) => all.get(f) ?? null) });
+  const changed = c.areas.flatMap((a) => a.files.map((f) => f.path)).filter((f) => graph.files.has(f));
+  return affectedTests(graph, changed, { isTest: isUsualTest }).tests.length > 0;
+}
+
 /** Everything that is measured on a change before the person looks at it. Null when it touched no code of the app. */
 export async function weighed(project: string, c: Changes, folder: string | null, ask: Asked): Promise<Effect | null> {
   const effect = await effectOf(project, c);
@@ -72,6 +83,7 @@ export async function weighed(project: string, c: Changes, folder: string | null
     namesIn(project).then((names) => growOf(project, c, names)).catch(() => null),
     folder ? ask(folder, ['verify', '--plan', '--json'], 20).then(readPlan, () => null) : null,
   ]);
+  if (proof?.untested && await reached(project, c).catch(() => false)) proof.untested = false;
   return { ...effect, ...(grow ? { grow } : {}), ...(proof ? { proof } : {}) };
 }
 

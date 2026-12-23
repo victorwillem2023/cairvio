@@ -5,13 +5,13 @@ import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { readChanges } from '../src/engine/changes';
-import { growOf, readPlan, twinOf, weighed } from '../src/engine/grow';
+import { growOf, reached, readPlan, twinOf, weighed } from '../src/engine/grow';
 import { paceOf, readPace } from '../src/engine/pace';
 import { practice, practiceKit, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { Session, type Tools } from '../src/engine/session';
 import { tidiedIn, tidyFirst, verdict, worseIn } from '../src/engine/verdict';
 import { lightsOf } from '../src/shared/lights';
-import type { Effect, Pace, VerdictLine } from '../src/shared/types';
+import type { Changes, Effect, Pace, VerdictLine } from '../src/shared/types';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -88,6 +88,14 @@ describe('the proof Cairvio asks for', () => {
     expect(readPlan(PLAN({ phase: 'prototype', required: [], questions: [] }))).toEqual({ untested: false, early: true, timed: [] });
     expect(readPlan('Cairvio: something went wrong')).toBeNull();
     expect(readPlan('')).toBeNull();
+  });
+  it('knows a test that stands somewhere else, or has another ending, than the settings say', async () => {
+    const code = { 'src/time.mjs': 'export const said = (n) => `${n} seconds`;\n' }, after = { 'src/time.mjs': 'export const said = (n) => `${n} s`;\n' };
+    const ran = async (more: Record<string, string>) => { const c = change({ ...code, ...more }, after); return reached(c.project, { tree: c.tree, areas: [{ name: 'Time', files: [{ path: 'src/time.mjs', kind: 'changed' }] }] } as unknown as Changes); };
+    for (const at of ['tests/time.test.mjs', 'test/time.js', 'src/time.spec.js', 'src/__tests__/time.jsx', 'time.test.cjs']) {
+      expect(await ran({ [at]: `import { said } from '${at.startsWith('src/__') ? '..' : at.startsWith('src/') ? '.' : at.includes('/') ? '../src' : './src'}/time.mjs';\nsaid(1);\n` }), at).toBe(true);
+    }
+    expect(await ran({ 'src/list.mjs': "import { said } from './time.mjs';\nsaid(1);\n", 'test/other.test.mjs': 'export {};\n' })).toBe(false);
   });
 });
 

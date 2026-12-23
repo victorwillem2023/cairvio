@@ -12,7 +12,7 @@ import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } fr
 import { CHANGED, pointsOf } from './ways';
 import { FIX } from './second';
 import { FIX_TRY, triedAgain } from './trying';
-import { again, FIX_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
+import { again, FIX_RAN, judged, MEANT_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
 import type { Pair } from './replay';
 import { CLEAR, KEEP, madeHere, type Found } from './reuse';
 import { headOf, isSpike, spikeIn, threwAway } from './spike';
@@ -813,10 +813,10 @@ export class Session {
   decide(n: number, choice: NonNullable<Example['choice']>) {
     const now = this.replayed;
     const e = now && now !== 'busy' ? now.list[n] : undefined;
-    if (!e || !now || now === 'busy' || (e.choice && e.choice !== 'keep') || (choice === 'fix' ? e.ran?.is !== 'else' : e.ran?.is !== 'also') || (choice !== 'keep' && !this.tools.notes)) return;
+    if (!e || !now || now === 'busy' || (e.choice && e.choice !== 'keep') || (choice === 'fix' ? e.ran?.is !== 'else' && !e.ran?.asked : !judged(e.ran)) || (choice !== 'keep' && !this.tools.notes)) return;
     this.info.examples = { ...now, list: now.list.map((x, i) => (i === n ? { ...x, choice } : x)) };
     if (choice === 'keep') { this.touch(); return; }
-    this.tell(choice === 'undo' ? UNDO_RAN : FIX_RAN, `example-${this.now()}.json`, { example: e.input, file: e.file, function: e.fn, arguments: e.args, ...(e.look ? { partOfTheResult: e.look } : {}), before: e.ran?.before?.say, now: e.ran?.after?.say, ...(e.expect ? { shouldBe: e.expect.value, agreed: e.expect.agreed } : {}) }, withRanFile);
+    this.tell(choice === 'undo' ? UNDO_RAN : e.ran?.asked ? MEANT_RAN : FIX_RAN, `example-${this.now()}.json`, { example: e.input, file: e.file, function: e.fn, arguments: e.args, ...(e.look ? { partOfTheResult: e.look } : {}), before: e.ran?.before?.say, now: e.ran?.after?.say, ...(e.expect ? { shouldBe: e.expect.value, agreed: e.expect.agreed } : {}), ...(e.ran?.asked ? { asked: e.ran.asked } : {}) }, withRanFile);
   }
 
   private get ran() { return this.t.items.flatMap((it) => (it.kind === 'work' ? it.steps : [])); }

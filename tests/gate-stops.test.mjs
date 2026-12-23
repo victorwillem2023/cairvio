@@ -62,6 +62,11 @@ test('a finish opens the app for a change of the app, not for one of texts or te
   put('tests/index.test.ts', "import '../src/index.ts';\n");
   assert.doesNotMatch(opens(), /changed/, 'a file taken out is a change of the app');
   git('checkout', '-q', '.');
+  put('src/index.ts', "export { more } from '../tests/index.test.ts';\n");
+  git('commit', '-qam', 'the app loads a test file'); git('checkout', '-qb', 'work');
+  put('tests/index.test.ts', 'export const more = 2;\n');
+  assert.doesNotMatch(opens(), /changed/, 'a test file the app loads is part of the app');
+  git('checkout', '-q', '.'); git('checkout', '-q', 'main'); git('reset', '-q', '--hard', 'HEAD~1');
   put('docs/ABOUT.md', '# About us\n');
   assert.doesNotMatch((() => { const { out } = gate('--ship', '--all', '--fresh'); return /^ok\s+opens .*$/m.exec(out)?.[0] ?? assert.fail(out); })(), /changed/, 'the whole gate opens it always');
   put('src/index.ts', 'export const ok = 2;\n');
@@ -75,7 +80,7 @@ test('a finish opens the app for a change of the app, not for one of texts or te
   assert.match(gate().out, /FAIL size/);
   const said = gate('--stops');
   assert.equal(said.status, 0, said.out);
-  assert.match(said.out, /7 gate runs since/);
+  assert.match(said.out, /8 gate runs since/);
   assert.match(said.out, /size\s+stopped 1, /);
   assert.ok(existsSync(join(app, '.git/cairvio-gate-runs.jsonl')));
   assert.doesNotMatch(readFileSync(join(app, '.git/cairvio-gate-runs.jsonl'), 'utf8'), /big\.ts/, 'names and times only');

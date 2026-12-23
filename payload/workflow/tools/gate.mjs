@@ -468,7 +468,7 @@ const settingsBefore = () => { try { const was = configFrom((p) => gitOk('show',
 const gateSettings = changed.some(isConfigFile) ? gateOnlySettings(settingsBefore(), JSON.stringify(config)) : null;
 // what the app does can only change with one of its own files, a deleted one too (`changed` has none of those)
 const deleted = gitOk('diff', '--name-only', '--no-renames', '--diff-filter=D', base);
-const appChanged = deleted == null || touchesApp([...changed, ...deleted.split('\n').filter(Boolean)], isTest);
+const appChanged = deleted == null || touchesApp([...changed, ...deleted.split('\n').filter(Boolean)], isTest, graph.importedBy);
 const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : changed;
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
 const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });

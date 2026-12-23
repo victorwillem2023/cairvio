@@ -334,7 +334,7 @@ const selection = testPlan({
 
 const sensitiveMatched = sensitiveFiles(scope.files, config.sensitive?.paths ?? [], matchesAny);
 const dueProjectChecks = dueChecks(config.checks ?? [], scope.files, wholeSuite, ship,
-  !!process.env.CI || scope.source === 'unknown' || touchesApp(scope.files, isTest))
+  !!process.env.CI || scope.source === 'unknown' || touchesApp(scope.files, isTest, graph.importedBy))
   .filter((d) => d.due)
   .map((d) => ({ name: d.check.name, command: d.check.command }));
 

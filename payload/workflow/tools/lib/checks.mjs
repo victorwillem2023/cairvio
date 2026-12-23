@@ -6,11 +6,17 @@
 //               files that change together: a change to `when` without a change to `needs` fails (a table changed, no migration written).
 import { matchesAny } from './glob.mjs';
 
-// what no app is made of: the docs folder, the notes in the main folder, the agents' rules and Cairvio's own records. Not a project's
+// what no app is made of: the docs folder's texts and pictures (a site can be served from docs/: its pages and code count), the notes in the main folder, the agents' rules and Cairvio's own records. Not a project's
 // `ignoreChanged`: that says which files pick no test, and a page can still be drawn from one (content/about.md, public/logo.svg)
-const NO_APP = ['docs/**', '*.md', '**/CLAUDE.md', '**/AGENTS.md', '.claude/**', '.cairvio/**', 'workflow/specs/**', '.gitignore'];
-/** Whether a change can alter what the app does: any file, a deleted one too, that is no test and not in NO_APP. No file at all: unknown, so yes. */
-export const touchesApp = (files, isTest = () => false) => !files.length || files.some((f) => !isTest(f) && !matchesAny(f, NO_APP));
+const NO_APP = ['docs/**/*.{md,txt,png,jpg,jpeg,gif,webp,svg,pdf}', '*.md', '**/CLAUDE.md', '**/AGENTS.md', '.claude/**', '.cairvio/**', 'workflow/specs/**', '.gitignore'];
+/**
+ * Whether a change can alter what the app does: any file, a deleted one too, that is no test and not in NO_APP. A file other code
+ * loads counts whatever it is called, also through a test (`importedBy`: the import graph's). No file at all: unknown, so yes.
+ */
+export function touchesApp(files, isTest = () => false, importedBy = new Map()) {
+  const loaded = (f, seen = new Set([f])) => [...(importedBy.get(f) ?? [])].some((by) => !seen.has(by) && (!isTest(by) || loaded(by, seen.add(by))));
+  return !files.length || files.some((f) => (!isTest(f) && !matchesAny(f, NO_APP)) || loaded(f));
+}
 
 /** Each check with whether it runs now, and why not when it doesn't: [{ check, due, why }]. `app`: touchesApp of the change. */
 export function dueChecks(checks = [], changed = [], all = false, ship = false, app = true) {

@@ -1,7 +1,7 @@
 // What each check of the gate stopped and what it cost in time, a line per run in git's common folder (cairvio-gate-runs.jsonl):
 // no commit, and every session folder of the project writes to the same file. So "does this check still help?" is answered with
 // numbers. Only names, times and the branch are kept, never what a check printed: that could hold a secret.
-import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 export const FILE = 'cairvio-gate-runs.jsonl';
 const KEEP = 2000; // runs: a few months of work
@@ -19,8 +19,9 @@ export function recordRun(file, run) {
   // shortened once in thousands of runs, in one step: session folders add lines at the same time
   const lines = linesOf(file);
   if (lines.length < 2 * KEEP) return;
-  writeFileSync(`${file}.${process.pid}`, `${lines.slice(-KEEP).join('\n')}\n`);
-  renameSync(`${file}.${process.pid}`, file);
+  const short = `${file}.${process.pid}`;
+  try { writeFileSync(short, `${lines.slice(-KEEP).join('\n')}\n`); renameSync(short, file); }
+  finally { rmSync(short, { force: true }); } // Windows refuses the rename while another gate reads: a later run shortens it
 }
 
 /**

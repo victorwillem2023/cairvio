@@ -32,6 +32,15 @@ describe('a change that can alter the app', () => {
     for (const f of ['src/a.ts', 'package.json', 'cairvio.json', 'apps/web/cairvio.json', 'public/logo.svg', 'content/about.md']) assert.equal(touchesApp(['docs/a.md', f], isTest), true, f);
     assert.equal(touchesApp([], isTest), true, 'nothing to compare with: unknown');
   });
+  it('a page or code under docs can (a site served from there), a text or picture there cannot', () => {
+    for (const f of ['docs/index.html', 'docs/app.js', 'docs/.vitepress/config.ts', 'docs/style.css']) assert.equal(touchesApp([f], isTest), true, f);
+    assert.equal(touchesApp(['docs/guide/start.md', 'docs/design/png/home.png'], isTest), false);
+  });
+  it('a test file or a text the app loads can, also through another test file; one only tests load cannot', () => {
+    const by = new Map([['tests/data.ts', new Set(['tests/sample.ts'])], ['tests/sample.ts', new Set(['src/demo.ts', 'tests/data.ts'])], ['tests/fake.ts', new Set(['tests/a.test.ts'])], ['docs/help.md', new Set(['src/help.ts'])]]);
+    for (const f of ['tests/sample.ts', 'tests/data.ts', 'docs/help.md']) assert.equal(touchesApp([f], isTest, by), true, f);
+    assert.equal(touchesApp(['tests/fake.ts', 'tests/a.test.ts'], isTest, by), false);
+  });
 });
 
 describe('files that change together', () => {

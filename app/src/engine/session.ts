@@ -325,10 +325,12 @@ export class Session {
   /** Something about it changed from outside. */
   show() { this.touch(); }
 
+  /** What is being written, without the short answer that only judges a picture. */
+  private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live; }
   view(): SessionView {
     const { spike, ...info } = this.info;
     return {
-      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
@@ -1605,7 +1607,7 @@ export class Session {
         if (e.type !== 'content_block_delta' || e.delta.type !== 'text_delta') return;
         this.t = { ...this.t, live: this.t.live + e.delta.text };
         if (!this.tools.wrote) break;
-        this.tools.wrote(this.info.id, this.t.live);
+        this.tools.wrote(this.info.id, this.live);
         return;
       }
       case 'rate_limit_event': {

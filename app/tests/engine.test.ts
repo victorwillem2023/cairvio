@@ -791,3 +791,15 @@ it('sends the text that is being written on its own, and the whole session once 
   agent.take({ type: 'assistant', uuid: 'a', message: { content: [{ type: 'text', text: 'done' }] } });
   expect(changed).toHaveBeenCalled();
 });
+
+it('keeps the short answer that only judges a picture out of the talk while it is written', () => {
+  const wrote = vi.fn();
+  const { s } = begin({}, { wrote });
+  const inside = s as unknown as { take(m: unknown): void; t: { items: unknown[] } };
+  inside.t = { ...inside.t, items: [{ id: 'p', kind: 'seen', looks: [{ id: '1', state: 'looking' }] }] };
+  const write = (text: string) => inside.take({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
+  write('Looks right');
+  expect(wrote).toHaveBeenLastCalledWith('s', '');
+  write(' on a wide screen, but the button is cut off on a phone.');
+  expect(wrote.mock.lastCall![1]).toMatch(/cut off/);
+});

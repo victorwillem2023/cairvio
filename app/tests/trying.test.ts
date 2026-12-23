@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askedFor } from '../src/engine/intent';
-import { FIX_TRY, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
+import { FIX_TRY, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
 import { verdict, type Known } from '../src/engine/verdict';
 import { withoutPointed, withWrong } from '../src/engine/pointed';
 import type { TryTest } from '../src/shared/types';
@@ -18,6 +18,13 @@ describe('the tests a person can watch', () => {
   });
   it.each(['Delete route', 'Pay now', 'Sign out', 'Log out', 'Verwijderen', 'Afmelden', 'Send', 'Bestellen'])('never presses “%s” for the person', (on) => {
     expect(one([{ do: 'press', on, text: '', say: 'Press it' }, see])).toEqual([]);
+  });
+  it('holds a key that moves something, and none that can be a shortcut for something else', () => {
+    const key = (on: string) => one([{ do: 'key', on, text: '', say: 'Jump' }, see]).map((t) => t.steps[0]);
+    expect(key('Space')).toEqual([{ do: 'key', on: 'Space', say: 'Jump' }]);
+    expect(['ArrowRight', 'spacebar', 'w'].map(keyFor)).toEqual(['Right', 'Space', 'W']);
+    expect(['Tab', 'Backspace', 'Ctrl', 'Delete', 'F5', 'Enter', 'X', '1'].flatMap(key)).toEqual([]);
+    expect(one([{ do: 'key', on: 'D', text: '', say: 'Delete the route' }, see])).toEqual([]);
   });
   it('fills in no password', () => { expect(one([{ do: 'fill', on: 'Password', text: 'x', say: 'Fill it in' }, see])).toEqual([]); });
   it('leaves alone what turns out to be unsafe in the app itself', () => {

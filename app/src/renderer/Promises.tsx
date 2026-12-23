@@ -11,7 +11,7 @@ type Node = 'done' | 'bad' | 'none' | 'skip';
 function dots(r: PromiseRow): [Node, Node, Node] {
   if (r.stage === 'planned') return [r.gap ? 'bad' : 'done', 'none', 'none'];
   if (r.stage === 'look') return r.proof[0]?.by === 'film' ? ['done', 'done', 'bad'] : [r.extra ? 'skip' : 'done', 'bad', 'none'];
-  return [r.extra ? 'skip' : 'done', 'done', r.stage === 'built' ? 'none' : 'done'];
+  return [r.extra ? 'skip' : 'done', 'done', r.stage === 'built' || r.saved ? 'none' : 'done'];
 }
 const STEPS = ['Planned', 'Built', 'Proven'] as const;
 const SAID: Record<PromiseRow['stage'], string> = { planned: 'Planned', built: 'Built, not proven', proven: 'Proven', look: 'Needs your eye', settled: 'You decided' };
@@ -33,7 +33,7 @@ export function Promises({ session, view, trying, busy, done, open, onOpen, onWa
       <button className="vowhead" aria-expanded={open} onClick={() => onOpen(!open)}>
         <strong>What you get</strong>
         <span className="pips" aria-hidden="true">{rows.map((r) => <i key={r.id} className={r.gap ? 'look' : r.stage} />)}</span>
-        {!planned && kept > 0 && <span className={proven === kept ? 'green' : 'soft'}>{proven} of {kept} proven</span>}
+        {!planned && kept > 0 && (done && !proven ? <span className="soft">You said yes</span> : <span className={proven === kept ? 'green' : 'soft'}>{proven} of {kept} proven</span>)}
         {planned && rows.length > 0 && <span className="soft">{lines(rows.length, 'promise', 'promises')}</span>}
         {look > 0 && <span className="amber mark"><Icon name="alert" size={14} />{planned ? `${look} not in the plan` : `${look} to look at`}</span>}
         {view.now && <span className="soft mark now"><span className="spin" />{view.now === 'finding' ? 'Reading the plan' : 'Reading the code'}</span>}

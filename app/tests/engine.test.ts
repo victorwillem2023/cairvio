@@ -548,6 +548,7 @@ describe('steps and stages', () => {
     expect(stageFor('cairvio gate --list')).toBeNull();
     expect(readCommand('cairvio session --resume --card 42').topic).toBeUndefined();
     expect(readCommand('cairvio session --handover city-runs').topic).toBe('city-runs');
+    expect(['cairvio session --serve hop; echo done', '(cairvio session hop)', 'cairvio session hop&& ls'].map((c) => readCommand(c).topic)).toEqual(['hop', 'hop', 'hop']);
     expect(readCommand('x --touches "src/a.ts, src/web/**"').touches).toEqual(['src/a.ts', 'src/web/**']);
   });
   it('does not reach a stage when its command failed', () => {

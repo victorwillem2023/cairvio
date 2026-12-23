@@ -28,7 +28,7 @@ describe('the proof page', () => {
   it('never shows as proven what nothing shows', () => {
     const page = proofPage(proof(), [[JPG, JPG]], new Date(0));
     expect(page).toContain('1 of 2 promises proven');
-    expect(page).toContain('<b class="open">Built, nothing shows it yet</b> The best one stands on top');
+    expect(page).toContain('<b class="open">Built, not proven</b> The best one stands on top');
     expect(page).toContain('<b class="open">Couldn’t be checked</b><small>It never answered</small>');
     expect(page).toContain('abcdef012345');
   });

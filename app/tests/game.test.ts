@@ -9,7 +9,8 @@ import { feelFile, feelOf, keepFeel, lookFeel, readFeel, turnFeel, withValues } 
 import { MAKE_FEEL } from '../src/engine/feel-words';
 import { isForGame, isGame } from '../src/engine/menus';
 import { withoutPointed } from '../src/engine/pointed';
-import { keyOf, playtester, spread, type Hands, type PlayWork } from '../src/engine/playtest';
+import { playtester, spread, type Hands, type PlayWork } from '../src/engine/playtest';
+import { keyOf } from '../src/shared/keys';
 import { practiceGame } from '../src/engine/practice-game';
 import { ring, Tape } from '../src/engine/tape';
 import { frameAt, type Found } from '../src/shared/game';

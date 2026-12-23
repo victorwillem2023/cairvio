@@ -4,16 +4,17 @@ import { join } from 'node:path';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { readChanges, readWhole } from '../src/engine/changes';
+import { withRuns } from '../src/engine/behave';
 import { MISSED } from '../src/engine/intent';
 import { withMissed, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceReader, practiceSignIn } from '../src/engine/practice';
-import { asWritten, inForce, inSpec, perPromise, promised, promiser, promisesPrompt, sourceOf, specIn, toPromises, type Known } from '../src/engine/promises';
+import { asWritten, inForce, inSpec, perPromise, promised, promiser, promisesPrompt, sourceOf, specIn, toPromises, unseen, whenSaved, type Known } from '../src/engine/promises';
 import { comparePrompt, isTest, reader, realProof, toPoints, type OneShot } from '../src/engine/reader';
 import { Session, type Tools } from '../src/engine/session';
 import { empty } from '../src/engine/timeline';
 import { toTests } from '../src/engine/trying';
 import { verdict } from '../src/engine/verdict';
-import type { Point, Promised, SessionInfo, TryTest } from '../src/shared/types';
+import type { Example, Point, Promised, SessionInfo, TryTest } from '../src/shared/types';
 
 vi.setConfig({ testTimeout: 60_000 });
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
@@ -121,7 +122,7 @@ describe('how far a promise is', () => {
   it('is never proven without something to show', () => {
     expect(stages({ built: false })).toEqual(['planned', 'planned']);
     expect(stages({})).toEqual(['built', 'built']);
-    expect(promised(known({ read: { points: [same('p1')], current: true } }))!.rows).toMatchObject([{ stage: 'proven', proof: [{ by: 'code' }] }, { stage: 'built', proof: [], says: 'Nobody has looked at this one yet.' }]);
+    expect(promised(known({ read: { points: [same('p1')], current: true } }))!.rows).toMatchObject([{ stage: 'built', proof: [{ by: 'code' }], says: expect.stringContaining('Nothing has tried it') }, { stage: 'built', proof: [], says: 'Nobody has looked at this one yet.' }]);
   });
   it('stays built when it reads right but nothing shows where', () => {
     const bare: Point = { asked: 'x', does: 'y', state: 'same', promise: 'p1' };
@@ -131,6 +132,21 @@ describe('how far a promise is', () => {
   it('carries its film along, so it still plays once the work is committed', () => {
     const good = film(['p1'], 'good');
     expect(promised(known({ tests: [good] }))!.rows[0]!.proof).toEqual([{ by: 'film', test: 0, of: good }]);
+  });
+  it('asks nothing anymore about work that was saved, and calls nothing proven that wasn’t', () => {
+    const saved = (k: Partial<Known>, runs: Example[] = []) => whenSaved(withRuns(promised(known(k)), runs))!;
+    const read = { points: [same('p1', { test: { name: 'n', at: 'n.test.ts' } })], current: false };
+    expect(saved({ passed: true, read })).toMatchObject({ open: false, rows: [{ stage: 'settled', saved: true }, { stage: 'settled' }] });
+    expect(saved({ passed: true, read: { ...read, current: true } }).rows.map((r) => r.stage)).toEqual(['proven', 'settled']);
+    const wrong = saved({ tests: [film(['p1'], 'stuck')], read: { points: [{ asked: 'a', does: 'b', state: 'differs', promise: 'p2' }], current: true } }).rows;
+    expect(wrong.map((r) => [r.stage, r.watch])).toEqual([['settled', undefined], ['settled', undefined]]);
+    const run = (is: 'agreed' | 'else') => [{ input: 'x', topic: 't', file: 'a.ts', fn: 'f', args: '[]', promise: 'p1', ran: { is, after: { say: '3' } } }] as unknown as Example[];
+    expect([saved({}, run('agreed')).rows[0]!.stage, saved({}, run('else')).rows[0]!.stage]).toEqual(['proven', 'settled']);
+  });
+  it('asks nobody to look at what was found in the code', () => {
+    const view = promised(known({ read: { points: [same('p1'), same('p2')], current: true } }))!;
+    expect([view.open, unseen(view)]).toEqual([false, 0]);
+    expect(unseen(promised(known({ read: { points: [same('p1')], current: true } })))).toBe(1);
   });
   it('falls back to built when the code changed', () => {
     const rows = promised(known({ read: { points: [same('p1'), { asked: '', does: 'z', state: 'extra' }], current: false } }))!.rows;
@@ -144,7 +160,7 @@ describe('how far a promise is', () => {
   });
   it('is proven by a good film, and goes wrong with a bad one, also when the code reads right', () => {
     expect(stages({ tests: [film(['p1'], 'good')] })).toEqual(['proven', 'built']);
-    expect(stages({ tests: [film(['p1'], 'bad')], read: { points: [same('p1'), same('p2')], current: true } })).toEqual(['look', 'proven']);
+    expect(stages({ tests: [film(['p1'], 'bad')], read: { points: [same('p1'), same('p2')], current: true } })).toEqual(['look', 'built']);
     expect(promised(known({ tests: [film(['p1'], 'stuck')] }))!.rows[0]).toMatchObject({ stage: 'built', watch: 0 });
   });
   it('lets a difference stand above a good film, until the person decided', () => {
@@ -210,16 +226,16 @@ describe('in a session', () => {
     await t.until('differs');
     expect(t.reads()).toBe(1);
     expect(t.given[0]!.map((p) => p.id.split('-')[1])).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
-    expect(t.rows().map((r) => r.stage)).toEqual(['proven', 'proven', 'proven', 'look', 'built', 'look']);
+    expect(t.rows().map((r) => r.stage)).toEqual(['proven', 'built', 'built', 'look', 'built', 'look']);
     expect(t.rows()[3]!.asking).toBe(true);
     await t.s.answer(t.s.view().question!.id, ['asked']);
     await t.s.answer(t.s.view().question!.id, ['asked']);
-    await vi.waitFor(() => { expect(t.rows().map((r) => r.stage)).toEqual(['proven', 'proven', 'proven', 'proven', 'built']); }, { timeout: 30_000 });
-    expect(t.given).toHaveLength(2);
+    // the tests ran on the code from before the change, so the first one has to be shown again
+    await vi.waitFor(() => { expect(t.given).toHaveLength(2); expect(t.rows().map((r) => [r.stage, r.proof.length > 0])).toEqual([['built', true], ['built', true], ['built', true], ['built', true], ['built', false]]); }, { timeout: 30_000 });
     const kept = JSON.parse(JSON.stringify(t.s.info)) as SessionInfo;
     t.s.close();
     const again = new Session(kept, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0) });
-    expect(again.view().promised!.rows.map((r) => r.stage)).toEqual(['proven', 'proven', 'proven', 'proven', 'built']);
+    expect(again.view().promised!.rows.map((r) => [r.stage, r.proof.length > 0])).toEqual([['built', true], ['built', true], ['built', true], ['built', true], ['built', false]]);
     again.close();
   });
 
@@ -256,10 +272,10 @@ describe('in a session', () => {
     const t = start({ promises: { read: async () => [{ id: 'p1', say: 'From the plan' }], spec: async () => spec }, compare: async (_p, _c, _a, list) => list.map((p) => same(p.id)) });
     t.s.say('/work 1');
     await yes(t);
-    await vi.waitFor(() => { expect(t.rows()).toMatchObject([{ say: 'From the plan', stage: 'proven' }]); }, { timeout: 30_000 });
+    await vi.waitFor(() => { expect(t.rows()).toMatchObject([{ say: 'From the plan', proof: [{ by: 'code' }] }]); }, { timeout: 30_000 });
     spec = '## What the user sees\n- From the spec. Test: "x"\n';
     t.s.say('/debug why');
-    await vi.waitFor(() => { expect(t.rows()).toMatchObject([{ say: 'From the spec.', stage: 'proven' }]); }, { timeout: 30_000 });
+    await vi.waitFor(() => { expect(t.rows()).toMatchObject([{ say: 'From the spec.', proof: [{ by: 'code' }] }]); }, { timeout: 30_000 });
     t.s.close();
   });
 

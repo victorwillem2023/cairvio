@@ -1,3 +1,4 @@
+import { keyOf } from '../shared/keys';
 import type { Promised, TryStep, TryTest } from '../shared/types';
 import { localAddress } from './live';
 import { DATA, fence, list, numbered, patchOf, readOnce, rows, words, type OneShot, type ReadWork } from './reader';
@@ -10,7 +11,7 @@ export const FIX_TRY = 'Cairvio tried this in the running app and it went wrong.
 
 const text = { type: 'string' } as const;
 const PROVES = { type: 'array', items: { type: 'integer' } };
-const STEP = { type: 'object', additionalProperties: false, required: ['do', 'on', 'text', 'say'], properties: { do: { type: 'string', enum: ['press', 'fill', 'see', 'gone'] }, on: text, text, say: text } };
+const STEP = { type: 'object', additionalProperties: false, required: ['do', 'on', 'text', 'say'], properties: { do: { type: 'string', enum: ['press', 'fill', 'key', 'see', 'gone'] }, on: text, text, say: text } };
 export const TESTS = list({ name: text, page: text, steps: { type: 'array', items: STEP }, proves: PROVES }, ['name', 'page', 'steps', 'proves']);
 
 export const triesPrompt = (w: ReadWork) => `Someone changed an app. Its owner doesn't read code, and wants to watch the app do what they asked for. Write the 2 to 4 tests a careful person would do in the app after this change: the main thing that was asked first, then what could easily have broken beside it. A program does your steps in the real app, and the owner watches.
@@ -24,9 +25,9 @@ A test has:
 - "proves": the numbers of the promises below that its steps really show on the screen, and empty when they show none. Begin with tests for promises.
 
 A step has:
-- "do": "press" a button, link or choice; "fill" a field or a list; "see" that words are on the screen; "gone" when words are no longer there.
-- "on": for "press" and "fill" the name on the button or field; for "see" and "gone" the words themselves, at most 6 words. Only words that are always there, never a date, a count or data that can differ on another day, unless a step before put it there.
-- "text": what to fill in, and empty for the other three.
+- "do": "press" a button, link or choice; "fill" a field or a list; "key" for a key that a game or a drawing listens to, held for half a second; "see" that words are on the screen; "gone" when words are no longer there.
+- "on": for "press" and "fill" the name on the button or field; for "key" its name, "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "W", "A", "S" or "D"; for "see" and "gone" the words themselves, at most 6 words. Only words that are always there, never a date, a count or data that can differ on another day, unless a step before put it there.
+- "text": what to fill in, and empty for all others.
 - "say": the step in plain words for the owner, at most 12 words, like "Press Bruges".
 
 Never a step that deletes, pays, orders, sends or publishes something, signs in or out, or needs a password. When a change can't be seen in the app, give an empty list.
@@ -45,12 +46,19 @@ const SECRET = /pass ?word|wachtwoord|\bpin\b|card number|kaartnummer|\biban\b/i
 /** What was found in the app is the person's own to press or fill in. Long texts are what stands on a card, not the name of a button. */
 export const theirs = (step: Pick<TryStep, 'do'>, names: string[]): boolean => names.some((n) => n.length <= 80 && (step.do === 'press' ? THEIRS.test(n) : step.do === 'fill' && SECRET.test(n)));
 
+/** The keys a test may use, as the window presses them. Only those that move or jump in a game: another one can be the shortcut for a delete or a yes in the person's app. */
+export function keyFor(said: string): string | null {
+  const key = keyOf(said)?.name;
+  return key && /^(?:Arrow\w+|Space|[WASD])$/.test(key) ? key.replace(/^Arrow/, '') : null;
+}
+
 function toStep(v: unknown): TryStep | null {
   const r = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
   const on = words(r.on, 80), say = words(r.say, 120), fill = words(r.text, 200);
   if (!on || !say) return null;
   if (r.do === 'press') return THEIRS.test(on) ? null : { do: 'press', on, say };
   if (r.do === 'fill') return SECRET.test(on) ? null : { do: 'fill', on, text: fill, say };
+  if (r.do === 'key') return keyFor(on) && !THEIRS.test(say) ? { do: 'key', on, say } : null;
   return r.do === 'see' || r.do === 'gone' ? { do: r.do, on, say } : null;
 }
 

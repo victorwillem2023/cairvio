@@ -203,7 +203,7 @@ const row = (guardOf: Guard | undefined, more: Partial<Point> = {}) => promised(
 describe('what the person sees of it', () => {
   it('a test that guards nothing is no proof, and stays there to look at', () => {
     const missed: Guard = { state: 'missed' }, { where: _none, ...bare } = point();
-    expect(row(missed)).toMatchObject({ stage: 'proven', says: 'All tests also pass when this is broken.', proof: [{ by: 'code' }, { by: 'test', guard: missed }] });
+    expect(row(missed)).toMatchObject({ stage: 'built', says: 'All tests also pass when this is broken.', proof: [{ by: 'code' }, { by: 'test', guard: missed }] });
     expect(promised({ promises: [{ id: 'p1', say: 'Five' }], reading: false, finding: false, failed: false, built: true, waits: false, passed: true, tests: [], read: { points: [bare], current: true }, guards: { p1: missed } })!.rows[0]).toMatchObject({ stage: 'built', proof: [{ by: 'test' }] });
     expect(row({ state: 'unknown', why: 'x' })).toMatchObject({ stage: 'proven' });
     // the edit itself is nothing to show

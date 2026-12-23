@@ -15,7 +15,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putStopPoints, runNode, takenOff } from '../engine/computer';
+import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
@@ -75,6 +75,7 @@ import { paceOf } from '../engine/pace';
 import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { readSettings, saveRules } from '../engine/settings';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
+import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
@@ -154,6 +155,11 @@ if (demo) process.env.CAIRVIO_HOME = join(app.getPath('userData'), 'home');
 const leaving = process.argv.includes('--leave'); // asked by the uninstaller
 /** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
 const bin = app.isPackaged && !demo && !leaving ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
+if (bin) {
+  // the review runs `claude` by its name: the person's own goes first, and this program's own stands in when there is none
+  try { addToPath(process.env, [dirname(claudeProgram())]); } catch { /* a review then says that it isn't there */ }
+  try { putModels(); } catch { /* the review says that no model is chosen */ }
+}
 /** The same Cairvio in a terminal. Without Node.js on the computer that is the command the exe put there. */
 const inTerminal = () => (ownNode() ? ['node', program] : ['cairvio']);
 /** What Cairvio keeps for this computer, like the plugins and parts. */
@@ -673,7 +679,7 @@ const startAbout = (project: string, words: string, title: string, about: unknow
 });
 handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sessions: () => store.sessions, start: startAbout });
 handlePackages(handle, {
-  store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project), known, start: startAbout,
+  store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project && (demo || Date.now() - s.at < 3 * 864e5)) && !store.sessions.some((s) => s.project === project && s.stages.includes('commit')), known, start: startAbout,
   here: async (project) => Object.fromEntries((await family(project)).flatMap((l) => (l.latest ? [[l.repo, l.latest]] : []))),
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
@@ -893,8 +899,8 @@ handle('studio-build', async (id: string, version: string, made?: ReelFile[]) =>
     return start(d.project, words, null, `Use: ${d.name}`, (session) => withDrawing(words, files(session)));
   }
   // its name can come from a page, so it stands in the file and not in the person's words
-  const words = d.shape === 'sprite' ? '/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, so no other versions of it first.'
-    : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
+  const words = d.shape === 'sprite' ? `/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, ${NO_OTHERS}`
+    : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, ${NO_OTHERS}`;
   return start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
 handle('studio-taste', async (id: string, version: string) => {
@@ -972,7 +978,7 @@ handle('starting-build', (id: string, card: number) => {
   const c = s.cards?.[card];
   if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
   if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  const session = start(s.path, `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
+  const session = start(s.path, `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
   starts.started(id, card, session);
   return session;
 });

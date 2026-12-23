@@ -49,7 +49,7 @@ function safe(text: string): string {
 }
 
 const STAGE: Record<PromiseRow['stage'], [tone: string, say: string]> = {
-  proven: ['good', 'Proven'], built: ['open', 'Built, nothing shows it yet'], look: ['look', 'Needs a look'], settled: ['open', 'Decided by the owner'], planned: ['open', 'Planned'],
+  proven: ['good', 'Proven'], built: ['open', 'Built, not proven'], look: ['look', 'Needs a look'], settled: ['open', 'Decided by the owner'], planned: ['open', 'Planned'],
 };
 const TONE: Record<VerdictLine['tone'], string> = { good: 'good', look: 'look', note: 'open', busy: 'open' };
 const CHECK: Record<Check['state'], [tone: string, say: string]> = { ok: ['good', 'Passed'], failed: ['look', 'Failed'], advice: ['open', 'Advice'], off: ['open', 'Off'] };

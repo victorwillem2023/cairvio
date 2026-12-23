@@ -5,7 +5,7 @@ import type { Update } from '../shared/types';
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface Needs {
   store: () => Store;
-  /** In practice nothing is asked on the web. `bare`: a project that was just made there has no packages. */
+  /** In practice nothing is asked on the web. `bare`: a project that was made here in the last days, before its first work is saved: nothing in it is old yet. */
   demo: boolean;
   bare: (project: string) => boolean;
   known: (project: string) => string;
@@ -17,7 +17,7 @@ interface Needs {
 /** The packages with a newer version. A press starts a session; nothing is changed from here. */
 export function handlePackages(handle: Handle, { store, demo, bare, known, here, start }: Needs) {
   const packages = new Packages(here);
-  const all = (project: string) => (demo ? Promise.resolve(bare(project) ? [] : practicePackages()) : packages.of(known(project)));
+  const all = (project: string) => (bare(project) ? Promise.resolve([]) : demo ? Promise.resolve(practicePackages()) : packages.of(known(project)));
   const news = async (project: string) => (await all(project)).filter((u) => isNews(u, store().aside(project, asideName(u))));
   const aside = (project: string, list: Update[]) => { for (const u of list) store().setAside(project, asideName(u), asideOf(u)); };
   handle('packages', news);

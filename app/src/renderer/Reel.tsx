@@ -87,17 +87,17 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   const play = () => send(playing ? { do: 'pause' } : { do: 'play' });
   const hearOnly = (id: number) => { const next = only === id ? null : id; setOnly(next); send({ do: 'only', tracks: next === null ? null : [next] }); };
   const soundOf = (tracks: number[] | null) => new Promise<Sound>((done, stop) => { const late = setTimeout(() => { waiting.current = null; stop(Error('The sound could not be made.')); }, 60_000), signal = stopping.current?.signal; signal?.addEventListener('abort', () => { clearTimeout(late); waiting.current = null; stop(signal.reason as Error); }, { once: true }); waiting.current = { done: (s) => { clearTimeout(late); done(s); }, stop: (why) => { clearTimeout(late); stop(why); } }; send({ do: 'sound', tracks, nth: ++asked.current }); });
-  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null).then((s) => { still(); return s; }), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`), stopping.current!.signal);
+  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null).then((s) => { still(); setMaking('Making the video, 0%'); return s; }), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`), stopping.current!.signal);
   const make = async (what: string, run: () => Promise<unknown>) => { const mine = stopping.current = new AbortController(); send({ do: 'pause' }); setMaking(what); try { await run(); } catch (e) { if (!mine.signal.aborted) onTrouble(said(e)); } finally { stopping.current = null; if (!left.current) setMaking(null); } };
   /** After each wait: whether the person stopped it. */
   const still = () => stopping.current?.signal.throwIfAborted();
-  const save = () => make('Making it', async () => {
+  const save = () => make('Making the sound', async () => {
     if (reel!.frame) { const f = await film(); still(); await cairvio.studio.keepFilm(d.id, f.bytes, f.kind, v.id); return; }
     const s = await soundOf(null);
     still();
     await cairvio.studio.keepFilm(d.id, wav(s.left, s.right, s.rate), 'wav', v.id);
   });
-  const use = () => make('Making it', async () => {
+  const use = () => make('Making the sound', async () => {
     const files: { name: string; bytes: Uint8Array }[] = [], whole = await soundOf(null);
     files.push({ name: 'sound.wav', bytes: wav(whole.left, whole.right, whole.rate) });
     for (const t of reel!.tracks) if (t.on && (t.kind === 'music' || t.kind === 'sound')) { const s = await soundOf([t.id]); still(); files.push({ name: `track-${t.id}-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.wav`, bytes: wav(s.left, s.right, s.rate) }); }

@@ -58,6 +58,11 @@ describe('the examples a reader picks', () => {
     expect(asks('yes', short)).toBeUndefined();
     expect(asks('/work 1', askedFor('T', [you('/work 1')], []))).toBeUndefined();
   });
+  it('runs nothing where all of it is new: there is no old code to lay it beside', () => {
+    const c = (...files: [string, string][]) => [{ areas: [{ files: files.map(([path, kind]) => ({ path, kind })) }] }] as unknown as Changes[];
+    expect(runnable(c(['src/a.ts', 'new'], ['app/b.py', 'new'], ['tests/a.test.ts', 'changed']))).toBeNull();
+    expect(runnable(c(['src/a.ts', 'new'], ['src/b.tsx', 'changed']))).toBe('yes');
+  });
   it('says what it can’t run', () => {
     const c = (...paths: string[]) => [{ areas: [{ files: paths.map((path) => ({ path, kind: 'changed' })) }] }] as unknown as Changes[];
     expect(runnable(c('src/a.ts', 'src/b.py'))).toBe('yes');

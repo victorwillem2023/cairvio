@@ -1,5 +1,8 @@
 import type { Drawing, About, Round, Start, Version } from './types';
 
+/** Said to the agent with every look that was picked before the work began. A plan that comes after it needs no three others. */
+export const NO_OTHERS = 'so no other versions of it first.';
+
 /** What a new project is asked: about the person and the app, never about technology. */
 export const QUESTIONS: { id: About; ask: string; why: string; choices: [key: string, label: string][] }[] = [
   { id: 'who', ask: 'Who uses it?', why: 'This decides where things are kept.', choices: [['me', 'Only me'], ['house', 'Our house'], ['anyone', 'Anyone who signs up']] },

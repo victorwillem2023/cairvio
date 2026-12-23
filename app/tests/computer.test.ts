@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { addToPath, commandFiles, keepVersion, leave, onPath, putCommand, putStopPoints, runNode, takenOff } from '../src/engine/computer';
+import { addToPath, commandFiles, keepVersion, leave, onPath, putCommand, putModels, putStopPoints, runNode, takenOff } from '../src/engine/computer';
 import { projectAt } from '../src/engine/store';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
@@ -51,6 +51,16 @@ unix('it comes first in the path, once, and an older one of the person’s own s
   expect(process.env.PATH!.split(delimiter).filter((f) => f === folder)).toHaveLength(1);
   expect(onPath('cairvio')).toBe(join(folder, 'cairvio'));
   const env = { Path: 'a' }; addToPath(env, ['b']); expect(env).toEqual({ Path: `a${delimiter}b` });
+});
+
+test('it knows two models for a review, and never touches what somebody chose', () => {
+  const at = join(home(), '.cairvio'), file = join(at, 'config.json'), read = () => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  expect(putModels()).toBe(true);
+  expect(read()).toMatchObject({ schemaVersion: 1, assignments: { build: 'primary', review: 'opposite' } });
+  expect(putModels()).toBe(false);
+  for (const own of ['{"models":{}}', '{"assignments":{"review":"primary"}}', '[]', 'not json']) { writeFileSync(file, own); expect([putModels(), readFileSync(file, 'utf8')]).toEqual([false, own]); }
+  writeFileSync(file, '{"schemaVersion":1,"editor":"vim"}');
+  expect([putModels(), read().editor]).toEqual([true, 'vim']);
 });
 
 test('a script runs without Node.js on the computer', async () => {

@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { theirs } from '../engine/trying';
+import { keyFor, theirs } from '../engine/trying';
 import type { TryRun, TryStep, TryTest } from '../shared/types';
 import { pointer, ready, spot, type Spot } from './spot';
 
@@ -7,6 +7,10 @@ import { pointer, ready, spot, type Spot } from './spot';
 const PATIENCE = 8000;
 /** How long the app gets to answer at all, and how long one question to the page may take. */
 const ANSWER = 20_000, ASK = 3000;
+
+/** How long a key stays down. */
+const HELD = 500;
+const letGo = () => { (document.activeElement as HTMLElement | null)?.blur(); return true; };
 
 export interface Drive {
   page: WebContents;
@@ -72,6 +76,20 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
     for (const [i, step] of test.steps.entries()) {
       if (signal.aborted) return stopped(i);
       d.at(i);
+      if (step.do === 'key') {
+        const keyCode = keyFor(step.on)!;
+        // a button or a field that is still in front would take the key instead of the game
+        const free = await call<boolean>(letGo).catch(() => null);
+        if (signal.aborted) return stopped(i);
+        if (!free) return { state: 'stuck', steps: i, why: 'Your app stopped answering.' };
+        page.sendInputEvent({ type: 'keyDown', keyCode });
+        await wait(HELD);
+        // also after a stop: a key that stays down keeps the game running on
+        if (!page.isDestroyed()) page.sendInputEvent({ type: 'keyUp', keyCode });
+        await wait(250);
+        await picture(i);
+        continue;
+      }
       const found = await find(step);
       if (signal.aborted) return stopped(i);
       if (found === 'silent') return { state: 'stuck', steps: i, why: 'Your app stopped answering.' };

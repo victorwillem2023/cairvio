@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Changes, Example, Examples, Outcome, Promised, PromiseView, Ran, Verdict, VerdictLine } from '../shared/types';
 import type { Gave } from './play';
+import { wasRead } from './promises';
 import { DATA, fence, list, numbered, patchOf, readOnce, rows, words, type OneShot, type ReadWork } from './reader';
 import type { Pair } from './replay';
 
@@ -44,9 +45,11 @@ const RUNS = /\.(?:[cm]?js|m?ts)$/, NOT = /\.d\.[cm]?ts$|(?:^|[/.])(?:tests?|spe
 const SCREEN = /\.(?:[jt]sx|vue|svelte|astro)$/, OTHER = /\.(?:py|go|rs|rb|php|java|kt|cs|swift|dart|c|cc|cpp|ex|exs|scala|sh|sql)$/;
 const runs = (path: string) => RUNS.test(path) && !NOT.test(path);
 
-/** Whether there is changed code this can run, why not, or null when no logic changed at all. */
+/** Whether there is changed code this can run, why not, or null when no logic changed at all. Where everything is new there is no old code to lay it beside. */
 export function runnable(changes: Changes[]): 'yes' | 'language' | 'screens' | null {
-  const files = changes.flatMap((c) => c.areas.flatMap((a) => a.files.filter((f) => f.kind !== 'gone').map((f) => f.path))).filter((p) => !NOT.test(p));
+  const all = changes.flatMap((c) => c.areas.flatMap((a) => a.files)).filter((f) => !NOT.test(f.path));
+  if (all.every((f) => f.kind === 'new')) return null;
+  const files = all.filter((f) => f.kind !== 'gone').map((f) => f.path);
   return files.some(runs) ? 'yes' : files.some((p) => OTHER.test(p)) ? 'language' : files.some((p) => SCREEN.test(p)) ? 'screens' : null;
 }
 
@@ -229,7 +232,7 @@ export function withRuns(view: PromiseView | null, list: Example[]): PromiseView
     const { says: _says, ...rest } = r;
     return { ...rest, stage: 'proven' as const, proof: [...r.proof, { by: 'ran' as const, input: good.input, after: good.ran!.after!.say }] };
   });
-  return { ...view, rows, open: rows.some((r) => r.gap || r.stage === 'look' || r.stage === 'built') };
+  return { ...view, rows, open: rows.some((r) => r.gap || r.stage === 'look' || (r.stage === 'built' && !wasRead(r))) };
 }
 
 /** The light for it. What couldn't be checked is said out loud, and never makes it green. */

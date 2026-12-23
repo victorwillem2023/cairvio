@@ -90,7 +90,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const changes = d?.rounds.filter((r) => !r.three) ?? [];
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
-  const at = [Object.keys(s.answers).length, s.path, round?.id, changes.at(-1)?.id, look?.id, !!s.taste, s.why].join();
+  const at = [Object.keys(s.answers).length, s.path, round?.id, round?.versions.length, drawing, changes.at(-1)?.id, look?.id, !!s.taste, s.why].join();
   const open = (version: string) => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; setCloser(version); };
   useEffect(() => {
     if (closer) return;

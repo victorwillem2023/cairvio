@@ -6,11 +6,12 @@ import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserM
 import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
+import { NO_OTHERS } from '../shared/starting';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
 import { TAKEN_BACK, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
-import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
+import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen, whenSaved } from './promises';
 import { CHANGED, pointsOf } from './ways';
 import { NO_FILM } from './film';
 import { FIX } from './second';
@@ -124,7 +125,7 @@ const CAUSE = '/debug Find out first why this keeps failing. Change nothing unti
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
 
 /** Said by the button under a drawing. */
-const LIKE_THIS = 'Yes, build it like the drawing I picked. It is the design to follow, so no other versions of it first.';
+const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to follow, ${NO_OTHERS}`;
 
 const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
 /**
@@ -1099,7 +1100,7 @@ export class Session {
     const { intent, changes = [], tries } = this.info;
     const now = this.changeKey();
     const read = this.t.items.findLast((it) => it.kind === 'intent');
-    return withRuns(promised({
+    const view = withRuns(promised({
       promises: this.promises, reading: this.reading !== '', finding: this.derives, waits: this.waits,
       failed: read?.kind === 'intent' && read.state === 'failed',
       built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
@@ -1107,6 +1108,7 @@ export class Session {
       passed: this.testsPassed, guards: typeof this.guarded === 'object' ? this.guarded : undefined,
       tests: tries && tries.key === now ? tries.tests : [], asking: this.question?.kind === 'differs' ? this.question.point : undefined,
     }), this.info.examples?.key === this.replayKey() ? this.info.examples.list : []);
+    return this.t.stages.includes('commit') ? whenSaved(view) : view;
   }
 
   /** The person wants something in the plan that they asked for and it doesn't have. */

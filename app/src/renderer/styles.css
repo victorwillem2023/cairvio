@@ -181,7 +181,7 @@ pre { margin: 6px 0; padding: 10px 14px; max-height: 260px; overflow: auto; back
 .path { padding: 6px 16px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
 .diff { margin: 6px 0 0; padding: 10px 0; }
 .diff span { display: block; padding: 0 16px; } .diff .in { background: #12251b; color: #a8e6c6; } .diff .out { background: #2a1817; color: #f5b3ad; } .diff .jump { color: var(--dim); }
-.dots { display: flex; gap: 4px; margin-left: auto; }
+.dots { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; min-width: 0; margin-left: auto; }
 .dots i { flex: none; padding: 0; width: 8px; height: 8px; border-radius: 2px; background: var(--green); } .dots .failed { background: var(--red); } .dots .advice { background: var(--amber); } .dots .off { background: var(--edge); }
 .lines { border-top: 1px solid var(--line); padding: 6px 0; }
 .line, .line summary { display: flex; align-items: center; gap: 12px; min-height: 32px; }

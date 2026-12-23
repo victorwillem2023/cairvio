@@ -108,6 +108,7 @@ export interface Known {
 }
 
 const WEAK = 'All tests also pass when this is broken.';
+const READ = 'It stands in the code. Nothing has tried it yet.';
 const DECIDED = { asked: 'It is being changed', code: 'You said this is fine' } as const;
 
 function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefined, extra: boolean): PromiseRow {
@@ -127,12 +128,20 @@ function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefine
   const proof: Shown[] = [...(point ? code : []), ...test, ...(good ? [{ by: 'film' as const, test: good.n, of: good.t }] : [])];
   const next = tests.find(({ t }) => !t.run || t.run.state === 'stuck');
   const watch = !good && next ? { watch: next.n } : {};
-  // a test that passes on broken code shows nothing, and stays there to look at
-  if (proof.length > (weak ? 1 : 0)) return { ...row, stage: 'proven', proof, ...(weak ? { says: WEAK } : {}), ...watch };
-  if (weak) return { ...row, stage: 'built', proof, says: WEAK, ...watch };
+  if (good || (test.length && !weak)) return { ...row, stage: 'proven', proof, ...(weak ? { says: WEAK } : {}), ...watch };
+  // a test that passes on broken code shows nothing, and stays there to look at; a place in the code is only where somebody read it
+  if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : READ, ...watch };
   const says = k.reading ? {} : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
   return { ...row, stage: 'built', proof: [], ...says, ...watch };
 }
+
+/** Somebody found it in the code: nothing for the person to look at, and no proof either. */
+export const wasRead = (r: PromiseRow) => r.stage === 'built' && r.proof.some((p) => p.by === 'code');
+/** The person said yes to the work, so nothing is asked about it anymore. What was proven stays proven, and the rest is not called that. */
+export const whenSaved = (view: PromiseView | null): PromiseView | null => view && {
+  ...view, open: false,
+  rows: view.rows.map(({ gap: _gap, watch: _watch, asking: _asking, ...r }): PromiseRow => (r.stage === 'proven' || r.stage === 'settled' ? r : { ...r, stage: 'settled', saved: true, says: 'You said yes to the work as it was.' })),
+};
 
 /** Every promise with how far it is, and what the code does that nobody asked. */
 export function promised(k: Known): PromiseView | null {
@@ -142,12 +151,12 @@ export function promised(k: Known): PromiseView | null {
   // what the reader compared outside the promises: asked in between, or never asked at all
   if (k.built) points.forEach((x, i) => { if (!x.promise || !k.promises.some((p) => p.id === x.promise)) rows.push(rowOf({ id: `x${i}`, say: x.asked || x.does }, k, x, x.state === 'extra')); });
   if (!rows.length && !k.reading && !k.finding) return null;
-  const left = rows.some((r) => r.gap || (k.built && r.stage !== 'proven' && r.stage !== 'settled'));
+  const left = rows.some((r) => r.gap || (k.built && r.stage !== 'proven' && r.stage !== 'settled' && !wasRead(r)));
   return { rows, ...(k.reading ? { now: 'reading' as const } : k.finding ? { now: 'finding' as const } : {}), ...(k.failed ? { failed: true as const } : {}), open: left };
 }
 
 /** How many promises nobody has looked at, so nothing says all is well about them. */
-export const unseen = (view: PromiseView | null) => view?.rows.filter((r) => r.stage === 'built').length ?? 0;
+export const unseen = (view: PromiseView | null) => view?.rows.filter((r) => r.stage === 'built' && !wasRead(r)).length ?? 0;
 
 /** What the promises of a session are taken from now: its spec, or else its plan, or else the request. Of a spec only the promises count: the agent also writes down in it how its tests went. */
 export const sourceOf = (spec: string, plan: string): string => (inSpec(spec).length ? markOf(JSON.stringify(inSpec(spec))) : plan ? markOf(plan) : 'request');

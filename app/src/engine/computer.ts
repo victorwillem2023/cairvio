@@ -1,5 +1,5 @@
 import { execFile, execFileSync, type ExecFileException } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
@@ -77,6 +77,26 @@ export function putCommand(program: string, self = process.execPath, env = proce
   }
   addToPath(env, [folder], true);
   return folder;
+}
+
+const CLAUDES = { primary: 'claude-opus-5-6', secondary: 'claude-sonnet-5-6', fable: 'claude-fable-5-2', haiku: 'claude-haiku-5-5' };
+/**
+ * A review is done by another model than the one that built it, so Cairvio has to know two. Someone who only installed the program never chose
+ * any, and their first work could not be handed over. What the person set themselves stays as it is, also when it can't be read.
+ */
+export function putModels(env = process.env): boolean {
+  const file = join(dirname(binFolder(env)), 'config.json');
+  let own: Record<string, unknown> = { schemaVersion: 1 };
+  if (existsSync(file)) {
+    try { own = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { return false; }
+    if (typeof own !== 'object' || own === null || Array.isArray(own) || ['models', 'assignments', 'overrides', 'profiles', 'defaultProfile'].some((k) => k in own)) return false;
+  }
+  const models = Object.fromEntries(Object.entries(CLAUDES).map(([role, model]) => [role, { model, agent: 'claude', effort: 'medium' }]));
+  mkdirSync(dirname(file), { recursive: true });
+  // in one go, so nobody ever reads half of it
+  writeFileSync(`${file}.new`, `${JSON.stringify({ ...own, models, assignments: { build: 'primary', review: 'opposite' } }, null, 2)}\n`);
+  renameSync(`${file}.new`, file);
+  return true;
 }
 
 export function addToPath(env: NodeJS.ProcessEnv, folders: string[], first = false) {

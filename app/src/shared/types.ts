@@ -131,7 +131,7 @@ export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; 
  * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
  * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
  */
-export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true }
+export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true }
 /** All promises of a session. `now`: what is being read; `open`: there is something in it for the person to see. */
 export interface PromiseView { rows: PromiseRow[]; now?: 'finding' | 'reading'; failed?: true; open: boolean }
 /** The code read back by an agent that didn't know the request, and laid beside it. */
@@ -644,8 +644,8 @@ export interface Model { value: string; name: string; about: string; /** The ful
 /** What stands behind a link: a picture of the page. */
 export interface Peek { title: string; picture: string }
 
-/** One thing Cairvio does in the app to try it. `on`: the words a person sees on it; `text`: what gets filled in. */
-export interface TryStep { do: 'press' | 'fill' | 'see' | 'gone'; on: string; text?: string; say: string }
+/** One thing Cairvio does in the app to try it. `on`: the words a person sees on it, or the name of a key; `text`: what gets filled in. */
+export interface TryStep { do: 'press' | 'fill' | 'key' | 'see' | 'gone'; on: string; text?: string; say: string }
 /** `bad`: the app didn't do what it should; `stuck`: Cairvio couldn't do a step, which says nothing about the app. */
 export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string }
 /** Something a person would do in the app to see that the change works. `page`: where it starts. */

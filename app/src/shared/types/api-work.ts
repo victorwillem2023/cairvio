@@ -1,3 +1,4 @@
+import type { HearApi } from '../hear';
 import type { AccountNow } from '../account';
 import type { BalanceApi } from '../balance';
 import type { Becomes, BecomesNow } from '../becomes';
@@ -388,6 +389,8 @@ export interface WorkApi {
     no(id: string): Promise<FindsNow>;
     onChange(run: (now: FindsNow) => void): () => void;
   };
+  /** The person talks, and it becomes words on this computer. */
+  hear: HearApi;
   /** Whether Claude knows the person on this computer. */
   account: {
     now(): Promise<AccountNow>;

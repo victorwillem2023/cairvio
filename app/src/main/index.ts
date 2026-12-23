@@ -153,6 +153,8 @@ import { apartIn, homeIn } from './apart';
 import { handleOpened } from './opened';
 import { handleBackup } from './backup';
 import { handleEverywhere } from './everywhere';
+import { handleHear } from './hear';
+import { lineDrawer, practiceDraws } from '../engine/spoken-draw';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
 import { handleProjectPage, partFinder, practicePartFinder, mapHelpers, practiceMapHelpers } from './projectpage';
@@ -845,6 +847,9 @@ handleMoves(handle, {
   mover: demo ? practiceMover() : mover(query, cleanEnv()), known, mayChange, put: onBoard, film: (project, key, scene, make, move) => shots.of(project, key, scene, make, move), sprite: (project, name, text) => studio.take(project, name, text),
   run: (args) => new Promise((done, fail) => { runNode([godotScript('../../../characters/skills/characters/put.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 6 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Blender couldn’t put this in the model.')) : done(out))); }),
 });
+/** Made-up projects, and real agents that answer about them: to try talking with them without touching your own work. */
+const madeUp = demo && process.env.CAIRVIO_REAL_AGENTS !== '1';
+const ears = handleHear(handle, { win: () => win, names: () => store.projects.map((p) => p.name), known, draws: madeUp ? practiceDraws() : lineDrawer(query, cleanEnv()) });
 const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
 handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const stopRounds = handleBalance(handle, { rounds: demo ? practiceRounds() : gameRounds(godotScript('play.mjs'), cleanEnv), known, mayChange, start: (project, words, title) => start(project, words, null, title), tell: (now) => win?.webContents.send('balance-round', now) });
@@ -862,7 +867,7 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: demo ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: madeUp ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
   plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({
@@ -1719,7 +1724,9 @@ function createWindow() {
   // a script in a drawing has no way out: not by a call between browsers, and not by a link
   win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
-  win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
+  // only the microphone, and only for this window's own page
+  const own = win.webContents;
+  own.session.setPermissionRequestHandler((w, p, allow, d) => allow(w === own && p === 'media' && d.isMainFrame && 'mediaTypes' in d && d.mediaTypes?.length === 1 && d.mediaTypes[0] === 'audio'));
   if (door) { door.join(win); return; }
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(here, '../renderer/index.html'));
@@ -1763,7 +1770,7 @@ else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => sta
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { ears.stop(); store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {

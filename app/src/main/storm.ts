@@ -1,5 +1,5 @@
 import { isPhoto, spotOf, thoughtOf } from '../engine/storm';
-import { boxOf, freeSpot, hits, triedBox, type Goes, type Spot, type Topic } from '../shared/storm';
+import { boxOf, freeSpot, MOST_NOTES, NOTE_WORDS, hits, triedBox, type Goes, type Spot, type Topic } from '../shared/storm';
 import { handleInk } from './storm-ink';
 import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
@@ -28,6 +28,11 @@ export function handleStorm(handle: Handle, board: StormBoard, draw: (project: s
     // the box held all its words, so nothing of them is lost; the sketch was of the old ones, and stays in the Studio. What players said was about the old ones too
     const { more: _more, drawing: _drawing, art, mind: _mind, find: _find, notes: _notes, source: _source, ...rest } = t;
     return { ...rest, ...(isPhoto(art) ? { art } : {}), text: words, by: 'you' };
+  }));
+  /** A note of the person that nobody has to answer. The same note again takes it away. */
+  handle('storm-note', (project: string, id: string, text: string) => one(known(project), id, (t) => {
+    const words = said(text).slice(0, NOTE_WORDS), notes = t.notes ?? [], had = notes.findIndex((n) => n.by === 'you' && n.text === words);
+    return { ...t, notes: had < 0 ? [...notes, { by: 'you' as const, text: words }].slice(-MOST_NOTES) : notes.toSpliced(had, 1) };
   }));
   handle('storm-move', (project: string, id: string, to: Spot) => {
     const spot = placeOf(to);

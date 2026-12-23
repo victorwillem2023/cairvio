@@ -4,6 +4,7 @@ import { drawnAt, isMine, isWaiting, markOf, marksOn, markSays, type Busy, type 
 import { kindName, type Spot } from '../shared/partmap';
 import { callName, calledIn, helperDoes, helperName, HELPERS, type Helper } from '../shared/roles';
 import type { Piece } from '../shared/rounds';
+import { drawsItself } from './hands';
 import { Icon } from './Icon';
 import { arrowTo, circleRound } from './map-lines';
 import { mapPicture } from './map-picture';
@@ -99,7 +100,7 @@ export function useInkOnMap(use: Use) {
 
   return {
     /** The pen is put away. */ away: pen.off, look: pen.look, hold: pen.hold, drawing, over, bar: <InkBar map={map} marks={marks} pen={pen} empty={!here.length} onCall={async (role, words) => { const id = await map.ink.call({ role, words, on: picked ? [picked] : [], layer }); if (id) setOpen(id); }} about={picked ? name(picked) : undefined} onAsk={(ids) => { setOpen(''); send(ids, 'maker'); }} />,
-    note: (key: string) => void pen.note(key),
+    note: (key: string) => void pen.note(key), show: setOpen,
     /** True: Escape was for this. */
     close: () => { if (open) setOpen(''); else if (pen.on) pen.off(); else return false; return true; },
   };
@@ -117,7 +118,7 @@ function InkLines({ marks, spots, zoom, here, open, drawing, writing, seen }: { 
     <svg className="inklines" aria-hidden="true">
       {marks.map((m) => {
         const d = lineOf(m, spots, here), hue = HUES[m.by ?? 'you'], look = m.id === open ? 'on' : undefined;
-        return d && (seen.has(m.id) || m.line ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} onDone={() => seen.add(m.id)} />);
+        return d && (seen.has(m.id) || (m.line && !drawsItself(m.line)) ? <path key={m.id} className={look} style={{ stroke: hue }} d={d} /> : <DrawnLine key={m.id} className={look} hue={hue} zoom={zoom} d={d} onDone={() => seen.add(m.id)} />);
       })}
       {writing.map(({ id, by, at: [x, y] }) => <Pencil key={id} at={{ x: x + 26 / zoom, y: y - 8 / zoom }} hue={HUES[by]} zoom={zoom} />)}
       {drawing.length > 1 && <><path d={pathOf(drawing)} /><Pencil at={drawing.at(-1)} hue={HUES.you} zoom={zoom} /></>}

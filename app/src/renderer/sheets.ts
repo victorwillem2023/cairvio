@@ -64,4 +64,6 @@ import './signin.css';
 import './gamemap.css';
 import './online.css';
 import './planfirst.css';
+import './talk.css';
+import './voice.css';
 import './styles.css';

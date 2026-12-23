@@ -146,7 +146,7 @@ const api: Api = {
     lookBoard: (start) => ipcRenderer.invoke('storm-look-board', start),
     say: (project, id, text) => ipcRenderer.invoke('storm-say', project, id, text),
     move: (project, id, to) => ipcRenderer.invoke('storm-move', project, id, to),
-    drop: (project, id) => ipcRenderer.invoke('storm-drop', project, id),
+    drop: (project, id) => ipcRenderer.invoke('storm-drop', project, id), note: (project, id, text) => ipcRenderer.invoke('storm-note', project, id, text),
     undrop: (project) => ipcRenderer.invoke('storm-undrop', project),
     wild: (project, how, from, words, seen) => ipcRenderer.invoke('storm-wild', project, how, from, words, seen),
     mark: (project, m, round) => ipcRenderer.invoke('storm-mark', project, m, round),
@@ -452,6 +452,10 @@ const api: Api = {
     example: (id, n, choice) => ipcRenderer.invoke('app-example', id, n, choice),
     onState: on('app'),
     onGone: on('app-gone'),
+  },
+  hear: {
+    ...calls<Omit<Api['hear'], 'state' | 'onState' | 'onWords' | 'onSentence' | 'onShut'>>('hear', ['fetch', 'begin', 'more', 'end', 'open', 'names', 'close', 'draw']),
+    state: () => ipcRenderer.invoke('hear'), onState: on('hearing'), onWords: on('heard'), onSentence: on('sentence'), onShut: on('hearing-shut'),
   },
   game: {
     is: (session) => ipcRenderer.invoke('game-is', session),

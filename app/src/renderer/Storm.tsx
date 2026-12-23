@@ -11,6 +11,7 @@ import { TRIED, useTried } from './Spike';
 import { OneConcept } from './OneConcept';
 import { ONWARD, Onward, wordsOf } from './Onward';
 import { usePen } from './pen';
+import { useStormHands } from './StormHands';
 import { bring } from './wall-picture';
 import { inSight } from './in-sight';
 import { WallTop, Zoom } from './WallTop';
@@ -126,6 +127,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   }, [zoom, one]);
 
   const pen = usePen({ project: project.path, board, stage, world, zoom: view.k, run, onRing: (ids) => { setMixing(null); if (ids.length > 1) { setPicked(null); setMix(ids); } else { setMix(null); setPicked(ids[0]!); } } });
+  useStormHands({ project: project.path, own, board, picked: mix ?? (picked ? [picked] : []), pen, onPick: (ids) => { setMixing(null); setPicked(ids.length === 1 ? ids[0]! : null); setMix(ids.length > 1 ? ids : null); }, onThink: (id) => { void wild('wild', [id]); }, onAll: () => show(boxes), onZoom: (by) => zoom(by, undefined, true), middle: () => { const el = stage.current!; return { x: (el.clientWidth / 2 - view.x) / view.k - WIDE / 2, y: (el.clientHeight / 2 - view.y) / view.k - TALL / 2 }; } });
   const spotFor = (id: string): Spot | undefined => of.get(id) ?? board?.spots[id];
   const pick = (id: string) => {
     if (mixing) { if (id !== mixing && of.has(id)) { setMix([mixing, id]); setMixing(null); setPicked(null); } return; }

@@ -76,6 +76,8 @@ export interface StormApi {
   say(project: string, id: string, text: string): Promise<void>;
   move(project: string, id: string, to: Spot): Promise<void>;
   drop(project: string, id: string): Promise<void>;
+  /** Hangs a note on it without asking anybody something. The same note again takes it away. */
+  note(project: string, id: string, text: string): Promise<void>;
   undrop(project: string): Promise<void>;
   /** Lets them think along. It uses a little of the person's plan. `words`: what should be different, for a change. `seen`: a small jpg of these thoughts with what the person drew on them. */
   wild(project: string, how: How, from: string[], words?: string, seen?: string): Promise<void>;

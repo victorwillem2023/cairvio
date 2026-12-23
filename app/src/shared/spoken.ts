@@ -1,0 +1,274 @@
+import { likeness, namedBy, nearest, plainWords, type Named } from './sounds-like';
+
+/** What a sentence asks for. A script decides that, so it costs nothing and does the same every time. */
+export const SIGNS = ['cross', 'line under', 'star', 'heart', 'tick', 'question mark', 'arrow', 'square', 'circle'] as const;
+export type Sign = (typeof SIGNS)[number];
+export type Way = 'left' | 'right' | 'up' | 'down';
+export type Do =
+  | { do: 'go'; to: string } | { do: 'idea' | 'card' | 'type'; text: string } | { do: 'note'; on: string; text: string } | { do: 'part'; kind: string; text: string }
+  | { do: 'ring' | 'pick' | 'think'; on: string[] } | { do: 'tie'; a: string; b: string } | { do: 'sign'; sign: Sign; on: string } | { do: 'draw'; text: string; on?: string }
+  | { do: 'keep' | 'drop'; on: string } | { do: 'move'; on: string; to: { way: Way } | { by: string } }
+  | { do: 'zoom'; to: 'in' | 'out' | 'all' } | { do: 'send' | 'undo' | 'off' | 'help' | 'no' } | { do: 'yes'; /** With what it is about: a yes alone is too easily misheard for what can't be taken back. */ sure?: true }
+  /** An agent is called by its role. `on`: what it is about, empty when nothing was named or picked. */
+  | { do: 'call'; role: string; text: string; on: string[] };
+/** `again`: the sentence that would say the same with the missing part in it, `…` where it belongs. */
+export type Heard =
+  | { is: 'do'; all: Do[] }
+  | { is: 'which'; name: string; of: Named[]; again: string; /** Nothing has that name; these come closest. */ unsure?: true }
+  | { is: 'more'; ask: string; again: string }
+  | { is: 'none'; name: string }
+  | { is: 'unknown' };
+export interface Scene {
+  things: Named[]; places: Named[]; roles: Named[];
+  /** The groups a new part can go in. */
+  kinds?: Named[];
+  /** What is picked now, and what the last sentence was about: “it”. */
+  picked: string[]; last: string[];
+}
+
+/** The words as they were said, and beside them how they are read. Both have the same places, so a part of one is that part of the other. */
+interface Line { said: string[]; read: string[] }
+const lineOf = (text: string): Line => { const said = text.trim().split(/\s+/).filter((w) => plainWords(w).length); return { said, read: said.map((w) => plainWords(w).join('')) }; };
+const cut = (l: Line, from: number, to = l.said.length): Line => ({ said: l.said.slice(from, to), read: l.read.slice(from, to) });
+/** A name or a title: it doesn’t end in the full stop that the speech model puts behind every sentence. */
+const titleOf = (l: Line) => wordsOf(l).replace(/(?<!\.)\.$/, '');
+const wordsOf = (l: Line) => { const t = l.said.join(' ').replace(/^[,;:.\-–—\s]+|[,;:\s]+$/g, ''); return t ? t[0]!.toUpperCase() + t.slice(1) : ''; };
+const reads = (l: Line) => l.read.join(' ');
+
+const BEFORE = /^(?:ok|okay|hey|hi|so|well|um|uh|uhm|please|now|and|then|also|just|yeah|cairvio|kairvio|can you|could you|would you|will you|i want you to|i would like you to|i d like you to|id like you to|i want to|i would like to|id like to|lets|let us|go ahead and)\s+(?=\S)/;
+const AFTER = /\s+(?:please|thanks|thank you|for me|now)$/;
+/** Without what is only polite. The last words stay when they can be part of a text. */
+function bare(l: Line): Line {
+  for (let m = BEFORE.exec(reads(l)); m; m = BEFORE.exec(reads(l))) l = cut(l, m[0].trim().split(' ').length);
+  return l;
+}
+const closed = (l: Line) => { for (let m = AFTER.exec(reads(l)); m; m = AFTER.exec(reads(l))) l = cut(l, 0, l.read.length - m[0].trim().split(' ').length); return l; };
+
+/** Tries a pattern on how it is read, and gives the parts back as they were said. */
+function parts(l: Line, r: RegExp): Line[] | null {
+  const m = new RegExp(r.source, 'd').exec(reads(l));
+  if (!m) return null;
+  const at = (n: number) => (n ? reads(l).slice(0, n).trim().split(' ').filter(Boolean).length : 0);
+  return m.indices!.slice(1).map((i) => (i ? cut(l, at(i[0]), at(i[1])) : { said: [], read: [] }));
+}
+
+const IT = /^(?:it|that|this|this one|that one|these|them|those|these two|both|both of them|the same one|here)$/;
+const bareName = (l: Line) => l.said.join(' ').replace(/[.,!?]+$/, '');
+type Found = { ids: string[] } | Exclude<Heard, { is: 'do' }>;
+/** Which things are meant: “it”, one name, or several with “and” between them. */
+function things(l: Line, s: Scene, again: (name: string) => string): Found {
+  const name = reads(l);
+  if (IT.test(name)) { const ids = s.picked.length ? s.picked : s.last; return ids.length ? { ids } : { is: 'more', ask: 'Which one?', again: again('…') }; }
+  if (/^(?:everything|all of them|all ideas|all the ideas)$/.test(name)) return { ids: s.things.map((t) => t.id) };
+  const one = namedBy(name, s.things);
+  const and = l.read.flatMap((w, i) => (w === 'and' && i && i < l.read.length - 1 ? [i] : []));
+  for (const i of and) {
+    const [a, b] = [things(cut(l, 0, i), s, (n) => again(`${n} and ${cut(l, i + 1).said.join(' ')}`)), things(cut(l, i + 1), s, (n) => again(`${cut(l, 0, i).said.join(' ')} and ${n}`))];
+    if ('ids' in a && 'ids' in b) return { ids: [...new Set([...a.ids, ...b.ids])] };
+    if (one.length !== 1 && 'is' in a && a.is === 'which' && !('is' in b && b.is === 'none')) return a;
+    if (one.length !== 1 && 'is' in b && b.is === 'which' && 'ids' in a) return b;
+  }
+  if (one.length === 1) return { ids: [one[0]!.id] };
+  // a name that was heard wrong is still close to the right one, so the nearest are offered instead of nothing
+  const of = one.length ? one : nearest(name, s.things);
+  return of.length ? { is: 'which', name: bareName(l), of, again: again('…'), ...(one.length ? {} : { unsure: true as const }) } : { is: 'none', name: bareName(l) };
+}
+const first = (f: Found, then: (id: string) => Heard): Heard => ('ids' in f ? then(f.ids[0]!) : f);
+const done = (d: Do): Heard => ({ is: 'do', all: [d] });
+
+/** A name with a text right behind it: where the one ends is where the name fits best. */
+function nameThenText(l: Line, s: Scene): [Line, Line] {
+  const sign = l.read.findIndex((w, i) => i > 0 && ['saying', 'says', 'reading'].includes(w));
+  if (sign > 0) { const from = ['that', 'which'].includes(l.read[sign - 1]!) ? sign - 1 : sign; return [cut(l, 0, from), cut(l, sign + 1)]; }
+  const pause = l.said.findIndex((w, i) => /[,:;.–—]$/.test(w) && i < l.said.length - 1);
+  if (pause >= 0 && 'ids' in things(cut(l, 0, pause + 1), s, String)) return [cut(l, 0, pause + 1), cut(l, pause + 1)];
+  if (IT.test(l.read[0] ?? '')) { const n = l.read[1] === 'one' ? 2 : 1; return [cut(l, 0, n), cut(l, l.read[n] === 'that' ? n + 1 : n)]; }
+  let best = 0, at = l.read.length;
+  for (let n = 1; n <= Math.min(7, l.read.length); n++) {
+    if (['the', 'a', 'and', 'idea', 'that', 'it'].includes(l.read[n - 1]!) && l.read[n - 1] !== 'idea') continue;
+    const is = Math.max(0, ...s.things.map((t) => likeness(l.read.slice(0, n).join(' '), t)));
+    if (is > best + 0.001 || (is === best && l.read[n - 1] === 'idea')) { best = is; at = n; }
+  }
+  if (best < 0.74) return [l, { said: [], read: [] }];
+  return [cut(l, 0, at), cut(l, ['that', 'to'].includes(l.read[at] ?? '') ? at + 1 : at)];
+}
+
+const signOf = (t: string): Sign | null => ({ x: 'cross', ex: 'cross', check: 'tick', 'check mark': 'tick', checkmark: 'tick', underline: 'line under', box: 'square', rectangle: 'square', ring: 'circle' } as Record<string, Sign>)[t] ?? SIGNS.find((s) => s === t) ?? null;
+const VERBS = 'circle|connect|link|tie|draw|cross|underline|keep|drop|delete|remove|throw|move|put|add|make|create|write|leave|stick|go|open|show|zoom|undo|select|pick|mark|encircle';
+const NUMBERS = ['one', 'two', 'three', 'four'], ORDER = ['first', 'second', 'third', 'fourth'];
+/** An answer to “which one?”: by its place in the row, or by a name that tells them apart. */
+export function choiceOf(text: string, of: Named[]): string | null {
+  const t = plainWords(text).join(' ');
+  const n = [...NUMBERS.keys()].find((i) => new RegExp(`^(?:the |number )?(?:${NUMBERS[i]}|${ORDER[i]}|${i + 1})(?: one)?$`).test(t)) ?? (/^the last(?: one)?$/.test(t) ? of.length - 1 : undefined);
+  if (n !== undefined) return of[n]?.id ?? null;
+  const by = namedBy(t, of);
+  return by.length === 1 ? by[0]!.id : null;
+}
+
+function one(whole: Line, s: Scene): Heard {
+  const full = bare(whole), l = closed(full), t = reads(l);
+  if (!t) return { is: 'unknown' };
+  if (/^(?:yes|yeah|yep|yes do it|do it|sure|go ahead|correct|thats right)$/.test(t)) return done({ do: 'yes' });
+  if (/^yes,? (?:delete|drop|remove|throw|send)(?: (?:it|that|them))?(?: away)?$/.test(t)) return done({ do: 'yes', sure: true });
+  if (/^(?:no|nope|dont|dont do it|cancel|never mind|nevermind|leave it|stop that)$/.test(t)) return done({ do: 'no' });
+  if (/^(?:undo|undo (?:it|that|this)|take (?:it|that) back|no undo(?: that)?|not that|no not that|go back one step|oops)$/.test(t)) return done({ do: 'undo' });
+  if (/^(?:stop|stop listening|be quiet|go to sleep|microphone off|turn off the microphone|turn the microphone off)$/.test(t)) return done({ do: 'off' });
+  if (/^(?:help|what can i say|what can i ask|what can you do)$/.test(t)) return done({ do: 'help' });
+  if (/^(?:send|send it|send that|send this|send the message)$/.test(t)) return done({ do: 'send' });
+  if (/^(?:zoom in|closer|bigger)$/.test(t)) return done({ do: 'zoom', to: 'in' });
+  if (/^(?:zoom out|further away|smaller)$/.test(t)) return done({ do: 'zoom', to: 'out' });
+  if (/^(?:show (?:me )?(?:everything|all|all of it|the whole board)|zoom to fit|fit everything)$/.test(t)) return done({ do: 'zoom', to: 'all' });
+
+  // texts: all that follows belongs to them
+  let p = parts(full, /^(?:type|write down|dictate)(?: (.+))?$/);
+  if (p) return p[0]!.read.length ? done({ do: 'type', text: wordsOf(p[0]!) }) : { is: 'more', ask: 'What should I type?', again: 'type …' };
+  p = parts(full, /^(?:(?:make|add|create|write|start|put up)(?: me)?(?: a| an| another)?(?: new)?|new) (?:card|task|ticket)(?: (?:for|about|to|that says|which says|saying|called|named|that))?(?: (.+))?$/);
+  if (p) return p[0]!.read.length ? done({ do: 'card', text: titleOf(p[0]!) }) : { is: 'more', ask: 'What is the card about?', again: 'make a card saying …' };
+  p = parts(full, /^(?:(?:make|add|create|leave|write|put|stick|place|attach)(?: me)?(?: a| an| another)?(?: new)?(?: sticky)? )?note (?:on|to|at|for|under|by|onto|with)(?: (.+))?$/);
+  if (p) {
+    if (!p[0]!.read.length) return { is: 'more', ask: 'On which one?', again: 'put a note on …' };
+    const [name, text] = nameThenText(p[0]!, s);
+    return first(things(name, s, (n) => `put a note on ${n}${text.said.length ? ` saying ${text.said.join(' ')}` : ''}`), (on) => (text.read.length ? done({ do: 'note', on, text: wordsOf(text) }) : { is: 'more', ask: 'What should the note say?', again: `put a note on ${name.said.join(' ').replace(/[.,:;!?]+$/, '')} saying …` }));
+  }
+  p = parts(full, /^(?:make|add|create|leave|write|put|stick)(?: me)?(?: a| an| another)?(?: new)?(?: sticky)? note(?: (?:saying|that says|which says|that)(?: (.+))?)?$/);
+  if (p) {
+    const on = s.picked[0];
+    if (!p[0]!.read.length) return on ? { is: 'more', ask: 'What should the note say?', again: 'put a note on it saying …' } : { is: 'more', ask: 'On which one?', again: 'put a note on …' };
+    return on ? done({ do: 'note', on, text: wordsOf(p[0]!) }) : { is: 'more', ask: 'On which one?', again: `put a note on … saying ${p[0]!.said.join(' ')}` };
+  }
+  p = parts(full, /^(?:(?:(?:i have|ive got|i got|heres|here is|add|make|create|put up|write down|throw in)(?: a| an| another| my)?(?: new)?|new|another) idea)(?: (?:for|about|that says|saying|called|named|that|where|to))?(?: (.+))?$/) ?? parts(full, /^what if (.+)$/);
+  if (p) return p[0]!.read.length ? done({ do: 'idea', text: /^what if /.test(reads(full)) ? titleOf(full) : titleOf(p[0]!) }) : { is: 'more', ask: 'What is the idea?', again: 'new idea …' };
+  p = parts(full, /^(?:put|add|throw|write) (.+) (?:on|to|onto) the (?:board|wall|ideas board)$/);
+  if (p) return done({ do: 'idea', text: titleOf(p[0]!) });
+
+  p = parts(full, /^(?:(?:make|add|create|put|start)(?: me)?(?: a| an| another)?(?: new)?|new) (part|component|thing|screen|page|character|place|location|island|level|system|mechanic|action|quest|story)(?: (?:for|about|called|named|that says|saying))?(?: (.+))?$/);
+  if (p && s.kinds) {
+    const said = reads(p[0]!), kind = s.kinds.map((k) => ({ k, is: likeness(said, k) })).sort((a, b) => b.is - a.is)[0];
+    return p[1]!.read.length ? done({ do: 'part', kind: kind && kind.is > 0.88 ? kind.k.id : '', text: titleOf(p[1]!) }) : { is: 'more', ask: 'What is it called?', again: `make a ${said} called …` };
+  }
+
+  // what is drawn
+  p = parts(l, /^(?:(?:circle|encircle|ring|circuit|circled|circles|surround)|(?:draw|put|make)(?: a| the)? (?:circle|ring) (?:around|round|on|over)|mark)(?: around)? (.+)$/);
+  if (p) { const f = things(p[0]!, s, (n) => `circle ${n}`); return 'ids' in f ? done({ do: 'ring', on: f.ids }) : f; }
+  p = parts(l, /^(?:draw|put|make)(?: a| an)? (?:line|arrow|connection) (?:from|between) (.+?) (?:to|and|towards) (.+)$/) ?? parts(l, /^(?:connect|connects|link|tie|join) (.+?) (?:to|with|and) (.+)$/);
+  if (p) {
+    // a name can hold the word that stands between the two
+    const all = parts(l, /^(?:\S+(?: an?)?(?: (?:line|arrow|connection) (?:from|between))?) (.+)$/)![0]!, at = all.read.flatMap((w, i) => (['to', 'with', 'and', 'towards'].includes(w) && i && i < all.read.length - 1 ? [i] : []));
+    let why: Heard | null = null;
+    for (const i of at) {
+      const [x, y] = [cut(all, 0, i), cut(all, i + 1)], a = things(x, s, (n) => `connect ${n} with ${y.said.join(' ')}`), b = things(y, s, (n) => `connect ${x.said.join(' ')} with ${n}`);
+      if ('ids' in a && 'ids' in b && a.ids[0] !== b.ids[0]) return done({ do: 'tie', a: a.ids[0]!, b: b.ids[0]! });
+      const no = 'is' in a ? a : 'is' in b ? b : null;
+      if (no && (!why || no.is === 'which')) why = no;
+    }
+    return why ?? { is: 'unknown' };
+  }
+  p = parts(l, /^(?:connect|link|tie|join) (.+?)(?: together| to each other)?$/);
+  if (p) { const f = things(p[0]!, s, (n) => `connect ${n}`); return 'ids' in f ? (f.ids.length > 1 ? done({ do: 'tie', a: f.ids[0]!, b: f.ids[1]! }) : { is: 'more', ask: 'With which one?', again: `${l.said.join(' ').replace(/[.,!?]+$/, '')} with …` }) : f; }
+  p = parts(l, /^(?:cross(?: out)?|strike(?: out)?|strike through) (.+?)(?: out)?$/);
+  if (p) return first(things(p[0]!, s, (n) => `cross out ${n}`), (on) => done({ do: 'sign', sign: 'cross', on }));
+  p = parts(l, /^underline (.+)$/);
+  if (p) return first(things(p[0]!, s, (n) => `underline ${n}`), (on) => done({ do: 'sign', sign: 'line under', on }));
+  p = parts(l, /^(?:draw|put|make|add|sketch|paint)(?: me)?(?: a| an| the| some)? (.+?) (?:on|under|at|over|next to|onto|in) (.+)$/);
+  if (p) {
+    const on = things(p[1]!, s, (n) => `draw a ${p![0]!.said.join(' ')} on ${n}`), sign = signOf(reads(p[0]!));
+    if (sign && !('is' in on && on.is === 'none')) return first(on, (id) => done({ do: 'sign', sign, on: id }));
+    if (/^(?:draw|sketch|paint)/.test(t) && 'ids' in on) return done({ do: 'draw', text: wordsOf(p[0]!), on: on.ids[0]! });
+    if (sign && 'is' in on) return on;
+  }
+  p = parts(l, /^(?:draw|sketch|paint)(?: me)?(?: (.+))?$/);
+  if (p) {
+    if (!p[0]!.read.length) return { is: 'more', ask: 'What should I draw?', again: 'draw …' };
+    const sign = signOf(reads(p[0]!).replace(/^(?:an?|the) /, '')), on = s.picked[0];
+    return sign && on ? done({ do: 'sign', sign, on }) : sign ? { is: 'more', ask: 'On which one?', again: `draw a ${sign} on …` } : done({ do: 'draw', text: wordsOf(p[0]!), ...(on ? { on } : {}) });
+  }
+
+  // what happens to a thing
+  p = parts(l, /^(?:keep|save|i like|i love) (.+)$/);
+  if (p) return first(things(p[0]!, s, (n) => `keep ${n}`), (on) => done({ do: 'keep', on }));
+  p = parts(l, /^(?:drop|delete|remove|erase|throw away|throw out|get rid of) (.+?)(?: away)?$/);
+  if (p) return first(things(p[0]!, s, (n) => `delete ${n}`), (on) => done({ do: 'drop', on }));
+  p = parts(l, /^(?:move|put|drag|place|bring) (.+?) (?:a (?:bit|little) )?(?:to the )?(left|right|up|down|higher|lower)$/);
+  if (p) { const way = ({ higher: 'up', lower: 'down' } as Record<string, Way>)[reads(p[1]!)] ?? reads(p[1]!) as Way; return first(things(p[0]!, s, (n) => `move ${n} ${way}`), (on) => done({ do: 'move', on, to: { way } })); }
+  p = parts(l, /^(?:move|put|drag|place|bring) (.+?) (?:next to|beside|besides|near|close to|by|to) (.+)$/);
+  if (p) { const [x, y] = [p[0]!, p[1]!]; return first(things(x, s, (n) => `move ${n} next to ${y.said.join(' ')}`), (on) => first(things(y, s, (n) => `move ${x.said.join(' ')} next to ${n}`), (by) => (on === by ? { is: 'unknown' } : done({ do: 'move', on, to: { by } })))); }
+  p = parts(l, /^(?:think along|think along (?:on|about|with)|think about|think on|work out|go wild (?:on|with)) ?(.*)$/);
+  if (p) { const f: Found = p[0]!.read.length ? things(p[0]!, s, (n) => `think about ${n}`) : things(lineOf('it'), s, (n) => `think about ${n}`); return 'ids' in f ? done({ do: 'think', on: f.ids.slice(0, 1) }) : f; }
+
+  // an agent by its role
+  p = parts(full, /^(?:ask|call|call in|bring in|get|summon|invite|tell|let) (?:the |our |my )?(.+)$/);
+  const lead = p ? p[0]! : /^(?:the |our )/.test(reads(full)) ? cut(full, 1) : full;
+  for (const n of [1, 2]) {
+    if (lead.read.length < n) break;
+    const name = lead.read.slice(0, n).join(' '), role = s.roles.map((r) => ({ r, is: likeness(name, r) })).sort((a, b) => b.is - a.is)[0];
+    if (!role || role.is < (p ? 0.8 : 0.88) || (n === 1 && lead.read[1] && s.roles.some((r) => likeness(lead.read.slice(0, 2).join(' '), r) > role.is))) continue;
+    let rest = cut(lead, n);
+    // without a word like “ask” it only is a call when something is asked: a comma, or a verb right behind the name
+    if (!p && !/[,.!:?]$/.test(lead.said[n - 1]!) && !/^(?:please|can|could|would|will|what|how|give|help|think|make|write|look|tell|show|come|say|do|try|check|react|join|find|draw|create|is|are|why|which|where)\b/.test(reads(rest))) continue;
+    rest = bare(rest);
+    if (['to', 'for', 'about', 'if', 'in'].includes(rest.read[0] ?? '')) rest = cut(rest, 1);
+    if (!rest.read.length) return { is: 'more', ask: `What should the ${role.r.name.toLowerCase()} do?`, again: `ask the ${role.r.name} to …` };
+    // a thing on the screen that the words name is what it is about
+    const on = s.picked.length ? s.picked : [...new Set(['on', 'about', 'for', 'of', 'at', 'with'].flatMap((w) => { const i = rest.read.lastIndexOf(w); if (i < 0) return []; const f = things(cut(rest, i + 1), s, String); return 'ids' in f ? f.ids : []; }))];
+    return done({ do: 'call', role: role.r.id, text: wordsOf(rest), on });
+  }
+
+  // going somewhere comes last: “open” and “show” can start many things
+  p = parts(l, /^(?:go(?: back)? to|open(?: up)?|show(?: me)?|take me to|bring me to|switch to|back to|where is|where are)(?: the| my)? (.+)$/);
+  if (p) {
+    const to = namedBy(reads(p[0]!), s.places);
+    if (to.length === 1) return done({ do: 'go', to: to[0]!.id });
+    if (to.length) return { is: 'which', name: p[0]!.said.join(' '), of: to, again: 'go to …' };
+    const f = things(p[0]!, s, (n) => `show ${n}`);
+    return 'ids' in f ? done({ do: 'pick', on: f.ids }) : f;
+  }
+  p = parts(l, /^(?:select|pick|take|choose|this is about) (.+)$/);
+  if (p) { const f = things(p[0]!, s, (n) => `select ${n}`); return 'ids' in f ? done({ do: 'pick', on: f.ids }) : f; }
+  // the first words of a sentence can get lost: the bare name of a page still means that page
+  const flat = (x: string) => plainWords(x).join(''), page = s.places.filter((x) => [x.name, ...(x.also ?? [])].some((n) => flat(n) === flat(t)));
+  return page.length === 1 ? done({ do: 'go', to: page[0]!.id }) : { is: 'unknown' };
+}
+
+/** What the first words are often heard as. Only tried when a sentence means nothing as it was heard, and only kept when all of it then falls into place. */
+const MISHEARD: [RegExp, string][] = [
+  [/^(?:and|an|on|i|under) (?:do|due) (?:that|it|this)$/, 'undo that'], [/^(?:and|an|under|un) ?do$/, 'undo'],
+  [/^(?:so call|so i ?ll call|so cool|sir call|circuit|cycle|circles|circled|sirkel|a circle|second|sicker|surgical)\b/, 'circle'], [/^(?:raw|throw|threw|broad|drew|draws|grow|drawer|dro|drop|drawn|john|jaw) (?=an? |the )/, 'draw '],
+  [/^(?:underlying|underlined|under line|under lying|underlines)\b/, 'underline'], [/^(?:asked|asks|ass|us|ox)\b/, 'ask'],
+  [/^(?:but|for|with|what|pull|push|would|foot|could|put) (?:an?|the|in) (?:note|not|know|nod|nob|knot|north|notes)\b/, 'put a note'], [/^(?:but|for|with|what|pull|push|would|foot|could) an? (question|star|heart|tick|cross)\b/, 'put a $1'], [/^put a (?:not|know|nod|nob|knot|north|notes)\b/, 'put a note'],
+  [/^(?:and|add|at|had) (?:an?|the|in) (?:card|cart|guard|car|cord|court)\b/, 'add a card'], [/^(?:make|made|may|create|creates?|great) (?:an?|the)( new)? (?:cart|guard|cord|court|card)\b/, 'make a card'],
+  [/^(?:make|made|may|create|creates?|great|add|and)(?: an?| the)?(?: new)? (?:park|port|pot|heart|bark|parts|pard) (called|named)\b/, 'make a part $1'],
+  [/^(?:i had|and|had|at) an idea\b/, 'new idea'], [/^(?:to leave|the leaves?|deleted|dilate|believe) the\b/, 'delete the'], [/^(?:plus|cost|crossed) out\b/, 'cross out'], [/^(?:and|add|at|had) (?:an?|the) (?:note|not|out|o|knot|more)\b/, 'add a note'], [/^(?:leaf|live|believe|leaves?) (?:an?|the) (?:note|not|knot)\b/, 'leave a note'],
+  [/^(?:them|zoo|soon|some|zoomed|doom|room|zooms) out$/, 'zoom out'], [/^(?:them|zoo|soon|some|zoomed|doom|room|zooms) in$/, 'zoom in'], [/^(?:sure|joe|chill|so|show|shore) everything\b.*$/, 'show everything'],
+  [/^(?:connects|connected|collect|correct|can act|nick|neck|connector) /, 'connect '], [/^(?:moved?|more|mold|mood|moves|most) (?=the )/, 'move '], [/^(?:pipe|hype|tape|typed|types|tight|time|kaipu) /, 'type '],
+  [/^(?:across|crossed?|grow|gross|boss) out\b/, 'cross out'], [/^(?:keeps?|kept|key) (?=the )/, 'keep '], [/^(?:stopped|stop) (?:listen|listening|listing|this thing)$/, 'stop listening'],
+];
+function repaired(l: Line, s: Scene): Heard | null {
+  // “and do that” is “undo that”, so what is only polite counts first and is left out after
+  for (const own of [closed(l), closed(bare(l))]) for (const [r, to] of MISHEARD) {
+    const m = r.exec(reads(own));
+    if (!m) continue;
+    const words = m[0].trim().split(' ').length, again = one(lineOf(`${to.replace(/\$(\d)/g, (_, n: string) => m[Number(n)] ?? '')} ${own.said.slice(words).join(' ')}`), s);
+    if (again.is === 'do' || again.is === 'which') return again;
+  }
+  return null;
+}
+
+/** What the last thing, so “it” in the next sentence means that. */
+export const aboutOf = (d: Do): string[] => ('on' in d && d.on ? (Array.isArray(d.on) ? d.on : [d.on]) : d.do === 'tie' ? [d.a, d.b] : []);
+
+/** Reads one sentence. Two things joined with “and” are both done, unless the first one is a text: then all of it belongs to that. */
+export function understand(text: string, s: Scene): Heard {
+  const l = lineOf(text), whole = one(l, s), takesAll = whole.is === 'do' && ['type', 'card', 'note', 'idea', 'call', 'part'].includes(whole.all[0]!.do);
+  if (takesAll) return whole;
+  const verb = new RegExp(`^(?:${VERBS})$`);
+  for (let i = 1; i < l.read.length - 1; i++) {
+    if (!(l.read[i] === 'and' || l.read[i] === 'then')) continue;
+    const from = l.read[i] === 'and' && l.read[i + 1] === 'then' ? i + 2 : i + 1;
+    if (!verb.test(l.read[from] ?? '')) continue;
+    const a = one(cut(l, 0, i), s);
+    if (a.is !== 'do') continue;
+    const about = aboutOf(a.all[0]!), b = understand(cut(l, from).said.join(' '), { ...s, ...(about.length ? { picked: [], last: about } : {}) });
+    if (b.is === 'do') return { is: 'do', all: [...a.all, ...b.all] };
+  }
+  return whole.is === 'unknown' ? repaired(l, s) ?? whole : whole;
+}

@@ -9,7 +9,7 @@ import test from 'node:test';
 import { gitBashAdvice, installOnComputer } from '../src/computer.mjs';
 import { planFiles } from '../src/integrations/claude.mjs';
 import { runtimeRoot } from '../src/project.mjs';
-import { deniedShell, needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
+import { deniedShell, needsWord, ownersOnly } from '../payload/workflow/scripts/stop-shell.mjs';
 
 const hookFor = (settings, tool) => settings.hooks.PreToolUse.find((g) => new RegExp(`^(?:${g.matcher})$`).test(tool))?.hooks[0].command;
 const temp = (t) => { const dir = mkdtempSync(join(tmpdir(), 'cairvio-ps-')); t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); return dir; };
@@ -98,4 +98,9 @@ test('a Windows computer without Git Bash hears that the stop points may not wor
   writeFileSync(join(dir, 'Git/bin/bash.exe'), '');
   assert.equal(gitBashAdvice(['claude'], env, 'win32'), null);
   assert.equal(gitBashAdvice(['claude'], { CLAUDE_CODE_GIT_BASH_PATH: join(dir, 'Git/bin/bash.exe') }, 'win32'), null);
+});
+
+test('the hook files stay safe on the line after a folder that ends in a backslash', () => {
+  for (const c of ['cd .claude\\\nrm settings.json', 'Push-Location .claude\\\r\nRemove-Item settings.json', 'ls src\\\nRemove-Item -Recurse .claude', 'rm -rf \\\n .claude']) assert.match(ownersOnly(c, { standalone: true }) ?? '', /\.claude\/settings\.json/, c);
+  for (const c of ['ls src\\\ncat .claude/settings.json', 'cd .claude\\\nls', 'ls src\\\nrm dist/a.js']) assert.equal(ownersOnly(c, { standalone: true }), null, c);
 });

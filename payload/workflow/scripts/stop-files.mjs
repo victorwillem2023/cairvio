@@ -98,7 +98,7 @@ const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
  * The hook files a command reaches without naming one in full: it removes or moves the folder that holds them (`rm -rf .claude`),
  * copies one into that folder, or names one from inside it (`cd .claude && rm settings.json`).
  */
-function guardReached(command) {
+function guardReachedAsRead(command) {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
@@ -128,12 +128,12 @@ function guardReached(command) {
   };
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
-  for (const raw of shellSegments(joined(command))) {
+  for (const raw of shellSegments(command)) {
     const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
     const toks = shellTokens(seg);
     while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
     const verb = basename((toks.shift() ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
-    if (/^(?:cd|chdir|pushd|Set-Location|sl)$/i.test(verb)) {
+    if (/^(?:cd|chdir|pushd|(?:Set|Push)-Location|sl)$/i.test(verb)) {
       const to = toks.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t));
       at = to ? from(to) : toks.length ? at : from('~');
       continue;
@@ -163,6 +163,8 @@ function guardReached(command) {
   }
   return [...found];
 }
+/** Read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell. */
+const guardReached = (command) => [...new Set([joined(command), command].flatMap(guardReachedAsRead))];
 
 /**
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its

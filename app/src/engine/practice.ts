@@ -12,6 +12,7 @@ import { isPointed } from './pointed';
 import { LOOKS, STOP } from './practice-start';
 import { ACCEPTED, LISTED, NEW_SERVICE, OUTSIDE } from './practice-allow';
 import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-behave';
+import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -165,7 +166,13 @@ export function practiceDrawer(pace = 1100): Drawer {
       await rest();
       await w.show({ ...sheet, letter: 'ABC'[i]! });
     }
-    if (w.three || !w.from) return;
+    if (w.three) return;
+    if (!w.from) {
+      w.doing('Drawing it');
+      await rest();
+      if (!w.stop.signal.aborted) await w.show({ ...SKETCHES[1]!, letter: 'A' });
+      return;
+    }
     w.doing('Changing it');
     await rest();
     if (!w.stop.signal.aborted) await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
@@ -316,6 +323,8 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       build(options.cwd ?? '');
       yield* use('Write', { file_path: 'tests/options.test.ts', content: FILES['tests/options.test.ts']![1]! });
       yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX = 3;', new_string: 'const MAX = 3;\nconst MAX_IN_CITY = 5;' });
+      yield* use('Write', { file_path: 'closed.mjs', content: CLOSED });
+      for (const step of CLOSED_STEPS) yield* use('Bash', step, 'ok');
       const input = { command: 'npm install leftover', description: 'Install a package' };
       const call = uuid();
       yield msg([{ type: 'tool_use', id: call, name: 'Bash', input }]);
@@ -373,6 +382,14 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Edit', { file_path: LOOPS_FILE, old_string: 'km >= 25', new_string: 'km > 25' });
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.1s)'));
       yield* talk(`A loop of exactly 25 km is short again, like before.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
+      yield done();
+    } else if (/keep-\d+\.json/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      keepScript(options.cwd ?? '');
+      yield* use('Write', { file_path: 'scripts/closed-paths.mjs', content: CLOSED_KEPT });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.0s)'));
+      yield* talk(`It stands with the scripts of your app now. You fill in the place, and it says which paths are closed.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
     } else if (/^Make room first/.test(text)) {
       yield* use('Read', { file_path: 'src/routes/options.ts' });
@@ -495,7 +512,9 @@ const FILES: Record<string, [before: string | null, after?: string]> = {
   '.cairvio/levels.json': ['{\n  "phase": "prototype",\n  "checks": {\n    "size": "fail"\n  }\n}\n'],
   '.cairvio/baseline.json': [`{ ${ACCEPTED}, "sizes": { "src/routes/options.ts": 251 }, "functions": { "src/routes/options.ts:pick": 71, "src/web/list.ts:rows": 64 }, "untested": ["src/core/geo.ts"] }\n`],
   ...OUTSIDE,
-  'package.json': ['{ "name": "practice", "dependencies": { "loop-engine": "github:practice/loop-engine#v0.1.0" } }\n'],
+  'scripts/list-places.mjs': [PLACES],
+  'scripts/clear-old-tiles.mjs': [CLEAR_TILES],
+  'package.json': ['{ "name": "practice", "scripts": { "list-places": "node scripts/list-places.mjs", "clear-old-tiles": "node scripts/clear-old-tiles.mjs" }, "dependencies": { "loop-engine": "github:practice/loop-engine#v0.1.0" } }\n'],
   'src/routes/score.ts': ["import { loops } from 'loop-engine';\n\nexport const found = loops;\nexport const score = (r: Route) => r.quiet + r.green;\n"],
   'src/web/list.ts': [`export const rows = 3;\n\n${COUNTED}`, "import { howMany } from '../routes/options';\n\nexport const rows = (routes: Route[], place: Place) => howMany(routes, place);\n"],
   'src/web/list.css': ['.route {\n  padding: 12px;\n}\n', '.route {\n  padding: 12px;\n  color: #3fa7ff;\n  border-radius: 11px;\n}\n'],
@@ -531,6 +550,13 @@ function build(project: string) {
 function undo(project: string) {
   const folder = `${project}-city-options`;
   if (made.has(project) && existsSync(folder)) writeFileSync(join(folder, 'src/server/app.ts'), FILES['src/server/app.ts']![0]!);
+}
+
+function keepScript(project: string) {
+  const folder = `${project}-city-options`, pack = join(folder, 'package.json');
+  if (!made.has(project) || !existsSync(pack)) return;
+  writeFileSync(join(folder, 'scripts/closed-paths.mjs'), CLOSED_KEPT);
+  writeFileSync(pack, readFileSync(pack, 'utf8').replace('"scripts": { ', '"scripts": { "closed-paths": "node scripts/closed-paths.mjs", '));
 }
 
 function putBack(project: string) {

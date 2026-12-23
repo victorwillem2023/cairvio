@@ -104,7 +104,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
   );
 }
 
-export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: { project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onSwitched }: { onIdeas: () => void; project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -140,6 +140,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
+        <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
         {list?.ok && list.cards.length > 0 && (
           <label className="find"><Icon name="search" size={15} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a card" aria-label="Find a card" /></label>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Learned as Kept, Project } from '../shared/types';
+import { ask } from '../shared/skills';
 import { capital } from './Collection';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
@@ -16,7 +17,7 @@ export function Learned({ project, onSession }: { project: Project; onSession: (
     cairvio.settings.learned(project.path).then((l) => { if (here) setKept(l); }, () => { if (here) setWhy('This couldn’t be read from the project.'); });
     return () => { here = false; };
   }, [project.path]);
-  const teach = (text: string) => cairvio.begin({ project: project.path, text: `/lesson ${text}` }).then(onSession, () => setWhy('That session couldn’t start.'));
+  const teach = (text: string) => cairvio.begin({ project: project.path, ...ask('lesson', text) }).then(onSession, () => setWhy('That session couldn’t start.'));
   const own = kept?.rules.filter((r) => r.own) ?? [], others = kept?.rules.filter((r) => !r.own) ?? [];
   return (
     <div className="learned">

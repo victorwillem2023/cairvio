@@ -103,9 +103,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Settings are Cairvio's own.** Its pages General, Steps and Checks read and write the project's `.cairvio/levels.json` and hold it against Cairvio's own list of
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
   one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
-  draws the answer. What it doesn't recognise stays in Cairvio's own words.
+  draws the answer. What it doesn't recognise is shown whole, with everyday names in place of the commands.
 - **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
-  under the board, in Search and in Help. A press starts a session with it. Switching an extra on or off goes the same way, so you see the change before it is committed.
+  under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
+  shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

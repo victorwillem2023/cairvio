@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, SessionInfo } from '../shared/types';
-import { ask, SKILLS, type Skill } from '../shared/skills';
+import { ask, ERRANDS, SKILLS, type Skill } from '../shared/skills';
 import { Icon, type IconName } from './Icon';
 import { MENUS, type Where } from './Sidebar';
 
 const { cairvio } = window;
+const FIRST = ['next', 'idea', 'debug', 'advise', 'docs'];
 interface Found { key: string; icon: IconName; title: string; more: string; go: () => void; /** It asks something first. */ stays?: boolean }
 
 /** Everything of the project by name: sessions, cards, pages and places. Opens with Ctrl K. */
@@ -34,10 +35,13 @@ export function Find({ project, projects, sessions, onClose, onSession, onPlace,
     ...(project.path ? MENUS.map(([to, icon, label]): Found => ({ key: `p${to}`, icon, title: label, more: 'Go to', go: () => onPlace(to) })) : []),
     ...projects.filter((p) => p.path !== project.path).map((p): Found => ({ key: `r${p.path}`, icon: 'app', title: p.name, more: 'Project', go: () => onProject(p.path) })),
     ...more,
-    ...(project.path && project.cairvio ? SKILLS.map((s): Found => ({ key: `k${s.name}`, icon: 'start', title: s.about, more: `Your agent · /${s.name}`, stays: Boolean(s.needs), go: () => { if (s.needs) { setWaits(s); setWords(''); setAt(0); field.current?.focus(); } else start(s); } })) : []),
+    ...(project.path && project.cairvio ? SKILLS.map((s): Found => ({ key: `k${s.name}`, icon: 'start', title: s.about, more: 'Your agent does it', stays: Boolean(s.needs), go: () => { if (s.needs) { setWaits(s); setWords(''); setAt(0); field.current?.focus(); } else start(s); } })) : []),
+    ...(project.path && project.cairvio ? ERRANDS.map((e): Found => ({ key: `e${e.about}`, icon: 'start', title: e.about, more: 'Your agent does it', go: () => void cairvio.begin({ project: project.path, text: e.text, title: e.about }).then(onSession) })) : []),
   ], [sessions, project, projects, more]);
   const asked = words.trim().toLowerCase().replace(/^#(?=\d)/, 'card #').split(/\s+/).filter(Boolean);
-  const found = waits ? [] : all.filter((f) => { const t = `${f.title} ${f.more}`.toLowerCase(); return asked.every((w) => t.includes(w)); })
+  // before the first letter: where you were, and what can be done from here
+  const first = [...all.filter((f) => f.key.startsWith('s')).slice(0, 4), ...FIRST.flatMap((n) => all.filter((f) => f.key === `k${n}`))];
+  const found = waits ? [] : !asked.length && first.length > 4 ? first : all.filter((f) => { const t = `${f.title} ${f.more}`.toLowerCase(); return asked.every((w) => t.includes(w)); })
     .sort((a, b) => Number(b.title.toLowerCase().startsWith(asked[0] ?? '\n')) - Number(a.title.toLowerCase().startsWith(asked[0] ?? '\n'))).slice(0, 9);
   const go = (f: Found | undefined) => { if (f) { if (!f.stays) onClose(); f.go(); } };
   return (

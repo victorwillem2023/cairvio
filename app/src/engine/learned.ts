@@ -1,3 +1,4 @@
+import { skillName } from '../shared/plain';
 import type { Learned } from '../shared/types';
 import { FOLLOWS, git, mainOf, nameOf, namesAt, titleOf } from './changes';
 import { STYLE, tasteLines } from './taste';
@@ -41,7 +42,7 @@ export async function learnedOf(project: string): Promise<Omit<Learned, 'later'>
   const rules = pages.flatMap((f, i): Learned['rules'] => {
     const text = texts[i + 1]!;
     if (f === 'CLAUDE.md') return linesUnder(text, 'This project’s own rules').concat(linesUnder(text, "This project's own rules")).map((t) => ({ text: t, when: null, own: true }));
-    if (f.startsWith('.claude/')) return [...text.matchAll(/^(?:-|\d+\.) (.+(?:\n {2,}\S.*)*)/gm)].map((m) => ({ text: plain(m[1]!), when: `With ${`/${f.slice(16, -3)}`}`, own: true }));
+    if (f.startsWith('.claude/')) return [...text.matchAll(/^(?:-|\d+\.) (.+(?:\n {2,}\S.*)*)/gm)].map((m) => ({ text: plain(m[1]!), when: skillName(f.slice(16, -3)), own: true }));
     return linesUnder(text, 'Rules here').map((t) => ({ text: t, when: `Work on ${titleOf(f.slice(0, -10), names)}`, own: false }));
   });
   const times = new Map<string, number>();

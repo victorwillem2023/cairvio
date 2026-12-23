@@ -78,8 +78,10 @@ progress::-webkit-progress-bar { background: #29292e; } progress::-webkit-progre
 .card .why { max-width: 100%; font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .go { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--text); font-weight: 500; }
 .card .go.dim { color: var(--dim); font-weight: 400; }
-.card.start { border-color: var(--green); background: #12261c; animation: green 1.9s ease-in-out infinite; } .card.start .why, .card.start .go { color: var(--green); font-weight: 600; }
-.card.finish { border-color: var(--amber); background: #241d10; animation: amber 1.9s ease-in-out infinite; } .card.finish .why, .card.finish .go { color: var(--amber); font-weight: 600; }
+.card.start { border-color: var(--green); background: #12261c; } .card.start .why, .card.start .go { color: var(--green); font-weight: 600; }
+.card.finish { border-color: var(--amber); background: #241d10; } .card.finish .why, .card.finish .go { color: var(--amber); font-weight: 600; }
+/* A few beats when it appears, then still: a glow that never ends keeps the graphics card at work. Only its opacity moves, so nothing is painted again. */
+.card.start, .card.finish { position: relative; } .card.start::after, .card.finish::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: 0 0 0 4px rgb(79 194 140 / 20%); animation: glow 1.9s ease-in-out 4; } .card.finish::after { box-shadow: 0 0 0 4px rgb(229 174 82 / 18%); }
 .more { min-height: 32px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); } .more:hover { background: var(--hover); }
 .switchon { display: grid; gap: 14px; margin-bottom: 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 11px; background: var(--card); } .switchon .head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; } .switchon h2 { font-size: 15px; font-weight: 600; } .switchon .switch { margin-top: 8px; width: max-content; } .switchon summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; } .switchon details ul { margin-top: 8px; display: grid; gap: 4px; } .switchon li { display: flex; gap: 12px; }
 .rest { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -241,8 +243,7 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .welcome .wordmark { margin-bottom: 18px; font-size: 22px; } .welcome h1 { font-size: 20px; font-weight: 600; } .welcome p { color: var(--soft); }
 
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes green { 50% { box-shadow: 0 0 0 4px rgb(79 194 140 / 20%); } }
-@keyframes amber { 50% { box-shadow: 0 0 0 4px rgb(229 174 82 / 18%); } }
+@keyframes glow { 50% { opacity: 1; } }
 @keyframes come { from { opacity: 0; transform: translateY(5px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 1ms !important; transition: none !important; } .card { animation: none !important; } .spin { animation: none !important; } }
 
@@ -313,7 +314,6 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .bars li { display: grid; grid-template-columns: 170px minmax(60px, 1fr) minmax(90px, auto); align-items: center; gap: 14px; min-height: 28px; } .bars i { height: 12px; } .bars b { display: block; height: 100%; border-radius: 3px; background: var(--blue); animation: widen 400ms ease-out; } @keyframes widen { from { width: 0; } }
 .told li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); } .told li > :first-child { margin-top: 3px; } .told .dot { display: block; } .told .soft { text-align: right; }
 .own-words summary { cursor: pointer; color: var(--soft); } .own-words pre { max-height: 420px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); } .own-words p { margin-top: 8px; }
-.asks .find { height: 40px; } .asks .find input { flex: 1; } .commands { margin: 6px -10px 0; } .commands .open { border-radius: 8px; background: var(--card); } .commands form, .commands li > p { display: flex; align-items: center; gap: 8px; padding: 4px 10px 10px; } .commands input { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--bg); } .commands form .button { flex: none; } .commands li > p { flex-wrap: wrap; } .typed { padding: 4px 8px; border-radius: 6px; background: var(--bg); user-select: all; overflow-wrap: anywhere; }
 
 .begin h2 + .composer { font-size: 15px; }
 .menus { padding: 4px 10px; font-size: 12px; }
@@ -507,3 +507,14 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .fromto.nil { grid-template-columns: auto 1fr; padding: 8px 11px; border: 1px dashed var(--edge); border-radius: 9px; color: var(--soft); } .fromto.nil > span { font-size: 17px; font-weight: 600; color: var(--dim); } .says-it { display: grid; gap: 7px; justify-items: start; } .says-it .mark { font-size: 12px; } .keep-or { display: flex; gap: 7px; } .keep-or .button { min-height: 30px; padding: 0 11px; }
 .more-of { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 38px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--soft); } .more-of:hover { background: var(--hover); } .cannot { display: flex; align-items: center; gap: 9px; font-size: 12px; }
 @container (max-width: 640px) { .replay > ul > li { grid-template-columns: minmax(0, 1fr); } .replay .tally .cut { display: none; } .says-it { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; } }
+
+/* scripts: what was made here and can be kept, and the project's own ones */
+.handy { container-type: inline-size; animation: come 180ms ease-out; } .handy > ul > li { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 12px 16px; border-top: 1px solid var(--line); } .handy p, .scripts p { margin: 0; } .handy strong, .scripts strong { font-weight: 600; } .handy .link { margin-left: auto; }
+.many-times { display: grid; justify-items: center; gap: 6px; } .many-times b { font-size: 20px; font-weight: 600; line-height: 1; } .many-times i { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; } .many-times u { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); animation: pop 320ms calc(120ms + var(--i) * 90ms) backwards ease-out; }
+.slots { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .handy .slots { margin-top: 8px; } .slot { padding: 1px 10px; border: 1px dashed var(--edge); border-radius: 7px; color: var(--soft); font-size: 12px; } .handy .mark, .scripts .mark { font-size: 12px; }
+.stored { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 44px; padding: 9px 16px; } .stored.next { border-top: 1px solid var(--line); } .stored > span { display: inline-flex; align-items: center; gap: 7px; }
+@container (max-width: 560px) { .handy > ul > li { grid-template-columns: 52px minmax(0, 1fr); } .handy .keep-or { grid-column: 2; } }
+.scripts > li + li { border-top: 1px solid var(--line); } .scripts .script { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 18px; padding: 13px 16px; } .scripts .facts { display: flex; align-items: center; gap: 14px; } .scripts .button.small { min-height: 30px; padding: 0 11px; }
+.before { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 16px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); } .before.care { border-color: #6b5226; } .before p { flex: 1 1 260px; } .before input { flex: 1 1 240px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; } .before .keep-or { margin-left: auto; }
+.printed { padding: 0 16px 14px; } .printed pre { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 9px; } .printed p { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.pills { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 9px; } .pills i { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 9px; border: 1px solid var(--edge); border-radius: 9px; color: var(--soft); font-size: 13px; font-style: normal; } .pills svg { color: var(--green); }

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
-import { askings, commands, drawn, extrasIn, model, readWho, stillMissing } from '../src/engine/asking';
+import { askings, drawn, extrasIn, model, readWho, stillMissing } from '../src/engine/asking';
 import { readSettings, saidIn, saveRules } from '../src/engine/settings';
 import { ownPackages } from '../src/engine/starting';
 import { lookAtSwitch, switchOn } from '../src/engine/switchon';
@@ -26,13 +26,11 @@ function project(levels: string | null = '{\n  "phase": "prototype",\n  "checks"
 }
 const file = (dir: string) => readFileSync(join(dir, '.cairvio/levels.json'), 'utf8');
 
-test('every check and every command has everyday words', async () => {
+test('every check has everyday words', async () => {
   const s = (await readSettings(project()))!;
   expect(s.checks.filter((c) => !CHECKS[c])).toEqual(['spelling']); // the project's own one keeps its name
   expect(s.always.filter((a) => !ALWAYS[a])).toEqual([]);
   expect(s.known).toEqual({ size: 2, circles: 1 });
-  expect(new Set(commands().map((c) => c.name)).size).toBe(commands().length);
-  expect(commands().filter((c) => /project|config|Cairvio 5|worktree/.test(c.about) && /^(Show|Manage|Inspect|Run|Verify) /.test(c.about))).toEqual([]);
 });
 
 test('saving commits only the rules, and only what differs from the phase', async () => {
@@ -115,7 +113,7 @@ test('answers become a picture, from the real lines', () => {
   expect(use.blocks).toMatchObject([
     { title: 'Tokens by day', rows: [{ label: 'Monday', value: 12345, says: '12 thousand' }, { label: 'Tuesday', value: 1.2e6, says: '1.2 million' }] },
     { title: 'Tokens by model', rows: [{ label: 'Claude Opus 5.6', value: 1.1e6 }, { label: 'Claude Haiku 5.5', value: 864e3 }] },
-    { title: 'Tokens by command', rows: [{ label: 'work', value: 1e6 }] },
+    { title: 'Tokens by kind of work', rows: [{ label: 'Work on a card, from plan to push', value: 1e6 }] },
   ]);
   expect(drawn('ready', 'For the pilot phase, still missing:\n  - errors you get to see: the logger and docs/PRODUCTION.md\n  - something new').blocks).toEqual([{ kind: 'list', rows: [{ text: 'Hearing about it when something fails', tone: 'warn' }, { text: 'something new', tone: 'warn' }] }]);
   const lic = drawn('licences', '- Mapterhorn height tiles: allowed, per source (x): CC BY, CC0, credit "Mapterhorn"\n- Nominatim place search (public server): NOT allowed, ODbL 1.0; usage policy: at most 1\n- Waymarked Trails routes: not checked yet\n- www.google.com: takes no data (only links)\n  ! "Nominatim');

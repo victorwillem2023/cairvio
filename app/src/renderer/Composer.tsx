@@ -4,19 +4,27 @@ import { Icon } from './Icon';
 
 interface Props {
   placeholder: string;
-  onSend: (text: string) => void;
+  /** When it answers with a promise that fails, the words come back in the box. */
+  onSend: (text: string) => unknown;
   onStop?: (() => void) | undefined;
   /** What the person pointed at in their app, sent along with the words. */
   pointed?: Pointed[];
   onDrop?: (id: string) => void;
   /** Stands at the left of the words. */
   before?: ReactNode;
+  /** Stands in the box already, to read and change before it is sent. */
+  first?: string;
 }
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before }: Props) {
-  const [text, setText] = useState('');
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '' }: Props) {
+  const [text, setText] = useState(first);
   const field = useRef<HTMLTextAreaElement>(null);
-  const send = () => { if (text.trim()) { onSend(text); setText(''); } };
+  const send = () => {
+    if (!text.trim()) return;
+    const going = onSend(text);
+    setText('');
+    if (going instanceof Promise) going.catch(() => setText((now) => now || text));
+  };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
   const hint = pointed.length ? 'Say what should change about it' : placeholder;
   return (

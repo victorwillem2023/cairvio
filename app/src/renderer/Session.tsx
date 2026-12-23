@@ -14,10 +14,12 @@ import { ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
 import { SecondCard } from './Second';
 import { ReplayCard } from './Replay';
+import { HandyCard } from './Scripts';
 import { TryItCard } from './TryIt';
 import { VerdictCard } from './Verdict';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
+import { agentSaid } from '../shared/plain';
 import { Easel } from './Studio';
 
 const { cairvio } = window;
@@ -97,9 +99,10 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
           {view.items.filter((it, i) => it.kind !== 'intent' && !onlyProof(it, view.items[i + 1]) && !(view.spike && i === 0 && it.kind === 'you')).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || view.spike ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}</Fragment>)}
           {view.trying && <TryItCard session={view.id} trying={view.trying} promises={promised?.rows} onWatch={watch} />}
           {view.replayed && <ReplayCard session={view.id} now={view.replayed} />}
+          {view.handy && <HandyCard session={view.id} now={view.handy} />}
           {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
-          {view.live && <li className="say"><Markdown text={view.live} /></li>}
+          {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}
         </ol>
@@ -136,9 +139,9 @@ function Rail({ reached }: { reached: Stage[] }) {
 /** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
 function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Agent }) {
   switch (item.kind) {
-    case 'you': return <li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li>;
-    case 'say': return <li className="say"><Markdown text={item.text} /></li>;
-    case 'plan': return view?.spike ? <li className="say"><Markdown text={item.text} /></li> : <Plan item={item} view={view} />;
+    case 'you': return <li className="you"><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li>;
+    case 'say': return <li className="say"><Markdown text={agentSaid(item.text)} /></li>;
+    case 'plan': return view?.spike ? <li className="say"><Markdown text={agentSaid(item.text)} /></li> : <Plan item={item} view={view} />;
     case 'changes': return <ChangesCard session={session} changes={item.changes} {...(other ? { other } : {})} />;
     case 'effect': return <EffectCard effect={item.effect} />;
     case 'intent': return null; // the promises on top show it

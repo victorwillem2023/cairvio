@@ -1,5 +1,6 @@
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
+  less: 'M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4',
   board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z',
   ok: 'M5 12.5l4.500 4.500L19 7.500',

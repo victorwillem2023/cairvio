@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Agent, ChangedFile, Changes, Check, Item, Picture, ReviewRound, SessionView } from '../shared/types';
 import { NAMES } from '../shared/agents';
+import { agentSaid, kitSaid } from '../shared/plain';
 import { UNFINISHED } from '../engine/report';
 import { Also } from './Also';
 import { Draw } from './Concepts';
@@ -17,12 +18,12 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; view?: SessionView | undefined }) {
   const [changing, setChanging] = useState(false);
   if (item.state === 'older') {
-    return <li className="report"><details><summary className="head"><span className="name dim">An earlier plan</span><Icon name="down" size={14} /></summary><div className="body"><Markdown text={item.text} /></div></details></li>;
+    return <li className="report"><details><summary className="head"><span className="name dim">An earlier plan</span><Icon name="down" size={14} /></summary><div className="body"><Markdown text={agentSaid(item.text)} /></div></details></li>;
   }
   return (
     <li className={`report plancard ${item.state}`}>
       <div className="head"><span className="name">The plan</span>{item.state === 'approved' ? <span className="green mark"><Icon name="ok" size={14} />You said yes</span> : <span className="amber mark">Waits for you</span>}</div>
-      <div className="body"><Markdown text={item.text} /></div>
+      <div className="body"><Markdown text={agentSaid(item.text)} /></div>
       {view?.swaps && <ul className="swapped">{view.swaps.map((s) => <li key={s.point}><span className="tag">You changed this</span><s className="dim">{s.point}</s><Icon name="right" size={14} /><strong>{s.to}</strong></li>)}</ul>}
       {view && item.state === 'open' && view.concepts?.plan !== item.text && view.state !== 'working' && <Draw session={view.id} />}
       {view && item.state === 'approved' && !view.stages.includes('commit') && (changing ? <Swap session={view.id} plan={item.text} swaps={view.swaps ?? []} onClose={() => setChanging(false)} />
@@ -112,7 +113,7 @@ const TONE = { ok: 'green', failed: 'red', advice: 'amber', off: 'dim' } as cons
 
 function CheckLine({ check }: { check: Check }) {
   const row = <><span className="name">{check.label}</span><span className={TONE[check.state]}>{SAYS[check.state]}</span></>;
-  return check.note ? <details className="line"><summary>{row}<Icon name="down" size={14} /></summary><pre>{check.note}</pre></details> : <div className="line">{row}</div>;
+  return check.note ? <details className="line"><summary>{row}<Icon name="down" size={14} /></summary><pre>{kitSaid(check.note)}</pre></details> : <div className="line">{row}</div>;
 }
 
 const RESULT: Record<ReviewRound['result'], string> = { ready: 'Found nothing to stop for', repair: 'Found something to fix', owner: 'Needs your decision', skipped: 'Not needed for this change' };
@@ -130,7 +131,7 @@ export function Review({ rounds }: { rounds: ReviewRound[] }) {
             return (
               <details className="line" key={`${i}-${n}`}>
                 <summary><span className="name">{f.label}</span><span className={fixed ? 'green' : f.action === 'advice' ? 'dim' : 'amber'}>{fixed ? 'Fixed' : f.action === 'advice' ? 'Advice' : f.action === 'owner' ? 'For you' : 'To fix'}</span><Icon name="down" size={14} /></summary>
-                <p>{f.why}</p><p className="path">{f.where}</p>
+                <p>{agentSaid(f.why)}</p><p className="path">{f.where}</p>
               </details>
             );
           }))}

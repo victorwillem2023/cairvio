@@ -11,11 +11,12 @@ import { Find } from './Find';
 import { Goes } from './Goes';
 import { Ideas } from './Ideas';
 import { ProjectPage } from './ProjectPage';
+import { Scripts } from './Scripts';
 import { Session } from './Session';
 import { Settings } from './Settings';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { Begin, Start } from './Start';
-import { TriedIdeas } from './Spike';
+import { Storm } from './Storm';
 import { Studio } from './Studio';
 
 const { cairvio } = window;
@@ -156,13 +157,14 @@ export function App() {
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
           : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={project} start={start} places={placesIn(project, open)} onPlace={visitPlace} />
-          : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onIdeas={() => visitPlace('tried')} onBack={toProject} />
+          : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onIdeas={() => visitPlace('storm')} onBack={toProject} />
           : place === 'goes' ? <Goes key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} onBack={toProject} />
-          : place === 'tried' ? <TriedIdeas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} />
+          : place === 'storm' ? <Storm key={project.path} project={project} sessions={here} onBack={() => visitPlace('board')} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'allow' ? <Allow key={`${project.path} ${visit}`} project={project} onSession={setOpenId} onBack={toProject} />
+          : place === 'scripts' ? <Scripts key={`${project.path} ${visit}`} project={project} onBack={toProject} />
           : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
           : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
-          : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
+          : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} />}
       </Boundary>
     </div>
   );

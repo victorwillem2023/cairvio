@@ -30,6 +30,7 @@ describe('one answer about a change', () => {
     expect(look({ checks: [ok('size', 'failed')], passed: false })).toEqual(['checks']);
     expect(look({ passed: false })).toEqual(['checks']);
     expect(look({ fresh: false })).toEqual(['checks']);
+    expect(look({ intent: 'blind' })).toEqual(['asked']);
   });
 
   it('leaves out what nobody measured, and gives a warning of the phase without holding the work', () => {

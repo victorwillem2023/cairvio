@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest';
-import { commands } from '../src/engine/asking';
 import { stepTo } from '../src/renderer/keys';
 import { ask, extraAsk, SKILLS } from '../src/shared/skills';
 
@@ -20,7 +19,6 @@ it('sends a skill with its words, and calls the session what it is about', () =>
   expect(() => ask('nothing')).toThrow();
   // what stands on a card gets its number, and what stands beside the box gets the words in it
   expect(SKILLS.filter((s) => (s.card || s.box) && !s.needs)).toEqual([]);
-  expect(commands().filter((c) => c.skill).map((c) => c.name)).toEqual(SKILLS.map((s) => `/${s.name}`));
 });
 
 it('leaves switching an extra to the agent, with the person’s yes', () => {

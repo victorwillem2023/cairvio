@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
-import { ask, askings, before, commands, drawn, extras, who } from '../engine/asking';
+import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
+import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
@@ -31,6 +32,8 @@ import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, 
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
+import { practiceDreamer } from '../engine/practice-storm';
+import { aboutApp, dreamer, StormShelf } from '../engine/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { reader, type ReadWork } from '../engine/reader';
 import { second, type SecondLook } from '../engine/second';
@@ -41,6 +44,8 @@ import { startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
+import { keeper } from '../engine/reuse';
+import { practiceKeeper } from '../engine/practice-scripts';
 import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
@@ -58,6 +63,8 @@ import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
 import { handleAllow } from './allow';
 import { handleIdeas } from './ideas';
+import { handleStorm } from './storm';
+import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { LiveApp, type PointedAt } from './live';
 import { peekAt } from './peek';
 import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, Opened, PageCheck, Place, Phase, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
@@ -141,6 +148,7 @@ const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
 });
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
+const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const tools: Tools = {
   query: demo ? practice() : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
@@ -165,6 +173,7 @@ const tools: Tools = {
     pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv())),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -274,10 +283,12 @@ function begin(what: Begin): string {
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
   const idea = spikeIn(text);
   if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text);
-  return start(what.project, text, card, 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined);
+  // only a button gives a title or a card along
+  const title = 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined;
+  return start(what.project, text, card, title, undefined, Boolean(card || title));
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? text.split('\n')[0]!.slice(0, 80), send = (_id: string) => text): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true): string {
   if (!text) throw Error('Say what you want to make first.');
   const info: SessionInfo = {
     id: randomUUID(), project: known(project), title,
@@ -286,7 +297,7 @@ function start(project: string, text: string, card: Card | null, title = card?.t
   const wants = store.wants(info.agent ?? 'claude');
   if (wants) info.wants = wants;
   store.addSession(info);
-  sessionOf(info.id).say(send(info.id));
+  sessionOf(info.id).say(send(info.id), [], button);
   return info.id;
 }
 
@@ -451,14 +462,22 @@ handle('shipped-back', async (project: string, id: string, later: boolean) => {
   if (!one) throw Error('This change isn’t in the list anymore.');
   return start(project, takeBack(one.id, later === true && one.onTop.length > 0), null, `Take back: ${one.name}`);
 });
+const ideaShelf = new IdeaShelf(join(app.getPath('userData'), 'ideas'));
 const minds = demo ? practiceMinds() : ideaReader(query, cleanEnv());
-handleIdeas(handle, new IdeaShelf(join(app.getPath('userData'), 'ideas')), minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
+handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
   mkdirSync(folder, { recursive: true });
   const file = join(folder, `instead-${Date.now()}.json`);
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
+handleStorm(handle, {
+  shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
+  app: async (project) => {
+    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
+    return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
+  },
+});
 handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sessions: () => store.sessions, start: (project, words, title, about) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
   mkdirSync(folder, { recursive: true });
@@ -682,7 +701,6 @@ handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(kn
 handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
-handle('commands', commands);
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
 handle('begin', (what: Begin) => begin(what));
@@ -789,6 +807,7 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const started = await serve(s.info.project, s.topic, program);
   return 'url' in started ? openApp(id, nth, pageAt(at), started.url) : { ok: false, start: true, why: started.why };
 });
+const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
 handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));
 /** The session whose tests run, and what stops them; null when none do. */
 let testing: { id: string; stop: AbortController } | null = null;
@@ -893,6 +912,6 @@ else {
     createWindow();
     setInterval(legsSoon, 60_000).unref();
   });
-  app.on('window-all-closed', () => { for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  app.on('window-all-closed', () => { stopScripts(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
 }
 

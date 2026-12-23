@@ -3,8 +3,8 @@ import type { Agent, Effect, Intent, Item, Point, Remark, TryTest, Verdict, Verd
 
 /** What is known about the change as it is now. What nobody measured is left out, so the verdict never claims more than there is proof of. */
 export interface Known {
-  /** The code read back beside the request: busy, failed, not done for the code as it is now, or its points. */
-  intent?: 'busy' | 'failed' | 'none' | Point[];
+  /** The code read back beside the request: busy, failed, not done for the code as it is now, or its points. `blind`: what changed couldn't be read at all. */
+  intent?: 'busy' | 'failed' | 'none' | 'blind' | Point[];
   /** Promises that nothing shows yet. */
   unseen?: number;
   /** The last run of the checks. `fresh`: nothing was edited since. */
@@ -42,6 +42,7 @@ const NO_TEST = 'No test runs the code you changed';
 
 function asked(k: Known): VerdictLine[] {
   if (k.intent === undefined) return [];
+  if (k.intent === 'blind') return [{ id: 'asked', tone: 'look', say: 'Cairvio couldn’t see what changed', more: 'What it says here can be about older code' }];
   if (k.intent === 'busy') return [{ id: 'asked', tone: 'busy', say: 'Reading whether it does what you asked' }];
   if (k.intent === 'failed') return [{ id: 'asked', tone: 'note', say: 'Nobody could compare it with your request this time' }];
   if (k.intent === 'none') return [{ id: 'asked', tone: 'look', say: 'Nobody compared it with your request yet' }];

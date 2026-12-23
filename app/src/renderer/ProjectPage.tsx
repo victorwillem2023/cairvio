@@ -11,7 +11,7 @@ import { versionsIn } from './versions';
 
 const { cairvio } = window;
 /** The pages behind the tiles. */
-export const BEHIND = ['ideas', 'architecture', 'docs', 'collection', 'goes', 'allow'] as const satisfies Where[];
+export const BEHIND = ['ideas', 'architecture', 'docs', 'collection', 'goes', 'allow', 'scripts'] as const satisfies Where[];
 type Behind = (typeof BEHIND)[number];
 /** What a tile shows. Undefined while it is read, null when there is nothing behind it. */
 type Shown = { face: ReactNode; says?: string } | null | undefined;
@@ -61,8 +61,12 @@ export function ProjectPage({ project, start, places, onPlace }: { project: Proj
         const look = sources.filter((s) => s.tone !== 'good').length + loose.length;
         return on && sources.length ? { face: <Reach tones={sources.map((s) => s.tone)} />, says: look ? `${look} to look at` : `${sources.length} from outside` } : icon('lock');
       },
+      scripts: async () => {
+        const all = await cairvio.scripts.list(project.path);
+        return all.length ? { face: <span className="pills">{all.slice(0, 6).map((s) => <i key={s.id}><Icon name="run" size={13} />{s.name}</i>)}</span>, says: `${all.length} ${all.length === 1 ? 'script' : 'scripts'}` } : null;
+      },
     };
-    const names = { ideas: 'light', allow: 'lock', architecture: 'shape', docs: 'docs', collection: 'collection', goes: 'goes' } as const;
+    const names = { ideas: 'light', allow: 'lock', architecture: 'shape', docs: 'docs', collection: 'collection', goes: 'goes', scripts: 'run' } as const;
     // a page that can't be read says why itself, so its tile stays
     for (const p of BEHIND) if (places.includes(p)) read[p]().catch(() => icon(names[p])).then((shown) => { if (here) setTiles((t) => ({ ...t, [p]: shown })); });
     return () => { here = false; };

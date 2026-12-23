@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
-import { COMMANDS } from '../../../src/commands.mjs';
-import { SKILLS } from '../shared/skills';
-import type { Answer, Asking, Block, Command, Extra, Phase, Tone, Who } from '../shared/types';
+import { kitSaid, skillName } from '../shared/plain';
+import type { Answer, Asking, Block, Extra, Phase, Tone, Who } from '../shared/types';
 
 /** What Cairvio can tell about a project. Each of these only reads: none of them writes a file or changes anything on GitHub. */
 const ASKINGS: (Asking & { args: string[] })[] = ([
@@ -17,7 +16,7 @@ const ASKINGS: (Asking & { args: string[] })[] = ([
   ['safety', 'doctor', 'Safety', 'Is everything set up right?', 'Version, rules and hooks', ['doctor']],
   ['safety', 'ready', 'Before people rely on it', 'What is still missing', 'For the step to production', ['phase', '--ready', 'production']],
   ['safety', 'costs', 'Before people rely on it', 'What it costs to run', 'Per month, with the source of each price', ['costs']],
-] as [Asking['tab'], string, string, string, string, string[]][]).map(([tab, id, group, title, about, args]) => ({ tab, id, group, title, about, args, command: `cairvio ${args.join(' ')}` }));
+] as [Asking['tab'], string, string, string, string, string[]][]).map(([tab, id, group, title, about, args]) => ({ tab, id, group, title, about, args }));
 
 export const askings = (): Asking[] => ASKINGS.map(({ args: _args, ...a }) => a);
 
@@ -77,7 +76,8 @@ export const extras = async (project: string, program: string) => extrasIn((awai
 
 /** A picture of an answer. What isn't recognised stays in Cairvio's own words, so a new version of it is never shown wrong. */
 export function drawn(id: string, raw: string): Answer {
-  return { raw, blocks: DRAW[id]?.(raw) ?? [] };
+  const blocks = (DRAW[id]?.(raw) ?? []).map((b): Block => (b.kind === 'list' ? { ...b, rows: b.rows.map((r) => ({ ...r, text: kitSaid(r.text), ...(r.note ? { note: kitSaid(r.note) } : {}) })) } : b));
+  return { raw: kitSaid(raw), blocks };
 }
 
 const DRAW: Record<string, (out: string) => Block[]> = {
@@ -101,7 +101,7 @@ const DRAW: Record<string, (out: string) => Block[]> = {
     const under = (head: string) => { const from = out.indexOf(`\n${head}`); return from < 0 ? [] : [...(/^(?: {2}.+\n?)+/m.exec(out.slice(out.indexOf('\n', from + 1) + 1))?.[0] ?? '').matchAll(/^ {2}(.+?): ([\d.,]+ ?[kMB]?) tokens/gm)]; };
     const rows = (head: string, name = (s: string) => s) => under(head).map(([, label, n]) => ({ label: name(label!), value: tokens(n!), says: short(tokens(n!)) }));
     if (/^No AI answers recorded/.test(out)) return list([{ text: 'No AI use on record for this week', tone: 'plain' }]);
-    return [...bars('Tokens by day', rows('By day', (d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : d))), ...bars('Tokens by model', rows('By model', model)), ...bars('Tokens by command', rows('By command'))];
+    return [...bars('Tokens by day', rows('By day', (d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' }) : d))), ...bars('Tokens by model', rows('By model', model)), ...bars('Tokens by kind of work', rows('By command', (c) => skillName(c.replace(/^\//, ''))))];
   },
   health: (out) => {
     const one = (test: RegExp, text: string, tone: (n: number) => Tone = (n) => (n ? 'warn' : 'good')) => { const m = test.exec(out); return m ? [{ text, note: m[1]!, tone: tone(number(m[1]!)) }] : []; };
@@ -156,23 +156,3 @@ export function readWho(out: string): Who[] {
   });
 }
 export const who = async (project: string, program: string) => readWho((await run(project, program, ['models', 'profiles', '--json'])).out);
-
-/** Said by the window, where Cairvio's own line is written for a programmer. */
-const ABOUT: Record<string, string> = {
-  status: 'Where the project stands now', doctor: 'Is Cairvio set up right?', board: 'The cards, and what comes first', gate: 'Run the checks', work: 'Make a folder for a new session', ship: 'Can this session go to main?',
-  session: 'The session folders', 'stop-points': 'Asks for your yes (used by the agents)', harness: 'The hooks in your agents', init: 'Start using Cairvio in a project', new: 'Start a new project', setup: 'Fetch a version of Cairvio',
-  sync: 'Refresh Cairvio’s own files in the project', eject: 'Take Cairvio out of the project', restore: 'Bring back files from a backup', update: 'Move the project to another version of Cairvio', module: 'Switch extras on or off',
-  skill: 'The skills and guides', config: 'Look at or change the settings', models: 'Which model does what', levels: 'Which checks stop you', phase: 'Prototype, pilot or production', 'build:loop': 'Build an approved card by itself',
-  verify: 'Which proof a change needs', review: 'A review by fresh eyes', stage: 'What stage the project is in', pilot: 'Is the work getting better?', map: 'One line for every file', health: 'The numbers of the code', anatomy: 'How a part is built',
-  arch: 'The map of your app, and proposals to change it', measure: 'Before and after a change', move: 'Move files and everything that points to them', protect: 'Guard the main branch', updates: 'Updates that wait', secops: 'The security scan',
-  'setup-check': 'Can a new computer run it?', signoff: 'Sign a sensitive change yourself', access: 'Who can get in', changelog: 'What is new, for your users', retro: 'The numbers of the week', load: 'Many visitors at once', speed: 'How fast it is on a slow phone',
-  starts: 'Does the app open?', 'infra-check': 'Are the servers set up safely?', 'infra-plan': 'Change a server, after you read the plan', drill: 'Put a backup back, to prove it works', 'launch-check': 'Is the landing page ready?', costs: 'What it costs to run',
-  usage: 'Which parts of Cairvio you use', cost: 'AI use by model and day', shipped: 'What a card really takes', history: 'Plans and decisions you approved', coverage: 'How much the tests cover', library: 'Extra guides you can take in', licences: 'What you may use',
-  picture: 'Draw what a change touches', names: 'Plain names for parts of the code', drift: 'Values outside your style', leaks: 'Look for passwords', perfbudget: 'How heavy the pages are', unused: 'Code nothing uses', surfaces: 'Where the app is used', release: 'Make a new version',
-  schedule: 'Jobs that run by themselves', logs: 'What the server said', notes: 'Notes of the sessions', packages: 'Are the packages the same everywhere?',
-};
-
-export const commands = (): Command[] => [
-  ...SKILLS.map(({ name, about, needs }): Command => ({ name: `/${name}`, about, usage: `/${name}`, skill: true, ...(needs ? { needs } : {}) })),
-  ...[...COMMANDS].filter(([name, c]) => c.status === 'ready' && name !== 'help' && name !== 'version').map(([name, c]): Command => ({ name, about: ABOUT[name] ?? c.summary, usage: `cairvio ${c.usage ?? name}` })),
-];

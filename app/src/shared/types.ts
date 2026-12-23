@@ -1,5 +1,7 @@
 /** What the window shows. The engine makes these; the window only draws them. */
 
+import type { StormApi } from './storm';
+
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
 export type StepKind = 'read' | 'search' | 'change' | 'run' | 'web' | 'helper' | 'other';
@@ -325,11 +327,9 @@ export type Block =
 /** `raw`: Cairvio's own words, always there to check. */
 export interface Answer { blocks: Block[]; raw: string }
 /** Something Cairvio can tell about the project without changing it. */
-export interface Asking { /** The part of “How it goes” it stands in. */ tab: 'week' | 'safety'; id: string; group: string; title: string; about: string; command: string }
+export interface Asking { /** The part of “How it goes” it stands in. */ tab: 'week' | 'safety'; id: string; group: string; title: string; about: string }
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
-/** A command of Cairvio or a skill of the agent. `usage`: how it is typed; `skill`: it is said to the agent. */
-export interface Command { name: string; about: string; usage: string; skill?: true; /** What to add to it, when it needs something. */ needs?: string }
 
 /** What a drawing is for. A screen is shown for a browser and a phone; the others are pictures of one size. */
 export type Shape = 'screen' | 'post' | 'story' | 'banner';
@@ -429,7 +429,7 @@ export interface AppState { url: string; loading: boolean; canBack: boolean; err
 export type Opened = { ok: true } | { ok: false; start: boolean; why?: string };
 
 export type Item =
-  | { id: string; kind: 'you'; text: string; pointed?: Pointed[] }
+  | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[] }
   | { id: string; kind: 'say'; text: string }
   | { id: string; kind: 'work'; steps: Step[] }
   | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older' }
@@ -474,12 +474,26 @@ export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 /** The programs that can do the work. A session keeps the one it started with. */
 export type Agent = 'claude' | 'codex';
 
+/** What a script does that can't be undone. `unseen`: Cairvio couldn't read what it does. */
+export type Risk = 'deletes' | 'publishes' | 'sends' | 'data' | 'unseen';
+/** `busy` until it ended. `changed`: how many files of the project are different since. */
+export interface ScriptRun { state: 'busy' | 'ok' | 'failed' | 'stopped'; out: string; changed?: number }
+/** A script of the project. `says` and `usage`: its own first words. `takes`: it reads what stands behind it. */
+export interface Script { id: string; name: string; says?: string; usage?: string; takes?: true; risks: Risk[]; last?: { at: number; by: 'you' | 'agent' }; run?: ScriptRun }
+/** Something the agent made for this work that can be of use again. `file`: what it did, for the agent to read. */
+export interface Handy { id: string; name: string; does: string; fills: string[]; times: number; risks: Risk[]; file: string; choice?: 'keep' | 'no' }
+export interface Kept { name: string; /** It still holds a key, or a folder of the person's own computer. */ spills?: true }
+/** `seen`: what was looked at already; `kept`: what the agent put in the project after a yes. */
+export interface Reuse { seen: string[]; readings: number; list: Handy[]; kept?: Kept[] }
+
 export interface SessionInfo {
   id: string;
   /** Left out: Claude Code. */
   agent?: Agent;
   project: string;
   title: string;
+  /** What buttons sent that is written for the agent, so it is shown in everyday words. Left out: made before this was kept. */
+  pressed?: string[];
   card?: number;
   /** The agent's own id, so the same session opens in a terminal too. */
   agentId?: string;
@@ -526,6 +540,8 @@ export interface SessionInfo {
   tries?: Tries;
   /** The same input on the old and the new code. */
   examples?: Examples;
+  /** The scripts it made that can be of use again. */
+  reuse?: Reuse;
   /** What this work will give the person, taken from the plan and their own words. */
   promises?: Promises;
   /** It only tries an idea out. */
@@ -615,6 +631,8 @@ export interface SessionView extends SessionInfo {
   promised?: PromiseView;
   /** What the change does with real input, as the code is now. */
   replayed?: Examples | 'busy';
+  /** Scripts to keep for later, and the ones that were kept. */
+  handy?: Pick<Reuse, 'list' | 'kept'>;
 }
 
 export interface Card {
@@ -717,6 +735,8 @@ export interface Api {
     /** Starts a session that changes the choice, and gives its id. */
     change(project: string, idea: string, about: string, to: string): Promise<string>;
   };
+  /** The board to brainstorm on. */
+  storm: StormApi;
   allow: {
     get(project: string): Promise<Allowing>;
     /** What allowing one source writes, or with null everything that waits. It writes nothing yet. */
@@ -803,13 +823,21 @@ export interface Api {
     askings(): Promise<Asking[]>;
     ask(project: string, id: string): Promise<Answer>;
     extras(project: string): Promise<Extra[]>;
-    commands(): Promise<Command[]>;
     learned(project: string): Promise<Learned>;
     /** Brings up again what the person said to leave for later. */
     lookNow(project: string, id: string): Promise<void>;
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
+  scripts: {
+    list(project: string): Promise<Script[]>;
+    /** Runs one in the project. `sure`: what can't be undone, as it stood on the page when the person said yes. */
+    run(project: string, id: string, typed: string, sure: Risk[]): Promise<void>;
+    stop(project: string, id: string): Promise<void>;
+    /** Keeps what the agent of a session made, or says it isn't needed; `clear`: has what shouldn't be in it taken out. */
+    choose(session: string, ids: string[], choice: 'keep' | 'no' | 'clear'): Promise<void>;
+    onRun(cb: (now: { project: string; id: string; run: ScriptRun }) => void): () => void;
+  };
   spikes: {
     list(project: string): Promise<SpikeRow[]>;
     /** Tries an idea out in a session of its own. Without a question it is the card's own one. */

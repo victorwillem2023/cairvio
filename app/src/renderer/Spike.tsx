@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Card, Picture, Project, SessionView, Spike, SpikeNote, SpikeRow } from '../shared/types';
+import type { Card, Picture, SessionView, Spike, SpikeNote, SpikeRow } from '../shared/types';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { Shot } from './Reports';
@@ -112,10 +112,11 @@ export function LearnedCard({ view, spike, onSession }: { view: SessionView; spi
   );
 }
 
-const STATE: Record<SpikeRow['state'], [name: string, tone: string, icon: IconName]> = {
+/** What came of an idea that was tried. */
+export const TRIED: Record<SpikeRow['state'], [name: string, tone: string, icon: IconName]> = {
   trying: ['Trying it', 'blue', 'light'], decide: ['You decide', 'amber', 'alert'], building: ['Being built', 'blue', 'run'], built: ['Built', 'green', 'ok'], build: ['Worth building', 'green', 'ok'], change: ['Idea changed', 'soft', 'change'], drop: ['Not built', 'dim', 'close'], known: ['Written down', 'dim', 'docs'],
 };
-function useTried(project: string) {
+export function useTried(project: string) {
   const [all, setAll] = useState<SpikeRow[] | null>(null);
   useEffect(() => {
     let here = true;
@@ -128,7 +129,7 @@ function useTried(project: string) {
 interface Going { onSession: (id: string) => void; onPage: (path: string) => void }
 const Tried = ({ rows, onSession, onPage }: { rows: SpikeRow[] } & Going) => (
   <ul className="tried">{rows.map((r) => {
-    const [name, tone, icon] = STATE[r.state];
+    const [name, tone, icon] = TRIED[r.state];
     return (
       <li key={r.topic}><button className="card" onClick={() => (r.session ? onSession(r.session) : onPage(r.page!))}>
         <span className={`${tone} mark`}><Icon name={icon} size={15} />{name}<span className="dim">{day(r.at)}</span></span>
@@ -139,23 +140,9 @@ const Tried = ({ rows, onSession, onPage }: { rows: SpikeRow[] } & Going) => (
   })}</ul>
 );
 
-/** Every idea that was tried in this project, with its answer. */
-export function TriedIdeas({ project, onBack, ...go }: { project: Project; onBack: () => void } & Going) {
-  const all = useTried(project.path);
-  return (
-    <main className="main">
-      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Ideas you tried</h1></header>
-      <div className="scroll"><div className="column wide">
-        {all?.length === 0 && <p className="soft">Not sure an idea works? Choose “Try it out first” beside the box on What’s next. The answers stay here.</p>}
-        {all && all.length > 0 && <Tried rows={all} {...go} />}
-      </div></div>
-    </main>
-  );
-}
-
-/** The same on a page that shows more: only the latest ones, and nothing when there are none. */
+/** On a page that shows more: only the latest ones, and nothing when there are none. */
 export function IdeasShelf({ project, onAll, ...go }: { project: string; onAll?: () => void } & Going) {
   const all = useTried(project);
   if (!all?.length) return null;
-  return <section className="shelf made"><h2>Ideas you tried{onAll && all.length > 3 && <button className="link" onClick={onAll}>Show all {all.length}</button>}</h2><Tried rows={all.slice(0, 3)} {...go} /></section>;
+  return <section className="shelf made"><h2>Ideas you tried{onAll && all.length > 3 && <button className="link" onClick={onAll}>On the ideas board</button>}</h2><Tried rows={all.slice(0, 3)} {...go} /></section>;
 }

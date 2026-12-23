@@ -8,7 +8,7 @@ export const META = {
   commandFormat: 'cairvio stop-points --agy-prompt|--agy-tool|--agy-edit',
   hookSupport: 'full (PreInvocation, PreToolUse commands, input to running commands, edit tools)',
   userLevelViable: true,
-  localExceptions: ['.agents/hooks.json is project-scoped so workspace hooks activate automatically'],
+  localExceptions: ['.agents/hooks.json in the project, or ~/.gemini/config/hooks.json for the whole computer (cairvio computer)'],
   limitations: 'Antigravity lets a step through when a hook crashes or times out, so the command itself answers "deny" when cairvio is missing or fails. A hook that takes over 30 seconds, or a computer without Node.js, still lets the step through.',
 };
 

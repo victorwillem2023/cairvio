@@ -39,7 +39,7 @@ async function chatOf(id, look) {
   throw new Error('Cairvio could not find which chat this helper works for.');
 }
 /** OpenCode gives a /command as the whole text behind it, and nothing says so. A yes is short, so words in a longer text never count as one; a "wait" does. */
-const owned = (text) => (text.length <= 160 && !/cairvio skill/.test(text) ? text : /^\\s*(?:wait|stop|hold on|not yet|don'?t|do not)\\b/i.test(text) ? 'wait' : '/text');
+const owned = (text) => (text.length <= 160 && !/cairvio skill|\\.claude\\/skills/.test(text) ? text : /^\\s*(?:wait|stop|hold on|not yet|don'?t|do not)\\b/i.test(text) ? 'wait' : '/text');
 async function heard(directory, session, look, text) {
   const prompt = owned(text);
   if (session && await chatOf(session, look) !== session) return;
@@ -65,7 +65,8 @@ export const StopPoints = ({ directory, client }) => {
   const look = async (id) => (client ? (await client.session.get({ path: { id }, throwOnError: true })).data : null);
   return {
   'chat.message': async (input, output) => {
-    await heard(directory, input?.sessionID, look, (output?.parts ?? []).filter(p => p?.type === 'text').map(p => p.text).join('\\n'));
+    if (output?.message?.role && output.message.role !== 'user') return;
+    await heard(directory, input?.sessionID, look, (output?.parts ?? []).filter(p => p?.type === 'text' && !p.synthetic).map(p => p.text).join('\\n'));
   },
   'tool.execute.before': async (input, output) => step(directory, input?.sessionID, look, input?.tool, output?.args),
   };

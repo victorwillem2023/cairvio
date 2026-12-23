@@ -65,8 +65,13 @@ async function main(rawArgs) {
   }
   if (verb === 'stop-points' && rest[0] === '--everywhere') {
     // the computer's own hooks: they run in every folder, so first see whether a project is involved; its pinned version judges
-    const found = (await import('../src/everywhere.mjs')).everywhereEvent(start);
-    if (!found) return;
+    const { everywhereEvent, agyAnswer } = await import('../src/everywhere.mjs');
+    let found;
+    try { found = everywhereEvent(start); } catch (e) {
+      if (!agyAnswer(rest[1], e)) throw e;
+      return;
+    }
+    if (!found) { agyAnswer(rest[1]); return; }
     ({ start, text: event, context: seen } = found);
     rest = rest.slice(1);
     rawArgs = ['--project', start, 'stop-points', ...rest];

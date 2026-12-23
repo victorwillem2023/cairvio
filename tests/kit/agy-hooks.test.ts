@@ -89,6 +89,22 @@ describe('Antigravity stop-point hooks (.agents/hooks.json)', () => {
     assert.deepEqual(runCmd('git push', 'c1'), { decision: 'allow' });
   });
 
+  it('refuses the step when the script is missing, because Antigravity ignores a hook that fails', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'agy-hooks-gone-'));
+    after(() => rmSync(empty, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    for (const command of [toolCmd, editCmd]) {
+      const r = spawnSync(command, { cwd: empty, input: '{}', encoding: 'utf8', shell: true });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(JSON.parse(r.stdout).decision, 'deny');
+    }
+  });
+
+  it('holds a commit typed into a shell that runs already', () => {
+    const type = (Input: string) => runHook(toolCmd, { conversationId: 'c5', cwd: dir, toolCall: { name: 'manage_task', args: { Input } } }).decision;
+    assert.equal(type('git commit -m x\n'), 'deny');
+    assert.equal(type('ls\n'), 'allow');
+  });
+
   it('answers allow outside a git repository, where there is nothing to hold', () => {
     const outside = mkdtempSync(join(tmpdir(), 'agy-hooks-none-'));
     after(() => rmSync(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));

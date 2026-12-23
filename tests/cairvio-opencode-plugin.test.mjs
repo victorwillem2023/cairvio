@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PLUGIN_SOURCE } from '../src/integrations/opencode.mjs';
+import { opencodePlugin } from '../payload/workflow/tools/lib/opencode-plugin.mjs';
 
 const BIN = resolve(import.meta.dirname, '../bin/cairvio.mjs');
 // helper hangs under chat
@@ -78,3 +79,7 @@ for (const [name, load] of [['OpenCode 2', version2], ['OpenCode 1', version1]])
     await use('write', { path: 'notes.md' });
   });
 }
+
+test('npm run harness writes the same plugin, but for how it starts the stop points', () => {
+  assert.ok(PLUGIN_SOURCE.endsWith(opencodePlugin('')));
+});

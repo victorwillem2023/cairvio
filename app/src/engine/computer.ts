@@ -107,8 +107,10 @@ export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>
 export async function leave(program: string, env = process.env): Promise<void> {
   // one by one: a file of one agent that can't be read keeps only that one's stop points
   const stayed: string[] = [];
-  for (const agent of ['claude', 'codex', 'opencode']) {
-    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, (e) => done(!e)))) stayed.push(agent);
+  for (const agent of ['claude', 'codex', 'opencode', 'antigravity', 'pi']) {
+    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, 
+      // a Cairvio that doesn't know this agent put nothing there
+      (e, _out, err) => done(!e || err.includes("can't have its stop points"))))) stayed.push(agent);
   }
   if (stayed.length) {
     // a stop point without its command would hold that agent in every folder, so a command that lets everything pass stays behind

@@ -41,6 +41,12 @@ test('every service file is complete', () => {
   }
 });
 
+test('Antigravity is found by the command it installs', t => {
+  const { look, program } = place(t);
+  program('agy');
+  assert.deepEqual(look().agents.suggested, ['antigravity']);
+});
+
 test('a project on no server is offered only what works there', t => {
   const { look, program, app } = place(t);
   program('codex');

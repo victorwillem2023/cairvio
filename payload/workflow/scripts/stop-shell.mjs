@@ -47,6 +47,7 @@ export function homeGuards(env = process.env, home = homedir()) {
     path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
     path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'extensions/cairvio-stop-points.js'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
+    path(home, '.gemini/config/hooks.json'),
     // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin'),
   ];

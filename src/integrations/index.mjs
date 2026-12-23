@@ -84,19 +84,21 @@ export function withoutCairvioHooks(text, command = 'cairvio stop-points') {
   const doc = JSON.parse(text);
   const mine = h => typeof h?.command === 'string' && h.command.startsWith(command);
   // Antigravity keeps them under a name of their own
-  if (doc['stop-points'] && JSON.stringify(doc['stop-points']).includes(`"${command}`)) delete doc['stop-points'];
-  if (doc.hooks && typeof doc.hooks === 'object') {
-    for (const [event, groups] of Object.entries(doc.hooks)) {
+  for (const name of ['hooks', 'stop-points']) {
+    const events = doc[name];
+    if (!events || typeof events !== 'object') continue;
+    for (const [event, groups] of Object.entries(events)) {
       if (!Array.isArray(groups)) continue;
       const kept = groups.map(g => {
+        if (mine(g)) return null;
         if (!Array.isArray(g?.hooks)) return g;
         const hooks = g.hooks.filter(h => !mine(h));
         return hooks.length === g.hooks.length ? g : hooks.length ? { ...g, hooks } : null;
       }).filter(Boolean);
-      if (kept.length) doc.hooks[event] = kept;
-      else delete doc.hooks[event];
+      if (kept.length) events[event] = kept;
+      else delete events[event];
     }
-    if (!Object.keys(doc.hooks).length) delete doc.hooks;
+    if (Object.keys(events).every(k => name === 'stop-points' && k === 'enabled')) delete doc[name];
   }
   return Object.keys(doc).length ? JSON.stringify(doc, null, 2) + '\n' : null;
 }

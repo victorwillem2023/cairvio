@@ -10,23 +10,28 @@ import { knownModuleNames } from './modules.mjs';
 const PROJECT_COMMAND = 'cairvio stop-points ';
 const COMPUTER_COMMAND = 'cairvio stop-points --everywhere ';
 
-/** Each agent that reads hooks from the person's own folder: that folder, and the file in it. */
+/** Each agent that reads hooks from the person's own folder: that folder, the file in it, and the name they stand under if not `hooks`. */
 const PLACES = {
   claude: { folder: env => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), file: 'settings.json' },
   codex: { folder: env => env.CODEX_HOME || join(homedir(), '.codex'), file: 'hooks.json' },
   opencode: { folder: env => join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode'), file: 'plugins/cairvio-stop-points.js' },
+  antigravity: { folder: () => join(homedir(), '.gemini/config'), file: 'hooks.json', under: 'stop-points' },
   pi: { folder: env => (env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agent')).replace(/^~(?=[\\/]|$)/, homedir()), file: 'extensions/cairvio-stop-points.js' },
 };
+const under = agent => PLACES[agent].under ?? 'hooks';
 export const COMPUTER_AGENTS = Object.keys(PLACES);
 
 export const computerFile = (agent, env = process.env) => join(resolve(PLACES[agent].folder(env)), PLACES[agent].file);
 const read = file => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
+/** Antigravity's prompt hook stands there without a group around it. */
+const commandsOf = group => group?.hooks ?? [group];
+
 function expectedHooks(agent, runtimeRoot) {
   const want = ADAPTERS.get(agent).expectedHooks(runtimeRoot);
-  const hooks = structuredClone(want.hooks ?? want);
+  const hooks = structuredClone(want[under(agent)] ?? want);
   for (const group of Object.values(hooks).flat()) {
-    for (const h of group.hooks) h.command = h.command.replace(PROJECT_COMMAND, COMPUTER_COMMAND);
+    for (const h of commandsOf(group)) h.command = h.command.replace(PROJECT_COMMAND, COMPUTER_COMMAND);
   }
   return hooks;
 }
@@ -36,7 +41,7 @@ const pluginSource = agent => ADAPTERS.get(agent).PLUGIN_SOURCE
   .replace("['stop-points', flag]", "['stop-points', '--everywhere', flag]");
 
 const holds = (groups, want) => Array.isArray(groups) && groups.some(g => g?.matcher === want.matcher
-  && g.hooks?.some(h => h?.type === 'command' && h.command === want.hooks[0].command && !h.async && !h.if));
+  && commandsOf(g).some(h => h?.type === commandsOf(want)[0].type && h?.command === commandsOf(want)[0].command && !h.async && !h.if));
 
 function parsed(file, text) {
   let doc;
@@ -49,11 +54,11 @@ function parsed(file, text) {
 function withHooks(agent, runtimeRoot, file, text) {
   if (isCode(agent)) return pluginSource(agent);
   const doc = text?.trim() ? parsed(file, text) : {};
-  const hooks = { ...doc.hooks };
+  const hooks = { ...doc[under(agent)] };
   for (const [event, groups] of Object.entries(expectedHooks(agent, runtimeRoot))) {
     for (const want of groups) if (!holds(hooks[event], want)) hooks[event] = [...(hooks[event] ?? []), want];
   }
-  const next = { ...doc, hooks };
+  const next = { ...doc, [under(agent)]: hooks };
   return JSON.stringify(next) === JSON.stringify(doc) ? text : JSON.stringify(next, null, 2) + '\n';
 }
 
@@ -81,7 +86,9 @@ export function computerProblems(agents, runtimeRoot, env = process.env) {
     let doc;
     try { doc = parsed(file, text); } catch (e) { problems.push(e.message); continue; }
     if (doc.disableAllHooks) problems.push(`${agent} has all hooks switched off: take disableAllHooks out of ${file}`);
-    const gone = Object.entries(expectedHooks(agent, runtimeRoot)).some(([event, groups]) => groups.some(want => !holds(doc.hooks?.[event], want)));
+    const hooks = doc[under(agent)];
+    if (hooks?.enabled === false) problems.push(`${agent} has its stop points switched off: take "enabled": false out of ${file}`);
+    const gone = Object.entries(expectedHooks(agent, runtimeRoot)).some(([event, groups]) => groups.some(want => !holds(hooks?.[event], want)));
     if (gone) problems.push(`the stop points of ${agent} are missing or changed (${file})`);
   }
   return problems;
@@ -137,7 +144,7 @@ export function removeFromComputer({ agents, runtimeRoot, skills = true, dryRun 
   return { agents, changed, skills: gone.length };
 }
 
-const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode,pi] [--no-skills] [--check | --remove] [--dry-run] [--json]';
+const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode,antigravity,pi] [--no-skills] [--check | --remove] [--dry-run] [--json]';
 
 export function runComputerCli(args, context) {
   const opts = { agents: null, skills: true, check: false, remove: false, dryRun: false, json: false };

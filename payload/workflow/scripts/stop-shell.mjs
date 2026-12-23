@@ -6,22 +6,47 @@ import { WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
 
-/** A search for a text, with nothing in it a shell would run: each word is plain or closed in quotes. */
-const SEARCH = /^(?:grep|egrep|fgrep|rg|findstr|select-string|sls)(?:\.exe)?(?:\s+(?:"[^"`$]*"|'[^']*'|[^\s"'`$(){}<>;&|]+))+$/i;
-/** The command without its searches: `grep "git commit"` commits nothing. */
-const withoutSearches = (c) => shellSegments(c).filter((s) => /git/i.test(s) && SEARCH.test(s)).reduce((left, s) => left.replace(s, () => ' '), c);
+/** A search for a text, with nothing in it a shell would run: each word is plain or closed in quotes. ripgrep's --pre runs a program. */
+const SEARCH = /^(?:grep|egrep|fgrep|rg|findstr|select-string|sls)(?:\.exe)?(?:[ \t]+(?!--(?:pre|hostname-bin)\b)(?:"[^"`$\n]*"|'[^'\n]*'|[^\s"'`$(){}<>;&|]+))+(?:[ \t]+2>[ \t]*(?:\/dev\/null|\$null))?$/i;
+/** What only shows the lines it is given; anything else after a search's pipe may run them. */
+const SHOWS = /^(?:grep|egrep|fgrep|findstr|select-string|sls|head|tail|wc|sort|uniq|less|more|cat|cut|nl|select(?:-object)?|measure(?:-object)?|sort-object|format-(?:table|list)|ft|fl|out-(?:string|host))(?:\.exe)?(?=\s|$)[^<>]*$/i;
+
+/**
+ * The command without its searches: `grep "git commit"` commits nothing. Read line by line as it stands, before a line that goes on is
+ * joined: a folder's backslash at a line end would hide the next line in the search. All of it stays when the search's lines go
+ * to a program that may run them, and when a block, a loop or a (...) could hand them on.
+ */
+function withoutSearches(command) {
+  const c = String(command ?? '');
+  if (/[(){}`]|\b(?:do|then|else)\b/.test(c)) return c;
+  let at = 0;
+  const parts = shellSegments(c).map((text) => { const from = c.indexOf(text, at); at = from + text.length; return { text, from, to: at }; });
+  const piped = (i) => i + 1 < parts.length && /^\s*\|(?!\|)/.test(c.slice(parts[i].to, parts[i + 1].from));
+  const shown = (i) => !piped(i) || (SHOWS.test(parts[i + 1].text) && shown(i + 1));
+  let out = '', done = 0;
+  parts.forEach((p, i) => { if (SEARCH.test(p.text) && shown(i)) { out += `${c.slice(done, p.from)} `; done = p.to; } });
+  return out + c.slice(done);
+}
+
+const WORD = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
+// git with any options before its subcommand (git -C <dir> -c x=y commit), the subcommand in quotes too, and what Start-Process
+// hands to it (-ArgumentList "push")
+const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
+// where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
+const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 /** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
 export function needsWord(command) {
-  const c = withoutSearches(joined(command));
-  // git's own subcommand, also by its full path (/usr/bin/git, git.exe) and after any options before it (git -C <dir> -c x=y
-  // commit); not the word in a path or a message. In capitals too (Windows runs GIT.EXE), the subcommand in quotes, in a
-  // PowerShell block ({git push}), and as what Start-Process hands to git (-ArgumentList "push")
-  const value = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"']+)`;
-  const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])git(?:\\.exe)?["']?(?:\\s+(?:-(?:c|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${value}|--?[\\w-]+(?:=${value})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*${name}(?![\\w-])`, 'i').test(c);
+  const read = joined(withoutSearches(command));
+  // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
+  const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
+  const c = [read, ...lists].join('\n');
+  // not the word in a path or a message. In capitals only where a command starts: Windows runs GIT.EXE, a message may say "Git push"
+  const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
   // the session script by its file or through npm (npm run session -- x --finish)
   const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
-  if (sub('push') || session('push') || /\bgh(?:\.exe)?["']?\s+["']?pr["']?\s+["']?merge\b/i.test(c)) return 'push';
+  const merge = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)?\\s+["']?pr["']?\\s+["']?merge\\b`;
+  if (sub('push') || session('push') || new RegExp(`\\b${merge}`).test(c) || new RegExp(`${START}${merge}`, 'i').test(c)) return 'push';
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
   if (['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`)) || session('finish|merge|commit-notes')) return 'commit';
   return null;
@@ -56,9 +81,11 @@ const blocksOf = (seg) => [...seg.matchAll(/\{\s*/g)].filter((m) => !/["']/.test
  * waiver PR labels, and applying or destroying infrastructure. Returns the reason, or null.
  */
 export function deniedShell(command, { standalone = false } = {}, depth = 0) {
+  // read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell
+  const asWritten = String(command ?? '');
   command = joined(command);
   const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*cairvio/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
-  for (const raw of [...shellSegments(command).flatMap((s) => [s, ...blocksOf(s)]), ...inside]) {
+  for (const raw of [...new Set([...shellSegments(command), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
     // a command given to another shell as text: bash -c "...", eval "..."
     const words = shellTokens(raw.replace(ENV_PRE, ''));
     if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone }, depth + 1); if (why) return why; }

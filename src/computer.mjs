@@ -104,6 +104,20 @@ export function computerProblems(agents, runtimeRoot, env = process.env) {
   return problems;
 }
 
+/**
+ * Claude Code runs a hook in Git Bash on Windows, and in PowerShell when that isn't there. Windows PowerShell can't read the
+ * hooks' `||`, so the stop points would do nothing. A line to say so, or null. Not a problem that stops a gate: Git Bash can stand
+ * in a place this doesn't know.
+ */
+export function gitBashAdvice(agents, env = process.env, platform = process.platform) {
+  if (platform !== 'win32' || !agents.includes('claude')) return null;
+  const on = String(env.PATH ?? env.Path ?? '').split(';').filter(d => d && existsSync(join(d, 'git.exe')));
+  const places = [env.CLAUDE_CODE_GIT_BASH_PATH, ...on.flatMap(d => [join(d, '../bin/bash.exe'), join(d, '../../bin/bash.exe'), join(d, '../apps/git/current/bin/bash.exe')]),
+    ...[env.ProgramFiles, env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Programs')].filter(Boolean).map(d => join(d, 'Git/bin/bash.exe'))];
+  return places.some(f => f && existsSync(f)) ? null
+    : 'Git Bash was not found. Without it, Claude Code\'s stop points may not work on Windows. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to its bash.exe.';
+}
+
 /** For a project that keeps its stop points on the computer. GitHub's machine has no agents, so there is nothing to look at there. */
 export function checkComputer(agents, runtimeRoot, env = process.env) {
   if (env.CI) return 'Stop points are kept on each computer; not checked here.';
@@ -219,8 +233,10 @@ export function runComputerCli(args, context) {
   for (const { file } of wrong.filter(f => !f.first)) console.error(`Note: there is another Cairvio on the path that gives an error on the stop points: ${file}. A program where that one comes first gets no message through. ${TAKE_AWAY}.`);
   if (opts.check) {
     const problems = [...(first ? [inTheWay(first)] : []), ...computerProblems(agents, runtimeRoot)];
-    if (opts.json) console.log(JSON.stringify({ agents, problems }, null, 2));
+    const advice = gitBashAdvice(agents);
+    if (opts.json) console.log(JSON.stringify({ agents, problems, ...(advice ? { advice } : {}) }, null, 2));
     else console.log(problems.length ? problems.join('\n') : `Stop points are in place for ${agents.join(', ')}.`);
+    if (advice && !opts.json) console.log(advice);
     if (problems.length) process.exitCode = 1;
     return;
   }

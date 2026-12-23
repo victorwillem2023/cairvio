@@ -5,7 +5,7 @@ import { Icon, type IconName } from './Icon';
 
 const HEAD = { good: ['green', 'Good to go'], busy: ['soft', 'Still looking'], look: ['amber', ''] } as const;
 /** What each light is about, in two words. */
-const LIGHTS: Record<VerdictLine['id'], [name: string, icon: IconName]> = { asked: ['As you asked', 'talk'], checks: ['Checks', 'run'], shape: ['Clean code', 'shape'], grow: ['Ready to grow', 'grow'], fast: ['Fast', 'clock'], tests: ['Tested', 'point'], tried: ['Tried out', 'app'], ran: ['Before and after', 'other'], reach: ['What it may do', 'lock'], review: ['Reviewed', 'search'], second: ['Second look', 'helper'] };
+const LIGHTS: Record<VerdictLine['id'], [name: string, icon: IconName]> = { asked: ['As you asked', 'talk'], checks: ['Checks', 'run'], shape: ['Clean code', 'shape'], grow: ['Ready to grow', 'grow'], fast: ['Fast', 'clock'], tests: ['Tested', 'point'], guards: ['Tests that notice', 'change'], tried: ['Tried out', 'app'], ran: ['Before and after', 'other'], reach: ['What it may do', 'lock'], review: ['Reviewed', 'search'], second: ['Second look', 'helper'] };
 
 /**
  * All that is known about the change, as a row of lights with the proof behind them: a press on a light opens what it stands on.

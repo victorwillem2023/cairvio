@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { labels } from './intent';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 import { pointsOf } from './ways';
-import type { Point, Promised, Promises, PromiseRow, PromiseView, Shown, Swap, TryTest } from '../shared/types';
+import type { Guarded, Point, Promised, Promises, PromiseRow, PromiseView, Shown, Swap, TryTest } from '../shared/types';
 
 /**
  * What a piece of work promises the person, and how far each promise is: planned, built, or proven by something they can look at.
@@ -101,10 +101,13 @@ export interface Known {
   /** The project's tests ran on this code, and passed. */
   passed: boolean;
   tests: TryTest[];
+  /** Whether the test of each promise notices broken code. */
+  guards?: Guarded | undefined;
   /** The one the person is being asked about. */
   asking?: Point | undefined;
 }
 
+const WEAK = 'All tests also pass when this is broken.';
 const DECIDED = { asked: 'It is being changed', code: 'You said this is fine' } as const;
 
 function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefined, extra: boolean): PromiseRow {
@@ -118,10 +121,15 @@ function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefine
   const bad = tests.find(({ t }) => t.run?.state === 'bad');
   if (bad) return { ...row, stage: 'look', proof: [{ by: 'film', test: bad.n, of: bad.t }], says: 'It went wrong when Cairvio tried it.' };
   const good = tests.find(({ t }) => t.run?.state === 'good');
-  const proof: Shown[] = [...(point ? code : []), ...(point?.test && k.passed ? [{ by: 'test' as const, ...point.test }] : []), ...(good ? [{ by: 'film' as const, test: good.n, of: good.t }] : [])];
+  const guard = k.guards?.[p.id];
+  const test: Shown[] = point?.test && k.passed ? [{ by: 'test', name: point.test.name, at: point.test.at, ...(guard ? { guard } : {}) }] : [];
+  const weak = test.length > 0 && guard?.state === 'missed';
+  const proof: Shown[] = [...(point ? code : []), ...test, ...(good ? [{ by: 'film' as const, test: good.n, of: good.t }] : [])];
   const next = tests.find(({ t }) => !t.run || t.run.state === 'stuck');
   const watch = !good && next ? { watch: next.n } : {};
-  if (proof.length) return { ...row, stage: 'proven', proof, ...watch };
+  // a test that passes on broken code shows nothing, and stays there to look at
+  if (proof.length > (weak ? 1 : 0)) return { ...row, stage: 'proven', proof, ...(weak ? { says: WEAK } : {}), ...watch };
+  if (weak) return { ...row, stage: 'built', proof, says: WEAK, ...watch };
   const says = k.reading ? {} : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
   return { ...row, stage: 'built', proof: [], ...says, ...watch };
 }

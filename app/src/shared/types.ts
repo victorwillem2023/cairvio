@@ -112,14 +112,20 @@ export interface Point {
   /** The promise it is about, by its id. */
   promise?: string;
   /** A test in the project that checks it, by the name it has there. */
-  test?: { name: string; at: string };
+  test?: { name: string; at: string; off?: Off };
 }
+/** How to switch a promise off, only ever in a copy. `find` stands once in the file; it is made never or always true, nothing, left out, or gets another number. */
+export interface Off { file: string; find: string; how: 'never' | 'always' | 'nothing' | 'out' | 'number'; number?: number }
+/** Whether a test notices that its promise is broken. `missed`: it passes all the same; `unknown`: nobody could check it. */
+export type Guard = { state: 'caught'; /** Not this test but another in the same file. */ other?: true } | { state: 'missed'; /** The agent was asked to make it stronger. */ sent?: true } | { state: 'unknown'; why: string };
+/** By the id of the promise. */
+export type Guarded = Record<string, Guard>;
 /** Something the person will notice in the app once the work is done. `point`: the point of the plan it says; `asked`: the person asked it, and the plan doesn't have it; `test`: the name the spec gives its test. */
 export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string }
 /** `from`: the mark of the plan, the spec or the request they were taken from. */
 export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true }
 /** What shows that a promise is kept. `code`: read back by someone who didn't know it was asked. */
-export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; at: string } | { by: 'film'; test: number; of: TryTest } | { by: 'ran'; input: string; after: string };
+export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; at: string; guard?: Guard } | { by: 'film'; test: number; of: TryTest } | { by: 'ran'; input: string; after: string };
 /**
  * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
  * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
@@ -585,6 +591,8 @@ export interface SessionInfo {
   tries?: Tries;
   /** The same input on the old and the new code. */
   examples?: Examples;
+  /** What came of breaking the promises in a copy. `key`: the code and the reading it was about. */
+  guards?: { key: string; list: Guarded };
   /** The scripts it made that can be of use again. */
   reuse?: Reuse;
   /** What it suggested to add to Cairvio, the newest last. */
@@ -656,7 +664,7 @@ export interface Spike { question: string; card?: number; note?: SpikeNote; /** 
 export interface SpikeRow { topic: string; question: string; answer?: string; at: number; page?: string; session?: string; state: 'trying' | 'decide' | 'building' | 'built' | 'build' | 'change' | 'drop' | 'known' }
 
 /** `look`: needs the person's eye; `note`: good to know, and no reason to wait. */
-export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
+export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
 /** Can the person say yes to this change? `look`: how many lines need their eye. */
 export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[]; /** The checks ran on older code. */ stale?: true }
 export interface SessionView extends SessionInfo {
@@ -1086,6 +1094,8 @@ export interface Api {
     /** Sends a test that went wrong to the agent. */
     fixTry(session: string, test: number): Promise<void>;
     /** Keeps what changed, or has it put back or solved. */
+    /** Asks the agent for a stronger test for this promise. */
+    stronger(session: string, promise: string): Promise<void>;
     example(session: string, n: number, choice: NonNullable<Example['choice']>): Promise<void>;
     onState(cb: (s: AppState) => void): () => void;
   };

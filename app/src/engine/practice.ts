@@ -24,6 +24,7 @@ import type { Asked } from './grow';
 import type { Promiser } from './promises';
 import type { Reader } from './reader';
 import type { SecondLook } from './second';
+import type { Tools } from './session';
 import type { Tester } from './trying';
 import type { Ways } from './ways';
 import { toStory, type Teller } from './story';
@@ -138,13 +139,21 @@ export function practiceReader(pace = 1600): Reader {
 /** Every promise beside the practice change. Nobody could tell about the map from the code alone, so that one waits for its film. */
 function practicePoints(promises: Promised[], first: boolean, extra: Point | null): Point[] {
   const does: Record<string, Omit<Point, 'asked' | 'promise'>> = {
-    'A city shows five routes': { does: 'A city shows five routes.', state: 'same', where: 'src/routes/options.ts:4', test: { name: 'Bruges shows five routes, best first', at: 'tests/options.test.ts' } },
+    'A city shows five routes': { does: 'A city shows five routes.', state: 'same', where: 'src/routes/options.ts:4', test: { name: 'Bruges shows five routes, best first', at: 'tests/options.test.ts', off: { file: 'src/routes/options.ts', find: 'const MAX_IN_CITY = 5;', how: 'number', number: 3 } } },
     'Outside a city you still get three': { does: 'Outside a city you still get three.', state: 'same', where: 'src/routes/options.ts:7' },
     'The best one stays on top': { does: 'The best route comes first.', state: 'same', where: 'src/routes/options.ts:7' },
     'On a phone you scroll to the last two': first ? { does: 'On a phone the last two are left out.', state: 'differs', where: 'src/web/list.ts:3' } : { does: 'On a phone you scroll to the last two.', state: 'same', where: 'src/web/list.ts:3' },
   };
   return [...promises.flatMap((p): Point[] => { const d = does[p.say] ?? (p.say === ON_MAP ? null : { does: p.say, state: 'same' as const, where: 'src/routes/options.ts:4' }); return d ? [{ asked: p.say, ...d, promise: p.id }] : []; }), ...(first && extra ? [extra] : [])];
 }
+
+const STRONG = '  // the best one has to be on top\n';
+/** The practice test misses the mistake until the agent made it stronger. */
+export const practiceGuard = (pace = 1600): NonNullable<Tools['guard']> => async (project, c, list) => {
+  await new Promise((r) => setTimeout(r, pace));
+  const test = execFileSync('git', ['show', `${c.tree}:tests/options.test.ts`], { cwd: project, encoding: 'utf8', windowsHide: true });
+  return Object.fromEntries(list.map((w) => [w.promise, { state: test.includes(STRONG) ? 'caught' : 'missed' } as const]));
+};
 
 /** Two things to watch in the practice app. */
 export const practiceTester = (pace = 1600): Tester => async ({ promises = [] }) => {
@@ -454,6 +463,15 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Edit', { file_path: LOOPS_FILE, old_string: 'km >= 25', new_string: 'km > 25' });
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.1s)'));
       yield* talk(`A loop of exactly 25 km is short again, like before.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
+      yield done();
+    } else if (/guard-\d+\.json/.test(text)) {
+      const file = /^- (.+)$/m.exec(text)?.[1] ?? '';
+      yield* use('Read', { file_path: file }, readFileSync(file, 'utf8'));
+      const test = join(`${options.cwd ?? ''}-city-options`, 'tests/options.test.ts');
+      if (existsSync(test)) writeFileSync(test, readFileSync(test, 'utf8').replace("best first', () => {\n", (m) => m + STRONG));
+      yield* use('Edit', { file_path: 'tests/options.test.ts', old_string: "best first', () => {", new_string: `best first', () => {\n${STRONG.trimEnd()}` });
+      yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.1s)'));
+      yield* talk(`The test now also notices when a city shows too few routes. The app itself didn't change.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
     } else if (/keep-\d+\.json/.test(text)) {
       const file = /^- (.+)$/m.exec(text)?.[1] ?? '';

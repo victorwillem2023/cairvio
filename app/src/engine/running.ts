@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import type { Command } from './scripts';
 
-export interface Running { /** How it ended; null when it was stopped or never started. */ done: Promise<{ code: number | null; why?: string }>; stop: () => void }
+export interface Running { /** How it ended; null when it was stopped or never started. */ done: Promise<{ code: number | null; why?: string }>; /** `now`: without asking it first, for when nothing here can wait. */ stop: (now?: boolean) => void }
 
 const MISSING: Record<string, string> = { bash: 'This script needs bash, and that isn’t on this computer.', python: 'Python isn’t on this computer.', python3: 'Python isn’t on this computer.', ruby: 'Ruby isn’t on this computer.', pwsh: 'PowerShell isn’t on this computer.', node: 'Node isn’t on this computer.', npm: 'npm isn’t on this computer.' };
 
@@ -24,5 +24,6 @@ export function launch({ file, args, verbatim }: Command, cwd: string, env: Node
     // something it left running can hold the line open: what it said by then is all
     child.on('exit', (code) => { setTimeout(() => finish({ code }), 700); });
   });
-  return { done, stop: () => { end(false); setTimeout(() => { if (!over) end(true); }, 3000).unref(); } };
+  return { done, stop: (now = false) => { end(now); // what it started can outlive it, and stays in its group
+    setTimeout(() => { if (!over || !win) end(true); }, 3000).unref(); } };
 }

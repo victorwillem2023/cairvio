@@ -105,7 +105,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
       {view.spike ? <SpikeTop view={view} spike={view.spike} /> : view.card && <Rail reached={view.stages} />}
-      {promised && <Promises session={view.id} view={promised} trying={view.trying} busy={busy} open={unfolded} onOpen={setUnfolded} onWatch={watch} />}
+      {promised && <Promises session={view.id} view={promised} trying={view.trying} busy={busy} done={view.stages.includes('commit')} open={unfolded} onOpen={setUnfolded} onWatch={watch} />}
       <div className="scroll" onScroll={(e) => {
         // only scrolling up lets go of the end, not a timeline that got longer
         const el = e.currentTarget;
@@ -124,7 +124,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
           {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} waits={Boolean(q) || busy}
             behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
-          {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && view.verdict.state !== 'busy') || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
+          {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}

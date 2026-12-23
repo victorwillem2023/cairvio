@@ -35,7 +35,7 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
@@ -51,6 +51,7 @@ import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, tr
 import { practiceDrop } from '../engine/practice-spike';
 import { startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
+import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
@@ -238,6 +239,7 @@ const tools: Tools = {
     pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
+  guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), () => partsHint(home)),
   wanted: wantedTools(wantedShelf, home),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
@@ -1174,6 +1176,7 @@ handle('proof', async (id: string): Promise<string | null> => {
   return page ? (await shell.openPath(page)) || null : s.view().verdict ? 'Cairvio is still making it. Try it again in a moment.' : 'There is no proof page of this work.';
 });
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
+handle('app-stronger', (id: string, promise: unknown) => sessionOf(id).stronger(String(promise)));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
 handle('app-close', () => { wanted = null; testing?.stop.abort('Your app was closed halfway.'); live?.close(); return phone.close(); });
 handle('app-put', (place: Place | null) => live?.put(place));
@@ -1302,7 +1305,7 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); apk.stopNow(); });
+  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);

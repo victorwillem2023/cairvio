@@ -24,7 +24,8 @@ export function auditQuality(scenarios, records) {
         !Number.isInteger(r.passed) || r.passed < 0 || r.passed > r.runs ||
         r.ok !== (r.passed > r.runs / 2) || !fraction(r.score) ||
         !r.share || typeof r.share !== 'object' || Array.isArray(r.share) ||
-        !Object.keys(r.share).length || !Object.values(r.share).every(fraction)) {
+        !Object.keys(r.share).length || !Object.values(r.share).every(fraction) ||
+        (r.plain !== undefined && (!r.plain || typeof r.plain !== 'object' || !Object.keys(r.plain).length || !Object.values(r.plain).every(fraction)))) {
       errors.push('Invalid score record ' + (i + 1));
       continue;
     }

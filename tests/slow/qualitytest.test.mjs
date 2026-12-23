@@ -60,6 +60,9 @@ describe('the quality scenarios', () => {
     assert.equal(r.passed, 3);
     assert.equal(r.share['list-twice'], 1);
     assert.ok(r.cost > 0, 'the cost of the agent and the judge is added up');
+    // how it reads is scored apart: this answer names files, and still passes
+    assert.deepEqual([r.plain.first, r.plain.files], [1, 0]);
+    assert.ok(r.plains.every((p) => p.cost === 0.002), 'the plain score is paid for apart');
   });
   it('fail an answer that misses a scripted point, whatever the judge says', () => {
     const r = run('anatomy-spread-kind', { FAKE_ANSWER: 'candidates.ts, score.ts and select.ts ask about it; TRIES is a list.', FAKE_JUDGE: 'yes' });

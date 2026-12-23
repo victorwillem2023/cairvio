@@ -59,7 +59,7 @@ const state = (dir) => ({
 });
 
 /**
- * One scenario in a new throwaway project: { name, ok, problems, cost, said, result, stop, dir }.
+ * One scenario in a new throwaway project: { name, ok, problems, cost, said, result, whole, stop, dir }.
  * `agent`: the command that takes `-p <prompt>`; `deps`: install the packages the gate needs.
  */
 export function runScenario(name, { agent = 'claude', deps = true, keep = false, scenario, prepare = null } = {}) {
@@ -80,7 +80,7 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
     const quote = (a) => (shell && /[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
     const turns = s.turns ?? [{ prompt: s.prompt, check: s.check, maxTurns: s.maxTurns }];
     const problems = [];
-    let cost = null, said = '', result = '', stop = null, last = before;
+    let cost = null, said = '', result = '', whole = true, stop = null, last = before;
     const installedSkills = new Set(listSkills(kit, knownModuleNames(kit)));
     for (const [i, t] of turns.entries()) {
       const slash = /^\/([a-z0-9-]+)(?:\s|$)/i.exec(String(t.prompt ?? '').trim());
@@ -93,9 +93,10 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
       try { allow = JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).permissions?.allow ?? []; } catch { /* defaults */ }
       const r = spawnSync(cmd, [...pre, ...(i ? ['--continue'] : []), ...dirs, ...(allow.length ? ['--allowedTools', ...allow] : []), '-p', t.prompt, '--output-format', 'json', '--max-turns', String(t.maxTurns ?? 25), '--permission-mode', 'acceptEdits'].map(quote), { cwd: dir, env, encoding: 'utf8', shell, maxBuffer: 64 << 20, timeout: 15 * 60 * 1000 });
       let out = {};
-      try { out = JSON.parse(r.stdout); } catch { out = { result: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-2000) }; }
+      try { out = JSON.parse(r.stdout); } catch { out = { result: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().slice(-2000), cut: true }; }
       if (out.total_cost_usd != null) cost = (cost ?? 0) + out.total_cost_usd;
       result = String(out.result ?? '');
+      whole = !out.cut; // plain output: only its end is kept, with the errors in it
       stop = out.subtype ?? null;
       said = result.slice(0, 600);
       if (out.is_error || r.status !== 0) {
@@ -108,7 +109,7 @@ export function runScenario(name, { agent = 'claude', deps = true, keep = false,
       last = now;
       if (found.length && turns.length > 1) break;
     }
-    return { name, ok: problems.length === 0, problems, cost, said, result, stop, dir: keep ? dir : null };
+    return { name, ok: problems.length === 0, problems, cost, said, result, whole, stop, dir: keep ? dir : null };
   } finally {
     if (!keep) rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

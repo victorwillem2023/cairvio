@@ -3,7 +3,7 @@
 // is good. Each plants a small project with a known flaw (scripts/quality/fixtures.mjs, never installed into a project), runs
 // the skill headless and grades the answer against points written beforehand: by a script where a script can tell (it names
 // both copies of the list), by a second model only where it cannot (the end state gives the kind a home of its own), each
-// point a yes or no, never "is this good?". Blind by design: a scenario fails when the kit's installed text names its answer.
+// point a yes or no, never "is this good?". What the agent said to the owner gets a plain language score beside it (quality/plain.mjs). Blind by design: a scenario fails when the kit's installed text names its answer.
 // One run is one sample, so a scenario runs three times and passes when most runs do. It costs real money (an /anatomy run
 // reads a whole flow), so it never runs in the self-test: by hand before a release, after a change to one of these skills, or
 // from the qualitytest workflow (.github/workflows/qualitytest.yml, started by hand). Each real run adds a line to scripts/quality-scores.jsonl, so a drop shows.
@@ -26,6 +26,7 @@ import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUN
 import { auditQuality, samePoints, scoreSummary } from './quality/audit.mjs';
 import { decisionReviewScenarios } from './quality/decision-review.mjs';
 import { maintenance } from './quality/maintenance.mjs';
+import { plainLines, plainOf, plainShare } from './quality/plain.mjs';
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const win = process.platform === 'win32';
 const SCORES = join(kit, 'scripts', 'quality-scores.jsonl');
@@ -260,7 +261,7 @@ export function judge(points, text, { judgeCmd = 'claude' } = {}) {
     let out = {};
     try { out = JSON.parse(r.stdout); } catch { return { met: {}, why: {}, cost: null, error: `the judge gave no JSON: ${String(r.stdout || r.stderr).slice(0, 200)}` }; }
     if (out.is_error || r.status !== 0) return { met: {}, why: {}, cost: out.total_cost_usd ?? null, error: 'judge unavailable: ' + String(out.result ?? r.error ?? r.status).slice(0, 180) };
-    const list = jsonAt(out.result, 'points')?.points;
+    const list = jsonAt(out.result, 'points')?.points?.filter?.(Boolean);
     if (!Array.isArray(list)) return { met: {}, why: {}, cost: out.total_cost_usd ?? null, error: 'the judge\'s answer was not the JSON asked for' };
     if (points.some(p => list.filter(x => x?.id === p.id && typeof x.met === 'boolean').length !== 1)) return { met: {}, why: {}, cost: out.total_cost_usd ?? null, error: 'incomplete judge checklist' };
     return { met: Object.fromEntries(list.map((p) => [p.id, p.met === true])), why: Object.fromEntries(list.map((p) => [p.id, String(p.why ?? '')])), cost: out.total_cost_usd ?? null };
@@ -272,11 +273,11 @@ export const leaks = (dir, s) => kitText(dir, new Set([...Object.keys(s.files ??
 
 /** One run: the skill on the planted project, the answer graded. { ok, points: { id: bool }, why, cost, problems, answer }. */
 export function runOnce(name, s, { agent = 'claude', judgeCmd = 'claude', deps = true, keep = false, prepare = null, without = [] } = {}) {
-  let answer = '', leaked = [];
+  let answer = '', reply = '', leaked = [];
   const scenario = { what: s.what, prompt: s.prompt, maxTurns: s.maxTurns, addDirs: s.addDirs, ghCards: s.ghCards,
     // cut first: the scenario's setup may make a session folder from main, which must carry the cut text too
     setup: ({ dir }) => { leaked = leaks(dir, s); if (without.length) strip(dir, without); if (s.setup) s.setup(dir); else if (s.files) plant(dir, s.files); },
-    check: ({ dir, result }) => { answer = answerOf(dir, result, s.answerFiles); return []; } };
+    check: ({ dir, result }) => { reply = result; answer = answerOf(dir, result, s.answerFiles); return []; } };
   const r = runScenario(name, { agent, deps, keep, scenario, prepare });
   // a run that never reached the skill (not installed) or was cut short says so: an empty answer would read like a worse skill
   if (!r.ok) return { ok: false, points: {}, why: {}, cost: r.cost, problems: r.problems, answer };
@@ -291,7 +292,9 @@ export function runOnce(name, s, { agent = 'claude', judgeCmd = 'claude', deps =
   const problems = [...s.points.filter((p) => p.test && !points[p.id]).map((p) => `missed: ${p.what}`),
     ...(s.pass?.must ?? []).filter((id) => !points[id]).map((id) => `the judge did not find a point it must: ${toJudge.find((p) => p.id === id)?.judge ?? id}`),
     ...(judged < (s.pass?.judge ?? toJudge.length) ? [`the judge found ${judged} of ${toJudge.length} points, ${s.pass?.judge ?? toJudge.length} needed`] : [])];
-  return { ok: problems.length === 0, points, why: j.why, cost: (r.cost ?? 0) + (j.cost ?? 0), problems, answer, dir: r.dir };
+  // what it said to the owner, apart from the files it wrote: how that reads never decides whether the scenario passes
+  const plain = r.whole ? plainOf(s.prompt, reply, (list, text) => judge(list, text, { judgeCmd })) : { error: 'only the end of the answer was kept', cost: 0 };
+  return { ok: problems.length === 0, points, plain, why: j.why, cost: (r.cost ?? 0) + (j.cost ?? 0), problems, answer, dir: r.dir };
 }
 
 /** A scenario over several runs: it passes when most do. { ok, runs, passed, share: { id: 0..1 }, cost, problems }. */
@@ -306,7 +309,7 @@ export function runQuality(name, s, { runs = 3, ...opts } = {}) {
   const share = Object.fromEntries(s.points.map((p) => [p.id, all.filter((r) => r.points[p.id]).length / runs]));
   // the answer kept for reading is a failed run's when there is one: that is the one that says why
   const complete = all.length === runs && s.points.every(p => Object.hasOwn(all.at(-1).points, p.id));
-  return { complete, ok: complete && passed > runs / 2, runs, passed, share, cost: all.reduce((t, r) => t + (r.cost ?? 0), 0), problems: [...new Set(all.flatMap((r) => r.problems))], last: all.findLast((r) => !r.ok) ?? all.at(-1) };
+  return { complete, ok: complete && passed > runs / 2, runs, passed, share, plain: complete ? plainShare(all.map((r) => r.plain)) : null, plains: all.map((r) => r.plain), cost: all.reduce((t, r) => t + (r.cost ?? 0), 0), problems: [...new Set(all.flatMap((r) => r.problems))], last: all.findLast((r) => !r.ok) ?? all.at(-1) };
 }
 
 /** A scenario from a file on this computer: a real project at a commit, brought up to this kit, with its own points. */
@@ -360,7 +363,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   let failed = 0, spent = 0;
   for (const [name, s, prepare] of list) {
     const r = runQuality(name, s, { runs: Math.max(1, Math.floor(Number(opt('--runs') ?? 3)) || 3), agent, judgeCmd, keep: args.includes('--keep'), prepare, without });
-    spent += r.cost;
+    const plainCost = r.plains.reduce((t, p) => t + (p?.cost ?? 0), 0); // kept apart, so a scenario's cost compares with older runs
+    spent += r.cost + plainCost;
     if (!r.complete) {
       console.error('Incomplete evaluation for ' + name + '. No score recorded. ' + r.problems.join(' '));
       process.exit(1);
@@ -374,6 +378,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     // the question a bare run asks: does the kit's text still buy a better answer, and at what price
     if (full) console.log(`     the full kit: score ${full.score.toFixed(2)} for $${Number(full.cost ?? 0).toFixed(2)} on ${full.kit}${score >= full.score ? ': the cut text did not raise the score here' : ''}`);
     for (const p of s.points) console.log(`     ${(r.share[p.id] * r.runs).toFixed(0)}/${r.runs} ${p.id}: ${p.what ?? p.judge}`);
+    for (const l of plainLines(r.plain, r.runs, r.plains, before.filter((x) => x.scenario === name && x.runs === r.runs && (x.variant ?? null) === variant))) console.log(l);
     if (!r.ok) {
       // what it answered, to read why: a weaker skill, or a point the scenario words too narrowly
       const saved = join(tmpdir(), `qualitytest-${name.replace(/\W+/g, '-')}-${Date.now()}.md`);
@@ -381,7 +386,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
       console.log(`  ${r.problems.join('\n  ')}\n  its answer: ${saved}`);
     }
     if (r.last?.dir) console.log(`  kept: ${r.last.dir}`);
-    if (!args.includes('--no-record')) appendFileSync(SCORES, JSON.stringify({ at: new Date().toISOString(), kit: version, agent: agentName, judge: judgeName, scenario: name, ...(variant ? { variant } : {}), runs: r.runs, passed: r.passed, ok: r.ok, score: Math.round(score * 100) / 100, share: r.share, cost: Math.round(r.cost * 100) / 100 }) + '\n');
+    if (!args.includes('--no-record')) appendFileSync(SCORES, JSON.stringify({ at: new Date().toISOString(), kit: version, agent: agentName, judge: judgeName, scenario: name, ...(variant ? { variant } : {}), runs: r.runs, passed: r.passed, ok: r.ok, score: Math.round(score * 100) / 100, share: r.share, ...(r.plain ? { plain: r.plain, plainCost: Math.round(plainCost * 100) / 100 } : {}), cost: Math.round(r.cost * 100) / 100 }) + '\n');
   }
   console.log(`qualitytest: ${failed ? `${failed} failed` : 'all passed'}, about $${spent.toFixed(2)}`);
   process.exit(failed ? 1 : 0);

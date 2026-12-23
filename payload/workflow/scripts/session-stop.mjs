@@ -237,10 +237,12 @@ export function restSessionServer(dir) {
 function stopRecorded(dir, deps, file = pidFileOf(dir), seen = new Set()) {
   if (!existsSync(file)) return [];
   const pid = pidOf(readFileSync(file, 'utf8'));
-  try { unlinkSync(file); } catch { /* read once is enough */ }
-  if (!pid || seen.has(pid)) return [];
   const { table = processTable, stop = stopTree, cwd = cwdOf } = deps;
   const all = table();
+  // a look that failed says nothing: the number stays for the next time
+  if (!all.length) return [];
+  try { unlinkSync(file); } catch { /* read once is enough */ }
+  if (!pid || seen.has(pid)) return [];
   const p = all.find((x) => x.pid === pid);
   if (!isServerProc(p) || ownLine(all).has(pid)) return [];
   const names = matchesDir(p.cmd, dir);

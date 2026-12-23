@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { foldersOf } from './changes';
 import { Unwatched } from './rest';
 
-/** An app that was handed over can be open in the person's own browser, where a page that only stands there says nothing. */
-export const HANDED = 30 * 60_000;
+/** An app that was handed over can be open in the person's own browser. A page that only stands there, with a half-filled form in it, says nothing, so this is long. */
+export const HANDED = 3 * 60 * 60_000;
 
 /** A session of the window that isn't a talk beside an app; `topic`: its folder in Cairvio. */
 export interface Work { id: string; project: string; topic: string }
@@ -23,6 +23,11 @@ interface With {
 
 /** The port that Cairvio gave a folder. */
 export const portIn = (folder: string) => { try { return existsSync(join(folder, '.cairvio')) ? Number(/^PORT=(\d+)\s*$/m.exec(readFileSync(join(folder, '.env'), 'utf8'))?.[1] ?? 0) : 0; } catch { return 0; } };
+
+/** Where the ui module shows the app of a port with its prompt window (uiLoopPortOf in session-live.mjs): the page is open there then. */
+const shownOn = (port: number) => (port + 1000 <= 65535 ? port + 1000 : port - 1000);
+/** Whether someone has the app of this port open, there or on its own port. */
+export const inUse = async (port: number, connected: With['connected']) => await connected(port) || await connected(shownOn(port));
 
 /** The apps that `cairvio session --serve` started for work cards. They run apart from this program, and also go on after it closes. */
 export class Served {
@@ -53,7 +58,7 @@ export class Served {
       // the look at who listens is a line of its own for a moment, and would count as someone using it
       if (all.size) await new Promise((r) => setTimeout(r, this.pause));
       const needed = (x: { ids: string[]; port: number }) => x.ids.some((id) => this.w.needed(id, x.port));
-      const runs = await Promise.all([...all].map(async ([id, x]) => ({ id, needed: needed(x) || await this.w.connected(x.port) })));
+      const runs = await Promise.all([...all].map(async ([id, x]) => ({ id, needed: needed(x) || await inUse(x.port, this.w.connected) })));
       // one that isn't ours to end is asked about again after the same time
       for (const folder of this.idle.look(runs, now())) {
         const x = all.get(folder)!;

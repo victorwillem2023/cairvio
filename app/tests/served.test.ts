@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { serves } from '../src/engine/rest';
 import { HANDED, Served, type Work } from '../src/engine/served';
 import { Session, type AgentQuery } from '../src/engine/session';
-import { connected, lineTo } from '../src/engine/whose';
+import { connected, lineTo, listens, whose } from '../src/engine/whose';
 
 function project(...topics: string[]) {
   const main = join(mkdtempSync(join(tmpdir(), 'served-')), 'shop'), git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: main });
@@ -21,7 +21,7 @@ function project(...topics: string[]) {
 }
 
 describe('the localhost apps of work cards', () => {
-  it('end once nobody used them for half an hour, and never while someone does', async () => {
+  it('end once nobody used them for three hours, and never while someone does', async () => {
     const main = project('a', 'b', 'c', 'd', 'e');
     const rested: string[] = [], gone: string[] = [], down = new Set([8804]);
     const used = { page: true, browser: true };
@@ -29,7 +29,7 @@ describe('the localhost apps of work cards', () => {
     const s = new Served({
       works: (): Work[] => [...['a', 'b', 'c', 'd', 'e'].map((t) => ({ id: `s-${t}`, project: main, topic: t })), { id: 's-b2', project: main, topic: 'b' }],
       // the second session in b's folder is the one that needs it
-      needed: (id) => id === 's-b2' && used.page, connected: async (port) => port === 8802 && used.browser, listens: async (port) => !down.has(port),
+      needed: (id) => id === 's-b2' && used.page, connected: async (port) => port === 9802 && used.browser, listens: async (port) => !down.has(port),
       rest: async (_p, topic) => { rested.push(topic); await new Promise((r) => setTimeout(r, 5)); if (topic === 'b') ending = s.ending('s-b2'); return topic === 'd' ? 'Left running: --serve did not start it.' : `The dev server of ${topic} rests.`; },
       gone: (id) => { gone.push(id); down.add(8800 + 'abcde'.indexOf(id.at(2)!)); },
     }, 0);
@@ -39,7 +39,7 @@ describe('the localhost apps of work cards', () => {
     await s.look(() => HANDED);
     expect([rested, gone]).toEqual([['a', 'd'], ['s-a']]);
     used.page = used.browser = false;
-    // their half hour begins when they were last used
+    // their three hours begin when they were last used
     await s.look(() => HANDED + 1);
     expect(gone).toEqual(['s-a']);
     await s.look(() => 2 * HANDED + 1);
@@ -62,9 +62,28 @@ describe('the localhost apps of work cards', () => {
       await vi.waitFor(async () => expect(await connected(port)).toBe(false));
     } finally { server.close(); }
     const dutch = ['  Proto  Lokaal adres          Extern adres           Status          PID', '  TCP    127.0.0.1:8788         0.0.0.0:0              LUISTEREN       4120', '  TCP    127.0.0.1:50122        127.0.0.1:8788         TIME_WAIT       0', '  TCP    127.0.0.1:50123        127.0.0.1:8790         TOT STAND GEBRACHT       996', '  TCP    [::1]:8792             [::]:0                 LUISTEREN       77'].join('\r\n');
-expect([8788, 8790, 8792].map((p) => lineTo(dutch, p))).toEqual([true, true, false]);
+    expect([8788, 8790, 8792].map((p) => lineTo(dutch, p))).toEqual([true, true, false]);
     // a line that only looked whether it runs
     expect(lineTo(dutch, 8788, new Set([50122]))).toBe(false);
+  });
+
+  it.skipIf(process.platform !== 'linux')('are not used by Cairvio looking at them on Windows, where a closed line stays in the list', async () => {
+    const root = join(mkdtempSync(join(tmpdir(), 'win-')), 'w'), list = `${root}\\System32\\netstat.exe`, was = process.platform;
+    // the lines of this computer, closed ones too, written as Windows does
+    writeFileSync(list, `#!${process.execPath}\nconst at = (x) => '127.0.0.1:' + parseInt(x.split(':')[1], 16); for (const l of require('fs').readFileSync('/proc/net/tcp', 'utf8').trim().split('\\n').slice(1)) { const [, a, b] = l.trim().split(/\\s+/); console.log('  TCP ', at(a), at(b), 'X', 1); }`);
+    chmodSync(list, 0o755);
+    const server = createServer((_q, r) => r.end('hi')), port = await new Promise<number>((ok) => server.listen(0, '127.0.0.1', () => ok((server.address() as { port: number }).port)));
+    vi.stubEnv('SystemRoot', root);
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      expect(await listens(port)).toBe(true);
+      await whose(`http://127.0.0.1:${port}/`, root);
+      expect(await connected(port)).toBe(false);
+      const line = connect(port, '127.0.0.1');
+      await new Promise((ok) => line.on('connect', ok));
+      line.destroy();
+      expect(await connected(port)).toBe(true);
+    } finally { Object.defineProperty(process, 'platform', { value: was }); vi.unstubAllEnvs(); server.close(); }
   });
 
   it('are told from other work beside the talk by their command', () => {

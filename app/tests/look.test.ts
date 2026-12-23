@@ -25,7 +25,8 @@ const put = (dir: string, path: string, text: string) => { mkdirSync(dirname(joi
 const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const none = new AbortController().signal, nothing = { known: [], shot: 0 };
 const ends: (() => void)[] = [];
-afterEach(() => { for (const end of ends.splice(0)) end(); calls.length = 0; slow = 0; differ = 999; handed = undefined; fast = false; vi.restoreAllMocks(); });
+let waking: Promise<unknown> | undefined;
+afterEach(() => { for (const end of ends.splice(0)) end(); calls.length = 0; slow = 0; differ = 999; handed = undefined; waking = undefined; fast = false; vi.restoreAllMocks(); });
 
 /** A small app that shows its folder and its text, read again for each page, or once at its start. */
 function app(watches = true) {
@@ -37,7 +38,7 @@ function app(watches = true) {
   git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'one');
   const shop = new Workshop(() => process.env);
   ends.push(() => shop.stopAll());
-  const { see } = handleSeen({ shop, keep: join(root, 'keep'), notes: join(root, 'notes'), live: () => null, handed: () => handed, settled: async () => undefined, isGame: async () => true, mayChange: (p) => p });
+  const { see } = handleSeen({ shop, keep: join(root, 'keep'), notes: join(root, 'notes'), live: () => null, handed: () => handed, settled: async () => undefined, waking: () => waking, isGame: async () => true, mayChange: (p) => p });
   const info: SessionInfo = { id: 's1', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0 };
   const speak = async (topic?: string) => { see.before(info, { topic }); await rest(700); };
   return { dir, shop, see, info, speak };
@@ -57,6 +58,14 @@ async function other(from?: string, at = 0) {
   await vi.waitFor(async () => { await fetch(url); }, { timeout: 5000 });
   return { dir, port, url };
 }
+
+it('an app that slept is pictured as it was, once it is back', async () => {
+  const { dir, shop, see, info } = app();
+  info.beside = { folder: dir } as NonNullable<SessionInfo['beside']>;
+  waking = shop.start('s1', dir, { command: 'npm run dev' });
+  see.before(info, {});
+  await vi.waitFor(() => expect(calls).toEqual([expect.stringContaining('p OLD')]), { timeout: 10_000 });
+});
 
 describe('another project on the same port', () => {
   const way = { command: 'npm run dev' };

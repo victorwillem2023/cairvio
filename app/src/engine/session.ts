@@ -6,7 +6,7 @@ import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserM
 import type { Fact } from './reader';
 import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
 import { NAMES } from '../shared/agents';
-import { serves } from './rest';
+import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { askFrom } from './ask';
@@ -176,10 +176,9 @@ interface Run {
 }
 /** So many answers about steps stay with a session. */
 const MOST_ANSWERED = 300;
-interface Pending { /** The step it is for. */ step?: string;
 /** Something else than an app runs beside the talk. */
 const behind = (run: Run) => run.aside.some((t) => !run.servers.has(t));
-interface Pending {
+interface Pending { /** The step it is for. */ step?: string;
   tool: string;
   input: Record<string, unknown>;
   suggestions?: Parameters<CanUseTool>[2]['suggestions'];
@@ -207,6 +206,7 @@ export class Session {
   private t: Timeline;
   private run: Run | null = null;
   /** The one that was put to sleep and is still putting its things away. */
+  private readonly agreed = new Agreed();
   private leaving: { run: Run; gone: Promise<void> } | null = null;
   private following: Promise<void> = Promise.resolve();
   private running: Running = new Map();
@@ -1317,6 +1317,7 @@ export class Session {
 
   /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
   asksChanged() {
+    this.agreed.asksAgain();
     const run = this.run, auto = !this.tools.asks?.();
     this.unfree = false;
     // an agent that has no auto mode for this account or model says no here, and goes on asking
@@ -1361,12 +1362,14 @@ export class Session {
           settingSources: ['user', 'project', 'local'],
           includePartialMessages: true,
           canUseTool: (tool, input, o) => this.mayUse(tool, input, o),
-          permissionMode: this.tools.asks?.() ? 'default' : 'auto',
+          permissionMode: this.tools.asks?.() ? this.agreed.mode : 'auto',
           askWhenAutoModeCannotCheck: true,
           ...(this.info.wants ? { model: this.info.wants } : {}),
           stderr: (d) => { stderr = (stderr + d).slice(-2000); },
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
-          ...(notes ? { additionalDirectories: [notes] } : {}),
+          additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
+          ...this.agreed.settings,
+          hooks: { Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
           ...(this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
           allowedTools: [...ownLooks(), ...(extra?.allowedTools ?? [])],
@@ -1391,6 +1394,9 @@ export class Session {
     }
     this.touch();
   }
+
+  /** At the end of each turn Claude says which alarms are still set. They come back when a talk goes on, but only ring while its program runs. */
+  private alarms(set: boolean) { if (set) this.info.alarm = true; else if (!alarmsIn(this.cwd) && !alarmsIn(this.info.project)) delete this.info.alarm; }
 
   /** What tells whether it can go to sleep. */
   private keepsBusy(run: Run, m: SDKMessage) {
@@ -1698,6 +1704,7 @@ export class Session {
     if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
+    if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });
     return new Promise((settle) => {
       const p: Pending = { tool, input, step: o.toolUseID, settle, answers: {}, question: this.questionFor(tool, input, Boolean(always?.length), 0, this.tools.asks?.() ? undefined : o.decisionReason), ...(always ? { suggestions: always } : {}) };
       this.pending.push(p);
@@ -1750,7 +1757,7 @@ export class Session {
     const key = keys[0];
     if (q.kind === 'allow' && p.step && (key === 'yes' || key === 'always' || key === 'no')) this.info.answered = Object.fromEntries([...Object.entries(this.info.answered ?? {}), [p.step, key]].slice(-MOST_ANSWERED));
     if (key === 'no') this.finish(p, { behavior: 'deny', message: q.kind === 'plan' ? 'Not yet. Ask what should change in the plan.' : 'The person said no. Ask what they want instead, and do not try another way to do the same.' });
-    else if (key === 'always') this.finish(p, { behavior: 'allow', updatedInput: p.input, ...(p.suggestions ? { updatedPermissions: p.suggestions } : {}) });
+    else if (key === 'always') { this.agreed.add(p.suggestions ?? []); this.finish(p, { behavior: 'allow', updatedInput: p.input, ...(p.suggestions ? { updatedPermissions: p.suggestions } : {}) }); }
     else if (key === 'yes') this.finish(p, { behavior: 'allow', updatedInput: p.input });
   }
 

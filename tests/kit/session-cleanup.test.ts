@@ -106,6 +106,18 @@ describe('cleaning up after a session', () => {
       assert.deepEqual(calls, [], `port ${port}: no process was looked up or stopped`);
     }
   });
+  it('a look at the running programs that failed does not lose which server --serve started', async () => {
+    const { pidFileOf, stopSessionServer } = await import(new URL('../../payload/workflow/scripts/session-stop.mjs', import.meta.url).href);
+    const dir = join(makeRepo().root, 'env-failed');
+    mkdirSync(dir);
+    writeFileSync(pidFileOf(dir), '4242');
+    const stopped: number[] = [], table = [{ pid: 4242, ppid: 1, name: 'node', cmd: `node hidden.mjs ${dir}/x` }];
+    const deps = { listeners: () => [], stop: (top: number) => stopped.push(top), cwd: () => dir };
+    stopSessionServer(dir, { ...deps, table: () => [] });
+    assert.deepEqual(stopped, []);
+    stopSessionServer(dir, { ...deps, table: () => table });
+    assert.deepEqual(stopped, [4242]);
+  });
   for (const name of ['node-MainThread', 'MainThread']) it(`walks up through a watcher that Node 26 or 24 names "${name}" on Linux and macOS`, async () => {
     const { stopSessionServer } = await import(new URL('../../payload/workflow/scripts/session-stop.mjs', import.meta.url).href);
     const r = makeRepo();

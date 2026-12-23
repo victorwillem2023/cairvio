@@ -25,6 +25,8 @@ interface With {
   handed: (session: string) => string | undefined;
   /** Once what was saved is on the screen of an app that is open beside a talk. */
   settled: (session: string) => Promise<void>;
+  /** The app that slept is starting again for this session. */
+  waking: (session: string) => Promise<unknown> | undefined;
   isGame: (folder: string) => Promise<boolean>;
   mayChange: (project: string) => string;
 }
@@ -147,7 +149,8 @@ export function handleSeen(w: With) {
         was.set(info.id, n);
         for (const k of [...starts.keys()]) if (k.startsWith(`${info.id} `)) starts.delete(k);
         await tidy(info);
-        // how it was, while it is open anyway: nothing is started for it
+        // how it was, while it is open anyway: nothing is started for it, but one that slept is coming back already
+        await w.waking(info.id);
         const url = await address(info, topic, n.folder, handed, false);
         if (!url) return;
         const shot = await take(info, url, AbortSignal.timeout(12_000));

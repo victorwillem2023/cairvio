@@ -14,7 +14,7 @@ export function leaveNote(d: Drawing, note: Omit<Note, 'id'>, go: boolean, onTro
 }
 
 /** Something shown as an example, read here in the window. `jpg`: what goes to the agent; null when only what was measured does. */
-export interface Example { name: string; url: string | null; jpg: Uint8Array | null; measured: string }
+export interface Example { name: string; url: string | null; jpg: Uint8Array | null; measured: string; /** Something that lasts: how long, and what is measured in one piece of it, from and to in seconds. */ lasts?: { long: number; piece: (from: number, to: number) => string } }
 
 const BIG = 1400, SMALL = 96;
 /** Drawing the picture again also leaves behind where a photo was taken. */
@@ -48,6 +48,7 @@ export function Ask({ d, drawing, takes, onNote, onTrouble, accept = 'image/*', 
   const [note, setNote] = useState('');
   const [got, setGot] = useState<Example | null>(null);
   const [take, setTake] = useState<readonly string[]>([]);
+  const [piece, setPiece] = useState<[number, number] | null>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
@@ -55,18 +56,20 @@ export function Ask({ d, drawing, takes, onNote, onTrouble, accept = 'image/*', 
   const show = (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
-    read(file).then((x) => { setGot(x); setTake([]); }, (e) => onTrouble(said(e))).finally(() => setBusy(false));
+    read(file).then((x) => { setGot(x); setTake([]); setPiece(null); }, (e) => onTrouble(said(e))).finally(() => setBusy(false));
   };
   const ready = (note.trim() !== '' || got !== null) && !busy;
   const leave = async (go: boolean) => {
     if (!ready) return;
     setBusy(true);
     try {
-      const like = got && { file: got.jpg ? await cairvio.studio.show(d.id, got.jpg) : '', name: got.name, take: [...take], measured: got.measured };
+      const like = got && { file: got.jpg ? await cairvio.studio.show(d.id, got.jpg) : '', name: piece ? `${got.name}, ${piece[0]} to ${piece[1]} s` : got.name, take: [...take], measured: piece && got.lasts ? got.lasts.piece(...piece) : got.measured };
       onNote(note.trim() || 'Make it like this.', go, like ?? undefined);
       setNote(''); setGot(null);
     } catch (e) { onTrouble(said(e)); } finally { setBusy(false); }
   };
+  const long = Math.floor(got?.lasts?.long ?? 0), [from, to] = piece ?? [0, long];
+  const second = (label: string, value: number, set: (n: number) => [number, number]) => <label>{label}<input key={value} type="number" min={0} max={long} defaultValue={value} onBlur={(e) => { const [a, b] = set(Math.round(Number(e.currentTarget.value) || 0)); if (a >= 0 && b <= long && b - a >= 1) setPiece(a === 0 && b === long ? null : [a, b]); else e.currentTarget.value = String(value); }} /></label>;
   return (
     <div className={`note-ask ${over ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); show(fits(e.dataTransfer)); }}
       onPaste={(e) => { const f = fits(e.clipboardData); if (f) { e.preventDefault(); show(f); } }}>
@@ -74,6 +77,7 @@ export function Ask({ d, drawing, takes, onNote, onTrouble, accept = 'image/*', 
       {got ? (
         <div className="shown-to">
           <div>{got.url && <img src={got.url} alt="" />}<span className="name">{got.name}</span><button className="tool" aria-label="Leave this example out" onClick={() => setGot(null)}><Icon name="close" size={13} /></button></div>
+          {long > 1 && <><p className="soft">Which seconds of it?</p><div className="between">{second('From', from, (n) => [n, to])}{second('To', to, (n) => [from, n])}</div></>}
           <p className="soft">Make it like this. Take over:</p>
           <div className="made-of" role="group" aria-label="Take over">{takes.map((t) => <button key={t} className="button" aria-pressed={take.includes(t)} onClick={() => setTake(take.includes(t) ? take.filter((x) => x !== t) : [...take, t])}>{t}</button>)}</div>
         </div>

@@ -1,0 +1,66 @@
+import { changeReel, readReel, writeReel, type Place, type Reel } from '../shared/reel';
+
+/** Videos and music for practice: the same tools as the real thing, with somebody who already did the work. */
+const dawn = `<svg viewBox='0 0 1280 720'><style>.sun{animation:up 8s ease-out both}@keyframes up{from{transform:translateY(150px)}}.far{animation:go 16s linear both}.near{animation:go 8s linear both}@keyframes go{to{transform:translateX(-160px)}}.mist{animation:mist 6s ease-in-out infinite alternate}@keyframes mist{from{transform:translateX(-60px);opacity:.35}to{transform:translateX(60px);opacity:.6}}.bird{animation:fly 9s linear both}@keyframes fly{from{transform:translate(-80px,40px)}to{transform:translate(620px,-90px)}}</style><defs><linearGradient id='sky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#25405c'/><stop offset='.55' stop-color='#d98c5f'/><stop offset='1' stop-color='#f6d08a'/></linearGradient></defs><rect width='1280' height='720' fill='url(#sky)'/><circle class='sun' cx='860' cy='400' r='74' fill='#fff1c4'/><path class='far' d='M-20 470C120 380 240 420 380 450S640 360 800 430 1100 390 1460 440V720H-20Z' fill='#6e5a63'/><g class='bird' stroke='#2c3440' stroke-width='5' fill='none' stroke-linecap='round'><path d='M300 220q18-18 34 0q18-18 34 0'/><path d='M390 260q13-13 26 0q13-13 26 0'/></g><path class='near' d='M-20 560C180 470 340 560 560 530S900 470 1100 540 1350 520 1500 530V720H-20Z' fill='#2f4a3c'/><g class='near' fill='#1f3429'>${[60, 170, 430, 720, 980, 1180, 1330].map((x, i) => `<path d='M${x} ${590 - (i % 3) * 16}l34 -${120 + (i % 2) * 40}l34 ${120 + (i % 2) * 40}z'/>`).join('')}</g><g class='mist' fill='#f6dfb6'><ellipse cx='300' cy='540' rx='420' ry='16'/><ellipse cx='900' cy='510' rx='480' ry='13'/></g><path d='M0 640C300 600 700 690 1280 630V720H0Z' fill='#16261e'/></svg>`;
+const rider = `<svg viewBox='0 0 1280 720'><style>.back{animation:go 10s linear both}.trees{animation:go2 10s linear both}@keyframes go{to{transform:translateX(-260px)}}@keyframes go2{to{transform:translateX(-1100px)}}.wheel{transform-box:fill-box;transform-origin:center;animation:turn 1.1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}.ride{animation:bob 1.1s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px)}}.line{animation:go2 4s linear infinite}</style><rect width='1280' height='720' fill='#bfe0d6'/><circle cx='1010' cy='150' r='62' fill='#fff3c9'/><path class='back' d='M-20 430C200 330 420 420 640 370S1100 330 1700 400V720H-20Z' fill='#8dbfa4'/><g class='trees'>${Array.from({ length: 16 }, (_, i) => `<g transform='translate(${i * 165} ${(i % 3) * 12})'><rect x='34' y='420' width='14' height='120' fill='#5b4636'/><ellipse cx='41' cy='370' rx='${58 + (i % 2) * 14}' ry='88' fill='${i % 2 ? '#3f7d58' : '#2f6a4a'}'/></g>`).join('')}</g><rect y='535' width='1280' height='185' fill='#e0c08c'/><rect y='535' width='1280' height='10' fill='#c9a570'/><g class='ride' transform='translate(0 0)'><g fill='none' stroke='#1d2b34' stroke-width='9'><g class='wheel'><circle cx='540' cy='560' r='62'/><path d='M540 498v124M478 560h124' stroke-width='3'/></g><g class='wheel'><circle cx='740' cy='560' r='62'/><path d='M740 498v124M678 560h124' stroke-width='3'/></g></g><path d='M540 560L596 462H700L740 560M596 462L640 560H540M640 560L700 462M700 462L690 430H722' fill='none' stroke='#e2583e' stroke-width='11' stroke-linejoin='round'/><path d='M580 452h40' stroke='#1d2b34' stroke-width='12' stroke-linecap='round'/><path d='M600 444L640 340L706 424M602 446L664 486L640 556' fill='none' stroke='#24516b' stroke-width='30' stroke-linecap='round' stroke-linejoin='round'/><circle cx='658' cy='296' r='32' fill='#eab38d'/><path d='M624 292a35 35 0 0 1 70-6z' fill='#f4c542'/></g></svg>`;
+const map = `<svg viewBox='0 0 1280 720'><style>.way{stroke-dasharray:1900;animation:draw 6.5s ease-in-out both}@keyframes draw{from{stroke-dashoffset:1900}}.pin{transform-box:fill-box;transform-origin:50% 100%;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}.p2{animation-delay:2.2s}.p3{animation-delay:4.4s}@keyframes pop{from{transform:scale(0)}}</style><rect width='1280' height='720' fill='#f1eadb'/><path d='M0 520C200 470 260 610 470 560S760 420 940 500 1180 470 1280 430V720H0Z' fill='#a9cfe0'/><g fill='#cfdfb8'><ellipse cx='300' cy='230' rx='210' ry='120'/><ellipse cx='860' cy='210' rx='260' ry='130'/></g><g stroke='#ddd2ba' stroke-width='12' fill='none'><path d='M0 120L1280 330M420 0L520 720M900 0L780 720M0 400L1280 90'/></g><path class='way' d='M240 440C140 260 330 120 520 190S760 380 900 300 1110 160 1080 380 760 640 560 520 300 540 240 440' fill='none' stroke='#1f7a4d' stroke-width='16' stroke-linecap='round'/>${[[240, 440, ''], [900, 300, 'p2'], [560, 520, 'p3']].map(([x, y, c]) => `<g class='pin ${c}'><path d='M${x} ${y}c-34-44-44-58-44-80a44 44 0 0 1 88 0c0 22-10 36-44 80z' fill='#e2583e'/><circle cx='${x}' cy='${Number(y) - 80}' r='16' fill='#fff'/></g>`).join('')}</svg>`;
+const rings = (ground: string, line: string) => `<svg viewBox='0 0 1280 720'><style>.r{transform-box:fill-box;transform-origin:center;animation:grow 4s ease-out infinite}.b{animation-delay:-1.3s}.c{animation-delay:-2.6s}@keyframes grow{from{transform:scale(.2);opacity:.9}to{transform:scale(2.6);opacity:0}}</style><rect width='1280' height='720' fill='${ground}'/><g fill='none' stroke='${line}' stroke-width='10'><circle class='r' cx='640' cy='360' r='200'/><circle class='r b' cx='640' cy='360' r='200'/><circle class='r c' cx='640' cy='360' r='200'/></g></svg>`;
+
+/** The notes of all of them, in A minor and C major, on bars of four beats. */
+const TUNE = '0 E5 1.5, 1.5 D5 0.5, 2 C5 1, 3 A4 1, 4 C5 1.5, 5.5 D5 0.5, 6 E5 2, 8 F5 1.5, 9.5 E5 0.5, 10 D5 1, 11 A4 1, 12 B4 1, 13 C5 1, 14 D5 2', PICKED = [['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['C3', 'G3', 'E4'], ['G3', 'B3', 'D4']].flatMap((c, bar) => [0, 1, 2, 1, 2, 1, 2, 1].map((n, i) => `${bar * 4 + i / 2} ${c[n]} 1 ${i % 4 ? 0.55 : 0.8}`)).join(', ');
+const CHORDS = '0 A3+C4+E4 4, 4 F3+A3+C4 4, 8 C3+G3+E4 4, 12 G3+B3+D4 4', LOW = '0 A1 1.5, 2 A1 1, 3.5 E2 0.5, 4 F1 1.5, 6 F1 1, 7.5 C2 0.5, 8 C2 1.5, 10 C2 1, 11.5 G2 0.5, 12 G1 1.5, 14 G1 1, 15.5 B1 0.5', BEAT = '0 kick, 1 snare, 2 kick, 2.5 kick 0.25 0.6, 3 snare, 0 hat 0.25 0.5, 0.5 hat 0.25 0.35, 1 hat 0.25 0.5, 1.5 hat 0.25 0.35, 2 hat 0.25 0.5, 2.5 hat 0.25 0.35, 3 hat 0.25 0.5, 3.5 open 0.25 0.35';
+type Loose = Record<string, unknown>;
+const made = (r: Loose & { tracks: Loose[] }): string => {
+  let id = 0;
+  return writeReel(readReel(JSON.stringify({ ...r, tracks: r.tracks.map((t) => ({ id: ++id, ...t, clips: (t.clips as Loose[]).map((c) => ({ id: ++id, ...c })) })) })));
+};
+const track = (name: string, instrument: string, more: Loose, ...clips: Loose[]) => ({ kind: 'music', name, instrument, ...more, clips });
+const noise = (name: string, more: Loose, ...clips: Loose[]) => ({ kind: 'sound', name, ...more, clips });
+/** 96 beats a minute: a bar lasts 2.5 s. */
+const song = (long: number, from: { bass: number; drums: number; tune: number }): Loose[] => [
+  track('Drums', 'drums', { loud: 0.7, room: 0.08 }, { name: 'Beat', from: from.drums, to: long - 2.5, every: 4, notes: BEAT }),
+  track('Bass', 'bass', { loud: 0.6 }, { name: 'Low line', from: from.bass, to: long - 1, every: 16, notes: LOW }),
+  track('Harp', 'harp', { loud: 0.75, side: -0.3, room: 0.4 }, { name: 'Picked chords', from: 0, to: long, every: 16, notes: PICKED, fadeOut: 2 }),
+  track('Flute', 'flute', { loud: 0.7, side: 0.25, room: 0.35 }, { name: 'Tune', from: from.tune, to: long - 0.5, every: 16, notes: TUNE, fadeOut: 1 }),
+];
+const film = (shots: Record<string, string>, clips: Loose[], titles: Loose[], ...sound: Loose[]) => made({ long: 20, tempo: 96, frame: 'wide', shots, tracks: [{ kind: 'picture', name: 'Picture', clips }, { kind: 'title', name: 'Titles', clips: titles }, ...sound] });
+
+export const VIDEOS = [
+  {
+    name: 'A ride at dawn', idea: 'A small story, from first light to the way home.',
+    html: film({ dawn, rider, map }, [{ name: 'First light', from: 0, to: 7.5, shot: 'dawn', move: 'closer' }, { name: 'The rider', from: 7.5, to: 13.75, shot: 'rider', fadeIn: 0.6 }, { name: 'The loop', from: 13.75, to: 20, shot: 'map', fadeIn: 0.6, fadeOut: 0.8 }],
+      [{ from: 1.5, to: 5.5, text: 'Before the town wakes up', place: 'top', size: 'medium', colour: '#fff4d6' }, { from: 15.5, to: 19.2, text: 'Forest loop, 12.4 km', place: 'middle', size: 'medium', colour: '#16261e' }],
+      ...song(20, { drums: 7.5, bass: 5, tune: 7.5 }), noise('Birds', { loud: 0.5, side: 0.3 }, { from: 0, to: 8, sound: 'birds', fadeOut: 2 }), noise('Moments', { loud: 0.6 }, { name: 'Whoosh', from: 7, to: 8, sound: 'whoosh' }, { name: 'Chime', from: 15.5, to: 18.5, sound: 'chime' })),
+  },
+  {
+    name: 'The map draws itself', idea: 'You see the route itself, with nothing around it.',
+    html: film({ map, rider }, [{ name: 'The loop', from: 0, to: 12.5, shot: 'map', move: 'closer' }, { name: 'The rider', from: 12.5, to: 20, shot: 'rider', fadeIn: 0.8, fadeOut: 0.8 }],
+      [{ from: 0.6, to: 4, text: 'Your next ride', place: 'top', size: 'medium', colour: '#1d2b34' }, { from: 14, to: 19, text: 'Find it in the app', place: 'top', size: 'medium', colour: '#1d2b34' }],
+      ...song(20, { drums: 5, bass: 2.5, tune: 5 }), noise('Pins', { loud: 0.7 }, { name: 'First pin', from: 0.1, to: 0.5, sound: 'drop' }, { name: 'Second pin', from: 2.2, to: 2.6, sound: 'drop' }, { name: 'Third pin', from: 4.4, to: 4.8, sound: 'drop' })),
+  },
+  {
+    name: 'In big words', idea: 'All rhythm: a few words, each one on a beat.',
+    html: film({ green: rings('#1f7a4d', '#8fe0b8'), red: rings('#e2583e', '#ffd9c9'), night: rings('#16261e', '#f4c542') }, [{ name: 'Green', from: 0, to: 5, shot: 'green' }, { name: 'Red', from: 5, to: 10, shot: 'red' }, { name: 'Night', from: 10, to: 20, shot: 'night', fadeOut: 0.8 }],
+      [{ from: 0.3, to: 4.8, text: 'Get up', size: 'big' }, { from: 5, to: 9.8, text: 'Get out', size: 'big' }, { from: 10, to: 14.8, text: 'Get lost', size: 'big', colour: '#f4c542' }, { from: 15, to: 19.4, text: '12.4 km from your door', size: 'medium' }],
+      track('Drums', 'drums', { loud: 0.85 }, { name: 'Beat', from: 0, to: 18.75, every: 4, notes: BEAT }), track('Bass', 'bass', { loud: 0.7 }, { name: 'Low line', from: 0, to: 19, every: 16, notes: LOW }), track('Lead', 'lead', { loud: 0.45, side: 0.2, room: 0.2 }, { name: 'Tune', from: 5, to: 19, every: 16, notes: TUNE }), noise('Moments', { loud: 0.7 }, { name: 'Boom', from: 5, to: 7, sound: 'boom' }, { name: 'Boom', from: 10, to: 12, sound: 'boom' })),
+  },
+];
+export const SONGS = [
+  { name: 'A calm morning', idea: 'A harp and a flute, and a beat that only comes in later.', html: made({ long: 30, tempo: 96, frame: null, tracks: [...song(30, { drums: 10, bass: 5, tune: 10 }), track('Strings', 'strings', { loud: 0.3, room: 0.5 }, { name: 'Long chords', from: 10, to: 30, every: 16, notes: CHORDS, fadeIn: 2, fadeOut: 3 }), noise('Birds', { loud: 0.4, side: 0.4 }, { from: 0, to: 12, sound: 'birds', fadeOut: 4 })] }) },
+  { name: 'On the way', idea: 'It moves from the first second.', html: made({ long: 30, tempo: 128, frame: null, tracks: [track('Drums', 'drums', { loud: 0.8 }, { name: 'Beat', from: 0, to: 28.125, every: 4, notes: BEAT }), track('Bass', 'bass', { loud: 0.65 }, { name: 'Low line', from: 0, to: 29, every: 16, notes: LOW }), track('Piano', 'piano', { loud: 0.6, side: -0.2, room: 0.2 }, { name: 'Chords', from: 3.75, to: 30, every: 16, notes: CHORDS, fadeOut: 2 }), track('Lead', 'lead', { loud: 0.45, side: 0.2, room: 0.25 }, { name: 'Tune', from: 7.5, to: 29, every: 16, notes: TUNE, fadeOut: 1 })] }) },
+  { name: 'Like an old game', idea: 'Small bleeps, for a level you want to play again.', html: made({ long: 30, tempo: 140, frame: null, tracks: [track('Drums', 'drums', { loud: 0.6 }, { name: 'Beat', from: 0, to: 30, every: 4, notes: BEAT }), track('Chip bass', 'bass', { loud: 0.6 }, { name: 'Low line', from: 0, to: 30, every: 16, notes: LOW }), track('Chip', 'chip', { loud: 0.6, side: 0.2 }, { name: 'Tune', from: 0, to: 30, every: 16, notes: TUNE }), track('Chip chords', 'chip', { loud: 0.35, side: -0.3 }, { name: 'Picked chords', from: 6.857, to: 30, every: 16, notes: PICKED })] }) },
+];
+
+/** In practice what you point at gets a lot softer, or moves another way when it is something to see. Without a note a chime comes at the end. */
+export function notedReel(text: string, notes: number[][]): string {
+  let r: Reel = readReel(text);
+  for (const [track, from, to, clip] of notes) {
+    const t = r.tracks.find((x) => x.id === track);
+    if (!t || from === undefined || to === undefined) continue;
+    const at: Place = { track: t.id, from, to, ...(clip === undefined ? {} : { clip }) };
+    if (t.kind === 'music' || t.kind === 'sound') r = changeReel(r, { do: 'loud', at, by: 0.25 }).reel;
+    else for (const c of t.clips) if (c.from < to && c.to > from) r = changeReel(r, { do: 'set', clip: c.id, set: t.kind === 'title' ? { colour: '#f4c542' } : { move: 'away' } }).reel;
+  }
+  if (!notes.length) r = changeReel(r, { do: 'noise', at: Math.max(0, r.long - 4), sound: 'chime' }).reel;
+  return writeReel(r);
+}

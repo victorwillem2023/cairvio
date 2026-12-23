@@ -79,6 +79,7 @@ import { Models, takenIn } from '../engine/models';
 import { SOURCES, type From } from '../shared/found';
 import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
 import { readSprite, sheetOf } from '../shared/sprite';
+import { FRAMES, LONGEST, readReel } from '../shared/reel';
 import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
 import foundSource from '../shared/found.ts?raw';
@@ -86,7 +87,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf } from './easel';
+import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, reelFrames } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -718,7 +719,7 @@ handle('made-open', async (id: string, thing: string) => {
 });
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
-  : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
+  : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite', 'video', 'music'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
 handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
 handle('studio-show', (id: string, jpg: Uint8Array) => {
   studio.get(id);
@@ -764,19 +765,31 @@ handle('studio-film', (id: string, version: string, how: { phone: boolean; dark:
   studio.version(id, version);
   return film(id, version, sizes.find((s) => how.phone && s.phone) ?? sizes[0]!, how.dark === true, (done) => win?.webContents.send('film', done));
 });
-handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm') => {
-  const ext = kind === 'mp4' ? 'mp4' : 'webm';
-  const to = win && await dialog.showSaveDialog(win, { title: 'Save as a film', defaultPath: `${fileName(studio.get(id).name)}.${ext}`, filters: [{ name: 'Film', extensions: [ext] }] });
+handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav') => {
+  const ext = (['mp4', 'wav'] as const).find((x) => x === kind) ?? 'webm', sound = ext === 'wav';
+  const to = win && await dialog.showSaveDialog(win, { title: sound ? 'Save as a sound' : 'Save as a film', defaultPath: `${fileName(studio.get(id).name)}.${ext}`, filters: [{ name: sound ? 'Sound' : 'Film', extensions: [ext] }] });
   if (!to || to.canceled || !to.filePath) return false;
   await writeFile(to.filePath, bytes);
   return true;
 });
+handle('studio-frames', async (id: string, version: string, from: number, to: number, perSecond: number) => {
+  const { frame } = readReel(await studio.html(id, version)), many = Number(perSecond) === 60 ? 60 : 30;
+  if (!frame) throw Error('This is only music.');
+  const at = Math.max(0, Math.floor(Number(from)) || 0);
+  return reelFrames(id, version, FRAMES[frame], at, Math.min(Math.floor(Number(to)) || 0, at + 120, LONGEST * many), many);
+});
+handle('studio-bring', (id: string, bytes: Uint8Array, name: string) => {
+  studio.get(id);
+  if (bytes.byteLength > 300 << 20) throw Error('This file is too big. Take one under 300 MB.');
+  return studio.keep(id, Buffer.from(bytes), extname(String(name)).slice(1).toLowerCase().replace('jpeg', 'jpg'));
+});
 /** A drawing as files the agent of a session can read. */
-async function filesOf(id: string, version: string) {
+async function filesOf(id: string, version: string, made: ReelFile[] = []) {
   const d = studio.get(id);
   const v = studio.version(id, version);
   if (d.shape === 'scene') return sceneFilesOf(d, v);
   if (d.shape === 'sprite') return spriteFilesOf(d, v);
+  if (d.shape === 'video' || d.shape === 'music') return reelFilesOf(d, v, made);
   const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape, sizesOf(d))]);
   const beside = await Promise.all([...new Set([...html.matchAll(/\ba\/([\da-f]{16}\.\w+)/g)].map((m) => m[1]!))].map(async (name) => ({ name, bytes: await studio.kept(id, name).then((k) => k.bytes, () => null) })));
   return (session: string): string[] => {
@@ -826,9 +839,26 @@ async function spriteFilesOf(d: Drawing, v: Version) {
     return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
   };
 }
-handle('studio-build', async (id: string, version: string) => {
+/** What the window made of a video or music, under the names it may have. */
+type ReelFile = { name: string; bytes: Uint8Array };
+/** A video or music as files: the ones that play, each track by itself, and the tracks as data. */
+async function reelFilesOf(d: Drawing, v: Version, made: ReelFile[]) {
+  const [reel, sheet] = await Promise.all([studio.html(d.id, v.id), d.shape === 'video' ? photographReel(d.id, v.id, { sheet: 9 }, { width: 1280, height: 744 }) : null]);
+  return (session: string): string[] => {
+    const folder = join(notes, session, `${d.shape}-${Date.now()}`);
+    mkdirSync(folder, { recursive: true });
+    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'The .mp4 or .webm is the video with its sound, sound.wav all sound together, and each track-….wav one track by itself, as loud as it is in the whole. tracks.json says what is on each track and when, in seconds.' };
+    const all: [string, string | Buffer][] = [['tracks.json', reel], ['about.json', JSON.stringify(about, null, 2)], ...(sheet ? [['moments.png', sheet.toPNG()] as [string, Buffer]] : []), ...made.filter((m) => /^[\w-]{1,60}\.(mp4|webm|wav)$/.test(m.name)).map((m): [string, Buffer] => [m.name, Buffer.from(m.bytes)])];
+    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
+  };
+}
+handle('studio-build', async (id: string, version: string, made?: ReelFile[]) => {
   const d = studio.get(id);
-  const files = await filesOf(id, version);
+  const files = await filesOf(id, version, Array.isArray(made) ? made : []);
+  if (d.shape === 'video' || d.shape === 'music') {
+    const words = `/work Put the ${d.shape} I made in the studio and picked in my project, where it belongs. Use the files as they are.`;
+    return start(d.project, words, null, `Use: ${d.name}`, (session) => withDrawing(words, files(session)));
+  }
   // its name can come from a page, so it stands in the file and not in the person's words
   const words = d.shape === 'sprite' ? '/work Put the sprite I made in the studio and picked in my game, with its movements. It is the design to follow, so no other versions of it first.'
     : `/work Build the ${d.shape === 'scene' ? '3D scene I made' : d.shape === 'own' ? 'drawing I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;

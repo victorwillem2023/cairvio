@@ -1,8 +1,11 @@
-/** What can be taken over from a picture that someone shows, for each kind of thing they point at. */
+/** What can be taken over from a picture or a sound that someone shows, for each kind of thing they point at. */
 export const TAKES = {
   scene: ['Colour', 'Material', 'Pattern and size', 'Shape'],
   sprite: ['Colours', 'Outline and shading', 'Pixel size', 'Shape', 'How it moves'],
   page: ['Colours', 'Shapes and space', 'Kind of letters', 'Mood'],
+  sound: ['Mood', 'Tempo', 'Instruments', 'How it grows'],
+  picture: ['Colours', 'Way of drawing', 'Mood'],
+  video: ['Colours', 'Way of drawing', 'Mood', 'Tempo'],
 } as const;
 
 /** The colours a picture has most of, as #rrggbb with the largest first. `pixels`: red, green, blue and how solid, one after the other. */

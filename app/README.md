@@ -147,6 +147,16 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   write it and nothing in it can run. You draw in it yourself in `src/renderer/Pixels.tsx`, or point at a picture or a few pixels and say what should
   change; the agent then draws only those pictures again, by their id. "Put it in my game" hands the session one see-through sheet at real size, with
   a list of where each picture is in the way Aseprite writes it, which many game engines read.
+- **Videos and music are drawings too.** Each is a file of plain data (`src/shared/reel.ts`): tracks under each other, with clips from
+  one second to another. A shot is one SVG that moves by itself, a title is words, and music is written as notes. `src/shared/sound.ts`
+  plays those notes on instruments it makes itself, so nothing is downloaded, bought or licensed, and the same file always sounds the
+  same. Your own pictures, films and songs go on tracks too.
+- **Point at a moment.** Click a clip, or pull over a few seconds of a track, and say what should change; only that piece does. A note
+  holds the track and the seconds. The agent can't hear, so after each change it gets how loud every track is over time.
+- **"Make it like this" with a song** (`src/shared/listen.ts`): the window measures its tempo, key, colour and build-up, in the
+  seconds you choose. Only those words go to the agent. The song stays where it is and isn't kept.
+- **Saving**: a video becomes an MP4 (or WebM) of 1080p at 30 pictures a second, made here with `mediabunny`; music becomes a WAV.
+  "Use this one" hands the session those files and one sound file for each track.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

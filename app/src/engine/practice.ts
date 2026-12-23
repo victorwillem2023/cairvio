@@ -1,4 +1,5 @@
 import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
+import { notedReel, SONGS, VIDEOS } from './practice-reel';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -166,7 +167,7 @@ export function practiceDrawer(pace = 1100): Drawer {
   return async (w) => {
     w.doing(w.looks ? 'Thinking of three looks' : 'Looking at your app');
     await rest();
-    const sheets = w.shape === 'scene' ? w.style === 'cartoon' ? CARTOON : ROOMS : w.shape === 'sprite' ? SPRITES : w.shape === 'own' ? POSTERS : SKETCHES;
+    const sheets = w.shape === 'scene' ? w.style === 'cartoon' ? CARTOON : ROOMS : w.shape === 'sprite' ? SPRITES : w.shape === 'own' ? POSTERS : w.shape === 'video' ? VIDEOS : w.shape === 'music' ? SONGS : SKETCHES;
     for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {
       if (w.stop.signal.aborted) return;
       w.doing(`Drawing ${w.looks ? 'look' : 'version'} ${'ABC'[i]}`);
@@ -185,6 +186,7 @@ export function practiceDrawer(pace = 1100): Drawer {
     if (w.stop.signal.aborted) return;
     if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes) }); return; }
     if (w.shape === 'sprite') { await w.show({ ...w.from, html: notedSprite(w.from.html, w.notes) }); return; }
+    if (w.shape === 'video' || w.shape === 'music') { await w.show({ ...w.from, html: notedReel(w.from.html, w.notes.map((n) => n.at ?? [])) }); return; }
     await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
   };
 }

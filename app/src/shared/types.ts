@@ -352,15 +352,15 @@ export interface Asking { /** The part of “How it goes” it stands in. */ tab
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
 
-/** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned, a sprite is pixels that move; the others are pictures of one size. */
-export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' | 'own';
+/** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned, a sprite is pixels that move, video and music play; the others are pictures of one size. */
+export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' | 'video' | 'music' | 'own';
 /** A kind of drawing the person added: a still page of one size. `holds`: what is always in it. */
 export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
 export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
-/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels. */
+/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels; in video and music the track, from and to in seconds, and the clip when it is a whole one. */
 export interface Note { id: string; version: string; part: string; at: number[]; text: string; like?: Like }
 /**
  * Something the person showed: "make it like this". `file`: its address beside the drawing, or empty when only what was measured is kept. `take`: what to take over from it, in the words
@@ -916,14 +916,18 @@ export interface Api {
     photo(id: string): Promise<string | null>;
     /** Plays what moves and gives every picture of it. */
     film(id: string, version: string, how: { phone: boolean; dark: boolean }): Promise<Film>;
-    /** Saves a film where the person says. */
-    keepFilm(id: string, bytes: Uint8Array, kind: 'mp4' | 'webm'): Promise<boolean>;
+    /** Saves a film or a sound where the person says. */
+    keepFilm(id: string, bytes: Uint8Array, kind: 'mp4' | 'webm' | 'wav'): Promise<boolean>;
+    /** The pictures of a video, one after the other. Nothing is left to do after `to` is 0. */
+    frames(id: string, version: string, from: number, to: number, perSecond: number): Promise<Uint8Array[]>;
+    /** Puts a picture, film or sound of the person's own beside a drawing, and gives its address there. */
+    bring(id: string, bytes: Uint8Array, name: string): Promise<string>;
     /** How far the film is, from 0 to 1. */
     onFilm(cb: (done: number) => void): () => void;
     /** Saves it as a picture, where the person says, the way they see it now. */
     save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<boolean>;
-    /** Starts a session that builds it. */
-    build(id: string, version: string): Promise<string>;
+    /** Starts a session that builds it. `made`: the film and sound files of a video or music. */
+    build(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<string>;
     /** Makes the look of a drawing the style of the app, as a session with a plan first. */
     taste(id: string, version: string): Promise<string>;
     onChange(cb: (d: Drawing) => void): () => void;

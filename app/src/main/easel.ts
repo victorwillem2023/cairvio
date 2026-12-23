@@ -7,6 +7,7 @@ import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
+import reelPage from 'virtual:reel-page';
 import scenePage from 'virtual:scene-page';
 
 export const DRAWING = 'cairvio-drawing';
@@ -44,6 +45,7 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     if (drawn !== null && from.shape(url.hostname) === 'scene') return sceneAnswer(drawn);
     if (drawn !== null && from.shape(url.hostname) === 'sprite') return spriteAnswer(drawn, url.searchParams.has('dark'));
     const { css } = drawn === null ? { css: '' } : await from.fonts(url.hostname).catch(() => ({ css: '' }));
+    if (drawn !== null && ['video', 'music'].includes(from.shape(url.hostname))) return reelAnswer(drawn, css);
     const page = drawn !== null && css ? drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${css}</style>`) : drawn;
     if (page === null) return new Response('', { status: 404 });
     const nonce = randomBytes(16).toString('base64');
@@ -74,6 +76,64 @@ p { margin: 0; height: 100%; display: grid; place-items: center; color: #b0b0b8;
 const spriteAnswer = (text: string, dark: boolean) => new Response(spritePage(readSprite(text), dark), {
   headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; sandbox" },
 });
+/** A video or music is data too, and it plays in a page of ours. It may fetch what stands beside it, and nothing else. */
+function reelAnswer(reel: string, letters: string): Response {
+  const nonce = randomBytes(16).toString('base64');
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Video or music</title><style>${letters}</style><style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #09090b; } body { display: grid; place-content: center; } .sheet { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; }
+main { position: relative; overflow: hidden; contain: strict; container-type: size; background: #000; } .shot, .title { position: absolute; inset: 0; overflow: hidden; contain: strict; } .shot > :is(img, video) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.title p { position: absolute; left: 6%; right: 6%; margin: 0; transform: translateY(-50%); text-align: center; font-family: Inter, "Segoe UI", system-ui, sans-serif; font-weight: 700; line-height: 1.12; text-wrap: balance; text-shadow: 0 .04em .3em rgb(0 0 0 / 45%); }
+b { position: absolute; z-index: 9999; left: 6px; top: 6px; padding: 2px 7px; border-radius: 5px; background: #000c; color: #fff; font: 600 13px system-ui, sans-serif; } .wrong { color: #b0b0b8; font: 14px system-ui, sans-serif; }
+</style></head><body><script type="application/json" id="reel">${reel.replaceAll('<', '\\u003c')}</script><script nonce="${nonce}">${reelPage}</script></body></html>`, {
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; media-src blob:; connect-src ${DRAWING}:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
+  });
+}
+/** A page of a reel out of sight, as big as asked, when what it shows is there. */
+async function reelWindow(address: string, { width, height }: { width: number; height: number }) {
+  const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  try {
+    win.webContents.on('will-navigate', (e) => e.preventDefault());
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    await win.loadURL('about:blank');
+    const page = win.webContents.debugger;
+    page.attach();
+    await page.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await win.loadURL(address);
+    const run = async (expression: string) => (await page.sendCommand('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }) as { result: { value?: unknown } }).result.value;
+    const late = Date.now() + 60_000;
+    for (let state: unknown; (state = await run('document.documentElement.dataset.state')) !== 'ready';) {
+      if (state === 'broken' || Date.now() > late) throw Error('This can’t be shown here.');
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    const picture = async (how: { format: 'png' } | { format: 'jpeg'; quality: number }) => Buffer.from((await page.sendCommand('Page.captureScreenshot', { ...how }) as { data: string }).data, 'base64');
+    return { win, run, picture };
+  } catch (e) { win.destroy(); throw e; }
+}
+/** `sheet`: so many moments beside each other. */
+export async function photographReel(id: string, version: string, how: { sheet?: number; at?: number } = {}, size = sizesOf({ shape: 'video' })[0]!): Promise<Electron.NativeImage> {
+  const w = await reelWindow(`${DRAWING}://${id}/${version}?still${how.sheet ? `&sheet=${how.sheet}` : ''}${how.at === undefined ? '' : `&at=${how.at}`}`, size);
+  try { return nativeImage.createFromBuffer(await w.picture({ format: 'png' })); } finally { w.win.destroy(); }
+}
+let filming: { key: string; on: ReturnType<typeof reelWindow>; gone?: ReturnType<typeof setTimeout> } | null = null;
+/** The pictures `from` up to `to` of a video. The page stays open between two calls, and goes when nothing is asked for a while. */
+export async function reelFrames(id: string, version: string, size: { width: number; height: number }, from: number, to: number, perSecond: number): Promise<Uint8Array[]> {
+  const key = `${id} ${version}`;
+  const close = () => { const f = filming; filming = null; clearTimeout(f?.gone); void f?.on.then((w) => w.win.destroy(), () => {}); };
+  if (to === 0) { if (filming?.key === key) close(); return []; }
+  if (filming && (filming.key !== key || from === 0)) throw Error('A video is being made already. Try again when it is done.');
+  filming ??= { key, on: reelWindow(`${DRAWING}://${id}/${version}?film`, size) };
+  clearTimeout(filming.gone);
+  const mine = filming, out: Uint8Array[] = [];
+  try {
+    const w = await mine.on;
+    for (let i = from; i < to; i++) {
+      await w.run(`reelAt(${i / perSecond})`);
+      out.push(new Uint8Array(await w.picture({ format: 'jpeg', quality: 92 })));
+    }
+  } catch (e) { if (filming === mine) close(); throw e; }
+  if (filming === mine) mine.gone = setTimeout(close, 60_000);
+  return out;
+}
 
 /** A long screen is pictured down to here, as a share of the window it is judged in. */
 const LONG = 3;
@@ -83,6 +143,7 @@ const LONG = 3;
  * from the window: Windows rounds a window to the scale of the screen, and cuts one that is higher than the screen, like a story.
  */
 export async function photograph(id: string, version: string, shape: Shape, sizes = sizesOf({ shape }), dark = false, view = ''): Promise<Electron.NativeImage[]> {
+  if (shape === 'video' || shape === 'music') return [await photographReel(id, version)];
   const out: Electron.NativeImage[] = [];
   for (const { width, height } of sizes) {
     const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -124,7 +185,7 @@ export const stillOf = async (id: string, version: string, dark: boolean): Promi
 
 /** What the agent sees of its drawing: each size by day, and the first one by night when it has a night look. */
 export const shotsOf = async (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind): Promise<Shot[]> =>
-  [...await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) })), ...(night ? await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) }).slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
+  shape === 'music' ? [] : [...shape === 'video' ? [await photographReel(id, version, { sheet: 9 }, { width: 1280, height: 744 })] : await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) })), ...(night ? await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) }).slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
 
 const PER_SECOND = 30, SHORTEST = 2, LONGEST = 12;
 

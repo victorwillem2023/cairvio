@@ -14,7 +14,7 @@ export const NO_3D = 'This computer can’t show 3D here.';
 const MOST_UNDO = 40;
 const KEPT = /^a\/[\da-f]{16}\.\w+$/;
 /** What can stand beside a drawing. An SVG is only ever shown as a picture, where nothing in it runs. */
-export const KINDS: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
+export const KINDS: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', flac: 'audio/flac' };
 
 /**
  * The drawings of all projects, each in a folder of the program's own. Nothing of a drawing is in the project until the person
@@ -79,7 +79,7 @@ export class Studio {
     if (!ext || !KINDS[ext]) throw Error('This isn’t there.');
     return { bytes: await readFile(join(this.folder, id, 'a', name)), kind: KINDS[ext] };
   }
-  /** A drawing is a page; a 3D scene or a sprite is a file of plain data. */
+  /** A drawing is a page; a 3D scene, a sprite, a video or music is a file of plain data. */
   private named(id: string, version: string): string { return `${version}.${TIDY[this.get(id).shape] ? 'json' : 'html'}`; }
   file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, this.named(id, version)); }
   html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }

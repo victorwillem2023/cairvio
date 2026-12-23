@@ -31,6 +31,7 @@ export const GUARD_PATHS = [
   '.codex/hooks.json',
   '.agents/hooks.json',
   '.opencode/plugins/stop-points.js',
+  '.pi/extensions/stop-points.js',
   '.cairvio/glue.json',
   '.cairvio/guard-settings.json',
 ];
@@ -44,6 +45,7 @@ export function homeGuards(env = process.env, home = homedir()) {
   return [
     path(env.CLAUDE_CONFIG_DIR || `${home}/.claude`, 'settings.json'),
     path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
+    path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'extensions/cairvio-stop-points.js'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
     // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin'),

@@ -5,12 +5,14 @@ import * as claude from './claude.mjs';
 import * as codex from './codex.mjs';
 import * as opencode from './opencode.mjs';
 import * as antigravity from './antigravity.mjs';
+import * as pi from './pi.mjs';
 
 export const ADAPTERS = new Map([
   ['claude', claude],
   ['codex', codex],
   ['opencode', opencode],
   ['antigravity', antigravity],
+  ['pi', pi],
 ]);
 
 export const SUPPORTED_AGENTS = [...ADAPTERS.keys()];

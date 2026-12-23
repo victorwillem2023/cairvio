@@ -16,7 +16,7 @@ function computer(t) {
   const home = join(dir, 'me');
   const env = { ...process.env, HOME: home, USERPROFILE: home, CAIRVIO_HOME: join(home, '.cairvio'), GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig') };
   for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
-  for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME']) delete env[k];
+  for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'XDG_CONFIG_HOME']) delete env[k];
   const app = join(dir, 'app');
   const other = join(dir, 'other');
   for (const d of [home, join(app, 'src'), other]) mkdirSync(d, { recursive: true });
@@ -42,25 +42,27 @@ test('the computer gets stop points and shortcuts for each agent, keeps what is 
   writeFileSync(join(home, '.agents/skills/work/SKILL.md'), 'my own work skill\n');
 
   assert.equal(run(dir, ['computer', '--check', '--agents', 'claude']).status, 1);
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--dry-run');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,pi', '--dry-run');
   assert.deepEqual(json(claude), mine, 'a preview writes nothing');
 
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode');
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--check');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,pi');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,pi', '--check');
   const now = json(claude);
   assert.equal(now.model, 'opus');
   assert.equal(now.hooks.PreToolUse[0].hooks[0].command, 'my-own-check');
   assert.ok(now.hooks.PreToolUse.some(g => g.hooks[0].command === 'cairvio stop-points --everywhere --tool || exit 2'));
   assert.match(readFileSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js'), 'utf8'), /'--everywhere', flag/);
+  assert.match(readFileSync(join(home, '.pi/agent/extensions/cairvio-stop-points.js'), 'utf8'), /'--everywhere', flag/);
   assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
   assert.ok(existsSync(join(home, '.agents/skills/build/SKILL.md')));
-  const again = JSON.parse(ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--json'));
+  const again = JSON.parse(ok(dir, 'computer', '--agents', 'claude,codex,opencode,pi', '--json'));
   assert.deepEqual([again.changed, again.skills], [[], 0], 'a second time changes nothing');
 
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,pi', '--remove');
   assert.deepEqual(json(claude), mine);
   assert.equal(existsSync(join(home, '.codex/hooks.json')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js')), false);
+  assert.equal(existsSync(join(home, '.pi/agent/extensions/cairvio-stop-points.js')), false);
   assert.equal(existsSync(join(home, '.claude/skills/build')), false);
   assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
 });
@@ -106,7 +108,7 @@ test('taking cairvio.json away does not open the project', t => {
 
 test('a project that keeps its stop points on the computer loses its own copies, and checks the computer instead', t => {
   const { home, app, run, ok, commit, claude } = computer(t);
-  ok(app, 'init', '--agents', 'claude,codex,opencode');
+  ok(app, 'init', '--agents', 'claude,codex,opencode,pi');
   const own = json(join(app, '.claude/settings.json'));
   writeFileSync(join(app, '.claude/settings.json'), JSON.stringify({ ...own, permissions: { deny: ['Bash(rm:*)'] } }));
   const doc = json(join(app, 'cairvio.json'));
@@ -115,14 +117,15 @@ test('a project that keeps its stop points on the computer loses its own copies,
   assert.equal(early.status, 1);
   assert.match(early.stderr, /claude has no stop points on this computer/);
   assert.ok(existsSync(join(app, '.codex/hooks.json')), 'nothing is taken out while the computer has none');
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,pi', '--no-skills');
   ok(app, 'sync');
   assert.deepEqual(json(join(app, '.claude/settings.json')), { permissions: { deny: ['Bash(rm:*)'] } });
   assert.equal(existsSync(join(app, '.codex')), false);
   assert.equal(existsSync(join(app, '.opencode')), false);
+  assert.equal(existsSync(join(app, '.pi')), false);
   assert.match(readFileSync(join(app, 'AGENTS.md'), 'utf8'), /cairvio:rules/);
   commit();
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,pi', '--remove');
 
   const without = run(app, ['sync', '--check']);
   assert.equal(without.status, 1);
@@ -130,7 +133,7 @@ test('a project that keeps its stop points on the computer loses its own copies,
   assert.equal(run(app, ['harness', '--check']).status, 1);
   assert.equal(run(app, ['sync', '--check'], undefined, { CI: 'true' }).status, 0, 'GitHub has no agents to look at');
 
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,pi', '--no-skills');
   ok(app, 'sync', '--check');
   ok(app, 'harness', '--check');
   ok(app, 'doctor');

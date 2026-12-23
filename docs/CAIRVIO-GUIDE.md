@@ -62,7 +62,7 @@ cairvio skill install --user --agents codex --dry-run
 cairvio skill install --user --agents codex
 ```
 
-Use `claude`, `codex`, `opencode` or `antigravity`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
+Use `claude`, `codex`, `opencode`, `antigravity` or `pi`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
 
 - For a walkthrough, ask **“Run `cairvio skill show setup` and follow it with me.”**
 - For available skills, run `cairvio skill list`. To read one, run `cairvio skill show review`.

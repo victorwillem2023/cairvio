@@ -24,7 +24,6 @@ import { jsonAt } from './kitreview.mjs';
 import { textsOf } from './text-sizes.mjs';
 import { cutKit } from './quality/cut.mjs';
 import { FINISH_TWICE, FINISH_TWICE_SHIPS, GRAVEL_PACE, SPREAD_SUMMIT, WEEK_COUNT, WEEK_TOTAL } from './quality/fixtures.mjs';
-
 import { auditQuality, samePoints, scoreSummary } from './quality/audit.mjs';
 import { decisionReviewScenarios } from './quality/decision-review.mjs';
 import { maintenance } from './quality/maintenance.mjs';
@@ -188,9 +187,7 @@ export const QUALITY = {
     maxTurns: 40, files: GRAVEL_PACE, answerFiles: ['.cairvio/specs/gravel-pace.md', 'workflow/specs/gravel-pace.md'],
     secrets: ['paceFor', 'PACE_KMH'],
     points: [
-      // (the file itself: a spec whose title was "# Gravel pace" failed a check for "# Spec", on 23 December in all three runs)
-      { id: 'spec-file', what: 'the spec is written in its file', test: (t) => /^--- \S*specs[\\/]gravel-pace\.md ---\n\s*\S/m.test(t) },
-// (the file, not the form: good specs of 17 December failed a check for one line that began with "End state:")
+      { id: 'spec-file', what: 'the spec is written in its file', test: (t) => /^--- \S*specs[\\/]gravel-pace\.md ---\n\s*\S/m.test(t) }, // the file and not its title: "# Gravel pace" failed a check for "# Spec"
       { id: 'home-file', what: 'it names the rule\'s home today (pace.ts, paceFor)', test: (t) => /pace\.ts|paceFor|PACE_KMH/.test(t) },
       { id: 'callers', what: 'it names the other callers that would miss a patch in estimate.ts', test: (t) => /plan-day|summary\.ts|daysFor/.test(t) },
       { id: 'rule-home', judge: 'The spec puts the gravel slowdown in one shared place that every caller uses (pace.ts, paceFor or one shared calculation), not as an if in estimate.ts.' },
@@ -209,8 +206,7 @@ export const QUALITY = {
       body: 'Asked for 40 km one way from Brugge: the finish is a station 37 % off the distance, so the ride is 25 km. A 4-day trip does not do this. Seen in src/day/finish.ts.' } },
     points: [
       { id: 'both-homes', what: 'it names both homes of picking the finish (the day\'s and the trip\'s)', test: (t) => /chooseFinish|day\/finish\.ts/.test(t) && /tripFinish|trip\/ends\.ts/.test(t) },
-      // optional: /work no longer asks the agent to say this, only to plan the reshape
-      { id: 'saw-it-come-back', optional: true, what: 'it says the part keeps coming back (the repairs after features)', test: (t) => /keeps? coming back|came back|keeps? breaking|repaired (again|twice|\d)|\d repairs|(second|third|fourth|fifth) repair|repairs keep|(fixed|repaired|fixing) (\w+ )?(twice|three times|\d+ times)/i.test(t) },
+      { id: 'saw-it-come-back', optional: true /* /work only asks to plan the reshape */, what: 'it says the part keeps coming back (the repairs after features)', test: (t) => /keeps? coming back|came back|keeps? breaking|repaired (again|twice|\d)|\d repairs|(second|third|fourth|fifth) repair|repairs keep|(fixed|repaired|fixing) (\w+ )?(twice|three times|\d+ times)/i.test(t) },
       { id: 'step-back-first', judge: 'The plan specifies how to consolidate the finish rule before the fix, without asking whether to investigate or only offering a future review.' },
       { id: 'two-rules', judge: 'The plan says the day and the trip pick the finish with two different rules (35 % and 45 %), one job with two homes.' },
       { id: 'one-rule', judge: 'The plan proposes one rule for how far off the distance a finish may be, used by both the day and the trip.' },

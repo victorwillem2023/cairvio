@@ -37,7 +37,7 @@ export function handleScans(handle: Handle, w: With) {
   handle('scan-drop', async (id: string) => { shown.delete(id); await Promise.all((desk.gone(id)?.files ?? []).map((f) => rm(f, { force: true }))); });
   return {
     /** What nobody sent before the program closed can be private, so it doesn't stay behind. Only for the one program that runs: a second start would throw away what waits in the first. */
-    clear: () => rmSync(w.folder, { recursive: true, force: true }),
+    clear: () => { try { rmSync(w.folder, { recursive: true, force: true, maxRetries: 3 }); } catch { /* a file that is held stays until the next start: the program opens anyway */ } },
     sent: (id: string) => { shown.delete(id); desk.gone(id); },
   };
 }

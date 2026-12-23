@@ -10,6 +10,9 @@ import { AS_IS, keepScan, nameOf } from '../src/engine/scan';
 import { moveTo, practiceWay, ScanDesk } from '../src/engine/scandesk';
 import { findPaper, flatten, scanPage, type Corners } from '../src/engine/scanpage';
 import { stepFor } from '../src/engine/steps';
+import { handleScans } from '../src/main/scan';
+
+vi.mock('electron', () => ({ nativeImage: {} }));
 
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
 const folder = () => join(mkdtempSync(join(tmpdir(), 'cairvio-')), POINTED_FOLDER);
@@ -125,6 +128,15 @@ describe('what a phone sends', () => {
     expect((await fetch(url)).status).toBe(200);
     expect((await fetch(new URL('/', url))).status).toBe(404);
   });
+});
+
+it('a folder with scans that can’t be emptied never keeps the program from starting', () => {
+  const at = folder(), on = (where: string) => handleScans(() => undefined, { folder: where } as never);
+  mkdirSync(at, { recursive: true });
+  on(at).clear();
+  expect(existsSync(at)).toBe(false);
+  // no system takes this name, so the removal itself throws
+  expect(() => on(`${at}\0`).clear()).not.toThrow();
 });
 
 describe('what the agent hears', () => {

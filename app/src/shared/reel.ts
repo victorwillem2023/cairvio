@@ -130,7 +130,8 @@ function drawnBy(whom: string, every: Drawn[]): Drawn[] {
   const hit = new Set<Drawn>(), tags = new Set<string>(), classes = new Set<string>(), ids = new Set<string>();
   for (const one of whom.split(',')) {
     const last = one.trim().split(/[\s>+~]+/).at(-1)!.replace(/:.*|\[.*/s, '');
-    if (!last || last === '*' || /^(?:from|to|[\d.]+%)$/.test(last)) return every;
+    // another alphabet, a namespace or a percentage: what isn't read whole could be found too little
+    if (!last || /[^\w.#-]/.test(last) || /^(?:from|to)$/.test(last)) return every;
     // one name of it is enough to look for: that finds a few too many and never too few
     const id = /#([\w-]+)/.exec(last)?.[1], cls = /\.([\w-]+)/.exec(last)?.[1], tag = /^[a-zA-Z][\w-]*/.exec(last)?.[0];
     if (id) ids.add(id); else if (cls) classes.add(cls); else if (tag) tags.add(tag); else return every;

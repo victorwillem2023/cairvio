@@ -100,6 +100,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on
   main, and lays them beside a month ago. Blue is new since then. The slider reads the same from earlier commits. "Try to break it" adds one line to
   the picture only and lets Cairvio's own check judge it, so no file changes.
+- **Your projects are found too.** `src/engine/nearby.ts` looks for folders with git in them, in your own folder, beside the projects you opened and
+  on the drives of this computer, each time you open a project. It reads names of folders, never files, and doesn't start git. It skips where programs keep their
+  own things, goes five folders deep and stops after 15 seconds. "Choose a folder" opens anything it didn't find.
 - **Linked repos are found, not set up.** `src/engine/linked.ts` reads a project's packages and the table in its README for repos of the
   same owner, and looks for their folders beside it. "Is out" means a newer version tag in that folder, not yet used by the project.
 - **The collection keeps a copy.** Once a session got long, the agent's own saved session no longer gives back its oldest pictures. So

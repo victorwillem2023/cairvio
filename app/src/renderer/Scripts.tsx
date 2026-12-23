@@ -4,7 +4,7 @@ import { Icon } from './Icon';
 
 const { cairvio } = window;
 const why = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-const day = (at: number) => { const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000); return days <= 0 ? 'today' : days === 1 ? 'yesterday' : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }); };
+export const day = (at: number) => { const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000); return days <= 0 ? 'today' : days === 1 ? 'yesterday' : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }); };
 const RISK: Record<Risk, [chip: string, asks: string]> = {
   deletes: ['Deletes things', 'It deletes things.'], publishes: ['Puts things online', 'It puts things online.'], sends: ['Sends things', 'It sends things to another service.'], data: ['Changes data', 'It changes saved data.'], unseen: ['', 'Cairvio can’t see what it does.'],
 };

@@ -611,6 +611,12 @@ function engine(path: string) {
 }
 
 /** A small made-up project to practise in, so nothing real can be touched. It has the stop points on, like a real Cairvio project. */
+/** A folder with projects the practice window doesn't know yet, so there is something to find. */
+export function practiceNearby(folder: string): string {
+  for (const name of ['Dinner planner', 'Garden diary', 'Quiz night']) if (!existsSync(join(folder, name))) practiceProject(join(folder, name));
+  return folder;
+}
+
 /** How the practice app grew: which folder came how many days ago. */
 const GREW: [days: number, folder: string, name: string][] = [[84, 'src/core', 'feat: distances'], [66, 'src/server', 'feat: a first server'], [41, 'src/web', 'feat: the list of routes'], [18, 'src/races', 'feat: races']];
 /** The look before the signpost came. */

@@ -11,6 +11,7 @@ import { Find } from './Find';
 import { Goes } from './Goes';
 import { Icon } from './Icon';
 import { Ideas } from './Ideas';
+import { Nearby, Opening } from './Nearby';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
@@ -80,9 +81,11 @@ export function App() {
     const starting = starts.some((s) => s.path === to && !s.done);
     setPlace((now) => (starting ? 'start' : now === 'start' ? 'board' : now));
   }, [starts]);
-  const addProject = useCallback(async () => {
-    const p = await cairvio.addProject();
+  const [opening, setOpening] = useState(false);
+  const addProject = useCallback(async (found?: string) => {
+    const p = await cairvio.addProject(found);
     if (!p) return;
+    setOpening(false);
     setProjects(await cairvio.projects());
     go(p.path);
   }, [go]);
@@ -118,10 +121,10 @@ export function App() {
   const [drawn, setDrawn] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setFinding((f) => !f); } };
+    const key = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!opening) setFinding((f) => !f); } };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, []);
+  }, [opening]);
 
   const [ownWhy, setOwnWhy] = useState('');
   /** Cairvio changes Cairvio: a live copy of it opens beside a talk, and this window stays as it is. */
@@ -150,8 +153,9 @@ export function App() {
         <img src={logo} alt="" width="86" height="96" />
         <span className="wordmark">CAIRVIO</span>
         <h1>What do you want to work on?</h1>
-        <p>Pick the folder of a project you have, or start one with a few questions.</p>
-        <div className="choices"><button className="button main" onClick={addProject}>Open a project</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button></div>
+        <p>Pick a project you have, or start one with a few questions.</p>
+        <Nearby onOpen={addProject} />
+        <div className="choices"><button className="button" onClick={() => void addProject()}>Choose a folder</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button></div>
       </main>
     );
   }
@@ -165,10 +169,11 @@ export function App() {
     <div className="shell">
       <Sidebar
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={unmade ? [] : linked} onLinked={openLinked} sessions={sessions} openId={openId}
-        onProject={go} onAdd={addProject} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
+        onProject={go} onAdd={() => setOpening(true)} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
+      {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}
       {finding && <Find project={project} projects={projects.map(named)} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
         {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={linked} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />)

@@ -104,3 +104,10 @@ test('the hook files stay safe on the line after a folder that ends in a backsla
   for (const c of ['cd .claude\\\nrm settings.json', 'Push-Location .claude\\\r\nRemove-Item settings.json', 'ls src\\\nRemove-Item -Recurse .claude', 'rm -rf \\\n .claude']) assert.match(ownersOnly(c, { standalone: true }) ?? '', /\.claude\/settings\.json/, c);
   for (const c of ['ls src\\\ncat .claude/settings.json', 'cd .claude\\\nls', 'ls src\\\nrm dist/a.js']) assert.equal(ownersOnly(c, { standalone: true }), null, c);
 });
+
+test('the hook files stay safe in a block, in PowerShell and in Bash', () => {
+  for (const c of ['if ($?) { Remove-Item -Recurse .claude }', 'if ($?) {rm -r .claude}', 'if ($?) { cd .claude; rm settings.json }', 'if (Test-Path "a b") { Remove-Item .claude -Recurse }', 'if ($a) { ls } else { rm -r .claude }',
+    'if true; then rm -rf .claude; fi', 'for f in a; do rm -rf .claude; done']) assert.match(ownersOnly(c, { standalone: true }) ?? '', /\.claude\/settings\.json/, c);
+  for (const c of ['if ($?) { ls .claude }', 'git commit -m "x { rm -rf .claude }"', 'if ($?) { rm -r dist }', 'rm "${HOME}/x"']) assert.equal(ownersOnly(c, { standalone: true }), null, c);
+  assert.match(deniedShell('if true; then git push --force; fi') ?? '', /force-pushing/);
+});

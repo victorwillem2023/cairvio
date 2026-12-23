@@ -1,7 +1,7 @@
 // Which shell commands wait for the owner's word or touch the owner's files (stop-points.mjs). Apart from owner-words.mjs, so an
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
 import { basename, resolve } from 'node:path';
-import { ENV_PRE, insides, joined, shellSegments, shellTokens } from './shell-words.mjs';
+import { blocksOf, ENV_PRE, insides, joined, shellSegments, shellTokens } from './shell-words.mjs';
 import { WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
@@ -71,9 +71,6 @@ function takesCairvioOff(seg) {
   if (/^cairvio$/i.test(name)) return rest.includes('--leave');
   return RUNS_TEXT.test(name) && (/uninstall(?:\\? cairvio|[^\s"']*[*?])/i.test(seg) || (/cairvio(?:\.exe)?\b/i.test(seg) && /--leave\b/.test(seg)));
 }
-
-/** What stands in the blocks of a command: `if ($?) { git push }` is how Windows PowerShell writes &&. A bracket in a message is none. */
-const blocksOf = (seg) => [...seg.matchAll(/\{\s*/g)].filter((m) => !/["']/.test(seg.slice(0, m.index))).map((m) => seg.slice(m.index + m[0].length));
 
 /**
  * Shell commands no agent may run whatever the owner said (mirrors .claude/settings.json's deny list for agents without

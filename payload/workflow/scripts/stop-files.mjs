@@ -2,7 +2,7 @@
 // points hang on, and the plugins the owner switched on (stop-points.mjs, stop-shell.mjs).
 import { homedir } from 'node:os';
 import { basename, posix } from 'node:path';
-import { ENV_PRE, joined, shellSegments, shellTokens } from './shell-words.mjs';
+import { blocksOf, ENV_PRE, joined, shellSegments, shellTokens } from './shell-words.mjs';
 
 // the owner's own files: the sign-off record, its signers, and this script's note; each by where it lives, so a glob is judged
 // by whether it could name it there
@@ -128,7 +128,7 @@ function guardReachedAsRead(command) {
   };
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
-  for (const raw of shellSegments(command)) {
+  for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) {
     const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
     const toks = shellTokens(seg);
     while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
@@ -139,7 +139,7 @@ function guardReachedAsRead(command) {
       continue;
     }
     const redirects = [...seg.matchAll(/>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
-    const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(/\)+$/, '')));
+    const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
     if (!LOOKS.test(verb)) for (const p of paths) for (const g of [record, bin]) if (reaches(p, g)) found.add(g);
     if (code && RUNS_CODE.test(verb)) found.add(record);

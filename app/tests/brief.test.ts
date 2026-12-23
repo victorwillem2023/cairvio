@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { BRIEF_FILE, CORRECTED, corrected, takeBrief, toBrief } from '../src/engine/brief';
+import { BRIEF_FILE, CORRECTED, corrected, keptOwn, takeBrief, toBrief } from '../src/engine/brief';
 import { productPage, wishesPrompt } from '../src/engine/starting';
 import { Session, type Tools } from '../src/engine/session';
 import type { SessionInfo, Start } from '../src/shared/types';
@@ -103,4 +103,11 @@ it('passes on as typed only what came from a box for the person’s own words', 
   await expect.poll(() => s.info.state).not.toBe('working');
   expect(typed).toEqual(['I hate  pop-ups.']);
   s.close();
+});
+
+it('keeps a line the person corrected when the idea is thought over again', () => {
+  const found = { for: 'guess 2', good: 'guess 2', not: 'guess 2' };
+  expect(keptOwn({ for: 'my own words', good: 'guess', not: 'guess', own: ['for'] }, found)).toEqual({ ...found, for: 'my own words', own: ['for'] });
+  expect(keptOwn({ for: 'guess', good: 'guess', not: 'guess' }, found)).toEqual(found);
+  expect(keptOwn(undefined, found)).toEqual(found);
 });

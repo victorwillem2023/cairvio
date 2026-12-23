@@ -32,6 +32,9 @@ export const briefHint = (file: string): string => `When they ask for something 
 /** Said when the person corrected it. The lines stand in a file, because an agent wrote the first ones. */
 export const CORRECTED = 'I corrected the brief. Go by this one from here. When a plan still waits for my yes, change that plan and show it to me again before you build.';
 const CALLED = { for: 'What it is for', good: 'What good looks like', not: 'What it must not become' } as const;
+/** A new guess never goes over a line the person corrected. */
+export const keptOwn = (was: Brief | undefined, found: Brief): Brief => (was?.own?.length ? { ...found, ...Object.fromEntries(was.own.map((k) => [k, was[k]])), own: was.own } : found);
+
 /** The lines that are the person's own. The others are a guess of an agent, and never count as something they asked. */
 export const ownLines = (b: Brief) => (b.own ?? []).map((k) => `${CALLED[k]}: ${b[k]}`).join('\n');
 /** What changed in it, or null when nothing did. */

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import type { Brief, Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
-import { corrected, toBrief } from './brief';
+import { corrected, keptOwn, toBrief } from './brief';
 import { coloursOf } from './taste';
 import { git } from './changes';
 import { putStopPoints } from './computer';
@@ -256,7 +256,7 @@ export class Starts {
       const s = this.all.find((x) => x.id === id);
       // once it is being made its pages say what comes first, and a late idea would change that
       if (s?.wishes?.length && (!found.wishes.length || s.path || s.doing || s.answers.first !== undefined)) return;
-      if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name, ...(found.brief ? { brief: found.brief } : {}) });
+      if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name, ...(found.brief ? { brief: keptOwn(s.brief, found.brief) } : {}) });
     });
   }
   /** The person corrects a line of it. Once the project is made it stands in its pages, and changes there. */

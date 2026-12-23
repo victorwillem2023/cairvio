@@ -103,6 +103,12 @@ test('a project can have a settings file in a folder called agent, or a hooks fi
   for (const c of ['echo x > ~/.pi/agent/settings.json', 'sed -i s/a/b/ ~/.gemini/config/hooks.json', 'cd && echo x > .pi/agent/settings.json', 'cd ~/.pi && echo x > agent/settings.json']) assert.equal(verdict(c, {}).ok, false, `expected refusal for: ${c}`);
 });
 
+test('a wildcard or a line of code that takes a hook file away is refused like its name', () => {
+  for (const c of ['rm ~/.pi/agent/extensions/*', 'rm -rf ~/.claude/*', 'rm ~/.claude/set*.json', 'rm -rf ~/.cairvio/*', 'cd ~/.codex && rm *.json', 'mv ~/.codex/* /tmp/x',
+    `node -e "require('fs').rmSync(require('os').homedir()+'/.pi/agent/extensions/cairvio-stop-points.js')"`, `python3 -c "import os; os.remove('/x/.claude/settings.json')"`]) assert.equal(verdict(c, {}).ok, false, `expected refusal for: ${c}`);
+  for (const c of ['rm ~/.claude/projects/old/*', 'rm -rf dist/*', 'rm *.log', 'rm src/config/*', 'ls ~/.claude/*', 'cat ~/.pi/agent/extensions/*', `node -e "require('fs').rmSync('dist')"`]) assert.equal(verdict(c, {}).ok, true, `expected no refusal for: ${c}`);
+});
+
 test('only the owner switches a plugin on or takes one away, and reading one or writing about it is fine', () => {
   const was = process.env.CAIRVIO_HOME, refused = c => assert.equal(verdict(c, {}).ok, false, `expected refusal for: ${c}`), free = c => assert.equal(verdict(c, {}).ok, true, `expected no refusal for: ${c}`);
   // a one-letter folder would be a drive on Windows

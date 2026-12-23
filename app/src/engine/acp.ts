@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -481,6 +482,9 @@ class Run {
       const tools = c ? toolsOf(c) : [];
       if (!tools.length) { reply(no); return; }
       const [t] = tools as [{ name: string; input: Json }];
+      // where a command runs is part of what the person says yes to
+      const raw = obj(obj(p.toolCall).rawInput), at = str(raw.workdir) || str(raw.Cwd) || str(raw.cwd), home = this.options.cwd ?? process.cwd();
+      if (t.name === 'Bash' && at && resolve(home, at) !== resolve(home)) t.input = { ...t.input, command: `cd "${at}" && ${str(t.input.command)}` };
       if (tools.length > 1) t.input = { ...t.input, file_path: tools.map((x) => str(x.input.file_path)).join('\n') };
       // a yes for good is kept here and not by the agent, so it ends with this session and is never wider than what was shown
       const key = t.name === 'Edit' || t.name === 'Write' ? `${c!.kind} ${t.name} ${str(t.input.file_path)}` : `${t.name} ${JSON.stringify(t.input)}`;

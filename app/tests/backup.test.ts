@@ -273,7 +273,7 @@ test('a plugin comes back switched off, until the person says yes on this comput
   for (const name of ['x', 'y']) await ask(a, 'add', join(a.home, 'made', name));
   const [x, y] = await list(a);
   // the marks of an agent are taken away, as the window does
-  for (const k of ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT']) vi.stubEnv(k, undefined);
+  for (const k of ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT']) vi.stubEnv(k, undefined);
   await ask(a, 'on', 'x', '--everywhere', '--as', x!.print); await ask(a, 'on', 'y', '--everywhere', '--as', y!.print);
   expect((await list(a)).map((p) => p.state)).toEqual(['on', 'on']);
   await backUp(folder, 'PC a1b2', at(a));

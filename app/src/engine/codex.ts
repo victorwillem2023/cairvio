@@ -392,8 +392,9 @@ class Run {
         return;
       }
       case 'item/fileChange/requestApproval': {
-        const files = ((this.changes.get(str(p.itemId))?.changes as { path: string; diff: string }[] | undefined) ?? []);
-        server.answer(id, { decision: decision(await may('Edit', { file_path: files.map((f) => f.path).join('\n') || str(p.grantRoot), diff: files.map((f) => f.diff).join('\n') }, true)) });
+        const files = ((this.changes.get(str(p.itemId))?.changes as { path: string; diff: string; kind?: { move_path?: string | null } }[] | undefined) ?? []);
+        // a file can move along with its change, and where it lands needs the yes too
+        server.answer(id, { decision: decision(await may('Edit', { file_path: files.flatMap((f) => [f.path, ...(f.kind?.move_path ? [f.kind.move_path] : [])]).join('\n') || str(p.grantRoot), diff: files.map((f) => f.diff).join('\n') }, true)) });
         return;
       }
       case 'item/tool/requestUserInput': {

@@ -29,7 +29,7 @@ const QUALITY_CHECKS = new Set([
   'quality', 'rules', 'lint', 'unused', 'audit', 'starts', 'page weight', 'speed', 'style drift', 'infra',
 ]);
 const SAFETY_STOPS = ['secrets', 'leaks', 'signoff', 'loosened', 'migrations', 'ai', 'image', 'network', 'licences', 'packages', 'typecheck', 'tests'];
-const AGENT_ENV_VARS = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT'];
+const AGENT_ENV_VARS = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
 
 const isPlainObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const deepEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);

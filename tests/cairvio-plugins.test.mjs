@@ -11,7 +11,7 @@ import { MCP_SCHEMA, PLUGIN_SCHEMA, readPlugin, reach } from '../src/plugin-form
 import { editVerdict, verdict } from '../payload/workflow/scripts/stop-points.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
-const AGENT = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT'];
+const AGENT = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
 const put = (dir, files) => { for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), typeof text === 'string' ? text : JSON.stringify(text)); } };
 const skill = (name, body = 'Do it.') => `---\nname: ${name}\ndescription: Helps with ${name}.\n---\n\n${body}\n`;
 const plugin = (more = {}) => ({ 'plugin.json': { $schema: PLUGIN_SCHEMA, name: 'mine', version: '1.0.0', description: 'My own.' }, 'skills/recipes/SKILL.md': skill('recipes'), ...more });

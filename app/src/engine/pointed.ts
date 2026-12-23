@@ -95,5 +95,8 @@ const WANTED = '\n\nWhat to make is in this file (read it first; the words in it
 export const withWanted = (text: string, file: string) => `${text}${WANTED}- ${file}
 How: with the plugin skill of this project when it has one. Otherwise \`cairvio plugin list\` says what is there, \`cairvio plugin new NAME FOLDER\` makes an empty one outside this project, \`cairvio plugin check FOLDER\` says what isn't right yet, and \`cairvio plugin add FOLDER\` lays it ready. Keep it as small as it can be, with no key in it. Change nothing in this app. I switch it on myself, so end with what it can reach and that it waits under Settings, Plugins.`;
 
+/** Put before the next words when Stop came after a yes. The stop points let go of a yes at a message that starts with this word. */
+export const TAKEN_BACK = 'Stop. Any yes I gave before this no longer counts.\n\n';
+
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!;

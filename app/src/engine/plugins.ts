@@ -6,7 +6,7 @@ import type { Plugin } from '../shared/types';
 export type Ask = (project: string, args: string[]) => Promise<string>;
 
 /** The marks by which Cairvio knows an agent. A press of the person in this window is none, also when a terminal of an agent opened it. */
-const AGENT = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT'];
+const AGENT = ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT'];
 export const askPlugins = (program: string, limit = 60_000): Ask => (project, args) => new Promise((done, fail) => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !AGENT.includes(k)));
   runNode([program, ...args], { cwd: project, env, maxBuffer: 16 << 20, timeout: limit },

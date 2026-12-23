@@ -111,6 +111,17 @@ describe('an agent over ACP', () => {
     f.s.close();
   });
 
+  it('says in which folder a command runs, and a yes for good to it holds only there', async () => {
+    const there = (id: string, workdir: string) => ({ ask: { method: 'session/request_permission', params: { ...permission(id, '').ask.params, toolCall: { toolCallId: id, name: 'bash', title: 'rm -rf data', kind: 'execute', status: 'pending', rawInput: { command: 'rm -rf data', workdir } } } } });
+    const f = session({ turns: [[there('c1', '/p/app'), there('c2', '/p/other')]] });
+    f.s.say('go');
+    const v = await f.until('allow');
+    expect(v.question).toMatchObject({ detail: 'cd "/p/app" && rm -rf data' });
+    await f.s.answer(v.question!.id, ['always']);
+    await vi.waitFor(() => expect(f.s.view().question).toMatchObject({ detail: 'cd "/p/other" && rm -rf data' }), { timeout: 10_000 });
+    f.s.close();
+  });
+
   it('a yes for good to one file isn’t one to another, or to deleting it', async () => {
     const change = (id: string, kind: string, path: string) => ({ ask: { method: 'session/request_permission', params: { ...permission(id, '').ask.params, toolCall: { toolCallId: id, name: kind, title: path, kind, status: 'pending', rawInput: { path }, locations: [{ path }] } } } });
     const f = session({ turns: [[change('c1', 'edit', '/p/a.ts'), change('c2', 'edit', '/p/a.ts'), change('c3', 'edit', '/p/.git/hooks/pre-commit'), change('c4', 'delete', '/p/a.ts')]] });

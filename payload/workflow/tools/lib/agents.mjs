@@ -22,6 +22,7 @@ export function detectAgent(env = process.env) {
   if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return 'claude';
   if (env.CODEX_THREAD_ID || env.CODEX_SANDBOX || env.CODEX_CI) return 'codex';
   if (env.OPENCODE || env.OPENCODE_CLIENT) return 'opencode';
+  if (env.PI_SESSION_ID) return 'pi';
   if (env.GEMINI_CLI) return 'gemini';
   return null;
 }

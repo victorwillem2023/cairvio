@@ -18,7 +18,7 @@ function makeProject(t) {
   mkdirSync(repo, { recursive: true });
   const env = { ...process.env, CAIRVIO_HOME: home, GIT_CONFIG_GLOBAL: join(tmp, 'empty.gitconfig') };
   for (const k of Object.keys(env)) {
-    if ((k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') || ['CLAUDECODE', 'CODEX_SANDBOX', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT', 'CI', 'NODE_TEST_CONTEXT'].includes(k)) {
+    if ((k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') || ['CLAUDECODE', 'CODEX_SANDBOX', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'PI_SESSION_ID', 'CAIRVIO_AGENT', 'CI', 'NODE_TEST_CONTEXT'].includes(k)) {
       delete env[k];
     }
   }

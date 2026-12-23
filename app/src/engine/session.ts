@@ -7,7 +7,7 @@ import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
+import { TAKEN_BACK, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -108,14 +108,12 @@ const TAKE = (from: string) => `Go on with this work where ${from} stopped. Chec
 /** Said by the button under a drawing. */
 const LIKE_THIS = 'Yes, build it like the drawing I picked. It is the design to follow, so no other versions of it first.';
 
+const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
 /**
- * After a restart a yes in what was never heard has to be given again. Only Claude is told who said something, so the others would
- * take these words for a new one: they get them in a file.
+ * A yes in what was never heard has to be given again when the program itself says it once more. The stop points take whatever
+ * reaches an agent as typed, so it gets these words in a file.
  */
-const oldYes = ({ text, person }: { text: string; person: boolean }, agent: Agent) => {
-  const said = saidInPrompt(withoutPointed(text));
-  return !person && agent !== 'claude' && (said.commit || said.push);
-};
+const oldYes = ({ text, person }: { text: string; person: boolean }) => !person && holdsYes(text);
 
 /** Said when a session picks up again. It holds no approval, so it can never count as the owner's yes. */
 export const GO_ON = 'Continue where you stopped. Check first what is already finished, and repeat none of it.';
@@ -171,6 +169,8 @@ export class Session {
   private unheard: { text: string; person: boolean } | null = null;
   /** What the person said before a stop that came first: the agent never got it, so it goes along with their next words. */
   private untold: string | null = null;
+  /** Stop takes back a yes that came before it. The next words tell the agent and its stop points. */
+  private takenBack = false;
   private limitAt: number | undefined;
   private lastSaid = '';
   private failure: Trouble | null = null;
@@ -348,6 +348,7 @@ export class Session {
   async stop() {
     this.dropPending('The person stopped the session.');
     this.trouble = null;
+    this.takenBack = true;
     const run = this.run;
     if (run && !run.query) {
       // it hasn't started yet: what the person said is in the chat, and nothing was done with it
@@ -1076,7 +1077,13 @@ export class Session {
   private now() { return (this.tools.now ?? Date.now)(); }
 
   private send(text: string, person: boolean) {
-    if (this.untold && person && text !== this.untold && !text.startsWith('/')) text = `${this.untold}\n\n${text}`;
+    const { untold, takenBack } = this;
+    if (person && !text.startsWith('/')) {
+      const earlier = untold && text !== untold ? (holdsYes(untold) ? `What I said before I pressed Stop: “${untold.replace(/["“”]/g, '’')}”` : untold) : '';
+      if (takenBack && !holdsYes(text) && this.t.items.some((it) => it.kind === 'you' && it.text !== text && holdsYes(it.text))) text = `${TAKEN_BACK}${earlier ? `${earlier}\n\n` : ''}${text}`;
+      else if (earlier) text = `${earlier}\n\n${text}`;
+      this.takenBack = false;
+    }
     this.untold = null;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     delete this.info.wakeAt;
@@ -1302,7 +1309,7 @@ export class Session {
     this.t = add(cut(this.t), { id: this.nextId(), kind: 'hands', from, to: next.agent });
     // nothing was done yet, so the other one simply gets the same words
     const missed = unheard && unheard.text !== GO_ON ? unheard : null;
-    if (missed && !oldYes(missed, next.agent) && !this.t.items.some((it) => it.kind === 'work')) { this.send(missed.text, missed.person); return; }
+    if (missed && !oldYes(missed) && !this.t.items.some((it) => it.kind === 'work')) { this.send(missed.text, missed.person); return; }
     const folder = join(notes, this.info.id);
     mkdirSync(folder, { recursive: true });
     const file = join(folder, `handed-${this.now()}.json`);
@@ -1322,9 +1329,9 @@ export class Session {
   }
 
   /** Says once more what the agent never heard, or lets it go on. */
-  private again() {
-    const { unheard } = this, { notes } = this.tools;
-    if (unheard && oldYes(unheard, this.info.agent ?? 'claude')) {
+  private again(byItself = false) {
+    const { notes } = this.tools, unheard = this.unheard && { ...this.unheard, person: this.unheard.person && !byItself };
+    if (unheard && oldYes(unheard)) {
       if (!notes) { this.send(GO_ON, false); return; }
       const folder = join(notes, this.info.id), file = join(folder, `handed-${this.now()}.json`);
       mkdirSync(folder, { recursive: true });
@@ -1379,9 +1386,7 @@ export class Session {
   /** Reads the earlier conversation back before it goes on: once new steps are in, it can't be put above them anymore. */
   private async wakeUp() {
     await this.load();
-    // It says this by itself, so it holds no yes, also when the person's words had one. The others can't see who said something, so
-    // there only words without a yes in them go out.
-    if (this.info.state === 'waiting') this.send((this.info.agent ?? 'claude') !== 'claude' ? GO_ON : this.unheard?.text ?? GO_ON, false);
+    if (this.info.state === 'waiting') this.again(true);
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {

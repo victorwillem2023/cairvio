@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { askFrom } from '../src/engine/ask';
 import { clashing } from '../src/engine/beside';
 import { firstLine, toCards, whyNot } from '../src/engine/cards';
@@ -67,6 +68,24 @@ describe('one card, from plan to done', () => {
     s.say('make it blue');
     await vi.waitFor(() => { go!(); if (!sent.length) throw Error('nothing sent'); });
     expect(sent[0]!.message.content).toBe('delete things\n\nmake it blue');
+    s.close();
+  });
+
+  it('takes a yes back when the person presses Stop, also one that the agent never got', async () => {
+    let go: (() => void) | undefined;
+    const { s, sent } = begin({}, { plugins: () => new Promise((done) => { go = () => done({ servers: {}, hint: '' }); }) });
+    s.say('done, push it');
+    await vi.waitFor(() => { if (!go) throw Error('not asked yet'); });
+    await s.stop();
+    s.say('make the title smaller');
+    await vi.waitFor(() => { go!(); if (!sent.length) throw Error('nothing sent'); });
+    const words = String(sent[0]!.message.content);
+    expect(words).toContain('done, push it');
+    expect(words.endsWith('make the title smaller')).toBe(true);
+    expect(saidInPrompt(words)).toEqual({ commit: false, push: false, clear: true });
+    s.say('and the footer');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.message.content).toBe('and the footer');
     s.close();
   });
 
@@ -338,10 +357,12 @@ describe('bad days', () => {
     await vi.waitFor(() => expect(alone.sent.map((m) => m.message.content)).toEqual(['/work 7']), { timeout: 5000 });
     expect(alone.sent[0]!.origin).toBeUndefined();
     alone.s.close();
-    // Codex can't tell these words from the person's own, so by itself it never says a yes again
-    const codex = begin({ agent: 'codex', agentId: 'a', state: 'waiting', wakeAt: 1, unheard: { ...unheard, text: 'push' } });
-    await vi.waitFor(() => expect(codex.sent.map((m) => m.message.content)).toEqual([GO_ON]), { timeout: 5000 });
-    codex.s.close();
+    // the stop points take what reaches an agent for the person's own words, so by itself it never says a yes again
+    for (const agent of ['claude', 'codex'] as const) {
+      const yes = begin({ agent, agentId: 'a', state: 'waiting', wakeAt: 1, unheard: { ...unheard, text: 'push' } });
+      await vi.waitFor(() => expect(yes.sent.map((m) => m.message.content)).toEqual([GO_ON]), { timeout: 5000 });
+      yes.s.close();
+    }
     const pressed = begin({ state: 'needs-you', unheard });
     await pressed.s.load();
     await press(pressed.s, 'go-on');

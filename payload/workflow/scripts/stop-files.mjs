@@ -46,7 +46,7 @@ export function homeGuards(env = process.env, home = homedir()) {
 /** Cairvio's copies of the plugins: an agent may read them and copy from them, and only the owner takes one away. */
 export const pluginFolder = (env = process.env, home = homedir()) => posix.normalize(`${env.CAIRVIO_HOME || `${home}/.cairvio`}/plugins`.replace(/\\/g, '/')).toLowerCase();
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
-export const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append)File(?:Sync)?\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
+export const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append|copy)File(?:Sync)?\b|\b(?:rm|unlink|rename)Sync\b|\bos\.(?:remove|unlink|rename|replace)\b|\bshutil\.\w+|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
 // one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
 const segRe = (s) => (s === '**' ? '.*' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]'));
 
@@ -118,6 +118,12 @@ function guardReached(command) {
   });
   // a full path can be a folder too: all of what is in it counts
   const reaches = (path, g) => same(path, g) || (/^(?:\/|[a-z]:)/.test(g) && path.startsWith(`${g}/`));
+  // a full path with a wildcard: whether it can name one of the files, or a folder above it
+  const canName = (path, g, above) => {
+    if (!/[*?]/.test(path) || !/^(?:\/|[a-z]:)/.test(path)) return false;
+    const segs = path.split('/'), file = g.split('/');
+    return (above ? segs.length <= file.length : segs.length === file.length) && segs.every((s, i) => new RegExp(`^${segRe(s)}$`, 'i').test(file[i]));
+  };
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
   for (const raw of shellSegments(joined(command))) {
@@ -136,12 +142,12 @@ function guardReached(command) {
     if (!LOOKS.test(verb)) for (const p of paths) for (const g of [record, bin]) if (reaches(p, g)) found.add(g);
     if (code && RUNS_CODE.test(verb)) found.add(record);
     const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
-    for (const p of written) for (const g of all) if (reaches(p, g)) found.add(g);
+    for (const p of written) for (const g of all) if (reaches(p, g) || canName(p, g, false)) found.add(g);
     // copying out of a plugin is fine, and so is a skill's own script
     for (const p of PUTS_IN.test(verb) ? redirects : written) if (reaches(p, plugins)) found.add(plugins);
     if (TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) || (/^find$/i.test(verb) && /\s-delete\b|\brm\b/.test(seg))) {
       // the last path of a move is where it lands, judged below
-      for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) { for (const g of holds(p)) found.add(g); if (reaches(p, plugins)) found.add(plugins); }
+      for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) { for (const g of [...holds(p), ...[...all, plugins].filter((g) => canName(p, g, true))]) found.add(g); if (reaches(p, plugins)) found.add(plugins); }
     }
     if (PUTS_IN.test(verb) && paths.length > 1) {
       // cp -t FOLDER FILE names the folder first

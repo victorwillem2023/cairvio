@@ -95,7 +95,7 @@ export function saidAddresses(text: string): string[] {
   return [...all];
 }
 
-interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { /** It was put to sleep and is ending. */ leaving?: Promise<unknown>; /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
 /** It answers, and it is the app of this folder. */
 export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, { inside });
 /** The same page of another copy of the app. */
@@ -144,7 +144,9 @@ export class Workshop {
     // two presses at once: the second one waits for the first
     const own = !apart && inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
     // the same place as last time: what the person saved in the app belongs to its address
-    const last = this.all.get(id), was = last?.sure ? last.port : undefined;
+    const last = this.all.get(id);
+    await last?.leaving;
+    const was = last?.sure ? last.port : undefined;
     const there = own ? `http://127.0.0.1:${own}/` : '';
     const taken = Boolean(there) && await answers(there);
     // another project can have the same port: then this one gets another
@@ -208,7 +210,11 @@ export class Workshop {
     if (this.all.get(id) !== r) return;
     const ours = !r.over;
     this.end(r);
-    // the old one can stay for a moment longer: it would be taken for the new one, or keep it from its place. Some choose that place themselves
+    await this.goes(r, ours);
+    if (this.all.get(id) === r) await this.start(id, folder, way);
+  }
+  /** Waits until its place is free. An old one can stay for a moment longer: it would be taken for the new one, or keep it from its place. Some choose that place themselves. */
+  private async goes(r: Running, ours: boolean) {
     const gone = async (most: number) => {
       const at = [`http://127.0.0.1:${r.port}/`, ...(r.url ? [r.url] : [])];
       for (const until = Date.now() + most; ; await new Promise((done) => setTimeout(done, 100))) {
@@ -217,7 +223,6 @@ export class Workshop {
       }
     };
     if (!(await gone(5000)) && ours) { endTree(r.child!, 'SIGKILL'); await gone(2000); }
-    if (this.all.get(id) === r) await this.start(id, folder, way);
   }
   /** Waits while an app that watches its own files starts again: until it says nothing new, and answers. */
   async quiet(id: string) {
@@ -232,6 +237,8 @@ export class Workshop {
   /** Whether one is there that was started here. */
   has(id: string): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over); }
   stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }
+  /** Ends it and remembers its place, because what the person saved in the app belongs to that address. */
+  rest(id: string) { const r = this.all.get(id); if (r?.child && !r.over) { this.end(r); r.leaving = this.goes(r, true); } }
   stopAll() { for (const id of [...this.all.keys()]) this.stop(id); }
 
   /** With all it started: a shell in between would leave the app running. */

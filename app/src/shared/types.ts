@@ -595,6 +595,8 @@ export interface Reuse { seen: string[]; readings: number; list: Handy[]; kept?:
 export interface Backup { folder?: string; at?: number; why?: string; busy?: boolean; /** This computer's own folder in there. */ as?: string }
 
 export interface SessionInfo {
+  /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */
+  alarm?: true;
   id: string;
   /** Left out: Claude Code. */
   agent?: Agent;

@@ -1,0 +1,154 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { toRest, Unwatched } from '../src/engine/rest';
+import { Session, type AgentQuery } from '../src/engine/session';
+import { Workshop } from '../src/engine/workshop';
+
+const MIN = 60_000;
+
+describe('which agents go to sleep', () => {
+  it('lets one go after ten quiet minutes, and sooner when more than three wait', () => {
+    expect(toRest([{ id: 'a', since: 0 }], 9 * MIN)).toEqual([]);
+    expect(toRest([{ id: 'a', since: 0 }], 10 * MIN)).toEqual(['a']);
+    const five = [5, 1, 4, 2, 3].map((n) => ({ id: `s${n}`, since: n * MIN }));
+    expect(toRest(five, 6 * MIN)).toEqual(['s2', 's1']);
+    // all just finished: nobody is sent away in the middle of a talk
+    expect(toRest(five.map((s) => ({ ...s, since: 6 * MIN })), 6 * MIN + 1000)).toEqual([]);
+  });
+
+  it('counts for an app only the time that nobody needed it', () => {
+    const w = new Unwatched();
+    expect(w.look([{ id: 'a', needed: false }], 0)).toEqual([]);
+    expect(w.look([{ id: 'a', needed: true }], 9 * MIN)).toEqual([]);
+    expect(w.look([{ id: 'a', needed: false }], 11 * MIN)).toEqual([]);
+    expect(w.look([{ id: 'a', needed: false }], 20 * MIN)).toEqual([]);
+    expect(w.look([{ id: 'a', needed: false }], 21 * MIN)).toEqual(['a']);
+    expect(w.wakes('a')).toBe(true);
+    expect(w.wakes('a')).toBe(false);
+  });
+});
+
+/** An agent that says what `also` gives with each answer, and needs a moment to end. */
+function agent(also: (words: string) => unknown[] = () => []) {
+  const log: string[] = [];
+  let nth = 0;
+  const query = (({ prompt, options }: { prompt: unknown; options?: { resume?: string } }) => {
+    const me = ++nth;
+    log.push(`start ${me}${options?.resume ? ` with ${options.resume}` : ''}`);
+    return (async function* () {
+      yield { type: 'system', subtype: 'init', session_id: 'talk', model: 'm', apiKeySource: 'none' } as unknown as SDKMessage;
+      for await (const m of prompt as AsyncIterable<{ message: { content: string } }>) {
+        const words = String(m.message.content);
+        log.push(`${me} heard ${words}`);
+        yield { type: 'assistant', session_id: 'talk', parent_tool_use_id: null, message: { content: [{ type: 'text', text: `Did ${words}.` }] } } as unknown as SDKMessage;
+        for (const x of also(words)) yield x as SDKMessage;
+        yield { type: 'result', subtype: 'success', is_error: false, session_id: 'talk' } as unknown as SDKMessage;
+      }
+      await new Promise((r) => setTimeout(r, 60));
+      log.push(`end ${me}`);
+    })();
+  }) as unknown as AgentQuery;
+  return { log, query };
+}
+const talk = (query: AgentQuery) => new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { query, history: async () => [], signIn: async () => true, changed: () => undefined });
+const done = (s: Session) => vi.waitFor(() => { if (s.info.state === 'working' || s.busy) throw Error('busy'); }, { timeout: 5000, interval: 5 });
+
+describe('a session that sleeps', () => {
+  it('ends its agent by itself, and goes on in the same talk with the next words', async () => {
+    const { log, query } = agent();
+    const s = talk(query);
+    s.say('one');
+    expect(s.idleSince).toBeNull();
+    await done(s);
+    expect(s.idleSince).not.toBeNull();
+    const before = s.view();
+    s.sleep();
+    expect(s.idleSince).toBeNull();
+    expect(s.view().items).toEqual(before.items);
+    expect(s.view().state).toBe('quiet');
+    // said while the first one still puts its things away
+    s.say('two');
+    await done(s);
+    expect(log).toEqual(['start 1', '1 heard one', 'end 1', 'start 2 with talk', '2 heard two']);
+    expect(s.view().items.filter((i) => i.kind === 'trouble')).toEqual([]);
+  });
+
+  it('starts again after the plugins changed only when the old program is gone', async () => {
+    const { log, query } = agent();
+    const s = talk(query);
+    s.say('one');
+    await done(s);
+    s.renew();
+    s.say('two');
+    await done(s);
+    expect(log).toEqual(['start 1', '1 heard one', 'end 1', 'start 2 with talk', '2 heard two']);
+  });
+
+  it('stays awake while something runs beside the talk, and with an alarm set', async () => {
+    const tasks = (all: object[]) => ({ type: 'system', subtype: 'background_tasks_changed', session_id: 'talk', tasks: all });
+    const { log, query } = agent((words) => (words === 'serve' ? [tasks([{ task_id: 't' }])] : words === 'stop it' ? [tasks([{ task_id: 'w', ambient: true }])]
+      : words === 'later' ? [{ type: 'assistant', session_id: 'talk', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'x', name: 'ScheduleWakeup', input: {} }] } }] : []));
+    const s = talk(query);
+    s.say('serve');
+    await vi.waitFor(() => expect(s.info.state).toBe('quiet'));
+    expect(s.idleSince).toBeNull();
+    s.sleep();
+    s.say('stop it');
+    await done(s);
+    expect(s.idleSince).not.toBeNull();
+    s.say('later');
+    await done(s);
+    expect(s.idleSince).toBeNull();
+    expect(log.filter((l) => l.startsWith('start'))).toEqual(['start 1']);
+    // the alarm outlives a new start of the program
+    expect(s.info.alarm).toBe(true);
+  });
+
+  it('stays awake while it only makes a plan, and when nobody could know what else it runs', async () => {
+    const tool = (name: string) => [{ type: 'assistant', session_id: 'talk', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: name, name, input: {} }] } }];
+    const s = talk(agent((words) => (words === 'plan' ? tool('EnterPlanMode') : [])).query);
+    s.say('plan');
+    await done(s);
+    expect(s.idleSince).toBeNull();
+    const other = talk(agent().query);
+    other.info.agent = 'codex';
+    other.say('one');
+    await done(other);
+    expect(other.idleSince).toBeNull();
+  });
+});
+
+it('an app that slept comes back at the same address', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rest-'));
+  writeFileSync(join(folder, 'server.js'), "require('http').createServer((q, r) => r.end('hi')).listen(process.env.PORT, '127.0.0.1');");
+  const shop = new Workshop(() => process.env), way = { command: 'node server.js' };
+  try {
+    const first = await shop.start('a', folder, way);
+    expect(first).toHaveProperty('url');
+    shop.rest('a');
+    expect(shop.has('a')).toBe(false);
+    expect(shop.url('a')).toBeNull();
+    const { url } = first as { url: string };
+    await vi.waitFor(async () => { if (await fetch(url).then(() => true, () => false)) throw Error('still there'); }, { timeout: 5000 });
+    expect(await shop.start('a', folder, way)).toEqual(first);
+  } finally { shop.stopAll(); }
+}, 30_000);
+
+it.skipIf(process.platform === 'win32')('an app that takes its time to end is not taken for the new one', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'rest-')), port = 20_000 + Math.floor(Math.random() * 9000);
+  mkdirSync(join(folder, '.cairvio'));
+  writeFileSync(join(folder, '.env'), `PORT=${port}\n`);
+  writeFileSync(join(folder, 'server.js'), "process.on('SIGTERM', () => setTimeout(() => process.exit(), 1200)); require('http').createServer((q, r) => r.end(String(process.pid))).listen(process.env.PORT, '127.0.0.1');");
+  const shop = new Workshop(() => process.env), way = { command: 'node server.js' }, pid = async (at: object) => (await fetch((at as { url: string }).url)).text();
+  try {
+    const first = await shop.start('a', folder, way), old = await pid(first);
+    shop.rest('a');
+    const next = await shop.start('a', folder, way);
+    expect(next).toEqual(first);
+    expect(shop.has('a')).toBe(true);
+    expect(await pid(next)).not.toBe(old);
+  } finally { shop.stopAll(); }
+}, 30_000);

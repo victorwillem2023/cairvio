@@ -207,6 +207,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
   under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
   shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
+- **What nobody uses goes to sleep.** `src/engine/rest.ts` decides that, once a minute. Claude with nothing to do ends after ten quiet
+  minutes, or sooner when more than three wait, and the next words start it again in the same conversation. An app of a "Change it live" talk
+  ends ten minutes after nobody needs it, and comes back at the same address. An agent that works, waits for an answer in the middle of
+  something, runs something beside the talk or set itself an alarm stays, and so does the session on the screen. The other agents stay too: they don't say what they still have running.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

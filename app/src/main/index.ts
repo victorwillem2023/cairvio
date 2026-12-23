@@ -46,6 +46,7 @@ import { findExpo } from '../engine/expo';
 import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
+import { toRest, Unwatched } from '../engine/rest';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
@@ -303,7 +304,7 @@ const tools: Tools = {
   },
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => seen.see.before(info, about), after: (info, about, stop) => seen.see.after(info, about, stop) },
-  changed: (s) => { tell(s); finishing(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -1021,7 +1022,7 @@ handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
 handle('sessions', () => store.sessions);
-handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
+handle('open', async (id: string) => { shownNow = id; const s = sessionOf(id); await s.load(); return s.view(); });
 handle('begin', (what: Begin, scans: string[]) => begin(what, scans));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
@@ -1030,7 +1031,7 @@ const beside = handleBeside(handle, {
   shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
-  live: (id) => (wanted === id ? live : null), sure: () => surely,
+  live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely,
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
   looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
@@ -1163,6 +1164,25 @@ const copies = new Map<string, ReturnType<typeof setTimeout> | null>();
 const dropCopy = (id: string) => { clearTimeout(copies.get(id) ?? undefined); if (copies.delete(id)) shop.stop(id); };
 /** Those nobody looks at go after a while: until then they open again right away, with what the person did in them. */
 const leaveCopies = () => { for (const [id, timer] of copies) if (!timer && id !== wanted) { const gone = setTimeout(() => dropCopy(id), 90_000); gone.unref(); copies.set(id, gone); } };
+/** The session that is on the screen, or was last. */
+let shownNow: string | null = null;
+const unwatched = new Unwatched();
+const waking = new Map<string, Promise<unknown>>();
+/** What still runs for a session that nothing happens in goes to sleep. Practice has no real agents, and theirs remember nothing. */
+function letRest() {
+  const now = Date.now();
+  if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
+  // the page can also show the app of a talk for the Studio, or for the whole project
+  const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
+  const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
+  for (const id of unwatched.look(runs, now)) shop.rest(id);
+}
+/** The agent goes on in a talk whose app sleeps, and looks at that app while it works. */
+function wakeApp({ info: { id, beside: at } }: Session) {
+  if (!at || !unwatched.wakes(id)) return;
+  const way = wayOf(at.folder);
+  if (way) { const on = shop.start(id, at.folder, way).catch(() => undefined).finally(() => waking.delete(id)); waking.set(id, on); }
+}
 const closing = new Set<string>();
 /** A folder that something runs in can't go away on Windows, so what Cairvio started there stops when the work is being finished. */
 function finishing(s: Session) {
@@ -1512,6 +1532,7 @@ function run(): Promise<void> {
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
+    setInterval(letRest, 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
   });

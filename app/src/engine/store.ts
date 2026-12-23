@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { AGENTS } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import type { Agent, Backup, Model, PageCheck, Project, SessionInfo } from '../shared/types';
+import { stopsHere } from './antigravity';
+import { stopsOpenCode } from './opencode';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup }
 type Aside = { kind: string; weight: number; at?: number };
@@ -18,7 +21,7 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -96,9 +99,9 @@ export class Store {
 const named = (s: SessionInfo): SessionInfo => (s.title?.startsWith('/') ? { ...s, title: buttonSaid(s.title).slice(0, 80), ...(s.pressed || s.title.startsWith('/lesson ') ? {} : { pressed: [] }) } : s);
 
 /** Where each agent reads which stop points it has to follow. */
-const STOPS: Record<Agent, string[]> = { claude: ['.claude', 'settings.json'], codex: ['.codex', 'hooks.json'] };
+const STOPS = { claude: ['.claude', 'settings.json'], codex: ['.codex', 'hooks.json'] } satisfies Partial<Record<Agent, string[]>>;
 /** The same files for the whole computer, in the agent's own folder. */
-const everywhere = (agent: Agent) => join((agent === 'claude' ? process.env.CLAUDE_CONFIG_DIR : process.env.CODEX_HOME) || join(homedir(), STOPS[agent][0]!), STOPS[agent][1]!);
+const everywhere = (agent: 'claude' | 'codex') => join((agent === 'claude' ? process.env.CLAUDE_CONFIG_DIR : process.env.CODEX_HOME) || join(homedir(), STOPS[agent][0]!), STOPS[agent][1]!);
 const stopsIn = (file: string) => {
   try {
     const { hooks } = JSON.parse(readFileSync(file, 'utf8')) as { hooks?: Record<string, { hooks?: { command?: unknown }[] }[]> };
@@ -114,8 +117,22 @@ export const onComputer = (path: string): string[] => {
   } catch { return []; }
 };
 
+/** Whether this agent is held here. Pi loads Cairvio's own part in every session of the window, so there it always is. */
+export function heldIn(agent: Agent, path: string, there = onComputer(path)): boolean {
+  switch (agent) {
+    case 'opencode': return stopsOpenCode(path);
+    case 'antigravity': return stopsHere(path);
+    case 'pi': return true;
+    default: return stopsIn(join(path, ...STOPS[agent])) || (there.includes(agent) && stopsIn(everywhere(agent)));
+  }
+}
+
+/** Stop points for the whole computer say nothing about one project, so a project of only the newer agents is known by its own files. */
+const ofCairvio = (path: string) => existsSync(join(path, 'cairvio.json')) && ['.opencode/plugins/stop-points.js', '.agents/hooks.json', '.pi/extensions/stop-points.js'].some((f) => { try { return readFileSync(join(path, f), 'utf8').includes('stop-points'); } catch { return false; } });
+
 export function projectAt(path: string): Project {
   const there = onComputer(path);
-  const without = (['claude', 'codex'] as const).filter((a) => !stopsIn(join(path, ...STOPS[a])) && !(there.includes(a) && stopsIn(everywhere(a))));
-  return { path, name: basename(path), cairvio: without.length < 2, ...(without.length === 1 ? { without: without[0]! } : {}) };
+  const without = AGENTS.filter((a) => !heldIn(a, path, there));
+  const cairvio = !without.includes('claude') || !without.includes('codex') || (['opencode', 'antigravity'] as const).some((a) => there.includes(a) && !without.includes(a)) || ofCairvio(path);
+  return { path, name: basename(path), cairvio, ...(cairvio && without.length ? { without } : {}) };
 }

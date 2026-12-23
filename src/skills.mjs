@@ -208,6 +208,7 @@ function targetPathForAgentSkill(baseDir, agent, name, userMode) {
     if (agent === 'codex') return join(baseDir, '.agents/skills', name, 'SKILL.md') /* where Codex reads personal skills */;
     if (agent === 'opencode') return join(process.env.XDG_CONFIG_HOME || join(baseDir, '.config'), 'opencode/commands', `${name}.md`);
     if (agent === 'antigravity') return join(baseDir, '.agents/skills', name, 'SKILL.md');
+    if (agent === 'pi') return join(baseDir, '.agents/skills', name, 'SKILL.md');
   } else {
     if (agent === 'opencode') return join(baseDir, agent, 'commands', `${name}.md`);
     return join(baseDir, agent, 'skills', name, 'SKILL.md');

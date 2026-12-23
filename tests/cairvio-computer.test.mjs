@@ -16,7 +16,7 @@ function computer(t) {
   const home = join(dir, 'me');
   const env = { ...process.env, HOME: home, USERPROFILE: home, CAIRVIO_HOME: join(home, '.cairvio'), GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig') };
   for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
-  for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME']) delete env[k];
+  for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'XDG_CONFIG_HOME']) delete env[k];
   const app = join(dir, 'app');
   const other = join(dir, 'other');
   for (const d of [home, join(app, 'src'), other]) mkdirSync(d, { recursive: true });
@@ -42,25 +42,28 @@ test('the computer gets stop points and shortcuts for each agent, keeps what is 
   writeFileSync(join(home, '.agents/skills/work/SKILL.md'), 'my own work skill\n');
 
   assert.equal(run(dir, ['computer', '--check', '--agents', 'claude']).status, 1);
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--dry-run');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--dry-run');
   assert.deepEqual(json(claude), mine, 'a preview writes nothing');
 
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode');
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--check');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--check');
   const now = json(claude);
   assert.equal(now.model, 'opus');
   assert.equal(now.hooks.PreToolUse[0].hooks[0].command, 'my-own-check');
   assert.ok(now.hooks.PreToolUse.some(g => g.hooks[0].command === 'cairvio stop-points --everywhere --tool || exit 2'));
   assert.match(readFileSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js'), 'utf8'), /'--everywhere', flag/);
+  assert.match(readFileSync(join(home, '.pi/agent/extensions/cairvio-stop-points.js'), 'utf8'), /'--everywhere', flag/);
   assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
   assert.ok(existsSync(join(home, '.agents/skills/build/SKILL.md')));
-  const again = JSON.parse(ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--json'));
+  const again = JSON.parse(ok(dir, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--json'));
   assert.deepEqual([again.changed, again.skills], [[], 0], 'a second time changes nothing');
 
-  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--remove');
   assert.deepEqual(json(claude), mine);
   assert.equal(existsSync(join(home, '.codex/hooks.json')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js')), false);
+  assert.equal(existsSync(join(home, '.gemini/config/hooks.json')), false);
+  assert.equal(existsSync(join(home, '.pi/agent/extensions/cairvio-stop-points.js')), false);
   assert.equal(existsSync(join(home, '.claude/skills/build')), false);
   assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
 });
@@ -106,7 +109,7 @@ test('taking cairvio.json away does not open the project', t => {
 
 test('a project that keeps its stop points on the computer loses its own copies, and checks the computer instead', t => {
   const { home, app, run, ok, commit, claude } = computer(t);
-  ok(app, 'init', '--agents', 'claude,codex,opencode');
+  ok(app, 'init', '--agents', 'claude,codex,opencode,antigravity,pi');
   const own = json(join(app, '.claude/settings.json'));
   writeFileSync(join(app, '.claude/settings.json'), JSON.stringify({ ...own, permissions: { deny: ['Bash(rm:*)'] } }));
   const doc = json(join(app, 'cairvio.json'));
@@ -115,14 +118,15 @@ test('a project that keeps its stop points on the computer loses its own copies,
   assert.equal(early.status, 1);
   assert.match(early.stderr, /claude has no stop points on this computer/);
   assert.ok(existsSync(join(app, '.codex/hooks.json')), 'nothing is taken out while the computer has none');
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--no-skills');
   ok(app, 'sync');
   assert.deepEqual(json(join(app, '.claude/settings.json')), { permissions: { deny: ['Bash(rm:*)'] } });
   assert.equal(existsSync(join(app, '.codex')), false);
   assert.equal(existsSync(join(app, '.opencode')), false);
+  assert.equal(existsSync(join(app, '.pi')), false);
   assert.match(readFileSync(join(app, 'AGENTS.md'), 'utf8'), /cairvio:rules/);
   commit();
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--remove');
 
   const without = run(app, ['sync', '--check']);
   assert.equal(without.status, 1);
@@ -130,7 +134,7 @@ test('a project that keeps its stop points on the computer loses its own copies,
   assert.equal(run(app, ['harness', '--check']).status, 1);
   assert.equal(run(app, ['sync', '--check'], undefined, { CI: 'true' }).status, 0, 'GitHub has no agents to look at');
 
-  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode,antigravity,pi', '--no-skills');
   ok(app, 'sync', '--check');
   ok(app, 'harness', '--check');
   ok(app, 'doctor');
@@ -202,6 +206,33 @@ test('shortcuts go where the agent was told to keep its settings, and --no-skill
   assert.equal(existsSync(join(dir, 'cc/settings.json')), false, 'the file held nothing but the stop points');
 });
 
+test('taking one agent away keeps the shortcuts another one reads from the same folder', t => {
+  const { home, dir, ok } = computer(t);
+  const shortcut = join(home, '.agents/skills/build/SKILL.md');
+  ok(dir, 'computer', '--agents', 'codex,pi');
+  ok(dir, 'computer', '--agents', 'pi', '--remove');
+  assert.ok(existsSync(shortcut));
+  ok(dir, 'computer', '--agents', 'codex', '--remove');
+  assert.equal(existsSync(shortcut), false);
+});
+
+test('the check sees that Pi is told to leave its stop points out', t => {
+  const { home, dir, ok, run } = computer(t);
+  const agents = ['--agents', 'pi', '--no-skills'];
+  ok(dir, 'computer', ...agents);
+  const file = join(home, '.pi/agent/settings.json');
+  writeFileSync(file, '{"extensions":["my-own.js","!extensions/old-*.js","!**/*.ts"]}');
+  ok(dir, 'computer', '--check', ...agents);
+  writeFileSync(file, '{"extensions":["-extensions/cairvio-stop-points.js"]}');
+  const r = run(dir, ['computer', '--check', ...agents]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /told to leave/);
+  for (const glob of ['!**/*.js', '-extensions/cairvio-*', '!**']) {
+    writeFileSync(file, JSON.stringify({ extensions: [glob] }));
+    assert.equal(run(dir, ['computer', '--check', ...agents]).status, 1, glob);
+  }
+});
+
 test('a stop point asks git the same thing only once, because it runs before every step of an agent', t => {
   const { dir, app, other, ok, commit, run } = computer(t);
   ok(app, 'init', '--agents', 'claude');
@@ -217,4 +248,98 @@ test('a stop point asks git the same thing only once, because it runs before eve
   assert.deepEqual(asked(app, '--tool', { command: 'git status' }), [1, 1, 1]);
   assert.deepEqual(asked(app, '--edit', { file_path: join(app, 'README.md') }), [1, 1, 1]);
   assert.deepEqual(asked(other, '--tool', { command: 'npm test' }), [0, 0, 0]);
+});
+
+test('Antigravity keeps its stop points on the computer beside your own hooks', t => {
+  const { home, dir, app, run, ok, commit } = computer(t);
+  const file = join(home, '.gemini/config/hooks.json');
+  mkdirSync(join(home, '.gemini/config'), { recursive: true });
+  const own = { type: 'command', command: 'my-own-check' };
+  const mine = { lint: { PostToolUse: [{ matcher: 'edit_file', hooks: [own] }] }, 'stop-points': { PreInvocation: [{ command: 'my-own-prompt' }], PreToolUse: [{ matcher: 'run_command', hooks: [own] }] } };
+  writeFileSync(file, JSON.stringify(mine));
+  const agents = ['--agents', 'antigravity', '--no-skills'];
+  assert.equal(run(dir, ['computer', '--check', ...agents]).status, 1);
+  ok(dir, 'computer', ...agents);
+  ok(dir, 'computer', '--check', ...agents);
+  const text = readFileSync(file, 'utf8');
+  ok(dir, 'computer', ...agents);
+  assert.equal(readFileSync(file, 'utf8'), text, 'a second time changes nothing');
+
+  ok(app, 'init', '--agents', 'antigravity', '--agent-files', 'computer');
+  assert.equal(existsSync(join(app, '.agents/hooks.json')), false);
+  commit();
+  ok(app, 'sync', '--check');
+  ok(app, 'doctor');
+
+  const off = json(file);
+  off['stop-points'].enabled = false;
+  writeFileSync(file, JSON.stringify(off));
+  const r = run(dir, ['computer', ...agents]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /switched off/);
+  delete off['stop-points'].enabled;
+  writeFileSync(file, JSON.stringify(off));
+
+  ok(dir, 'computer', '--remove', ...agents);
+  assert.deepEqual(json(file), mine);
+});
+
+test('Antigravity always gets an answer: allow outside a project, and the same stop points as the others in one', t => {
+  const { home, dir, app, other, run, ok, commit } = computer(t);
+  ok(app, 'init', '--agents', 'antigravity');
+  commit();
+  const ask = (mode, event, at = home) => {
+    const r = run(at, ['stop-points', '--everywhere', mode], JSON.stringify({ conversationId: 'c', rootConversationId: 'c', ...event }));
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  const shell = (event, CommandLine, more) => ask('--agy-tool', { ...event, toolCall: { name: 'run_command', args: { CommandLine, ...more } } });
+  const edit = (event, args) => ask('--agy-edit', { ...event, toolCall: { name: 'edit_file', args } });
+  const outside = { cwd: other, workspacePaths: [other] }, inside = { cwd: app, workspacePaths: [app] };
+
+  assert.deepEqual(shell(outside, 'git commit -m x'), { decision: 'allow' });
+  assert.deepEqual(edit(outside, { Path: 'mine.ts' }), { decision: 'allow' });
+  assert.deepEqual(ask('--agy-prompt', { ...outside, invocationNum: 0, lastUserInput: 'done' }), {});
+  assert.deepEqual(shell({ cwd: '', workspacePaths: [] }, 'git commit -m x'), { decision: 'allow' });
+
+  // it reaches into the project from outside
+  for (const [command, more] of [[`git -C ${app} commit -m x`], [`cd ${app} && git push`], ['git commit -m x', { Cwd: app }], ['git commit -m x', { Cwd: '../app' }]]) {
+    const r = shell(outside, command, more);
+    assert.equal(r.decision, 'deny', command);
+    assert.match(r.reason, /from a session in that folder/);
+  }
+  for (const key of ['Path', 'TargetFile', 'file_path', 'path']) assert.match(edit(outside, { [key]: '../app/src/index.ts' }).reason ?? '', /main folder/, key);
+
+  // in the project, also when only the workspace names it
+  for (const at of [inside, { cwd: '', workspacePaths: [app] }]) {
+    assert.match(shell(at, 'git commit -m x').reason, /waits for the owner/);
+    assert.match(edit(at, { Path: 'src/index.ts' }).reason, /main folder/);
+    assert.deepEqual(edit(at, { Path: 'notes.md' }), { decision: 'allow' });
+  }
+  assert.equal(shell(inside, 'rm hooks.json', { Cwd: '.agents' }).decision, 'deny', 'the folder it runs in counts');
+  assert.deepEqual(ask('--agy-prompt', { ...inside, invocationNum: 0, lastUserInput: 'done' }), {});
+  assert.deepEqual(shell(inside, 'git commit -m x', { Cwd: 'src' }), { decision: 'allow' });
+  assert.match(shell(inside, 'git push').reason, /push waits/);
+});
+
+test('the command Antigravity runs for the whole computer refuses a step when cairvio fails or is gone', t => {
+  const { home, dir, other, ok } = computer(t);
+  ok(dir, 'computer', '--agents', 'antigravity', '--no-skills');
+  const groups = json(join(home, '.gemini/config/hooks.json'))['stop-points'].PreToolUse;
+  assert.equal(groups.length, 2);
+  for (const { hooks: [{ command }] } of groups) {
+    assert.match(command, /^cairvio stop-points --everywhere --agy-/);
+    for (const call of ['no-such-cairvio', `"${process.execPath}" "${bin}"`]) {
+      const r = spawnSync(command.replace(/^cairvio/, call), { cwd: other, input: 'not json', encoding: 'utf8', shell: true });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(JSON.parse(r.stdout).decision, 'deny');
+    }
+  }
+});
+
+test('a commit message that looks like a patch does not hide which project it goes to', t => {
+  const { app, other, ok, commit, tool } = computer(t);
+  ok(app, 'init', '--agents', 'claude');
+  commit();
+  assert.equal(tool(other, `git -C ${app} commit -m 'x\n*** Update File: mine.ts\n'`).status, 2);
 });

@@ -13,6 +13,8 @@ const api: Api = {
   nearby: () => ipcRenderer.invoke('nearby'),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),
+  holdAgent: (agent) => ipcRenderer.invoke('hold-agent', agent),
+  local: { list: () => ipcRenderer.invoke('local'), start: (url, start) => ipcRenderer.invoke('local-start', url, start), stop: (url) => ipcRenderer.invoke('local-stop', url) },
   pickAgent: (agent) => ipcRenderer.invoke('pick-agent', agent),
   cards: (project) => ipcRenderer.invoke('cards', project),
   addCard: (project, card) => ipcRenderer.invoke('add-card', project, card),

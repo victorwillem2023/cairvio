@@ -1,0 +1,138 @@
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, expect, test, vi } from 'vitest';
+import { Locals, seeker } from '../src/main/agents';
+import { putStopPoints } from '../src/engine/computer';
+import { Session, type AgentQuery, type Tools } from '../src/engine/session';
+import { heldIn, projectAt, Store } from '../src/engine/store';
+import { AGENTS, LACKS, LESS } from '../src/shared/agents';
+import type { Agent } from '../src/shared/types';
+
+const program = resolve(__dirname, '../../bin/cairvio.mjs');
+const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+const cairvio = async (cwd: string, args: string[]) => execFileSync(process.execPath, [program, ...args], { cwd, encoding: 'utf8' });
+const home = () => {
+  const dir = temp();
+  for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, dir);
+  for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME', 'PI_CODING_AGENT_DIR', 'CAIRVIO_HOME']) vi.stubEnv(name, undefined);
+  return dir;
+};
+afterEach(() => { vi.unstubAllEnvs(); });
+
+test('what Cairvio puts on the computer counts for the newer agents, and an old plugin of OpenCode doesn’t', async () => {
+  const dir = home(), project = temp();
+  writeFileSync(join(project, 'cairvio.json'), '{}');
+  expect((['opencode', 'antigravity', 'pi'] as const).map((a) => heldIn(a, project))).toEqual([false, false, true]);
+  expect(await putStopPoints(cairvio, ['opencode', 'antigravity'])).not.toEqual([]);
+  expect((['opencode', 'antigravity'] as const).map((a) => heldIn(a, project))).toEqual([true, true]);
+  // on the computer they say nothing about this project
+  expect(projectAt(project).cairvio).toBe(false);
+  const plugin = join(dir, '.config/opencode/plugins/cairvio-stop-points.js');
+  writeFileSync(plugin, 'export const StopPoints = async () => ({ "tool.execute.before": async () => { /* stop-points */ } });');
+  expect(heldIn('opencode', project)).toBe(false);
+}, 60_000);
+
+test('a project of only OpenCode is a Cairvio project, and says who isn’t held in it', async () => {
+  home();
+  const project = temp();
+  execFileSync('git', ['init', '-q'], { cwd: project });
+  await cairvio(project, ['init', '--agents', 'opencode']);
+  expect(projectAt(project)).toMatchObject({ cairvio: true, without: ['claude', 'codex', 'antigravity'] });
+}, 60_000);
+
+test.skipIf(process.platform === 'win32')('says of each agent that can’t be picked what is missing', async () => {
+  home();
+  const bin = temp();
+  vi.stubEnv('PATH', bin);
+  const s = seeker();
+  await s.look();
+  expect(s.missing(false)).toEqual(['codex', 'opencode', 'antigravity', 'pi'].map((agent) => ({ agent, why: 'gone' })));
+  const put = (name: string, version: string) => { writeFileSync(join(bin, name), `#!/bin/sh\necho ${version}\n`); chmodSync(join(bin, name), 0o755); };
+  put('opencode', '1.19.6'); put('pi', '1.11.0');
+  await s.look();
+  expect(s.missing(true)).toEqual([{ agent: 'opencode', why: 'old' }, { agent: 'antigravity', why: 'gone' }]);
+  // updated while the window is open
+  put('opencode', '2.6.7');
+  await s.look();
+  expect(s.missing(true)).toEqual([{ agent: 'antigravity', why: 'gone' }]);
+});
+
+test('every newer agent says that it is held less well, and what it lacks', () => {
+  for (const a of AGENTS) {
+    if (a !== 'claude') expect(LACKS[a]?.gone).toBeTruthy();
+    expect(Boolean(LESS[a])).toBe(a !== 'claude' && a !== 'codex');
+  }
+});
+
+test('the picked agent is still picked after a restart, and an unknown one is Claude', () => {
+  const file = join(temp(), 'c.json');
+  for (const [agent, back] of [['pi', 'pi'], ['antigravity', 'antigravity'], ['someone', 'claude']] as [Agent, Agent][]) {
+    new Store(file).agent = agent;
+    expect(new Store(file).agent).toBe(back);
+  }
+});
+
+const session = (agent: Agent, tools: Partial<Tools>, error: string) => {
+  let blocked = true;
+  const starts: string[] = [];
+  const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {
+    for await (const m of prompt) {
+      starts.push(String((m.message.content as { text?: string }[])[0]?.text ?? m.message.content));
+      yield (blocked ? { type: 'assistant', uuid: 'a', session_id: 'x', parent_tool_use_id: null, error, unheard: true, message: { role: 'assistant', content: [] } }
+        : { type: 'assistant', uuid: 'b', session_id: 'x', parent_tool_use_id: null, message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } }) as never;
+      yield { type: 'result', subtype: 'success', is_error: blocked, uuid: 'r', session_id: 'x' } as never;
+    }
+  })(), { interrupt: async () => undefined, setPermissionMode: async () => undefined, setModel: async () => undefined, supportedModels: async () => [], accountInfo: async () => ({}) }) as never;
+  const s = new Session({ id: 's', agent, project: temp(), title: 'T', state: 'quiet', stages: [], updated: 0 }, { query, history: async () => [], signIn: async () => false, changed: () => {}, ...tools });
+  return { s, starts, free: () => { blocked = false; } };
+};
+const ask = (s: Session) => vi.waitFor(() => { const q = s.view().question; if (q?.kind !== 'trouble') throw Error('no question yet'); return q; }, { timeout: 5000 });
+
+test('OpenCode without stop points starts nothing; one press puts them there and says the same words again', async () => {
+  let held = 0;
+  const { s, starts, free } = session('opencode', { hold: async () => { held++; free(); return true; } }, 'hooks');
+  s.say('make a button');
+  const q = await ask(s);
+  expect(q).toMatchObject({ title: 'OpenCode has no stop points here yet', choices: [{ key: 'go-on' }, { key: 'hold', main: true }] });
+  s.answer(q.id, ['hold']);
+  await vi.waitFor(() => { expect(starts).toHaveLength(2); });
+  expect(held).toBe(1);
+  expect(starts[1]).toBe(starts[0]);
+  s.close();
+});
+
+test('it stays held when the stop points can’t be put there', async () => {
+  const { s, starts } = session('antigravity', { hold: async () => false }, 'hooks');
+  s.say('make a button');
+  s.answer((await ask(s)).id, ['hold']);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(starts).toHaveLength(1);
+  expect(s.view().question).toMatchObject({ kind: 'trouble', detail: expect.stringContaining('didn’t work just now') });
+  s.close();
+});
+
+test('after signing in in a terminal the person says so here', async () => {
+  const { s, starts, free } = session('antigravity', {}, 'authentication_failed');
+  s.say('make a button');
+  const q = await ask(s);
+  expect(q.choices.map((c) => c.key)).toEqual(['go-on', 'sign-in']);
+  free();
+  s.answer(q.id, ['go-on']);
+  await vi.waitFor(() => { expect(starts).toHaveLength(2); });
+  s.close();
+});
+
+test('models on this computer can be picked before the first session, and only a found way starts Basalt', async () => {
+  const dir = home();
+  mkdirSync(join(dir, '.pi/agent'), { recursive: true });
+  writeFileSync(join(dir, '.pi/agent/models.json'), JSON.stringify({ providers: { basalt: { baseUrl: 'http://127.0.0.1:9/v1', api: 'openai-completions', models: [{ id: 'qwen4', contextWindow: 65536 }] } } }));
+  const l = new Locals(join(dir, 'local'), () => process.env);
+  await l.look();
+  expect(l.of('pi')).toEqual([{ value: 'basalt/qwen4', name: 'qwen4', about: 'On this computer' }]);
+  expect(l.of('claude')).toEqual([]);
+  expect(await l.list()).toMatchObject([{ id: 'qwen4', state: 'off', starts: [] }]);
+  await expect(l.start('http://127.0.0.1:9/v1', '/bin/sh\n\n')).rejects.toThrow('isn’t there anymore');
+  expect(existsSync(join(dir, 'local'))).toBe(false);
+});

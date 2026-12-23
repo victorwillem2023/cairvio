@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { Agent, Agents as All, Project, Who } from '../../shared/types';
-import { NAMES } from '../../shared/agents';
+import { LACKS, LESS, NAMES } from '../../shared/agents';
 import { ask } from '../../shared/skills';
+import { Icon } from '../Icon';
 import { Menu, type Item } from '../Menu';
 import { Line } from './rows';
+import { OnThisComputer } from './Local';
 
 const { cairvio } = window;
 const STEPS: [Who['step'], string][] = [['plan', 'Plan'], ['design', 'Design'], ['build', 'Build'], ['review', 'Review']];
@@ -35,8 +37,11 @@ export function Agents({ project, agents, onAgents, uses, onSession }: { project
             <span className="switch" role="group" aria-label="New work goes to">{agents.here.map((a) => <button key={a} aria-pressed={agents.pick === a} onClick={() => void cairvio.pickAgent(a).then(onAgents)}>{NAMES[a].full}</button>)}</span>
           </Line>
         )}
+        {LESS[agents.pick] && <li className="missing"><span className="amber mark"><Icon name="alert" size={14} />{LESS[agents.pick]}</span></li>}
         {agents.here.map(models)}
+        {agents.missing.map(({ agent, why }) => <Line key={agent} name={<span className="soft">{NAMES[agent].full}</span>} about={LACKS[agent]?.[why] ?? LACKS[agent]?.gone} />)}
       </ul>
+      <OnThisComputer agents={agents} onAgents={onAgents} />
       {uses && who && (
         <section>
           <header><h2>Who does what</h2><button className="button quiet" onClick={() => void cairvio.begin({ project: project.path, ...ask('models') }).then(onSession)}>Change</button></header>

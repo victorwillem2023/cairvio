@@ -23,7 +23,7 @@ const OWN_AT = { 'SIGNOFFS.md': 'docs/company/SIGNOFFS.md', 'SIGNERS.md': 'docs/
 const OWN = Object.keys(OWN_AT);
 /**
  * The files the stop points hang on, by their path in the project: each agent's hooks, the settings that can switch Claude's
- * off, and Cairvio's own records of them. No agent writes, moves or removes one, or a folder that holds one.
+ * or Pi's off, and Cairvio's own records of them. No agent writes, moves or removes one, or a folder that holds one.
  */
 export const GUARD_PATHS = [
   '.claude/settings.json',
@@ -31,6 +31,8 @@ export const GUARD_PATHS = [
   '.codex/hooks.json',
   '.agents/hooks.json',
   '.opencode/plugins/stop-points.js',
+  '.pi/extensions/stop-points.js',
+  '.pi/settings.json',
   '.cairvio/glue.json',
   '.cairvio/guard-settings.json',
 ];
@@ -44,7 +46,10 @@ export function homeGuards(env = process.env, home = homedir()) {
   return [
     path(env.CLAUDE_CONFIG_DIR || `${home}/.claude`, 'settings.json'),
     path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
+    path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'extensions/cairvio-stop-points.js'),
+    path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'settings.json'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
+    path(home, '.gemini/config/hooks.json'),
     // the plugins the owner said yes to
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'plugins.json'),
     // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd

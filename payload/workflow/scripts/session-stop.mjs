@@ -23,7 +23,7 @@ const SERVER_NAMES = /^(?:MainThread$|(node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|
 const WRAPPER_NAMES = /^(cmd|sh|bash|dash)(\.exe)?$/i;
 const WRAPPER_CMD = /(?:^|\s)(?:\/[a-z]\s+)*\/c\s|\s-c\s/i;
 // Never stop an AI coding agent even when it runs under node (match the agent entry script, never an arbitrary parent folder)
-const AGENT_CMD = /(?:@anthropic-ai[\\/]claude-code|@openai[\\/]codex|(?:^|[\\/"'\s])(?:claude|codex|opencode|antigravity)(?:[\\/](?:bin[\\/])?(?:cli|index))?(?:\.exe|\.cmd|\.mjs|\.js)?(?=["'\s]|$))/i;
+const AGENT_CMD = /(?:@anthropic-ai[\\/]claude-code|@openai[\\/]codex|pi-coding-agent[\\/]|(?:^|[\\/"'\s])(?:claude|codex|opencode|antigravity)(?:[\\/](?:bin[\\/])?(?:cli|index))?(?:\.exe|\.cmd|\.mjs|\.js)?(?=["'\s]|$))/i;
 const isAgentProc = (p) => Boolean(p) && AGENT_CMD.test(p.cmd ?? '');
 const isServerProc = (p) => Boolean(p) && SERVER_NAMES.test(p.name) && !isAgentProc(p);
 const isWrapper = (p) => Boolean(p) && WRAPPER_NAMES.test(p.name) && Boolean(p.cmd) && WRAPPER_CMD.test(p.cmd);

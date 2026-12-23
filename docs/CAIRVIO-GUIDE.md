@@ -62,7 +62,7 @@ cairvio skill install --user --agents codex --dry-run
 cairvio skill install --user --agents codex
 ```
 
-Use `claude`, `codex`, `opencode` or `antigravity`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
+Use `claude`, `codex`, `opencode`, `antigravity` or `pi`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
 
 - For a walkthrough, ask **“Run `cairvio skill show setup` and follow it with me.”**
 - For available skills, run `cairvio skill list`. To read one, run `cairvio skill show review`.
@@ -75,8 +75,8 @@ Use `claude`, `codex`, `opencode` or `antigravity`, separated by commas for more
 By default `init` writes hooks for each agent into the project. You can keep them once on your computer instead, so a project needs no `.codex`, `.opencode` or hooks in `.claude`.
 
 ```sh
-cairvio computer --agents claude,codex,opencode --dry-run
-cairvio computer --agents claude,codex,opencode
+cairvio computer --agents claude,codex,antigravity --dry-run
+cairvio computer --agents claude,codex,antigravity
 cairvio init --agents claude --agent-files computer
 ```
 
@@ -85,7 +85,6 @@ The second command adds the stop points and skill shortcuts to each agent's own 
 - **An existing project:** set `"agentFiles": "computer"` in `cairvio.json` and run `cairvio sync`. It takes Cairvio's hooks out of the project, and refuses while this computer has none.
 - **Everyone who works on the project** needs to run `cairvio computer` too. `cairvio sync --check` fails on a computer without the stop points and skips that part in CI.
 - **Check or undo:** `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can run it, in your own terminal.
-- Antigravity has no such folder and keeps its files in the project.
 
 ## Troubleshooting
 

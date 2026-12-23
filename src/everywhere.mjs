@@ -45,11 +45,18 @@ const PATCH_PATH = /^([ \t]*\*\*\* (?:Add File|Update File|Delete File|Move to):
 export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   const input = JSON.parse(text);
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a hook event.');
-  const cwd = typeof input.cwd === 'string' && existsSync(input.cwd) ? input.cwd : start;
-  const tool = input.tool_input ?? {};
-  const target = tool.file_path ?? tool.notebook_path;
-  const command = typeof tool.command === 'string' ? tool.command : '';
-  const patched = [...command.matchAll(PATCH_PATH)].map(m => resolve(cwd, m[2].trim()));
+  // Antigravity names its folders apart, and leaves cwd empty at times
+  const cwd = [input.cwd, ...(Array.isArray(input.workspacePaths) ? input.workspacePaths : [])].find(f => typeof f === 'string' && f && existsSync(f)) ?? start;
+  const agy = 'conversationId' in input || 'toolCall' in input;
+  const tool = (agy ? input.toolCall?.args : input.tool_input) ?? {};
+  const pathKey = (agy ? ['Path', 'TargetFile', 'file_path', 'path'] : ['file_path', 'notebook_path']).find(k => tool[k] != null);
+  const target = tool[pathKey];
+  const commandKey = agy ? ['CommandLine', 'command', 'Input'].find(k => tool[k] != null) : 'command';
+  let command = typeof tool[commandKey] === 'string' ? tool[commandKey] : '';
+  // where Antigravity runs it counts too, as if the agent had typed the cd itself
+  if (agy && command && typeof tool.Cwd === 'string' && resolve(cwd, tool.Cwd) !== resolve(cwd)) command = `cd "${resolve(cwd, tool.Cwd)}" && ${command}`;
+  if (agy) text = JSON.stringify({ ...input, cwd, ...(command ? { toolCall: { ...input.toolCall, args: { ...tool, [commandKey]: command } } } : {}) });
+  const patched = input.tool_name === 'apply_patch' ? [...command.matchAll(PATCH_PATH)].map(m => resolve(cwd, m[2].trim())) : [];
   const here = projectOf(cwd);
   if (here) {
     try { const context = createContext(cwd); if (context.projectRoot === here) return { start: cwd, text, context }; } catch { /* judged from the project's own folder below */ }
@@ -62,8 +69,16 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   if (!here && command && !patched.length && needsWord(command)) {
     throw Error(`Stop point: a commit or push in ${root} is made from a session in that folder, where the owner's own words are heard. This session stands in ${cwd}.`);
   }
-  const moved = { ...tool };
-  if (typeof target === 'string' && target) moved.file_path = resolve(cwd, target);
+  const moved = { ...tool, ...(command ? { [commandKey]: command } : {}) };
+  if (typeof target === 'string' && target) moved[agy ? pathKey : 'file_path'] = resolve(cwd, target);
   if (patched.length) moved.command = command.replace(PATCH_PATH, (_, head, path) => head + resolve(cwd, path.trim()));
-  return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}) }) };
+  return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}), ...(input.toolCall ? { toolCall: { ...input.toolCall, args: moved } } : {}) }) };
+}
+
+/** Antigravity needs an answer in words, also outside a project: no answer counts as a hook that failed. True when one was given. */
+export function agyAnswer(mode, refused) {
+  const step = mode === '--agy-tool' || mode === '--agy-edit';
+  if (!step && (refused || mode !== '--agy-prompt')) return false;
+  console.log(JSON.stringify(!step ? {} : refused ? { decision: 'deny', reason: refused.message } : { decision: 'allow' }));
+  return true;
 }

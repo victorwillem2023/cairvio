@@ -23,6 +23,8 @@ import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } fro
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
+import { AGENTS } from '../shared/agents';
+import { isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
@@ -32,7 +34,7 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
@@ -194,6 +196,7 @@ const tools: Tools = {
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
   asks: () => store.asks,
+  historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes,
   look: readChanges,
@@ -274,12 +277,35 @@ const codexTools: Tools = {
     signIn: codexSignIn(ownCodex, cleanEnv(), (url) => void shell.openExternal(url)),
   }),
 };
+/** The agents beside Claude and Codex, each with its own tools once it is asked for. Claude looks at what they built, and takes over from them. */
+const others = newerAgents({ data: app.getPath('userData'), program, env: cleanEnv, terminal: terminalWith });
+const madeTools = new Map<Agent, Tools>([['claude', tools], ['codex', codexTools]]);
+function toolsFor(agent: Agent = 'claude'): Tools {
+  const known = madeTools.get(agent);
+  if (known || !isNewer(agent)) return known ?? tools;
+  const made: Tools = {
+    ...codexTools, ...(demo ? {} : others.of(agent)),
+    models: { list: () => modelsOf(agent), keep: (all) => store.keepModels(agent, all) },
+    hold: () => holdOn(agent),
+  };
+  madeTools.set(agent, made);
+  return made;
+}
+/** Whether Cairvio's stop points for this agent stand on the computer after this. */
+const holdOn = async (agent: Agent) => demo || (await putStopPoints(ownCairvio, [agent])).length > 0;
+const seek = seeker();
+const locals = new Locals(join(app.getPath('userData'), 'local'), cleanEnv);
 tools.other = () => (agents().here.includes('codex') ? { agent: 'codex', tools: codexTools, wants: store.wants('codex') } : null);
 codexTools.other = () => ({ agent: 'claude', tools, wants: store.wants('claude') });
+/** The two that every project gets its stop points for. The others only where the person says they use them. */
+const always = () => agents().here.filter((a) => !isNewer(a));
+/** What it offered in its last session, and the models on this computer it knows. */
+const modelsOf = (a: Agent) => { const all = store.models(a); return [...all, ...(demo ? practiceLocal.of(a) : locals.of(a)).filter((m) => !all.some((x) => x.value === m.value))]; };
 const agents = (): Agents => {
-  const here: Agent[] = demo || findCodex() ? ['claude', 'codex'] : ['claude'];
+  const missing = demo ? [] : seek.missing(Boolean(findCodex()));
+  const here = AGENTS.filter((a) => !missing.some((m) => m.agent === a));
   const of = <T>(read: (a: Agent) => T) => Object.fromEntries(here.map((a) => [a, read(a)])) as Partial<Record<Agent, NonNullable<T>>>;
-  return { here, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of((a) => store.models(a)), wants: of((a) => store.wants(a)) };
+  return { here, missing, pick: here.includes(store.agent) ? store.agent : 'claude', asks: store.asks, models: of(modelsOf), wants: of((a) => store.wants(a)) };
 };
 
 /** A notice on the desktop when a session needs the person and they are looking at something else. A click opens that session. */
@@ -317,7 +343,7 @@ function sessionOf(id: string): Session {
   if (known) return known;
   const info = store.sessions.find((s) => s.id === id);
   if (!info) throw Error('This session is not in the list anymore.');
-  const s = new Session(info, info.agent === 'codex' ? codexTools : tools);
+  const s = new Session(info, toolsFor(info.agent));
   open.set(id, s);
   return s;
 }
@@ -341,9 +367,10 @@ function start(project: string, text: string, card: Card | null, title = card?.t
 }
 
 function add(project: string, title: string, card: Card | null, id: string = randomUUID(), beside?: SessionInfo['beside']): SessionInfo {
+  const { pick } = agents();
   const info: SessionInfo = {
     id, project: known(project), title,
-    ...(agents().pick === 'codex' ? { agent: 'codex' } : {}), ...(card ? { card: card.number } : {}), ...(beside ? { beside } : {}), state: 'quiet', stages: [], updated: Date.now(),
+    ...(pick === 'claude' ? {} : { agent: pick }), ...(card ? { card: card.number } : {}), ...(beside ? { beside } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
   const wants = store.wants(info.agent ?? 'claude');
   if (wants) info.wants = wants;
@@ -381,12 +408,14 @@ function openTerminal(id: string) {
   const agent = s.info.agentId;
   if (!agent || !/^[\w-]+$/.test(agent)) return;
   s.close();
-  terminalWith(s.cwd, s.info.agent === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
+  const by = s.info.agent ?? 'claude';
+  terminalWith(s.cwd, isNewer(by) ? others.resume(by, agent) : by === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
 }
 
 /** A terminal of the person's own, in the project, with a command running in it. */
 function terminalWith(cwd: string, command: string[]) {
-  const at = { cwd, env: cleanEnv(), detached: true, stdio: 'ignore' as const };
+  // Windows would take a program of that name in the project before the person's own
+  const at = { cwd, env: { ...cleanEnv(), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
   // Node quotes a word only for a space, and cmd also stops at an & in a path. "start" needs its title in quotes.
   if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', '"Cairvio session"', 'cmd', '/k', ...command.map((w) => (/^[\w:\\/.-]+$/.test(w) ? w : `"${w}"`))], { ...at, windowsVerbatimArguments: true }).unref();
   else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell app "Terminal" to do script "cd ${sh(cwd)} && ${command.map(sh).join(' ')}"`], at).unref();
@@ -439,11 +468,20 @@ handle('add-project', async (path?: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
   return picked && picked.filePaths[0] ? store.addProject(picked.filePaths[0]) : null;
 });
-handle('agents', agents);
-handle('pick-agent', (agent: Agent) => { store.agent = agent === 'codex' ? 'codex' : 'claude'; return agents(); });
+const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); return agents(); };
+handle('agents', agentsNow);
+handle('pick-agent', (agent: Agent) => { store.agent = agents().here.find((a) => a === agent) ?? 'claude'; return agents(); });
+handle('hold-agent', async (which: Agent) => {
+  const agent = AGENTS.find((a) => a === which);
+  if (!agent || !await holdOn(agent)) throw Error('Cairvio couldn’t put its stop points there. “Is everything set up right?” under How it goes says why.');
+  return agents();
+});
+handle('local', () => (demo ? practiceLocal.list() : locals.list()));
+handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
+handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));
 handle('want-model', (which: Agent, model: string | null) => {
-  const agent = which === 'codex' ? 'codex' : 'claude';
-  const value = store.models(agent).find((m) => m.value === model)?.value;
+  const agent = AGENTS.find((a) => a === which) ?? 'claude';
+  const value = modelsOf(agent).find((m) => m.value === model)?.value;
   store.want(agent, value);
   for (const info of store.sessions) if ((info.agent ?? 'claude') === agent) {
     if (value) info.wants = value; else delete info.wants;
@@ -549,8 +587,8 @@ handle('linked-update', async (project: string, repo: string) => {
 handle('whole', async (project: string, moment?: string, before?: string) => (moment ? wholeOf(known(project), [], { commit: moment, before }) : wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name))));
 handle('moments', (project: string) => momentsOf(known(project)));
 handle('try-rule', (project: string, name: string, kind: Rule['kind']) => tryRule(known(project), name, kind));
-handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), agents().here, picks));
-handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), agents().here, (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
+handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), always(), picks));
+handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), always(), (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
 handle('shipped', (project: string) => shippedLately(known(project)));
 handle('shipped-back', async (project: string, id: string, later: boolean) => {
   const one = (await shippedLately(known(project))).find((s) => s.id === id);
@@ -632,7 +670,7 @@ handle('made-open', async (id: string, thing: string) => {
   const live = open.get(id)?.thing(thing);
   const kept = live || await shelf.get(id, thing);
   if (kept || !info.agentId) return kept;
-  const lines = saved.get(id) ?? (info.agent === 'codex' ? codexTools : tools).history(info.agentId, info.beside?.folder ?? info.project);
+  const lines = saved.get(id) ?? toolsFor(info.agent).history(info.agentId, info.beside?.folder ?? info.project);
   saved.delete(id);
   saved.set(id, lines);
   lines.catch(() => saved.delete(id));
@@ -848,7 +886,7 @@ const beside = handleBeside(handle, {
 tools.extra = beside.eyes;
 const askPlugin = askPlugins(program);
 // a session never waits long for them
-tools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
+tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
 handle('plugin-add', async (project: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose the folder of the plugin' });
@@ -1145,7 +1183,7 @@ else {
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
-      maker: demo ? practiceMaker() : maker(ownCairvio, () => agents().here, ownPackages),
+      maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
       made: (path) => { store.addProject(path); },
       changed: (all) => win?.webContents.send('starting', all),

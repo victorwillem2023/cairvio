@@ -67,7 +67,7 @@ test('a project can count on the stop points of the computer, and they go when t
   const where = await putStopPoints(cairvio, ['claude', 'codex']);
   await cairvio(project, ['init', '--agents', 'claude,codex', ...where]);
   expect(existsSync(join(project, '.claude')) || existsSync(join(project, '.codex'))).toBe(false);
-  expect(projectAt(project)).toEqual({ path: project, name: basename(project), cairvio: true });
+  expect(projectAt(project)).toEqual({ path: project, name: basename(project), cairvio: true, without: ['opencode', 'antigravity'] });
   mkdirSync(join(dir, '.cairvio/bin'), { recursive: true });
   await leave(program);
   expect(projectAt(project).cairvio).toBe(false);

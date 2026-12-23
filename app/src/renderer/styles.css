@@ -190,6 +190,7 @@ pre { margin: 6px 0; padding: 10px 14px; max-height: 260px; overflow: auto; back
 .same { border-top: 1px solid var(--line); color: var(--soft); } .same summary { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 16px; list-style: none; cursor: pointer; } .same summary:hover { background: var(--hover); } .same ul { padding: 0 16px 12px 39px; list-style: disc; } .same summary svg:last-child { margin-left: auto; }
 .foot-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); } .foot-row .button { flex: none; }
 .grow { flex: 1; } .top .tool { margin-left: -8px; }
+.notice.held { display: grid; gap: 10px; justify-items: start; } .notice.held p { margin: 0; }
 .notice.calm { border-color: #2c4468; background: #142033; color: #b8d3ff; }
 .paper { max-width: 780px; display: flex; flex-direction: column; gap: 18px; } .paper .notice { margin: 0; }
 .paper .md h1 { font-size: 22px; line-height: 1.3; } .paper .md h2 { margin-top: 26px; font-size: 17px; } .paper .md h3 { margin-top: 20px; font-size: 15px; } .paper .md table { display: block; overflow-x: auto; }

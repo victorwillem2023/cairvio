@@ -39,6 +39,8 @@ const kept = (dir, what) => join(tmpdir(), `${basename(dir)}-${createHash('sha1'
 export const pidFileOf = (dir) => kept(dir, 'dev.pid');
 /** Where --serve records the ui-loop proxy it started for the session in `dir`. */
 export const uiLoopPidFileOf = (dir) => kept(dir, 'ui-loop.pid');
+/** There while the server runs in a way that --serve alone would not bring back (--lan, --copy-data). */
+export const apartFileOf = (dir) => kept(dir, 'dev.apart');
 /** Where --serve --copy-data puts the session's copy of the data. */
 export const dataCopyOf = (dir) => kept(dir, 'data');
 
@@ -87,7 +89,8 @@ function processTable() {
   }
   const args = new Map(sh('ps', ['-A', '-o', 'pid=,args=']).split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter(Boolean).map((m) => [Number(m[1]), m[2]]));
   return sh('ps', ['-A', '-o', 'pid=,ppid=,comm=']).split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
-    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), name: basename(m[3].trim()), cmd: args.get(Number(m[1])) ?? '' }));
+    // npm calls itself by its whole command there
+    .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), name: basename(m[3].trim()).replace(/^(npm|npx|pnpm|yarn) .*/, '$1'), cmd: args.get(Number(m[1])) ?? '' }));
 }
 
 /** A process's working folder where the system tells it (Linux: /proc; macOS: lsof), else ''. Windows does not: '' there. */
@@ -217,6 +220,13 @@ export function stopSessionServer(dir, deps = {}) {
   if (folderPids.length && !deps.stop) waitUntilGone(folderPids);
   const extra = recPids.length + folderPids.length;
   return extra ? { ...r, byPort: r.stopped, stopped: r.stopped + extra, recorded: recPids.length, byFolder: folderPids.length } : { ...r, byPort: r.stopped };
+}
+
+/** Stops only what --serve started here and still runs, never what someone else runs in the folder or on its port. The number of processes. */
+export function restSessionServer(dir) {
+  const gone = stopRecorded(dir, {}, pidFileOf(dir));
+  if (gone.length) { gone.push(...stopRecorded(dir, {}, uiLoopPidFileOf(dir), new Set(gone))); waitUntilGone(gone); }
+  return gone.length;
 }
 
 /**

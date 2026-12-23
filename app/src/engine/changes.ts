@@ -33,6 +33,14 @@ export async function folderOf(project: string, topic: string): Promise<string |
   return null;
 }
 
+/** Every folder of a project, by its branch. */
+export async function foldersOf(project: string): Promise<Map<string, string>> {
+  return new Map((await git(project, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).flatMap((b) => {
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(b)?.[1]?.trim(), folder = /^worktree (.+)$/m.exec(b)?.[1]?.trim();
+    return branch && folder ? [[branch, folder] as const] : [];
+  }));
+}
+
 /** What the person told Git to ignore in every project. */
 async function ownRules(folder: string): Promise<string> {
   const set = (await git(folder, ['config', '--type=path', '--get', 'core.excludesFile']).catch(() => '')).trim();

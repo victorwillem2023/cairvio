@@ -433,6 +433,7 @@ approved spec into it and starts a subagent that builds it there, so nobody chan
   - A fast-forward when the session has no commit of its own, a merge when it has (`--finish` squashes it away); its loose work as it was (no stash, which breaks after `git add -N`).
   - Loose work in a file main also changed is saved first as a `checkpoint:` commit on the session's own branch (nothing reaches main, so it needs no "done"; `--finish` puts it under the approved subject).
   - A clash in what a script writes is settled by itself; a clash in other files is left open in the folder and named, the builder settles it there, and the same command goes on.
+- **`--rest <topic>`**: ends the server `--serve` started, until it is asked again. One with `--lan` or `--copy-data` stays.
 - **`--serve <topic>`**: starts a session's dev server in the background (through `lib/hidden.mjs`, so no console window opens on Windows) and waits until its link answers (and still answers 3 s later), so the owner only opens it (`.claude/skills/build/try-it.md`: how a build is handed over, with a try command when there is no screen).
   - `--lan` also opens it to the Wi-Fi for a phone (`HOST=0.0.0.0`, or `"serve": { "lan": { ... } }` under `session`); it prints the address after checking it answers, and the one firewall line Windows needs.
   - `--copy-data` runs it on a copy of the real data (the folder `DATA_DIR` names in the main folder's `.env`, else `data`; `"serve": { "data": { "env", "from" } }`), kept outside the folder.

@@ -87,6 +87,34 @@ async function listeners(url: URL): Promise<number[]> {
   } finally { line.destroy(); }
 }
 
+/**
+ * Whether netstat shows a line to this port, now or up to minutes ago: Windows keeps a closed one in its list for a while, without a program.
+ * Its word for the state is in the language of the computer, so only the addresses count. `ours`: the ends of lines that only looked.
+ */
+export const lineTo = (rows: string, port: number, ours: ReadonlySet<number> = new Set()) => rows.split(/\r?\n/).some((row) => {
+  const [kind = '', ...ends] = row.trim().split(/\s+/), [here = 0, there = 0] = ends.slice(0, 2).map((e) => Number(/:(\d+)$/.exec(e)?.[1] ?? 0));
+  return /^TCP/i.test(kind) && there > 0 && (here === port || there === port) && !ours.has(here) && !ours.has(there);
+});
+/** The ends of the lines that `listens` made, for as long as Windows can show them. */
+const looked = new Map<number, number>();
+/** Whether something answers on this port, without counting as someone who uses it. */
+export function listens(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const line = connect({ host: '127.0.0.1', port, timeout: 2500 });
+    line.on('connect', () => { if (line.localPort) looked.set(line.localPort, Date.now()); line.destroy(); done(true); });
+    line.on('timeout', () => { line.destroy(); done(true); });
+    line.on('error', () => done(false));
+  });
+}
+/** Whether something is connected to this port, such as a browser with the app open in it. */
+export async function connected(port: number): Promise<boolean> {
+  if (process.platform !== 'win32') return (await said('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:ESTABLISHED', '-t'])).trim() !== '';
+  for (const [end, at] of looked) if (Date.now() - at > 10 * 60_000) looked.delete(end);
+  const rows = await said(system('netstat.exe'), ['-ano']);
+  // a list that couldn't be read says nothing, so then it counts as used
+  return !rows.trim() || lineTo(rows, port, new Set(looked.keys()));
+}
+
 /** From which folder what answers at an address runs. Another project can have the same port, so an answer alone says nothing. `inside`: the app of practice answers from this very program. `under`: a program started here, and all it started counts too. */
 export async function whose(url: string, folder: string, { inside = false, under }: { inside?: boolean | undefined; under?: number | undefined } = {}): Promise<Whose> {
   const at = real(folder);

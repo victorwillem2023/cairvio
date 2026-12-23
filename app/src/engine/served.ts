@@ -1,0 +1,69 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { foldersOf } from './changes';
+import { Unwatched } from './rest';
+
+/** An app that was handed over can be open in the person's own browser, where a page that only stands there says nothing. */
+export const HANDED = 30 * 60_000;
+
+/** A session of the window that isn't a talk beside an app; `topic`: its folder in Cairvio. */
+export interface Work { id: string; project: string; topic: string }
+interface With {
+  works: () => Work[];
+  /** The agent works, or this app stands in the window. */
+  needed: (id: string, port: number) => boolean;
+  /** A program has a line open to it, such as a browser with the page in it. */
+  connected: (port: number) => Promise<boolean>;
+  listens: (port: number) => Promise<boolean>;
+  /** `cairvio session --rest`: ends only what `--serve` started, and says so. */
+  rest: (project: string, topic: string) => Promise<string>;
+  /** It ended. */
+  gone: (id: string) => void;
+}
+
+/** The port that Cairvio gave a folder. */
+export const portIn = (folder: string) => { try { return existsSync(join(folder, '.cairvio')) ? Number(/^PORT=(\d+)\s*$/m.exec(readFileSync(join(folder, '.env'), 'utf8'))?.[1] ?? 0) : 0; } catch { return 0; } };
+
+/** The apps that `cairvio session --serve` started for work cards. They run apart from this program, and also go on after it closes. */
+export class Served {
+  private readonly idle = new Unwatched(HANDED);
+  private readonly going = new Map<string, Promise<unknown>>();
+  private busy = false;
+  constructor(private readonly w: With, private readonly pause = 1500) {}
+
+  /** Until the app of this session that is being ended is gone. One that is still going would be opened, and die on the person. */
+  ending(id: string): Promise<unknown> | undefined { return this.going.get(id); }
+
+  /** Ends what nobody uses. */
+  async look(now: () => number): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      // more than one session can work in a folder, and each of them can need its app
+      const all = new Map<string, { project: string; topic: string; port: number; ids: string[] }>(), works = this.w.works();
+      for (const project of new Set(works.map((x) => x.project))) {
+        const folders = await foldersOf(project).catch(() => new Map<string, string>());
+        for (const { id, topic } of works.filter((x) => x.project === project)) {
+          const folder = folders.get(topic), known = folder && all.get(folder);
+          if (known) { known.ids.push(id); continue; }
+          const port = folder && folder !== project ? portIn(folder) : 0;
+          if (folder && port && await this.w.listens(port)) all.set(folder, { project, topic, port, ids: [id] });
+        }
+      }
+      // the look at who listens is a line of its own for a moment, and would count as someone using it
+      if (all.size) await new Promise((r) => setTimeout(r, this.pause));
+      const needed = (x: { ids: string[]; port: number }) => x.ids.some((id) => this.w.needed(id, x.port));
+      const runs = await Promise.all([...all].map(async ([id, x]) => ({ id, needed: needed(x) || await this.w.connected(x.port) })));
+      // one that isn't ours to end is asked about again after the same time
+      for (const folder of this.idle.look(runs, now())) {
+        const x = all.get(folder)!;
+        // asking took a moment, and the person may have opened it by now
+        if (needed(x)) continue;
+        const end = this.w.rest(x.project, x.topic).catch(() => '').then((said) => { if (/^The dev server of .+ rests\.$/m.test(said)) x.ids.forEach(this.w.gone); });
+        for (const id of x.ids) this.going.set(id, end);
+        await end;
+        for (const id of x.ids) this.going.delete(id);
+      }
+    } finally { this.busy = false; }
+  }
+}

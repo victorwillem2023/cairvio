@@ -47,7 +47,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const tried = useRef(false);
   // finished work isn't started again by itself
   useEffect(() => cairvio.app.onGone((id) => { if (id === session) { tried.current = true; setOpened({ ok: false, start: true }); } }), [session]);
-  useEffect(() => { if (own && opened && !opened.ok && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);
+  useEffect(() => { if (opened && !opened.ok && (own || opened.asleep) && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);
   const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
   /** The phone's door is open only while its panel is. */
   const toSide = (next: Side) => { if (side?.is === 'phone' || side?.is === 'apk') void cairvio.phone.stop(); setSide(next); };

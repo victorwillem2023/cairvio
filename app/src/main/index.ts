@@ -4,7 +4,7 @@ import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
@@ -46,6 +46,7 @@ import { findExpo } from '../engine/expo';
 import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { toRest, Unwatched } from '../engine/rest';
+import { HANDED, portIn, Served } from '../engine/served';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
@@ -67,7 +68,7 @@ import { practiceAllow } from '../engine/practice-allow';
 import { twinOf, weighed, type Asked } from '../engine/grow';
 import { isForGame, isGame, MENU_TITLES, menusOf } from '../engine/menus';
 import { lookOf as seenIn, startsQuietly } from '../engine/seen';
-import { whose } from '../engine/whose';
+import { connected, listens as portListens, whose } from '../engine/whose';
 import { playtester } from '../engine/playtest';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { practiceMenus } from '../engine/practice-menus';
@@ -1173,11 +1174,44 @@ const waking = new Map<string, Promise<unknown>>();
 /** What still runs for a session that nothing happens in goes to sleep. Practice has no real agents, and theirs remember nothing. */
 function letRest() {
   const now = Date.now();
-  if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
+  if (!demo) void restServed().catch(() => undefined);
+  if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && !s.serving.length && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
   // the page can also show the app of a talk for the Studio, or for the whole project
   const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
   const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
   for (const id of unwatched.look(runs, now)) shop.rest(id);
+}
+/** The sessions whose own app was put to sleep: opening it starts it again. */
+const napping = new Set<string>();
+const shownAt = (port: number) => { const at = live?.at; return Boolean(at && Number(new URL(at).port) === port); };
+const served = new Served({
+  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
+  needed: (id, port) => id === wanted || shownAt(port) || Boolean(open.get(id)?.busy),
+  connected, listens: portListens, gone: (id) => napping.add(id),
+  rest: (project, topic) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic], 60); },
+});
+const ownApps = new Unwatched(HANDED);
+/** The localhost apps of work that nobody looks at: those Cairvio started for the agent, and those that Claude keeps running itself. */
+async function restServed() {
+  await served.look(Date.now);
+  const all = new Map<string, { s: Session; port: number; topic: boolean }>(), runs: { id: string; needed: boolean }[] = [];
+  for (const s of open.values()) {
+    const id = s.info.id, at = s.liveUrl ?? s.appUrl, { serving } = s;
+    // without an address nobody can say whether it is in use
+    if (s.info.beside || !serving.length || !at) continue;
+    const port = Number(new URL(at).port), folder = await folderOfApp(s);
+    // only what comes back as it was: the same app, from the same folder, in the same place
+    if (wayOf(folder)?.command !== 'npm run dev' || serving.some((to) => to !== undefined && samePlace(resolve(s.info.project, to)) !== samePlace(resolve(folder))) || (s.topic && portIn(folder) !== port)) continue;
+    runs.push({ id, needed: s.idleSince === null || id === wanted || shownAt(port) || await connected(port) || await whose(at, folder) !== 'mine' });
+    all.set(id, { s, port, topic: Boolean(s.topic) });
+  }
+  for (const id of ownApps.look(runs, Date.now())) {
+    const { s, port, topic } = all.get(id)!;
+    if (id === wanted || shownAt(port) || s.idleSince === null) continue;
+    s.sleep();
+    if (!topic) shop.placed(id, port);
+    napping.add(id);
+  }
 }
 /** The agent goes on in a talk whose app sleeps, and looks at that app while it works. */
 function wakeApp({ info: { id, beside: at } }: Session) {
@@ -1221,6 +1255,7 @@ const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? aw
  */
 async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
+  await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   const { project } = s.info, folder = await folderOfApp(s), way = wayOf(folder);
   if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
@@ -1247,7 +1282,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, start: Boolean(s.topic) || ((found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: Boolean(s.topic) || napping.has(id) || ((found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1284,6 +1319,8 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
   if (!s.topic && !wayOf(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
+  await Promise.all([served.ending(id), napping.has(id) && s.ending]);
+  napping.delete(id);
   const nth = ++asks;
   const way = s.info.beside && wayOf(s.info.beside.folder);
   const started = way ? await shop.start(id, s.info.beside!.folder, way) : s.topic ? await serve(s.info.project, s.topic, program) : null;

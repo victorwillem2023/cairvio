@@ -13,10 +13,20 @@ export function toRest(idle: Idle[], now: number): string[] {
   return newest.filter((s, i) => now - s.since >= (i < AWAKE ? IDLE : JUST)).map((s) => s.id);
 }
 
+/**
+ * A command that only runs the project's app, and that Cairvio can run again just so. `at`: the folder it goes to first. Anything around it,
+ * such as a setting or a second command, would be lost, so that counts as other work.
+ */
+export function serves(command: string): { at?: string } | null {
+  const m = /^\s*(?:cd\s+(?:"([^"]+)"|'([^']+)'|([^\s"'&;|]+))\s*(?:&&|;)\s*)?npm run dev\s*$/.exec(command), at = m && (m[1] ?? m[2] ?? m[3]);
+  return m && (at ? { at } : {});
+}
+
 /** Apps that nobody looks at and no agent works on. */
 export class Unwatched {
   private readonly from = new Map<string, number>();
   private readonly asleep = new Set<string>();
+  constructor(private readonly patience = IDLE) {}
 
   /** `runs`: the apps that run now, and whether someone needs each. The ones that go to sleep now. */
   look(runs: { id: string; needed: boolean }[], now: number): string[] {
@@ -26,7 +36,7 @@ export class Unwatched {
       if (needed) continue;
       const from = this.from.get(id) ?? now;
       this.from.set(id, from);
-      if (now - from >= IDLE) { this.from.delete(id); this.asleep.add(id); gone.push(id); }
+      if (now - from >= this.patience) { this.from.delete(id); this.asleep.add(id); gone.push(id); }
     }
     return gone;
   }

@@ -7,7 +7,7 @@ import { cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } fro
 import { networkInterfaces, tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
-import { dataCopyOf, pidFileOf, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
+import { apartFileOf, dataCopyOf, pidFileOf, restSessionServer, sessionPort, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
 import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 
@@ -135,6 +135,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   // lib/hidden.mjs: a plain detached start opened a console window on Windows for the server and for each of its restarts
   const pid = startHidden('npm', ['run', 'dev'], { cwd: dir, log, shell: process.platform === 'win32', env: folderEnv(dir, { PORT: port, ...extra }) });
   if (pid) writeFileSync(pidFileOf(dir), String(pid));
+  if (special) writeFileSync(apartFileOf(dir), ''); else rmSync(apartFileOf(dir), { force: true });
   const lastLines = () => readFileSync(log, 'utf8').trim().split('\n').slice(-15).join('\n') || '(the server printed nothing)';
   for (let i = 0; i < 120; i++) {
     if (await answers()) {
@@ -151,6 +152,21 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(`The dev server did not answer at ${url} within 60 seconds. Its last lines (${log}):\n${lastLines()}`);
+}
+
+/**
+ * --rest <topic>: ends the server --serve started when nobody uses it (Cairvio's window asks this); --serve starts it again on the same
+ * port. One on a copy of the data or on the Wi-Fi stays: --serve alone would bring it back on the real data, or not on the Wi-Fi.
+ */
+export async function restServer(topic) {
+  const dir = folderOf(topic);
+  if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
+  if (!existsSync(pidFileOf(dir))) { console.log('Left running: --serve did not start it.'); return; }
+  if (existsSync(apartFileOf(dir)) || existsSync(dataCopyOf(dir))) { console.log('Left running: it was started with --lan or --copy-data.'); return; }
+  if (!restSessionServer(dir)) { console.log('Left running: what --serve started is gone already.'); return; }
+  const port = sessionPort(dir);
+  if (port && await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(2000) }).then(() => true, () => false)) { console.log(`Left running: something still answers on port ${port}.`); return; }
+  console.log(`The dev server of ${topic} rests.`);
 }
 
 /** What --lan says: the address for a phone, checked from here, and the one firewall line Windows needs. */

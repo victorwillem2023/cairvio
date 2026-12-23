@@ -50,17 +50,20 @@ export default {
 };
 `;
 
-function permits(mode: Mode, own: NodeJS.ProcessEnv): Permits {
+function permits(mode: Mode, own: NodeJS.ProcessEnv, hint?: string): Permits {
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-opencode-'));
   const plugin = join(dir, 'asks');
   mkdirSync(plugin);
   writeFileSync(join(plugin, 'server.js'), ASKS);
   const set = (to: Mode) => writeFileSync(join(plugin, 'mode'), to);
   set(mode);
+  const note = join(dir, 'cairvio.md');
+  if (hint) writeFileSync(note, hint);
+  const all = (list: unknown, more: string) => [...(Array.isArray(list) ? list as unknown[] : []), more];
   let before: Record<string, unknown> = {};
   try { before = JSON.parse(own.OPENCODE_CONFIG_CONTENT ?? '{}') as typeof before; } catch { /* it would not have read it either */ }
   return {
-    env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...before, plugins: [...(Array.isArray(before.plugins) ? before.plugins as unknown[] : []), plugin] }) },
+    env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...before, plugins: all(before.plugins, plugin), ...(hint ? { instructions: all(before.instructions, note) } : {}) }) },
     set,
     ready: async () => {
       for (let n = 0; n < 100; n++) {

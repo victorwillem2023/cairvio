@@ -53,6 +53,8 @@ function fileOf(path) {
 const FREE = ['read', 'grep', 'find', 'ls', 'codemode', 'tool_search'];
 export default function (pi) {
   let missed = '';
+  // the tools of the person's plugins; one that Pi doesn't take may not keep this extension from holding its steps
+  for (const [name, server] of Object.entries(JSON.parse(process.env.CAIRVIO_TOOLS || '{}'))) { try { pi.registerMcpServer(name, server); } catch {} }
   pi.registerCommand('${LOADED}', { description: 'Cairvio looks along', handler: async () => {} });
   pi.on('input', (event, ctx) => {
     if (event.source === 'extension') return;
@@ -239,7 +241,11 @@ export const piOnce = (find: () => Program, own: Own): OneShot => ({ prompt, opt
   options: { ...options, persistSession: false },
 });
 
-const envFor = (own: Own, env: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv => ({ ...(env ?? process.env), CAIRVIO_STOP_POINTS: JSON.stringify([own.cairvio.command, ...own.cairvio.args]) });
+/** Pi fills in $NAME and runs what follows a !, so a value is handed over in the way that keeps it as it is. */
+const literal = (all: Record<string, string> | undefined) => Object.fromEntries(Object.entries(all ?? {}).map(([k, v]) => [k, v.replaceAll('$', '$$$$').replace(/^!/, '$$!')]));
+/** Pi has no way in for the older kind of tool that streams. */
+export const toolsFor = (servers: Options['mcpServers']) => Object.fromEntries(Object.entries(servers ?? {}).filter(([, s]) => 'command' in s || s.type === 'http').map(([name, s]) => [name, 'command' in s ? { command: s.command, args: s.args ?? [], env: literal(s.env) } : { url: (s as { url: string }).url, headers: literal((s as { headers?: Record<string, string> }).headers) }]));
+const envFor = (own: Own, env: NodeJS.ProcessEnv | undefined, servers?: Options['mcpServers']): NodeJS.ProcessEnv => ({ ...(env ?? process.env), CAIRVIO_TOOLS: JSON.stringify(toolsFor(servers)), CAIRVIO_STOP_POINTS: JSON.stringify([own.cairvio.command, ...own.cairvio.args]) });
 
 class Run {
   private readonly out: (SDKMessage | Error | null)[] = [];
@@ -326,7 +332,7 @@ class Run {
   private async play() {
     const { cwd, abortController } = this.options;
     const sent = this.person.all();
-    const env = envFor(this.own, this.options.env as NodeJS.ProcessEnv | undefined);
+    const env = envFor(this.own, this.options.env as NodeJS.ProcessEnv | undefined, this.options.mcpServers);
     const program = this.find();
     const rpc = new Rpc(program, this.args(), env, cwd);
     this.rpc = rpc;

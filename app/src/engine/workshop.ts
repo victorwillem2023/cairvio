@@ -88,15 +88,16 @@ const held = (url: string) => new Promise<boolean>((done) => {
   s.on('error', () => done(false));
 });
 const plain = (text: string) => text.replace(/\x1b\[[\d;]*[a-zA-Z]/g, '');
-/** The first address on this computer in what a program said. */
-export function saidAddress(text: string): string | null {
-  for (const [url] of plain(text).matchAll(/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s"'<>)]*/g)) { const at = localAddress(url.replace(/[.,;]+$/, '')); if (at) return at; }
-  return null;
+/** The addresses on this computer in what a program said. */
+export function saidAddresses(text: string): string[] {
+  const all = new Set<string>();
+  for (const [url] of plain(text).matchAll(/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+[^\s"'<>)]*/g)) { const at = localAddress(url.replace(/[.,;]+$/, '')); if (at) all.add(at); }
+  return [...all];
 }
 
-interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
 /** It answers, and it is the app of this folder. */
-export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, inside);
+export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, { inside });
 /** The same page of another copy of the app. */
 export function pageOn(app: string, page: string): string {
   const at = new URL(app), { pathname, search, hash } = new URL(page);
@@ -115,11 +116,16 @@ export class Workshop {
     let other = false;
     for (const url of at) {
       if (!url || !(await answers(url))) continue;
-      const mine = this.url(id);
-      if ((mine && this.since(id) && new URL(mine).origin === new URL(url).origin) || await runsIn(url, folder, inside)) return { url, other };
+      if (await this.holds(id, url, folder) || await runsIn(url, folder, { inside })) return { url, other };
       other = true;
     }
     return { url: null, other };
+  }
+  /** Whether what answers there is the one that was started here. An app with a fixed port can be down while another project's is there. */
+  async holds(id: string, url: string, folder: string): Promise<boolean> {
+    const r = this.all.get(id);
+    if (!r?.child || r.over || !r.url || new URL(r.url).port !== new URL(url).port) return false;
+    return (r.sure && Number(new URL(url).port) === r.port) || runsIn(url, folder, { under: r.child.pid });
   }
   /** What it said last, for the agent when something is wrong. */
   said(id: string): string { return plain(this.all.get(id)?.said ?? '').trim().split('\n').slice(-25).join('\n').slice(-3000); }
@@ -153,7 +159,7 @@ export class Workshop {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
-    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, apart, starting: Promise.resolve({ why: END }) };
+    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
@@ -161,9 +167,17 @@ export class Workshop {
     child.on('error', (e) => { r.said += e.message; r.over = true; });
     child.on('exit', () => { r.over = true; if (r.url) this.ended(r.url); });
     this.all.set(id, r);
+    /** When an address that wasn't its own is looked at again. */
+    const later = new Map<string, { at: number; wait: number }>();
     r.starting = (async () => {
       for (const until = Date.now() + this.patience; Date.now() < until && !r.over;) {
-        for (const at of [saidAddress(r.said), `http://127.0.0.1:${port}/`]) if (at && !r.over && await answers(at)) { r.url = at; return { url: at }; }
+        for (const at of [...saidAddresses(r.said), `http://127.0.0.1:${port}/`]) {
+          if (r.over || (later.get(at)?.at ?? 0) > Date.now() || !(await answers(at))) continue;
+          // it can print an address that it only talks to, or one that another project has already. Its own port was free just before
+          if (Number(new URL(at).port) === port || await runsIn(at, folder, { under: child.pid })) { r.url = at; return { url: at }; }
+          const wait = Math.min((later.get(at)?.wait ?? 500) * 2, 10_000);
+          later.set(at, { at: Date.now() + wait, wait });
+        }
         await new Promise((done) => setTimeout(done, 200));
       }
       const why = this.said(id) || END;

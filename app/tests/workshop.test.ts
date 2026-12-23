@@ -7,7 +7,7 @@ import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
-import { freshen, hasHistory, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, saidAddress, stopRuns, upToDate, wayOf, Workshop } from '../src/engine/workshop';
+import { freshen, hasHistory, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, saidAddresses, stopRuns, upToDate, wayOf, Workshop } from '../src/engine/workshop';
 import { pack, unpack } from '../src/shared/pack';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -142,8 +142,8 @@ describe('a talk beside the open app', () => {
     expect(await shop.start('s', dir, { command: 'node server.mjs' })).toHaveProperty('url');
   });
   it('reads the address a program prints', () => {
-    expect(saidAddress('  \x1b[32m➜\x1b[39m  Local:   \x1b[36mhttp://localhost:\x1b[1m5173\x1b[22m/\x1b[39m')).toBe('http://localhost:5173/');
-    expect(saidAddress('see https://vite.dev/ and http://10.0.0.2:5173/')).toBeNull();
+    expect(saidAddresses('  \x1b[32m➜\x1b[39m  Local:   \x1b[36mhttp://localhost:\x1b[1m5173\x1b[22m/\x1b[39m')).toEqual(['http://localhost:5173/']);
+    expect(saidAddresses('see https://vite.dev/ and http://10.0.0.2:5173/')).toEqual([]);
   });
   it('gives the last words of a build that failed, and none when it worked', async () => {
     expect(await runOnce(tmpdir(), 'node -e "console.log(1)"', process.env)).toBeNull();

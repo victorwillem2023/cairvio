@@ -83,7 +83,7 @@ export function handleSeen(w: With) {
     used.set(info.id, key);
     if (ours.has(key)) lend(info.id, key);
     const mine = w.shop.url(key);
-    if (mine && w.shop.since(key) && await answers(mine)) return mine;
+    if (mine && await answers(mine) && await w.shop.holds(key, mine, folder)) return mine;
     // what answers there can be another project by now, and its picture is nobody's business here
     for (const at of [mine, handed, own]) if (at && localAddress(at) && await here(at, folder, w.demo)) return at;
     const way = wayOf(folder);

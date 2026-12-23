@@ -109,11 +109,43 @@ describe('another project on the same port', () => {
     expect(pageOn('http://127.0.0.1:5/', 'http://localhost:7//q.example/list?a=1#b')).toBe('http://127.0.0.1:5//q.example/list?a=1#b');
   });
 
+  it('is never in the picture: an address that the started app prints but does not have', async () => {
+    const o = await other(), serves = "createServer((q, r) => r.end('p ' + readFileSync('src/page.js', 'utf8')))", head = "import { createServer } from 'http'; import { readFileSync } from 'fs';";
+    // it only talks to that one
+    const talks = app();
+    put(talks.dir, 'server.mjs', `${head} console.log('API: ${o.url}'); setTimeout(() => ${serves}.listen(process.env.PORT, '127.0.0.1'), 800);`);
+    await talks.speak(); put(talks.dir, 'src/page.js', 'MINE');
+    expect(await talks.see.after(talks.info, nothing, none)).not.toBeNull();
+    expect(calls).toEqual(['p MINE']);
+    // a port of its own that is taken, and a watcher that stays when the app fell over
+    const fixed = app(), shop = new Workshop(() => process.env, 4000);
+    ends.push(() => shop.stopAll());
+    put(fixed.dir, 'server.mjs', `${head} console.log('${o.url}'); ${serves}.listen(${o.port}, '127.0.0.1');`);
+    const start = () => shop.start('s', fixed.dir, { command: 'node --watch server.mjs' });
+    expect(await start()).toHaveProperty('why');
+    // once the port is free, it is the app's own
+    ends.shift()!();
+    await vi.waitFor(async () => { await expect(fetch(o.url)).rejects.toThrow(); }, { timeout: 5000 });
+    expect(await start()).toEqual({ url: o.url });
+    expect(await shop.holds('s', o.url, fixed.dir)).toBe(true);
+  });
+
+  it('knows a folder with letters of any language', async () => {
+    const o = await other(), dir = join(o.dir, 'René 日本');
+    put(dir, 'a.js', '');
+    const s = createServer().listen(0, '127.0.0.1'), port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
+    await new Promise((r) => { s.close(r); });
+    const ran = spawn(process.execPath, [join(o.dir, 'server.mjs')], { cwd: dir, env: { ...process.env, LC_ALL: 'C', PORT: String(port) } });
+    ends.push(() => ran.kill());
+    await vi.waitFor(async () => { await fetch(`http://127.0.0.1:${port}/`); }, { timeout: 5000 });
+    expect(await runsIn(`http://127.0.0.1:${port}/`, dir)).toBe(true);
+  });
+
   it('is not the app of practice, that answers from Cairvio itself', async () => {
     const { dir } = app(), s = createServer().listen(0, '127.0.0.1');
     ends.push(() => { s.close(); });
     const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
-    expect([await runsIn(`http://127.0.0.1:${port}/`, dir, true), await runsIn(`http://127.0.0.1:${port}/`, dir)]).toEqual([true, false]);
+    expect([await runsIn(`http://127.0.0.1:${port}/`, dir, { inside: true }), await runsIn(`http://127.0.0.1:${port}/`, dir)]).toEqual([true, false]);
   });
 
   it('is told apart on Windows by how it was started', () => {
@@ -125,6 +157,9 @@ describe('another project on the same port', () => {
     expect(says(one('node src/server.js'))).toEqual([false, false, false]);
     expect(says(one(`node "${join(main, 'src/server.js')}"`))).toEqual([true, false, false]);
     expect(says(one(`node "${join(else_, 'src/server.js')}"`))).toEqual([false, false, true]);
+    // a name with a loose %, and a plain start under a program that names a project
+    expect(says(one(`node file://${main}/100%.js "${join(main, 'src/server.js')}"`))).toEqual([true, false, false]);
+    expect(says(one('node src/server.js', `cmd /c "${main}"`))).toEqual([false, false, false]);
     // the packages of the main folder, started from the other one
     expect(says(one(`node --import file://${join(main, 'node_modules/tsx/cli.mjs')} src/server.js`, `node "${join(side, 'node_modules/tsx/cli.mjs')}" src/server.js`))).toEqual([false, true, false]);
   });

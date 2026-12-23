@@ -7,6 +7,7 @@ import { theirs as notMine } from '../engine/trying';
 import { treeOf } from '../engine/changes';
 import { bringIn, Settling } from '../engine/fresh';
 import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
+import { runsIn } from '../engine/whose';
 import type { SessionInfo, TryStep } from '../shared/types';
 import type { LiveApp, PointedAt } from './live';
 import { SIZE, small, unseen } from './shoot';
@@ -156,7 +157,7 @@ export function handleBeside(handle: Handle, w: With) {
       try {
         // what it just saved can still be on its way to the screen
         await fresh.settled(info.id);
-        const url = info.beside ? w.shop.url(info.id) : await w.address(info.id);
+        const own = info.beside && w.shop.url(info.id), url = own ? (await w.shop.holds(info.id, own, info.beside!.folder) || await runsIn(own, info.beside!.folder) ? own : null) : info.beside ? null : await w.address(info.id);
         const steps = (press ?? []).map((on): TryStep => ({ do: 'press', on, say: on }));
         const no = steps.find((s) => notMine(s, [s.on]));
         if (no) throw Error(`“${no.on}” is the person’s to press.`);

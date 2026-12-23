@@ -66,6 +66,32 @@ describe('a video or music as a file', () => {
     expect(broken((r) => { r.shots.cave = levels((i) => `<rect fill="url(#a${i})"/>`, p); })).toThrow(/counting every copy/);
     expect(broken((r) => { r.shots.cave = '<svg viewBox="0 0 9 9"><g id="a"><use href="#a"/></g></svg>'; })).not.toThrow();
   });
+  it('counts what the browser draws, also when the names try to hide it', () => {
+    const bomb = (id: (i: number) => string, use: (i: number) => string, more = '') => `<svg viewBox="0 0 9 9"><defs><g id="${id(0)}"><rect width="1" height="1"/></g>${[1, 2, 3, 4, 5, 6].map((i) => `<g id="${id(i)}">${use(i - 1).repeat(8)}</g>`).join('')}</defs>${use(6)}${more}</svg>`;
+    const plain = (i: number) => `a${i}`, use = (i: number) => `<use href="#a${i}"/>`, take = (svg: string) => broken((r) => { r.shots.cave = svg; });
+    // the same id twice: the browser takes the first one
+    expect(take(bomb(plain, use, [0, 1, 2, 3, 4, 5, 6].map((i) => `<g id="a${i}"/>`).join('')))).toThrow(/twice/);
+    // a letter written as a code, in the id or where it is used
+    expect(take(bomb((i) => `&#97;${i}`, use))).toThrow(/code/);
+    expect(take(bomb(plain, (i) => `<use href="#&#x61;${i}"/>`))).toThrow(/code/);
+    expect(take(bomb(plain, (i) => `<use href="#%61${i}"/>`))).toThrow(/shots\.cave/);
+    expect(take('<svg viewBox="0 0 9 9"><style>.a{mask:u\\72l(#a)}</style></svg>')).toThrow(/code/);
+    // a marker is drawn at each corner, also when it comes from around the path or from the style
+    const marker = `<marker id="m">${'<circle r="1"/>'.repeat(30)}</marker>`, path = (on = '') => `<path ${on} d="M0 0${'h1v1'.repeat(200)}"/>`;
+    expect(take(`<svg viewBox="0 0 9 9">${marker}${path('marker-mid="url(#m)"')}</svg>`)).toThrow(/corner/);
+    expect(take(`<svg viewBox="0 0 9 9">${marker}<g marker-mid="url(#m)">${path()}</g></svg>`)).toThrow(/corner/);
+    expect(take(`<svg viewBox="0 0 9 9"><style>g{marker:url(#m)}</style>${marker}<g>${path()}</g></svg>`)).toThrow(/corner/);
+    expect(take(`<svg viewBox="0 0 9 9">${marker}<path marker-end="url(#m)" d="M0 0L5 5"/></svg>`)).not.toThrow();
+  });
+  it('counts a mask in the style only for what wears it', () => {
+    const svg = (whom: string) => `<svg viewBox="0 0 9 9"><style>/* sky */ @media all { ${whom} { mask: url(#m) } } @keyframes k { from { opacity: 0 } }</style><mask id="m">${'<rect width="1"/>'.repeat(60)}</mask><g class="sky big"/>${'<rect width="1"/>'.repeat(200)}</svg>`;
+    expect(broken((r) => { r.shots.cave = svg('.big, #x'); })).not.toThrow();
+    expect(broken((r) => { r.shots.cave = svg('*'); })).toThrow(/counting every copy/);
+  });
+  it('refuses what the page could not read as XML', () => {
+    for (const bad of ['<rect x="1" x="2"/>', '<text>&#0;</text>', '<text>a ]]> b</text>', '<rect foo:bar="1"/>', '<g></g x="1">', '<text>\u0001</text>']) expect(broken((r) => { r.shots.cave = `<svg viewBox="0 0 9 9">${bad}</svg>`; }), bad).toThrow(/shots\.cave/);
+    expect(broken((r) => { r.shots.cave = '<svg viewBox="0 0 9 9"><text xml:space="preserve">&#8364; 5</text></svg>'; })).not.toThrow();
+  });
   it('can read back every shot it kept', () => {
     for (const long of [39_900, 39_950, 39_990]) { let kept = ''; try { kept = writeReel(readReel(JSON.stringify({ ...REEL, shots: { ...REEL.shots, cave: `<svg viewBox="0 0 9 9"><path d="M0 0${' '.repeat(long - 55)}"/></svg>` } }))); } catch (e) { expect(String(e)).toMatch(/bigger/); } if (kept) expect(() => readReel(kept)).not.toThrow(); }
   });

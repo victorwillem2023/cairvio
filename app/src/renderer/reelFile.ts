@@ -21,6 +21,7 @@ export async function filmWithSound(d: string, v: string, reel: Reel, sound: Sou
   const stopped = new Promise<never>((_, no) => stop.addEventListener('abort', () => { end(); no(stop.reason); }, { once: true }));
   stopped.catch(() => {});
   try {
+    stop.throwIfAborted();
     await output.start();
     await heard.add(await at48(sound));
     heard.close();

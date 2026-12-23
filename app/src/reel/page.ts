@@ -153,6 +153,19 @@ async function start() {
   const fit = (el: HTMLElement, across = 1, down = 1) => { const f = FRAMES[reel.frame ?? 'wide'], gap = across * down > 1 ? 8 : 0; el.style.aspectRatio = `${f.width} / ${f.height}`; el.style.width = `min(100vw / ${across} - ${gap}px, (100vh / ${down} - ${gap}px) * ${f.width / f.height})`; };
   const say = (state: string) => { document.documentElement.dataset.state = state; };
 
+  if (asked.has('shots')) {
+    // every shot under the other, a little after its start: the small pictures of the timeline
+    const names = Object.keys(reel.shots);
+    document.body.style.placeContent = 'start';
+    for (const [i, name] of names.entries()) {
+      const el = document.createElement('main');
+      el.style.width = '100vw'; el.style.height = `${100 / names.length}vh`;
+      document.body.append(el);
+      await screen(el).show({ ...reel, tracks: [{ id: 1, name: '', on: true, loud: 1, side: 0, room: 0, kind: 'picture', clips: [{ id: i + 2, name, from: 0, to: reel.long, skip: 2, fadeIn: 0, fadeOut: 0, loud: 1, shot: name, file: null, move: 'still' }] }] }, 0, false);
+    }
+    say('ready');
+    return;
+  }
   if (asked.has('still')) {
     const many = Number(asked.get('sheet')) || 0;
     if (!reel.frame) { await sounds.make(reel); document.body.innerHTML = drawTracks(reel, sounds.waves(reel)); say('ready'); return; }
@@ -234,7 +247,7 @@ async function start() {
     else if (m.do === 'pause') { wants = false; until = null; halt(); draw(); time(); }
     else if (m.do === 'seek') { const was = !!node; until = null; halt(); at = Math.min(reel.long, Math.max(0, m.at)); if (was) play(at); else draw(); time(); }
     else if (m.do === 'only') { only = m.tracks; if (buffer) { fresh(); if (node) play(now()); } }
-    else if (m.do === 'sound') whole(m.tracks).then(({ left, right }) => tell({ cairvio: 'sound', left, right, rate: RATE }, [left.buffer as ArrayBuffer, right.buffer as ArrayBuffer]), () => tell({ cairvio: 'trouble', why: 'The sound could not be made.' }));
+    else if (m.do === 'sound') whole(m.tracks).then(({ left, right }) => tell({ cairvio: 'sound', nth: m.nth, left, right, rate: RATE }, [left.buffer as ArrayBuffer, right.buffer as ArrayBuffer]), () => tell({ cairvio: 'trouble', why: 'The sound could not be made.' }));
   });
   tell({ cairvio: 'reel', reel });
   draw();

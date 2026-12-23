@@ -16,9 +16,6 @@ const moments = new Map<string, { at: number; playing: boolean }>();
 const upper = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const NAMED: Record<Track['kind'], string> = { picture: 'Picture', title: 'Titles', music: 'Music', sound: 'Sound' };
 const spanOf = (p: { from: number; to: number }) => `${clock(p.from, true)} to ${clock(p.to, true)}`;
-/** One picture of a drawn shot. As a picture nothing in it runs, and it stands still a little after its start. */
-const thumb = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg.replace(/<\/svg>$/, '<style>*{animation-play-state:paused!important;animation-delay:-2s!important}</style></svg>'))}`;
-
 /** A song or a sound that is shown as an example. It is only measured here: nothing of it is kept or sent. */
 async function readSound(file: File): Promise<Example> {
   if (file.size > 100 << 20) throw Error('This is too long to listen to. Try one song.');
@@ -48,7 +45,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   const stopping = useRef<AbortController | null>(null), left = useRef(false);
   // who goes away halfway doesn't get it anymore
   useEffect(() => { left.current = false; return () => { left.current = true; stopping.current?.abort(); }; }, []);
-  const waiting = useRef<{ done: (s: Sound) => void; stop: (why: Error) => void } | null>(null);
+  const asked = useRef(0), waiting = useRef<{ done: (s: Sound) => void; stop: (why: Error) => void } | null>(null);
   const notes = d.notes.filter((n) => n.version === v.id);
   const send = (m: ReelDo) => frame.current?.contentWindow?.postMessage(m, '*');
   const now = useRef({ only, stamp: v.stamp }), base = useRef(v.stamp);
@@ -69,7 +66,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
       } else if (m.cairvio === 'waves') { setWaves(m.waves); if (m.missing.length) onTrouble('One of your own files has no sound in it, or can’t be played here.'); }
       else if (m.cairvio === 'broken') onTrouble('One of your own films can’t be played here, or not to its end. Take it out, or save it as an MP4 first.');
       else if (m.cairvio === 'time') { setAt(m.at); setPlaying(m.playing); moments.set(d.id, { at: m.at, playing: m.playing }); }
-      else if (m.cairvio === 'sound') { waiting.current?.done(m); waiting.current = null; }
+      else if (m.cairvio === 'sound') { if (m.nth === asked.current) { waiting.current?.done(m); waiting.current = null; } }
       else if (m.cairvio === 'trouble') { if (waiting.current) waiting.current.stop(Error(m.why)); else onTrouble(m.why); waiting.current = null; }
     };
     window.addEventListener('message', hear);
@@ -89,8 +86,8 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   };
   const play = () => send(playing ? { do: 'pause' } : { do: 'play' });
   const hearOnly = (id: number) => { const next = only === id ? null : id; setOnly(next); send({ do: 'only', tracks: next === null ? null : [next] }); };
-  const soundOf = (tracks: number[] | null) => new Promise<Sound>((done, stop) => { const late = setTimeout(() => { waiting.current = null; stop(Error('The sound could not be made.')); }, 60_000); waiting.current = { done: (s) => { clearTimeout(late); done(s); }, stop: (why) => { clearTimeout(late); stop(why); } }; send({ do: 'sound', tracks }); });
-  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`), stopping.current!.signal);
+  const soundOf = (tracks: number[] | null) => new Promise<Sound>((done, stop) => { const late = setTimeout(() => { waiting.current = null; stop(Error('The sound could not be made.')); }, 60_000), signal = stopping.current?.signal; signal?.addEventListener('abort', () => { clearTimeout(late); waiting.current = null; stop(signal.reason as Error); }, { once: true }); waiting.current = { done: (s) => { clearTimeout(late); done(s); }, stop: (why) => { clearTimeout(late); stop(why); } }; send({ do: 'sound', tracks, nth: ++asked.current }); });
+  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null).then((s) => { still(); return s; }), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`), stopping.current!.signal);
   const make = async (what: string, run: () => Promise<unknown>) => { const mine = stopping.current = new AbortController(); send({ do: 'pause' }); setMaking(what); try { await run(); } catch (e) { if (!mine.signal.aborted) onTrouble(said(e)); } finally { stopping.current = null; if (!left.current) setMaking(null); } };
   /** After each wait: whether the person stopped it. */
   const still = () => stopping.current?.signal.throwIfAborted();
@@ -140,7 +137,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
           <span className="reel-clock">{clock(at)} of {clock(reel?.long ?? 0)}</span>
           {place && <button className="button quiet" disabled={!waves} onClick={() => send({ do: 'play', from: place.from, to: place.to })}>Play only this piece</button>}
         </div>
-        {reel && <Tracks reel={reel} waves={waves} at={at} place={place} only={only} notes={notes.map((n, i) => ({ n: i + 1, at: n.at }))} files={(f) => `cairvio-drawing://${d.id}/${f}`} onPlace={setPlace} onSeek={(t) => send({ do: 'seek', at: t })} onOnly={hearOnly} act={act} />}
+        {reel && <Tracks reel={reel} waves={waves} at={at} place={place} only={only} notes={notes.map((n, i) => ({ n: i + 1, at: n.at }))} files={(f) => `cairvio-drawing://${d.id}/${f}`} strip={`cairvio-drawing://${d.id}/${v.id}?strip&s=${v.stamp}`} onPlace={setPlace} onSeek={(t) => send({ do: 'seek', at: t })} onOnly={hearOnly} act={act} />}
       </div>
       <aside className="side-of" aria-label="Change it">
         {reel && place && track ? (
@@ -258,10 +255,10 @@ async function lengthOf(f: File): Promise<number> {
   return Math.min(LONGEST, long);
 }
 
-interface TracksProps { reel: Reel; waves: Waves | null; at: number; place: Place | null; only: number | null; notes: { n: number; at: number[] }[]; files: (f: string) => string; onPlace: (p: Place | null) => void; onSeek: (t: number) => void; onOnly: (id: number) => void; act: (a: ReelAct) => void }
+interface TracksProps { reel: Reel; waves: Waves | null; at: number; place: Place | null; only: number | null; notes: { n: number; at: number[] }[]; files: (f: string) => string; /** All shots under each other in one picture. */ strip: string; onPlace: (p: Place | null) => void; onSeek: (t: number) => void; onOnly: (id: number) => void; act: (a: ReelAct) => void }
 /** What a pull with the mouse does: mark seconds, move a chosen clip, or pull one of its ends. */
 type Pull = { kind: 'mark' | 'move' | 'start' | 'end' | 'seek'; track: number; clip: Clip | null; x: number; from: number; far: boolean };
-function Tracks({ reel, waves, at, place, only, notes, files, onPlace, onSeek, onOnly, act }: TracksProps) {
+function Tracks({ reel, waves, at, place, only, notes, files, strip, onPlace, onSeek, onOnly, act }: TracksProps) {
   const lane = useRef<HTMLDivElement>(null), pull = useRef<Pull | null>(null);
   /** What it will be when the mouse is let go. */
   const [ghost, setGhost] = useState<{ track: number; from: number; to: number } | null>(null);
@@ -324,7 +321,7 @@ function Tracks({ reel, waves, at, place, only, notes, files, onPlace, onSeek, o
                 {t.clips.map((c) => (
                   <button key={c.id} className="clip" aria-pressed={place?.clip === c.id} aria-label={`${c.name}, ${spanOf(c)}`} style={{ left: share(c.from), width: `max(3px, calc(${share(c.to - c.from)} - 2px))` }}
                     onPointerDown={(e) => down(e, t.id, 'mark', c)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPlace({ track: t.id, from: c.from, to: c.to, clip: c.id }); } }}>
-                    <Face clip={c} reel={reel} waves={waves?.[t.id]} files={files} />
+                    <Face clip={c} reel={reel} waves={waves?.[t.id]} files={files} strip={strip} />
                     {place?.clip === c.id && <><i className="end start" onPointerDown={(e) => down(e, t.id, 'start', c)} /><i className="end" onPointerDown={(e) => down(e, t.id, 'end', c)} /></>}
                   </button>
                 ))}
@@ -340,12 +337,11 @@ function Tracks({ reel, waves, at, place, only, notes, files, onPlace, onSeek, o
   );
 }
 
-function Face({ clip: c, reel, waves, files }: { clip: Clip; reel: Reel; waves: number[] | undefined; files: (f: string) => string }): ReactNode {
-  const shot = 'shot' in c && c.shot ? reel.shots[c.shot] : undefined;
-  const src = useMemo(() => (shot ? thumb(shot) : undefined), [shot]);
+function Face({ clip: c, reel, waves, files, strip }: { clip: Clip; reel: Reel; waves: number[] | undefined; files: (f: string) => string; strip: string }): ReactNode {
   if ('shot' in c) {
     const f = FRAMES[reel.frame ?? 'wide'], style = { aspectRatio: `${f.width} / ${f.height}` };
-    return <>{src ? <span className="strip" style={{ backgroundImage: `url("${src}")` }} /> : c.file && !isFilm(c.file) ? <img src={files(c.file)} alt="" style={style} draggable={false} /> : null}<span className="says">{c.name}</span></>;
+    const all = Object.keys(reel.shots), nth = c.shot ? all.indexOf(c.shot) : -1;
+    return <>{nth >= 0 ? <span className="strip" style={{ backgroundImage: `url("${strip}")`, backgroundSize: `auto ${all.length * 100}%`, backgroundPosition: `0 ${all.length > 1 ? (nth / (all.length - 1)) * 100 : 0}%` }} /> : c.file && !isFilm(c.file) ? <img src={files(c.file)} alt="" style={style} draggable={false} /> : null}<span className="says">{c.name}</span></>;
   }
   if ('text' in c) return <span className="says">{c.text}</span>;
   if (!waves) return <span className="says">{c.name}</span>;

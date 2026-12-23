@@ -9,12 +9,15 @@ import { Store } from '../src/engine/store';
 import { handleBackup } from '../src/main/backup';
 import type { SessionInfo } from '../src/shared/types';
 
-/** The file that can't be read to its end: what copies it leaves half of it, and fails. */
-const bad = vi.hoisted(() => ({ file: null as string | null }));
+/** `file` can't be read to its end: what copies it leaves half of it, and fails. `folder` can't be looked into for a moment. */
+const bad = vi.hoisted(() => ({ file: null as string | null, folder: null as string | null }));
 vi.mock('node:fs/promises', async (real) => {
   const fs = await real<typeof import('node:fs/promises')>();
   const fail = () => { throw Object.assign(Error('EIO: i/o error, read'), { code: 'EIO' }); };
+  const look = (at: unknown) => { if (bad.folder && String(at).replaceAll('\\', '/').includes(bad.folder)) fail(); };
   return { ...fs,
+    stat: async (at: string) => { look(at); return fs.stat(at); },
+    readdir: async (at: string, o?: object) => { look(at); return fs.readdir(at, o as never); },
     copyFile: async (from: string, to: string) => { if (bad.file && from.endsWith(bad.file)) { await fs.writeFile(to, 'ha'); fail(); } await fs.copyFile(from, to); },
     cp: async (from: string, to: string, o: object) => { await fs.cp(from, to, o); if (bad.file && (await fs.readdir(from, { recursive: true }).catch(() => [] as string[])).some((f) => f.endsWith(bad.file!))) fail(); } };
 });
@@ -24,7 +27,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/nowhere', relaunch: () => {
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
-afterEach(() => { vi.unstubAllEnvs(); bad.file = null; });
+afterEach(() => { vi.unstubAllEnvs(); bad.file = null; bad.folder = null; });
 const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e', OLD = '7c9e6679-7425-40de-944b-e07fc1f90ae7', OTHER = '11111111-1111-4111-8111-111111111111';
 const cairvio = async (cwd: string, args: string[]) => execFileSync(process.execPath, [program, ...args], { cwd, encoding: 'utf8' });
@@ -329,4 +332,29 @@ test('the pictures and films beside a drawing are kept once, come back, and go w
   rmSync(join(a.data, 'studio/d2'), { recursive: true });
   for (let n = 3; n < 13; n++) await a.on(() => backUp(folder, 'PC a1b2', a.around(), at + n * day));
   expect(films().map((f) => f.slice(-4))).toEqual(['.mp4']);
+});
+
+test('files of a drawing that can’t be read are said, and never cost the copy that is there', async () => {
+  const a = computer(), folder = temp(), day = 86_400_000, at = Date.now(), film = 'studio/d1/a/0123456789abcdef.mp4';
+  put(join(a.data, 'studio/d1/drawing.json'), JSON.stringify({ name: 'The cave' })); put(join(a.data, film), 'a long film');
+  const all = join(folder, 'Cairvio backup/PC a1b2'), kept = join(all, 'files/d1/a/0123456789abcdef.mp4');
+  await a.on(() => backUp(folder, 'PC a1b2', a.around(), at));
+  bad.folder = 'data/studio/d1/a';
+  expect((await a.on(() => backUp(folder, 'PC a1b2', a.around(), at + day))).missed).toEqual(['some pictures, films or sounds in your drawings']);
+  // the drawing is gone here, and the backups that hold it can't be looked into for a moment
+  rmSync(join(a.data, 'studio/d1'), { recursive: true });
+  bad.folder = 'app/studio/d1';
+  await a.on(() => backUp(folder, 'PC a1b2', a.around(), at + 2 * day));
+  expect(readFileSync(kept, 'utf8')).toBe('a long film');
+  bad.folder = null;
+
+  // one that doesn't come back is named, and the rest does
+  const dated = readdirSync(all).filter((n) => /^\d{4}/.test(n)).sort(), b = computer();
+  bad.file = '0123456789abcdef.mp4';
+  const says = await b.on(() => putBack(join(all, dated[0]!), b.around(), (k) => b.store.takeBack(k)));
+  expect(says).toContain('Not all pictures, films and sounds could be put back in “The cave”.');
+  expect(existsSync(join(b.data, film))).toBe(false);
+  bad.file = null;
+  expect(await b.on(() => putBack(join(all, dated[0]!), b.around(), (k) => b.store.takeBack(k)))).not.toContain('Not all pictures, films and sounds could be put back in “The cave”.');
+  expect(readFileSync(join(b.data, film), 'utf8')).toBe('a long film');
 });

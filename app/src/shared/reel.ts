@@ -106,9 +106,13 @@ export function readNotes(text: string, drums: boolean, where = 'notes'): Played
 
 /** What a shot can be made of. Anything else could be a page in disguise, and a page can reach the web. */
 const TAGS = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'title', 'desc', 'style', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'marker', 'filter', 'animate', 'animateTransform', 'animateMotion', 'mpath', 'set']);
-const TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
-const SPACES = ['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink'];
-interface Drawn { tag: string; uses: string[]; holds: Drawn[]; all?: number }
+const TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[a-zA-Z_][\w:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
+const NAMED = /^(?:xmlns(?::xlink)?|xlink:\w+|xml:(?:space|lang)|[^:]+)$/, ID = /^[\w.-]+$/;
+const SVG = 'http://www.w3.org/2000/svg', XLINK = 'http://www.w3.org/1999/xlink';
+/** What goes on to everything inside: how a shape is filled and marked, and the values of a style. */
+const PASSED_ON = /fill|stroke|marker|--/;
+interface Drawn { tag: string; id: string; classes: string[]; uses: string[]; holds: Drawn[]; corners: number; all?: number }
+const refs = (s: string) => [...s.matchAll(/url\(\s*["']?#([\w.-]+)["']?\s*\)/gi)].map((m) => m[1]!);
 
 /** A drawn shot: one SVG where nothing runs and nothing is fetched. The page that shows it reads it as XML, so it has to be whole. */
 function shot(v: unknown, where: string): string {
@@ -116,41 +120,76 @@ function shot(v: unknown, where: string): string {
   if (v.length > 2 * MOST.shot) wrong(where, `is bigger than ${MOST.shot} characters`);
   let still = v.trim().replace(/^<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->/g, '');
   if (!/^<svg[\s>]/.test(still) || !/<\/svg>$/.test(still)) wrong(where, 'should start with <svg and end with </svg>');
-  if (/url\(\s*["']?(?!#|["']?#)/i.test(still) || /@import/i.test(still)) wrong(where, 'can’t start something or fetch something');
+  const fetches = () => wrong(where, 'can’t start something or fetch something');
+  if (/@import/i.test(still)) fetches();
+  if ((still.match(/url\(/gi) ?? []).length !== refs(still).length) wrong(where, 'can only use url(#name) for something in the same shot, with letters, digits, - and _ in the name');
+  if (/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|\]\]>/.test(still)) wrong(where, 'holds a sign that can’t be in XML');
   const and = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);).{0,12}/i.exec(still);
   if (and) wrong(where, `"${and[0]}" should be written with &amp;`);
-  const root: Drawn = { tag: '', uses: [], holds: [] }, open = [root], named = new Map<string, Drawn>();
+  const root: Drawn = { tag: '', id: '', classes: [], uses: [], holds: [], corners: 0 }, open = [root], every: Drawn[] = [], named = new Map<string, Drawn>();
+  /** What anything in it may be drawn with. */
+  const everywhere = new Set<string>();
   const rest = still.replace(TAG, (_, close: string, tag: string, given: string, self: string) => {
     if (!TAGS.has(tag) && !/^fe[A-Z][A-Za-z]*$/.test(tag) || tag === 'feImage') wrong(where, `can’t hold <${tag}>`);
-    if (close) { const was = open.length > 1 ? open.pop()!.tag : 'nothing'; if (was !== tag) wrong(where, `</${tag}> closes <${was}>`); return ''; }
-    const made: Drawn = { tag, uses: [...given.matchAll(/url\(\s*["']?#([^"')\s]+)/gi)].map((m) => m[1]!), holds: [] };
-    for (const [, name, a, b] of given.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-      const value = (a ?? b ?? '').trim(), plain = name!.toLowerCase();
-      if (plain.startsWith('on') || (plain === 'attributename' && /href|^on/i.test(value)) || (plain.startsWith('xmlns') && !SPACES.includes(value))) wrong(where, 'can’t start something or fetch something');
-      if (plain === 'href' || plain === 'xlink:href') { if (!value.startsWith('#')) wrong(where, 'can’t start something or fetch something'); made.uses.push(value.slice(1)); }
-      if (plain === 'id') named.set(value, made);
+    if (close) { const was = open.length > 1 ? open.pop()!.tag : 'nothing'; if (was !== tag || given || self) wrong(where, `</${tag}> closes <${was}>`); return ''; }
+    if (/&#|\\/.test(given)) wrong(where, `<${tag}> can’t have a sign written as a code in its values`);
+    const made: Drawn = { tag, id: '', classes: [], uses: [], holds: [], corners: 0 }, has = new Set<string>();
+    for (const [, name = '', a, b] of given.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      const value = (a ?? b ?? '').trim(), plain = name.toLowerCase();
+      if (has.has(name)) wrong(where, `<${tag}> has "${name}" twice`);
+      has.add(name);
+      if (plain.startsWith('on') || (plain === 'attributename' && /href|^on|^(?:id|class)$/i.test(value)) || (plain === 'xmlns' && value !== SVG) || (plain === 'xmlns:xlink' && value !== XLINK)) fetches();
+      if (!NAMED.test(name)) wrong(where, `"${name}" is not known in SVG`);
+      if (plain === 'href' || plain === 'xlink:href') { if (!value.startsWith('#') || !ID.test(value.slice(1))) fetches(); made.uses.push(value.slice(1)); }
+      const drawnWith = refs(value);
+      made.uses.push(...drawnWith);
+      if (PASSED_ON.test(plain === 'style' ? value : plain) && (!self || tag === 'use')) for (const id of drawnWith) everywhere.add(id);
+      if (plain === 'd' || plain === 'points') made.corners = value.replace(/[^a-z\d]/gi, '').length;
+      if (plain === 'class') made.classes = value.split(/\s+/);
+      if (plain === 'id') {
+        if (!ID.test(value)) wrong(where, `the id "${value.slice(0, 30)}" should be letters, digits, - and _`);
+        if (named.has(value)) wrong(where, `has the id "${value.slice(0, 30)}" twice`);
+        named.set(value, made); made.id = value;
+      }
     }
     open.at(-1)!.holds.push(made);
+    every.push(made);
     if (!self) open.push(made);
     return '';
   });
   if (open.length > 1) wrong(where, `<${open.at(-1)!.tag}> is never closed`);
   const odd = /<.{0,30}/s.exec(rest);
   if (odd) wrong(where, `has a tag that isn’t written right, at "${odd[0]}": each value stands between quotes`);
-  // a few words can stand for thousands of shapes when a copy holds copies
-  const styled = [...rest.matchAll(/url\(\s*["']?#([^"')\s]+)/gi)].map((m) => m[1]!);
+  for (const [, dec, hex] of rest.matchAll(/&#(?:(\d+)|x([\da-f]+));/gi)) { const n = dec ? Number(dec) : parseInt(hex!, 16); if (!(n === 9 || n === 10 || n === 13 || (n >= 32 && n < 0xd800) || (n >= 0xe000 && n <= 0x10ffff && n !== 0xfffe && n !== 0xffff))) wrong(where, 'holds a sign that can’t be in XML'); }
+  // a few words can stand for thousands of shapes when a copy holds copies, so each is counted as often as it is drawn
+  const css = [...still.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]!).join('\n').replace(/\/\*[\s\S]*?\*\//g, ' ');
+  if (/&#|\\/.test(css)) wrong(where, 'its style can’t have a sign written as a code');
+  const loose = css.replace(/([^{}]*)\{([^{}]*)\}/g, (_, whom: string, how: string) => {
+    const ids = refs(how);
+    if (!ids.length) return whom;
+    const hit = every.filter((d) => whom.split(',').some((one) => {
+      const last = one.trim().split(/[\s>+~]+/).at(-1)!.replace(/:.*|\[.*/s, ''), tag = /^[a-zA-Z][\w-]*/.exec(last)?.[0];
+      if (!last || /^(?:from|to|[\d.]+%)$/.test(last)) return true;
+      return (!tag || tag === d.tag) && [...last.matchAll(/\.([\w-]+)/g)].every((m) => d.classes.includes(m[1]!)) && [...last.matchAll(/#([\w-]+)/g)].every((m) => d.id === m[1]);
+    }));
+    for (const d of hit) d.uses.push(...ids);
+    if (PASSED_ON.test(how) && hit.some((d) => d.holds.length || d.tag === 'use')) for (const id of ids) everywhere.add(id);
+    return whom;
+  });
+  for (const id of refs(loose)) everywhere.add(id);
   const count = (d: Drawn): number => {
     if (d.all !== undefined) return d.all;
     d.all = 0;
     let all = 1;
     for (const x of d.holds) all += count(x);
-    for (const id of d.tag ? [...d.uses, ...styled] : []) { const to = named.get(id); if (to && !/Gradient$/.test(to.tag)) all += count(to); }
+    // a marker is drawn at each corner
+    for (const id of d.tag ? new Set([...d.uses, ...everywhere]) : []) { const to = named.get(id); if (to && !/Gradient$/.test(to.tag)) all += count(to) * (to.tag === 'marker' ? Math.max(1, d.corners) : 1); }
     return (d.all = Math.min(all, 1e9));
   };
-  if (count(root) > MOST.shapes) wrong(where, `draws more than ${MOST.shapes} shapes, counting every copy`);
+  if (count(root) > MOST.shapes) wrong(where, `draws more than ${MOST.shapes} shapes, counting every copy, and every corner that has a marker`);
   if (!/^<svg[^>]*\sviewBox\s*=/.test(still)) wrong(where, 'needs a viewBox');
-  if (!/^<svg[^>]*\sxmlns\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns="${SPACES[0]}"`);
-  if (/\sxlink:/.test(still) && !/^<svg[^>]*\sxmlns:xlink\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns:xlink="${SPACES[1]}"`);
+  if (!/^<svg[^>]*\sxmlns\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns="${SVG}"`);
+  if (/\sxlink:/.test(still) && !/^<svg[^>]*\sxmlns:xlink\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns:xlink="${XLINK}"`);
   return still.length > MOST.shot ? wrong(where, `is bigger than ${MOST.shot} characters`) : still;
 }
 
@@ -363,7 +402,7 @@ export type ReelTold =
   | { cairvio: 'waves'; waves: Waves; missing: string[] }
   | { cairvio: 'broken'; file: string }
   | { cairvio: 'time'; at: number; playing: boolean }
-  | { cairvio: 'sound'; left: Float32Array; right: Float32Array; rate: number }
+  | { cairvio: 'sound'; /** The number it was asked with. */ nth: number; left: Float32Array; right: Float32Array; rate: number }
   | { cairvio: 'trouble'; why: string };
 /** `only`: the tracks to hear, or all that are on. */
 export type ReelDo =
@@ -372,4 +411,4 @@ export type ReelDo =
   | { do: 'pause' }
   | { do: 'seek'; at: number }
   | { do: 'only'; tracks: number[] | null }
-  | { do: 'sound'; tracks: number[] | null };
+  | { do: 'sound'; tracks: number[] | null; nth: number };

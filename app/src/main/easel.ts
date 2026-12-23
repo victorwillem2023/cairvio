@@ -8,6 +8,7 @@ import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
 import reelPage from 'virtual:reel-page';
+import { FRAMES, readReel, type Reel } from '../shared/reel';
 import scenePage from 'virtual:scene-page';
 
 export const DRAWING = 'cairvio-drawing';
@@ -44,6 +45,10 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     const drawn = await from.html(url.hostname, url.pathname.slice(1)).catch(() => null);
     if (drawn !== null && from.shape(url.hostname) === 'scene') return sceneAnswer(drawn);
     if (drawn !== null && from.shape(url.hostname) === 'sprite') return spriteAnswer(drawn, url.searchParams.has('dark'));
+    if (drawn !== null && url.searchParams.has('strip') && from.shape(url.hostname) === 'video') {
+      const bytes = await shotsStrip(url.hostname, url.pathname.slice(1), readReel(drawn), url.searchParams.get('s') ?? '').catch(() => null);
+      return bytes ? new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/jpeg', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'max-age=3600' } }) : new Response('', { status: 404 });
+    }
     const { css } = drawn === null ? { css: '' } : await from.fonts(url.hostname).catch(() => ({ css: '' }));
     if (drawn !== null && ['video', 'music'].includes(from.shape(url.hostname))) return reelAnswer(drawn, css);
     const page = drawn !== null && css ? drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${css}</style>`) : drawn;
@@ -89,10 +94,20 @@ b { position: absolute; z-index: 9999; left: 6px; top: 6px; padding: 2px 7px; bo
   });
 }
 const CANT_PLAY = 'One of your own films can’t be played here, or not to its end. Take it out, or save it as an MP4 first.';
-/** A page of a reel out of sight, as big as asked, when what it shows is there. */
-async function reelWindow(address: string, { width, height }: { width: number; height: number }) {
+/** Ends a wait that takes too long. */
+async function within<T>(ms: number, wait: Promise<T>, why = 'This can’t be shown here.'): Promise<T> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([wait, new Promise<never>((_, stop) => { late = setTimeout(() => stop(Error(why)), ms); })]); } finally { clearTimeout(late); }
+}
+/** How long a page may take to open. */
+const OPENS = 45_000;
+/** A page of a reel out of sight, as big as asked. `on` waits until what it shows is there. A page can hang, so `close` never waits for it, and every wait ends with it. */
+function reelWindow(address: string, { width, height }: { width: number; height: number }) {
   const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
-  try {
+  const gone = new Promise<never>((_, stop) => { win.once('closed', () => stop(Error('This was stopped.'))); });
+  gone.catch(() => {});
+  const close = () => { if (!win.isDestroyed()) win.destroy(); };
+  const open = async () => {
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     await win.loadURL('about:blank');
@@ -100,42 +115,61 @@ async function reelWindow(address: string, { width, height }: { width: number; h
     page.attach();
     await page.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await win.loadURL(address);
-    const run = async (expression: string) => (await page.sendCommand('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }) as { result: { value?: unknown } }).result.value;
-    const late = Date.now() + 60_000;
+    const run = async (expression: string) => (await Promise.race([page.sendCommand('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }), gone]) as { result: { value?: unknown } }).result.value;
     for (let state: unknown; (state = await run('document.documentElement.dataset.state')) !== 'ready';) {
       if (state === 'film') throw Error(CANT_PLAY);
-      if (state === 'broken' || Date.now() > late) throw Error('This can’t be shown here.');
+      if (state === 'broken') throw Error('This can’t be shown here.');
       await new Promise((r) => setTimeout(r, 60));
     }
-    const picture = async (how: { format: 'png' } | { format: 'jpeg'; quality: number }) => Buffer.from((await page.sendCommand('Page.captureScreenshot', { ...how }) as { data: string }).data, 'base64');
-    return { win, run, picture };
-  } catch (e) { win.destroy(); throw e; }
+    const picture = async (how: { format: 'png' } | { format: 'jpeg'; quality: number }) => Buffer.from((await Promise.race([page.sendCommand('Page.captureScreenshot', { ...how }), gone]) as { data: string }).data, 'base64');
+    return { run, picture };
+  };
+  const opened = open();
+  opened.catch(() => {});
+  const on = within(OPENS, Promise.race([opened, gone])).catch((e: unknown) => { close(); throw e; });
+  on.catch(() => {});
+  return { on, close };
+}
+/** One picture of such a page, which is closed again. */
+async function pictureOf(address: string, size: { width: number; height: number }, how: { format: 'png' } | { format: 'jpeg'; quality: number } = { format: 'png' }): Promise<Buffer> {
+  const w = reelWindow(address, size);
+  try { return await within(PATIENCE, (await w.on).picture(how)); } finally { w.close(); }
 }
 /** `sheet`: so many moments beside each other. */
-export async function photographReel(id: string, version: string, how: { sheet?: number; at?: number } = {}, size = sizesOf({ shape: 'video' })[0]!): Promise<Electron.NativeImage> {
-  const w = await reelWindow(`${DRAWING}://${id}/${version}?still${how.sheet ? `&sheet=${how.sheet}` : ''}${how.at === undefined ? '' : `&at=${how.at}`}`, size);
-  try { return nativeImage.createFromBuffer(await w.picture({ format: 'png' })); } finally { w.win.destroy(); }
+export const photographReel = async (id: string, version: string, how: { sheet?: number; at?: number } = {}, size = sizesOf({ shape: 'video' })[0]!): Promise<Electron.NativeImage> =>
+  nativeImage.createFromBuffer(await pictureOf(`${DRAWING}://${id}/${version}?still${how.sheet ? `&sheet=${how.sheet}` : ''}${how.at === undefined ? '' : `&at=${how.at}`}`, size));
+const SMALL = 120;
+const strips = new Map<string, Promise<Buffer>>();
+/** The shots of a video under each other in one picture. They are drawn out of sight, so one that is too heavy never holds up the window. `stamp`: another one is another picture. */
+function shotsStrip(id: string, version: string, reel: Reel, stamp: string): Promise<Buffer> {
+  const key = `${id} ${version} ${stamp}`, { width, height } = FRAMES[reel.frame ?? 'wide'], many = Object.keys(reel.shots).length;
+  let strip = strips.get(key);
+  if (!strip) {
+    strip = many ? pictureOf(`${DRAWING}://${id}/${version}?shots`, { width: Math.round((SMALL * width) / height), height: SMALL * many }, { format: 'jpeg', quality: 85 }) : Promise.reject(Error('It has no shots.'));
+    strips.set(key, strip);
+    strip.catch(() => { if (strips.get(key) === strip) strips.delete(key); });
+    if (strips.size > 6) strips.delete(strips.keys().next().value!);
+  }
+  return strip;
 }
 /** How long one picture of a video may take. */
 const PATIENCE = 20_000;
 export const isFilming = () => filming !== null;
-let filming: { key: string; on: ReturnType<typeof reelWindow>; gone?: ReturnType<typeof setTimeout> } | null = null;
+let filming: { key: string; page: ReturnType<typeof reelWindow>; gone?: ReturnType<typeof setTimeout> } | null = null;
 /** The pictures `from` up to `to` of a video. The page stays open between two calls, and goes when nothing is asked for a while. */
 export async function reelFrames(id: string, version: string, size: { width: number; height: number }, from: number, to: number, perSecond: number): Promise<Uint8Array[]> {
   const key = `${id} ${version}`;
-  const close = () => { const f = filming; filming = null; clearTimeout(f?.gone); void f?.on.then((w) => w.win.destroy(), () => {}); };
+  const close = () => { const f = filming; filming = null; clearTimeout(f?.gone); f?.page.close(); };
   if (to === 0) { if (filming?.key === key) close(); return []; }
   if (filming && (filming.key !== key || from === 0)) throw Error('A video is being made already. Try again when it is done.');
-  filming ??= { key, on: reelWindow(`${DRAWING}://${id}/${version}?film`, size) };
+  filming ??= { key, page: reelWindow(`${DRAWING}://${id}/${version}?film`, size) };
   clearTimeout(filming.gone);
   const mine = filming, out: Uint8Array[] = [];
   try {
-    const w = await mine.on;
+    const w = await mine.page.on;
     for (let i = from; i < to; i++) {
-      let late: ReturnType<typeof setTimeout> | undefined;
-      const one = w.run(`reelAt(${i / perSecond})`).then((well) => { if (well === false) throw Error(CANT_PLAY); return w.picture({ format: 'jpeg', quality: 92 }); });
-      one.catch(() => {});
-      try { out.push(new Uint8Array(await Promise.race([one, new Promise<never>((_, stop) => { late = setTimeout(() => stop(Error('The video stopped halfway. Try again.')), PATIENCE); })]))); } finally { clearTimeout(late); }
+      const one = async () => { if (await w.run(`reelAt(${i / perSecond})`) === false) throw Error(CANT_PLAY); return w.picture({ format: 'jpeg', quality: 92 }); };
+      out.push(new Uint8Array(await within(PATIENCE, one(), 'The video stopped halfway. Try again.')));
     }
   } catch (e) { if (filming === mine) close(); throw e; }
   if (filming === mine) mine.gone = setTimeout(close, 60_000);

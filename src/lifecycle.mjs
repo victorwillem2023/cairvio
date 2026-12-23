@@ -7,7 +7,7 @@ import { checkComputer } from './computer.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
-import { createContext, version as bundledVersion } from './project.mjs';
+import { createContext, js, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 
@@ -36,25 +36,32 @@ function detectNodeTestFiles(testScript) {
   return tokens.slice(0, end).join(' ');
 }
 
-function detectCommands(root, language) {
-  if (language === 'typescript' && existsSync(join(root, 'package.json'))) {
-    try {
-      const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
-      const out = {};
-      if (scripts.test && !/no test specified/.test(scripts.test)) {
-        out.test = 'npm test';
-        const tf = detectNodeTestFiles(scripts.test);
-        if (tf) out.testFiles = tf;
-      }
-      if (scripts.typecheck) out.typecheck = 'npm run typecheck';
-      if (scripts.build) out.build = 'npm run build';
-      return out;
-    } catch { /* fall through */ }
-  }
+function detectCommands(app, language) {
   if (language === 'python') return { test: 'uv run pytest', typecheck: 'uv run mypy src' };
   if (language === 'go') return { test: 'go test ./...', typecheck: 'go vet ./...' };
   if (language === 'rust') return { test: 'cargo test', typecheck: 'cargo check' };
-  return { test: 'npm test', typecheck: 'npm run typecheck' };
+  const typed = js.typesIn(app) !== null;
+  if (!app.hasPackage) return { test: 'npm test', ...(typed ? { typecheck: 'npm run typecheck' } : {}) };
+  const { scripts } = app;
+  const out = {};
+  if (js.runsTests(scripts.test)) {
+    out.test = 'npm test';
+    const tf = detectNodeTestFiles(scripts.test);
+    if (tf) out.testFiles = tf;
+  }
+  const typecheck = typed && js.typecheckCommand(app);
+  if (typecheck) out.typecheck = typecheck;
+  if (scripts.build) out.build = 'npm run build';
+  return out;
+}
+
+/** What the gate still misses, or leaves out, said at once instead of halfway through the work. */
+function checksSaid(commands, types) {
+  return [
+    ...(commands.test ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
+    ...(commands.typecheck ? [] : types ? [`  Type check: there are types here (${types}), and no command that checks them yet. Set commands.typecheck in cairvio.json.`]
+      : ['  Type check: off, because this project has no types.']),
+  ];
 }
 
 function parseInitFlags(args) {
@@ -135,7 +142,8 @@ export async function runInitCli(args, context, answered = null) {
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }
   const language = opts.language ?? detectLanguage(root);
-  const commands = detectCommands(root, language);
+  const app = language === 'typescript' ? js.readJsProject(root) : null;
+  const commands = detectCommands(app, language);
   if (opts.testCmd) {
     commands.test = opts.testCmd;
     const tf = detectNodeTestFiles(opts.testCmd);
@@ -143,6 +151,8 @@ export async function runInitCli(args, context, answered = null) {
     else delete commands.testFiles;
   }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
+  const { all = false, ...where } = app ? js.testSettings(app, commands.testFiles ? opts.testCmd ?? app.scripts.test : null) : {};
+  if (all) delete commands.testFiles;
 
   const projectDoc = {
     schemaVersion: 1,
@@ -154,6 +164,7 @@ export async function runInitCli(args, context, answered = null) {
     ...(opts.agents.length && opts.agentFiles === 'computer' ? { agentFiles: 'computer' } : {}),
     ...(Object.keys(commands).length ? { commands } : {}),
     ...uses,
+    ...where,
   };
 
   const { operations: managedOps, glue } = computeManagedState(context, projectDoc, { includeCi: opts.ci });
@@ -186,6 +197,7 @@ export async function runInitCli(args, context, answered = null) {
   }
   console.log(`Initialized Cairvio ${bundledVersion} (${language}, ${opts.profile}).`);
   console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
+  for (const line of checksSaid(commands, app && js.typesIn(app))) console.log(line);
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
   if (uses.board) console.log(uses.board.use === 'cairvio' ? '  Cards: on this computer. The first one: cairvio board --add "<title>" --label feature' : `  Cards: on GitHub (${uses.repo}). To make the board there: cairvio board --init`);

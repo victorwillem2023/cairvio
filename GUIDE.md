@@ -27,7 +27,7 @@ cairvio config get project.commands.test
 cairvio config get project.commands.typecheck
 ```
 
-Read the commands before running them. In a trusted project, run each in the project folder with its dependencies installed. If either is missing or fails, check your README, CI or package scripts for the right command.
+Read the commands before running them. In a trusted project, run each in the project folder with its dependencies installed. If either is missing or fails, check your README, CI or package scripts for the right command. A JavaScript project with no types at all needs no second check: `cairvio init` leaves it out, and the gate says it is off.
 
 | Project | Typical test command | Typical second check |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ Open the folder containing `cairvio.json`. Ask your agent to run `cairvio skill 
 
 ## Check the project
 
-Run `cairvio status` to see your version, branch and working folder. Run `cairvio doctor` to check setup. Inspect `cairvio config show --scope project` and make sure `commands.test` and `commands.typecheck` actually work with this project's dependencies.
+Run `cairvio status` to see your version, branch and working folder. Run `cairvio doctor` to check setup. Inspect `cairvio config show --scope project` and make sure `commands.test` and `commands.typecheck` actually work with this project's dependencies. (No types at all: no `typecheck`, and the gate says it is off.)
 
 Use `cairvio config explain project.commands.test` to trace a setting. For a project with an npm test script, `cairvio config set project.commands.test "npm test"` changes it immediately. Review `git diff -- cairvio.json`.
 

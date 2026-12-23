@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
+export * as js from '../payload/workflow/tools/lib/jsproject.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
 

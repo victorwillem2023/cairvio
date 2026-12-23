@@ -178,7 +178,7 @@ export function looserSmoke(beforeText, afterText, path) {
 }
 
 /**
- * The loosenings of the change from `base`: the rule settings (read through `configFrom`), the baseline file, and any
+ * The loosenings of the change from `base`: the rule settings (read through `configFrom`), a type check taken out, the baseline file, and any
  * tracked smoke walks (`smokeFiles`, `tests/smoke/*.json`). `show(path)` is a file's text at the base (null when it had
  * none), `readText(path)` its text now.
  */
@@ -186,6 +186,8 @@ export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defa
   let before = null;
   try { before = configFrom(show); } catch { before = null; }
   const rules = before && Object.keys(before).length ? looserRules(before, config, [...ruleKeys, ...CODE_KEYS]) : [];
+  // the type check gone, also when the types went with it: then the gate only says it is off
+  const check = before?.commands?.typecheck && !config.commands?.typecheck ? [`commands.typecheck: taken out (was ${short(before.commands.typecheck)})`] : [];
   let grown = [];
   try {
     // the baseline the base used, should the change point the setting at another file
@@ -193,7 +195,7 @@ export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defa
     if (was && now) grown = grownBaseline(JSON.parse(was), JSON.parse(now), { exists: (p) => readText(p) != null });
   } catch { grown = []; }
   const smoke = smokeFiles.flatMap((p) => looserSmoke(show(p), readText(p), p));
-  return [...rules, ...grown, ...smoke];
+  return [...rules, ...check, ...grown, ...smoke];
 }
 
 /**

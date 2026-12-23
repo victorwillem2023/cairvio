@@ -716,6 +716,8 @@ const steps = [
     return missing.length ? { ok: false, out: `${describeMissing(missing)}: ${packagesFix('.', missing)}` } : { ok: true };
   }],
   ['typecheck', () => {
+    // standalone starts without the command only where there are no types at all (src/runtime.mjs): off and said, never passed
+    if (standalone && !config.commands.typecheck) return { off: '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
     if (!wholeSuite && !process.env.CI && forTests.every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : 'nothing changed' };
@@ -788,6 +790,7 @@ function runSteps(steps) {
     const r = fn();
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
+    if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
     if (!r.ok && level === 'advise') {
       // whose it is: the changed files its output names, or none (then it was there before this change)
       const touched = changed.filter((f) => (r.out ?? '').includes(f));

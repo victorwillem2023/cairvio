@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { dueChecks } from './checks.mjs';
+import { readJsProject, typesIn } from './jsproject.mjs';
 import { standalone, inMode } from './standalone.mjs';
 
 export function runCommand(command, cwd, { timeoutMs, env } = {}) {
@@ -209,7 +210,7 @@ export function runValidation(dir, config, { paths = [], timeoutMs } = {}) {
   const failures = [...earlier, ...gate.failures];
   const executed = [...(tc.executed ? ['typecheck'] : []), ...(tests.executed ? ['tests'] : []), ...checks.executed, ...(gate.executed ? ['gate'] : [])];
   const missingExecuted = [];
-  if (!config.commands?.typecheck) missingExecuted.push('typecheck');
+  if (!config.commands?.typecheck && !(standalone?.language === 'typescript' && !typesIn(readJsProject(dir)))) missingExecuted.push('typecheck');
   if (!config.commands?.testAll) missingExecuted.push('tests');
   return {
     ok: failures.length === 0, missingExecuted, skippedDependent: [],

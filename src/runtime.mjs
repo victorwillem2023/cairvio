@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { boardFor } from '../payload/workflow/tools/lib/boarduse.mjs';
 import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
+import { DEFAULT_TESTS, readJsProject, typecheckCommand, typesIn } from '../payload/workflow/tools/lib/jsproject.mjs';
 import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
@@ -114,7 +115,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
       ...docMerged,
       roots: doc?.roots ? structuredClone(doc.roots) : (docLang?.roots ?? DEFAULTS.roots.filter(r => r !== 'workflow')),
       baseline: '.cairvio/baseline.json',
-      tests: doc?.tests ?? docLang?.tests ?? 'tests/**/*.test.ts',
+      tests: doc?.tests ?? docLang?.tests ?? DEFAULT_TESTS,
       testPicking: langSupportsPicking && Boolean(doc?.commands?.testFiles),
       commands: resolveCommands(doc),
       checks: resolveChecks(doc, docBaseChecks),
@@ -294,8 +295,23 @@ export async function gateList(context, project) {
   await import('../payload/workflow/tools/gate.mjs');
 }
 
+/** What the gate can't do without, and how to fill it in. A project with no types at all needs no type check: the gate says it is off. */
+function missingCommands(context, project) {
+  const out = [];
+  if (!project.commands?.test) {
+    out.push('This project has no tests that Cairvio can run yet. Write the first one, let the "test" script in package.json run it, then: cairvio config set project.commands.test "npm test"');
+  }
+  if (!project.commands?.typecheck) {
+    const js = project.language === 'typescript' ? readJsProject(context.projectRoot) : null;
+    const types = js ? typesIn(js) : project.language;
+    if (types) out.push(`This project has types (${types}), and Cairvio doesn't know which command checks them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? '<the command>'}"`);
+  }
+  return out;
+}
+
 export async function gate(context, project, flags, opts = {}) {
-  if (!project.commands?.test || !project.commands.typecheck) throw Error('Set commands.test and commands.typecheck in cairvio.json before running the gate.');
+  const missing = missingCommands(context, project);
+  if (missing.length) throw Error(missing.join('\n'));
   if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
     (await import('./glue.mjs')).checkSync(context, project);
   } else if (project.agents?.length) {
@@ -431,8 +447,8 @@ export async function doctor(context, project) {
   if (nodeMajor < 24) throw Error('Node 24 or newer is required.');
   if (gitVer === 'MISSING') throw Error('Git is required on PATH.');
   loadLayeredConfig(context);
-  const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);
-  if (missing.length) throw Error('cairvio.json is missing commands.' + missing.join(', commands.'));
+  const missing = missingCommands(context, project);
+  if (missing.length) throw Error(missing.join('\n'));
   if (existsSync(join(context.worktreeRoot, '.cairvio/glue.json'))) {
     (await import('./glue.mjs')).checkSync(context, project);
   } else if (project.agents?.length) {

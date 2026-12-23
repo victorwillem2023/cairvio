@@ -212,7 +212,8 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   is then a decision written down, never forgotten. The starter docs carry the first covers lines; `/setup` adds the rest.
 - **docs** (a layer rule's `why`, one sentence, is what a picture says when a change breaks it): a backticked repo path (`src/…`, `docs/…` and the other `roots`), a short one from a folder of the repo (`core/geo.ts`: no file ends with it) or an `npm run <name>` in the `docs` of the config that is gone fails, with the doc, line and thing. Globs, `<placeholders>` and bare names (`service.ts`) are skipped. Known stale ones are in `baseline.json`. A comment in the code naming such a path that is gone fails in a file the change touches, or when the change removed or moved that path. A picture in a doc the change touches (a `mermaid` flowchart, drawn by GitHub and read by `lib/diagram.mjs`; a picture already there is left alone) fails past 12 boxes or with a box of more than 8 words: one idea a picture.
 - **typecheck**: the config's `commands.typecheck`. Not run for a change of only docs and settings (`ignoreChanged`), which
-  cannot break a type; with `--all`, at `/ship` in a pilot or in production, and on GitHub it always runs.
+  cannot break a type; with `--all`, at `/ship` in a pilot or in production, and on GitHub it always runs. A project
+  with no types at all has none: the gate says `off`.
 - **test time** (advice, when `testSeconds` is set): the project's whole suite took longer than that (the kit's own tests, run after it on a kit update, are timed apart; a run beside another gate's tests is said, not compared). `npm run health` shows how much test
   code there is per line of code and the biggest test files.
 - **tests**: the import graph (read from the source text) gives every test that reaches a changed file,

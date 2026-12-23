@@ -1,16 +1,26 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Area, ChangedFile, Changes } from '../shared/types';
 
-type Names = { [key: string]: string | Names };
+export type Names = { [key: string]: string | Names };
 
-const git = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<string>((done, fail) => {
+export const git = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<string>((done, fail) => {
   execFile('git', ['-c', 'core.quotepath=off', ...args], {
     cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
   }, (error, out) => (error ? fail(error) : done(out)));
 });
+
+/** The project's main branch. Its folder can stand on another branch, and what the program says about main has to stay true then. */
+export async function mainOf(project: string): Promise<string> {
+  const online = (await git(project, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).catch(() => '')).trim().replace(/^origin\//, '');
+  for (const name of new Set([online, 'main', 'master'])) for (const ref of name ? [`refs/heads/${name}`, `refs/remotes/origin/${name}`] : []) {
+    if (await git(project, ['rev-parse', '--verify', '-q', ref]).catch(() => '')) return ref;
+  }
+  return 'HEAD';
+}
 
 /** The folder of a session: the worktree of this project on the branch with the session's name. */
 export async function folderOf(project: string, topic: string): Promise<string | null> {
@@ -26,7 +36,11 @@ async function treeOf(folder: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };
-    await copyFile(resolve(folder, (await git(folder, ['rev-parse', '--git-path', 'index'])).trim()), env.GIT_INDEX_FILE);
+    const index = resolve(folder, (await git(folder, ['rev-parse', '--git-path', 'index'])).trim());
+    await copyFile(index, env.GIT_INDEX_FILE);
+    // Git looks again at files as new as its list. A copy that seems newer would hide a change made in that same second.
+    const at = Math.floor((await stat(index)).mtimeMs / 1000);
+    await utimes(env.GIT_INDEX_FILE, at, at);
     await git(folder, ['add', '-A', '--', '.', ':(exclude,top)node_modules'], env);
     return (await git(folder, ['write-tree'], env)).trim();
   } finally {
@@ -40,9 +54,10 @@ export async function readChanges(project: string, topic: string, touches: strin
   if (!folder) return null;
   const main = (await git(project, ['rev-parse', 'HEAD'])).trim();
   const [base, tree] = await Promise.all([git(folder, ['merge-base', 'HEAD', main]).then((s) => s.trim()), treeOf(folder)]);
-  const [numbers, kinds, parts, names] = await Promise.all([
+  const [numbers, kinds, raw, parts, names] = await Promise.all([
     git(folder, ['diff', '--numstat', '--no-renames', '-z', base, tree]),
     git(folder, ['diff', '--name-status', '--no-renames', '-z', base, tree]),
+    git(folder, ['diff', '--raw', '--no-abbrev', '--no-renames', '-z', base, tree]),
     git(folder, ['ls-tree', '-d', '--name-only', '-z', tree, 'src/']).catch(() => ''),
     namesIn(folder),
   ]);
@@ -62,7 +77,8 @@ export async function readChanges(project: string, topic: string, touches: strin
   const map = parts.split('\0').filter(Boolean).map((path) => ({
     name: titleOf(path, names), touched: [...areas.values()].some((a) => a.files.some((f) => f.path.startsWith(`${path}/`))),
   }));
-  return { topic, base, tree, map, areas: [...areas.values()].sort((a, b) => rank(a.path) - rank(b.path)) };
+  const code = raw.replace(/^:|\0$/g, '').split('\0:').filter((r) => !FOLLOWS.test(r.split('\0')[1] ?? '')).join('\n');
+  return { topic, base, tree, code: code && createHash('sha256').update(code).digest('hex').slice(0, 16), map, areas: [...areas.values()].sort((a, b) => rank(a.path) - rank(b.path)) };
 }
 
 /** One file's change. The tree stays in the project's git, so this works after the session's folder is gone. */
@@ -73,24 +89,36 @@ export async function readPatch(project: string, c: Changes, path: string): Prom
   return from < 0 ? '' : out.slice(from + 1, from + 200_000);
 }
 
+/** The whole change in one text, for the agent that reads it back. Lists a program writes itself say nothing about it. */
+export const readWhole = (project: string, c: Changes) =>
+  git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, '--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)]);
+
 /** App parts first, then tests and docs, then settings. */
 const rank = (area: string) => (area.startsWith('src') ? 0 : /^tests?\b/.test(area) ? 1 : /^docs?\b/.test(area) ? 2 : area ? 3 : 4);
 
-async function namesIn(folder: string): Promise<Names> {
-  for (const file of ['.cairvio/names.json', 'workflow/names.json']) {
+const NAMES = ['.cairvio/names.json', 'workflow/names.json'];
+/** The names as they are in a commit, which can be another one than the folder shows. */
+export async function namesAt(project: string, commit: string): Promise<Names> {
+  for (const file of NAMES) {
+    try { return JSON.parse(await git(project, ['show', `${commit}:${file}`])) as Names; } catch { /* no names there */ }
+  }
+  return {};
+}
+export async function namesIn(folder: string): Promise<Names> {
+  for (const file of NAMES) {
     try { return JSON.parse(await readFile(join(folder, file), 'utf8')) as Names; } catch { /* no names there */ }
   }
   return {};
 }
 
-const words = (s: string) => { const t = s.replace(/\.(?:test|spec)(?=\.)/, ' test').replace(/\.[^.]+$/, '').replace(/[-_.]+/g, ' ').trim(); return t ? t[0]!.toUpperCase() + t.slice(1) : s; };
+export const words = (s: string) => { const t = s.replace(/\.(?:test|spec)(?=\.)/, ' test').replace(/\.[^.]+$/, '').replace(/[-_.]+/g, ' ').trim(); return t ? t[0]!.toUpperCase() + t.slice(1) : s; };
 
 function at(path: string, names: Names): string | Names | undefined {
   let here: string | Names | undefined = names;
   for (const part of path.split('/')) here = typeof here === 'object' ? here[part] : undefined;
   return here;
 }
-const nameOf = (path: string, names: Names) => { const n = at(path, names); return typeof n === 'string' ? n : words(basename(path)); };
+export const nameOf = (path: string, names: Names) => { const n = at(path, names); return typeof n === 'string' ? n : words(basename(path)); };
 
 function titleOf(folder: string, names: Names): string {
   const own = at(folder, names);
@@ -99,7 +127,7 @@ function titleOf(folder: string, names: Names): string {
 }
 
 /** The nearest folder the project has a name for; without one, the first two folders. */
-function areaOf(path: string, names: Names): { path: string; name: string } {
+export function areaOf(path: string, names: Names): { path: string; name: string } {
   for (let dir = dirname(path); dir !== '.'; dir = dirname(dir)) {
     const n = at(dir, names);
     if (typeof n === 'object' && typeof n.name === 'string') return { path: dir, name: n.name };
@@ -109,8 +137,15 @@ function areaOf(path: string, names: Names): { path: string; name: string } {
   return { path: dir === '.' ? '' : dir, name: titleOf(dir, names) };
 }
 
+/** The big part of the app a file is in: the folder right under src, or a package of its own. */
+export function bigOf(path: string, names: Names): string {
+  const parts = dirname(path).split('/');
+  const dir = /^(?:src|apps|packages)$/.test(parts[0]!) ? parts.slice(0, 2).join('/') : parts[0]!;
+  return titleOf(dir, names);
+}
+
 /** Tests, docs and the project's own lists follow from a change, so they never count as unplanned. */
-const FOLLOWS = /^(?:tests?|docs?|\.cairvio|workflow)\/|(?:^|\/)(?:package-lock\.json|[^/]+\.(?:md|test\.\w+))$/;
+export const FOLLOWS = /^(?:tests?|docs?|\.cairvio|workflow)\/|(?:^|\/)(?:package-lock\.json|[^/]+\.(?:md|test\.\w+))$/;
 function planned(path: string, touches: string[]): boolean {
   return FOLLOWS.test(path) || touches.some((t) => {
     const clean = t.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/?\*\*?.*$/, '').replace(/\/$/, '');

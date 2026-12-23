@@ -1,0 +1,184 @@
+import { spawn } from 'node:child_process';
+import type { Around, Changes, Effect, Level, Neighbour, Part, Whole } from '../shared/types';
+import { copiedFunctions, longFunctions } from '../../../payload/workflow/tools/lib/funclen.mjs';
+import { buildGraph, projectAliases, type Graph } from '../../../payload/workflow/tools/lib/graph.mjs';
+import { importCycles } from '../../../payload/workflow/tools/lib/structure.mjs';
+import { areaOf, bigOf, FOLLOWS, git, mainOf, nameOf, namesAt, namesIn, type Names } from './changes';
+
+/**
+ * How the code hangs together, read from git at one moment with Cairvio's own measures. Two moments beside each other say whether
+ * a change made the code simpler, also when main moved on or the session's folder is gone.
+ */
+interface Shape { /** Every file with the packages it uses. */ outside: Map<string, Set<string>>; graph: Graph; long: Map<string, number>; copies: string[][]; circles: string[][] }
+
+const CODE = /\.(?:[mc]?[jt]sx?|vue|svelte|rs|py|go)$/;
+// "build" is made by a program beside src, and a part of the app like any other inside it
+const NOT_APP = /^(?:workflow|scripts|tools|\.[^/]+)\/|(?:^|\/)node_modules\/|^(?:(?!src\/)[^/]+\/)*(?:dist|build|out|target)\/|\.d\.[mc]?ts$|(?:^|\/)[^/]+\.config\.\w+$/;
+const isApp = (f: string) => CODE.test(f) && !NOT_APP.test(f) && !FOLLOWS.test(f);
+
+/** Every file of a tree that `want` picks, read in one go. */
+async function filesAt(project: string, tree: string, want: (path: string) => boolean): Promise<Map<string, string>> {
+  const list = (await git(project, ['ls-tree', '-r', '-z', '--full-tree', tree])).split('\0').flatMap((l) => {
+    const m = /^100\d+ blob (\w+)\t(.+)$/s.exec(l);
+    return m && want(m[2]!) ? [[m[2]!, m[1]!] as const] : [];
+  });
+  if (!list.length) return new Map();
+  const out = await new Promise<Buffer>((done, fail) => {
+    const p = spawn('git', ['cat-file', '--batch'], { cwd: project, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const parts: Buffer[] = [];
+    p.stdout.on('data', (d: Buffer) => parts.push(d));
+    p.on('error', fail);
+    p.on('close', (code) => (code ? fail(Error('git could not read the files')) : done(Buffer.concat(parts))));
+    p.stdin.on('error', () => undefined);
+    p.stdin.end(list.map(([, blob]) => blob).join('\n') + '\n');
+  });
+  const files = new Map<string, string>();
+  let at = 0;
+  for (const [path] of list) {
+    const end = out.indexOf(10, at);
+    const size = Number(out.toString('latin1', at, end).split(' ')[2]);
+    files.set(path, out.toString('utf8', end + 1, end + 1 + size));
+    at = end + size + 2;
+  }
+  return files;
+}
+
+const LONG = 60;
+const PACKAGE = /(?:\bfrom|\bimport|\brequire\()\s*\(?['"]((?:@[\w.-]+\/)?\w[\w.-]*)/g;
+const known = new Map<string, Promise<Shape>>();
+function shapeOf(project: string, tree: string): Promise<Shape> {
+  const key = `${project}\n${tree}`;
+  const asked = known.get(key) ?? (async () => {
+    const all = await filesAt(project, tree, (f) => isApp(f) || /(?:^|\/)tsconfig[^/]*\.json$/.test(f) || f === 'cairvio.json');
+    const code = new Map([...all].filter(([f]) => isApp(f)));
+    const settings = (() => { try { return JSON.parse(all.get('cairvio.json') ?? '{}') as { apps?: { root?: string }[]; functions?: { maxLines?: number } }; } catch { return {}; } })();
+    const graph = buildGraph(code, [], { aliases: projectAliases(settings.apps, (f) => all.get(f) ?? null) });
+    const outside = new Map([...code].map(([f, text]) => [f, new Set([...text.matchAll(PACKAGE)].map((m) => m[1]!))]));
+    return { outside, graph, long: new Map(Object.entries(longFunctions(code, settings.functions?.maxLines ?? LONG))), copies: copiedFunctions(code), circles: importCycles(graph.imports) };
+  })();
+  known.delete(key);
+  known.set(key, asked);
+  asked.catch(() => known.delete(key));
+  // the two sides of the last few changes are enough
+  if (known.size > 4) known.delete(known.keys().next().value!);
+  return asked;
+}
+
+const fileOf = (entry: string) => /^(.+?\.\w+)(?::|\||$)/.exec(entry)?.[1] ?? entry;
+
+/** Files as the parts of the app they are in, most first. */
+function parts(files: Iterable<string>, names: Names, nameOfPart = (f: string) => areaOf(f, names).name): Neighbour[] {
+  const found = new Map<string, string[]>();
+  for (const f of files) { const name = nameOfPart(f); found.set(name, [...(found.get(name) ?? []), nameOf(f, names)]); }
+  return [...found].map(([name, list]) => ({ name, files: list.sort() })).sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name));
+}
+
+/** One file with what uses it and what it uses. Null when it isn't code of the app. */
+export async function around(project: string, path: string, tree = 'HEAD'): Promise<Around | null> {
+  const at = (await git(project, ['rev-parse', `${tree}^{tree}`])).trim();
+  const [{ graph }, names] = await Promise.all([shapeOf(project, at), namesIn(project)]);
+  if (!graph.files.has(path)) return null;
+  return { name: nameOf(path, names), usedBy: parts(graph.importedBy.get(path) ?? [], names), uses: parts(new Set(graph.imports.get(path) ?? []), names) };
+}
+
+/** Which part uses which, and with how many files. */
+function linksOf({ graph }: Shape, nameOfPart: (file: string) => string): Map<string, { from: string; to: string; files: number }> {
+  const area = new Map([...graph.files.keys()].map((f) => [f, nameOfPart(f)]));
+  const found = new Map<string, { from: string; to: string; files: number }>();
+  for (const [file, uses] of graph.imports) {
+    const from = area.get(file) ?? nameOfPart(file);
+    for (const to of new Set(uses.map((f) => area.get(f) ?? nameOfPart(f)))) {
+      if (to === from) continue;
+      const key = `${from}\n${to}`;
+      found.set(key, { from, to, files: (found.get(key)?.files ?? 0) + 1 });
+    }
+  }
+  return found;
+}
+
+/** The numbers that moved between two moments, and the parts that didn't use each other before. */
+function compared(was: Shape, now: Shape, names: Names): Pick<Effect, 'moved' | 'links'> {
+  const moved: Effect['moved'] = [];
+  const count = (what: string, before: string[], after: string[]) => {
+    if (before.length === after.length) return;
+    const grew = after.length > before.length;
+    const others = new Set(grew ? before : after);
+    const where = (grew ? after : before).filter((x) => !others.has(x)).flatMap((x) => x.split('\n').map((f) => nameOf(fileOf(f), names)));
+    moved.push({ what, before: before.length, after: after.length, where: [...new Set(where)].slice(0, 6) });
+  };
+  const groups = (g: string[][]) => g.map((x) => [...x].sort().join('\n'));
+  count('Files tied in a circle', was.circles.flat(), now.circles.flat());
+  count('Very long functions', [...was.long.keys()], [...now.long.keys()]);
+  count('Copied functions', groups(was.copies), groups(now.copies));
+  const area = (f: string) => areaOf(f, names).name;
+  const before = linksOf(was, area);
+  return { moved, links: [...linksOf(now, area)].flatMap(([key, { from, to }]) => (before.has(key) ? [] : [{ from, to }])) };
+}
+
+/** What a change did to the shape of the code. Null when it touched no code of the app. */
+export async function effectOf(project: string, c: Changes): Promise<Effect | null> {
+  const changed = c.areas.flatMap((a) => a.files).map((f) => f.path).filter(isApp);
+  if (!changed.length) return null;
+  const base = (await git(project, ['rev-parse', `${c.base}^{tree}`])).trim();
+  const [was, now, names] = await Promise.all([shapeOf(project, base), shapeOf(project, c.tree), namesIn(project)]);
+  const mine = new Set(changed);
+  const { moved, links: fresh } = compared(was, now, names);
+  const users = new Set(changed.flatMap((f) => [...(now.graph.importedBy.get(f) ?? []), ...(was.graph.importedBy.get(f) ?? [])]).filter((f) => !mine.has(f) && now.graph.files.has(f)));
+  const up = moved.some((m) => m.after > m.before), down = moved.some((m) => m.after < m.before);
+  return {
+    topic: c.topic, code: c.code ?? c.tree, result: up && down ? 'mixed' : up ? 'tangled' : down ? 'simpler' : 'same',
+    moved, links: fresh, parts: parts(changed, names).map((p) => p.name), usedBy: parts(users, names),
+  };
+}
+
+const MONTH = 30 * 24 * 3600;
+
+/** The whole app on main: its parts, what uses what, and what is new since a month ago. */
+export async function wholeOf(project: string, engines: string[] = []): Promise<Whole> {
+  const treeAt = async (commit: string) => (await git(project, ['rev-parse', `${commit}^{tree}`])).trim();
+  const main = await mainOf(project);
+  const at = Math.floor(Date.now() / 1000) - MONTH;
+  const old = (await git(project, ['rev-list', '-1', `--before=${at}`, main])).trim();
+  const [now, was, names, renamed] = await Promise.all([
+    treeAt(main).then((t) => shapeOf(project, t)), old ? treeAt(old).then((t) => shapeOf(project, t)) : null, namesAt(project, main),
+    old ? git(project, ['diff', '--name-status', '-M', '--diff-filter=R', '-z', old, main]) : '',
+  ]);
+  const tied = new Set(now.circles.flat());
+  const long = [...now.long.keys()].map(fileOf);
+  // A file that only moved is not new, and neither is a part made of files that moved.
+  const moves = renamed.split('\0');
+  const movedTo = new Map(moves.flatMap((_, i) => (i % 3 === 2 ? [[moves[i - 1]!, moves[i]!] as const] : [])));
+  const there = new Set([...(was?.graph.files.keys() ?? []), ...movedTo.values()]);
+
+  const level = (nameOfPart: (file: string) => string, group?: (file: string) => string): Level => {
+    const found = new Map<string, string[]>();
+    for (const f of now.graph.files.keys()) { const name = nameOfPart(f); found.set(name, [...(found.get(name) ?? []), f]); }
+    const before = was && {
+      parts: new Set([...was.graph.files.keys()].map(nameOfPart)),
+      // a link is as old as its files, also when one of them stands in another part now
+      links: new Set([...linksOf(was, nameOfPart).keys(), ...linksOf(was, (f) => nameOfPart(movedTo.get(f) ?? f)).keys()]),
+    };
+    return {
+      parts: [...found].map(([name, files]): Part => {
+        const own = new Set(files);
+        return {
+          name, long: long.filter((f) => own.has(f)).length, tied: files.filter((f) => tied.has(f)).length,
+          files: files.map((path) => ({ path, name: nameOf(path, names), users: now.graph.importedBy.get(path)?.size ?? 0 })).sort((a, b) => b.users - a.users || a.name.localeCompare(b.name)),
+          ...(before && !before.parts.has(name) && files.filter((f) => there.has(f)).length * 2 < files.length ? { fresh: true } : {}),
+          ...(group ? { group: group(files[0]!) } : {}),
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name)),
+      // What a new or renamed part uses says nothing new about the parts that were there.
+      links: [...linksOf(now, nameOfPart)].map(([key, l]) => ({ ...l, ...(before && before.parts.has(l.from) && before.parts.has(l.to) && !before.links.has(key) ? { fresh: true } : {}) })),
+    };
+  };
+  const big = (f: string) => bigOf(f, names);
+  return {
+    big: level(big), small: level((f) => areaOf(f, names).name, big),
+    engines: engines.map((name) => {
+      const users = [...now.outside].flatMap(([f, uses]) => (uses.has(name) ? [f] : []));
+      return { name, big: parts(users, names, big), small: parts(users, names) };
+    }),
+    ...(was ? { since: { at: at * 1000, moved: compared(was, now, names).moved } } : {}),
+  };
+}

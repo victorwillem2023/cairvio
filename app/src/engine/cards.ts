@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Card, CardList } from '../shared/types';
 
-interface Issue { number: number; title: string; body: string; labels: { name: string }[] }
+interface Issue { number: number; title: string; body: string; labels: { name: string }[]; projectItems?: { title?: string; status?: { name?: string } | null }[] }
 
 /** The first sentence that says something, for under the title. */
 export function firstLine(body: string): string {
@@ -9,9 +11,18 @@ export function firstLine(body: string): string {
   return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
 
-export const toCards = (json: string): Card[] => (JSON.parse(json) as Issue[]).map((i) => ({
-  number: i.number, title: i.title, labels: i.labels.map((l) => l.name), summary: firstLine(i.body ?? ''),
-}));
+/** Cairvio's own line in a card: "Depends on: #12, #15". */
+const needsIn = (body: string) => [...body.matchAll(/^\W*depends on\W*[:.](.*)$/gim)].flatMap((m) => [...m[1]!.matchAll(/(?:^|[\s,(])#(\d+)/g)].map((n) => Number(n[1])));
+
+/** `board`: the title of the project's own board, for a card that stands on more than one. */
+export const toCards = (issues: Issue[], board?: string): Card[] => issues.map((i) => {
+  const all = i.projectItems ?? [];
+  // Only the project's own board says where a card stands. When that board isn't known, a card never counts as done because of one of several.
+  const own = board === undefined ? all.find((p) => p.status?.name && p.status.name !== 'Done') ?? (all.length === 1 ? all[0] : undefined) : all.find((p) => p.title === board);
+  const column = own?.status?.name;
+  const needs = needsIn(i.body ?? '');
+  return { number: i.number, title: i.title, labels: i.labels.map((l) => l.name), summary: firstLine(i.body ?? ''), ...(column ? { column } : {}), ...(needs.length ? { needs } : {}) };
+});
 
 export function whyNot(error: string): string {
   if (/ENOENT/.test(error)) return 'The GitHub program (gh) is not installed, so your cards can’t be read.';
@@ -20,14 +31,43 @@ export function whyNot(error: string): string {
   return 'Your cards can’t be read right now.';
 }
 
-/** The project's open cards. Cairvio keeps them as GitHub issues, so the person's own `gh` reads them. */
-export function listCards(project: string): Promise<CardList> {
+const FIELDS = 'number,title,body,labels';
+
+/** The repo Cairvio keeps this project's cards in. In a fork, `gh` on its own could pick the other one. */
+export function boardRepo(project: string): string | null {
+  try {
+    const repo = (JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')) as { board?: { repo?: unknown } }).board?.repo;
+    return typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null;
+  } catch { return null; }
+}
+
+/** The title of the board Cairvio uses here. The list of cards names boards by title, and Cairvio knows its own by number. */
+function boardTitle(project: string): Promise<string | undefined> {
+  let board: { owner?: unknown; repo?: unknown; project?: unknown } = {};
+  try { board = (JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')) as { board?: typeof board }).board ?? {}; } catch { /* no board of its own */ }
+  const owner = typeof board.owner === 'string' ? board.owner : boardRepo(project)?.split('/')[0];
+  if (typeof board.project !== 'number' || !owner || !/^[\w-]+$/.test(owner)) return Promise.resolve(undefined);
   return new Promise((done) => {
-    execFile('gh', ['issue', 'list', '--state', 'open', '--limit', '200', '--json', 'number,title,body,labels'],
-      { cwd: project, windowsHide: true, maxBuffer: 32 * 1024 * 1024, timeout: 30_000 },
+    execFile('gh', ['project', 'view', String(board.project), '--owner', owner, '--format', 'json'], { cwd: project, windowsHide: true, timeout: 30_000 }, (error, out) => {
+      try { done(error ? undefined : (JSON.parse(out) as { title?: string }).title); } catch { done(undefined); }
+    });
+  });
+}
+
+/** The project's open cards and their column. Cairvio keeps them as GitHub issues, so the person's own `gh` reads them. */
+export function listCards(project: string, fields = `${FIELDS},projectItems`): Promise<CardList> {
+  const repo = boardRepo(project);
+  return new Promise((done) => {
+    execFile('gh', ['issue', 'list', ...(repo ? ['--repo', repo] : []), '--state', 'open', '--limit', '1000', '--json', fields],
+      { cwd: project, windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },
       (error, stdout, stderr) => {
+        // A sign-in that may not read boards still reads the cards themselves.
+        if (error && fields !== FIELDS && /read:project|projectItems/.test(stderr)) { done(listCards(project, FIELDS)); return; }
         if (error) { done({ ok: false, why: whyNot(`${error.message}\n${stderr}`) }); return; }
-        try { done({ ok: true, cards: toCards(stdout) }); } catch { done({ ok: false, why: whyNot('') }); }
+        let issues: Issue[];
+        try { issues = JSON.parse(stdout) as Issue[]; } catch { done({ ok: false, why: whyNot('') }); return; }
+        const several = new Set(issues.flatMap((i) => (i.projectItems ?? []).map((p) => p.title))).size > 1;
+        void (several ? boardTitle(project) : Promise.resolve(undefined)).then((title) => done({ ok: true, cards: toCards(issues, title) }));
       });
   });
 }

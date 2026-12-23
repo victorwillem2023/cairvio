@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { askFrom } from '../src/engine/ask';
@@ -11,7 +11,7 @@ import { practice, practiceProject, practiceSignIn } from '../src/engine/practic
 import { readChecks, readReview } from '../src/engine/report';
 import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { readCommand, stepFor, summary } from '../src/engine/steps';
-import { Store } from '../src/engine/store';
+import { projectAt, Store } from '../src/engine/store';
 import { applyLine, empty, typed } from '../src/engine/timeline';
 import type { Changes, SessionInfo } from '../src/shared/types';
 
@@ -230,6 +230,23 @@ describe('bad days', () => {
     s.close();
   });
 
+  it('says the words again that the agent never heard, by itself or when the person goes on', async () => {
+    const unheard = { text: '/work 7', why: { kind: 'limit' as const } };
+    const alone = begin({ agentId: 'a', state: 'waiting', wakeAt: 1, unheard });
+    await vi.waitFor(() => expect(alone.sent.map((m) => m.message.content)).toEqual(['/work 7']), { timeout: 5000 });
+    expect(alone.sent[0]!.origin).toBeUndefined();
+    alone.s.close();
+    // Codex can't tell these words from the person's own, so by itself it never says a yes again
+    const codex = begin({ agent: 'codex', agentId: 'a', state: 'waiting', wakeAt: 1, unheard: { ...unheard, text: 'push' } });
+    await vi.waitFor(() => expect(codex.sent.map((m) => m.message.content)).toEqual([GO_ON]), { timeout: 5000 });
+    codex.s.close();
+    const pressed = begin({ state: 'needs-you', unheard });
+    await pressed.s.load();
+    await press(pressed.s, 'go-on');
+    await vi.waitFor(() => expect(pressed.sent.map((m) => m.message.content)).toEqual(['/work 7']));
+    pressed.s.close();
+  });
+
   it('shows a stop halfway, marks the open step as unfinished, and resumes the same agent session', async () => {
     const seen: (string | undefined)[] = [];
     const agent = practice(0);
@@ -368,9 +385,30 @@ describe('a saved session', () => {
 
 describe('cards and memory', () => {
   it('reads cards from gh, and says in plain words why it can’t', () => {
-    expect(toCards('[{"number":3,"title":"A","body":"<!-- x -->\\n## Goal\\n- **Runners** want more loops.","labels":[{"name":"bug"}]}]')).toEqual([{ number: 3, title: 'A', labels: ['bug'], summary: 'Runners want more loops.' }]);
+    expect(toCards([{ number: 3, title: 'A', body: '<!-- x -->\n## Goal\n- **Runners** want more loops.', labels: [{ name: 'bug' }] }])).toEqual([{ number: 3, title: 'A', labels: ['bug'], summary: 'Runners want more loops.' }]);
+    const twice = [{ number: 4, title: 'B', body: '', labels: [], projectItems: [{ title: 'Old plans', status: { name: 'Done' } }, { title: 'Ours', status: { name: 'Ready' } }, { title: 'Theirs', status: { name: 'Blocked' } }] }];
+    expect(toCards(twice)[0]!.column).toBe('Ready');
+    expect(toCards(twice, 'Theirs')[0]!.column).toBe('Blocked');
+    expect(toCards(twice, 'Old plans')[0]!.column).toBe('Done');
+    // on this board it has no column yet, whatever another board says
+    const halfway = [{ number: 5, title: 'C', body: '', labels: [], projectItems: [{ title: 'Ours', status: null }, { title: 'Old plans', status: { name: 'Done' } }] }];
+    expect(toCards(halfway)[0]!.column).toBeUndefined();
+    expect(toCards(halfway, 'Ours')[0]!.column).toBeUndefined();
+    expect(toCards(halfway, 'Old plans')[0]!.column).toBe('Done');
     expect(firstLine('')).toBe('');
     expect(whyNot('spawn gh ENOENT')).toContain('not installed');
+  });
+  it('knows which agent has stop points in a project', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    mkdirSync(join(dir, '.codex'));
+    writeFileSync(join(dir, '.codex/hooks.json'), '{"hooks":{"PreToolUse":[{"hooks":[{"command":"cairvio stop-points --codex"}]}]}}');
+    const claude = join(dir, '.claude/settings.json');
+    expect(projectAt(dir)).toMatchObject({ cairvio: true, without: 'claude' });
+    mkdirSync(join(dir, '.claude'));
+    // the words alone are no stop point: they can stand in a note, or in a file that can't be read
+    for (const text of ['cairvio stop-points --tool', '{"note":"cairvio stop-points"}', '{"hooks":{"PreToolUse":[]}}']) { writeFileSync(claude, text); expect(projectAt(dir)).toMatchObject({ without: 'claude' }); }
+    writeFileSync(claude, '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"cairvio stop-points --tool"}]}]}}');
+    expect(projectAt(dir)).toEqual({ path: dir, name: basename(dir), cairvio: true });
   });
   it('keeps projects and sessions, and puts an unreadable file aside', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));

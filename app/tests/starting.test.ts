@@ -1,0 +1,172 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeAll, expect, test, vi } from 'vitest';
+import { drawPrompt } from '../src/engine/draw';
+import { practiceDrawer } from '../src/engine/practice';
+import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
+import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { Studio } from '../src/engine/studio';
+import { chosen, folderFor, nextQuestion, piecesOf } from '../src/shared/starting';
+import type { Start } from '../src/shared/types';
+
+const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
+const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+beforeAll(() => { for (const [k, v] of [['GIT_AUTHOR_NAME', 'T'], ['GIT_AUTHOR_EMAIL', 't@example.invalid'], ['GIT_COMMITTER_NAME', 'T'], ['GIT_COMMITTER_EMAIL', 't@example.invalid']] as const) process.env[k] = v; });
+
+const about = (answers: Start['answers'], more: Partial<Start> = {}): Start => ({ id: 'a', at: 0, words: 'An app for dinners', name: 'Dinner plan', wishes: [{ label: 'Pick meals', part: 'Week planner', does: 'one meal a day' }, { label: 'Make a list', part: 'List maker', does: 'what to buy' }], answers, ...more });
+const ALL: Start['answers'] = { who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals' };
+
+function starts({ think = practiceThinker(0), make = practiceMaker() }: { think?: Thinker; make?: Maker } = {}) {
+  const dir = temp();
+  const made: string[] = [];
+  const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
+  const tools = {
+    think, maker: make, made: (p: string) => { made.push(p); }, changed: () => undefined,
+    draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'The first screen'), others: (id: string, w: string) => studio.others(id, w), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v) },
+  };
+  const file = join(dir, 'starts.json');
+  return { dir, made, studio, file, tools, all: new Starts(file, tools) };
+}
+
+test('the picture grows with the answers, and only draws lines between parts that are there', () => {
+  expect(piecesOf(about({}))).toEqual([]);
+  expect(piecesOf(about({ who: 'house' })).map((p) => p.name)).toEqual(['Shared storage', 'House code']);
+  expect(piecesOf(about(ALL)).map((p) => p.id)).toEqual(['screens', 'rules', 'data', 'people', 'copy']);
+  // alone, everything is on the device already
+  expect(piecesOf(about({ ...ALL, who: 'me' })).map((p) => p.name)).toEqual(['Phone screens', 'Week planner', 'On your device']);
+  const few = piecesOf(about({ where: 'both', offline: 'yes' }));
+  expect(few.map((p) => [p.id, p.uses])).toEqual([['screens', ['copy']], ['copy', []]]);
+  expect(piecesOf(about({ who: 'unsure', where: 'unsure', offline: 'unsure', first: 'unsure' })).map((p) => p.name)).toEqual(['Phone and computer', 'Week planner', 'Shared storage', 'House code']);
+  expect(piecesOf(about({ first: 'Something of my own' }))[0]!.name).toBe('The rules');
+});
+
+test('a folder name is plain letters', () => {
+  expect(folderFor('  Mémé’s Dîner: plan! ')).toBe('meme-s-diner-plan');
+  expect(folderFor('../..\\x')).toBe('x');
+  expect(folderFor('???')).toBe('');
+});
+
+test('from the first sentence to the first card, also when the program was closed halfway', async () => {
+  const { all, studio, dir, made, file, tools } = starts();
+  const id = all.begin('An app for dinners');
+  await vi.waitFor(() => expect(all.get(id).wishes).toHaveLength(3));
+  await expect(all.make(id, 'x', dir)).rejects.toThrow('questions first');
+  for (const [q, a] of Object.entries({ who: 'house', where: 'phone', offline: 'yes', first: 'Pick meals for the week' })) all.answer(id, q as 'who', a);
+  all.answer(id, 'offline', null);
+  expect(nextQuestion(all.get(id))!.id).toBe('offline');
+  all.answer(id, 'offline', 'no');
+  await all.make(id, 'Dinner plan', dir);
+  const path = join(dir, 'dinner-plan');
+  expect(made).toEqual([path]);
+  expect(() => all.answer(id, 'who', 'me')).toThrow('made already');
+  await vi.waitFor(() => expect(studio.get(all.get(id).drawing!).state).toBe('ready'));
+  const again = new Starts(file, tools);
+  const d = () => studio.get(again.get(id).drawing!);
+  expect(d().rounds[0]!.versions.map((v) => v.name)).toEqual(LOOKS.map((l) => l.name));
+  again.pick(id, d().rounds[0]!.versions[1]!.id);
+  // a change in the studio after the pick counts; three more looks next to it don't
+  await studio.again(d().id, d().rounds[0]!.versions[1]!.id, 'bigger', false);
+  await vi.waitFor(() => expect(d().state).toBe('ready'));
+  expect(chosen(again.get(id), d())!.id).toBe(d().rounds[1]!.versions[0]?.id ?? d().rounds[0]!.versions[1]!.id);
+  await again.agree(id);
+  const s = again.get(id);
+  expect(s.why).toBeUndefined();
+  expect(s.cards).toHaveLength(3);
+  expect(s.taste!.colours.find((c) => c.name === 'go')).toEqual({ name: 'go', day: '#ffcf33', night: '#ffcf33' });
+  expect(readFileSync(join(path, 'docs/PRODUCT.md'), 'utf8')).toContain('1. **Pick a meal for each day** (medium)');
+  expect(git(path, 'status', '--short')).toBe('');
+  expect(git(path, 'log', '--format=%s').split('\n')).toEqual(['The look: Market sign', 'Start Dinner plan']);
+  again.started(id, 0, 'session');
+  expect(again.get(id)).toMatchObject({ done: true, cards: [{ session: 'session' }, {}, {}] });
+  expect(() => again.drop(id)).toThrow('made already');
+});
+
+test('a change to a look that was only looked at is not the look of the project', () => {
+  const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
+  const round = (id: string, versions: string[], from?: string) => ({ id, asked: '', three: !from, versions: versions.map(v), ...(from ? { from } : {}) });
+  const d = (...more: ReturnType<typeof round>[]) => ({ id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'ready' as const, notes: [], rounds: [round('1', ['a', 'b']), ...more] });
+  const s = about(ALL, { picked: { version: 'a', rounds: 1 } });
+  expect(chosen(s, d(round('2', ['b2'], 'b')))!.id).toBe('a');
+  expect(chosen(s, d(round('2', ['a2'], 'a'), round('3', ['b2'], 'b'), round('4', ['a3'], 'a2')))!.id).toBe('a3');
+});
+
+test('ideas that come in after the project is made change nothing in it', async () => {
+  let come = (_: { name: string; wishes: [] | NonNullable<Start['wishes']> }) => {};
+  const { all, dir } = starts({ think: { ...practiceThinker(0), wishes: () => new Promise((r) => { come = r; }) } });
+  const id = all.begin('An app for dinners');
+  for (const [q, a] of Object.entries({ ...ALL, first: 'unsure' })) all.answer(id, q as 'who', a);
+  await all.make(id, 'Dinners', dir);
+  come({ name: 'Late', wishes: [{ label: 'Something else', part: 'x', does: 'y' }] });
+  await vi.waitFor(() => expect(all.get(id).wishes).toEqual([]));
+  expect(productPage(all.get(id))).toContain('The first screen');
+});
+
+test('without Claude the person says it in their own words, and still gets cards', async () => {
+  const { all, dir } = starts({ think: { wishes: async () => { throw Error('offline'); }, cards: async () => { throw Error('offline'); } } });
+  const id = all.begin('An app for dinners');
+  await vi.waitFor(() => expect(all.get(id).wishes).toEqual([]));
+  for (const [q, a] of Object.entries({ who: 'me', where: 'unsure', offline: 'unsure', first: 'Write down what we eat' })) all.answer(id, q as 'who', a);
+  await all.make(id, 'Dinners', dir);
+  await vi.waitFor(() => expect(all.get(id).cards?.map((c) => c.title)).toEqual(['Write down what we eat', 'Keep a copy of what is in it']));
+});
+
+test('a project that can’t be made says why, and nothing of it stays', async () => {
+  const { all, dir, made } = starts({ make: maker(async () => { throw Error('not found'); }, () => ['claude'], async () => undefined) });
+  const id = all.begin('An app for dinners');
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  await all.make(id, 'Dinners', dir);
+  expect(all.get(id).why).toMatch('“cairvio” isn’t on this computer');
+  expect(all.get(id).doing).toBeUndefined();
+  expect(made).toEqual([]);
+  expect(existsSync(join(dir, 'dinners'))).toBe(false);
+  mkdirSync(join(dir, 'mine'));
+  await all.make(id, 'Mine', dir);
+  expect(all.get(id).why).toMatch('already a folder “mine”');
+  await all.make(id, 'CON', dir);
+  expect(all.get(id).why).toMatch('name with letters');
+});
+
+test('a real project is made by Cairvio, saved once, and finished when the first try stopped halfway', async () => {
+  const dir = temp();
+  const asked: string[][] = [];
+  let broken = true, fetched = 0, online = true;
+  const m = maker(async (cwd, args) => {
+    asked.push(args);
+    if (args[0] === 'new') { const p = join(cwd, args[1]!); mkdirSync(join(p, '.cairvio'), { recursive: true }); writeFileSync(join(p, 'cairvio.json'), '{}'); writeFileSync(join(p, 'package.json'), '{}'); git(p, 'init', '-q', '-b', 'main'); }
+    if (args[0] === 'module' && broken) { broken = false; throw Object.assign(Error('x'), { stderr: 'Cairvio: no room\n' }); }
+    return '';
+  }, () => ['claude', 'codex'], async (cwd) => { fetched++; writeFileSync(join(cwd, 'package-lock.json'), '{}'); if (!online) throw Error('no internet'); });
+  await expect(m.make(about(ALL), dir)).rejects.toThrow('couldn’t finish the project: no room');
+  const path = await m.make(about(ALL), dir);
+  expect(asked).toEqual([['--version'], ['new', 'dinner-plan', '--agents', 'claude,codex'], ['module', 'add', 'ui'], ['module', 'add', 'ui']]);
+  expect(JSON.parse(readFileSync(join(path, '.cairvio/levels.json'), 'utf8'))).toEqual({ phase: 'prototype' });
+  expect(git(path, 'log', '--format=%s')).toBe('Start Dinner plan');
+  expect(git(path, 'status', '--short', '--ignored')).toBe('');
+  expect(git(path, 'ls-files', 'package-lock.json')).toBe('package-lock.json');
+  expect(fetched).toBe(1);
+  online = false;
+  await expect(m.make(about(ALL, { name: 'Other plan' }), dir)).resolves.toBe(join(dir, 'other-plan'));
+  writeFileSync(join(path, 'other.txt'), 'mine');
+  await m.keep(about(ALL, { path }), { 'docs/STYLE.md': 'x' }, 'The look: A');
+  expect(git(path, 'show', '--name-only', '--format=', 'HEAD')).toBe('docs/STYLE.md');
+});
+
+test('the pages keep a strange name or answer inside its own place', () => {
+  const s = about({ ...ALL, first: 'A | B\n# C' }, { words: 'One\n# Two' });
+  const page = productPage(s);
+  expect(page).toContain('> One\n> # Two');
+  expect(page.match(/^# /gm)).toHaveLength(1);
+  const t = tasteOf(`<style>:root{--paper:#fff;--size:16px;--ink: rgb(1, 2, 3)}:root[data-theme="dark"]{--paper:#000}</style>`, { name: 'A', idea: 'B' });
+  expect(t.colours).toEqual([{ name: 'paper', day: '#fff', night: '#000' }, { name: 'ink', day: 'rgb(1, 2, 3)' }]);
+  expect(stylePage(s, t, '2026-12-23')).toContain('| --paper | #fff | #000 |');
+  expect(plainCards(about({ ...ALL, who: 'me' })).map((c) => c.title)).toEqual(['Pick meals', 'Keep a copy of what is in it', 'Use it without internet']);
+});
+
+test('looks are asked for as looks, and earlier ones are left out', () => {
+  const ask = (looks?: string[]) => drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true, ...(looks ? { looks } : {}) });
+  expect(ask(['Market sign'])).toMatch(/the look is another one each time[\s\S]*want other ones: Market sign/);
+  expect(ask(['Market sign'])).not.toContain('differ in their idea');
+  expect(ask()).toContain('differ in their idea');
+});

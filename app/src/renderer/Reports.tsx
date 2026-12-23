@@ -137,7 +137,8 @@ export function Pictures({ session, pictures }: { session: string; pictures: Pic
     if (!big) return;
     const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(null); };
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    void window.cairvio.app.cover(true);
+    return () => { window.removeEventListener('keydown', close); void window.cairvio.app.cover(false); };
   }, [big]);
   return (
     <li className="report">

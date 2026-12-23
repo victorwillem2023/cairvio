@@ -1,18 +1,119 @@
-import { useEffect, useState } from 'react';
-import type { CardList, Project, SessionInfo } from '../shared/types';
+import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import type { Advice, Agents, Card, CardList, Project, SessionInfo, Start } from '../shared/types';
+import { NAMES } from '../shared/agents';
+import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
+import { ReviewAdvice } from './Review';
+import { Mark } from './Sidebar';
 
 const { cairvio } = window;
 
-export function Cards({ project, busy, onOpen }: { project: Project; busy: SessionInfo[]; onOpen: (id: string) => void }) {
-  const [list, setList] = useState<CardList | null>(null);
+interface Known { list: CardList | null; advice: Advice | null }
+
+/** The board as it was last time, so it stands there at once while GitHub and Cairvio are asked again.
+ *  Raise the number when Card or Advice changes shape, so an older copy is never read. */
+const memory = (project: string) => `board 1:${project}`;
+function remembered(project: string): Known {
+  try { return JSON.parse(localStorage.getItem(memory(project)) ?? '') as Known; } catch { return { list: null, advice: null }; }
+}
+
+/** Lets the cards slide to their new place instead of jumping. */
+const slide = (change: () => void) => {
+  // a newer slide cuts the older one short, which is fine
+  document.startViewTransition(() => flushSync(change)).ready.catch(() => undefined);
+};
+
+const FEW = 6;
+
+function CardButton({ spot, onPress }: { spot: Spot; onPress: () => void }) {
+  const { card, session, glow, tag, reasons } = spot;
+  const running = session && session.state !== 'quiet';
+  const waits = !session && (card.column === 'Blocked' || (tag !== undefined && /^(After|Waits for) /.test(tag)));
+  const labels = reasons.length ? reasons : card.labels.includes('bug') ? ['Bug'] : [];
+  return (
+    <li style={{ viewTransitionName: `card-${card.number}` }}>
+      <button className={`card ${glow ?? ''}`} onClick={onPress} title={card.summary}>
+        {tag && <span className="why">{tag}</span>}
+        <strong>{card.title}</strong>
+        <span className="meta">
+          #{card.number}
+          {labels.map((l) => <span key={l} className={l === 'Bug' ? 'tag gone' : 'tag'}>{l}</span>)}
+          <span className={waits ? 'go dim' : 'go'}>{running && <Mark state={session.state} />}{session ? 'Open' : card.column === 'In progress' || card.column === 'Waiting for your check' ? 'Go on' : 'Start'}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function Column({ title, tone, spots, press, empty }: { title: string; tone: string; spots: Spot[]; press: (s: Spot) => void; empty: string }) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className="lane">
+      <h2><i className={tone} />{title}<span>{spots.length || ''}</span></h2>
+      {spots.length === 0 && <p className="dim">{empty}</p>}
+      <ul>{(all ? spots : spots.slice(0, FEW)).map((s) => <CardButton key={s.card.number} spot={s} onPress={() => press(s)} />)}</ul>
+      {spots.length > FEW && !all && <button className="more" onClick={() => slide(() => setAll(true))}>Show {spots.length - FEW} more</button>}
+    </section>
+  );
+}
+
+/** The cards a project started with, as long as it has no board of its own. */
+function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: SessionInfo[]; onOpen: (id: string) => void }) {
+  const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') }; });
+  const next = cards.find((c) => !c.session);
+  const busy = cards.some((c) => c.session && !c.done);
+  const lane = (title: string, tone: string, list: typeof cards, empty: string) => (
+    <section className="lane">
+      <h2><i className={tone} />{title}<span>{list.length || ''}</span></h2>
+      {!list.length && <p className="dim">{empty}</p>}
+      <ul>{list.map((c) => (
+        <li key={c.i}><button className={`card ${c === next && !busy ? 'start' : ''}`} onClick={async () => onOpen(await cairvio.starting.build(start.id, c.i))}>
+          {c === next && !busy && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span>
+          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || (c === next && !busy) ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session ? 'Open' : 'Start'}</span></span>
+        </button></li>
+      ))}</ul>
+    </section>
+  );
+  return (
+    <>
+      <div className="lanes">
+        {lane('Next', 'green', cards.filter((c) => !c.session), 'You started them all. Say below what comes now')}
+        {lane('Working on it', 'blue', cards.filter((c) => c.session && !c.done), 'Nothing is running')}
+        {lane('Committed', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
+      </div>
+      <p className="soft kept">These cards are on this computer. Once the project is on GitHub, its board takes over.</p>
+    </>
+  );
+}
+
+export function Cards({ project, start, sessions, onOpen, onPage }: { project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void }) {
+  const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
+  const [asking, setAsking] = useState(project.cairvio);
+  const [agents, setAgents] = useState<Agents | null>(null);
+  useEffect(() => { void cairvio.agents().then(setAgents); }, []);
   const [find, setFind] = useState('');
-  useEffect(() => { void cairvio.cards(project.path).then(setList); }, [project.path]);
+  const [showLater, setShowLater] = useState(false);
+  const [shown, setShown] = useState(24);
+
+  useEffect(() => {
+    let here = true;
+    const learn = (more: Partial<Known>) => { if (here) slide(() => setKnown((k) => ({ ...k, ...more }))); };
+    void cairvio.cards(project.path).then((l) => learn({ list: l }));
+    if (project.cairvio) void cairvio.advice(project.path).then((a) => { if (here) setAsking(false); learn({ advice: a }); });
+    return () => { here = false; };
+  }, [project.path, project.cairvio]);
+  useEffect(() => {
+    try { if (list?.ok) localStorage.setItem(memory(project.path), JSON.stringify({ list, advice })); } catch { /* full: next time it is simply read again */ }
+  }, [project.path, list, advice]);
 
   const words = find.trim().toLowerCase();
-  const cards = list?.ok ? list.cards.filter((c) => !words || `#${c.number} ${c.title}`.toLowerCase().includes(words)) : [];
-  const sessionFor = (n: number) => busy.find((s) => s.project === project.path && s.card === n);
+  const board = useMemo(() => layBoard(list?.ok ? list.cards : [], advice, sessions), [list, advice, sessions]);
+  const seen = (spots: Spot[]) => (words ? spots.filter((s) => `#${s.card.number} ${s.card.title}`.toLowerCase().includes(words)) : spots);
+  const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => onOpen(session ? session.id : await cairvio.begin({ project: project.path, card }));
+  const later = seen(board.later);
+  const { goal, places } = advice ?? {};
 
   return (
     <main className="main">
@@ -23,30 +124,49 @@ export function Cards({ project, busy, onOpen }: { project: Project; busy: Sessi
         )}
       </header>
       <div className="scroll">
-        <div className="column">
+        <div className="column wide">
           {!project.cairvio && <p className="notice">Cairvio isn’t switched on in this project, so a commit won’t wait for your yes here.</p>}
+          {project.without && project.without === agents?.pick && <p className="notice">{NAMES[project.without].short} has no stop points in this project yet, so its commits won’t wait for your yes. {NAMES[project.without === 'claude' ? 'codex' : 'claude'].short} has them.</p>}
+          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} />}
           {!list && <p className="soft">Reading your cards…</p>}
-          {list && !list.ok && <p className="notice">{list.why} You can still say below what you want.</p>}
-          {list?.ok && !cards.length && <p className="soft">{words ? 'No card with those words.' : 'No open cards. Say below what you want to make.'}</p>}
-          <ul className="cards">
-            {cards.map((c) => {
-              const s = sessionFor(c.number);
-              return (
-                <li key={c.number}>
-                  <button className="card" onClick={async () => onOpen(s ? s.id : await cairvio.begin({ project: project.path, card: c }))}>
-                    <span className="meta">#{c.number}{c.labels.slice(0, 2).map((l) => <span key={l} className="tag">{l}</span>)}</span>
-                    <strong>{c.title}</strong>
-                    <span className="soft">{c.summary}</span>
-                    <span className="go">{s ? 'Open' : 'Start'}</span>
+          {list && !list.ok && start?.cards && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
+          {list && !list.ok && !start?.cards && <p className="notice">{list.why} You can still say below what you want.</p>}
+          {list?.ok && !list.cards.length && <p className="soft">No open cards. Say below what you want to make.</p>}
+          {list?.ok && list.cards.length > 0 && (
+            <>
+              <div className="state">
+                {goal && <span className="goal"><span>{goal.name}</span><progress value={goal.done} max={goal.total} aria-label="How far your goal is" /><span className="dim">{goal.done} of {goal.total} done</span></span>}
+                {places && <span className="places" role="img" aria-label={`${places.taken} of ${places.of} places in use`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
+                {places && <span className="dim" aria-hidden="true">{places.taken} of {places.of} places in use</span>}
+                {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
+              </div>
+              {board.guide && !words && <p className="notice">{board.guide}</p>}
+              <div className="lanes">
+                <Column title="Next" tone="green" spots={seen(board.next)} press={press} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
+                <Column title="Working on it" tone="blue" spots={seen(board.doing)} press={press} empty={words ? 'No match' : 'Nothing is running'} />
+                <Column title="Waiting for your check" tone="amber" spots={seen(board.check)} press={press} empty={words ? 'No match' : 'Nothing to check'} />
+                {board.blocked.length > 0 && <Column title="Blocked" tone="red" spots={seen(board.blocked)} press={press} empty="No match" />}
+              </div>
+              {later.length > 0 && (
+                <section className="rest">
+                  <button className="row" aria-expanded={showLater || !!words} onClick={() => setShowLater(!showLater)}>
+                    <span className={showLater || words ? 'flip' : ''}><Icon name="down" /></span><span className="name">Later <span className="dim">{later.length}</span></span>
                   </button>
-                </li>
-              );
-            })}
-          </ul>
+                  {(showLater || words) && <ul>{later.slice(0, shown).map((s) => <CardButton key={s.card.number} spot={s} onPress={() => press(s)} />)}</ul>}
+                  {(showLater || words) && later.length > shown && <button className="more" onClick={() => setShown(shown + 48)}>Show more</button>}
+                </section>
+              )}
+            </>
+          )}
         </div>
       </div>
       <footer className="dock"><div className="column">
         <Composer placeholder="Or say what you want to make" onSend={async (text) => onOpen(await cairvio.begin({ project: project.path, text }))} />
+        {agents && agents.here.length > 1 && (
+          <div className="who"><span className="dim" id="who">New work goes to</span>
+            <span className="switch" role="group" aria-labelledby="who">{agents.here.map((a) => <button key={a} aria-pressed={a === agents.pick} onClick={() => void cairvio.pickAgent(a).then(setAgents)}>{NAMES[a].short}</button>)}</span>
+          </div>
+        )}
       </div></footer>
     </main>
   );

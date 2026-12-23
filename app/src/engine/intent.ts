@@ -1,0 +1,45 @@
+import type { Choice, Item, Point, Question } from '../shared/types';
+
+/** What the person asked for, in the order they said it: their own words and the plan they approved. */
+export function askedFor(title: string, items: Item[], kept: string[]): string {
+  const said = items.flatMap((it) => {
+    if (it.kind === 'you' && it.text !== CHOSE) return [`The person: ${it.text}`];
+    if (it.kind === 'plan' && it.state === 'approved') return [`The plan they approved:\n${it.text}`];
+    return [];
+  });
+  return [`The card: ${title}`, ...said, ...(kept.length ? [`They looked at these and want them this way:\n${kept.map((k) => `- ${k}`).join('\n')}`] : [])].join('\n\n');
+}
+
+/** Said when every difference has an answer. What to do stands in a file, because another agent wrote the words in it. */
+export const CHOSE = 'I looked at where the code and my request differ. Do what I chose for each point.';
+
+const ASKS: Record<Exclude<Point['state'], 'same'>, [title: string, asked: string, code: string]> = {
+  differs: ['The code does something else. Which one is right?', 'Change the code', 'The code is right'],
+  missing: ['This is not in the code yet. Do you still want it?', 'Build it', 'Leave it out'],
+  extra: ['You didn’t ask for this. Do you want it?', 'Take it out', 'Keep it'],
+};
+export const labels = (p: Point): [asked: string, code: string] => (p.state === 'same' ? ['', ''] : [ASKS[p.state][1], ASKS[p.state][2]]);
+
+export const open = (points: Point[]) => points.filter((p) => p.state !== 'same' && !p.right);
+
+export function differs(points: Point[], id: string): Question | null {
+  const all = points.filter((p) => p.state !== 'same');
+  const point = all.find((p) => !p.right);
+  if (!point || point.state === 'same') return null;
+  const [title, asked, code] = ASKS[point.state];
+  const choices: Choice[] = [{ key: 'asked', label: asked }, { key: 'code', label: code }];
+  return { kind: 'differs', id: `${id}-${all.indexOf(point)}`, title, point, nth: all.indexOf(point) + 1, of: all.length, choices };
+}
+
+/** The person's choices as a file. `record`: where the outcome has to be written down when the code stays. */
+export function choices(points: Point[], record: string): string {
+  return JSON.stringify(points.filter((p) => p.right).map((p) => ({
+    asked: p.asked || '(nothing)', theCodeDoes: p.does || '(nothing)', ...(p.where ? { where: p.where } : {}),
+    choice: p.right === 'asked'
+      ? { differs: 'Change the code so it does what was asked.', missing: 'Build it.', extra: 'Take it out of the code.', same: '' }[p.state]
+      : `Leave the code as it is, and make ${record} say so.`,
+  })), null, 2);
+}
+
+/** What the person accepted, in the words of the code's side, so the next reading doesn't bring it up again. */
+export const accepted = (points: Point[]) => points.filter((p) => p.right === 'code').map((p) => p.does || `Not needed: ${p.asked}`);

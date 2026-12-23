@@ -1,29 +1,17 @@
+import { CHECKS } from '../shared/checks';
 import type { Check, Finding, ReviewRound } from '../shared/types';
-
-/** What each check guards, in everyday words. A check that is not in here keeps its own name. */
-const CHECKS: Record<string, string> = {
-  tests: 'Tests', typecheck: 'Types fit together', layers: 'Parts keep to their side', modules: 'Everything in its place',
-  size: 'Files stay small', functions: 'Functions stay short', nesting: 'Code stays flat', width: 'Folders stay small',
-  circles: 'No parts in a circle', untested: 'New code has tests', copies: 'No copied code', reuse: 'Uses what is there',
-  naming: 'Clear names', secrets: 'No secrets in the code', settings: 'Settings are listed', versions: 'Versions agree',
-  packages: 'Packages match', docs: 'Docs point to real things', rules: 'Rules stay short', map: 'File map is current',
-  harness: 'Agent hooks are in place', surfaces: 'Outside doors are known', errors: 'Errors say what failed',
-  signoff: 'Your sign-off', quality: 'Quality score', budget: 'Agent rules stay short', ratchets: 'Old habits don’t grow',
-  waits: 'No waiting in tests', seams: 'Differences in one place', shapes: 'Shared shapes stay small', contracts: 'Agreements hold',
-  together: 'Changes that belong together', variants: 'Screen variants', views: 'Screens', prefs: 'Your settings',
-};
 
 /** The gate's own lines: "ok   tests (12.3s) - note", "FAIL size (0.1s)", "adv  docs (0.2s) - would fail, ...", "off  map (...)". */
 export function readChecks(output: string): Check[] {
   const found = new Map<string, Check>();
   const lines = output.split(/\r?\n/);
   lines.forEach((line, i) => {
-    const m = /^(ok|FAIL|adv|off)\s+([a-z][\w:-]*)\s+\((?:([\d.]+)s|[^)]*)\)(?:\s+-\s+(.*))?$/.exec(line);
+    const m = /^(ok|FAIL|adv|off)\s+([a-z][\w:-]*(?: [a-z][\w:-]*)*)\s+\((?:([\d.]+)s|[^)]*)\)(?:\s+-\s+(.*))?$/.exec(line);
     if (!m) return;
     const [, word, name, seconds, note] = m;
     const state = ({ ok: 'ok', FAIL: 'failed', adv: 'advice', off: 'off' } as const)[word as 'ok' | 'FAIL' | 'adv' | 'off'];
     const why = state === 'failed' ? lines.slice(i + 1).join('\n').trim().slice(0, 3000) : note;
-    found.set(name!, { name: name!, label: CHECKS[name!] ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why ? { note: why } : {}) });
+    found.set(name!, { name: name!, label: CHECKS[name!]?.label ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why ? { note: why } : {}) });
   });
   return [...found.values()];
 }

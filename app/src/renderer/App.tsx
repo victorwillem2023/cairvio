@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { Project, SessionInfo, SessionView } from '../shared/types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Linked, Project, SessionInfo, SessionView, Start as Started } from '../shared/types';
+import { Architecture } from './Architecture';
 import { Cards } from './Cards';
+import { Collection } from './Collection';
+import { Docs } from './Docs';
 import { Session } from './Session';
-import { Sidebar } from './Sidebar';
+import { Settings } from './Settings';
+import { Sidebar, type Where } from './Sidebar';
+import { Begin, Start } from './Start';
+import { Studio } from './Studio';
 
 const { cairvio } = window;
 
@@ -10,11 +16,27 @@ export function App() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [path, setPath] = useState<string | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  /** Pressing “What’s next” again reads the board again. */
+  const [visit, setVisit] = useState(0);
+  const [place, setPlace] = useState<Where>('board');
+  /** The page to open the docs on. */
+  const [page, setPage] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<SessionView | null>(null);
 
+  const [starts, setStarts] = useState<Started[]>([]);
+  /** A project that isn't made yet, or `new` for one that has no first sentence yet. */
+  const [unmade, setUnmade] = useState<string | null>(null);
+
   useEffect(() => {
-    void cairvio.projects().then((p) => { setProjects(p); setPath(p[0]?.path ?? null); });
+    void Promise.all([cairvio.projects(), cairvio.starting.list()]).then(([p, all]) => {
+      setStarts(all); setProjects(p); setPath(p[0]?.path ?? null);
+      if (all.some((s) => s.path === p[0]?.path && !s.done)) setPlace('start');
+    });
+    const off = cairvio.starting.onChange(setStarts);
+    return off;
+  }, []);
+  useEffect(() => {
     void cairvio.sessions().then(setSessions);
     return cairvio.onSessions(setSessions);
   }, []);
@@ -28,34 +50,84 @@ export function App() {
     return () => { here = false; off(); };
   }, [openId]);
 
+  const show = useCallback((id: string) => {
+    const project = sessions.find((s) => s.id === id)?.project;
+    if (project) { setUnmade(null); setPath(project); }
+    setOpenId(id);
+  }, [sessions]);
+  useEffect(() => cairvio.onShow(show), [show]);
+
+  /** Opens on the start of a project as long as that isn't finished. */
+  const go = useCallback((to: string) => {
+    setUnmade(null); setPath(to); setOpenId(null);
+    const starting = starts.some((s) => s.path === to && !s.done);
+    setPlace((now) => (starting ? 'start' : now === 'start' ? 'board' : now));
+  }, [starts]);
   const addProject = useCallback(async () => {
     const p = await cairvio.addProject();
     if (!p) return;
     setProjects(await cairvio.projects());
+    go(p.path);
+  }, [go]);
+  // one can also be made while the person looks at another project
+  const paths = starts.flatMap((s) => s.path ?? []).join('\n');
+  useEffect(() => { if (paths) void cairvio.projects().then(setProjects); }, [paths]);
+  // the moment it is made it is a project like the others, still on its start
+  const made = starts.find((s) => s.id === unmade)?.path;
+  useEffect(() => { if (made) void cairvio.projects().then((p) => { setProjects(p); go(made); }); }, [made, go]);
+
+  const [linked, setLinked] = useState<Linked[]>([]);
+  useEffect(() => {
+    // the same repos stay in sight while they are read again, so the buttons under them don't jump away from the mouse
+    setLinked((l) => (l.some((x) => x.path === path) ? l : []));
+    if (!path) return;
+    let here = true;
+    cairvio.linked.list(path).then((l) => { if (here) setLinked(l); }, () => undefined);
+    return () => { here = false; };
+  }, [path, visit]);
+  const openLinked = useCallback(async (repo: string) => {
+    if (!path) return;
+    const p = await cairvio.linked.open(path, repo);
+    setProjects(await cairvio.projects());
     setPath(p.path);
     setOpenId(null);
-  }, []);
+  }, [path]);
+
+  const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
 
   if (!projects) return null;
-  const project = projects.find((p) => p.path === path);
+  const begun = starts.find((s) => s.id === unmade);
+  const project = unmade ? { path: '', name: begun?.name || 'New project', cairvio: false } : projects.find((p) => p.path === path);
+  const waiting = starts.filter((s) => !s.path);
   if (!project) {
     return (
       <main className="welcome">
-        <h1>Open a project</h1>
-        <p>Pick the folder of a project you work on, like Trailsmith.</p>
-        <button className="button main" onClick={addProject}>Pick a folder</button>
+        <h1>What do you want to work on?</h1>
+        <p>Pick the folder of a project you have, or start one with a few questions.</p>
+        <div className="choices"><button className="button main" onClick={addProject}>Open a project</button><button className="button" onClick={() => setUnmade(waiting[0]?.id ?? 'new')}>Start a new one</button></div>
       </main>
     );
   }
-
+  const start = begun ?? starts.find((s) => s.path === project.path && project.path !== '');
+  /** A project started here keeps the name it got; its folder only has a simple one. */
+  const named = (p: Project): Project => ({ ...p, name: starts.find((s) => s.path && s.path === p.path)?.name || p.name });
+  const open = start && !start.done ? start : undefined;
   return (
     <div className="shell">
       <Sidebar
-        projects={projects} project={project} sessions={sessions.filter((s) => s.project === project.path)} openId={openId}
-        onProject={(p) => { setPath(p); setOpenId(null); }} onAdd={addProject} onOpen={setOpenId}
+        projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={unmade ? [] : linked} onLinked={openLinked} sessions={sessions} openId={openId}
+        onProject={go} onAdd={addProject} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
+        place={place} onPlace={(p) => { setOpenId(null); setPage(null); setPlace(p); setVisit((n) => n + 1); }}
       />
       {openId ? (view && <Session key={view.id} view={view} />)
-        : <Cards key={project.path} project={project} busy={sessions} onOpen={setOpenId} />}
+        : unmade && !begun ? <Begin onBegun={setUnmade} />
+        : open && (unmade || place === 'start') ? <Start key={open.id} s={open} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
+        : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} onSession={setOpenId} />
+        : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} />
+        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} />
+        : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSession={setOpenId} />
+        : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} />
+        : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
     </div>
   );
 }

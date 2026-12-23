@@ -1,4 +1,5 @@
 import type { Stage, Step, StepKind } from '../shared/types';
+import { CHOICES_FILE, DRAWN_FILE, isPointed, MEASURED_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -11,11 +12,18 @@ const short = (text: string, max = 90) => {
 const MAX_PATCH = 6000;
 const signed = (sign: string, text: string) => text.split('\n').map((l) => sign + l).join('\n');
 function patchOf(input: Input): { patch?: string } {
+  // Codex gives its changes as a ready diff
+  if (str(input.diff)) return { patch: str(input.diff).replace(/^@@.*$/gm, ' ').trim().slice(0, MAX_PATCH) };
   const edits = Array.isArray(input.edits) ? (input.edits as Input[]) : [input];
   const parts = edits.map((e) => [str(e.old_string) && signed('-', str(e.old_string)), str(e.new_string ?? e.content) && signed('+', str(e.new_string ?? e.content))].filter(Boolean).join('\n'));
   const patch = parts.filter(Boolean).join('\n \n').slice(0, MAX_PATCH);
   return patch ? { patch } : {};
 }
+
+const ownFile = (path: string) => {
+  const name = path.split(/[\\/]/).at(-1)!;
+  return CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : DRAWN_FILE.test(name) ? 'The drawing you picked' : 'What you pointed at';
+};
 
 /** One tool call in plain words. */
 export function stepFor(id: string, tool: string, input: Input): Step {
@@ -23,7 +31,7 @@ export function stepFor(id: string, tool: string, input: Input): Step {
     id, kind, label, state: 'busy', ...(detail ? { detail } : {}),
   });
   switch (tool) {
-    case 'Read': return step('read', tail(str(input.file_path)));
+    case 'Read': return step('read', isPointed(str(input.file_path)) ? ownFile(str(input.file_path)) : tail(str(input.file_path)));
     case 'Glob':
     case 'Grep': return step('search', short(str(input.pattern)));
     case 'Edit':
@@ -56,7 +64,7 @@ const session = (flag: string) => new RegExp(String.raw`${SESSION}[^&|;]*?--${fl
 const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|\bcairvio\b[^&|;]*?\bwork)\s+([a-z0-9][\w-]*)(?=\s|$)`);
 const isGate = (c: string) => /\b(?:npm run gate|cairvio\b[^&|;]*?\bgate|gate\.mjs)\b/.test(c) && !/--(?:list|update-baseline|unrecorded|ok-loosened)\b/.test(c);
 
-export interface Command { stage: Stage | null; gate: boolean; review: boolean; topic?: string; touches?: string[] }
+export interface Command { stage: Stage | null; gate: boolean; review: boolean; card: boolean; topic?: string; touches?: string[] }
 
 /**
  * What a command means for the timeline. Only what really ran counts: a stage is never guessed from what the agent says.
@@ -67,7 +75,7 @@ export function readCommand(command: string): Command {
   const topic = TOPIC.exec(c)?.[1];
   const touches = /--touches[\s=]+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(command);
   return {
-    stage: stageOf(c, gate), gate, review: /\b(?:cairvio\b[^&|;]*?\breview|review\.mjs)\b[^&|;]*--run\b/.test(c),
+    stage: stageOf(c, gate), gate, card: /\b(?:cairvio\b[^&|;]*?\bboard|board\.mjs|npm run board)\b[^&|;]*--show\b/.test(c), review: /\b(?:cairvio\b[^&|;]*?\breview|review\.mjs)\b[^&|;]*--run\b/.test(c),
     ...(topic ? { topic } : {}),
     ...(touches ? { touches: (touches[1] ?? touches[2] ?? touches[3] ?? '').split(/[,\n]+/).map((t) => t.trim()).filter(Boolean) } : {}),
   };

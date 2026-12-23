@@ -1,23 +1,56 @@
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainInvokeEvent } from 'electron';
-import { listCards } from '../engine/cards';
-import { readChanges, readPatch } from '../engine/changes';
-import { practice, PRACTICE_CARDS, practiceProject, practiceSignIn } from '../engine/practice';
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { askAdvice } from '../engine/advice';
+import { ask, askings, before, commands, drawn, who } from '../engine/asking';
+import { addressOf, answers, localAddress, serve } from '../engine/live';
+import { codex, codexHistory, codexSignIn, findCodex } from '../engine/codex';
+import { boardRepo, listCards } from '../engine/cards';
+import { drawer, SIZES } from '../engine/draw';
+import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
+import { listDocs, movedSince, readDoc } from '../engine/docs';
+import { askHealth, STARTS, worse } from '../engine/health';
+import { choices } from '../engine/intent';
+import { linkedRepos } from '../engine/linked';
+import { reopen, Shelf } from '../engine/made';
+import { noticeFor } from '../engine/notice';
+import { POINTED_FOLDER, withChoices, withDrawing, withMeasured } from '../engine/pointed';
+import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceProject, practiceReader, practiceSignIn } from '../engine/practice';
+import { practiceMaker, practiceThinker } from '../engine/practice-start';
+import { reader } from '../engine/reader';
 import { Session, type Tools } from '../engine/session';
-import { Store } from '../engine/store';
-import type { Begin, SessionInfo } from '../shared/types';
+import { around, effectOf, wholeOf } from '../engine/shape';
+import { readSettings, saveRules } from '../engine/settings';
+import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
+import { projectAt, Store } from '../engine/store';
+import { Studio } from '../engine/studio';
+import { declareDrawings, DRAWING, photograph, serveDrawings, shotsOf } from './easel';
+import { LiveApp, type PointedAt } from './live';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Made, MadeBy, Opened, PageCheck, Place, Phase, Point, About, Rules, SessionInfo, SessionState, Shape, Note } from '../shared/types';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
-if (demo) app.setPath('userData', join(app.getPath('temp'), `cairvio-practice-${process.pid}`));
+// a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
+if (demo) app.setPath('userData', mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
+
+declareDrawings();
 
 let win: BrowserWindow | null = null;
+let live: LiveApp | null = null;
+/** This repo's own Cairvio. */
+const program = join(app.getAppPath(), '..', 'bin', 'cairvio.mjs');
+const notes = join(app.getPath('temp'), POINTED_FOLDER);
+const pointed = new Map<string, PointedAt>();
 let store: Store;
+let starts: Starts;
+const shelf = new Shelf(join(app.getPath('userData'), 'collection'));
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv()), shotsOf, (d) => win?.webContents.send('drawing', d));
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -40,14 +73,66 @@ const signIn = () => new Promise<boolean>((done) => {
   p.on('exit', (code) => done(code === 0));
 });
 
+/** The reader is started from the same program, but shares nothing with the session it checks. */
+const eyes = demo ? practiceReader() : reader(query, cleanEnv());
+async function compare(project: string, c: Changes, asked: string): Promise<Point[]> {
+  const [folder, patch] = await Promise.all([folderOf(project, c.topic), readWhole(project, c)]);
+  if (!folder) throw Error('The session has no folder anymore.');
+  return eyes.work({ folder, patch, files: c.areas.flatMap((a) => a.files.map((f) => f.path)), asked });
+}
+
 const tools: Tools = {
   query: demo ? practice() : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
+  notes,
   look: readChanges,
-  changed: (s) => { news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  compare,
+  weigh: effectOf,
+  shelve: (session, id, src) => shelf.keep(session, id, src),
+  around,
+  quiet: {
+    has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
+    keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
+  },
+  changed: (s) => { tell(s); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
+
+/** Codex is the person's own: the one on this computer, with the sign-in it has. */
+const ownCodex = () => { const p = findCodex(); if (!p) throw Error('Codex isn’t on this computer anymore.'); return p; };
+const codexTools: Tools = {
+  ...tools,
+  terminal: ({ project }) => terminalWith(project, ['codex']),
+  ...(demo ? {} : {
+    query: codex(ownCodex, (project) => projectAt(project).cairvio),
+    history: codexHistory(ownCodex, cleanEnv()),
+    signIn: codexSignIn(ownCodex, cleanEnv(), (url) => void shell.openExternal(url)),
+  }),
+};
+const agents = (): Agents => {
+  const here: Agent[] = demo || findCodex() ? ['claude', 'codex'] : ['claude'];
+  return { here, pick: here.includes(store.agent) ? store.agent : 'claude' };
+};
+
+/** A notice on the desktop when a session needs the person and they are looking at something else. A click opens that session. */
+const states = new Map<string, SessionState>();
+const notices = new Map<string, Notification>();
+function tell(s: Session) {
+  const { id, state } = s.info;
+  const before = states.get(id);
+  if (before === state) return;
+  const say = noticeFor(before, s.info, s.view().question);
+  states.set(id, state);
+  notices.get(id)?.close();
+  notices.delete(id);
+  if (!say || !win || win.isFocused() || !Notification.isSupported()) return;
+  const n = new Notification(say);
+  n.on('click', () => { if (win?.isMinimized()) win.restore(); win?.show(); win?.focus(); win?.webContents.send('show', id); });
+  notices.set(id, n);
+  n.show();
+  if (state === 'needs-you') win.flashFrame(true);
+}
 
 /** Text comes in a few letters at a time, so the window gets at most twenty updates a second. */
 const news = new Set<Session>();
@@ -65,7 +150,7 @@ function sessionOf(id: string): Session {
   if (known) return known;
   const info = store.sessions.find((s) => s.id === id);
   if (!info) throw Error('This session is not in the list anymore.');
-  const s = new Session(info, tools);
+  const s = new Session(info, info.agent === 'codex' ? codexTools : tools);
   open.set(id, s);
   return s;
 }
@@ -73,13 +158,17 @@ function sessionOf(id: string): Session {
 function begin(what: Begin): string {
   const card = 'card' in what ? what.card : null;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
+  return start(what.project, text, card);
+}
+
+function start(project: string, text: string, card: Card | null, title = card?.title ?? text.split('\n')[0]!.slice(0, 80), send = (_id: string) => text): string {
   if (!text) throw Error('Say what you want to make first.');
   const info: SessionInfo = {
-    id: randomUUID(), project: known(what.project), title: card?.title ?? text.split('\n')[0]!.slice(0, 80),
-    ...(card ? { card: card.number } : {}), state: 'quiet', stages: [], updated: Date.now(),
+    id: randomUUID(), project: known(project), title,
+    ...(agents().pick === 'codex' ? { agent: 'codex' } : {}), ...(card ? { card: card.number } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
   store.addSession(info);
-  sessionOf(info.id).say(text);
+  sessionOf(info.id).say(send(info.id));
   return info.id;
 }
 
@@ -94,11 +183,26 @@ function openTerminal(id: string) {
   const agent = s.info.agentId;
   if (!agent || !/^[\w-]+$/.test(agent)) return;
   s.close();
-  const at = { cwd: s.info.project, env: cleanEnv(), detached: true, stdio: 'ignore' as const };
-  // "start" reads its first word as the window's title only in quotes, and Node adds those only around a space.
-  if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', 'Cairvio session', 'cmd', '/k', 'claude', '--resume', agent], at).unref();
-  else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell app "Terminal" to do script "cd " & quoted form of "${s.info.project.replace(/["\\]/g, '\\$&')}" & " && claude --resume ${agent}"`], at).unref();
-  else spawn('x-terminal-emulator', ['-e', 'claude', '--resume', agent], at).on('error', () => undefined).unref();
+  terminalWith(s.info.project, s.info.agent === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
+}
+
+/** A terminal of the person's own, in the project, with a command running in it. */
+function terminalWith(cwd: string, command: string[]) {
+  const at = { cwd, env: cleanEnv(), detached: true, stdio: 'ignore' as const };
+  // Node quotes a word only for a space, and cmd also stops at an & in a path. "start" needs its title in quotes.
+  if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', '"Cairvio session"', 'cmd', '/k', ...command.map((w) => (/^[\w:\\/.-]+$/.test(w) ? w : `"${w}"`))], { ...at, windowsVerbatimArguments: true }).unref();
+  else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell app "Terminal" to do script "cd ${sh(cwd)} && ${command.map(sh).join(' ')}"`], at).unref();
+  else spawn('x-terminal-emulator', ['-e', ...command], at).on('error', () => undefined).unref();
+}
+/** One word of a shell command, inside a text of AppleScript. */
+const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]/g, '\\$&');
+
+/** Practice may look at a real project, and changes only what practice made itself. */
+function mayChange(project: string): string {
+  known(project);
+  const inside = relative(app.getPath('userData'), project);
+  if (demo && (!inside || inside.startsWith('..') || isAbsolute(inside))) throw Error('This is a real project, and practice changes nothing in it. Open it without practice.');
+  return project;
 }
 
 /** Only our own window may ask for anything. The program opens no port an agent could press a button through. */
@@ -114,11 +218,220 @@ handle('add-project', async () => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
   return picked && picked.filePaths[0] ? store.addProject(picked.filePaths[0]) : null;
 });
-handle('cards', (project: string) => (demo ? { ok: true, cards: PRACTICE_CARDS } : listCards(known(project))));
+handle('agents', agents);
+handle('pick-agent', (agent: Agent) => { store.agent = agent === 'codex' ? 'codex' : 'claude'; return agents(); });
+handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project))));
+/** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
+const advising = new Map<string, Promise<Advice | null>>();
+handle('advice', async (project: string) => {
+  if (starts.list().some((s) => s.path === project) && !boardRepo(project)) return null;
+  if (demo) return practiceBoard(store.sessions).advice;
+  const asked = advising.get(project) ?? askAdvice(known(project), program).finally(() => advising.delete(project));
+  advising.set(project, asked);
+  return asked;
+});
+/** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
+const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
+async function reviews(project: string): Promise<Advised[]> {
+  const proposals = join(known(project), 'docs', 'architecture', 'proposals');
+  const written = await readdir(proposals).then((l) => Promise.all(l.map(async (f) => `${f} ${(await stat(join(proposals, f))).mtimeMs}`))).catch(() => []);
+  const head = [await git(project, ['rev-parse', 'HEAD']).catch(() => ''), ...written].join('\n');
+  const last = measured.get(project);
+  if (last?.head === head) return last.found;
+  const found = demo ? (starts.list().some((s) => s.path === project) ? Promise.resolve([]) : practiceHealth()) : askHealth(project, program);
+  measured.set(project, { head, found });
+  found.catch(() => measured.delete(project));
+  return found;
+}
+/** One at a time, and never one that was set aside and isn't clearly worse since. */
+async function nextReview(project: string): Promise<Advised | null> {
+  const a = (await reviews(project)).find((r) => worse(r, store.aside(project, r.id)));
+  if (!a) return null;
+  if (a.do === 'decide') {
+    const page = (await git(project, ['ls-files', 'docs/architecture/proposals'])).split('\n').find((f) => Number(/\/(\d+)-[^/]+\.md$/.exec(f)?.[1]) === a.proposal);
+    return { ...a, ...(page ? { page } : {}) };
+  }
+  if (a.do !== 'review-part') return a;
+  const near = await around(project, a.id).catch(() => null);
+  const name = near?.name ?? (a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id);
+  return { ...a, title: a.kind === 'busy' ? `${name} is outgrowing its design` : `${name} keeps causing extra work`, ...(near ? { around: near } : {}) };
+}
+handle('review-next', nextReview);
+handle('review-later', async (project: string, id: string) => {
+  const a = (await reviews(project)).find((r) => r.id === id);
+  if (a) store.setAside(project, id, a);
+  return nextReview(project);
+});
+handle('review-start', async (project: string, id: string): Promise<string | null> => {
+  const a = (await reviews(project)).find((r) => r.id === id);
+  if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
+  // Only the person can change the map, by typing yes in a terminal of their own. The window only opens it.
+  if (a.do === 'decide') { terminalWith(mayChange(project), ['node', program, 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
+  const words = STARTS[a.do];
+  const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
+  const started = start(project, words, null, a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : 'Bring the map back', (session) => {
+    if (a.do !== 'review-part') return words;
+    const folder = join(notes, session);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, `measured-${Date.now()}.json`);
+    writeFileSync(file, JSON.stringify({ part: a.id, measured: a.facts }, null, 2));
+    return withMeasured(words, file);
+  });
+  store.setAside(project, id, a);
+  return started;
+});
+const family = (project: string) => linkedRepos(known(project), store.projects.map((p) => p.path));
+const oneOf = async (project: string, repo: string) => {
+  const all = await family(project);
+  const one = all.find((l) => l.repo === repo);
+  if (!one) throw Error('This repo isn’t linked to the project anymore.');
+  return { all, one };
+};
+handle('linked', family);
+handle('linked-open', async (project: string, repo: string) => {
+  const { one } = await oneOf(project, repo);
+  if (!one.path) throw Error('This repo isn’t on this computer.');
+  return store.projects.find((p) => p.path === one.path) ?? store.addProject(one.path, true);
+});
+handle('linked-update', async (project: string, repo: string) => {
+  const { all, one } = await oneOf(project, repo);
+  const root = all.find((l) => l.root)?.path;
+  if (!one.latest || !root) throw Error('It already uses the newest version.');
+  if (!store.projects.some((p) => p.path === root)) throw Error('Open the project that uses it first.');
+  return start(root, `/work Move ${one.name} from ${one.at} to ${one.latest}, and check what changed in it for this app.`, null, `Use ${one.name} ${one.latest}`);
+});
+handle('whole', async (project: string) => wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name)));
+handle('docs', (project: string) => listDocs(known(project)));
+const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+handle('doc', async (project: string, path: string) => {
+  const text = await readDoc(known(project), path);
+  const check = store.page(project, path, markOf(text));
+  return { text, ...(check ? { check: { ...check, old: await movedSince(project, check.points, check.at) } } : {}) };
+});
+const comparing = new Map<string, Promise<PageCheck>>();
+handle('doc-compare', async (project: string, path: string) => {
+  const text = await readDoc(known(project), path);
+  // a page that changed meanwhile is another question
+  const key = `${project}\n${path}\n${markOf(text)}`;
+  const asked = comparing.get(key) ?? eyes.page(project, path, text).then(async (points) => {
+    const check = { at: Date.now(), points };
+    if (await readDoc(project, path).catch(() => '') === text) store.keepPage(project, path, markOf(text), check);
+    return check;
+  }).finally(() => comparing.delete(key));
+  comparing.set(key, asked);
+  return asked;
+});
+handle('doc-settle', async (project: string, path: string, points: Point[]) => {
+  const text = await readDoc(known(project), path);
+  // The answers belong to the points this program found itself; the window only says which side is right.
+  const found = store.page(project, path, markOf(text))?.points ?? [];
+  const chosen = found.map((p, i): Point => { const right = points[i]?.right; return right === 'asked' || right === 'code' ? { ...p, right } : p; });
+  if (!chosen.some((p) => p.right)) throw Error('Choose first which side is right.');
+  // Correcting a page is small; changing the app needs a plan first.
+  const code = chosen.some((p) => p.right === 'asked');
+  const words = `${code ? '/work' : '/docs'} Make ${path} and the code say the same. Do what I chose for each point.`;
+  return start(project, words, null, `${code ? 'Match the app to its page' : 'Correct the page'}: ${path.split('/').at(-1)!.replace(/\.md$/, '')}`, (id) => {
+    const folder = join(notes, id);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, `choices-${Date.now()}.json`);
+    writeFileSync(file, choices(chosen, path));
+    return withChoices(words, file);
+  });
+});
+/** What the sessions of a project made, the latest session first. A page counts once it is committed, because then it is in the docs. */
+handle('made', (project: string): MadeBy[] => store.sessions.filter((s) => s.project === known(project)).flatMap((s) => {
+  const pages = s.stages.includes('commit') ? (s.changes ?? []).flatMap((c) => c.areas.flatMap((a) => a.files)).filter((f) => /^docs\/.+\.md$/.test(f.path) && f.kind !== 'gone') : [];
+  const things = [...(s.made ?? []), ...pages.map((f): Made => ({ id: `page ${f.path}`, kind: 'page', name: f.name, path: f.path }))];
+  return things.length ? [{ session: s.id, title: s.title, at: s.updated, things }] : [];
+}).sort((a, b) => b.at - a.at));
+/** The saved session is read once for all the things on the page that come from it. */
+const saved = new Map<string, ReturnType<Tools['history']>>();
+handle('made-open', async (id: string, thing: string) => {
+  const info = store.sessions.find((s) => s.id === id);
+  if (!info) return '';
+  const live = open.get(id)?.thing(thing);
+  const kept = live || await shelf.get(id, thing);
+  if (kept || !info.agentId) return kept;
+  const lines = saved.get(id) ?? (info.agent === 'codex' ? codexTools : tools).history(info.agentId, info.project);
+  saved.delete(id);
+  saved.set(id, lines);
+  lines.catch(() => saved.delete(id));
+  if (saved.size > 6) saved.delete(saved.keys().next().value!);
+  return reopen(await lines.catch(() => []), thing);
+});
+handle('studio', (project: string) => studio.list(known(project)));
+handle('studio-make', (project: string, shape: Shape, words: string) => studio.make(known(project), (['post', 'story', 'banner'] as const).find((s) => s === shape) ?? 'screen', String(words)));
+handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
+handle('studio-stop', (id: string) => studio.stop(id));
+handle('studio-drop', (id: string) => studio.drop(id));
+handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, note));
+handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
+handle('studio-edit', (id: string, version: string, html: string) => studio.edit(id, version, html));
+handle('studio-undo', (id: string, version: string) => studio.undo(id, version));
+handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean }) => {
+  const { name, shape } = studio.get(id);
+  const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing'}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
+  if (!to || to.canceled || !to.filePath) return false;
+  writeFileSync(to.filePath, (await photograph(id, version, shape, [SIZES[shape].find((s) => how.phone && s.phone) ?? SIZES[shape][0]!], how.dark === true))[0]!.toPNG());
+  return true;
+});
+handle('studio-build', async (id: string, version: string) => {
+  const d = studio.get(id);
+  const v = studio.version(id, version);
+  const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape)]);
+  const words = `/work Build the screen I drew in the studio and picked: ${d.name}. It is the design to follow, so no other versions of it first.`;
+  return start(d.project, words, null, `Build: ${d.name}`, (session) => {
+    const folder = join(notes, session);
+    mkdirSync(folder, { recursive: true });
+    const at = join(folder, `drawing-${Date.now()}`);
+    writeFileSync(`${at}.html`, html);
+    writeFileSync(`${at}-about.json`, JSON.stringify({ asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea } }, null, 2));
+    const files = [`${at}.html`, `${at}-about.json`];
+    for (const [name, picture] of [['browser', browser], ['phone', phone]] as const) if (picture && !picture.isEmpty()) { writeFileSync(`${at}-${name}.png`, picture.toPNG()); files.push(`${at}-${name}.png`); }
+    return withDrawing(words, files);
+  });
+});
+handle('starting', () => starts.list());
+handle('starting-begin', (words: string) => starts.begin(words));
+handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
+/** Beside the project the person worked on last, unless they choose another folder. */
+const newIn = () => store.newIn ?? (store.projects[0] ? dirname(store.projects[0].path) : app.getPath('documents'));
+handle('starting-where', async (pick: boolean) => {
+  const picked = pick && win && await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Where do new projects go?', defaultPath: newIn() });
+  if (picked && picked.filePaths[0]) store.newIn = picked.filePaths[0];
+  return newIn();
+});
+handle('starting-make', (id: string, name: string) => starts.make(id, name, newIn()));
+handle('starting-looks', (id: string) => starts.looks(id));
+handle('starting-pick', (id: string, version: string) => starts.pick(id, version));
+handle('starting-agree', (id: string) => starts.agree(id));
+handle('starting-build', (id: string, card: number) => {
+  const s = starts.get(id);
+  const c = s.cards?.[card];
+  if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
+  if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
+  const session = start(s.path, `/work Build card ${card + 1} of this new project. It is under “First cards” in docs/PRODUCT.md. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
+  starts.started(id, card, session);
+  return session;
+});
+handle('starting-drop', (id: string) => starts.drop(id));
+handle('settings', (project: string) => readSettings(known(project)));
+handle('settings-save', async (project: string, rules: Rules, stamp: string) => {
+  await saveRules(mayChange(project), rules, stamp);
+  return readSettings(project);
+});
+handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAnswers.before(phase) : before(known(project), program, phase === 'production' ? phase : 'pilot')));
+handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));
+handle('askings', askings);
+handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
+handle('commands', commands);
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
 handle('begin', (what: Begin) => begin(what));
-handle('say', (id: string, text: string) => sessionOf(id).say(text));
+handle('say', (id: string, text: string, ids: string[]) => {
+  sessionOf(id).say(text, ids.flatMap((p) => pointed.get(p) ?? []));
+  for (const p of ids) pointed.delete(p);
+});
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
 handle('stop', (id: string) => sessionOf(id).stop());
 handle('picture', (id: string, picture: string) => sessionOf(id).picture(picture));
@@ -129,18 +442,64 @@ handle('patch', (id: string, tree: string, path: string) => {
 });
 handle('terminal', (id: string) => openTerminal(id));
 
+/** The session whose app the window shows, or is about to. */
+let wanted: string | null = null;
+/** How often a page was asked for: only the last one opens. */
+let asks = 0;
+
+/** Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port. */
+async function openApp(id: string, nth: number, page: string | null, started?: string): Promise<Opened> {
+  const s = sessionOf(id);
+  const { project } = s.info;
+  for (const at of [page, s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)]) {
+    if (!at || !(await answers(at))) continue;
+    // an answer can take a while, and the person may have gone to another session by then
+    if (!live || wanted !== id || nth !== asks) break;
+    void live.open(at, project, join(notes, id));
+    return { ok: true };
+  }
+  return { ok: false, start: Boolean(s.topic) };
+}
+const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
+handle('app-open', (id: string, at?: string) => { wanted = id; return openApp(id, ++asks, pageAt(at)); });
+handle('app-start', async (id: string, at?: string): Promise<Opened> => {
+  const s = sessionOf(id);
+  if (!s.topic) return { ok: false, start: false };
+  mayChange(s.info.project);
+  const nth = ++asks;
+  const started = await serve(s.info.project, s.topic, program);
+  return 'url' in started ? openApp(id, nth, pageAt(at), started.url) : { ok: false, start: true, why: started.why };
+});
+handle('app-close', () => { wanted = null; live?.close(); });
+handle('app-put', (place: Place | null) => live?.put(place));
+handle('app-cover', (on: boolean) => live?.cover(on));
+handle('app-back', () => live?.back());
+handle('app-reload', () => live?.reload());
+const forWindow = (p: PointedAt | null | undefined) => {
+  if (!p) return null;
+  pointed.set(p.id, p);
+  const { files: _files, ...shown } = p;
+  return shown;
+};
+handle('app-point', async () => forWindow(await live?.point()));
+handle('app-faults', async () => forWindow(await live?.faults()));
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1360, height: 880, minWidth: 820, minHeight: 560, backgroundColor: '#0e0e10', title: 'Cairvio', show: false,
     webPreferences: { preload: join(here, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
+  live = new LiveApp(win, (s) => win?.webContents.send('app', s));
   win.once('ready-to-show', () => win?.show());
-  win.on('closed', () => { win = null; });
+  win.on('focus', () => win?.flashFrame(false));
+  win.on('closed', () => { win = null; live = null; });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // a drawing stays where it is, also when a link in it would lead away
+  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(here, '../renderer/index.html'));
@@ -151,10 +510,22 @@ else {
   app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+    // Windows shows notices only from a program with a name of its own.
+    if (process.platform === 'win32') app.setAppUserModelId(process.execPath);
+    mkdirSync(notes, { recursive: true });
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
-    if (demo) store.addProject(practiceProject(join(app.getPath('userData'), 'Practice')));
+    starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
+      think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
+      maker: demo ? practiceMaker() : maker(ownCairvio, () => agents().here, ownPackages),
+      draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version) },
+      made: (path) => { store.addProject(path); },
+      changed: (all) => win?.webContents.send('starting', all),
+    });
+    if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'))).path);
+    for (const s of store.sessions) states.set(s.id, s.state);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
+    serveDrawings((id, version) => studio.html(id, version));
     createWindow();
   });
   app.on('window-all-closed', () => { for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });

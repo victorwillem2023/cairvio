@@ -1,0 +1,167 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { Drawing, Note, Round, Shape, Version } from '../shared/types';
+import { clean, type Drawer, type Sheet, type Shot } from './draw';
+
+const ID = /^[\da-f-]{36}$/;
+const MOST_UNDO = 40;
+
+/**
+ * The drawings of all projects, each in a folder of the program's own. Nothing of a drawing is in the project until the person
+ * says "Build this".
+ */
+export class Studio {
+  private readonly all = new Map<string, Drawing>();
+  private readonly busy = new Map<string, AbortController>();
+  /** What a version was before each change by hand, as long as the program is open. */
+  private readonly before = new Map<string, string[]>();
+
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void) {
+    if (!existsSync(folder)) return;
+    for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
+      try {
+        const d = JSON.parse(readFileSync(join(folder, id, 'drawing.json'), 'utf8')) as Drawing;
+        const { doing: _doing, ...rest } = d;
+        this.all.set(id, { ...rest, ...(d.state === 'drawing' ? { state: 'stopped', why: 'The program closed while it was drawing.' } : {}), rounds: d.rounds.map((r) => ({ ...r, versions: r.versions.map(({ back: _back, ...v }) => v) })) });
+      } catch { /* half written or from something else: leave it alone */ }
+    }
+  }
+
+  list(project: string): Drawing[] { return [...this.all.values()].filter((d) => d.project === project).sort((a, b) => b.at - a.at); }
+
+  get(id: string): Drawing {
+    const d = this.all.get(id);
+    if (!d) throw Error('This drawing isn’t there anymore.');
+    return d;
+  }
+  version(id: string, version: string): Version {
+    const v = this.get(id).rounds.flatMap((r) => r.versions).find((x) => x.id === version);
+    if (!v) throw Error('This version isn’t there anymore.');
+    return v;
+  }
+  file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, `${version}.html`); }
+  html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }
+
+  /** `looks`: the first screen of a new project, under this name. */
+  make(project: string, shape: Shape, words: string, looks?: string): string {
+    const asked = words.trim();
+    if (!asked) throw Error('Say what you want to see first.');
+    const d: Drawing = { id: randomUUID(), project, name: looks ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}) };
+    this.all.set(d.id, d);
+    void this.round(d.id, asked, true);
+    return d.id;
+  }
+  /** Three other looks for the same screen. */
+  others(id: string, words: string) {
+    if (this.busy.has(id)) throw Error('It is still drawing.');
+    this.get(id);
+    void this.round(id, words, true);
+  }
+
+  async again(id: string, version: string, words: string, three: boolean): Promise<void> {
+    const d = this.get(id);
+    if (this.busy.has(id)) throw Error('It is still drawing.');
+    const v = this.version(id, version);
+    const notes = d.notes.filter((n) => n.version === version);
+    if (!words.trim() && !notes.length && !three) throw Error('Say what should change first.');
+    const html = await this.html(id, version);
+    void this.round(id, words.trim(), three, { letter: v.letter, name: v.name, idea: v.idea, html }, notes, version);
+  }
+
+  private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string) {
+    const stop = new AbortController();
+    this.busy.set(id, stop);
+    const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
+    const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(version ? { from: version } : {}), versions: [] };
+    const { why: _why, ...now } = this.get(id);
+    this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
+    let end: Partial<Drawing> = { state: 'ready' };
+    try {
+      await this.draw({
+        folder: now.project, shape: now.shape, words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
+        show: async (s) => {
+          if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
+          return this.shots(id, this.put(id, round.id, s).id, now.shape, /data-theme=['"]?dark/.test(s.html)).catch(() => []);
+        },
+      });
+    } catch (e) {
+      end = stop.signal.aborted ? { state: 'ready' } : { state: 'stopped', why: e instanceof Error ? e.message : 'It stopped halfway.' };
+    }
+    this.busy.delete(id);
+    const d = this.all.get(id);
+    if (!d) return;
+    const { doing: _doing, ...rest } = d;
+    const drawn = rest.rounds.find((r) => r.id === round.id)!.versions.length > 0;
+    // notes that were done go; when nothing came of the round, they wait for the next try
+    this.set({ ...rest, ...end, rounds: drawn ? rest.rounds : rest.rounds.filter((r) => r.id !== round.id), notes: drawn && end.state === 'ready' ? rest.notes.filter((n) => !notes.some((x) => x.id === n.id)) : rest.notes });
+  }
+
+  /** A version is replaced by its letter while its round is being drawn. */
+  private put(id: string, round: string, s: Sheet): Version {
+    const d = this.get(id);
+    const old = d.rounds.find((r) => r.id === round)!.versions.find((v) => v.letter === s.letter);
+    const v: Version = { id: old?.id ?? randomUUID(), letter: s.letter, name: s.name, idea: s.idea, stamp: (old?.stamp ?? 0) + 1 };
+    // what the person changed in it by hand meanwhile stays one step back
+    const byHand = old && this.before.get(old.id);
+    if (byHand?.length) { this.before.set(v.id, [...byHand, readFileSync(join(this.folder, id, `${v.id}.html`), 'utf8')].slice(-MOST_UNDO)); v.back = this.before.get(v.id)!.length; } else this.before.delete(v.id);
+    this.write(id, `${v.id}.html`, s.html);
+    this.set({ ...d, rounds: d.rounds.map((r) => (r.id === round ? { ...r, versions: old ? r.versions.map((x) => (x.id === v.id ? v : x)) : [...r.versions, v] } : r)) });
+    return v;
+  }
+
+  stop(id: string) { this.busy.get(id)?.abort(); }
+
+  drop(id: string) {
+    this.get(id);
+    this.stop(id);
+    this.all.delete(id);
+    rmSync(join(this.folder, id), { recursive: true, force: true });
+  }
+
+  note(id: string, n: Omit<Note, 'id'>) {
+    this.version(id, n.version);
+    const text = String(n.text).trim().slice(0, 1000);
+    if (!text) return;
+    const d = this.get(id);
+    this.set({ ...d, notes: [...d.notes, { id: randomUUID(), version: n.version, part: String(n.part).slice(0, 80), at: n.at.map(Number), text }] });
+  }
+  unnote(id: string, note: string) { const d = this.get(id); this.set({ ...d, notes: d.notes.filter((n) => n.id !== note) }); }
+
+  async edit(id: string, version: string, html: string) {
+    const next = clean(html);
+    const was = await this.html(id, version);
+    if (was === next) return;
+    const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);
+    this.before.set(version, stack);
+    this.write(id, `${version}.html`, next);
+    this.change(id, version, (v) => ({ ...v, back: stack.length }));
+  }
+  undo(id: string, version: string) {
+    this.version(id, version);
+    const stack = this.before.get(version) ?? [];
+    const was = stack.pop();
+    if (was === undefined) return;
+    this.write(id, `${version}.html`, was);
+    this.change(id, version, (v) => ({ ...v, back: stack.length, stamp: v.stamp + 1 }));
+  }
+  private change(id: string, version: string, how: (v: Version) => Version) {
+    const d = this.get(id);
+    this.set({ ...d, rounds: d.rounds.map((r) => ({ ...r, versions: r.versions.map((v) => (v.id === version ? how(v) : v)) })) });
+  }
+
+  private set(d: Drawing) {
+    const next = { ...d, at: Date.now() };
+    this.all.set(d.id, next);
+    this.write(d.id, 'drawing.json', JSON.stringify(next, null, 2));
+    this.changed(next);
+  }
+  private write(id: string, name: string, text: string) {
+    const file = join(this.folder, id, name);
+    mkdirSync(join(this.folder, id), { recursive: true });
+    writeFileSync(`${file}.next`, text);
+    renameSync(`${file}.next`, file);
+  }
+}

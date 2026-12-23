@@ -1,11 +1,16 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
-import type { Changes, Check, Item, Picture, ReviewRound, Stage, Step } from '../shared/types';
+import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Stage, Step } from '../shared/types';
 import { askFrom, withoutAsk } from './ask';
+import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readReview } from './report';
+import { openLine, servedAt } from './live';
+import { isPointed, withoutPointed } from './pointed';
 import { readCommand, stepFor, type Command } from './steps';
 
 export interface Timeline {
+  /** The card this session is for. */
+  card?: number;
   items: Item[];
   live: string;
   stages: Stage[];
@@ -13,11 +18,16 @@ export interface Timeline {
   topics: string[];
   /** What the approved plan said it would touch. */
   touches: string[];
+  /** What Cairvio warned about when the agent read the card, and the values the last checks found outside the style. */
+  heed: Heed | null;
+  drifted: Drifted[];
+  /** Where the work can be tried, and how often the agent handed it over. */
+  app: { url?: string; turn: number };
   /** The pictures themselves, by id. The timeline holds only their names, because it is sent to the window often. */
   album: Map<string, string>;
 }
 
-export const empty = (): Timeline => ({ items: [], live: '', stages: [], topics: [], touches: [], album: new Map() });
+export const empty = (card?: number): Timeline => ({ ...(card ? { card } : {}), items: [], live: '', stages: [], topics: [], touches: [], heed: null, drifted: [], app: { turn: 0 }, album: new Map() });
 
 interface Block { type: string; [key: string]: unknown }
 /** What the timeline reads from a message, live or from a saved session. */
@@ -45,7 +55,7 @@ export function typed(text: string): string | null {
   const name = /<command-name>\/?([\w:-]+)<\/command-name>/.exec(text)?.[1];
   if (name) return `/${name} ${/<command-args>([\s\S]*?)<\/command-args>/.exec(text)?.[1] ?? ''}`.trim();
   if (/^\s*(?:<[a-z][\w-]*[\s>]|Caveat: The messages below|This session is being continued|\[Request interrupted)/.test(text)) return null;
-  return text.trim() || null;
+  return withoutPointed(text).trim() || null;
 }
 
 const newId = (() => { let n = 0; return (p: string) => `${p}${++n}`; })();
@@ -54,7 +64,7 @@ export function add(t: Timeline, item: Item): Timeline {
   return { ...t, live: '', items: [...t.items, item] };
 }
 
-export const youSaid = (t: Timeline, text: string) => add(t, { id: newId('y'), kind: 'you', text });
+export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add(t, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -89,6 +99,22 @@ export function withChanges(t: Timeline, changes: Changes): Timeline {
   return { ...renew(t, 'changes', () => ({ id: newId('d'), kind: 'changes', changes }), (it) => it.changes.topic === changes.topic), live };
 }
 
+/** The code beside the request. It has one place until the person says something, like the other cards. */
+export function withIntent(t: Timeline, state: Extract<Item, { kind: 'intent' }>['state'], points: Point[] = []): Timeline {
+  const here = t.items.findLastIndex((it) => it.kind === 'you');
+  const items = t.items.filter((it, i) => i > here || !isReading(it));
+  return { ...renew({ ...t, items }, 'intent', () => ({ id: newId('i'), kind: 'intent', state, points })), live: t.live };
+}
+/** Right under what changed, because it is about that. A newer one for the same work takes its place. */
+export function withEffect(t: Timeline, effect: Effect | null, topic: string): Timeline {
+  const items = t.items.filter((it) => it.kind !== 'effect' || it.effect.topic !== topic);
+  const at = items.findLastIndex((it) => it.kind === 'changes' && it.changes.topic === topic);
+  return effect && at >= 0 ? { ...t, items: items.toSpliced(at + 1, 0, { id: newId('e'), kind: 'effect', effect }) } : { ...t, items };
+}
+const isReading = (it: Item) => it.kind === 'intent' && it.state === 'reading';
+/** The change it was reading is not the change anymore. */
+export const withoutReading = (t: Timeline): Timeline => ({ ...t, items: t.items.filter((it) => !isReading(it)) });
+
 /** Takes the card away when the agent undid everything on it. */
 export function withoutChanges(t: Timeline, topic: string): Timeline {
   const at = t.items.findLastIndex((it) => it.kind === 'changes' && it.changes.topic === topic);
@@ -102,7 +128,7 @@ function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
     if (b.type !== 'image' || source?.type !== 'base64' || !source.data || !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(source.media_type ?? '')) continue;
     const id = newId('p');
     t.album.set(id, `data:${source.media_type};base64,${source.data}`);
-    pictures.push({ id, name: basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') });
+    pictures.push({ id, name: basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Picture' });
   }
   if (!pictures.length) return t;
   return renew(t, 'pictures', (old) => ({ id: newId('g'), kind: 'pictures', pictures: [...(old?.pictures ?? []), ...pictures] }));
@@ -119,6 +145,8 @@ function reach(t: Timeline, stage: Stage): Timeline {
 }
 
 function said(t: Timeline, text: string): Timeline {
+  const url = openLine(text);
+  if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
   const asks = !t.stages.length && askFrom(text, '')?.choices.some((c) => c.key === 'yes');
   if (!asks) return add(t, { id: newId('a'), kind: 'say', text });
   const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
@@ -136,14 +164,20 @@ function proved(command: Command, output: string, failed: boolean): Stage | null
 }
 
 function finished(t: Timeline, call: { command: Command | null; path: string }, content: unknown, failed: boolean): Timeline {
-  t = withPictures(t, blocksOf({ content }), call.path);
+  // what the person pointed at stands beside their own words already
+  if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
+  const heed = command.card && !failed ? readHeed(output) : null;
+  // the agent reads neighbouring cards too, before or after its own
+  if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
   const checks = command.gate ? gateChecks(output) : [];
-  if (checks.length) t = withChecks(t, checks);
+  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output) };
   // The last run counts: checks that passed before a new edit prove nothing about it.
   if (command.gate && !gatePassed(output) && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
+  const served = failed ? null : servedAt(output);
+  if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
   if (round) t = withRound(t, round);
   if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Question } from '../shared/types';
 import { Markdown } from './Markdown';
+import { Sides } from './Points';
+import { Facts, Swatches, Web } from './Shape';
 
 export function Ask({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
@@ -14,8 +16,11 @@ export function Ask({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) =
     <section className={`ask ${tall ? 'tall' : ''}`} aria-label="Question for you">
       <div className="words">
         <strong>{q.title}</strong>
-        {q.kind === 'pick' && q.of > 1 && <span className="soft">{q.nth} of {q.of}</span>}
-        {q.kind === 'allow' && <code>{q.detail}</code>}
+        {(q.kind === 'pick' || q.kind === 'differs') && q.of > 1 && <span className="soft">{q.nth} of {q.of}</span>}
+        {q.kind === 'differs' && <Sides point={q.point} left="You asked" />}
+        {q.kind === 'place' && <><Facts facts={q.heed.facts} />{q.heed.around && q.heed.around.usedBy.length > 0 && <Web left={q.heed.around.usedBy} middle={[q.heed.around.name]} labels={['Uses it', 'This part', '']} />}</>}
+        {q.kind === 'style' && <Swatches values={q.values} />}
+        {q.kind === 'allow' && <>{q.why && <span className="soft">Its reason: {q.why}</span>}<code>{q.detail}</code></>}
         {q.kind === 'trouble' && <span className="soft">{q.detail}</span>}
         {q.kind === 'plan' && <div className="plan"><Markdown text={q.plan} /></div>}
       </div>

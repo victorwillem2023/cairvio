@@ -126,6 +126,13 @@ describe('a talk beside the open app', () => {
     expect(await answers(free.url)).toBe(true);
     first.stopAll();
   });
+  it('tells which app ended, so nothing goes on leading to it', async () => {
+    const gone: string[] = [], one = new Workshop(() => process.env, 8000, (url) => gone.push(url));
+    const { url } = await one.start('s', project({}), { command: 'node server.mjs' }) as { url: string };
+    expect(gone).toEqual([]);
+    one.stop('s');
+    await vi.waitFor(() => expect(gone).toEqual([url]), { timeout: 5000 });
+  });
   it('says why it didn’t start, and may try again', async () => {
     const dir = project({ scripts: { dev: 'x' } });
     expect(await shop.start('s', dir, { command: 'node -e "console.error(\'no such port\'); process.exit(1)"' })).toMatchObject({ why: expect.stringContaining('no such port') });

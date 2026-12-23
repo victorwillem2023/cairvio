@@ -1,0 +1,14 @@
+import type { PhoneOpened, PhoneState } from '../shared/phone';
+
+/** What stands beside the app: nothing, what goes on inside it, or the app on the person's phone. There is room for one, so opening one closes the other. */
+export type Side = null | { is: 'inside' } | { is: 'phone'; /** Null while it is still opening. */ opened: PhoneOpened | null };
+
+/** The answer to one press on "On your phone". By now something else can stand there, or news of the phone itself. */
+export const answered = (side: Side, asked: Side, opened: PhoneOpened): Side => (side === asked ? { is: 'phone', opened } : side);
+
+/** News of the phone never opens the panel. Null: the program shut the door itself; what is still opening, or was refused, stays. */
+export function heard(side: Side, state: PhoneState | null): Side {
+  if (side?.is !== 'phone') return side;
+  if (state) return { is: 'phone', opened: { ok: true, state } };
+  return side.opened?.ok ? null : side;
+}

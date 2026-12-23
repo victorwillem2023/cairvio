@@ -83,7 +83,7 @@ const END = 'It ended by itself.';
 /** The apps that run beside a talk. They belong to this program and end with it. */
 export class Workshop {
   private readonly all = new Map<string, Running>();
-  constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000) {}
+  constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined) {}
 
   url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
   /** What it said last, for the agent when something is wrong. */
@@ -117,7 +117,7 @@ export class Workshop {
     child.stderr!.on('data', hear);
     child.stdin!.on('error', () => undefined);
     child.on('error', (e) => { r.said += e.message; r.over = true; });
-    child.on('exit', () => { r.over = true; });
+    child.on('exit', () => { r.over = true; if (r.url) this.ended(r.url); });
     this.all.set(id, r);
     r.starting = (async () => {
       for (const until = Date.now() + this.patience; Date.now() < until && !r.over;) {
@@ -142,9 +142,10 @@ export class Workshop {
     if (r.child) endTree(r.child);
   }
 }
-function endTree({ pid }: ChildProcess) {
+/** Ends a program and all it started. It waits for that, so nothing stays behind when this program closes right after. */
+export function endTree({ pid }: ChildProcess) {
   if (!pid) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
   else try { process.kill(-pid, 'SIGTERM'); } catch { /* gone already */ }
 }
 

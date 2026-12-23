@@ -40,7 +40,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 
 - **Your yes stays yours.** Only words you type and buttons you press reach the agent as yours, and that is what Cairvio's
   stop points look for. A message the program sends by itself, to go on after a break, is never marked as yours. The program
-  opens no port, so there is no door for an agent to press a button through. (Only the practice app has one, for its page.)
+  opens no port by itself, so there is no door for an agent to press a button through. (The practice app has one, for its page, and "On your phone" opens one while you use it.)
 - **Codex speaks the same language here.** `src/engine/codex.ts` talks to Codex's own app server and turns what it does into the messages
   Claude Code sends, so nothing else knows the difference. Codex runs a project's stop points only after you approved them in Codex
   (`/hooks`). Until then the window starts nothing with it. By itself it changes files in the project only, and its own reviewer looks at the rest.
@@ -53,7 +53,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own (`src/main/beside.ts`): at your
   screen, or through a window you don't see. A button that deletes, pays or sends stays yours.
 - **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
-  the program that started it, not a port, and the exe itself has none.
+  the program that started it, not a port, and the exe has no such door.
+- **Your app can go to your phone.** "On your phone" shows a code to scan, on the same Wi-Fi. Only then `src/engine/phone.ts` opens a port on your network. It leads to the app you have open and to nothing else, and
+  only a phone that scanned the code gets in, but it is plain http: who listens in on your Wi-Fi can read along and get in too. It shuts when you press Stop, open the debug panel, go to another session or app, or close the window, and soon after the app itself stays away. An Expo app
+  opens in Expo Go instead, from its own dev server: while that is on, others on your Wi-Fi can open it too. A live copy of Cairvio never opens a port for a phone.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.

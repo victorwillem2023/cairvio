@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppState, Opened, Pointed } from '../shared/types';
 import { Icon } from './Icon';
 import { InsidePanel } from './Inside';
+import { Phone } from './Phone';
 import { useRoom } from './room';
+import { answered, heard, type Side } from './side';
 
 const { cairvio } = window;
 
@@ -16,12 +18,15 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const [phone, setPhone] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [missed, setMissed] = useState(false);
-  const [looking, setLooking] = useState(false);
+  const [side, setSide] = useState<Side>(null);
+  const [expo, setExpo] = useState(false);
   const room = useRef<HTMLDivElement>(null);
   /** How often something else was opened here, so a late start doesn't take its place. */
   const asks = useRef(0);
 
   useEffect(() => cairvio.app.onState(setApp), []);
+  useEffect(() => cairvio.phone.onState((s) => setSide((now) => heard(now, s))), []);
+  useEffect(() => { let here = true; void cairvio.phone.expo(session).then((is) => { if (here) setExpo(is); }, () => undefined); return () => { here = false; }; }, [session, turn]);
   useEffect(() => {
     let here = true;
     asks.current++;
@@ -37,6 +42,10 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
   const tried = useRef(false);
   useEffect(() => { if (own && opened && !opened.ok && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);
+  const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
+  /** The phone's door is open only while its panel is. */
+  const toSide = (next: Side) => { if (side?.is === 'phone') void cairvio.phone.stop(); setSide(next); };
+  const onPhone = side?.is === 'phone' ? side : null;
   const live = opened?.ok ? app : null;
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
@@ -49,11 +58,12 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
         <button className="tool" disabled={!live} onClick={() => cairvio.app.reload()} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
         <span className="name dim">{path}</span>
         {live && live.errors > 0 && <button className="button small amber" title="Add them to your message" onClick={() => hand(cairvio.app.faults())}><Icon name="alert" size={14} />{live.errors === 1 ? '1 error' : `${live.errors} errors`}</button>}
-        {live?.inside && <button className={`button small ${looking ? 'on' : ''}`} aria-pressed={looking} title="What goes on inside your app" onClick={() => setLooking(!looking)}><Icon name="run" size={14} />Debug</button>}
+        {live?.inside && <button className={`button small ${side?.is === 'inside' ? 'on' : ''}`} aria-pressed={side?.is === 'inside'} title="What goes on inside your app" onClick={() => toSide(side?.is === 'inside' ? null : { is: 'inside' })}><Icon name="run" size={14} />Debug</button>}
         <div className="switch" role="group" aria-label="Screen">
           <button aria-pressed={!phone} onClick={() => setPhone(false)}>Browser</button>
           <button aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
         </div>
+        <button className={`button small ${onPhone ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone)} title="Open your app on your own phone" onClick={() => (onPhone ? toSide(null) : void toPhone())}><Icon name="phone" size={14} />On your phone</button>
         <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live} aria-pressed={live?.pointing ?? false} onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
         <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
       </header>
@@ -76,7 +86,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
           </div>
         )}
       </div>
-      {looking && live?.inside && <InsidePanel onSay={onSay} />}
+      {side?.is === 'inside' && live?.inside && <InsidePanel onSay={onSay} />}
+      {onPhone && <Phone opened={onPhone.opened} qr={onPhone.opened?.ok ? onPhone.opened.state.qr ?? null : null} onSolve={(e) => void hand(cairvio.phone.solve(session, e.id)).catch(() => undefined)} onPlay={(w) => cairvio.phone.play(session, w)} onRoutes={() => cairvio.phone.routes(session)} onClear={() => void cairvio.phone.clear()} onStop={() => toSide(null)} onRetry={() => void toPhone()} />}
       </div>
     </section>
   );

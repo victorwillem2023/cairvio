@@ -25,6 +25,14 @@ function project(): Board {
 }
 const noGithub = (args: string[]): GhResult => { throw new Error(`asked GitHub: ${args.join(' ')}`); };
 
+/** Runs the code in a process of its own: what it said when it failed, else nothing. */
+const ended = (code: string) => new Promise<string>((done) => {
+  let said = '';
+  const p = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'ignore', 'pipe'] });
+  p.stderr.on('data', (d) => { said += d; });
+  p.on('close', (end) => done(end ? said || `ended with ${end}` : ''));
+});
+
 describe("Cairvio's own board", () => {
   it('makes, reads, moves, labels, comments, blocks and closes cards without GitHub', () => {
     const b = project();
@@ -73,8 +81,8 @@ describe("Cairvio's own board", () => {
     const b = project();
     const lib = pathToFileURL(resolve(import.meta.dirname, '../../payload/workflow/tools/lib/board.mjs')).href;
     const code = `const { createCard } = await import(${JSON.stringify(lib)}); for (let i = 0; i < 5; i++) createCard(${JSON.stringify(b)}, null, { title: 'x', labels: ['bug'], column: 'Backlog' });`;
-    const ends = await Promise.all(Array.from({ length: 6 }, () => new Promise<number | null>((done) => { spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'inherit' }).on('close', done); })));
-    assert.deepEqual(ends, Array(6).fill(0));
+    const ends = await Promise.all(Array.from({ length: 6 }, () => ended(code)));
+    assert.deepEqual(ends, Array(6).fill(''));
     assert.deepEqual(listCards(b, noGithub).map((c) => c.number), Array.from({ length: 30 }, (_, i) => 30 - i));
   });
 
@@ -84,8 +92,8 @@ describe("Cairvio's own board", () => {
     const lib = pathToFileURL(resolve(import.meta.dirname, '../../payload/workflow/tools/lib/board.mjs')).href;
     const at = Date.now() + 1500;
     const code = (i: number) => `const { dependCard, rateCard, relabelCard } = await import(${JSON.stringify(lib)}); const b = ${JSON.stringify(b)}; while (Date.now() < ${at}); for (let k = 0; k < 5; k++) { dependCard(b, null, 1, [${i} * 10 + k]); rateCard(b, null, 1, 'effort', k % 2 ? 'small' : 'large'); relabelCard(b, null, 1, { add: [k % 2 ? 'bug' : 'feature'], oneOf: b.types }); }`;
-    const ends = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => new Promise<number | null>((done) => { spawn(process.execPath, ['--input-type=module', '-e', code(i)], { stdio: 'inherit' }).on('close', done); })));
-    assert.deepEqual(ends, Array(6).fill(0));
+    const ends = await Promise.all([1, 2, 3, 4, 5, 6].map((i) => ended(code(i))));
+    assert.deepEqual(ends, Array(6).fill(''));
     const c = readCard(b, noGithub, 1);
     assert.equal([...c.body.matchAll(/#\d+/g)].length, 30, 'every dependency is there');
     assert.equal(c.labels.length, 2, 'one type and one effort');

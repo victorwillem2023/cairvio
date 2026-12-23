@@ -58,9 +58,12 @@ export function ownBoardFile(project, { home, create = false } = {}) {
 
 export const hasOwnBoard = (project, o) => { const { file } = ownBoardFile(project, o); return Boolean(file && existsSync(file)); };
 
+/** How long a change waits for the changes of others, in ms: turns are not kept in order, so on a slow disk one agent can wait long. */
+const WAIT = 60_000;
+
 /** Many read while one writes. Switching a new file to this mode does not wait its turn as other writes do, so it is tried again. */
 function useWal(db) {
-  const until = Date.now() + 10_000;
+  const until = Date.now() + WAIT;
   while (db.prepare('PRAGMA journal_mode').get().journal_mode !== 'wal') {
     try { db.exec('PRAGMA journal_mode = WAL;'); } catch (e) {
       if (!/locked|busy/i.test(e.message) || Date.now() > until) throw e;
@@ -80,7 +83,7 @@ function open(board, write) {
   }
   const db = new DatabaseSync(at.file, { readOnly: !write });
   try {
-    db.exec('PRAGMA busy_timeout = 10000; PRAGMA foreign_keys = ON;');
+    db.exec(`PRAGMA busy_timeout = ${WAIT}; PRAGMA foreign_keys = ON;`);
     if (write) useWal(db);
     let version = db.prepare('PRAGMA user_version').get().user_version;
     if (write && version === 0) {

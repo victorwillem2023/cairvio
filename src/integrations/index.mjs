@@ -75,6 +75,30 @@ export function thinSkillStub(name, rulesFile = 'CLAUDE.md') {
   ].join('\n');
 }
 
+/**
+ * A hooks file without the hooks whose command starts with `command`; everything else in it stays. Null when nothing is left.
+ */
+export function withoutCairvioHooks(text, command = 'cairvio stop-points') {
+  const doc = JSON.parse(text);
+  const mine = h => typeof h?.command === 'string' && h.command.startsWith(command);
+  // Antigravity keeps them under a name of their own
+  if (doc['stop-points'] && JSON.stringify(doc['stop-points']).includes(`"${command}`)) delete doc['stop-points'];
+  if (doc.hooks && typeof doc.hooks === 'object') {
+    for (const [event, groups] of Object.entries(doc.hooks)) {
+      if (!Array.isArray(groups)) continue;
+      const kept = groups.map(g => {
+        if (!Array.isArray(g?.hooks)) return g;
+        const hooks = g.hooks.filter(h => !mine(h));
+        return hooks.length === g.hooks.length ? g : hooks.length ? { ...g, hooks } : null;
+      }).filter(Boolean);
+      if (kept.length) doc.hooks[event] = kept;
+      else delete doc.hooks[event];
+    }
+    if (!Object.keys(doc.hooks).length) delete doc.hooks;
+  }
+  return Object.keys(doc).length ? JSON.stringify(doc, null, 2) + '\n' : null;
+}
+
 /** Merges a top-level field (or nested key map) into a JSON file without touching unrelated user keys. */
 export function mergeJsonObject(existingText, patch) {
   let obj = {};

@@ -11,6 +11,7 @@
     "language": { "enum": ["typescript", "python", "go", "rust"] },
     "modules": { "type": "array", "items": { "type": "string" } },
     "agents": { "type": "array", "items": { "enum": ["claude", "codex", "opencode", "antigravity"] } },
+    "agentFiles": { "enum": ["project", "computer"], "description": "Where the agents' stop points live: in this repository, or once on each computer (cairvio computer)." },
     "repo": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_][a-zA-Z0-9._-]*$" },
     "commands": {
       "type": "object",

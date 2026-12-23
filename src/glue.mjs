@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
-import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock } from './integrations/index.mjs';
+import { checkComputer } from './computer.mjs';
+import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock, withoutCairvioHooks } from './integrations/index.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -188,6 +189,19 @@ function shouldManageClaudePointer(root, rulesFile, agents) {
   return readFileSync(claudeAbs, 'utf8').replace(/\r\n/g, '\n') === CLAUDE_POINTER_CONTENT;
 }
 
+/** Takes Cairvio's stop points out of a project that keeps them on the computer. What else is in those files stays. */
+function withoutProjectHooks(root, adapter) {
+  return (adapter.HOOK_FILES ?? []).flatMap(path => {
+    const file = join(root, path);
+    if (!existsSync(file)) return [];
+    const text = readFileSync(file, 'utf8');
+    if (!path.endsWith('.json')) return text.replace(/\r\n/g, '\n') === adapter.PLUGIN_SOURCE ? [{ kind: 'delete', path, owner: 'integration' }] : [];
+    const next = withoutCairvioHooks(text);
+    if (next === null) return [{ kind: 'delete', path, owner: 'integration' }];
+    return JSON.stringify(JSON.parse(next)) === JSON.stringify(JSON.parse(text)) ? [] : [{ kind: 'write', path, owner: 'integration', content: next }];
+  });
+}
+
 /** Computes canonical expected `.cairvio/glue.json` entries without reading user hook files. */
 export function expectedGlueEntries(context, project, { includeCi = null } = {}) {
   const root = context.worktreeRoot;
@@ -211,7 +225,7 @@ export function expectedGlueEntries(context, project, { includeCi = null } = {})
       managed.push({ path: 'CLAUDE.md', kind: 'file', hash: sha256(CLAUDE_POINTER_CONTENT) });
     }
   }
-  for (const agent of agents) {
+  for (const agent of project.agentFiles === 'computer' ? [] : agents) {
     const adapter = ADAPTERS.get(agent);
     if (!adapter) continue;
     for (const relPath of adapter.HOOK_FILES ?? []) {
@@ -272,7 +286,8 @@ export function computeManagedState(context, project, { includeCi = null } = {})
   for (const agent of agents) {
     const adapter = ADAPTERS.get(agent);
     if (!adapter) continue;
-    operations.push(...adapter.planFiles(context));
+    if (project.agentFiles === 'computer') operations.push(...withoutProjectHooks(root, adapter));
+    else operations.push(...adapter.planFiles(context));
   }
 
   operations.push({ kind: 'write', path: '.cairvio/glue.json', owner: 'integration', content: glueContent });
@@ -323,6 +338,10 @@ export function checkSync(context, project) {
       }
     }
   }
+  if (project.agentFiles === 'computer' && project.agents?.length) {
+    try { checkComputer(project.agents, context.runtimeRoot); }
+    catch (err) { problems.push(err.message); }
+  }
   if (problems.length) {
     throw Error('sync --check failed:\n  - ' + problems.join('\n  - '));
   }
@@ -349,6 +368,8 @@ export function runSyncCli(args, context, project) {
     else console.log(`sync --check passed (${res.checked} managed entries verified).`);
     return res;
   }
+  // its own stop points go out below: only when the computer's are there
+  if (project.agentFiles === 'computer' && project.agents?.length && !dryRun) checkComputer(project.agents, context.runtimeRoot);
   const { operations, glue } = computeManagedState(context, project, { includeCi });
   const plan = buildPlan({
     command: 'sync',

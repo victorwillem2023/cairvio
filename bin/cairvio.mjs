@@ -35,6 +35,7 @@ function parseGateFlags(args) {
 
 let hook = false;
 async function main(rawArgs) {
+  let event; // a hook event already read from stdin
   let start = process.cwd();
   let args = rawArgs;
   if (args[0] === '--project') {
@@ -42,7 +43,7 @@ async function main(rawArgs) {
     if (!start || start.startsWith('-')) throw Error('--project needs a directory');
     args = args.slice(2);
   }
-  const { verb, args: rest, spec } = resolveCommand(args);
+  let { verb, args: rest, spec } = resolveCommand(args);
   if (!spec) throw Error('Unsupported command "' + verb + '". Run cairvio help.');
   hook = Boolean(spec.hook);
   if (verb === 'version') {
@@ -56,6 +57,18 @@ async function main(rawArgs) {
   if (verb === 'setup') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/setup.mjs')).runSetup(rest, context);
+  }
+  if (verb === 'computer') {
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/computer.mjs')).runComputerCli(rest, context);
+  }
+  if (verb === 'stop-points' && rest[0] === '--everywhere') {
+    // the computer's own hooks: they run in every folder, so first see whether a project is involved; its pinned version judges
+    const found = (await import('../src/computer.mjs')).everywhereEvent(start);
+    if (!found) return;
+    ({ start, text: event } = found);
+    rest = rest.slice(1);
+    rawArgs = ['--project', start, 'stop-points', ...rest];
   }
   if (verb === 'new') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
@@ -117,7 +130,7 @@ async function main(rawArgs) {
     }
     const r = spawnSync(process.execPath, [resolved.bin, ...rawArgs], {
       cwd: process.cwd(),
-      stdio: 'inherit',
+      ...(event === undefined ? { stdio: 'inherit' } : { input: event, stdio: ['pipe', 'inherit', 'inherit'] }),
       windowsHide: true,
       env: { ...process.env, CAIRVIO_DISPATCHED: resolved.version },
     });
@@ -148,7 +161,7 @@ async function main(rawArgs) {
   if (spec.requireWorktreeRoot || verb === 'gate') {
     if (context.projectRoot !== context.worktreeRoot) throw Error('This command requires a project at the Git worktree root.');
   }
-  if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context);
+  if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context, event);
   if (verb === 'harness') {
     return (await import('../src/hooks.mjs')).harness(rest, context, project);
   }

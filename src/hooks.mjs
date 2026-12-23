@@ -1,6 +1,7 @@
 // Hook event dispatch and multi-agent harness (--print, --check, --sync, --matrix).
 import { readFileSync } from 'node:fs';
 import { discover } from './project.mjs';
+import { checkComputer } from './computer.mjs';
 import { ADAPTERS, SUPPORT_MATRIX } from './integrations/index.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { runHook } from '../payload/workflow/scripts/stop-points.mjs';
@@ -60,12 +61,15 @@ export function harness(modeOrArgs, context, project = null) {
     return console.log(JSON.stringify(out, null, 2));
   }
 
+  const onComputer = project?.agentFiles === 'computer';
   if (mode === '--check') {
+    if (onComputer) return console.log(checkComputer(agents, context.runtimeRoot));
     for (const name of agents) console.log(ADAPTERS.get(name).check(context));
     return;
   }
 
   if (mode === '--sync') {
+    if (onComputer) throw Error(`This project keeps its stop points on the computer. Run: cairvio computer --agents ${agents.join(',')}`);
     const operations = agents.flatMap(name => ADAPTERS.get(name).planFiles(context));
     const plan = buildPlan({
       command: `harness --sync (${agents.join(',')})`,
@@ -83,9 +87,9 @@ export function harness(modeOrArgs, context, project = null) {
   }
 }
 
-export function hookEvent(mode, context) {
+export function hookEvent(mode, context, text) {
   if (!['--prompt', '--edit', '--tool', '--codex', '--agy-prompt', '--agy-tool', '--agy-edit', '--status'].includes(mode)) throw Error('Unsupported hook mode.');
-  const input = mode === '--status' ? {} : JSON.parse(readFileSync(0, 'utf8'));
+  const input = mode === '--status' ? {} : JSON.parse(text ?? readFileSync(0, 'utf8'));
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a hook event.');
   if (['--tool', '--prompt', '--codex'].includes(mode) &&
       (typeof input.session_id !== 'string' || !input.session_id.trim())) throw Error('Missing hook session id.');

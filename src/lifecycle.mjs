@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { checkComputer } from './computer.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
@@ -55,7 +56,7 @@ function detectCommands(root, language) {
 }
 
 function parseInitFlags(args) {
-  const opts = { profile: 'solo', language: null, agents: [], ci: false, testCmd: null, typecheckCmd: null, dryRun: false, json: false };
+  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, testCmd: null, typecheckCmd: null, dryRun: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--ci') opts.ci = true;
@@ -69,7 +70,8 @@ function parseInitFlags(args) {
       opts.agents = [...new Set(raw.split(',').map(s => s.trim()).filter(Boolean))];
       if (!opts.agents.length) throw Error('--agents needs at least one agent name');
       for (const ag of opts.agents) if (!SUPPORTED_AGENTS.includes(ag)) throw Error(`Unknown agent "${ag}". Supported: ${SUPPORTED_AGENTS.join(', ')}`);
-    } else if (a === '--test') { opts.testCmd = args[++i]; if (!opts.testCmd || opts.testCmd.startsWith('-') || !opts.testCmd.trim()) throw Error('--test needs a non-empty command'); }
+    } else if (a === '--agent-files') { opts.agentFiles = args[++i]; if (!['project', 'computer'].includes(opts.agentFiles)) throw Error('Invalid --agent-files: use project or computer'); }
+    else if (a === '--test') { opts.testCmd = args[++i]; if (!opts.testCmd || opts.testCmd.startsWith('-') || !opts.testCmd.trim()) throw Error('--test needs a non-empty command'); }
     else if (a === '--typecheck') { opts.typecheckCmd = args[++i]; if (!opts.typecheckCmd || opts.typecheckCmd.startsWith('-') || !opts.typecheckCmd.trim()) throw Error('--typecheck needs a non-empty command'); }
     else throw Error('Unsupported init option: ' + a);
   }
@@ -88,6 +90,11 @@ export function runInitCli(args, context) {
   }
   const opts = parseInitFlags(args);
   const root = context.worktreeRoot;
+  if (opts.agentFiles === 'computer') {
+    if (opts.agents.includes('antigravity')) throw Error('antigravity reads its stop points from the project only. Use --agent-files project.');
+    // the project would be made without any stop points otherwise
+    if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
+  }
   const language = opts.language ?? detectLanguage(root);
   const commands = detectCommands(root, language);
   if (opts.testCmd) {
@@ -105,6 +112,7 @@ export function runInitCli(args, context) {
     language,
     modules: [],
     ...(opts.agents.length ? { agents: opts.agents } : {}),
+    ...(opts.agents.length && opts.agentFiles === 'computer' ? { agentFiles: 'computer' } : {}),
     ...(Object.keys(commands).length ? { commands } : {}),
   };
 

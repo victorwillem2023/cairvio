@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { runtimeRoot } from '../src/project.mjs';
+
+const bin = join(runtimeRoot, 'bin/cairvio.mjs');
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+
+/** A computer with its own home folder, a Cairvio project and a folder that has nothing to do with Cairvio. */
+function computer(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-computer-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const home = join(dir, 'me');
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CAIRVIO_HOME: join(home, '.cairvio'), GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig') };
+  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
+  for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME']) delete env[k];
+  const app = join(dir, 'app');
+  const other = join(dir, 'other');
+  for (const d of [home, join(app, 'src'), other]) mkdirSync(d, { recursive: true });
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', ...args], { cwd, env, windowsHide: true, encoding: 'utf8' }).trim();
+  for (const d of [app, other]) git(d, 'init', '-q', '-b', 'main');
+  writeFileSync(join(app, 'package.json'), '{"name":"demo","private":true,"scripts":{"test":"node --version","typecheck":"node --version"}}\n');
+  writeFileSync(join(app, 'src/index.ts'), 'export const x = 1;\n');
+  const run = (cwd, args, input, more = {}) => spawnSync(process.execPath, [bin, ...args], { cwd, env: { ...env, ...more }, encoding: 'utf8', windowsHide: true, input });
+  const ok = (cwd, ...args) => { const r = run(cwd, args); assert.equal(r.status, 0, r.stderr + r.stdout); return r.stdout; };
+  const commit = (cwd = app) => { git(cwd, 'add', '-A'); git(cwd, 'commit', '-qm', 'x'); };
+  const tool = (cwd, command, at = cwd) => run(at, ['stop-points', '--everywhere', '--tool'], JSON.stringify({ session_id: 's', cwd, tool_input: { command } }));
+  const edit = (cwd, file) => run(cwd, ['stop-points', '--everywhere', '--edit'], JSON.stringify({ session_id: 's', cwd, tool_input: { file_path: file } }));
+  const claude = join(home, '.claude/settings.json');
+  return { dir, home, app, other, git, run, ok, commit, tool, edit, claude };
+}
+
+test('the computer gets stop points and shortcuts for each agent, keeps what is yours, and gives it all back', t => {
+  const { home, dir, run, ok, claude } = computer(t);
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  const mine = { model: 'opus', hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-check' }] }] } };
+  writeFileSync(claude, JSON.stringify(mine, null, 2));
+  mkdirSync(join(home, '.agents/skills/work'), { recursive: true });
+  writeFileSync(join(home, '.agents/skills/work/SKILL.md'), 'my own work skill\n');
+
+  assert.equal(run(dir, ['computer', '--check', '--agents', 'claude']).status, 1);
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--dry-run');
+  assert.deepEqual(json(claude), mine, 'a preview writes nothing');
+
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode');
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--check');
+  const now = json(claude);
+  assert.equal(now.model, 'opus');
+  assert.equal(now.hooks.PreToolUse[0].hooks[0].command, 'my-own-check');
+  assert.ok(now.hooks.PreToolUse.some(g => g.hooks[0].command === 'cairvio stop-points --everywhere --tool || exit 2'));
+  assert.match(readFileSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js'), 'utf8'), /'--everywhere', flag/);
+  assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
+  assert.ok(existsSync(join(home, '.agents/skills/build/SKILL.md')));
+  const again = JSON.parse(ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--json'));
+  assert.deepEqual([again.changed, again.skills], [[], 0], 'a second time changes nothing');
+
+  ok(dir, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+  assert.deepEqual(json(claude), mine);
+  assert.equal(existsSync(join(home, '.codex/hooks.json')), false);
+  assert.equal(existsSync(join(home, '.config/opencode/plugins/cairvio-stop-points.js')), false);
+  assert.equal(existsSync(join(home, '.claude/skills/build')), false);
+  assert.equal(readFileSync(join(home, '.agents/skills/work/SKILL.md'), 'utf8'), 'my own work skill\n');
+});
+
+test('a settings file that cannot be read stops it before anything is written', t => {
+  const { home, dir, run, claude } = computer(t);
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(claude, '{ "model": ');
+  const r = run(dir, ['computer', '--agents', 'codex,claude']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not valid JSON/);
+  assert.equal(existsSync(join(home, '.codex/hooks.json')), false);
+  assert.equal(readFileSync(claude, 'utf8'), '{ "model": ');
+});
+
+test('hooks on the computer hold a Cairvio project and leave every other folder alone', t => {
+  const { dir, app, other, ok, commit, tool, edit, run } = computer(t);
+  ok(app, 'init', '--agents', 'claude');
+  commit();
+  assert.equal(tool(app, 'git commit -m x').status, 2);
+  assert.match(tool(app, 'git commit -m x').stderr, /waits for the owner/);
+  assert.equal(tool(app, 'git status').status, 0);
+  assert.equal(edit(app, join(app, 'src/index.ts')).status, 2, 'code in the main folder');
+  for (const folder of [other, dir]) {
+    const r = tool(folder, 'git commit -m x');
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+  }
+  assert.equal(edit(other, join(other, 'a.ts')).status, 0);
+  assert.equal(edit(other, join(app, '.cairvio/levels.json')).status, 2, 'written from outside the project');
+  assert.equal(edit(other, '../app/src/index.ts').status, 2);
+  assert.equal(run(other, ['stop-points', '--everywhere', '--tool'], 'not json').status, 2);
+});
+
+test('taking cairvio.json away does not open the project', t => {
+  const { app, ok, commit, tool } = computer(t);
+  ok(app, 'init', '--agents', 'claude');
+  commit();
+  rmSync(join(app, 'cairvio.json'));
+  const r = tool(app, 'git commit -m x');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /cairvio\.json was removed/);
+});
+
+test('a project that keeps its stop points on the computer loses its own copies, and checks the computer instead', t => {
+  const { home, app, run, ok, commit, claude } = computer(t);
+  ok(app, 'init', '--agents', 'claude,codex,opencode');
+  const own = json(join(app, '.claude/settings.json'));
+  writeFileSync(join(app, '.claude/settings.json'), JSON.stringify({ ...own, permissions: { deny: ['Bash(rm:*)'] } }));
+  const doc = json(join(app, 'cairvio.json'));
+  writeFileSync(join(app, 'cairvio.json'), JSON.stringify({ ...doc, agentFiles: 'computer' }, null, 2));
+  const early = run(app, ['sync']);
+  assert.equal(early.status, 1);
+  assert.match(early.stderr, /claude has no stop points on this computer/);
+  assert.ok(existsSync(join(app, '.codex/hooks.json')), 'nothing is taken out while the computer has none');
+  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'sync');
+  assert.deepEqual(json(join(app, '.claude/settings.json')), { permissions: { deny: ['Bash(rm:*)'] } });
+  assert.equal(existsSync(join(app, '.codex')), false);
+  assert.equal(existsSync(join(app, '.opencode')), false);
+  assert.match(readFileSync(join(app, 'AGENTS.md'), 'utf8'), /cairvio:rules/);
+  commit();
+  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--remove');
+
+  const without = run(app, ['sync', '--check']);
+  assert.equal(without.status, 1);
+  assert.match(without.stderr, /claude has no stop points on this computer/);
+  assert.equal(run(app, ['harness', '--check']).status, 1);
+  assert.equal(run(app, ['sync', '--check'], undefined, { CI: 'true' }).status, 0, 'GitHub has no agents to look at');
+
+  ok(app, 'computer', '--agents', 'claude,codex,opencode', '--no-skills');
+  ok(app, 'sync', '--check');
+  ok(app, 'harness', '--check');
+  ok(app, 'doctor');
+  ok(app, 'work', 'first-thing');
+
+  writeFileSync(claude, JSON.stringify({ ...json(claude), disableAllHooks: true }));
+  assert.match(run(app, ['sync', '--check']).stderr, /switched off/);
+  assert.equal(run(app, ['computer', '--agents', 'claude', '--no-skills']).status, 1, 'it says so instead of calling it done');
+  assert.ok(existsSync(join(home, '.codex/hooks.json')));
+});
+
+test('a new project can start without agent files, once the computer has the stop points', t => {
+  const { app, run, ok } = computer(t);
+  const early = run(app, ['init', '--agents', 'claude', '--agent-files', 'computer']);
+  assert.equal(early.status, 1);
+  assert.equal(existsSync(join(app, 'cairvio.json')), false);
+  ok(app, 'computer', '--agents', 'claude', '--no-skills');
+  ok(app, 'init', '--agents', 'claude', '--agent-files', 'computer');
+  assert.equal(json(join(app, 'cairvio.json')).agentFiles, 'computer');
+  assert.equal(existsSync(join(app, '.claude')), false);
+  ok(app, 'sync', '--check');
+  assert.equal(run(app, ['config', 'show', '--scope', 'project']).status, 0);
+});
+
+test('no corner of a project lets an agent past its stop points', t => {
+  const { dir, app, other, ok, commit, tool, edit, run } = computer(t);
+  ok(app, 'init', '--agents', 'claude,codex');
+  commit();
+  const demo = join(app, 'examples/demo');
+  mkdirSync(demo, { recursive: true });
+  writeFileSync(join(demo, 'cairvio.json'), '{}');
+  assert.equal(tool(demo, 'git commit -m x').status, 2, 'a cairvio.json of its own in a subfolder');
+  assert.equal(edit(demo, 'a.ts').status, 2);
+  assert.equal(edit(join(app, '.git'), 'workflow-said.json').status, 2);
+  assert.equal(edit(other, join(app, '.git/workflow-said.json')).status, 2);
+  assert.equal(tool(join(app, '.git'), 'git --work-tree=.. commit -m x').status, 2);
+  for (const command of [`git -C ${app} commit -m x`, `cd ${app} && git commit -m x`, `cd "${app}"; git push`, `cd ${dir} && cd app && git commit -m x`]) {
+    const r = tool(other, command);
+    assert.equal(r.status, 2, command);
+    assert.match(r.stderr, /from a session in that folder/);
+  }
+  assert.equal(tool(other, `git -C ${app} status`).status, 0);
+  const patch = file => run(other, ['stop-points', '--everywhere', '--codex'], JSON.stringify({ session_id: 's', cwd: other, tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: ${file}\n*** End Patch` } })).status;
+  assert.equal(patch('../app/src/index.ts'), 2);
+  assert.equal(patch('mine.ts'), 0);
+});
+
+test('a linked settings file stays a link and stays private', { skip: process.platform === 'win32' }, t => {
+  const { home, dir, ok, claude } = computer(t);
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  const real = join(dir, 'dotfiles.json');
+  writeFileSync(real, '{"env":{"KEY":"secret"}}', { mode: 0o600 });
+  symlinkSync(real, claude);
+  ok(dir, 'computer', '--agents', 'claude', '--no-skills');
+  assert.ok(lstatSync(claude).isSymbolicLink());
+  assert.equal(statSync(real).mode & 0o777, 0o600);
+  assert.ok(json(real).hooks);
+});
+
+test('shortcuts go where the agent was told to keep its settings, and --no-skills leaves them there', t => {
+  const { dir, run } = computer(t);
+  const env = { CLAUDE_CONFIG_DIR: join(dir, 'cc'), XDG_CONFIG_HOME: join(dir, 'xdg') };
+  const go = (...more) => assert.equal(run(dir, ['computer', '--agents', 'claude,opencode', ...more], undefined, env).status, 0);
+  go();
+  const shortcuts = [join(dir, 'cc/skills/build/SKILL.md'), join(dir, 'xdg/opencode/commands/build.md')];
+  assert.ok(shortcuts.every(f => existsSync(f)));
+  go('--remove', '--no-skills');
+  assert.ok(shortcuts.every(f => existsSync(f)));
+  assert.equal(existsSync(join(dir, 'cc/settings.json')), false, 'the file held nothing but the stop points');
+});

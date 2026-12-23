@@ -478,7 +478,7 @@ export async function session(context, project, topic) {
     (await import('./hooks.mjs')).harness('--check', context, project);
     const { ADAPTERS } = await import('./integrations/index.mjs');
     for (const agent of project.agents) {
-      for (const f of ADAPTERS.get(agent)?.HOOK_FILES ?? []) settings.push(f);
+      for (const f of project.agentFiles === 'computer' ? [] : ADAPTERS.get(agent)?.HOOK_FILES ?? []) settings.push(f);
     }
   }
   if (git(ctx.main, 'status', '--porcelain', '--', ...settings, '.cairvio/levels.json') ||

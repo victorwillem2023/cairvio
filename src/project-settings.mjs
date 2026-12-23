@@ -9,6 +9,7 @@ export const PROJECT_SETTINGS = {
   language: 'meta',
   modules: 'meta',
   agents: 'meta',
+  agentFiles: 'meta',
   repo: 'meta',
   commands: 'meta',
 

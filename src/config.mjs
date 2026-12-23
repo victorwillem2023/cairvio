@@ -115,6 +115,7 @@ export function validateScopeDoc(scope, file, doc, rawText = '', { projectChecks
     if (doc.agents !== undefined && (!Array.isArray(doc.agents) || !doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)))) {
       throw Error(`${loc('agents')}: expected array of supported agents (claude, codex, opencode, antigravity)`);
     }
+    if (doc.agentFiles !== undefined && !['project', 'computer'].includes(doc.agentFiles)) throw Error(`${loc('agentFiles')}: expected project or computer`);
     if (doc.repo !== undefined && (typeof doc.repo !== 'string' || !/^[a-z0-9][a-z0-9-]*\/[a-z0-9_][a-z0-9._-]*$/i.test(doc.repo))) {
       throw Error(`${loc('repo')}: expected owner/name`);
     }

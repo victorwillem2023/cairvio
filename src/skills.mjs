@@ -8,7 +8,7 @@ import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 
 const SAFE_NAME = /^[a-z0-9][a-z0-9-]*$/i;
 const SAFE_FILE = /^[a-z0-9][a-z0-9._-]*\.md$/i;
-const THIN_MARKER = '<!-- cairvio:thin-skill -->';
+export const THIN_MARKER = '<!-- cairvio:thin-skill -->';
 
 const KNOWN_COMMANDS = new Set([...COMMANDS.keys(), ...ALIASES.keys()]);
 const TOOL_TO_VERB = new Map();
@@ -203,15 +203,21 @@ export function buildThinSkillPointer(runtimeRoot, name, modules = []) {
 
 function targetPathForAgentSkill(baseDir, agent, name, userMode) {
   if (userMode) {
-    if (agent === 'claude') return join(baseDir, '.claude/skills', name, 'SKILL.md');
-    if (agent === 'codex') return join(baseDir, '.codex/skills', name, 'SKILL.md');
-    if (agent === 'opencode') return join(baseDir, '.config/opencode/commands', `${name}.md`);
+    if (agent === 'claude') return join(process.env.CLAUDE_CONFIG_DIR || join(baseDir, '.claude'), 'skills', name, 'SKILL.md');
+    if (agent === 'codex') return join(baseDir, '.agents/skills', name, 'SKILL.md') /* where Codex reads personal skills */;
+    if (agent === 'opencode') return join(process.env.XDG_CONFIG_HOME || join(baseDir, '.config'), 'opencode/commands', `${name}.md`);
     if (agent === 'antigravity') return join(baseDir, '.agents/skills', name, 'SKILL.md');
   } else {
     if (agent === 'opencode') return join(baseDir, agent, 'commands', `${name}.md`);
     return join(baseDir, agent, 'skills', name, 'SKILL.md');
   }
   throw Error(`Unsupported agent: ${agent}`);
+}
+
+/** Every place where a personal shortcut of these agents can stand. */
+export function personalSkillFiles(runtimeRoot, agents) {
+  const skills = listSkills(runtimeRoot, knownModuleNames(runtimeRoot));
+  return [...new Set(agents.flatMap(agent => skills.map(name => targetPathForAgentSkill(homedir(), agent, name, true))))];
 }
 
 /**

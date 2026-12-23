@@ -1,4 +1,4 @@
-import type { Drawing, About, Start, Version } from './types';
+import type { Drawing, About, Round, Start, Version } from './types';
 
 /** What a new project is asked: about the person and the app, never about technology. */
 export const QUESTIONS: { id: About; ask: string; why: string; choices: [key: string, label: string][] }[] = [
@@ -43,16 +43,21 @@ export function piecesOf(s: Start): Piece[] {
 /** A folder name from the name of the app. */
 export const folderFor = (name: string) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 
-/** A version and what became of it, oldest first: every change to it, and every change to one of those. `after`: only rounds from there on count. */
-export function lineOf(d: Drawing, id: string, after = 0): Version[] {
-  const first = d.rounds.flatMap((r) => r.versions).find((v) => v.id === id);
-  if (!first) return [];
-  const line = [first];
-  for (const r of d.rounds.slice(after)) {
-    const v = r.versions[0];
-    if (!r.three && v && r.from && line.some((x) => x.id === r.from)) line.push(v);
+/** The drawn rounds that were made from a version, and from what came of those, oldest first: one version for a change, or three others. */
+export function madeFrom(d: Drawing, id: string): Round[] {
+  const line = new Set([id]), out: Round[] = [];
+  for (const r of d.rounds) {
+    if (!r.from || !line.has(r.from) || !r.versions.length) continue;
+    for (const v of r.versions) line.add(v.id);
+    out.push(r);
   }
-  return line;
+  return out;
 }
-/** The version the project gets: the look the person picked, or what it became when they changed it in the studio afterwards. A change to another look doesn't count: that one was only looked at. */
-export const chosen = (s: Start, d: Drawing): Version | undefined => (s.picked ? lineOf(d, s.picked.version, s.picked.rounds).at(-1) : undefined);
+/** Only the changes of those. */
+export const changesOf = (d: Drawing, id: string): Round[] => madeFrom(d, id).filter((r) => !r.three);
+/** The version the project gets: the one the person picked, with what they asked to change on the page it stands on. A change that was tried up close only counts once it is picked. */
+export function chosen(s: Start, d: Drawing): Version | undefined {
+  let now = d.rounds.flatMap((r) => r.versions).find((v) => v.id === s.picked?.version);
+  for (const r of d.rounds) if (now && r.versions[0] && r.from === now.id && s.picked?.asked?.includes(r.id)) now = r.versions[0];
+  return now;
+}

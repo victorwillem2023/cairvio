@@ -423,8 +423,8 @@ export interface Start {
   drawing?: string;
   /** What the person said about the looks. */
   look?: string;
-  /** The look the person picked, when the drawing had this many rounds. */
-  picked?: { version: string; rounds: number };
+  /** The look the person picked. `asked`: the rounds with what they then asked to change, on the page of the project. */
+  picked?: { version: string; asked?: string[] };
   taste?: Taste;
   cards?: FirstCard[];
   /** What it is doing. */
@@ -904,6 +904,8 @@ export interface Api {
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   studio: {
     list(project: string): Promise<Drawing[]>;
+    /** Whether it is a game, or a repo it is built on is: that decides what Studio offers first. */
+    game(project: string): Promise<boolean>;
     /** Asks for three first versions. */
     /** `style`: of a 3D scene; left out, the agent takes the one that fits the app. `own`: the id of one of the person's own kinds. */
     make(project: string, shape: Shape, words: string, style?: Style, own?: string): Promise<string>;

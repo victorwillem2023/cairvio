@@ -21,7 +21,7 @@
 .thought:hover .in { box-shadow: 0 8px 24px rgb(0 0 0 / 45%); } .thought:is(.picked, :focus-visible) .in { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 75%, transparent), 0 8px 24px rgb(0 0 0 / 45%); } .thought:is(.picked, :focus-visible) { z-index: 2; }
 /* seen from far away, the one you picked stays readable */
 .thought:is(.picked, :focus-visible) .in { scale: var(--up); }
-.thought.held { z-index: 3; pointer-events: none; cursor: grabbing; } .thought.held .in { scale: 1.04; rotate: 1.5deg; box-shadow: 0 18px 40px rgb(0 0 0 / 55%); opacity: .92; }
+.thought.lifted { z-index: 3; pointer-events: none; cursor: grabbing; } .thought.lifted .in { scale: 1.04; rotate: 1.5deg; box-shadow: 0 18px 40px rgb(0 0 0 / 55%); opacity: .92; }
 .thought.both .in { scale: 1.05; box-shadow: 0 0 0 4px color-mix(in srgb, var(--hue) 55%, transparent); } .choosing .thought:not(.was) { cursor: copy; }
 .went { justify-self: start; min-height: 26px; padding: 0 9px; border: 1px solid currentColor; border-radius: 13px; background: transparent; } .went.green { color: var(--green); } .went:hover { background: var(--hover); } .thought .gave { padding-left: 9px; border-left: 2px solid var(--green); }
 .sketch { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 130px; margin: -4px -6px 4px; border-radius: var(--r); overflow: hidden; background: var(--bg); color: var(--soft); text-align: center; } .sketch * { pointer-events: none; } .sketch .sheet-of { width: 100%; gap: 3px; }

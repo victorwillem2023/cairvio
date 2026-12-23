@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { CLOCK, clockSource, type GameClock } from '../src/engine/clock';
 import { feelFile, feelOf, keepFeel, lookFeel, readFeel, turnFeel, withValues } from '../src/engine/feel';
 import { MAKE_FEEL } from '../src/engine/feel-words';
-import { isGame } from '../src/engine/menus';
+import { isForGame, isGame } from '../src/engine/menus';
 import { withoutPointed } from '../src/engine/pointed';
 import { keyOf, playtester, spread, type Hands, type PlayWork } from '../src/engine/playtest';
 import { practiceGame } from '../src/engine/practice-game';
@@ -178,6 +178,15 @@ describe('what counts as a game', () => {
     expect(await isGame(repo({ 'index.html': '<canvas></canvas><script>let score = 0; c.getContext("2d")</script>' }))).toBe(true);
     expect(await isGame(repo({ 'package.json': '{"dependencies":{"phaser":"4"}}', 'src/main.js': '' }))).toBe(true);
     expect(await isGame(repo({ 'index.html': '<h1>Shop</h1>', 'src/chart.ts': 'c.getContext("2d")', 'src/list.ts': 'export const rows = 1' }))).toBe(false);
+    // an app that rates routes has scores and levels too
+    const files = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/route${i}.ts`, 'export const score = 1; const level = 2; c.getContext("2d")']));
+    expect(await isGame(repo(files))).toBe(false);
+    expect(await isGame(repo({ ...files, 'src/play.ts': 'if (gameOver) player.x = 0' }))).toBe(true);
+    expect(await isGame(repo({ ...files, 'src/play.ts': 'if (isGameOver()) playerPos = 0' }))).toBe(true);
+    expect(await isGame(repo({ ...files, 'src/sound.ts': 'player.position = 3; spawnSync("ls")' }))).toBe(false);
+    // before there is code, its own page tells
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': '# Jump: the product\n\n## What it is\n> A game where you run and jump\n' }))).toBe(true);
+    expect(await isForGame(repo({ 'docs/PRODUCT.md': '# Loops: the product\n\nNot a game.\n\n> Finds bike loops\n' }))).toBe(false);
   });
 });
 

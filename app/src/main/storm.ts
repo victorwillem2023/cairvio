@@ -1,5 +1,5 @@
 import { MOST, spotOf, thoughtOf, WORDS, type AppNow, type Dreamer, type Kept, type StormShelf } from '../engine/storm';
-import { boxOf, COUNT, freeSpot, hits, spread, type Coming, type Goes, type How, type Spot, type Storm, type Thought } from '../shared/storm';
+import { boxOf, comingBox, COUNT, freeSpot, hits, spread, tallOf, triedBox, type Coming, type Goes, type How, type Spot, type Storm, type Thought } from '../shared/storm';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface With { shelf: StormShelf; dream: Dreamer; known: (project: string) => string; app: (project: string) => Promise<AppNow>; draw: (project: string, words: string) => string; changed: (now: { project: string; storm: Storm }) => void }
@@ -27,13 +27,13 @@ export function handleStorm(handle: Handle, { shelf, dream, known, app, draw, ch
     return t;
   };
   const at = (v: Spot) => { const s = spotOf(v); if (!s) throw Error('That isn’t a place on the board.'); return s; };
-  const taken = (project: string) => { const k = shelf.get(project); return [...k.thoughts.map(boxOf), ...Object.values(k.spots).map(boxOf), ...(coming.get(project) ?? []).flatMap((c) => c.spots.map(boxOf))]; };
+  const taken = (project: string) => { const k = shelf.get(project); return [...k.thoughts.map(boxOf), ...Object.values(k.spots).map(triedBox), ...(coming.get(project) ?? []).flatMap((c) => c.spots.map(comingBox))]; };
   const room = (k: Kept, more: number) => { if (k.thoughts.length + more > MOST) throw Error('This board is full. Drop a few thoughts first.'); };
 
   handle('storm', (project: string) => now(known(project)));
   handle('storm-add', (project: string, text: string, to: Spot) => {
     room(shelf.get(known(project)), 1);
-    const t = thoughtOf(said(text), freeSpot(at(to), taken(project)));
+    const words = said(text), t = thoughtOf(words, freeSpot(at(to), taken(project), tallOf(words)));
     change(project, (k) => ({ ...k, thoughts: [...k.thoughts, t] }));
     return t.id;
   });
@@ -83,7 +83,13 @@ export function handleStorm(handle: Handle, { shelf, dream, known, app, draw, ch
       change(project, (was) => {
         // dropped meanwhile: then its takes have nothing to hang on
         if (from.length && !from.some((t) => was.thoughts.some((x) => x.id === t.id))) return was;
-        return { ...was, thoughts: [...was.thoughts, ...takes.map((t, i) => thoughtOf(t.text, c.spots[i]!, { more: t.more, by: 'claude', from: c.from, ...(t.odd ? { odd: true as const } : {}) }))] };
+        const others = taken(project);
+        return { ...was, thoughts: [...was.thoughts, ...takes.map((t, i) => {
+          // the words are known now, and long ones need more room than was kept
+          const at = freeSpot(c.spots[i]!, [...others, ...c.spots.slice(i + 1).map(comingBox)], boxOf({ ...c.spots[i]!, ...t }).tall);
+          others.push(boxOf({ ...at, ...t }));
+          return thoughtOf(t.text, at, { more: t.more, by: 'claude', from: c.from, ...(t.odd ? { odd: true as const } : {}) });
+        })] };
       });
     } catch (e) {
       coming.set(project, coming.get(project)!.filter((x) => x !== c));
@@ -98,11 +104,11 @@ export function handleStorm(handle: Handle, { shelf, dream, known, app, draw, ch
     // the card grows with its picture, so what lies under it moves over
     change(project, (k) => {
       const grown = boxOf({ ...t, drawing }), stay = k.thoughts.filter((x) => x.id === id || !hits(boxOf(x), grown));
-      const taken = [grown, ...stay.filter((x) => x.id !== id).map(boxOf), ...Object.values(k.spots).map(boxOf)];
+      const taken = [grown, ...stay.filter((x) => x.id !== id).map(boxOf), ...Object.values(k.spots).map(triedBox)];
       return { ...k, thoughts: k.thoughts.map((x) => {
         if (x.id === id) return { ...x, drawing };
         if (stay.includes(x) || !hits(boxOf(x), grown)) return x;
-        const at = freeSpot(x, taken);
+        const at = freeSpot(x, taken, boxOf(x).tall);
         taken.push(boxOf({ ...x, ...at }));
         return { ...x, ...at };
       }) };

@@ -22,6 +22,8 @@ const TOOLS = /^(?:leva|lil-gui|dat\.gui|tweakpane|eruda|vconsole)$/;
 const MENU = /(?:debug|dev|cheat|inspector)[-_]?(?:panel|menu|overlay|drawer|hud|toolbar)|dev[-_]?tools?(?:panel|menu|bar)/i;
 const DRAWS = /\.getContext\(\s*['"`](?:2d|webgl2?|webgpu)/;
 const PLAYS = /\b(?:player|enem(?:y|ies)|score|gameOver|levels?|spawn\w*|hitbox)\b/i;
+/** What only a game has: a score and levels also stand in an app that rates routes. */
+const GAME = /(?:enem(?:y|ies)|game_?over|\bhitbox\w*|\brespawn\w*|\bplayer(?:\.(?:x|y|vel\w*|v[xy]|hp|health|lives)|[XY]|Pos|Speed))\b|\bspawn(?:Wave|Coin|Boss|Mob|Monster)/i;
 const HOLDS = /\b(?:useState|useReducer|createSlice|createStore|defineStore|signal|reactive|ref|atom|writable)\s*[(<]|\$state\b/g;
 
 interface Package { scripts?: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
@@ -38,7 +40,7 @@ export function look(files: Map<string, string>): Looked {
   const held = code.map(([f, t]) => [f, t.match(HOLDS)?.length ?? 0] as const).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
   const plays = code.filter(([f, t]) => PLAYS.test(f) || PLAYS.test(t)).length;
   return {
-    game: uses(ENGINES) || (plays >= 2 && (uses(/^three$/) || code.some(([, t]) => DRAWS.test(t)))),
+    game: uses(ENGINES) || (plays >= 2 && code.some(([f, t]) => GAME.test(f) || GAME.test(t)) && (uses(/^three$/) || code.some(([, t]) => DRAWS.test(t)))),
     states: held.reduce((n, [, k]) => n + k, 0) + (uses(STORES) ? 10 : 0),
     screens: code.filter(([f]) => SCREEN.test(f)).length, files: code.length, lines: code.reduce((n, [, t]) => n + t.split('\n').length, 0),
     menu: uses(TOOLS) || code.some(([f, t]) => MENU.test(f.split('/').at(-1)!) || /<\w*(?:Debug|Dev|Cheat)(?:Panel|Menu|Overlay|Drawer|Hud)\b/.test(t)),
@@ -85,6 +87,12 @@ export async function isGame(folder: string): Promise<boolean> {
   if (look(files).game) return true;
   const own = [...files].filter(([f]) => !f.endsWith('.json')).map(([, t]) => t);
   return own.length <= 6 && own.some((t) => DRAWS.test(t) && PLAYS.test(t));
+}
+
+/** The same, for a project that can still be only words: its own page says what it is. */
+export async function isForGame(folder: string): Promise<boolean> {
+  const page = await readFile(join(folder, 'docs', 'PRODUCT.md'), 'utf8').catch(() => '');
+  return /^>.*\b(?:games?|spel(?:letje)?)\b/im.test(page) || isGame(folder);
 }
 
 const AWAY = `It is for building only. Keep it out of the release build, so load it only behind the development flag of our build tool, and add a test that builds the release and fails when ${HOOK} is in it. Never put a password, a key or something personal of a user in it.`;

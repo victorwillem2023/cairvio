@@ -8,9 +8,10 @@ import { FromApp } from './FromApp';
 import { filmOf } from './film';
 import { Icon } from './Icon';
 import { TAKES } from '../shared/like';
-import { comesUp, openedOn, roundWith } from './easel';
+import { around, originOf, comesUp, openedOn, roundWith } from './easel';
 import { Pixels } from './Pixels';
 import { Ask, leaveNote, Notes, said } from './Notes';
+import { Menu } from './Menu';
 import { Timeline } from './Reel';
 import { Sketching } from './Sketching';
 import { Stage, viewOf } from './Stage';
@@ -20,6 +21,9 @@ type Size = { width: number; height: number };
 const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, height: 844 };
 const PICTURE: Record<Exclude<Shape, 'screen' | 'own'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 }, sprite: { width: 1280, height: 800 }, video: { width: 1280, height: 720 }, music: { width: 1280, height: 720 } };
 const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see'], ['scene', '3D scene', 'Describe the room or the thing you want to see in 3D'], ['sprite', 'Sprite', 'Describe the character or the thing you want in pixels, and what it does'], ['video', 'Video', 'Describe the video you want, and how long it lasts'], ['music', 'Music', 'Describe the music or sound you want to hear']];
+/** What is offered at once. The rest stands under "More", and what was drawn here before stays in sight. */
+const FITS: Record<'app' | 'game', Shape[]> = { app: ['screen', 'post', 'story', 'banner'], game: ['screen', 'sprite', 'scene', 'music'] };
+export const offered = (game: boolean, seen: Shape[]): Shape[] => SHAPES.map(([s]) => s).filter((s) => FITS[game ? 'game' : 'app'].includes(s) || seen.includes(s));
 const STYLES: [Style | undefined, string][] = [[undefined, 'As my app'], ['soft', 'Soft'], ['cartoon', 'Cartoony'], ['real', 'Realistic']];
 export const mainSize = ({ shape, own }: Pick<Drawing, 'shape' | 'own'>): Size => (shape === 'screen' ? BROWSER : shape === 'own' ? own ?? PICTURE.post : PICTURE[shape]);
 const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
@@ -44,7 +48,7 @@ export function Studio({ project, first = null, kind = null, onSession }: { kind
     <main className="main">
       <header className="top"><h1>Studio</h1></header>
       <div className="scroll"><div className="column wide">
-        <Start project={project} kind={kind} onMade={setOpenId} onApp={() => setApp(true)} />
+        <Start project={project} kind={kind} drawn={(all ?? []).map((d) => d.shape)} onMade={setOpenId} onApp={() => setApp(true)} />
         {all && all.length > 0 && (
           <section className="made drawings">
             <h2>Your drawings</h2>
@@ -61,9 +65,12 @@ export function Studio({ project, first = null, kind = null, onSession }: { kind
   );
 }
 
-function Start({ project, kind, onMade, onApp }: { kind: string | null; onApp: () => void; project: Project; onMade: (id: string) => void }) {
+function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; drawn: Shape[]; onApp: () => void; project: Project; onMade: (id: string) => void }) {
   const [shape, setShape] = useState<Shape>(kind ? 'own' : 'screen');
   const [style, setStyle] = useState<Style | undefined>();
+  const [game, setGame] = useState(false);
+  useEffect(() => { let here = true; void cairvio.studio.game(project.path).then((g) => { if (here) setGame(g); }, () => undefined); return () => { here = false; }; }, [project.path]);
+  const now = offered(game, [...drawn, shape]);
   /** The kinds the person added, and the one that is picked. */
   const [kinds, setKinds] = useState<OwnKind[]>([]);
   const [ownId, setOwnId] = useState(kind);
@@ -73,7 +80,7 @@ function Start({ project, kind, onMade, onApp }: { kind: string | null; onApp: (
   return (
     <section className="begin">
       <h2>What do you want to see?</h2>
-      <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
+      <div className="kinds" role="group" aria-label="Kind">{SHAPES.filter(([s]) => now.includes(s)).map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}{now.length < SHAPES.length && <Menu label="More to draw" className="quiet" items={SHAPES.filter(([s]) => !now.includes(s)).map(([value, label]) => ({ value, label }))} onPick={(s) => setShape(s as Shape)}>More<Icon name="down" size={14} /></Menu>}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
       {shape === 'scene' && <div className="kinds" role="group" aria-label="Style">{STYLES.map(([s, label]) => <button key={label} className="button quiet" aria-pressed={style === s} onClick={() => setStyle(s)}>{label}</button>)}</div>}
       <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'scene' ? style : undefined, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
       {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape('screen'); }}>Remove this kind</button></p>}
@@ -116,7 +123,7 @@ function Still({ src, name }: { src: string; name: string }) {
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */
-export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first }: { use?: string; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
+export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anytime = false, first }: { use?: string; /** It can be used while something else is still being drawn. */ anytime?: boolean; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
   const last = d.rounds.at(-1);
   const [picked, setPicked] = useState<string | null>(first ?? (last && !last.three ? last.versions[0]?.id ?? null : null));
   const [round, setRound] = useState(first ? roundWith(d, first) : last?.id);
@@ -131,6 +138,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   /** Where a viewer puts buttons of its own. */
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
+  const shown = d.rounds.find((r) => r.id === round) ?? last;
+  /** The look that everything in view goes back to. */
+  const origin = first ? originOf(d, picked ?? shown?.from ?? first) : null;
   // A new round comes into view by itself: three beside each other, or the one that was changed.
   const seen = useRef(openedOn(d)), before = useRef<string | null>(null);
   useEffect(() => {
@@ -145,6 +155,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
     const comes = comesUp(d, seen.current);
     if (!comes) return;
     seen.current = comes.round;
+    // what was asked of another look stays with that one
+    const its = d.rounds.find((r) => r.id === comes.round)?.from;
+    if (first && its && originOf(d, its) !== origin) return;
     before.current = comes.version ? null : picked;
     setRound(comes.round);
     setPicked(comes.version);
@@ -152,9 +165,13 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   /** The change that is asked for but not drawn yet, and the version it is made on. */
   const coming = drawing && last && !last.three && !last.versions.length ? last : null;
 
-  const shown = d.rounds.find((r) => r.id === round) ?? last;
   const v = d.rounds.flatMap((r) => r.versions).find((x) => x.id === picked);
   const from = v ?? null;
+  /** Opened from a page that shows one look: what belongs to that one. */
+  const near = first ? around(d, origin!) : null;
+  const added = coming && near && originOf(d, coming.from!) === origin ? coming : null;
+  /** Every three that were drawn beside each other, so an earlier look is never out of reach. */
+  const looks = d.rounds.filter((r) => r.three && !r.from);
   const notes = d.notes.filter((n) => n.version === v?.id);
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
   const begin = async (what: 'build' | 'taste') => { setBusy(true); try { onSession(await cairvio.studio[what](d.id, v!.id)); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
@@ -173,7 +190,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
         {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => setLight(x)}>{label}</button>)}</div>}
         {v && !plays && <button className={`button ${buildable ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
-        {v && onUse ? <button className="button main" disabled={drawing || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
+        {v && onUse ? <button className="button main" disabled={(drawing && !anytime) || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
       </header>
       {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} changing={coming?.from === v.id} onTrouble={setWhy} />
         : (
@@ -189,7 +206,22 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
         )}
       <footer className="dock"><div className="column">
         {(why || d.state === 'stopped') && <p className="notice" role="status">{why || d.why}</p>}
-        {d.rounds.length > 1 && (
+        {near && (near.length > 1 || added || looks.length > 1) && (
+          <ol className="rounds near" aria-label="The original and what was made from it">
+            {near.map(({ round: r, version: x }, i) => (
+              <li key={x?.id ?? r.id} className={(x ? x.id === v?.id : !v && r.id === shown?.id) ? 'here' : ''} title={i ? r.asked : x?.name}>
+                <button onClick={() => { setRound(r.id); setPicked(x?.id ?? null); }}>{x ? <Sheet d={d} v={x} dark={dark} /> : <Icon name="studio" />}<span className="name">{i ? r.asked : 'The original'}</span></button>
+              </li>
+            ))}
+            {added && <li><button disabled><Sketching /><span className="name">{added.asked}</span></button></li>}
+            {looks.length > 1 && looks.map((r) => (
+              <li key={r.id} className={!v && r.id === shown?.id ? 'here' : ''} title={r.asked}>
+                <button onClick={() => { setRound(r.id); setPicked(null); }}><Icon name="studio" /><span className="name">{r.asked}</span></button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {!near && d.rounds.length > 1 && (
           <ol className="rounds" aria-label="What you had">
             {d.rounds.map((r) => (
               <li key={r.id} className={r.id === shown?.id ? 'here' : ''} title={r.asked}>

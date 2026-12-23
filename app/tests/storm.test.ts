@@ -7,7 +7,7 @@ import { practiceDreamer } from '../src/engine/practice-storm';
 import type { OneShot } from '../src/engine/reader';
 import { dreamer, StormShelf, toKept, toTakes, wildPrompt, type Asked, type Dreamer } from '../src/engine/storm';
 import { handleStorm } from '../src/main/storm';
-import { boxOf, freeSpot, makeIt, spread, TALL, WIDE, type How, type Spot, type Storm } from '../src/shared/storm';
+import { boxOf, freeSpot, hits, makeIt, settle, spread, TALL, tallOf, WIDE, type How, type Spot, type Storm } from '../src/shared/storm';
 
 const folder = () => mkdtempSync(join(tmpdir(), 'cairvio-storm-'));
 const P = '/p';
@@ -37,6 +37,18 @@ describe('places on the ideas board', () => {
     expect(apart([{ x: 0, y: 0 }, ...first, ...next])).toBe(true);
     expect(next.reduce((s, n) => s + n.x, 0) / 4).toBeGreaterThan(from.x);
   });
+  it('leaves tried ideas where the person put them, and moves only one that has no place or lies on another card', () => {
+    const long = tallOf('How much of the map changes between two updates, and does a fingerprint save a refetch?', 'Round Bruges: 120 pieces, 1.17 MB; 60 of them changed, which is 0.71 MB to fetch again.');
+    expect(long).toBeGreaterThan(TALL);
+    const mine = boxOf({ x: 0, y: 0, text: 'Bakeries' });
+    const tried = [{ key: 'far', tall: long, at: { x: 900, y: 0 } }, { key: 'under it', tall: long, at: { x: 900, y: TALL + 26 } }, { key: 'on mine', tall: TALL, at: { x: 30, y: 60 } }, { key: 'new', tall: long }, { key: 'new too', tall: long }];
+    const moves = settle(tried, [mine]);
+    expect([...moves.keys()].sort()).toEqual(['new', 'new too', 'on mine', 'under it']);
+    const all = [mine, ...tried.map((t) => ({ ...(moves.get(t.key) ?? t.at!), tall: t.tall }))];
+    all.forEach((x, i) => all.slice(i + 1).forEach((y) => expect(hits(x, y, 0)).toBe(false)));
+    // the next time everything has its place
+    expect(settle(tried.map((t) => ({ ...t, at: moves.get(t.key) ?? t.at })), [mine]).size).toBe(0);
+  });
 });
 
 describe('the ideas board', () => {
@@ -50,6 +62,15 @@ describe('the ideas board', () => {
     expect(asked).toBe(0);
     await expect(b.add('   ')).rejects.toThrow('Say something');
     await expect(b.call('storm-move', P, id, { x: NaN, y: 0 })).rejects.toThrow();
+  });
+  it('gives long ideas the room their words need', async () => {
+    const long = async (_: string, { how }: { how: How }) => Array.from({ length: how === 'wild' ? 5 : 4 }, (_x, i) => ({ text: `${i} ${how} a loop that waits for you at the bakery`, more: 'x'.repeat(200) }));
+    const b = board(long);
+    await b.wild('wild', await b.add('Bakeries'));
+    await b.wild('wilder', (await b.now()).thoughts[2]!.id);
+    const all = (await b.now()).thoughts.map(boxOf);
+    expect(all).toHaveLength(10);
+    all.forEach((x, i) => all.slice(i + 1).forEach((y) => expect(hits(x, y, 0)).toBe(false)));
   });
   it('lets a thought go wild around it, with one strange take, and wilder from there', async () => {
     const b = board();

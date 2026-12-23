@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import { boxOf, freeSpot, makeIt, TALL, WIDE, type Box, type Goes, type How, type Spot, type Storm as Board, type Thought } from '../shared/storm';
+import { boxOf, comingBox, makeIt, settle, TALL, WIDE, type Box, type Goes, type How, type Spot, type Storm as Board, type Thought } from '../shared/storm';
 import type { Drawing, Project, SessionInfo, SpikeRow } from '../shared/types';
 import { ask } from '../shared/skills';
 import { Composer } from './Composer';
@@ -18,6 +18,7 @@ const HUES = ['#e5ae52', '#7ab0ff', '#58c3c0', '#b9a0f2', '#e79ac0', '#ea9270'];
 const mid = (b: Spot) => ({ x: b.x + WIDE / 2, y: b.y + 56 });
 const wordsOf = (t: Thought) => [t.text, t.more].filter(Boolean).join(': ');
 const keyOf = (r: SpikeRow) => r.session ?? r.topic;
+const triedAt = (r: SpikeRow, at: Spot): Box => boxOf({ ...at, text: r.question, more: r.answer ?? '' });
 const WAIT: Record<How, string> = { wild: 'Going wild', wilder: 'Going wilder', more: 'Looking for more like it', mix: 'Mixing them' };
 
 /** Where the thought goes from here: the words stand in the box first, and nothing starts before they are sent. */
@@ -74,16 +75,13 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   const of = useMemo(() => new Map(thoughts.map((t) => [t.id, t])), [board]);
   /** Ideas that were tried without a thought here still belong on the board. */
   const loose = useMemo(() => (tried ?? []).filter((r) => !thoughts.some((t) => t.went?.session === r.session && r.session)), [tried, board]);
-  const boxes = useMemo((): Box[] => [...thoughts.map(boxOf), ...loose.flatMap((r) => { const s = board?.spots[keyOf(r)]; return s ? [boxOf(s)] : []; }), ...(board?.coming ?? []).flatMap((c) => c.spots.map(boxOf))], [board, loose]);
-  // a tried idea without a place gets one, so a new thought never lands on it
+  const boxes = useMemo((): Box[] => [...thoughts.map(boxOf), ...loose.flatMap((r) => { const s = board?.spots[keyOf(r)]; return s ? [triedAt(r, s)] : []; }), ...(board?.coming ?? []).flatMap((c) => c.spots.map(boxOf))], [board, loose]);
+  // a tried idea without a place gets one, and no card lies on another
   useEffect(() => {
     if (!board || !tried) return;
-    const taken = [...boxes];
-    for (const r of loose.filter((x) => !board.spots[keyOf(x)]).slice(0, 24)) {
-      const at = freeSpot({ x: -515, y: -250 }, taken);
-      taken.push(boxOf(at));
-      void cairvio.storm.move(project.path, keyOf(r), at);
-    }
+    const here = loose.filter((r, i) => i < 24 || board.spots[keyOf(r)]).map((r) => ({ key: keyOf(r), at: board.spots[keyOf(r)], tall: triedAt(r, { x: 0, y: 0 }).tall }));
+    const mine = thoughts.map((t) => ({ key: t.id, at: { x: t.x, y: t.y }, tall: boxOf(t).tall + (t.went ? 32 : 0) + (t.odd ? 24 : 0) + 21 * Math.ceil((tried.find((r) => r.session === t.went?.session)?.answer?.length ?? 0) / 25) }));
+    for (const [key, at] of settle([...mine, ...here], board.coming.flatMap((c) => c.spots.map(comingBox)))) void cairvio.storm.move(project.path, key, at);
   }, [board === null, tried === null]);
 
   const hues = useMemo(() => {
@@ -104,12 +102,12 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   }, [board]);
 
   /** Brings these in sight, never closer than their own size. */
-  const show = useCallback((all: Box[], moves = true) => {
+  const show = useCallback((all: Box[], moves = true, least = 0.01) => {
     const el = stage.current;
     if (!el || !all.length) return;
     const [l, t] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))], [r, b] = [Math.max(...all.map((x) => x.x + WIDE)), Math.max(...all.map((x) => x.y + x.tall))];
     // smaller than somebody can zoom by hand when that is what it takes: "Show all" shows all
-    const k = Math.max(0.01, Math.min(1, (el.clientWidth - 72) / (r - l), (el.clientHeight - 110) / (b - t)));
+    const k = Math.max(least, Math.min(1, (el.clientWidth - 72) / (r - l), (el.clientHeight - 110) / (b - t)));
     setGlide(moves);
     setView({ k, x: el.clientWidth / 2 - ((l + r) / 2) * k, y: (el.clientHeight - 30) / 2 - ((t + b) / 2) * k });
   }, []);
@@ -118,7 +116,8 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   useLayoutEffect(() => {
     if (!ready || fitted.current) return;
     fitted.current = true;
-    if (thoughts.length) show(boxes, false); else setView({ k: 1, x: stage.current!.clientWidth / 2, y: stage.current!.clientHeight / 2 });
+    // a full board opens at a size you can read
+    if (boxes.length) show(boxes, false, 0.65); else setView({ k: 1, x: stage.current!.clientWidth / 2, y: stage.current!.clientHeight / 2 });
   }, [ready]);
   // what is on its way comes in sight, so the answer doesn't land where nobody looks
   const coming = board?.coming ?? [];
@@ -267,7 +266,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
   const sketch = chosen?.drawing ? drawings.find((d) => d.id === chosen.drawing) : undefined;
   const further: Item[] = [...(project.cairvio ? [{ value: 'try', label: ONWARD.try[0], mark: <Icon name="light" />, act: true }] : []), { value: 'real', label: ONWARD.real[0], mark: <Icon name="run" />, act: true }, ...(project.cairvio ? [{ value: 'keep', label: ONWARD.keep[0], mark: <Icon name="board" />, act: true }] : [])];
   const others: Item[] = [{ value: 'mix', label: 'Mix it with another', mark: <Icon name="fork" />, act: true, off: thoughts.length < 2 }, { value: 'say', label: ONWARD.say[0], mark: <Icon name="change" />, act: true }, { value: 'drop', label: 'Drop it', mark: <Icon name="close" />, act: true, apart: true }];
-  const empty = board && !thoughts.length && !coming.length;
+  const empty = ready && !boxes.length;
 
   return (
     <main className="main storm" onKeyDown={escape}>
@@ -290,7 +289,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
             return (
               <div
                 key={t.id} data-id={t.id} role="button" tabIndex={0} aria-pressed={picked === t.id} aria-label={[wordsOf(t), t.odd && 'A strange one', went?.says].filter(Boolean).join('. ')}
-                className={`thought ${t.by === 'you' ? 'own' : ''} ${t.odd ? 'odd' : ''} ${picked === t.id ? 'picked' : ''} ${drag?.id === t.id ? 'held' : ''} ${drag?.over === t.id || mix?.includes(t.id) ? 'both' : ''}`}
+                className={`thought ${t.by === 'you' ? 'own' : ''} ${t.odd ? 'odd' : ''} ${picked === t.id ? 'picked' : ''} ${drag?.id === t.id ? 'lifted' : ''} ${drag?.over === t.id || mix?.includes(t.id) ? 'both' : ''}`}
                 style={style(t.id, t, { '--hue': hue, '--hue2': hue2 ?? hue } as CSSProperties)} onKeyDown={(e) => keys(e, t.id)} onFocus={(e) => follow(e.currentTarget)}
               >
                 <div className="in" style={t.at > opened.current ? ({ '--dx': `${(born?.x ?? t.x) - t.x}px`, '--dy': `${(born?.y ?? t.y) - t.y}px`, animationName: 'born' } as CSSProperties) : undefined}>
@@ -307,7 +306,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
           {loose.map((r) => {
             const key = keyOf(r), at = board?.spots[key], [says, tone, icon] = TRIED[r.state];
             return at && (
-              <div key={key} data-id={key} role="button" tabIndex={0} aria-pressed={picked === key} aria-label={`You tried: ${r.question}. ${says}. ${r.answer ?? ''}`} className={`thought was ${picked === key ? 'picked' : ''} ${drag?.id === key ? 'held' : ''}`} style={style(key, at)} onKeyDown={(e) => keys(e, key)} onFocus={(e) => follow(e.currentTarget)}>
+              <div key={key} data-id={key} role="button" tabIndex={0} aria-pressed={picked === key} aria-label={`You tried: ${r.question}. ${says}. ${r.answer ?? ''}`} className={`thought was ${picked === key ? 'picked' : ''} ${drag?.id === key ? 'lifted' : ''}`} style={style(key, at)} onKeyDown={(e) => keys(e, key)} onFocus={(e) => follow(e.currentTarget)}>
                 <div className="in"><span className={`${tone} mark`}><Icon name={icon} size={14} />{says}</span><strong>{r.question}</strong>{r.answer && <p>{r.answer}</p>}</div>
               </div>
             );

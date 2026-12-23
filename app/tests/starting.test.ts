@@ -8,8 +8,8 @@ import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
-import { comesUp, openedOn, roundWith } from '../src/renderer/easel';
-import { chosen, folderFor, lineOf, nextQuestion, piecesOf } from '../src/shared/starting';
+import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
+import { changesOf, chosen, folderFor, nextQuestion, piecesOf } from '../src/shared/starting';
 import type { Drawing, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
@@ -67,10 +67,12 @@ test('from the first sentence to the first card, also when the program was close
   const d = () => studio.get(again.get(id).drawing!);
   expect(d().rounds[0]!.versions.map((v) => v.name)).toEqual(LOOKS.map((l) => l.name));
   again.pick(id, d().rounds[0]!.versions[1]!.id);
-  // a change in the studio after the pick counts; three more looks next to it don't
+  // a change that is tried up close doesn't count until it is picked
   await studio.again(d().id, d().rounds[0]!.versions[1]!.id, 'bigger', false);
   await vi.waitFor(() => expect(d().state).toBe('ready'));
-  expect(chosen(again.get(id), d())!.id).toBe(d().rounds[1]!.versions[0]?.id ?? d().rounds[0]!.versions[1]!.id);
+  expect(chosen(again.get(id), d())!.id).toBe(d().rounds[0]!.versions[1]!.id);
+  again.pick(id, d().rounds[1]!.versions[0]!.id);
+  expect(chosen(again.get(id), d())!.id).toBe(d().rounds[1]!.versions[0]!.id);
   await again.agree(id);
   const s = again.get(id);
   expect(s.why).toBeUndefined();
@@ -84,23 +86,20 @@ test('from the first sentence to the first card, also when the program was close
   expect(() => again.drop(id)).toThrow('made already');
 });
 
-test('a change to a look that was only looked at is not the look of the project', () => {
-  const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
-  const round = (id: string, versions: string[], from?: string) => ({ id, asked: '', three: !from, versions: versions.map(v), ...(from ? { from } : {}) });
-  const d = (...more: ReturnType<typeof round>[]) => ({ id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'ready' as const, notes: [], rounds: [round('1', ['a', 'b']), ...more] });
-  const s = about(ALL, { picked: { version: 'a', rounds: 1 } });
-  expect(chosen(s, d(round('2', ['b2'], 'b')))!.id).toBe('a');
-  expect(chosen(s, d(round('2', ['a2'], 'a'), round('3', ['b2'], 'b'), round('4', ['a3'], 'a2')))!.id).toBe('a3');
-});
-
-test('a look that was changed shows what it became', () => {
+test('a look stays as it was drawn until a changed one is picked, and the original can always come back', () => {
   const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
   const rounds = [{ id: '1', asked: 'Three looks', three: true, versions: ['a', 'b'].map(v) }, { id: '2', asked: 'lava', three: false, from: 'b', versions: [v('lava')] }, { id: '3', asked: 'more', three: true, from: 'lava', versions: [v('x')] }, { id: '4', asked: 'bigger', three: false, from: 'lava', versions: [v('big')] }, { id: '5', asked: 'red', three: false, from: 'big', versions: [] }];
   const d = { id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'drawing' as const, notes: [], rounds };
-  const names = (id: string) => lineOf(d, id).map((x) => x.id);
-  expect([names('a'), names('b'), names('lava'), names('gone')]).toEqual([['a'], ['b', 'lava', 'big'], ['lava', 'big'], []]);
-  // and it can be picked as it is now
-  expect(chosen(about(ALL, { picked: { version: 'big', rounds: 4 } }), d)!.id).toBe('big');
+  const page = (version: string, asked?: string[]) => chosen(about(ALL, { picked: { version, ...(asked ? { asked } : {}) } }), d)?.id;
+  expect([page('b'), page('lava'), page('big'), page('gone')]).toEqual(['b', 'lava', 'big', undefined]);
+  // what was asked on the page itself does show there, also when it isn't drawn yet
+  expect([page('b', ['2']), page('b', ['2', '4', '5']), page('b', ['4']), page('a', ['2'])]).toEqual(['lava', 'big', 'b', 'a']);
+  expect(['a', 'b', 'lava'].map((id) => changesOf(d, id).map((r) => r.asked))).toEqual([[], ['lava', 'bigger'], ['bigger']]);
+  // up close the original comes first, whichever of them is open
+  const steps = (id: string) => around(d, id).map((x) => x.version?.id ?? `round ${x.round.id}`);
+  for (const id of ['b', 'lava', 'x', 'big']) expect(steps(id)).toEqual(['b', 'lava', 'round 3', 'big']);
+  expect([steps('a'), steps('gone')]).toEqual([['a'], []]);
+  expect(['a', 'big', 'x', 'gone'].map((id) => originOf(d, id))).toEqual(['a', 'b', 'b', 'gone']);
 });
 
 test('a change comes into view when there is something of it to see, also when the look was opened again meanwhile', () => {

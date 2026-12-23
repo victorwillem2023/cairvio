@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Drawing } from '../shared/types';
-import { lineOf } from '../shared/starting';
+import { changesOf } from '../shared/starting';
 import { Icon } from './Icon';
 import { Sketching } from './Sketching';
 import { Sheet } from './Studio';
@@ -24,12 +24,12 @@ export function useDrawing(project: string, id: string | undefined): Drawing | u
 export function Concepts({ d, picked, onOpen }: { d: Drawing; picked: string | undefined; onOpen: (version: string) => void }) {
   const round = d.rounds.findLast((r) => r.versions.some((v) => v.id === picked)) ?? d.rounds.findLast((r) => r.three) ?? d.rounds.at(-1);
   const drawing = d.state === 'drawing';
-  const shown = picked ? round?.versions.filter((v) => v.id === picked) ?? [] : round?.versions.map((v) => lineOf(d, v.id).at(-1)!) ?? []; // one that was changed shows what it became
+  const shown = picked ? round?.versions.filter((v) => v.id === picked) ?? [] : round?.versions ?? [];
   return (
     <li className="report concepts">
       <div className="head"><span className="name">{picked ? 'How it will look' : 'Three ways it can look'}</span>{drawing ? <span className="blue mark"><span className="spin" />{d.doing ?? 'Starting'}</span> : picked ? <span className="green mark"><Icon name="ok" size={14} />You picked it</span> : shown.length > 0 && <span className="amber mark">Open one to pick it</span>}</div>
       <ul className={picked ? 'one' : ''}>
-        {shown.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong><span className="soft">{v.idea}</span></span></button></li>)}
+        {shown.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong>{!picked && changesOf(d, v.id).length > 0 && <span className="blue">Changed: {changesOf(d, v.id).at(-1)!.asked}. Open it to pick that one.</span>}<span className="soft">{v.idea}</span></span></button></li>)}
         {!picked && drawing && round?.three && round === d.rounds.at(-1) && Array.from({ length: Math.max(0, 3 - shown.length) }, (_, i) => <li key={`w${i}`} className="waiting"><Sketching /></li>)}
       </ul>
       {d.state === 'stopped' && <p className="notice">{d.why}</p>}

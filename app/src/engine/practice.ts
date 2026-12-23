@@ -196,6 +196,8 @@ export function practiceDrawer(pace = 1100): Drawer {
     if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes) }); return; }
     if (w.shape === 'sprite') { await w.show({ ...w.from, html: notedSprite(w.from.html, w.notes) }); return; }
     if (w.shape === 'video' || w.shape === 'music') { await w.show({ ...w.from, html: notedReel(w.from.html, w.notes.map((n) => n.at ?? [])) }); return; }
+    // a look has other colours than the sketches, so there the whole picture changes colour
+    if (!/--go: #1f7a4d/.test(w.from.html)) { await w.show({ ...w.from, html: w.from.html.replace('</style>', 'body{filter:hue-rotate(150deg)}</style>') }); return; }
     await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
   };
 }

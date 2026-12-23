@@ -302,7 +302,11 @@ export class Starts {
     if (now.drawing && picked) {
       // a change that was stopped before anything of it was drawn is asked for again, with the new words
       const lost = change && !change.three && change.from === picked.id && !this.tools.draw.get(now.drawing).rounds.some((r) => r.id === change.id);
-      return this.tools.draw.change(now.drawing, picked.id, lost ? `${change.asked}\n${more}` : more);
+      await this.tools.draw.change(now.drawing, picked.id, lost ? `${change.asked}\n${more}` : more);
+      const round = this.tools.draw.get(now.drawing).rounds.at(-1), since = this.all.find((x) => x.id === id)?.picked;
+      // unless another look was picked just now
+      if (round?.from === picked.id && since && since.version === now.picked!.version) this.set(id, { picked: { ...since, asked: [...(since.asked ?? []), round.id] } });
+      return;
     }
     this.set(id, { look: longer(now.look) });
     this.looks(id);
@@ -333,8 +337,10 @@ export class Starts {
     const s = this.get(id);
     if (!s.drawing || s.taste) return;
     const d = this.tools.draw.get(s.drawing);
-    // a change of which nothing is drawn yet still counts for the look; picking the same look again takes away the ones that were
-    if (d.rounds.some((r) => r.versions.some((v) => v.id === version))) this.set(id, { picked: { version, rounds: d.rounds.filter((r) => r.versions.length).length } });
+    if (!d.rounds.some((r) => r.versions.some((v) => v.id === version))) return;
+    // picking it again takes away what was changed in it; a change that is still being drawn stays asked for
+    const asked = d.rounds.filter((r) => r.from === version && !r.versions.length && s.picked?.asked?.includes(r.id)).map((r) => r.id);
+    this.set(id, { picked: { version, ...(asked.length ? { asked } : {}) } });
   }
 
   private plan(id: string): Promise<void> {

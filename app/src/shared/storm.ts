@@ -41,24 +41,43 @@ export interface StormApi {
   onChange(cb: (now: { project: string; storm: Storm }) => void): () => void;
 }
 
-/** How big a card is taken to be when a place for the next one is looked for. */
+/** How big a card is at least taken to be when a place for the next one is looked for. */
 export const WIDE = 240, TALL = 164;
-const SKETCH = 160, AIR = 26;
+const SKETCH = 160, AIR = 26, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 210;
 export const COUNT: Record<How, number> = { wild: 5, wilder: 4, more: 3, mix: 3 };
 export interface Box extends Spot { tall: number }
-export const boxOf = (t: Pick<Thought, 'x' | 'y' | 'drawing'>): Box => ({ x: t.x, y: t.y, tall: TALL + (t.drawing ? SKETCH : 0) });
+/** How tall a card gets with these words, rather a line too many than one too few. */
+export const tallOf = (text = '', more = '') => Math.max(TALL, 54 + Math.ceil(text.length / 23) * 20 + (more ? 6 + Math.ceil(more.length / 26) * 21 : 0));
+export const boxOf = (t: Spot & Partial<Pick<Thought, 'text' | 'more' | 'drawing'>>): Box => ({ x: t.x, y: t.y, tall: tallOf(t.text, t.more) + (t.drawing ? SKETCH : 0) });
+export const comingBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: COMES });
+export const triedBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: TRIED });
 
-export const hits = (a: Box, b: Box) => a.x < b.x + WIDE + AIR && b.x < a.x + WIDE + AIR && a.y < b.y + b.tall + AIR && b.y < a.y + a.tall + AIR;
-/** The free place nearest to where it was dropped. */
-export function freeSpot(want: Spot, taken: Box[]): Spot {
+export const hits = (a: Box, b: Box, air = AIR) => a.x < b.x + WIDE + air && b.x < a.x + WIDE + air && a.y < b.y + b.tall + air && b.y < a.y + a.tall + air;
+/** The free place nearest to where it was dropped, for a card this tall. */
+export function freeSpot(want: Spot, taken: Box[], tall = TALL): Spot {
   for (let ring = 0; ring < 40; ring++) {
     for (let i = 0; i < Math.max(1, ring * 6); i++) {
       const a = (i / Math.max(1, ring * 6)) * 2 * Math.PI + Math.PI / 2;
       const at = { x: Math.round(want.x + Math.cos(a) * ring * 70), y: Math.round(want.y + Math.sin(a) * ring * 52) };
-      if (!taken.some((b) => hits({ ...at, tall: TALL }, b))) return at;
+      if (!taken.some((b) => hits({ ...at, tall }, b))) return at;
     }
   }
   return want;
+}
+/** The places that cards get: a new one a free place, and one that lies on an earlier card a place beside it. The rest stays where the person put it. */
+export function settle(cards: { key: string; tall: number; at?: Spot | undefined }[], taken: Box[]): Map<string, Spot> {
+  const all = [...taken], moves = new Map<string, Spot>(), homeless: typeof cards = [];
+  for (const t of cards) {
+    const box = t.at && { ...t.at, tall: t.tall };
+    // the height is a guess on the safe side, so cards that only just touch are left alone
+    if (box && !all.some((b) => hits(box, b, -24))) all.push(box); else homeless.push(t);
+  }
+  for (const t of homeless) {
+    const at = freeSpot(t.at ?? { x: -515, y: -250 }, all, t.tall);
+    all.push({ ...at, tall: t.tall });
+    moves.set(t.key, at);
+  }
+  return moves;
 }
 /** Places for new thoughts around the ones they grow out of: all round for a first one, and outward from where that came from for the next. */
 export function spread(from: Box[], n: number, taken: Box[], before?: Spot): Spot[] {
@@ -70,9 +89,9 @@ export function spread(from: Box[], n: number, taken: Box[], before?: Spot): Spo
     let at: Spot = mid;
     for (let far = from.length ? 1 : 0.75; far < 9; far += 0.12) {
       at = { x: Math.round(mid.x + Math.cos(a) * 350 * far), y: Math.round(mid.y + Math.sin(a) * 235 * far) };
-      if (!all.some((b) => hits({ ...at, tall: TALL }, b))) break;
+      if (!all.some((b) => hits({ ...at, tall: COMES }, b))) break;
     }
-    all.push({ ...at, tall: TALL });
+    all.push({ ...at, tall: COMES });
     return at;
   });
 }

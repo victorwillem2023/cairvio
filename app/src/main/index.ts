@@ -64,7 +64,7 @@ import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
 import { twinOf, weighed, type Asked } from '../engine/grow';
-import { isGame, MENU_TITLES, menusOf } from '../engine/menus';
+import { isForGame, isGame, MENU_TITLES, menusOf } from '../engine/menus';
 import { playtester } from '../engine/playtest';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { practiceMenus } from '../engine/practice-menus';
@@ -724,6 +724,10 @@ handle('made-open', async (id: string, thing: string) => {
   return reopen(await lines.catch(() => []), thing);
 });
 handle('studio', (project: string) => studio.list(known(project)));
+handle('studio-game', async (project: string) => {
+  const parts = [known(project), ...(await family(project).catch(() => [])).flatMap((l) => l.path ?? [])];
+  return (await Promise.all([...new Set(parts)].map((p) => isForGame(p).catch(() => false)))).includes(true);
+});
 handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
   : studio.make(known(project), (['post', 'story', 'banner', 'scene', 'sprite', 'video', 'music'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
 handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', FROM.find((f) => f === from)));

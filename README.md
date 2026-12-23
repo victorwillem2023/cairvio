@@ -26,7 +26,7 @@ Look for `Doctor checks passed.` Then check that `commands.test` and `commands.t
 
 ## First time here?
 
-You need Git and Node.js 26 or newer. To install from this source checkout, run these commands at the root of **this** repository.
+You need Git and Node.js 24 or newer. To install from this source checkout, run these commands at the root of **this** repository.
 
 ```sh
 npm run pack:cairvio

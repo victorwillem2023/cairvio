@@ -14,7 +14,7 @@
 
 ## Install the CLI
 
-Check `node -v` and `git --version`. Use Node.js **26 or newer**. If you use a Node version manager, select that version before installing and in the terminal where your agent runs. The GitHub CLI is optional for GitHub issue searches.
+Check `node -v` and `git --version`. Use Node.js **24 or newer**. If you use a Node version manager, select that version before installing and in the terminal where your agent runs. The GitHub CLI is optional for GitHub issue searches.
 
 From a trusted Cairvio source checkout, run `npm run pack:cairvio`. This creates a release archive and a matching `.sha256` file in `dist-cairvio/`. If you already have both files, skip packing and substitute your archive path below.
 

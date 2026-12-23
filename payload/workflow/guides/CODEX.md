@@ -1,6 +1,6 @@
 # Use Cairvio with Codex
 
-Open your repository in Codex and ask it to run `cairvio skill show setup` and follow the instructions with you. If the command is missing, verify that the Codex terminal has Node 26+ and can run `cairvio --version`.
+Open your repository in Codex and ask it to run `cairvio skill show setup` and follow the instructions with you. If the command is missing, verify that the Codex terminal has Node 24+ and can run `cairvio --version`.
 
 ## Connect a project
 

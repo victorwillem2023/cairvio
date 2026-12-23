@@ -17,8 +17,8 @@ import { inMode } from '../tools/lib/standalone.mjs';
 // how many ports a project's sessions may use, counted from its first session port (`session.firstPort` in the config)
 const PORT_SPAN = 212;
 const WAIT_MS = 3000;
-// Node 26 names its main thread, so on Linux and macOS `ps` shows a node process as "node-MainThread"
-const SERVER_NAMES = /^(node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|uvicorn|gunicorn|uv|go|cargo|ruby|php|java)(-MainThread)?(\.exe|\.cmd)?$/i;
+// Node 26 names its main thread, so on Linux and macOS `ps` shows a node process as "node-MainThread" (Node 24: "MainThread")
+const SERVER_NAMES = /^(?:MainThread$|(node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|uvicorn|gunicorn|uv|go|cargo|ruby|php|java)(-MainThread)?(\.exe|\.cmd)?$)/i;
 // Non-interactive shell wrappers spawned by npm/yarn/pnpm/concurrently/startHidden (e.g. `cmd.exe /d /s /c ...`, `sh -c ...`)
 const WRAPPER_NAMES = /^(cmd|sh|bash|dash)(\.exe)?$/i;
 const WRAPPER_CMD = /(?:^|\s)(?:\/[a-z]\s+)*\/c\s|\s-c\s/i;

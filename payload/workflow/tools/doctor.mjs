@@ -26,7 +26,7 @@ function check(label, probe, fix, optional = false) {
 const record = existsSync('workflow/record') ? read('workflow/record') : '';
 const field = key => record.split('\n').find(line => line.startsWith(key + '='))?.slice(key.length + 1).trim();
 const minimal = field('profile') === 'minimal';
-check('Node ' + process.version, () => Number(process.versions.node.split('.')[0]) >= 26, 'Install Node 26 or newer.');
+check('Node ' + process.version, () => Number(process.versions.node.split('.')[0]) >= 24, 'Install Node 24 or newer.');
 check('Git project', () => run('git', 'rev-parse', '--show-toplevel').status === 0, 'Run in a Git project.');
 check('Kit', () => field('version') && [field('version'), field('profile'), field('lang'), field('modules')].filter(Boolean).join(' / '), 'Re-run the installer from the kit.');
 check('Settings', () => existsSync('workflow/config/project.json') && readConfig() && true, inMode`Check workflow/config and run npm run config.`);

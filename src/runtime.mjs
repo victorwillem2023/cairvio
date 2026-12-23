@@ -418,7 +418,7 @@ export async function doctor(context, project) {
 
   console.log('Cairvio doctor (' + project.version + ')');
   console.log('  Runtime   ' + runtimeStatus);
-  console.log('  Node      ' + process.versions.node + (nodeMajor >= 26 ? ' (ok)' : ' (requires >=26)'));
+  console.log('  Node      ' + process.versions.node + (nodeMajor >= 24 ? ' (ok)' : ' (requires >=24)'));
   console.log('  Git       ' + gitVer);
   console.log('  Project   ' + context.projectRoot);
   console.log('  Worktree  ' + context.worktreeRoot);
@@ -428,7 +428,7 @@ export async function doctor(context, project) {
   console.log('  Modules   ' + (project.modules?.length ? project.modules.join(', ') : '(none)'));
   if (staleLegacy.length) console.log('  Legacy    stale paths found: ' + staleLegacy.join(', '));
   if (runtimeStatus.startsWith('MISSING')) throw Error(runtimeStatus);
-  if (nodeMajor < 26) throw Error('Node 26 or newer is required.');
+  if (nodeMajor < 24) throw Error('Node 24 or newer is required.');
   if (gitVer === 'MISSING') throw Error('Git is required on PATH.');
   loadLayeredConfig(context);
   const missing = ['test', 'typecheck'].filter(k => !project.commands?.[k]);

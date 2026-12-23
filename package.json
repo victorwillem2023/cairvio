@@ -21,6 +21,6 @@
     "made": "app/dist/Cairvio.exe"
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=24"
   }
 }

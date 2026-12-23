@@ -249,4 +249,21 @@ describe('answers that take a while', () => {
     expect(s.info.reading).toBe(true);
     s.close();
   });
+
+  it('measures the newest work to its end before reading it back, also when an older measurement ends first', async () => {
+    const free: Record<string, () => void> = {}, read: string[] = [];
+    const { s, inside } = waiting({ weigh: (_p, c) => new Promise((r) => { free[c.code!] = () => r(null); }), compare: async (_p, c) => { read.push(c.code!); return []; } });
+    inside.handed = true;
+    const older = inside.judge();
+    s.info.changes = [{ ...change, tree: 'two', code: 'two' }];
+    const newer = inside.judge();
+    free['one']!();
+    await older;
+    expect(read).toEqual([]);
+    expect(s.view().verdict?.lines.find((l) => l.id === 'asked')?.tone).toBe('busy');
+    free['two']!();
+    await newer;
+    await vi.waitFor(() => { expect(read).toEqual(['two']); });
+    s.close();
+  });
 });

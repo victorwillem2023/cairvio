@@ -38,6 +38,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
     return () => { here = false; };
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
+  // that was about the screen that was there
+  useEffect(() => { setMissed(false); }, [session, turn, page, app?.url]);
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
   useRoom(room, opened?.ok === true && !game.back, phone);
@@ -75,7 +77,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
         </div>
         <button className={`button small ${onPhone || side?.is === 'apk' ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone) || side?.is === 'apk'} title="Open your app on your own phone" onClick={() => (onPhone || side?.is === 'apk' ? toSide(null) : void goPhone())}><Icon name="phone" size={14} />On your phone</button>
         <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live} aria-pressed={live?.pointing ?? false} onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
-        <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
+        <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); setMissed(false); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
       </header>
       {own && <Make session={session} busy={busy} />}
       {missed && <p className="hint">This screen could not be copied.</p>}

@@ -73,6 +73,7 @@ import { handleAllow } from './allow';
 import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
+import { addPlugin, askPlugins, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
@@ -99,6 +100,8 @@ let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
 /** This repo's own Cairvio. The exe has a copy of it beside it. */
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
+// practice has plugins and a board of its own, in a folder that goes away with it
+if (demo) process.env.CAIRVIO_HOME = join(app.getPath('userData'), 'home');
 const leaving = process.argv.includes('--leave'); // asked by the uninstaller
 /** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
 const bin = app.isPackaged && !demo && !leaving ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
@@ -783,6 +786,19 @@ const beside = handleBeside(handle, {
   },
 });
 tools.extra = beside.eyes;
+const askPlugin = askPlugins(program);
+// a session never waits long for them
+tools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
+handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
+handle('plugin-add', async (project: string) => {
+  const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose the folder of the plugin' });
+  if (!picked || !picked.filePaths[0]) return null;
+  await addPlugin(askPlugin, mayChange(project), picked.filePaths[0]);
+  return listPlugins(askPlugin, project);
+});
+handle('plugin-on', async (project: string, name: string, print: string, everywhere: boolean) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), everywhere === true); return listPlugins(askPlugin, project); });
+handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
+handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('spikes', (project: string) => spikesOf(known(project), store.sessions.filter((s) => s.project === project)));
 handle('spike-begin', (project: string, question: string, card?: Card) => beginSpike(project, String(question), card?.number, card?.title));
 /** The session of a spike that is written down. */

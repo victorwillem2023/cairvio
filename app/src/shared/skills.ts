@@ -27,6 +27,7 @@ export const SKILLS: Skill[] = [
   { name: 'docs', about: 'Bring the pages up to date', needs: 'What to change, or “catch-up”' },
   { name: 'tidy', about: 'Clean up the board' },
   { name: 'lesson', about: 'Remember a correction for good', needs: 'The rule' },
+  { name: 'plugin', about: 'Make a skill or tool of your own', needs: 'What it should do' },
   { name: 'retro', about: 'Look back at the week' },
   { name: 'secops', about: 'Go through the security report' },
   { name: 'launch', about: 'Decide where your app runs' },

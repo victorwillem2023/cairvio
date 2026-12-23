@@ -54,6 +54,22 @@ describe('one card, from plan to done', () => {
     s.close();
   });
 
+  it('stops before the agent started, while the plugins are still looked up, and hears the next words', async () => {
+    let go: (() => void) | undefined;
+    const { s, sent } = begin({}, { plugins: () => new Promise((done) => { go = () => done({ servers: {}, hint: '' }); }) });
+    s.say('delete things');
+    await vi.waitFor(() => { if (!go) throw Error('not asked yet'); });
+    await s.stop();
+    expect(s.info.state).not.toBe('working');
+    go!();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sent).toHaveLength(0);
+    s.say('make it blue');
+    await vi.waitFor(() => { go!(); if (!sent.length) throw Error('nothing sent'); });
+    expect(sent[0]!.message.content).toBe('delete things\n\nmake it blue');
+    s.close();
+  });
+
   it('goes on with the model the person picks, and with no other name', async () => {
     let known: Model[] = [];
     const got: unknown[] = [];

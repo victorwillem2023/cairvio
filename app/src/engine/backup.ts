@@ -58,7 +58,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   const made: Made = { cairvio: 1, at, projects: [], missed: [] };
   await mkdir(join(next, 'app'), { recursive: true });
   for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true });
-  for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => basename(f) !== '.data' });
+  for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
@@ -156,7 +156,10 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
     if (p.history && await cairvio(path, ['history', '--restore', join(from, 'projects', p.dir, 'history.json')]).then(() => true, () => false)) histories++;
     if (p.board && await cairvio(path, ['board', '--restore', join(from, 'projects', p.dir, 'board.json')]).then(() => true, () => false)) boards++;
   }
-  for (const name of PLUGINS) if (existsSync(join(from, 'home', name))) await cp(join(from, 'home', name), join(cairvioHome(env), name), { recursive: true, force: false, errorOnExist: false });
+  // a plugin that is here stays whole: files of an older one in it would make a mix nobody said yes to
+  const theirs = join(from, 'home'), mine = cairvioHome(env);
+  const plugged = (await Promise.all(['plugins', 'plugins/.before'].map(async (at) => (await readdir(join(theirs, at)).catch(() => [])).filter((n) => n !== '.before').map((n) => join(at, n))))).flat();
+  for (const at of [...plugged, 'plugins.json']) if (existsSync(join(theirs, at)) && !existsSync(join(mine, at))) await cp(join(theirs, at), join(mine, at), { recursive: true });
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));
   const talks = join(dirname(dirname(from)), TALKS);

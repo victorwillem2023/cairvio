@@ -28,9 +28,9 @@ export class ScriptShelf {
   refuse(project: string, list: { id: string; name: string }[]) { const k = this.get(project); this.keep(project, { ...k, refused: { ids: [...k.refused.ids, ...list.map((h) => h.id)].slice(-200), names: [...k.refused.names, ...list.map((h) => h.name)].slice(-100) } }); }
 }
 
-/** What a session needs for the project's scripts. */
-export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper): NonNullable<Tools['scripts']> => ({
-  hint: scriptsHint,
+/** What a session needs for the project's scripts. `also`: what else an agent should know of that is there already. */
+export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, also: () => string = () => ''): NonNullable<Tools['scripts']> => ({
+  hint: (project) => [scriptsHint(project), also()].filter(Boolean).join('\n\n'),
   used: (project, commands) => shelf.used(project, usedIn(project, commands), 'agent'),
   sort: async (project, topic, session, found) => {
     const folder = await folderOf(project, topic);

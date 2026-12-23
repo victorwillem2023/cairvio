@@ -1,0 +1,112 @@
+import { useEffect, useRef, useState } from 'react';
+import type { LaidPart, PartsNow, Project, ShelfPart } from '../shared/types';
+import { Large } from './Collection';
+import { Composer } from './Composer';
+import { Icon } from './Icon';
+import './parts.css';
+
+const { cairvio } = window;
+const said = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+
+function Shows({ part }: { part: Pick<ShelfPart, 'title' | 'shows'> }) {
+  if (!part.shows) return <Icon name="shape" size={26} />;
+  // the page of a part is somebody's text: it stands apart, and nothing in it can run
+  return 'picture' in part.shows ? <img src={part.shows.picture} alt="" /> : <iframe srcDoc={part.shows.page} sandbox="" scrolling="no" tabIndex={-1} title={part.title} />;
+}
+
+/** The parts kept on this computer, for every app. */
+export function Parts({ project, onSession }: { project: Project; onSession: (id: string) => void }) {
+  const [now, setNow] = useState<PartsNow>();
+  const [open, setOpen] = useState<string>();
+  const [sure, setSure] = useState(false);
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** How often a press changed something: an answer from before it is old. */
+  const pressed = useRef(0);
+  useEffect(() => {
+    let here = true, soon: number | undefined;
+    cairvio.parts.list(project.path).then((n) => { if (here) setNow(n); }, (e) => { if (here) { setNow({ shelf: [], laid: [] }); setWhy(said(e)); } });
+    // a copy can come in while this page is open
+    const again = () => { soon = window.setTimeout(() => {
+      const at = pressed.current;
+      cairvio.parts.laid(project.path).then((laid) => { if (here && at === pressed.current) setNow((n) => n && { ...n, laid }); }, () => undefined).finally(() => { if (here) again(); });
+    }, 5000); };
+    again();
+    return () => { here = false; clearTimeout(soon); };
+  }, [project.path]);
+  const close = () => { setOpen(undefined); setSure(false); };
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open]);
+  const act = async (run: () => Promise<PartsNow>) => { setBusy(true); setWhy(''); pressed.current++; try { setNow(await run()); } catch (e) { setWhy(said(e)); } pressed.current++; setBusy(false); };
+  // when it fails, the words come back in the box
+  const go = (run: Promise<string>) => run.then(onSession, (e) => { setWhy(said(e)); throw e; });
+  if (!now) return <p className="thinking soft"><span className="spin" />Looking on your shelf</p>;
+  const part = now.shelf.find((p) => p.name === open), here = part?.apps.find((a) => a.project === project.path);
+  return (
+    <div className="parts">
+      {why && !part && <p className="notice" role="alert">{why}</p>}
+      {now.laid.length > 0 && <section className="shelf laid"><h2>Ready to keep</h2><ul>{now.laid.map((l) => <Laid key={l.id} l={l} busy={busy} onSession={onSession} onKeep={() => void act(() => cairvio.parts.keep(project.path, l.id, l.print))} onNo={() => void act(() => cairvio.parts.no(project.path, l.id))} />)}</ul></section>}
+      {now.shelf.length > 0 && (
+        <section className="shelf made">
+          <h2>Your parts</h2>
+          <ul>{now.shelf.map((p) => {
+            const has = p.apps.find((a) => a.project === project.path);
+            return <li key={p.name}><button className="tile" onClick={() => { setWhy(''); setOpen(p.name); }}><span className="face"><Shows part={p} /></span><span className="name">{p.title}<small>{has ? (has.old ? 'Newer than in this app' : 'In this app') : p.apps.length ? `In ${p.apps.map((a) => a.name).join(', ')}` : 'Not in an app yet'}</small></span></button></li>;
+          })}</ul>
+        </section>
+      )}
+      <section className="shelf">
+        <h2>Keep a part of {project.name}</h2>
+        <p className="soft">Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.</p>
+        <Composer placeholder="Like “the menu above the list”" onSend={(t) => go(cairvio.parts.make(project.path, t))} />
+      </section>
+      {part && (
+        <Large name={part.title} onClose={close}>
+          <div className="paper part">
+            <span className="face"><Shows part={part} /></span>
+            <h2>{part.title}</h2>
+            <p>{part.description}</p>
+            <dl>
+              {part.apps.length > 0 && <><dt>Used in</dt><dd>{part.apps.map((a) => `${a.name}${a.old ? ' (an older version)' : ''}`).join(', ')}</dd></>}
+              {part.from && <><dt>Comes from</dt><dd>{part.from}</dd></>}
+              {part.plugin && <><dt>In the plugin</dt><dd>{part.plugin}</dd></>}
+              {part.needs.length > 0 && <><dt>Brings along</dt><dd>{part.needs.map((n) => now.shelf.find((p) => p.name === n)?.title ?? n).join(', ')}</dd></>}
+              <dt>Version</dt><dd>{part.version}</dd><dt>Licence</dt><dd>{part.license}</dd>
+            </dl>
+            {why && <p className="notice" role="alert">{why}</p>}
+            {here && !here.old ? <p className="green has"><Icon name="ok" size={14} />{project.name} has it</p>
+              : here ? <button className="button main" disabled={busy} onClick={() => void go(cairvio.parts.use(project.path, part.name, '')).catch(() => undefined)}>Bring the newer one into {project.name}</button>
+                : <><h3>Use it in {project.name}</h3><Composer placeholder="Say where, like “to sort the list of routes”" onSend={(t) => go(cairvio.parts.use(project.path, part.name, t))} /></>}
+            {!part.plugin && (sure
+              ? <p className="choices"><span className="grow soft">Take it off your shelf? Apps that have it keep it.</span><button className="button" autoFocus onClick={() => setSure(false)}>Leave it</button><button className="button" disabled={busy} onClick={() => { close(); void act(() => cairvio.parts.drop(project.path, part.name)); }}>Take it off</button></p>
+              : <button className="link off" onClick={() => setSure(true)}>Take it off your shelf</button>)}
+          </div>
+        </Large>
+      )}
+    </div>
+  );
+}
+
+function Laid({ l, busy, onSession, onKeep, onNo }: { l: LaidPart; busy: boolean; onSession: (id: string) => void; onKeep: () => void; onNo: () => void }) {
+  const { part } = l;
+  return (
+    <li>
+      {part && <span className="face"><Shows part={part} /></span>}
+      <div className="grow">
+        <strong>{part?.title ?? l.id.split('/')[1]}</strong>
+        {part && <p className="soft">{part.description}</p>}
+        {part && <small className="dim">{[part.from && `From ${part.from}`, `Licence ${part.license}`, part.files.length === 1 ? 'One file' : `${part.files.length} files`, l.after && 'Follows the one on your shelf'].filter(Boolean).join(' · ')}</small>}
+        {l.why && <p className="amber"><Icon name="alert" size={14} />{l.why}</p>}
+        <div className="choices">
+          <button className="button quiet" onClick={() => onSession(l.session)}>Open the session</button><span className="grow" />
+          <button className="button" disabled={busy} onClick={onNo}>Not needed</button>
+          {!l.why && <button className="button main" disabled={busy} onClick={onKeep}>Put it on the shelf</button>}
+        </div>
+      </div>
+    </li>
+  );
+}

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'nod
 import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
@@ -49,6 +50,7 @@ import { caser } from '../engine/behave';
 import { replay, sweep } from '../engine/replay';
 import { practiceCaser } from '../engine/practice-behave';
 import { keeper } from '../engine/reuse';
+import { partsHint } from '../engine/parts';
 import { practiceKeeper } from '../engine/practice-scripts';
 import { screensOf } from '../engine/alike';
 import { splitOf } from '../engine/split';
@@ -78,6 +80,7 @@ import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { addPlugin, askPlugins, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
+import { handleParts } from './parts';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
@@ -114,6 +117,8 @@ const leaving = process.argv.includes('--leave'); // asked by the uninstaller
 const bin = app.isPackaged && !demo && !leaving ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
 /** The same Cairvio in a terminal. Without Node.js on the computer that is the command the exe put there. */
 const inTerminal = () => (ownNode() ? ['node', program] : ['cairvio']);
+/** What Cairvio keeps for this computer, like the plugins and parts. */
+const home = process.env.CAIRVIO_HOME || join(homedir(), '.cairvio');
 const notes = join(app.getPath('temp'), POINTED_FOLDER);
 const pointed = new Map<string, PointedAt>();
 let store: Store;
@@ -201,7 +206,7 @@ const tools: Tools = {
     pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv())),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), () => partsHint(home)),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -543,6 +548,7 @@ handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sess
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withMeasured(words, file);
 }) });
+handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {

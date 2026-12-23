@@ -71,6 +71,11 @@ async function main(rawArgs) {
     rest = rest.slice(1);
     rawArgs = ['--project', start, 'stop-points', ...rest];
   }
+  if (verb === 'parts') {
+    // the shelf belongs to the computer, so a project's pinned version has no say in it
+    const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
+    return (await import('../src/parts.mjs')).runPartsCli(rest, context);
+  }
   if (verb === 'new') {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/lifecycle.mjs')).runNewCli(rest, context);

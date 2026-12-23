@@ -16,6 +16,7 @@
 | Change settings or agent permissions | [Settings and hooks](#settings-and-hooks) |
 | Add UI, testing or deployment tools | [Optional modules](#optional-modules) |
 | Bring my own skills and tools | [Plugins](#plugins) |
+| Use a part of one app in another | [Parts for every app](#parts-for-every-app) |
 | Manage versions, recover or uninstall | [Installation and recovery](#installation-and-recovery) |
 
 ## Take a tour
@@ -238,6 +239,22 @@ cairvio plugin off recipes
 - **A plugin cannot loosen your protections.** The stop points and the gate never read plugins, and hooks or settings inside one are not used. A tool that runs a program is still a program on your computer: it can do what you can, so switch on only what you trust.
 - **Keys.** A tool on this computer starts without your keys, and an address or header can't ask for one. What stands in `mcp.json` is plain text, so don't put a key there.
 - An agent finds the skills with `cairvio skill list`, as `recipes:check`. The app gives the tools to its agents by itself. For an agent in a terminal, `cairvio plugin tools --json` prints how to start each one.
+
+## Parts for every app
+
+A part is a piece of an app that works on its own, like a menu or a date picker. Keep it once, and use it in every app you make.
+
+- **Keep one**: in the app under Collection, All my apps, say which part you want. An agent makes a loose copy, and you look at it before it goes on your shelf. Only your press puts it there.
+- **Use one**: open it there and say where you want it. Agents also see the names of your parts when they start, and can take one by themselves.
+- **The copy belongs to the app.** What an app changed in it is never overwritten. When a part gets a newer version, the Collection says which apps still have the older one.
+
+```sh
+cairvio parts                       # what is on the shelf
+cairvio parts take date-picker      # copies it into this project, with the parts it needs
+cairvio parts news                  # which parts here have a newer version
+```
+
+The colours and sizes of all parts stand in one `look.css` beside them. Your shelf is on this computer, in `~/.cairvio/plugins/my-parts`; earlier versions stay in `~/.cairvio/parts-before`.
 
 ## Installation and recovery
 

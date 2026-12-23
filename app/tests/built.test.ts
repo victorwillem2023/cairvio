@@ -15,7 +15,8 @@ function loaded(from: string, seen = new Set<string>()): Set<string> {
 }
 
 it('builds into a program that starts: no code of the kit in it looks for a file beside itself', () => {
-  const all = [...loaded(join(import.meta.dirname, '../src/main/index.ts'))];
+  const app = join(import.meta.dirname, '..');
+  const all = [...loaded(join(app, 'src/main/index.ts'))];
   expect(all.length).toBeGreaterThan(80);
-  expect(all.filter((f) => f.includes('payload') && readFileSync(f, 'utf8').includes('import.meta.url'))).toEqual([]);
+  expect(all.filter((f) => !f.startsWith(app) && /import\.meta\.(?:url|dirname|filename)|__dirname/.test(readFileSync(f, 'utf8')))).toEqual([]);
 });

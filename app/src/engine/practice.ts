@@ -14,6 +14,8 @@ import { LOOKS, STOP } from './practice-start';
 import { ACCEPTED, LISTED, NEW_SERVICE, OUTSIDE } from './practice-allow';
 import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-behave';
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
+import { takePart } from '../../../src/parts.mjs';
+import { layPracticePart } from './practice-parts';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -391,6 +393,19 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Write', { file_path: 'scripts/closed-paths.mjs', content: CLOSED_KEPT });
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('ok   tests (8.0s)'));
       yield* talk(`It stands with the scripts of your app now. You fill in the place, and it says which paths are closed.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
+      yield done();
+    } else if (/^Make a loose copy of a part/.test(text)) {
+      yield* use('Read', { file_path: 'src/web/list.ts' });
+      layPracticePart(/^- Put it in (.+?), in a folder/m.exec(text)![1]!);
+      yield* use('Write', { file_path: 'RouteCard.tsx' });
+      yield* talk('The route card stands on its own now, and works outside this app too. It waits under Collection, All my apps, where you look at it and decide.');
+      yield done();
+    } else if (/cairvio parts take [a-z]/.test(text)) {
+      const name = /cairvio parts take ([a-z0-9-]+)/.exec(text)![1]!;
+      const { dir } = takePart(process.env.CAIRVIO_HOME ?? '', options.cwd ?? '', name);
+      yield* use('Bash', { command: `cairvio parts take ${name}`, description: 'Copy the part from your shelf' }, `${name} is in ${dir}/${name}`);
+      yield* use('Edit', { file_path: `${dir}/look.css`, old_string: '#20241f', new_string: 'var(--water)' });
+      yield* talk('The part is in this app now, in this app’s own colours.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
       yield done();
     } else if (/^Make room first/.test(text)) {
       yield* use('Read', { file_path: 'src/routes/options.ts' });

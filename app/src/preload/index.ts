@@ -113,6 +113,15 @@ const api: Api = {
     back: () => ipcRenderer.invoke('backup-back'),
     onChange: on('backup'),
   },
+  parts: {
+    list: (project) => ipcRenderer.invoke('parts', project),
+    laid: (project) => ipcRenderer.invoke('parts-laid', project),
+    use: (project, name, where) => ipcRenderer.invoke('part-use', project, name, where),
+    make: (project, words) => ipcRenderer.invoke('part-make', project, words),
+    keep: (project, id, print) => ipcRenderer.invoke('part-keep', project, id, print),
+    no: (project, id) => ipcRenderer.invoke('part-no', project, id),
+    drop: (project, name) => ipcRenderer.invoke('part-drop', project, name),
+  },
   plugins: {
     list: (project) => ipcRenderer.invoke('plugins', project),
     add: (project) => ipcRenderer.invoke('plugin-add', project),

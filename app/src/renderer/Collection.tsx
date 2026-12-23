@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { Drawing, Look, Made, MadeBy, Project } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
+import { Parts } from './Parts';
 import { IdeasShelf } from './Spike';
 import { Sheet } from './Studio';
 import { versionsIn } from './versions';
@@ -21,6 +22,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const [looks, setLooks] = useState<Look[]>([]);
   const [kind, setKind] = useState<Kind | null>(null);
   const [open, setOpen] = useState<Open | 'looks' | null>(null);
+  const [shared, setShared] = useState(false);
   useEffect(() => {
     let here = true;
     void cairvio.made.list(project.path).then((l) => { if (here) setAll(l); });
@@ -47,8 +49,9 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const now = looks.at(-1);
   return (
     <main className="main">
-      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1></header>
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1><div className="switch whose" role="group" aria-label="Of"><button aria-pressed={!shared} onClick={() => setShared(false)}>This project</button><button aria-pressed={shared} onClick={() => setShared(true)}>All my apps</button></div></header>
       <div className="scroll"><div className="column wide">
+        {shared ? <Parts project={project} onSession={onSession} /> : <>
         {!all && <p className="thinking soft"><span className="spin" />Looking for what was made</p>}
         {all && !kinds.length && <p className="soft">Pictures, plans you approved, drawings and pages show up here as the work goes on.</p>}
         {kinds.length > 1 && (
@@ -82,6 +85,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
             <ul>{groups.map((g) => <li key={g.at(-1)!.id}><Tile by={by} things={g} onPress={press} /></li>)}</ul>
           </section>
         ))}
+        </>}
       </div></div>
       {open === 'looks' ? (
         <Large name="Your taste" onClose={() => setOpen(null)}>
@@ -107,7 +111,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   );
 }
 
-function Large({ name, beside, onClose, children }: { name: string; beside?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function Large({ name, beside, onClose, children }: { name: string; beside?: ReactNode; onClose: () => void; children: ReactNode }) {
   return (
     <div className="big sheet" role="dialog" aria-label={name} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="choices">{beside}<button className="button" autoFocus onClick={onClose}>Close</button></div>

@@ -6,6 +6,7 @@ export const COMMANDS = new Map([
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
   ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
+  ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
 
   // Active standalone commands
   ['status', { summary: 'Show project and worktree status', usage: 'status [--commands]', status: 'ready' }],
@@ -128,6 +129,6 @@ export function formatHelp(version) {
   lines.push('  --version                       Print the bundled version');
   lines.push('  help                            Show this help');
   lines.push('', 'Aliases: gate:all, gate:ship, -h, --help, -v, --version');
-  lines.push('Outside Git: help, --version, setup, new');
+  lines.push('Outside Git: help, --version, setup, new, parts');
   return lines.join('\n');
 }

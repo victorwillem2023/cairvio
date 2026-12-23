@@ -48,7 +48,7 @@ const wholeProject = (change: (d: Doc) => void) => wholeIn(join(project(change),
 
 describe('whether work may start in Antigravity', () => {
   it('counts only stop points that are whole', () => {
-    expect(stopsHere(project())).toBe(true);
+    expect(stopsHere(project(), temp())).toBe(true);
     expect(stopsHere(temp(), temp())).toBe(false);
     expect(wholeProject((d) => { d['stop-points'].enabled = false; })).toBe(false);
     expect(wholeProject((d) => { d['stop-points'].PreInvocation = []; })).toBe(false);
@@ -59,7 +59,8 @@ describe('whether work may start in Antigravity', () => {
   });
 
   it('stops a guarded project without them, and a person who is not signed in', async () => {
-    const agent = (code: number, guarded: boolean, env = {}) => antigravity(() => ends(code), () => guarded, env).blocked!;
+    // a home of its own: this computer can have the stop points for everything
+    const agent = (code: number, guarded: boolean, env = {}) => antigravity(() => ends(code), () => guarded, env, temp()).blocked!;
     expect(await agent(0, true)(temp())).toBe('hooks');
     expect(await agent(0, true)(project())).toBeNull();
     expect(await agent(0, false)(temp())).toBeNull();

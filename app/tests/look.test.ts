@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -48,6 +48,8 @@ async function other(from?: string, at = 0) {
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), s = createServer().listen(at, '127.0.0.1');
   const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
   await new Promise((r) => { s.close(r); });
+  // a project of its own; one that runs from elsewhere says nothing about where
+  if (!from) mkdirSync(join(dir, '.git'));
   put(dir, 'server.mjs', "import { createServer } from 'http'; createServer((q, r) => r.end('OTHER PROJECT PRIVATE')).listen(process.env.PORT, '127.0.0.1');");
   const ran = spawn(process.execPath, [join(dir, 'server.mjs')], { cwd: from ?? dir, env: { ...process.env, PORT: String(port) } });
   ends.push(() => ran.kill());
@@ -88,7 +90,8 @@ describe('another project on the same port', () => {
   it('leaves the port of the folder free, and lets a talk use what runs there from this folder', async () => {
     const { dir, shop, see, info, speak } = app(), o = await other();
     expect([await runsIn(o.url, o.dir), await runsIn(o.url, dir), await runsIn('http://127.0.0.1:9/', dir)]).toEqual([true, false, false]);
-    const own = await shop.start('first', dir, way);
+    // Windows only knows how it was started, so the folder is in the command
+    const own = await shop.start('first', dir, { command: `node --watch "${join(dir, 'server.mjs')}"` });
     if (!('url' in own)) throw Error(own.why);
     mkdirSync(join(dir, '.cairvio')); put(dir, '.env', `PORT=${new URL(own.url).port}\n`);
     const talk = await shop.start('talk', dir, way);
@@ -158,10 +161,11 @@ describe('another project on the same port', () => {
 
   it('knows a folder with letters of any language', async () => {
     const o = await other(), dir = join(o.dir, 'René 日本');
-    put(dir, 'a.js', '');
+    // Windows only knows the command, so the folder has to be in it
+    put(dir, 'server.mjs', readFileSync(join(o.dir, 'server.mjs'), 'utf8'));
     const s = createServer().listen(0, '127.0.0.1'), port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
     await new Promise((r) => { s.close(r); });
-    const ran = spawn(process.execPath, [join(o.dir, 'server.mjs')], { cwd: dir, env: { ...process.env, LC_ALL: 'C', PORT: String(port) } });
+    const ran = spawn(process.execPath, [join(dir, 'server.mjs')], { cwd: dir, env: { ...process.env, LC_ALL: 'C', PORT: String(port) } });
     ends.push(() => ran.kill());
     await vi.waitFor(async () => { await fetch(`http://127.0.0.1:${port}/`); }, { timeout: 5000 });
     expect(await runsIn(`http://127.0.0.1:${port}/`, dir)).toBe(true);
@@ -185,6 +189,8 @@ describe('another project on the same port', () => {
     // ordinary ways to start one that name no folder: nobody can tell, and that is no other project
     for (const [command, name] of [['node server.js'], ['node --watch server.js'], ['python -m http.server', 'python.exe'], ['target\\debug\\app.exe', 'app.exe'], ['"/usr/lib/docker/backend"', 'com.docker.backend.exe']] as const) expect(says(one(command, undefined, name)), command).toEqual(['unknown', 'unknown', 'unknown']);
     expect(says(one('node src/server.js', `cmd /c "${main}"`))).toEqual(['unknown', 'unknown', 'unknown']);
+    // Cairvio's own program above it, started from the code of another project
+    expect(startedIn(3, [{ pid: 3, above: process.pid, name: 'node.exe', command: `node "${join(main, 'src/server.js')}"` }, { pid: process.pid, above: 1, name: 'node.exe', command: `node "${join(else_, 'src/server.js')}"` }], main)).toBe('mine');
     expect(says(one(`php -S localhost:8000 -t "${main}"`, undefined, 'php.exe'))).toEqual(['mine', 'other', 'other']);
     // a name with a loose %
     expect(says(one(`node file://${main}/100%.js "${join(main, 'src/server.js')}"`))).toEqual(['mine', 'other', 'other']);
@@ -222,7 +228,7 @@ describe('where a picture comes from', () => {
     const s = createServer().listen(0), port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
     await new Promise((r) => { s.close(r); });
     mkdirSync(join(dir, '.cairvio')); put(dir, '.env', `PORT=${port}\n`);
-    const ran = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...process.env, PORT: String(port) } });
+    const ran = spawn(process.execPath, [join(dir, 'server.mjs')], { cwd: dir, env: { ...process.env, PORT: String(port) } });
     ends.push(() => ran.kill());
     await rest(600); await speak(); put(dir, 'src/page.js', 'NEW');
     expect(await see.after(info, { ...nothing, url: `http://127.0.0.1:${port}/` }, none)).toBeNull();

@@ -36,7 +36,8 @@ export function startedIn(pid: number, all: Process[], folder: string): Whose {
   const byPid = new Map(all.map((p) => [p.pid, p])), roots = new Set<string>(), borrowed = new Set<string>();
   let silent = false;
   for (let at = byPid.get(pid), n = 0; at && n < 20; at = byPid.get(at.above), n++) {
-    if ((n > 0 && !RUNNER.test(at.name)) || AGENT.test(at.command)) break;
+    // Cairvio itself, also when it runs from its own code, says nothing about the app it started
+    if ((n > 0 && (at.pid === process.pid || !RUNNER.test(at.name))) || AGENT.test(at.command)) break;
     const launched = launchedIn(at.command);
     if (launched !== undefined) { const from = real(launched); return from === null ? 'unknown' : ranIn(from, folder); }
     if (silent) continue;

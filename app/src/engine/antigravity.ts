@@ -45,13 +45,13 @@ export function wholeIn(file: string): boolean {
 export const stopsHere = (folder: string, home = homedir()) => wholeIn(join(folder, '.agents', 'hooks.json')) || wholeIn(join(home, '.gemini', 'config', 'hooks.json'));
 
 /** `guarded`: whether this project counts on Cairvio's stop points. */
-export function antigravity(find: () => Program, guarded: (project: string) => boolean = () => false, env: NodeJS.ProcessEnv = process.env): AcpAgent {
+export function antigravity(find: () => Program, guarded: (project: string) => boolean = () => false, env: NodeJS.ProcessEnv = process.env, home = homedir()): AcpAgent {
   return {
     find,
     args: ['acp'],
     name: 'Antigravity',
     blocked: async (cwd) => {
-      if (guarded(cwd) && !stopsHere(cwd)) return 'hooks';
+      if (guarded(cwd) && !stopsHere(cwd, home)) return 'hooks';
       // with a key or Google Cloud's own sign-in nobody has to be signed in here; it says itself when that fails
       if (env.GEMINI_API_KEY || env.AGY_ADC_AUTH) return null;
       return await signedIn(find(), env) === false ? 'authentication_failed' : null;

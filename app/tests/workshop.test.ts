@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { folderOf, readChanges } from '../src/engine/changes';
 import { answers } from '../src/engine/live';
 import { withBeside, withoutPointed, withPointed } from '../src/engine/pointed';
@@ -121,12 +121,13 @@ describe('a talk beside the open app', () => {
     const dir = project({ scripts: { dev: 'node server.mjs' } });
     mkdirSync(join(dir, '.cairvio'));
     const first = new Workshop(() => process.env, 8000);
-    const free = await first.start('s', dir, wayOf(dir)!) as { url: string };
+    onTestFinished(() => first.stopAll());
+    // Windows only knows how it was started, so there it is only known when the folder is in the command
+    const free = await first.start('s', dir, process.platform === 'win32' ? { command: `node "${join(dir, 'server.mjs')}"` } : wayOf(dir)!) as { url: string };
     writeFileSync(join(dir, '.env'), `PORT=${new URL(free.url).port}\n`);
     expect(await shop.start('t', dir, { command: 'node -e "process.exit(1)"' })).toEqual({ url: free.url });
     shop.stop('t');
     expect(await answers(free.url)).toBe(true);
-    first.stopAll();
   });
   it('tells which app ended, so nothing goes on leading to it', async () => {
     const gone: string[] = [], one = new Workshop(() => process.env, 8000, (url) => gone.push(url));

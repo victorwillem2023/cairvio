@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -215,6 +216,8 @@ describe('what the person does with a change they asked for', () => {
   }, 60_000);
 });
 
+// the program's own Node can run an enum; one that only takes the types away can't
+const enums = (() => { try { return !!stripTypeScriptTypes('enum A { B }', { mode: 'transform' as 'strip' }); } catch { return false; } })();
 describe('really running it', () => {
   let dir = '';
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir, encoding: 'utf8' }).trim();
@@ -227,7 +230,7 @@ describe('really running it', () => {
       'tsconfig.json': '{ // short names\n "compilerOptions": { "paths": { "@/*": ["./src/*"] }, } }',
       '.gitignore': 'node_modules', 'node_modules/sizes/package.json': '{ "name": "sizes", "version": "1.0.0", "main": "index.js" }', 'node_modules/sizes/index.js': 'module.exports.most = process.env.SIZES_MOST ?? 100;',
       'src/limit.ts': 'export const LIMIT: number = 25;',
-      'src/a.ts': "import { most } from 'sizes';\nimport { LIMIT } from '@/limit';\nenum Size { Short = 'Short', Long = 'Long' }\nexport const size = (km: number): string => (km > LIMIT ? Size.Long : Size.Short);\nexport const top = () => most;\n",
+      'src/a.ts': "import { most } from 'sizes';\nimport { LIMIT } from '@/limit';\n" + (enums ? "enum Size { Short = 'Short', Long = 'Long' }\n" : "const Size = { Short: 'Short', Long: 'Long' };\n") + "export const size = (km: number): string => (km > LIMIT ? Size.Long : Size.Short);\nexport const top = () => most;\n",
       'src/odd.mjs': `import { readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import net from 'node:net';

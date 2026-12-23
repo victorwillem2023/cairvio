@@ -43,17 +43,16 @@ export function piecesOf(s: Start): Piece[] {
 /** A folder name from the name of the app. */
 export const folderFor = (name: string) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 
-/** The version the project gets: the look the person picked, or what it became when they changed it in the studio afterwards. */
-export function chosen(s: Start, d: Drawing): Version | undefined {
-  if (!s.picked) return undefined;
-  let now = d.rounds.flatMap((r) => r.versions).find((v) => v.id === s.picked!.version);
-  // a change to another look doesn't count: that one was only looked at
-  const line = new Set([s.picked.version]);
-  for (const r of d.rounds.slice(s.picked.rounds)) {
+/** A version and what became of it, oldest first: every change to it, and every change to one of those. `after`: only rounds from there on count. */
+export function lineOf(d: Drawing, id: string, after = 0): Version[] {
+  const first = d.rounds.flatMap((r) => r.versions).find((v) => v.id === id);
+  if (!first) return [];
+  const line = [first];
+  for (const r of d.rounds.slice(after)) {
     const v = r.versions[0];
-    if (r.three || !v || (r.from && !line.has(r.from))) continue;
-    line.add(v.id);
-    now = v;
+    if (!r.three && v && r.from && line.some((x) => x.id === r.from)) line.push(v);
   }
-  return now;
+  return line;
 }
+/** The version the project gets: the look the person picked, or what it became when they changed it in the studio afterwards. A change to another look doesn't count: that one was only looked at. */
+export const chosen = (s: Start, d: Drawing): Version | undefined => (s.picked ? lineOf(d, s.picked.version, s.picked.rounds).at(-1) : undefined);

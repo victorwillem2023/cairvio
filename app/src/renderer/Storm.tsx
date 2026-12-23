@@ -6,6 +6,7 @@ import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
 import { TRIED, useTried } from './Spike';
+import { Sketching } from './Sketching';
 import { said, Sheet } from './Studio';
 import './storm.css';
 
@@ -294,7 +295,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing 
               >
                 <div className="in" style={t.at > opened.current ? ({ '--dx': `${(born?.x ?? t.x) - t.x}px`, '--dy': `${(born?.y ?? t.y) - t.y}px`, animationName: 'born' } as CSSProperties) : undefined}>
                   {t.odd && <span className="tag">A strange one</span>}
-                  {d && <span className="sketch">{v ? <Sheet d={d} v={v} /> : d.state === 'drawing' ? <><span className="spin" /><small>{d.doing ?? 'Drawing it'}</small></> : <small className="amber">The sketch stopped. Try it again.</small>}</span>}
+                  {d && <span className="sketch">{v ? <Sheet d={d} v={v} /> : d.state === 'drawing' ? <><Sketching /><small>{d.doing ?? 'Drawing it'}</small></> : <small className="amber">The sketch stopped. Try it again.</small>}</span>}
                   <strong>{t.text}</strong>
                   {t.more && <p>{t.more}</p>}
                   {went && <button className={`went ${went.tone}`} onClick={() => onSession(t.went!.session)}><Icon name={went.icon} size={14} />{went.says}</button>}

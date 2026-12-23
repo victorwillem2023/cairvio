@@ -8,9 +8,11 @@ import { FromApp } from './FromApp';
 import { filmOf } from './film';
 import { Icon } from './Icon';
 import { TAKES } from '../shared/like';
+import { comesUp, openedOn, roundWith } from './easel';
 import { Pixels } from './Pixels';
 import { Ask, leaveNote, Notes, said } from './Notes';
 import { Timeline } from './Reel';
+import { Sketching } from './Sketching';
 import { Stage, viewOf } from './Stage';
 
 const { cairvio } = window;
@@ -48,7 +50,7 @@ export function Studio({ project, first = null, kind = null, onSession }: { kind
             <h2>Your drawings</h2>
             <ul>{all.map((d) => (
               <li key={d.id}><button className="tile" onClick={() => setOpenId(d.id)}>
-                <span className="face">{d.rounds.at(-1)?.versions[0] ? <Sheet d={d} v={d.rounds.at(-1)!.versions[0]!} /> : d.state === 'drawing' ? <span className="spin" /> : <Icon name="studio" size={26} />}</span>
+                <span className="face">{d.rounds.at(-1)?.versions[0] ? <Sheet d={d} v={d.rounds.at(-1)!.versions[0]!} /> : d.state === 'drawing' ? <Sketching /> : <Icon name="studio" size={26} />}</span>
                 <span className="name">{d.name}{d.state === 'drawing' ? <small className="blue">Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
               </button></li>
             ))}</ul>
@@ -117,7 +119,7 @@ function Still({ src, name }: { src: string; name: string }) {
 export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first }: { use?: string; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
   const last = d.rounds.at(-1);
   const [picked, setPicked] = useState<string | null>(first ?? (last && !last.three ? last.versions[0]?.id ?? null : null));
-  const [round, setRound] = useState(last?.id);
+  const [round, setRound] = useState(first ? roundWith(d, first) : last?.id);
   const [light, setLight] = useState<'day' | 'night' | 'sun'>('day');
   const dark = light === 'night';
   const [on, setOn] = useState<'both' | 'browser' | 'phone'>('both');
@@ -130,12 +132,24 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   // A new round comes into view by itself: three beside each other, or the one that was changed.
-  const seen = useRef(last?.id);
+  const seen = useRef(openedOn(d)), before = useRef<string | null>(null);
   useEffect(() => {
-    if (!last || last.id === seen.current) return;
-    if (last.three) { seen.current = last.id; setRound(last.id); setPicked(null); }
-    else if (last.versions[0]) { seen.current = last.id; setRound(last.id); setPicked(last.versions[0].id); }
-  }, [last]);
+    // three that came to nothing are gone again: back to what was open, not on to something older
+    if (seen.current && !d.rounds.some((r) => r.id === seen.current)) {
+      seen.current = openedOn(d);
+      const was = picked ?? before.current;
+      if (was) { setPicked(was); setRound(roundWith(d, was)); }
+      return;
+    }
+    const comes = comesUp(d, seen.current);
+    if (!comes) return;
+    seen.current = comes.round;
+    before.current = comes.version ? null : picked;
+    setRound(comes.round);
+    setPicked(comes.version);
+  }, [d]);
+  /** The change that is asked for but not drawn yet, and the version it is made on. */
+  const coming = drawing && last && !last.three && !last.versions.length ? last : null;
 
   const shown = d.rounds.find((r) => r.id === round) ?? last;
   const v = d.rounds.flatMap((r) => r.versions).find((x) => x.id === picked);
@@ -160,13 +174,13 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
         {v && onUse ? <button className="button main" disabled={drawing || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
       </header>
-      {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
+      {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} changing={coming?.from === v.id} onTrouble={setWhy} />
         : (
           <div className="scroll"><div className="column wide">
             <ul className={`versions ${d.shape === 'own' ? 'own-size' : d.shape}`}>
               {(shown?.three || !shown ? ['A', 'B', 'C'] : [shown.versions[0]?.letter ?? 'A']).map((letter) => {
                 const x = shown?.versions.find((y) => y.letter === letter);
-                if (!x) return drawing && shown === last ? <li key={letter} className="waiting" style={{ aspectRatio: `${mainSize(d).width} / ${mainSize(d).height * (d.shape === 'screen' ? SHARE : 1)}` }}><span className="spin" /></li> : null;
+                if (!x) return drawing && shown === last ? <li key={letter} className="waiting" style={{ aspectRatio: `${mainSize(d).width} / ${mainSize(d).height * (d.shape === 'screen' ? SHARE : 1)}` }}><Sketching /></li> : null;
                 return <li key={letter}><button onClick={() => setPicked(x.id)}><Sheet d={d} v={x} dark={dark} /><span className="words"><strong>{x.name}</strong><span className="soft">{x.idea}</span></span></button></li>;
               })}
             </ul>
@@ -178,7 +192,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
           <ol className="rounds" aria-label="What you had">
             {d.rounds.map((r) => (
               <li key={r.id} className={r.id === shown?.id ? 'here' : ''} title={r.asked}>
-                <button onClick={() => { setRound(r.id); setPicked(r.three ? null : r.versions[0]?.id ?? null); }}><span className="name">{r.asked}</span></button>
+                <button disabled={r === coming} onClick={() => { setRound(r.id); setPicked(r.three ? null : r.versions[0]?.id ?? null); }}>{r === coming && <span className="spin" />}<span className="name">{r.asked}</span></button>
               </li>
             ))}
           </ol>
@@ -198,7 +212,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
 }
 
 /** One version, alive: click a part and change it yourself, or say what should change. */
-function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Version; dark: boolean; sun: boolean; on: 'both' | 'browser' | 'phone'; drawing: boolean; onTrouble: (why: string) => void }) {
+function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawing; v: Version; dark: boolean; sun: boolean; on: 'both' | 'browser' | 'phone'; drawing: boolean; /** A change to this version is being drawn. */ changing: boolean; onTrouble: (why: string) => void }) {
   const room = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const frames = useRef<(HTMLIFrameElement | null)[]>([]);
@@ -280,7 +294,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
     <div className="desk">
       <div className="room canvas" ref={room} style={{ gap }}>
         {fit > 0 && pages.map(([size, scale], i) => scale > 0 && (
-          <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
+          <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''} ${changing ? 'changing' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
             <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
           </span>
         ))}

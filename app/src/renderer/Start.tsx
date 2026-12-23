@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Drawing, Project, Start as Started, Taste } from '../shared/types';
-import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
+import { chosen, firstOf, folderFor, lineOf, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { Along, Say } from './Say';
+import { Sketching } from './Sketching';
 import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
@@ -28,12 +29,15 @@ const [WIDE, TALL] = [196, 58];
 /** The parts of an app that isn't there yet. It grows with the answers. */
 export function Fits({ s }: { s: Started }) {
   const pieces = piecesOf(s);
-  const known = useRef(new Set<string>());
-  const fresh = pieces.filter((p) => !known.current.has(`${p.id} ${p.name}`)).map((p) => p.id);
+  // only what comes in while you look at it lights up
+  const known = useRef<Set<string> | null>(null);
+  const fresh = pieces.filter((p) => known.current && !known.current.has(`${p.id} ${p.name}`)).map((p) => p.id);
   useEffect(() => { known.current = new Set(pieces.map((p) => `${p.id} ${p.name}`)); });
   const mid = (p: Place): [number, number] => [AT[p][0] + WIDE / 2, AT[p][1] + TALL / 2];
+  // the lower row only takes room when there is something in it
+  const tall = Math.max(...pieces.map((p) => AT[p.id][1])) + TALL + 22;
   return (
-    <svg className="fits" viewBox="0 0 720 226" role="img" aria-label={pieces.map((p) => `${p.name}: ${p.does}`).join('. ')}>
+    <svg className="fits" viewBox={`0 ${34 - 22} 720 ${tall - 12}`} role="img" aria-label={pieces.map((p) => `${p.name}: ${p.does}`).join('. ')}>
       <g className="lines">{pieces.flatMap((p) => p.uses.map((u) => {
         const [[x1, y1], [x2, y2]] = [mid(p.id), mid(u)];
         const [from, to] = [x1 + WIDE / 2, x2 - WIDE / 2];
@@ -80,10 +84,20 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const look = d ? chosen(s, d) : undefined;
   const round = d?.rounds.filter((r) => r.three).at(-1);
   const drawing = d?.state === 'drawing';
-  // what is new comes into view by itself
-  const end = useRef<HTMLDivElement>(null);
-  const at = [Object.keys(s.answers).length, s.path, round?.id, look?.id, !!s.taste, s.why].join();
-  useEffect(() => { const t = setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 80); return () => clearTimeout(t); }, [at]);
+  const changes = d?.rounds.filter((r) => !r.three) ?? [];
+  // what is new comes into view by itself; back from a look up close without news, the page is where it was
+  const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
+  const at = [Object.keys(s.answers).length, s.path, round?.id, changes.at(-1)?.id, look?.id, !!s.taste, s.why].join();
+  const open = (version: string) => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; setCloser(version); };
+  useEffect(() => {
+    if (closer) return;
+    const was = left.current;
+    left.current = null;
+    if (was && scroller.current) scroller.current.scrollTop = was.top;
+    if (was?.at === at) return;
+    const t = setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 80);
+    return () => clearTimeout(t);
+  }, [at, closer]);
 
   if (d && closer) {
     return <Easel key={closer} d={d} first={closer} onBack={() => setCloser(null)} onSession={onSession} onUse={(v) => { run(cairvio.starting.pick(s.id, v)); setCloser(null); }} />;
@@ -91,7 +105,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   return (
     <main className="main">
       <header className="top"><h1>{s.name && s.path ? s.name : 'New project'}</h1>{!s.path && <button className="button quiet" disabled={!!s.doing} onClick={() => { cairvio.starting.drop(s.id).then(onGone, (e) => setWhy(said(e))); }}>Throw it away</button>}</header>
-      <div className="scroll"><div className="column birth">
+      <div className="scroll" ref={scroller}><div className="column birth">
         <div className="you"><p>{s.words}</p></div>
         <ol>
           <Moment icon="talk" title="A few questions first" side="About you and the app, never about technology">
@@ -105,19 +119,28 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
           {s.path && (round || drawing) && (
             <Moment icon="studio" title={(d?.rounds.filter((r) => r.three).length ?? 0) > 1 ? 'Three other looks' : 'Three looks'} side="The same screen each time">
               <ul className="versions">{['A', 'B', 'C'].map((letter) => {
-                const v = round?.versions.find((x) => x.letter === letter);
-                if (!v || !d) return drawing && <li key={letter} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><span className="spin" /></li>;
-                const mine = s.picked && d.rounds.some((r) => r.versions.some((x) => x.id === s.picked!.version)) && s.picked.version === v.id;
+                const drawn = round?.versions.find((x) => x.letter === letter);
+                if (!drawn || !d) return drawing && round === d.rounds.at(-1) && <li key={letter} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><Sketching /></li>;
+                // a look that was changed shows what it became, or what was picked of it
+                const line = lineOf(d, drawn.id), mine = !!look && line.some((x) => x.id === look.id), v = mine ? look : line.at(-1)!;
                 return (
                   <li key={letter} className={mine ? 'mine' : ''}>
-                    <button onClick={() => setCloser(v.id)} disabled={!!s.taste} aria-label={`Look at ${v.name} up close`}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong><span className="soft">{v.idea}</span></span></button>
+                    <button onClick={() => open(v.id)} disabled={!!s.taste} aria-label={`Look at ${v.name} up close`}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong>{v !== drawn && <span className="blue">Changed: {d.rounds.find((r) => r.versions.includes(v))?.asked}</span>}<span className="soft">{v.idea}</span></span></button>
                     {!s.taste && <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>}
                   </li>
                 );
               })}</ul>
             </Moment>
           )}
-          {d && look && !s.taste && <Moment icon="app" title="Your first screen" side={look.name}><button className="look-of" onClick={() => setCloser(look.id)} aria-label="Look at it up close"><Sheet d={d} v={look} /></button></Moment>}
+          {d && changes.length > 0 && (
+            <Moment icon="talk" title="What you asked to change" side="Click one to see it">
+              <ul className="said-so">{changes.map((r) => {
+                const v = r.versions[0], from = d.rounds.flatMap((x) => x.versions).find((x) => x.id === r.from);
+                return <li key={r.id}><button disabled={!v || !!s.taste} onClick={() => v && open(v.id)}><span className="face">{v ? <Sheet d={d} v={v} /> : <Sketching />}</span><span className="words"><strong>{r.asked}</strong><span className="soft">{v ? v.name : `${d.doing ?? 'Starting'}${from ? `, on ${from.name}` : ''}`}</span></span></button></li>;
+              })}</ul>
+            </Moment>
+          )}
+          {d && look && !s.taste && <Moment icon="app" title="Your first screen" side={look.name}><button className="look-of" onClick={() => open(look.id)} aria-label="Look at it up close"><Sheet d={d} v={look} /></button></Moment>}
           {s.taste && <Moment icon="light" title="Your taste" side="Every new screen starts from this"><div className="frame"><TasteCard taste={s.taste} /></div></Moment>}
           {s.taste && d && look && <Moment icon="app" title="Your first screen" side={look.name}><div className="look-of"><Sheet d={d} v={look} /></div></Moment>}
           {s.taste && s.cards && (

@@ -69,6 +69,26 @@ describe('the drawing agent', () => {
     expect(answers[2]).toMatchObject({ isError: true });
   });
 
+  it('makes one change to a page without reading the whole project first, and can put the sentence about it right', async () => {
+    const said: string[] = [], shown: Sheet[] = [], given: { prompt: string; options?: Options }[] = [];
+    const draw = drawer(async function* (w) {
+      given.push(w);
+      const tools = (w.options!.mcpServers!.easel as unknown as { instance: { _registeredTools: Record<string, { handler: (a: unknown, x: unknown) => Promise<unknown> }> } }).instance._registeredTools;
+      await tools.fix!.handler({ letter: 'B', changes: [{ find: 'grass', replace: 'lava' }], idea: ' Orange is what you must not touch. ' }, {});
+      await tools.fix!.handler({ letter: 'B', changes: [{ find: 'lava', replace: 'hot lava' }] }, {});
+      yield { type: 'result', subtype: 'success', is_error: false } as never;
+    });
+    const work = { folder: '/p', shape: 'screen' as const, words: 'make the floor lava', notes: [], stop: new AbortController(), show: async (s: Sheet) => { shown.push(s); return []; }, doing: (d: string) => said.push(d), from: { letter: 'B', name: 'Track', idea: 'Green is ground.', html: page('<p>grass</p>') } };
+    await draw({ ...work, three: false });
+    expect(shown.map((s) => [s.name, s.idea, /<p>(.*)<\/p>/.exec(s.html)![1]])).toEqual([['Track', 'Orange is what you must not touch.', 'lava'], ['Track', 'Orange is what you must not touch.', 'hot lava']]);
+    expect(said[0]).toBe('Working out the change');
+    expect(given[0]!.options!.effort).toBe('medium');
+    expect(given[0]!.prompt).not.toContain('First look at the app');
+    // three new versions of it, or a whole new drawing, do look at the project
+    expect(drawPrompt({ ...work, three: true })).toContain('First look at the app');
+    expect(drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true })).toContain('First look at the app');
+  });
+
   it('counts a repair as the same version, not as the next one', async () => {
     const said: string[] = [];
     const draw = drawer(async function* ({ options }) {

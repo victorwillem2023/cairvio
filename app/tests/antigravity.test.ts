@@ -29,6 +29,8 @@ describe('Antigravity on this computer', () => {
     expect(findAntigravity({ Path: path, LOCALAPPDATA: local }, true)).toEqual({ command: installed, args: [] });
     writeFileSync(join(path, 'agy.exe'), '');
     expect(findAntigravity({ Path: path, LOCALAPPDATA: local }, true)?.command).toBe(join(path, 'agy.exe'));
+    // elsewhere a path is split at ":", which a folder on Windows has in it
+    if (process.platform === 'win32') return;
     writeFileSync(join(path, 'agy'), '');
     chmodSync(join(path, 'agy'), 0o755);
     expect(findAntigravity({ PATH: path }, false)?.command).toBe(join(path, 'agy'));

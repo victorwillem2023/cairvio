@@ -174,7 +174,7 @@ export const practiceTester = (pace = 1600): Tester => async ({ promises = [] })
 export function practiceDrawer(pace = 1100): Drawer {
   const rest = () => new Promise((r) => setTimeout(r, pace));
   return async (w) => {
-    w.doing(w.looks ? 'Thinking of three looks' : 'Looking at your app');
+    w.doing(w.looks ? 'Thinking of three looks' : w.from && !w.three ? 'Working out the change' : 'Looking at your app');
     await rest();
     const sheets = w.shape === 'scene' ? w.style === 'cartoon' ? CARTOON : ROOMS : w.shape === 'sprite' ? SPRITES : w.shape === 'own' ? POSTERS : w.shape === 'video' ? VIDEOS : w.shape === 'music' ? SONGS : SKETCHES;
     for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {

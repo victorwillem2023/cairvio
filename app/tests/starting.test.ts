@@ -8,8 +8,9 @@ import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
-import { chosen, folderFor, nextQuestion, piecesOf } from '../src/shared/starting';
-import type { Start } from '../src/shared/types';
+import { comesUp, openedOn, roundWith } from '../src/renderer/easel';
+import { chosen, folderFor, lineOf, nextQuestion, piecesOf } from '../src/shared/starting';
+import type { Drawing, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-start-'));
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -90,6 +91,33 @@ test('a change to a look that was only looked at is not the look of the project'
   const s = about(ALL, { picked: { version: 'a', rounds: 1 } });
   expect(chosen(s, d(round('2', ['b2'], 'b')))!.id).toBe('a');
   expect(chosen(s, d(round('2', ['a2'], 'a'), round('3', ['b2'], 'b'), round('4', ['a3'], 'a2')))!.id).toBe('a3');
+});
+
+test('a look that was changed shows what it became', () => {
+  const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
+  const rounds = [{ id: '1', asked: 'Three looks', three: true, versions: ['a', 'b'].map(v) }, { id: '2', asked: 'lava', three: false, from: 'b', versions: [v('lava')] }, { id: '3', asked: 'more', three: true, from: 'lava', versions: [v('x')] }, { id: '4', asked: 'bigger', three: false, from: 'lava', versions: [v('big')] }, { id: '5', asked: 'red', three: false, from: 'big', versions: [] }];
+  const d = { id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'drawing' as const, notes: [], rounds };
+  const names = (id: string) => lineOf(d, id).map((x) => x.id);
+  expect([names('a'), names('b'), names('lava'), names('gone')]).toEqual([['a'], ['b', 'lava', 'big'], ['lava', 'big'], []]);
+  // and it can be picked as it is now
+  expect(chosen(about(ALL, { picked: { version: 'big', rounds: 4 } }), d)!.id).toBe('big');
+});
+
+test('a change comes into view when there is something of it to see, also when the look was opened again meanwhile', () => {
+  const v = { id: 'lava', letter: 'A', name: '', idea: '', stamp: 1 };
+  const three = { id: '1', asked: '', three: true, versions: [{ ...v, id: 'a' }] }, change = { id: '2', asked: 'lava', three: false, from: 'a', versions: [] as typeof v[] };
+  const d = (...rounds: Drawing['rounds']) => ({ id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'drawing' as const, notes: [], rounds });
+  const seen = openedOn(d(three, change));
+  expect(seen).toBe('1');
+  expect(comesUp(d(three, change), seen)).toBeNull();
+  expect(comesUp(d(three, { ...change, versions: [v] }), seen)).toEqual({ round: '2', version: 'lava' });
+  // what was there already when it opened stays where it is: the person asked for the other one
+  expect(comesUp(d(three, { ...change, versions: [v] }), openedOn(d(three, { ...change, versions: [v] })))).toBeNull();
+  expect(roundWith(d(three, { ...change, versions: [v] }), 'a')).toBe('1');
+  // three others that are on their way don't take away the look that was opened, but new ones do come up
+  const others = { id: '3', asked: '', three: true, versions: [] };
+  expect(comesUp(d(three, others), openedOn(d(three, others)))).toBeNull();
+  expect(comesUp(d(three, others), '1')).toEqual({ round: '3', version: null });
 });
 
 test('ideas that come in after the project is made change nothing in it', async () => {

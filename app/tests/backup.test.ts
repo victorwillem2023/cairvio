@@ -14,7 +14,7 @@ const bad = vi.hoisted(() => ({ file: null as string | null, folder: null as str
 vi.mock('node:fs/promises', async (real) => {
   const fs = await real<typeof import('node:fs/promises')>();
   const fail = () => { throw Object.assign(Error('EIO: i/o error, read'), { code: 'EIO' }); };
-  const look = (at: unknown) => { if (bad.folder && String(at).replaceAll('\\', '/').includes(bad.folder)) fail(); };
+  const look = (at: unknown) => { if (bad.folder && String(at).replaceAll('\\', '/').includes(bad.folder.replaceAll('\\', '/'))) fail(); };
   return { ...fs,
     stat: async (at: string) => { look(at); return fs.stat(at); },
     readdir: async (at: string, o?: object) => { look(at); return fs.readdir(at, o as never); },

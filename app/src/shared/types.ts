@@ -684,7 +684,11 @@ export interface Advice {
   places?: { taken: number; of: number };
 }
 
-export type CardList = { ok: true; cards: Card[] } | { ok: false; why: string };
+/** A card the person writes themselves. */
+export interface NewCard { title: string; kind: 'feature' | 'bug' }
+
+/** `here`: the cards are on this computer, not on GitHub. */
+export type CardList = { ok: true; here?: true; cards: Card[] } | { ok: false; why: string };
 
 export interface Project {
   path: string;
@@ -709,6 +713,8 @@ export interface Api {
   /** The model of an agent, for new and open sessions; null is the one it takes itself. */
   wantModel(agent: Agent, model: string | null): Promise<Agents>;
   cards(project: string): Promise<CardList>;
+  /** Only on the board on this computer; gives the cards back with the new one. */
+  addCard(project: string, card: NewCard): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
   switchOn: { look(project: string): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase): Promise<void> };
   shipped: {

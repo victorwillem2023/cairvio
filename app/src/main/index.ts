@@ -14,7 +14,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { boardRepo, listCards } from '../engine/cards';
+import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, SIZES } from '../engine/draw';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
@@ -76,7 +76,7 @@ import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, Opened, PageCheck, Place, Phase, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
@@ -174,7 +174,7 @@ const tools: Tools = {
   promises: {
     read: async (project, plan, asked, card) => {
       // the card says more than its title, and a plan can miss that too
-      const about = card && !demo ? await listCards(project).then((all) => (all.ok ? all.cards.find((c) => c.number === card)?.summary : ''), () => '') : '';
+      const about = card && !demo ? await listCards(project, program).then((all) => (all.ok ? all.cards.find((c) => c.number === card)?.summary : ''), () => '') : '';
       return promisesOf(project, plan, about ? `${asked}\n\nThe card says: ${about}` : asked);
     },
     spec: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? specIn(folder, topic) : ''; },
@@ -393,15 +393,19 @@ handle('want-model', (which: Agent, model: string | null) => {
   store.save();
   return agents();
 });
-handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project))));
+handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project), program)));
+handle('add-card', async (project: string, card: NewCard) => { await addCard(mayChange(project), program, { title: String(card.title), kind: card.kind }); advising.delete(project); return listCards(project, program); });
 /** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
+/** A choice of board that can't be read is no reason to stop: the list of cards says so. */
+const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
 const advising = new Map<string, Promise<Advice | null>>();
 handle('advice', async (project: string) => {
-  if (starts.list().some((s) => s.path === project) && !boardRepo(project)) return null;
+  if (starts.list().some((s) => s.path === project) && !boardRepo(project) && (demo || !ownBoard(project))) return null;
   if (demo) return practiceBoard(store.sessions).advice;
-  const asked = advising.get(project) ?? askAdvice(known(project), program).finally(() => advising.delete(project));
+  const asked = advising.get(project) ?? askAdvice(known(project), program);
   advising.set(project, asked);
-  return asked;
+  // a card that was added meanwhile starts a question of its own
+  return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
 });
 /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
 const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
@@ -506,7 +510,7 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
 handleStorm(handle, {
   shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
   app: async (project) => {
-    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
+    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
     return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
   },
 });
@@ -711,7 +715,7 @@ handle('starting-build', (id: string, card: number) => {
   const c = s.cards?.[card];
   if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
   if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  const session = start(s.path, `/work Build card ${card + 1} of this new project. It is under “First cards” in docs/PRODUCT.md. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
+  const session = start(s.path, `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
   starts.started(id, card, session);
   return session;
 });

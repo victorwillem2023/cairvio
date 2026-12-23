@@ -14,6 +14,7 @@ const api: Api = {
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),
   pickAgent: (agent) => ipcRenderer.invoke('pick-agent', agent),
   cards: (project) => ipcRenderer.invoke('cards', project),
+  addCard: (project, card) => ipcRenderer.invoke('add-card', project, card),
   switchOn: { look: (project) => ipcRenderer.invoke('switch-look', project), go: (project, phase) => ipcRenderer.invoke('switch-on', project, phase) },
   shipped: {
     list: (project) => ipcRenderer.invoke('shipped', project),

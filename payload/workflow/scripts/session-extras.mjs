@@ -10,7 +10,7 @@ import { readConfig } from '../tools/lib/config.mjs';
 import { linkedRepos } from '../tools/lib/workspace.mjs';
 import { appLines } from '../tools/lib/release.mjs';
 import { rewriteJson } from '../tools/lib/jsonlayout.mjs';
-import { cmd, standalone } from '../tools/lib/standalone.mjs';
+import { cmd, standalone, inMode } from '../tools/lib/standalone.mjs';
 
 /**
  * Docs and settings left in the main folder (by /docs, /lesson, /shape or the owner's own edits): any .md file, everything under
@@ -25,7 +25,7 @@ export const looseFiles = () => execFileSync('git', ['status', '--porcelain', '-
   .map((l) => l.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, '')).filter((f) => !/^node_modules\/?$/.test(f));
 
 export const notesMessage = (files) => `The main folder has docs and settings that are not committed yet (yours, not a feature's):\n${files.join('\n')}\n` +
-  'Commit them as their own commit first: node workflow/scripts/session.mjs --commit-notes "<Area: what changed>" (it runs the quick gate on them).';
+  inMode`Commit them as their own commit first: node workflow/scripts/session.mjs --commit-notes "<Area: what changed>" (it runs the quick gate on them).`;
 
 /**
  * Keeps what the feature took (workflow/tools/shipped.mjs --record: the size of the change against main, the days, the cards'
@@ -50,7 +50,7 @@ export function recordShip(topic, dir, card, subject) {
 export function sync() {
   const s = mainState(false);
   if (s.loose.length) console.log(`main is not brought up to date: the main folder has ${s.loose.length} uncommitted file${s.loose.length === 1 ? '' : 's'} (they stay as they are).`);
-  else if (s.behind && s.ahead.length) console.log(`main is not brought up to date: it has ${waiting(s.ahead.length)} not pushed and origin moved too (node workflow/scripts/session.mjs --push replays them on top).`);
+  else if (s.behind && s.ahead.length) console.log(inMode`main is not brought up to date: it has ${waiting(s.ahead.length)} not pushed and origin moved too (node workflow/scripts/session.mjs --push replays them on top).`);
   else if (s.behind) catchUp(s);
   ensurePackages('after bringing main up to date');
 }
@@ -61,7 +61,7 @@ export function checkMain() {
   if (s.behind && s.ahead.length) catchUp(s);
   if (s.loose.length) { const files = looseFiles(); throw new Error(files.length && files.every((f) => NOTE.test(f)) ? notesMessage(files) : looseMessage(s.loose)); }
   catchUp(s);
-  if (s.ahead.length) console.log(`main has ${waiting(s.ahead.length)} not pushed yet (node workflow/scripts/session.mjs --push sends them).`);
+  if (s.ahead.length) console.log(inMode`main has ${waiting(s.ahead.length)} not pushed yet (node workflow/scripts/session.mjs --push sends them).`);
   else if (!s.behind) console.log('main is clean and level with origin/main.');
 }
 
@@ -70,7 +70,7 @@ export function checkMain() {
  * that breaks a check is caught here, not by the next feature). Refuses when code is among them: that belongs in a session.
  */
 export function commitNotes(subject) {
-  if (!subject) throw new Error('Say what the commit is: node workflow/scripts/session.mjs --commit-notes "Docs: what changed"');
+  if (!subject) throw new Error(inMode`Say what the commit is: node workflow/scripts/session.mjs --commit-notes "Docs: what changed"`);
   if (git(main, 'branch', '--show-current') !== MAIN) throw new Error('The main folder is not on main.');
   const files = looseFiles();
   if (!files.length) { console.log('The main folder has nothing to commit.'); return; }
@@ -113,11 +113,11 @@ export function restack(topic, oldTip) {
   // moved already (by hand after a conflict, or an earlier run): nothing left to do
   if (existsSync(dir) && isAncestor(dir, MAIN, 'HEAD')) { forget(topic); return true; }
   if (!existsSync(dir) || looseWork(dir)) {
-    console.log(`"${topic}" was built on "${base}" and still sits on it: commit its work, then run node workflow/scripts/session.mjs --restack ${topic}`);
+    console.log(inMode`"${topic}" was built on "${base}" and still sits on it: commit its work, then run node workflow/scripts/session.mjs --restack ${topic}`);
     return false;
   }
   try { rebaseOn(dir, MAIN, `Moving "${topic}" onto main`, { mapConflicts: true, from: fork }); }
-  catch (e) { console.log(`${e.message}\nWhen that is solved: node workflow/scripts/session.mjs --restack ${topic}`); return false; }
+  catch (e) { console.log(inMode`${e.message}\nWhen that is solved: node workflow/scripts/session.mjs --restack ${topic}`); return false; }
   forget(topic);
   console.log(`"${topic}" was built on "${base}" and now sits on main.`);
   return true;
@@ -151,7 +151,7 @@ export function carryNotes(topic) {
 
 /** Temporarily links a sibling repo (project.repos) into a session worktree's package.json for local testing; refused at --finish. */
 export function linkRepo(topic, alias, unlink = false) {
-  if (!topic || !alias) throw new Error(`usage: node workflow/scripts/session.mjs --${unlink ? 'unlink' : 'link'} <topic> <alias>`);
+  if (!topic || !alias) throw new Error(inMode`usage: node workflow/scripts/session.mjs --${unlink ? 'unlink' : 'link'} <topic> <alias>`);
   const dir = folderOf(topic);
   if (!existsSync(dir) || sameDir(dir, main)) throw new Error(`Session "${topic}" not found (linking is only allowed in a session worktree, never in main).`);
   const pkgPath = join(dir, 'package.json');

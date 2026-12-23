@@ -202,6 +202,7 @@ test('cairvio.json accepts ai.wrapper and gate reports cairvio.json when missing
   const { repo, git, cli, ok } = makeScratch(t);
   mkdirSync(join(repo, 'src/providers'), { recursive: true });
   writeFileSync(join(repo, 'src/providers/ai.ts'), "import Anthropic from '@anthropic-ai/sdk';\nexport const client = Anthropic;\n");
+  writeFileSync(join(repo, 'tests/ai.test.ts'), "import { client } from '../src/providers/ai';\nconsole.log(client);\n");
   git(repo, 'add', '-A');
   git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'add ai provider');
 

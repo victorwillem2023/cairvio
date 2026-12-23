@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 // how many ports a project's sessions may use, counted from its first session port (`session.firstPort` in the config)
 const PORT_SPAN = 212;
@@ -362,7 +363,7 @@ export function removeFolder(main, dir, { force = false, onRetry, delays = REMOV
   prune();
   return existsSync(dir) ? 'held' : 'removed';
 }
-export const heldMessage = (dir) => `../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --clean --yes`;
+export const heldMessage = (dir) => inMode`../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --clean --yes`;
 
 /** True when `dir` holds no file and no link at any depth (only empty folders). */
 function holdsNothing(dir) {

@@ -2,6 +2,7 @@
 // The note holds only what was said; whether features wait to be pushed is worked out from git each time it is shown, so a note
 // written before a push can never claim "not pushed" after it. session.mjs --push also stamps the note as pushed.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { inMode } from './standalone.mjs';
 
 export const STOPPED_FILE = 'workflow-stopped.json';
 // a note older than this is not said any more: the work has moved on
@@ -14,7 +15,7 @@ const plural = (n) => `${n} feature${n === 1 ? '' : 's'}`;
  * wait on the local main (`ahead`: git rev-list --count origin/main..main). A note written before the last push says so.
  */
 export function stoppedLines(note, { ahead = 0, now = Date.now(), done = [] } = {}) {
-  const waiting = ahead > 0 ? `${plural(ahead)} on local main, not pushed (push: node workflow/scripts/session.mjs --push)` : '';
+  const waiting = ahead > 0 ? inMode`${plural(ahead)} on local main, not pushed (push: node workflow/scripts/session.mjs --push)` : '';
   const fresh = note?.text && now - Date.parse(note.at) <= NOTE_DAYS * 86_400_000;
   if (!fresh) return waiting ? [waiting] : [];
   const pushed = note.pushedAt && Date.parse(note.pushedAt) >= Date.parse(note.at) ? ` (pushed since, ${String(note.pushedAt).slice(0, 10)})` : '';

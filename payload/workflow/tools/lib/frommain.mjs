@@ -8,7 +8,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { standalone } from './standalone.mjs';
+import { standalone, inMode } from './standalone.mjs';
 
 /** The kit version a folder's workflow/record names, or null. */
 export const kitVersionIn = (dir) => { try { return /^version=(\S+)/m.exec(readFileSync(join(dir, 'workflow', 'record'), 'utf8'))?.[1] ?? null; } catch { return null; } };
@@ -36,7 +36,7 @@ function handOver() {
   const theirs = kitVersionIn(main), mine = kitVersionIn(top);
   if (!theirs || !mine || !newer(theirs, mine) || !existsSync(join(main, rel))) return;
   if (!sameLine(theirs, mine)) {
-    console.error(`(the main folder has kit ${theirs}, this session folder ${mine}: bring main in before going on, node workflow/scripts/session.mjs --catch-up <topic>)`);
+    console.error(inMode`(the main folder has kit ${theirs}, this session folder ${mine}: bring main in before going on, node workflow/scripts/session.mjs --catch-up <topic>)`);
     return;
   }
   console.error(`(the kit's tools run from the main folder, which has kit ${theirs}; this session folder still has ${mine})`);

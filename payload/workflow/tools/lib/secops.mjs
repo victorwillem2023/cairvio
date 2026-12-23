@@ -3,6 +3,8 @@
 // (gitleaks); and two things no scanner sees: certificates near their end, and an access review that is due. Every finding becomes { area, severity, what, where, fix, id, url }, the same library and advisory found by two
 // scanners is one finding, and the report says in plain words what needs the owner, what is worth a look, and what to do.
 
+import { inMode } from './standalone.mjs';
+
 export const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 const rank = (s) => { const i = SEVERITIES.indexOf(s); return i < 0 ? SEVERITIES.length : i; };
 const MAX_FINDINGS = 500; // a scan with more than this is cut: the report must stay readable
@@ -159,7 +161,7 @@ export function fixFor(f) {
   }
   if (f.area === 'secret') return 'change the key at its provider now, then take it out of the code: it is in git\'s history, so treat it as leaked';
   if (f.area === 'certificate') return 'renewal is meant to be automatic (Caddy, cert-manager, or certbot\'s timer): find why it stopped and fix that; renewing by hand hides the broken part';
-  if (f.area === 'access') return 'run `npm run access`, check each person and key against docs/company/ACCESS.md, take away what is no longer needed, then set the date';
+  if (f.area === 'access') return inMode`run \`npm run access\`, check each person and key against docs/company/ACCESS.md, take away what is no longer needed, then set the date`;
   if (f.fix) return f.fix;
   if (f.area === 'code') return 'read the rule and the line; fix it, or mark it `nosemgrep: <rule>` with the reason when it is safe by design';
   return 'see the rule';

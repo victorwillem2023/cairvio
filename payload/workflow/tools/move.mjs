@@ -17,7 +17,7 @@ import { projectAliases } from './lib/graph.mjs';
 import { groupKey, sideBySide } from './lib/structure.mjs';
 import { linesNaming, NOT_YET, planDoor, planMove, renameJsonPaths, SCRIPT } from './lib/move.mjs';
 import { CONFIG_DIR, hasConfigFolder, LEGACY, readConfig, writeConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 
 const git = (...a) => execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 << 20 });
 let root;
@@ -139,4 +139,4 @@ for (const j of jsons) if (j.changed) { if (j.f === settingsAt) writeConfig('.',
 // a folder left empty by the move goes too
 const empty = (d) => isDir(d) && readdirSync(d).every((e) => empty(posix.join(d, e)));
 for (const from of new Set([...moves.keys()].map((f) => dirname(f)))) { let d = from; while (d && d !== '.' && empty(d)) { rmSync(d, { recursive: true }); d = dirname(d); } }
-console.log([...out, `next: ${cmd('map')}, npm run typecheck, then the tests (${cmd('gate')})`].join('\n'));
+console.log([...out, inMode`next: ${cmd('map')}, npm run typecheck, then the tests (${cmd('gate')})`].join('\n'));

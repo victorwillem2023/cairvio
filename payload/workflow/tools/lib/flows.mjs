@@ -9,6 +9,7 @@ import { namedFlows, slug } from './anatomy.mjs';
 import { matchesAny } from './glob.mjs';
 import { seamFlows } from './seams.mjs';
 import { codeTest } from './lang.mjs';
+import { inMode } from './standalone.mjs';
 
 /** The code files npm run anatomy looks at: tracked or new, code, inside `size.include`, not the kit's own or skipped. */
 export function codeFiles(root, config) {
@@ -52,6 +53,6 @@ export function flowsFor(cardFiles, flows) {
 /** "flow: to-a-top (docs/anatomy/to-a-top.md)" or "flow: one-way, no page yet: ..." for a card, or null. */
 export function flowLine(found) {
   if (!found.length) return null;
-  const say = (f) => (f.page ? `${f.name} (${f.page})` : `${f.name}, no page yet: the first card there writes it as the code is now (npm run anatomy -- --flow "${f.name}" --page)`);
+  const say = (f) => (f.page ? `${f.name} (${f.page})` : inMode`${f.name}, no page yet: the first card there writes it as the code is now (npm run anatomy -- --flow "${f.name}" --page)`);
   return `flow: ${found.map(say).join('; or ')}`;
 }

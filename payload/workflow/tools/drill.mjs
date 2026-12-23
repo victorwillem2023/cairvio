@@ -14,12 +14,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drillRow } from './lib/drill.mjs';
 import { readConfig } from './lib/config.mjs';
+import { inMode } from './lib/standalone.mjs';
 
 const stop = (line) => { console.log(line); process.exit(1); };
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
 const cfg = readConfig().recovery?.drill;
-if (!cfg?.restore || !cfg?.start) stop('Not set up yet: put "recovery": { "drill": { "restore": ..., "start": ... } } in workflow/config/project.json (the header of workflow/tools/drill.mjs says how; /launch sets it up).');
+if (!cfg?.restore || !cfg?.start) stop(inMode`Not set up yet: put "recovery": { "drill": { "restore": ..., "start": ... } } in workflow/config/project.json (the header of workflow/tools/drill.mjs says how; /launch sets it up).`);
 const port = cfg.port ?? 8799;
 const dir = mkdtempSync(join(tmpdir(), 'restore-drill-'));
 const fill = (c) => c.replaceAll('{dir}', dir).replaceAll('{port}', String(port));

@@ -29,6 +29,7 @@ import {
   revertTo,
   writeQueue,
 } from './ui-loop-queue.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 export const OVERLAY_TAG = '<script src="/__kit/overlay.js"></script>';
 export const WORKER_AGENTS = ['agy', 'gemini', 'codex', 'opencode', 'claude'];
@@ -116,7 +117,7 @@ export function buildWorkerPrompt(item, { uiPaths, targetUrl }) {
     'Guardrails:',
     '- Edit ONLY files matching ui.paths above.',
     '- Do NOT hack around core, pipeline, server, or API changes in the UI. If this note needs changes outside ui.paths, make no edits and reply with a single line: NEEDS_CARD: <short reason>',
-    `- If you genuinely need to inspect rendered pixels, you may run: node workflow/scripts/shots.mjs ${ctx.url || targetUrl}`,
+    inMode`- If you genuinely need to inspect rendered pixels, you may run: node workflow/scripts/shots.mjs ${ctx.url || targetUrl}`,
     '- Keep changes minimal and focused. When done, reply with one short sentence describing what changed.',
   ];
   if (ctx.selector || ctx.html || ctx.styles || ctx.bbox) {
@@ -149,7 +150,7 @@ export function workerCliArgs(cmd, model, opts = {}) {
     const resume = opts.sessionId ? ['--resume', opts.sessionId] : [];
     return ['--dangerously-skip-permissions', '--disable-slash-commands', '--output-format', 'json', ...m, ...resume, '--print', opts.prompt ?? ''];
   }
-  if (base === 'claude') return ['-p', ...m, '--max-turns', '25', '--allowedTools', 'Read,Edit,Write,Grep,Glob,Bash(node workflow/scripts/shots.mjs:*)'];
+  if (base === 'claude') return ['-p', ...m, '--max-turns', '25', '--allowedTools', inMode`Read,Edit,Write,Grep,Glob,Bash(node workflow/scripts/shots.mjs:*)`];
   if (base === 'codex') {
     if (opts.sessionId) return ['exec', 'resume', opts.sessionId, '--dangerously-bypass-approvals-and-sandbox', ...m, '-'];
     return ['exec', '--dangerously-bypass-approvals-and-sandbox', ...m, '-'];
@@ -630,7 +631,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
     console.log(`UI paths: ${info.uiPaths.join(', ')} | CSS watch: ${info.cssWatch.join(', ')}`);
     const resolvedModel = opts.model ?? process.env.KIT_UI_LOOP_MODEL ?? DEFAULT_WORKER_MODELS[loop.workerAgent];
     console.log(`Worker: ${opts.worker ? (loop.workerAgent ? `auto (${loop.workerAgent}${resolvedModel ? ` / ${resolvedModel}` : ''})` : 'idle (no agent CLI on PATH; consume via ui-loop-queue.mjs)') : 'disabled (--no-worker)'}`);
-    if (wt.created || wt.reused) console.log(`When done: node workflow/scripts/session.mjs --finish ${wt.branch}`);
+    if (wt.created || wt.reused) console.log(inMode`When done: node workflow/scripts/session.mjs --finish ${wt.branch}`);
   })().catch((e) => {
     console.error(e.message);
     process.exit(1);

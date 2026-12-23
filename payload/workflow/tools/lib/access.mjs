@@ -3,6 +3,8 @@
 // (people, deploy keys, the names of the Actions secrets); every other row (the cloud, the domain, the database, Google's
 // console) is checked by hand, and the review lists them so none is forgotten.
 
+import { inMode } from './standalone.mjs';
+
 const cells = (line) => line.split('|').slice(1, -1).map((c) => c.trim().replace(/`/g, ''));
 
 /** The rows of the first table with a "Who" and a "Where" column: [{ who, where, role, why }]. */
@@ -52,6 +54,6 @@ export function accessReport(c, today) {
   list('In docs/company/ACCESS.md but no longer on GitHub', c.gone, (r) => `- ${r.who} (${r.where}): take the row out`);
   list('Another role than the list says', c.changed, (f) => `- ${f.who}: ${f.role} on GitHub, ${f.listed} in the list: change one of them`);
   list('Check by hand (no script sees these)', c.byHand, (r) => `- [ ] ${r.who}: ${r.where}${r.role ? `, ${r.role}` : ''}. Still needed? Two-step sign-in on?`);
-  out.push('When every line is settled: `npm run access -- --done` sets "Last review" in docs/company/ACCESS.md (the weekly security report reminds you after 90 days).');
+  out.push(inMode`When every line is settled: \`npm run access -- --done\` sets "Last review" in docs/company/ACCESS.md (the weekly security report reminds you after 90 days).`);
   return out.join('\n');
 }

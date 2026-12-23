@@ -4,6 +4,8 @@
 // in the baseline and may only shrink, a new or grown one fails (a row is known by its rule's opening: reworded, it is new). And every rule names the test that keeps it, or says
 // `no test: <why>`, in a column of its own (`ruleTestProblems`; on with `docs.ruleTests`). Pure: the caller says what exists.
 
+import { inMode } from './standalone.mjs';
+
 const HEADING = /^##\s+Rules and where each lives\s*$/;
 // a pipe written \| inside a cell is text, not a cell's end (a grep pattern in backticks)
 const cellsOf = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
@@ -43,7 +45,7 @@ export const newLongRuleRows = (rows, known = {}) => rows.filter((r) => !Object.
 
 /** The line the gate prints for a long row. */
 export const longRowLine = (file, r, max = 200) =>
-  `${file}:${r.line}: the rule "${r.key.slice(0, 50)}" has a cell of ${r.length} characters${r.files > 1 ? ` naming ${r.files} files` : ''}, past ${max}: the rule in a sentence, its home file, its test; who uses it is \`npm run map -- --uses <file>\`, a constant stays in the code`;
+  inMode`${file}:${r.line}: the rule "${r.key.slice(0, 50)}" has a cell of ${r.length} characters${r.files > 1 ? ` naming ${r.files} files` : ''}, past ${max}: the rule in a sentence, its home file, its test; who uses it is \`npm run map -- --uses <file>\`, a constant stays in the code`;
 
 /** Advice lines for the table cells of that section longer than `max` characters. */
 export function longRuleCells(file, text, max = 200) {

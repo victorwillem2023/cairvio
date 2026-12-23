@@ -8,7 +8,7 @@
 // Which signers count: the ones on the branch the change left (main), plus a new one that one of them endorsed; a key added in
 // the change itself counts for nothing until then. The first signer of a project goes in on its own (`--init`), before a sign-off.
 import { createHash, generateKeyPairSync, sign, verify, createPrivateKey, createPublicKey } from 'node:crypto';
-import { cmd, standalone } from './standalone.mjs';
+import { cmd, standalone, inMode } from './standalone.mjs';
 
 /** The questions a person answers with "yes" before signing; `sensitive.checklist` in the config replaces them. */
 export const CHECKLIST = [
@@ -122,6 +122,6 @@ export function signoffVerdict({ changed, paths, matches, read, signoffs, baseSi
   return {
     ok: false, files, print,
     line: `${why}The owner checks the change against its source and runs ${cmd('signoff')} in a terminal (it asks for their passphrase: an agent cannot sign).\n` +
-      'Any later edit to these files needs a new sign-off. Read workflow/guides/SENSITIVE.md for what to check.',
+      inMode`Any later edit to these files needs a new sign-off. Read workflow/guides/SENSITIVE.md for what to check.`,
   };
 }

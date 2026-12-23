@@ -150,6 +150,7 @@ test('legacy workflow/ paths in bin/ and src/ stay inside the migration allowlis
     'src/integrations/claude.mjs',
     'src/preview.mjs',
     'src/runtime.mjs',
+    'src/module-loader.mjs',
     'src/skills.mjs',
     'src/tool.mjs',
   ]);

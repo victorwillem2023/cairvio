@@ -27,6 +27,7 @@ import {
 import { runOpencode } from './host-opencode.mjs';
 import { splitTasks, taskBrief, taskPrompt, taskPaths, sectionFilePaths } from './buildtasks.mjs';
 import { runPi } from './host-pi.mjs';
+import { inMode } from './standalone.mjs';
 
 function runHost(args) {
   const adapter = new Map([['opencode', runOpencode], ['pi', runPi]]).get(args.request.host);
@@ -148,7 +149,7 @@ function sectionFiles(text) {
 /** Finds the approved plan/spec, its revision hash, and the allowed/expected paths for preflight checks. */
 export function approvalScope(dir, topic, card) {
   const cards = (gitOk(dir, 'config', '--default=', '--get', `branch.${topic}.card`) ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!cards.includes(String(card))) throw new Error(`Card #${card} is not linked to branch "${topic}" (npm run board card link: node workflow/scripts/session.mjs <topic> --card ${card}).`);
+  if (!cards.includes(String(card))) throw new Error(inMode`Card #${card} is not linked to branch "${topic}" (npm run board card link: node workflow/scripts/session.mjs <topic> --card ${card}).`);
   if (!gitOk(dir, 'config', '--default=', '--get', `branch.${topic}.kitApproved`)) throw new Error(`Plan for #${card} is not approved on this session branch. Review the plan with the owner first.`);
   const spec = specOf(mainOf(dir), topic, dir);
   let plans;
@@ -336,9 +337,9 @@ export async function runBuildLoop(options = {}) {
   const now = () => (deps.now ? deps.now() : Date.now());
   const dir = resolve(options.dir ?? process.cwd());
   const card = String(options.card ?? '').trim();
-  if (!/^[1-9][0-9]*$/.test(card)) throw new Error('build:loop needs an approved card number, like: npm run build:loop -- 123');
+  if (!/^[1-9][0-9]*$/.test(card)) throw new Error(inMode`build:loop needs an approved card number, like: npm run build:loop -- 123`);
   const config = readModels(dir);
-  if (!config) throw new Error('Missing workflow/config/models.json.');
+  if (!config) throw new Error(inMode`Missing workflow/config/models.json.`);
   const selectedProfile = options.profile;
   if (selectedProfile !== undefined && !(config.profiles && Object.hasOwn(config.profiles, selectedProfile))) throw new Error('Unknown profile ' + selectedProfile);
   const where = isSessionWorktree(dir);
@@ -352,7 +353,7 @@ export async function runBuildLoop(options = {}) {
   const profileName = selectedProfile ?? pinnedProfile ?? config.defaultProfile;
   const chain = effectiveFor(config, profileName);
   if (!chain.prof.retry) {
-    return { version: 1, ok: false, status: 'disabled', reason: 'retry-disabled', card, topic, profile: profileName ?? null, message: 'Retry is disabled in workflow/config/models.json; use the normal /build flow.' };
+    return { version: 1, ok: false, status: 'disabled', reason: 'retry-disabled', card, topic, profile: profileName ?? null, message: inMode`Retry is disabled in workflow/config/models.json; use the normal /build flow.` };
   }
   const split = chain.policy.localCoding?.decomposition;
   if (split?.enabled && !existing) {

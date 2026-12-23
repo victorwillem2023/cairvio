@@ -62,7 +62,7 @@ import { dueChecks, missingPartners } from './lib/checks.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
-import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { cmd, standalone } from './lib/standalone.mjs';
+import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { OK_FILE as LEGACY_OK, acceptText, loosenedSince, notAccepted } from './lib/loosened.mjs';
 import { takeParts, unrecorded, withParts } from './lib/baselineparts.mjs';
 
@@ -329,7 +329,7 @@ if (flag('--update-baseline') || listing) {
       next.ratchets = counts;
     }
     if (shapes) {
-      if (shapes.missing.length && want('shapes') && !listing) { console.log('baseline not written: these shapes entries name no file or type the gate reads (fix them in workflow/config/rules.json): ' + shapes.missing.join(', ')); process.exit(1); }
+      if (shapes.missing.length && want('shapes') && !listing) { console.log(inMode`baseline not written: these shapes entries name no file or type the gate reads (fix them in workflow/config/rules.json): ` + shapes.missing.join(', ')); process.exit(1); }
       const up = grownShapes(shapes.counts, baseline.shapes);
       if (up.length && !reason && want('shapes')) { console.log('baseline not written: these shared types gained optional fields (give the kind its own type, or --allow-growth "<reason>"): ' + up.map((x) => `${x.name} ${x.was} -> ${x.now}`).join('; ')); process.exit(1); }
       next.shapes = shapes.counts;
@@ -500,7 +500,7 @@ const steps = [
   }],
   moduleMap && ['modules', () => {
     const bad = mapProblems(moduleMap);
-    if (bad.length) return { ok: false, out: bad.map((l) => `module map (workflow/config/rules.json, modules): ${l}`).join('\n') };
+    if (bad.length) return { ok: false, out: bad.map((l) => inMode`module map (workflow/config/rules.json, modules): ${l}`).join('\n') };
     if (!('modules' in baseline)) return { ok: true, note: `${moduleBreaks.length} imports depart from the map, no baseline yet: ${cmd('gate --update-baseline')}` };
     const fresh = newViolations(moduleBreaks, baseline.modules);
     const again = ownsCounts ? risen(ownsCounts, baseline.owns) : [];
@@ -530,7 +530,7 @@ const steps = [
   }],
   seamCounts && ['seams', () => {
     const twice = sharedNames(config.seams);
-    if (twice.length) return { ok: false, out: twice.map((n) => `two seams are named "${n}" in workflow/config/code.json: one seam per kind of thing, so put their files and values in one`).join('\n') };
+    if (twice.length) return { ok: false, out: twice.map((n) => inMode`two seams are named "${n}" in workflow/config/code.json: one seam per kind of thing, so put their files and values in one`).join('\n') };
     const up = risen(seamCounts, baseline.seams);
     if (up.length) return { ok: false, out: up.map((x) => `${x.name}: asked about ${x.now} times outside its kinds' own files, the baseline is ${x.was}. Put what differs in the kind's own file`).join('\n') };
     const fresh = Object.keys(seamCounts).filter((n) => !(n in (baseline.seams ?? {})));
@@ -591,7 +591,7 @@ const steps = [
   }],
   naming && ['naming', () => {
     const fresh = naming.filter((n) => !(baseline.naming ?? []).includes(n.key));
-    if (fresh.length) return { ok: false, out: `${fresh.map((n) => n.line).join('\n')}\nRename it to follow docs/CONVENTIONS.md (the rules are "naming" in workflow/config/rules.json).` };
+    if (fresh.length) return { ok: false, out: inMode`${fresh.map((n) => n.line).join('\n')}\nRename it to follow docs/CONVENTIONS.md (the rules are "naming" in workflow/config/rules.json).` };
     return { ok: true, note: `${naming.length} known` };
   }],
   // reuse before new: what the change adds that looks like code already there is a second home for one job (lib/likeness.mjs)
@@ -698,7 +698,7 @@ const steps = [
     if (existsSync('package.json')) {
       try {
         for (const l of localLinkDeps(JSON.parse(readFileSync('package.json', 'utf8')))) {
-          out.push(`package.json: "${l.dep}": "${l.spec}" is a local link: unlink with node workflow/scripts/session.mjs --unlink <topic> <alias> and release the package first`);
+          out.push(inMode`package.json: "${l.dep}": "${l.spec}" is a local link: unlink with node workflow/scripts/session.mjs --unlink <topic> <alias> and release the package first`);
         }
       } catch { /* invalid JSON handled elsewhere */ }
     }

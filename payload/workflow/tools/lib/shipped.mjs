@@ -10,6 +10,8 @@
 // The records live in git's common folder (workflow-shipped.jsonl, a line each): no commit, and every session folder of the
 // project writes to the same file.
 
+import { inMode } from './standalone.mjs';
+
 export const FILE = 'workflow-shipped.jsonl';
 /** The kinds of review finding a record counts, so they add up over cards (.claude/skills/review/SKILL.md asks them in this order). */
 export const FINDINGS = ['missing', 'extra', 'tests', 'two-ways', 'messier', 'rule-copied', 'safety', 'data', 'other'];
@@ -179,7 +181,7 @@ export function sizedEffort(label, labels, areas, names = []) {
   const sized = sizeForArea(/^effort:\s*(\w+)/i.exec(String(label ?? ''))?.[1], labels, areas);
   const to = sized && names.find((l) => l.toLowerCase() === `effort: ${sized.effort}`);
   if (!to) return { label, sized: null, say: '' };
-  return { label: to, sized, say: `; effort ${sized.effort}, not ${sized.from}: ${name(sized.area)} cards here run about ${sized.factor} times their label (npm run shipped)` };
+  return { label: to, sized, say: inMode`; effort ${sized.effort}, not ${sized.from}: ${name(sized.area)} cards here run about ${sized.factor} times their label (npm run shipped)` };
 }
 
 // the line on a card sized for its area: its size before, so the ranking does not count the area twice and the measure stays true
@@ -331,7 +333,7 @@ export function tookLines(all, { since = null, min = 5 } = {}) {
   for (const p of reviewPatterns(all)) out.push(`  the review found ${p.say} on ${p.cards} of the last ${p.of} reviewed cards: the plan is not catching it (a line in the spec's template or a check, through /lesson)`);
   // double work as a number: repairs on files a feature had just changed (comingBack above)
   const back = comingBack(all).cameBack;
-  if (back.n) out.push(`  came back: ${back.n} of the last ${back.of} ships repaired files a feature changed in the 7 days before (${back.parts.slice(0, 4).map((p) => `${p.part} ${p.n}`).join(', ')}): the shape there was chosen too early (npm run board -- --next says where to step back)`);
+  if (back.n) out.push(inMode`  came back: ${back.n} of the last ${back.of} ships repaired files a feature changed in the 7 days before (${back.parts.slice(0, 4).map((p) => `${p.part} ${p.n}`).join(', ')}): the shape there was chosen too early (npm run board -- --next says where to step back)`);
   const byKit = kitLine(all);
   if (byKit) out.push(byKit);
   const hard = hardFiles(all).slice(0, 3);

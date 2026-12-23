@@ -3,6 +3,8 @@
 // expected change must be in the plan, and nothing that holds data is destroyed unless the owner names it on the command line.
 
 // resource kinds that hold data or names: destroying or replacing one loses it (override with launch.protect in the config)
+import { inMode } from './standalone.mjs';
+
 export const PROTECTED = /database|db_instance|sql|volume|disk|bucket|storage|dns_zone|dns_record|zone|key_vault|kms|backup|snapshot|redis|elasticache|filestore|efs/i;
 // the settings that hold a startup script (cloud-init and the like) on the usual clouds
 const STARTUP_KEYS = ['user_data', 'user_data_base64', 'custom_data', 'metadata_startup_script', 'startup_script', 'cloud_init', 'user_data_replace_on_change'];
@@ -106,6 +108,6 @@ export function renderReview(stack, { rows, problems, warnings }) {
   for (const r of rows) lines.push(`  ${SIGN[r.action]} ${r.address}${r.expected ? '' : '   <- not expected'}`);
   if (warnings.length) lines.push('', ...warnings.map((w) => `warning: ${w}`));
   if (problems.length) lines.push('', ...problems.map((p) => `PROBLEM: ${p}`));
-  else lines.push('', 'The plan matches plan.expect. The owner applies it with: npm run infra-apply -- ' + stack);
+  else lines.push('', inMode`The plan matches plan.expect. The owner applies it with: npm run infra-apply -- ` + stack);
   return lines.join('\n');
 }

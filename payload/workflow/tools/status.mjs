@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { commandsFor } from './lib/capabilities.mjs';
 import { readConfig } from './lib/config.mjs';
 import { readLevels } from './lib/levels.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { standalone, inMode } from './lib/standalone.mjs';
 import { onboarding } from './lib/onboarding.mjs';
 import { mainOf, specOf } from './lib/sessionclaims.mjs';
 import { gatePassOf, isTreeish, shipPassOf, untrackedInputs } from './lib/shippass.mjs';
@@ -75,7 +75,7 @@ function status() {
   const current = pass && matches(pass);
   if (!minimal) console.log('Ship gate  ' + (!pass ? 'no recorded pass' : current ? 'Git files match recorded pass' : 'previous pass unconfirmed'));
   const next = conflicts ? 'Resolve Git conflicts first.'
-    : minimal ? 'Run node workflow/tools/gate.mjs.'
+    : minimal ? inMode`Run node workflow/tools/gate.mjs.`
     : !approved && spec && !isApproved(spec) ? 'Review the spec with the owner before building.'
     : open ? 'Review the open items in the spec.'
     : current ? 'Review the result with the owner before finishing.'

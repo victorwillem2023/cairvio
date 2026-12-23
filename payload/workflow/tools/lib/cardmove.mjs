@@ -4,6 +4,7 @@
 // Comments stay on the old card, one click away. All GitHub calls go through lib/board.mjs with the runner passed in.
 import { BoardError, adoptCard, boardCache, checkBoard, closeCard, createCard, rawCards, readCard, removeFromBoard, repoProjects, writeBody } from './board.mjs';
 import { mapDepends, mapRefs } from './cardgraph.mjs';
+import { inMode } from './standalone.mjs';
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
@@ -29,7 +30,7 @@ export function targetBoard(board, run, to, project) {
   let number = Number(project) || null, owner = to.split('/')[0];
   if (!number) {
     const boards = repoProjects(run, to);
-    if (boards.length !== 1) throw new BoardError(boards.length ? `${to} has ${boards.length} boards (${boards.map((b) => `${b.number} ${b.title}`).join(', ')}): say which with --project <number>.` : `${to} has no board linked yet: make it there (npm run board -- --init), or say its number with --project <number>.`);
+    if (boards.length !== 1) throw new BoardError(boards.length ? `${to} has ${boards.length} boards (${boards.map((b) => `${b.number} ${b.title}`).join(', ')}): say which with --project <number>.` : inMode`${to} has no board linked yet: make it there (npm run board -- --init), or say its number with --project <number>.`);
     ({ number, owner } = boards[0]);
   }
   return { ...board, repo: to, owner, project: number, types: [] };

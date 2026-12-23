@@ -65,6 +65,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
 import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 async function make(topic, card, on, start, anyway, approved = false, security = false) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(topic)) throw new Error('The topic is lower case words with dashes, like hill-repeats.');
@@ -76,7 +77,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   let from = MAIN;
   if (on !== undefined) {
     if (FLOW === 'pr') throw new Error('--on is for the direct flow; with pull requests, start from main once the other one is merged.');
-    if (!branchExists(on)) throw new Error(`There is no session "${on}" to build on (node workflow/scripts/session.mjs --list).`);
+    if (!branchExists(on)) throw new Error(inMode`There is no session "${on}" to build on (node workflow/scripts/session.mjs --list).`);
     // builders do not commit while the owner tries it, so the built work is often loose, with no commit of its own yet: without one
     // the new session would not have it. It is saved here as a checkpoint on the base's own branch: nothing reaches main, so it is not the owner's stop
     // point (the agent never runs git commit for it), and --finish later squashes it under the subject the owner approves.
@@ -110,7 +111,7 @@ async function make(topic, card, on, start, anyway, approved = false, security =
   } catch (e) { console.log(`History warning: ${e.message}`); }
   const stacked = from !== MAIN ? `\n  on:     ${from} (built on top of it; when "${from}" is finished this one moves onto main by itself)` : '';
   // no link here: whether there is anything to open depends on the change (a screen, or rules with nothing to see yet)
-  console.log(`Session "${topic}" is ready.\n  folder: ${dir}\n  branch: ${topic}${stacked}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
+  console.log(inMode`Session "${topic}" is ready.\n  folder: ${dir}\n  branch: ${topic}${stacked}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
   orcaNote(dir, 'in-progress', sessionNote(card, port));
   orcaCards(dir, card);
   if (start) startAgent(dir, topic, start);
@@ -122,7 +123,7 @@ function remove(topic) {
   // check everything first: a refusal must leave the session as it was
   if (looseWork(dir)) throw new Error(`${dir} has uncommitted work. Commit it (or ask the owner) first.`);
   try { git(main, 'merge-base', '--is-ancestor', topic, MAIN); }
-  catch { throw new Error(`Branch "${topic}" is not merged into main yet. Finish it first: node workflow/scripts/session.mjs --finish ${topic}`); }
+  catch { throw new Error(inMode`Branch "${topic}" is not merged into main yet. Finish it first: node workflow/scripts/session.mjs --finish ${topic}`); }
   stopServer(dir);
   const held = removeFolder(main, dir, { onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts(); // a removal that went through the link anyway leaves main without tsc: put back here, not in the next gate
@@ -148,7 +149,7 @@ function drop(topic) {
   const held = removeFolder(main, dir, { force: true, onRetry: () => stopServer(dir) }) === 'held';
   ensureShortcuts();
   try { git(main, 'branch', '-D', topic); } catch { console.log(`Branch "${topic}" is kept: git still sees it in use.`); }
-  if (held) console.log(`../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --drop ${topic} (or remove the folder once closed).`);
+  if (held) console.log(inMode`../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --drop ${topic} (or remove the folder once closed).`);
   console.log(`Spike "${topic}" is dropped; what it taught is in docs/decisions/${topic}.md.`);
 }
 
@@ -184,7 +185,7 @@ async function finish(topic, o) {
   if (existsSync(join(dir, 'package-lock.json'))) {
     try { foundLinks.push(...localLinkLock(JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'))).map((l) => `package-lock.json ${l.dep} (${l.spec})`)); } catch { /* handled by checks */ }
   }
-  if (foundLinks.length) throw new Error(`${dir} still has local link(s): ${foundLinks.join(', ')}. Unlink first (node workflow/scripts/session.mjs --unlink ${topic} <alias>), run npm install, and bump to a released version.`);
+  if (foundLinks.length) throw new Error(inMode`${dir} still has local link(s): ${foundLinks.join(', ')}. Unlink first (node workflow/scripts/session.mjs --unlink ${topic} <alias>), run npm install, and bump to a released version.`);
   if (looseWork(dir) && !o.subject) throw new Error(`${dir} has uncommitted work. Finish with --subject "<the approved subject>" (it goes into the feature's one commit), or ask the owner.`);
   if (looseWork(dir)) { stageLoose(dir); git(dir, 'commit', '-q', '-m', 'the work left at --finish'); } // squashed under the subject below
   const on = onOf(topic);
@@ -202,7 +203,7 @@ async function finish(topic, o) {
     if (isAncestor(main, headNow, MAIN) && hasArchivedCandidate(main, { mainDir: main, topic, candidateCommit: headNow })) {
       reconcileLandedSession(main, { mainDir: main, worktreeDir: dir, topic, candidateCommit: headNow, landedCommit: headNow, partialNote: o.partial?.trim() ?? null, origin: 'session:finish-recover' });
       dropSpecs(topic, [main, dir]);
-      if (!o.noChecks) { try { remove(topic); } catch (e) { console.log(`${e.message} The feature is already on main; remove the folder later with: node workflow/scripts/session.mjs --remove ${topic}`); } }
+      if (!o.noChecks) { try { remove(topic); } catch (e) { console.log(inMode`${e.message} The feature is already on main; remove the folder later with: node workflow/scripts/session.mjs --remove ${topic}`); } }
       console.log(`"${topic}" was already on ${MAIN}; reconciled local history without merging again.`);
       return;
     }
@@ -220,7 +221,7 @@ async function finish(topic, o) {
       console.log(own > 1 ? `Squashed ${own} commits into one: ${git(dir, 'log', '-1', '--format=%s')}` : `Committed as: ${git(dir, 'log', '-1', '--format=%s')}`);
     }
     // a clash in the feature's own files is not settled in a rebase by hand: --catch-up brings main in as one merge, settled once
-    rebaseOn(dir, MAIN, `Rebasing "${topic}" on main`, { mapConflicts: !o.keepCommits, hint: `Bring main into the session first: node workflow/scripts/session.mjs --catch-up ${topic} (it leaves the clash open in ${dir} to settle where the work is), then run --finish again.` });
+    rebaseOn(dir, MAIN, `Rebasing "${topic}" on main`, { mapConflicts: !o.keepCommits, hint: inMode`Bring main into the session first: node workflow/scripts/session.mjs --catch-up ${topic} (it leaves the clash open in ${dir} to settle where the work is), then run --finish again.` });
     remakeMap(dir);
   } catch (e) {
     if (git(dir, 'rev-parse', 'HEAD') !== original) git(dir, 'reset', '--hard', original);
@@ -254,16 +255,16 @@ async function finish(topic, o) {
   // the change may have added a package: the main folder (and every session through its link) gets it now
   ensurePackages('now that it is on main');
   // the feature is on main now: a folder that cannot go is said, and the card is still told
-  if (!o.noChecks) { try { remove(topic); } catch (e) { console.log(`${e.message} The feature is on main; remove the folder later with: node workflow/scripts/session.mjs --remove ${topic}`); } }
+  if (!o.noChecks) { try { remove(topic); } catch (e) { console.log(inMode`${e.message} The feature is on main; remove the folder later with: node workflow/scripts/session.mjs --remove ${topic}`); } }
   else {
     stopServer(dir);
-    console.log(`The checks were skipped (--no-checks), so ../${basename(dir)} is kept. After npm run gate:ship passes on main, remove it with: node workflow/scripts/session.mjs --clean --yes`);
+    console.log(inMode`The checks were skipped (--no-checks), so ../${basename(dir)} is kept. After npm run gate:ship passes on main, remove it with: node workflow/scripts/session.mjs --clean --yes`);
   }
   if (card && o.partial !== undefined) await sayPartial(card, `Finished on the local main: ${subject}. Still open: ${o.partial.trim()}`);
   // the owner said done before /ship, so the card is done: it is not offered to try again
   else if (card) await moveAndSay(card, 'Done', `Finished on the local main: ${subject}`);
   const n = Number(git(main, 'rev-list', '--count', 'origin/main..main'));
-  console.log(`On local main, not pushed (${n} feature${n === 1 ? '' : 's'} waiting). Push with: node workflow/scripts/session.mjs --push`);
+  console.log(inMode`On local main, not pushed (${n} feature${n === 1 ? '' : 's'} waiting). Push with: node workflow/scripts/session.mjs --push`);
 }
 
 /**
@@ -272,7 +273,7 @@ async function finish(topic, o) {
  * a conflict stops it with nothing changed and names the commit. The push is fast-forward only, never forced.
  */
 function push(o) {
-  if (FLOW === 'pr') throw new Error('This project works with pull requests: node workflow/scripts/session.mjs --merge <topic> lands one.');
+  if (FLOW === 'pr') throw new Error(inMode`This project works with pull requests: node workflow/scripts/session.mjs --merge <topic> lands one.`);
   const s = mainState(true);
   if (!s.ahead.length) { catchUp(s); console.log('Nothing to push: no finished feature is waiting.'); return; }
   if (s.loose.length) throw new Error(looseMessage(s.loose));
@@ -317,7 +318,7 @@ function notePushed() {
 /** --beside with no topic: the session this folder is. */
 function besideTopic() {
   const t = gitQuiet(process.cwd(), 'branch', '--show-current');
-  if (!t || t === MAIN) throw new Error('Name the topic: node workflow/scripts/session.mjs --beside <topic> (this folder is the main folder).');
+  if (!t || t === MAIN) throw new Error(inMode`Name the topic: node workflow/scripts/session.mjs --beside <topic> (this folder is the main folder).`);
   return t;
 }
 
@@ -368,7 +369,7 @@ try {
   else if (a === '--unlink') linkRepo(b, argv[2], true);
   else if (a === '--restack' && b) { if (!onOf(b)) console.log(`"${b}" is not built on another session.`); else if (!restack(b)) process.exit(1); }
   else if (a && !a.startsWith('--')) await make(a, valueOf('--card'), valueOf('--on'), promptOf('--start'), has('--anyway'), has('--approved'), has('--security'));
-  else console.log('usage: node workflow/scripts/session.mjs <topic> [--card <n>[,<m>]] [--on <topic>] [--approved] [--start "<prompt>"] [--anyway] | --beside [<topic>] | --chat "<prompt>" [--repo <alias>] | --adopt [--card <n>] [--approved] | --release | --connect orca | --check-main | --sync | --commit-notes "<subject>" | --carry-notes <topic> | --serve <topic> [--lan] [--copy-data] [--phone] | --catch-up <topic> | --handover <topic> | --restack <topic> | --finish <topic> [--subject "<approved subject>"] [--body "<why>"] [--no-checks] [--keep-commits] [--partial "<what is left>"] | --push [--no-checks] | --merge <topic> | --remove <topic> | --drop spike-<topic> | --clean [--yes] | --list | --resume [<topic> | --card <n>]');
+  else console.log(inMode`usage: node workflow/scripts/session.mjs <topic> [--card <n>[,<m>]] [--on <topic>] [--approved] [--start "<prompt>"] [--anyway] | --beside [<topic>] | --chat "<prompt>" [--repo <alias>] | --adopt [--card <n>] [--approved] | --release | --connect orca | --check-main | --sync | --commit-notes "<subject>" | --carry-notes <topic> | --serve <topic> [--lan] [--copy-data] [--phone] | --catch-up <topic> | --handover <topic> | --restack <topic> | --finish <topic> [--subject "<approved subject>"] [--body "<why>"] [--no-checks] [--keep-commits] [--partial "<what is left>"] | --push [--no-checks] | --merge <topic> | --remove <topic> | --drop spike-<topic> | --clean [--yes] | --list | --resume [<topic> | --card <n>]`);
 } catch (e) {
   console.error(e.stderr?.toString().trim() || e.message);
   process.exit(1);

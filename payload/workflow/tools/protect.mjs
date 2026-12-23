@@ -6,7 +6,7 @@
 // The GitHub rule needs gh, admin rights, and a public repository or a paid plan; when GitHub refuses, the local guard still works.
 // A hook that is already there and is not ours is left alone and named.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
-import { cmd } from './lib/standalone.mjs';
+import { cmd, inMode } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -23,7 +23,7 @@ const ours = () => existsSync(hook) && readFileSync(hook, 'utf8').includes('work
 const gh = (a, input) => ghRun(a, input); // lib/gh.mjs: no shell, gh's Windows place, WORKFLOW_GH in tests
 
 function local() {
-  if (existsSync(hook) && !ours()) return `this computer: not set. ${hook} is someone else's hook; add the guard to it by hand (node workflow/tools/protect.mjs --print-hook)`;
+  if (existsSync(hook) && !ours()) return inMode`this computer: not set. ${hook} is someone else's hook; add the guard to it by hand (node workflow/tools/protect.mjs --print-hook)`;
   writeFileSync(hook, hookText(flow));
   chmodSync(hook, 0o755);
   return flow === 'pr' ? 'this computer: a direct push to main is refused (git hook pre-push)' : 'this computer: a push that deletes or rewrites main is refused (git hook pre-push)';

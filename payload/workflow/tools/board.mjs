@@ -75,7 +75,7 @@ import { codeAdvice, feelLine, filesNamed, shapeEvidence } from './lib/cardcode.
 import { together, togetherAnswer, togetherLines } from './lib/together.mjs'; import { claimOf, looksLikeFile, touchedPaths } from './lib/claims.mjs'; import { growthLine, growthOf, planLines, waveLine, wavesOf } from './lib/goalplan.mjs'; import { mainOf, neverIn, resolverFor, sessionClaims } from './lib/sessionclaims.mjs'; import { afterWords, besideLine, today, todayLines } from './lib/today.mjs'; import { currentPart, gatherFor, gatherLines, laterCards, laterLines, laterNotes, partLine, splitGoal, splitLines } from './lib/goalcards.mjs';
 import { balanceLine, expired, focusLine, focusState, goalCount, goalLine, healthGoal, HEALTH, labelGoal, proposeBlocks, renderBlocks, renderGoals, renderSweep, roomLines, roomToStart, sourcesFor, suggestGoals, sweepGroups, toSort, upkeepDue, urgentOutside, whereYouWere } from './lib/focus.mjs';
 import { fileFor, readConfig, updateConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { linkedRepos, parseCardRef } from './lib/workspace.mjs';
 import { captureBoardPlanSave, findPendingPartialSave, recordLocalAmendment } from './lib/history-capture.mjs';
 import { proposeDecision, resolveDecision } from './lib/history-decisions.mjs';
@@ -84,7 +84,7 @@ import { openHistoryStore } from './lib/history-store.mjs';
 
 const root = standalone?.projectRoot ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // where a goal is picked and planned: /tidy focus, or the command itself in a lean install without /tidy
-const FOCUS_STEP = standalone || existsSync(join(root, '.claude', 'skills', 'tidy')) ? '/tidy focus' : 'npm run board -- --focus';
+const FOCUS_STEP = standalone || existsSync(join(root, '.claude', 'skills', 'tidy')) ? '/tidy focus' : inMode`npm run board -- --focus`;
 const mapLib = (file) => (standalone
   ? (standalone.modules?.includes('map') ? join(standalone.runtimeRoot, 'modules/map/payload/workflow/tools/lib', file) : '')
   : join(root, 'workflow', 'tools', 'lib', file));
@@ -751,7 +751,7 @@ async function main() {
   } else if (argv.includes('--map')) {
     // the worksheet lives with the app map (the map module): without it there is nothing to map the cards to
     const lib = mapLib('worksheet.mjs');
-    if (!lib || !existsSync(lib)) throw new BoardError('--map needs the app map (the kit\'s map module: docs/flow and workflow/tools/lib/worksheet.mjs).');
+    if (!lib || !existsSync(lib)) throw new BoardError(inMode`--map needs the app map (the kit's map module: docs/flow and workflow/tools/lib/worksheet.mjs).`);
     const { loadFlow, worksheet } = await import(pathToFileURL(lib).href);
     console.log(worksheet(loadFlow(root), listCards(board, run), board.columns, { all: argv.includes('--all') }).text);
   } else if (argv.includes('--gaps')) {

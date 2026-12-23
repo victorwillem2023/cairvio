@@ -9,7 +9,7 @@
 //   npm run secops -- --enable            turn on Dependabot alerts and security updates for the repository
 // Never fails on a finding (exit 0): it reports. The scanner versions live only in SCANNERS below (Renovate keeps them current).
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
-import { cmd } from './lib/standalone.mjs';
+import { cmd, inMode } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -66,7 +66,7 @@ async function build(dir) {
   const access = forOthers(config) && existsSync('docs/company/ACCESS.md') ? readFileSync('docs/company/ACCESS.md', 'utf8') : null;
   const ranMore = [];
   // IP rules past their end date (the gate already refuses a bad one; dates run out on their own)
-  const ipRules = ipRuleProblems(config.security?.ipRules).map((x) => ({ area: 'network', severity: x.severity, id: 'ip-rule', what: x.what, where: x.where, fix: 'take the entry out, or renew it in workflow/config/security.json with a reason and a new end date' }));
+  const ipRules = ipRuleProblems(config.security?.ipRules).map((x) => ({ area: 'network', severity: x.severity, id: 'ip-rule', what: x.what, where: x.where, fix: inMode`take the entry out, or renew it in workflow/config/security.json with a reason and a new end date` }));
   const recovery = existsSync('docs/run/RECOVERY.md') ? readFileSync('docs/run/RECOVERY.md', 'utf8') : null;
   const drill = forOthers(config) || config.recovery?.drill ? drillDue(recovery, new Date(), Boolean(config.recovery?.drill)) : [];
   const findings = combine(fromOsv(got.osv), fromTrivy(got.trivy), fromSemgrep(got.semgrep), fromGitleaks(got.gitleaks), fromCerts(certs), accessDue(access), ipRules, drill);

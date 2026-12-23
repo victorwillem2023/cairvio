@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { openBrowser, sleep } from './browser.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 const VALUED = ['--swipe', '--ms', '--scroll', '--step', '--times', '--settle', '--setup', '--ready', '--width', '--slow'];
 const FRAME_MS = 1000 / 60;
@@ -25,7 +26,7 @@ export function parseSmoothArgs(argv) {
   const value = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback; };
   const script = (name) => { const v = value(name); return v?.startsWith('@') ? readFileSync(v.slice(1), 'utf8') : v; };
   const url = argv.find((a, i) => !a.startsWith('--') && (i === 0 || !VALUED.includes(argv[i - 1])));
-  if (!url) throw new Error('Say which page: node workflow/scripts/smooth.mjs <url> --swipe "300,500 40,500".');
+  if (!url) throw new Error(inMode`Say which page: node workflow/scripts/smooth.mjs <url> --swipe "300,500 40,500".`);
   let swipe = null;
   if (value('--swipe')) {
     const m = /^\s*(\d+)\s*,\s*(\d+)\s+(\d+)\s*,\s*(\d+)\s*$/.exec(value('--swipe'));

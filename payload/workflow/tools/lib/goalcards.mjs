@@ -5,6 +5,7 @@
 import { isDone, cardGraph } from './cardgraph.mjs';
 import { BUILT } from './rank.mjs';
 import { meet } from './claims.mjs';
+import { inMode } from './standalone.mjs';
 
 // words that say nothing about what a card is about (stemmed as words are)
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'when', 'into', 'not', 'are', 'can', 'has', 'have', 'its',
@@ -88,7 +89,7 @@ export function gatherLines(found, name, { shown = 15 } = {}) {
   return [`gather: ${found.length} open card${found.length === 1 ? ' looks' : 's look'} like ${found.length === 1 ? 'it belongs' : 'they belong'} to "${name}" and ${found.length === 1 ? 'is' : 'are'} not in it, best first:`,
     ...rows.flatMap((x) => [`  #${x.number} ${x.title} (${x.column}): ${x.why.join('; ')}`, ...(x.end ? [`      closest end on the map: "${x.end.text}" (${x.end.where})`] : [])]),
     ...(found.length > rows.length ? [`  (${found.length - rows.length} more, weaker: --focus --gather --all)`] : []),
-    `take in the ones that belong: npm run board -- --focus --add ${ns(rows)} (minus the others); the others: --focus --not <n,m> (never offered for this goal again)`];
+    inMode`take in the ones that belong: npm run board -- --focus --add ${ns(rows)} (minus the others); the others: --focus --not <n,m> (never offered for this goal again)`];
 }
 
 const chunk = (ns, size) => { const parts = Math.ceil(ns.length / size); const each = Math.ceil(ns.length / parts); return Array.from({ length: parts }, (_, i) => ns.slice(i * each, (i + 1) * each)).filter((p) => p.length); };
@@ -160,7 +161,7 @@ export function splitLines(parts, open) {
   if (!parts.length) return [`split: ${open} open card${open === 1 ? '' : 's'}: small enough for one go`];
   return [`split: ${open} open cards are too many for one go; in ${parts.length} parts, one after another:`,
     ...parts.map((p, i) => `  ${i + 1}. ${p.name}: #${p.cards.join(', #')}`),
-    'take it: npm run board -- --focus --split --yes; your own: --focus --split "<name>: <n,m>" "<name>: <n,m>"; none: --focus --split --none'];
+    inMode`take it: npm run board -- --focus --split --yes; your own: --focus --split "<name>: <n,m>" "<name>: <n,m>"; none: --focus --split --none`];
 }
 
 /**

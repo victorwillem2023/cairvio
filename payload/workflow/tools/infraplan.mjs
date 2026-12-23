@@ -9,7 +9,7 @@
 // from the environment (TF_VAR_*, HCLOUD_*, AWS_*, ARM_*, GOOGLE_*, SCW_*, OVH_*, DIGITALOCEAN_*, PULUMI_*, and launch.credentials)
 // and are handed to the container by name, never printed. The saved plan can hold secrets: it stays beside git's own data.
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
-import { cmd } from './lib/standalone.mjs';
+import { cmd, inMode } from './lib/standalone.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -109,6 +109,6 @@ async function apply() {
     ? spawnSync('pulumi', ['up', '--yes', '--non-interactive', `--plan=${join(plans, `${slug}.pulumi.json`)}`], { cwd: stack.dir, stdio: 'inherit', shell: process.platform === 'win32' })
     : docker(IMAGES[stack.tool], ['apply', '-input=false', `/plans/${slug}.tfplan`], { tty: true });
   writeFileSync(metaFile, JSON.stringify({ ...meta, ok: false, applied: new Date().toISOString() })); // a plan is applied once
-  console.log(r.status === 0 ? `Applied: ${stack.dir}. Run the smoke check (npm run smoke) and update docs/run/ENVIRONMENTS.md if it changed what runs where.` : `The apply failed part way: plan again to see where ${stack.dir} stands now.`);
+  console.log(r.status === 0 ? inMode`Applied: ${stack.dir}. Run the smoke check (npm run smoke) and update docs/run/ENVIRONMENTS.md if it changed what runs where.` : `The apply failed part way: plan again to see where ${stack.dir} stands now.`);
   process.exit(r.status === 0 ? 0 : 1);
 }

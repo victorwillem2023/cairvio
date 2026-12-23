@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConfig } from '../tools/lib/config.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 const LEVELS = ['debug', 'info', 'warn', 'error'];
 const SHOWN_ALREADY = new Set(['time', 'level', 'msg', 'requestId', 'method', 'path', 'error', 'causes', 'app', 'version']);
@@ -52,11 +53,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   try { prefix = readConfig(main).session?.prefix ?? prefix; } catch { /* the folder's name */ }
   if (!what) {
     const logs = readdirSync(tmpdir()).filter((f) => f.startsWith(`${prefix}-`) && f.endsWith('-dev.log'));
-    console.log(logs.length ? `Session logs: ${logs.map((f) => f.slice(prefix.length + 1, -'-dev.log'.length)).join(', ')} (node workflow/scripts/logs.mjs <topic> --follow)` : 'No session server has written a log yet (node workflow/scripts/session.mjs --serve <topic> starts one).');
+    console.log(logs.length ? inMode`Session logs: ${logs.map((f) => f.slice(prefix.length + 1, -'-dev.log'.length)).join(', ')} (node workflow/scripts/logs.mjs <topic> --follow)` : inMode`No session server has written a log yet (node workflow/scripts/session.mjs --serve <topic> starts one).`);
     process.exit(0);
   }
   const file = existsSync(what) ? what : logFileOf(what, prefix);
-  if (!existsSync(file)) { console.error(`No log at ${file}: start the server with node workflow/scripts/session.mjs --serve ${what}`); process.exit(1); }
+  if (!existsSync(file)) { console.error(inMode`No log at ${file}: start the server with node workflow/scripts/session.mjs --serve ${what}`); process.exit(1); }
   const filter = { ref: opt('--ref'), level: opt('--level'), page: argv.includes('--page') };
   let shown = 0;
   const show = () => {

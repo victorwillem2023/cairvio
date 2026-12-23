@@ -13,7 +13,7 @@ import { MAIN } from './branch.mjs';
 import { aiProblems } from './aicheck.mjs';
 import { editedMigrations } from './datacheck.mjs';
 import { configFrom, DEFAULTS, fileFor, FILES } from './config.mjs';
-import { standalone } from './standalone.mjs';
+import { standalone, inMode } from './standalone.mjs';
 import { OK_FILE, loosenedSince, notAccepted, orphanedBaselineRules } from './loosened.mjs';
 import { guardState, guardRecord, guardRemovals, guardSeed, guardRecordPath } from './guardsettings.mjs';
 
@@ -76,7 +76,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
     // a rule bent to fit the code, an exception accepted into the baseline, or a smoke walk deleted/weakened is the owner's call (lib/loosened.mjs)
     const lines = unacceptedLoosenings({ config, gitOk, base, readText, write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t); } });
     if (standalone && lines.length) return { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call: restore the prior rules or baseline, or tell the owner what you would loosen and why. They accept it with cairvio gate --ok-loosened in their own terminal.` };
-    return lines.length ? { ok: false, out: `${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }
+    return lines.length ? { ok: false, out: inMode`${lines.join('\n')}\nThe code rules got looser in this change. That is the owner's call, as workflow/levels.json is: put the code where the rule wants it, or tell the owner what you would loosen and why. They accept it with npm run gate -- --ok-loosened in their own terminal.` }
       : { ok: true, note: 'no rule loosened' };
   }],
   ['spikes', () => {
@@ -102,8 +102,8 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
     const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter((f) => f && existsSync(f)); // -z: a name with ÃƒÂ© is not quoted
     const v = licenceVerdict({ licences: config.licences, ...licenceInputs({ paths, read: readText, isCode: (f) => files.has(f), isTest }), matches: matchesAny, phase });
     for (const line of v.advise) advise(`advice: licences: ${line}`);
-    const why = existsSync('workflow/guides/LICENCES.md') ? 'workflow/guides/LICENCES.md says how to check a licence and what to do when it does not' : 'workflow/tools/README.md, *licences*, says what it checks';
-    return v.fail.length ? { ok: false, out: `${v.fail.join('\n')}\nOther people use this app, so everything it is built on must allow that: ${why}. npm run licences lists it; -- --draft adds the entries to fill in.` } : { ok: true, note: v.note };
+    const why = existsSync('workflow/guides/LICENCES.md') ? inMode`workflow/guides/LICENCES.md says how to check a licence and what to do when it does not` : inMode`workflow/tools/README.md, *licences*, says what it checks`;
+    return v.fail.length ? { ok: false, out: inMode`${v.fail.join('\n')}\nOther people use this app, so everything it is built on must allow that: ${why}. npm run licences lists it; -- --draft adds the entries to fill in.` } : { ok: true, note: v.note };
   }],
   config.sensitive?.paths?.length && ['signoff', () => {
     // a change to money, health, legal or personal-data files needs a person's sign-off for this exact version (npm run signoff)
@@ -132,7 +132,7 @@ export function policySteps({ config, git, gitOk, base, files, isTest, matchesAn
   config.data?.migrations?.length && ['migrations', () => {
     // a migration that was there before this change has run somewhere: it is never edited, renamed or deleted (workflow/guides/DATA.md)
     const hit = editedMigrations(gitOk('diff', '--name-status', '-M', base) ?? '', config.data.migrations, matchesAny);
-    return hit.length ? { ok: false, out: `${hit.map((m) => `${m.file} is a migration that was ${m.how}`).join('\n')}\nA migration that has run is never changed: put it back and write a new one (workflow/guides/DATA.md, *Migrations*).` } : { ok: true };
+    return hit.length ? { ok: false, out: inMode`${hit.map((m) => `${m.file} is a migration that was ${m.how}`).join('\n')}\nA migration that has run is never changed: put it back and write a new one (workflow/guides/DATA.md, *Migrations*).` } : { ok: true };
   }],
   ['covers', () => {
     // a doc that names what it covers (<!-- covers: infra/** -->) changes with it, or the spec or a commit says why not

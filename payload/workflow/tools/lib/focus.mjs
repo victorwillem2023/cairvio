@@ -5,6 +5,7 @@
 // commit and every session folder sees the same one.
 import { rankCards, STARTABLE, BUILT } from './rank.mjs';
 import { cardTag, cmpCardId, isDone } from './cardgraph.mjs'; // closed, or in the Done column: --finish puts a card there and nothing closes it
+import { inMode } from './standalone.mjs';
 
 /** The area label performance, refactoring and test work goes under. */
 export const HEALTH = 'area: Code health';
@@ -88,7 +89,7 @@ export function sweepGroups(cards, { areas = [], types = [], now = new Date() } 
 export function renderSweep(groups, theme = null, from = 0, size = 25) {
   if (!theme) {
     const total = groups.reduce((t, g) => t + g.cards.length, 0);
-    const lines = groups.map((g) => `- ${name(g.theme)}: ${g.cards.length} card${g.cards.length === 1 ? '' : 's'}, ${g.cards.filter((c) => c.missing.length).length} with something missing, ${g.cards.filter((c) => c.days > 60).length} untouched for two months   (npm run board -- --sweep "${g.theme}")`);
+    const lines = groups.map((g) => inMode`- ${name(g.theme)}: ${g.cards.length} card${g.cards.length === 1 ? '' : 's'}, ${g.cards.filter((c) => c.missing.length).length} with something missing, ${g.cards.filter((c) => c.days > 60).length} untouched for two months   (npm run board -- --sweep "${g.theme}")`);
     return [`sweep: ${total} open card${total === 1 ? '' : 's'} in ${groups.length} theme${groups.length === 1 ? '' : 's'}, the one with the most to settle first`, ...lines].join('\n');
   }
   const g = groups.find((x) => x.theme.toLowerCase() === theme.toLowerCase() || name(x.theme).toLowerCase() === theme.toLowerCase());
@@ -97,7 +98,7 @@ export function renderSweep(groups, theme = null, from = 0, size = 25) {
   const left = g.cards.length - from - rows.length;
   return [`sweep: ${name(g.theme)}, cards ${from + 1} to ${from + rows.length} of ${g.cards.length}`,
     ...rows.map((c) => `#${c.number} ${c.title} | ${c.column} | ${c.missing.length ? `missing: ${c.missing.join(', ')}` : 'complete'} | ${c.days} day${c.days === 1 ? '' : 's'} untouched`),
-    ...(left > 0 ? [`(${left} more: npm run board -- --sweep "${g.theme}" --from ${from + size})`] : ['(the last of this theme)'])].join('\n');
+    ...(left > 0 ? [inMode`(${left} more: npm run board -- --sweep "${g.theme}" --from ${from + size})`] : ['(the last of this theme)'])].join('\n');
 }
 
 /** The cards an agent made on its own that wait for the owner's yes (the label lib/rank.mjs TO_SORT), oldest first. */
@@ -142,7 +143,7 @@ export function roomToStart(cards, limit = 2, sessions = null) {
 export function roomLines({ work, leftover }) {
   const said = ({ cards: [first, ...rest] }) => (!first ? 'no card' : `${cardTag(first.number)} ${first.title}${rest.length ? ` and ${rest.length} more (${list(rest)})` : ''}`);
   return [...work.map((w) => `  ${w.topic ?? 'no session'}: ${said(w)}`),
-    ...(leftover.length ? [`left over: ${leftover.join(', ')}: clean ${leftover.length === 1 ? 'it' : 'them'} with node workflow/scripts/session.mjs --clean`] : [])];
+    ...(leftover.length ? [inMode`left over: ${leftover.join(', ')}: clean ${leftover.length === 1 ? 'it' : 'them'} with node workflow/scripts/session.mjs --clean`] : [])];
 }
 
 /**
@@ -208,7 +209,7 @@ export function renderGoals(shown, all = shown) {
     const cards = g.cards.length ? `${g.cards.length} card${g.cards.length === 1 ? '' : 's'} (${g.cards.slice(0, 8).map((x) => `#${x}`).join(', ')}${g.cards.length > 8 ? ', ...' : ''})` : 'no card yet';
     out.push(`- ${g.name} (${KIND[g.kind] ?? g.kind}${g.due ? ', due' : ''}): ${goalCount(g)}`);
     for (const note of g.notes) out.push(`    ${note}`);
-    out.push(`    ${cards}${g.uncarded ? `; ${g.uncarded} thing${g.uncarded === 1 ? '' : 's'} left with no card yet` : ''}`, `    pick it: npm run board -- --focus "${g.id}"`);
+    out.push(`    ${cards}${g.uncarded ? `; ${g.uncarded} thing${g.uncarded === 1 ? '' : 's'} left with no card yet` : ''}`, inMode`    pick it: npm run board -- --focus "${g.id}"`);
   }
   const more = all.filter((g) => g.left > 0).length - shown.length;
   if (more > 0) out.push(`(${more} more goal${more === 1 ? '' : 's'}: --focus --all; blocks by area label instead: --focus --areas)`);
@@ -273,7 +274,7 @@ export function focusLine(s, { sessions = null, now = new Date() } = {}) {
 /** Why a block of code health work is due, in one sentence (the same words in --focus and --next). */
 export function upkeepLine(upkeep, health = HEALTH) {
   const since = upkeep.never ? `${upkeep.shipped} cards shipped and none of them was performance, refactoring or test work ("${health}")` : `${upkeep.shipped} cards shipped since the last block of performance, refactoring or test work`;
-  const then = upkeep.open ? `${upkeep.open} such card${upkeep.open === 1 ? ' waits' : 's wait'}: take that block next` : `no such card is open: look at what slowed down or grew (npm run health) and make the cards with the label "${health}"`;
+  const then = upkeep.open ? `${upkeep.open} such card${upkeep.open === 1 ? ' waits' : 's wait'}: take that block next` : inMode`no such card is open: look at what slowed down or grew (npm run health) and make the cards with the label "${health}"`;
   return `code health is due: ${since}; ${then}`;
 }
 
@@ -293,7 +294,7 @@ export function renderBlocks(blocks, upkeep, { health = HEALTH, show = 5 } = {})
   for (const b of shown.length ? shown : [loose]) {
     out.push(`- ${name(b.theme)}: ${b.cards.length} card${b.cards.length === 1 ? '' : 's'}, about ${b.days} session${b.days === 1 ? '' : 's'}${b.more ? ` (${b.more} more for a later block)` : ''}${upkeep?.due && b.theme === health ? ' (due)' : ''}`);
     for (const c of b.cards) out.push(`    #${c.number} ${c.title} (${c.why})`);
-    out.push(`    pick it: npm run board -- --focus "${b.theme}"`);
+    out.push(inMode`    pick it: npm run board -- --focus "${b.theme}"`);
   }
   return [...out, ...tail].join('\n');
 }

@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildApp } from './lib/buildapp.mjs';
-import { standalone } from './lib/standalone.mjs';
+import { standalone, inMode } from './lib/standalone.mjs';
 import { FILE, readLevels } from './lib/levels.mjs';
 import { watchPage } from './lib/pagewatch.mjs';
 import { startApp } from './lib/startapp.mjs';
@@ -76,9 +76,9 @@ function serversOf(config, noBuild) {
   const servers = [];
   const notes = [];
   if (dev) servers.push({ name: 'the dev server', label: 'dev', command: dev, build: false });
-  else notes.push('the dev server: not checked, there is no "dev" script ("starts.dev" in workflow/config/gate.json names another command)');
+  else notes.push(inMode`the dev server: not checked, there is no "dev" script ("starts.dev" in workflow/config/gate.json names another command)`);
   if (built) servers.push({ name: 'the built app', label: 'built', command: built, env, build: !noBuild && Boolean(scripts.build) });
-  else notes.push('the built app: not checked, nothing starts it (a "start" script, or "starts.built" in workflow/config/gate.json)');
+  else notes.push(inMode`the built app: not checked, nothing starts it (a "start" script, or "starts.built" in workflow/config/gate.json)`);
   return { servers, notes };
 }
 
@@ -171,7 +171,7 @@ async function main(args) {
     ? (standalone.modules?.includes('ui') ? join(standalone.runtimeRoot, 'modules/ui/payload/workflow/scripts', name) : '')
     : resolve('workflow/scripts', name));
   const browserAt = uiScript('browser.mjs');
-  if (!browserAt || !existsSync(browserAt)) { console.log('starts: the page is not opened: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)'); return failed.length ? 1 : 0; }
+  if (!browserAt || !existsSync(browserAt)) { console.log(inMode`starts: the page is not opened: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)`); return failed.length ? 1 : 0; }
   const { openBrowser } = await import(pathToFileURL(browserAt).href);
   const wm = await import(pathToFileURL(uiScript('walk.mjs')).href);
   const s = config.starts ?? {};
@@ -193,7 +193,7 @@ async function main(args) {
     const say = (why) => { bad++; console.log(`starts FAILED on ${server.name}${server.command ? ` (${server.command})` : ''}: ${why}`); };
     if (server.build) { const b = buildApp(); if (!b.ok && !b.none) { say(`the build failed\n${b.tail}`); continue; } }
     let app;
-    try { app = server.url ? { base: server.url, stop: () => {} } : await startApp(server.command, { env: server.env ?? {}, named: server.name }); } catch (e) { say(`${e.message}: it must listen on the port PORT names (or takes it as {port}: vite --port {port}), or "starts.${server.label}" in workflow/config/gate.json names a command that does`); continue; }
+    try { app = server.url ? { base: server.url, stop: () => {} } : await startApp(server.command, { env: server.env ?? {}, named: server.name }); } catch (e) { say(inMode`${e.message}: it must listen on the port PORT names (or takes it as {port}: vite --port {port}), or "starts.${server.label}" in workflow/config/gate.json names a command that does`); continue; }
     try {
       const found = await openFirst(openBrowser, app.base, { ...page, label: server.label });
       if (found.length) say(found.join('\n  '));

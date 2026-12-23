@@ -19,7 +19,7 @@ import { hookProblem } from './lib/hookcheck.mjs';
 import { codeHotspots } from './lib/codestate.mjs';
 import { hotspotLines } from './lib/hotspots.mjs';
 import { readConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { archHealth, listProposals } from './lib/proposals.mjs';
 import { readdirSync } from 'node:fs';
 import { namePathsInOutput } from './lib/names.mjs';
@@ -104,7 +104,7 @@ if (commits) {
   row('tests added (last 30 days)', `${commits} commits: ${a.files} new test files (${(a.files / commits).toFixed(1)} a commit), ${a.tests >= 0 ? `${a.tests} tests more` : `${-a.tests} tests fewer`} (${(a.tests / commits).toFixed(1)} a commit)`);
 }
 const readers = sourceReaders(new Map(tests.map(([f]) => [f, readFileSync(f, 'utf8')])), sourceRoots(config));
-row('tests that read the source as text', readers.length ? `${readers.length}: ${readers.slice(0, 8).map((r) => r.file).join(', ')}${readers.length > 8 ? `, and ${readers.length - 8} more` : ''} (a clean-up starts here: workflow/guides/TESTS-CLEANUP.md)` : 0);
+row('tests that read the source as text', readers.length ? inMode`${readers.length}: ${readers.slice(0, 8).map((r) => r.file).join(', ')}${readers.length > 8 ? `, and ${readers.length - 8} more` : ''} (a clean-up starts here: workflow/guides/TESTS-CLEANUP.md)` : 0);
 row('import circles / untested files', `${(baseline.cycles ?? []).length} / ${(baseline.untested ?? []).length} in the baseline`);
 row('layer exceptions in the baseline', (baseline.boundaries ?? []).length);
 // what the baseline does not record yet: a change that did not touch them passed, so they pile up unseen until the next
@@ -114,8 +114,8 @@ try {
   const open = out.split('\n').filter((l) => /^ {2}\S/.test(l));
   row('not recorded in the baseline', open.length ? `${open.length}; look at each now, while it is new, and fix it or record it on its own card:` : 0);
   for (const l of open.slice(0, 12)) console.log(`  ${l.trim()}`);
-  if (open.length > 12) console.log(`  and ${open.length - 12} more: node workflow/tools/gate.mjs --unrecorded`);
-} catch { row('not recorded in the baseline', 'not counted (node workflow/tools/gate.mjs --unrecorded)'); }
+  if (open.length > 12) console.log(inMode`  and ${open.length - 12} more: node workflow/tools/gate.mjs --unrecorded`);
+} catch { row('not recorded in the baseline', inMode`not counted (node workflow/tools/gate.mjs --unrecorded)`); }
 row('module map', archHealth({ map: config.modules, proposals: listProposals({ existsSync, readdirSync, readFileSync }), baseline }));
 row('stale doc references in the baseline', (baseline.docs ?? []).length);
 // the prices in docs/STACK.md (hosts, AI models) go stale: say when they were last looked up

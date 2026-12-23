@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { git, gitQuiet, cardOf, eachCard, main, PREFIX, sameDir, MAIN_PORT, FLOW, usedPorts, mainState, waiting } from './session-core.mjs';
 import { removeEmptyStrangers } from './session-stop.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
-import { standalone } from '../tools/lib/standalone.mjs';
+import { standalone, inMode } from '../tools/lib/standalone.mjs';
 import { captureWorkingSpec } from '../tools/lib/history-session.mjs';
 
 /**
@@ -94,7 +94,7 @@ export function resume(topic, card) {
     console.log(resumeLine(s, Boolean(topic || card || active.length === 1)));
   }
   const finished = all.length - active.length;
-  if (finished) console.log(finished + (finished === 1 ? ' merged session' : ' merged sessions') + ': preview cleanup with node workflow/scripts/session.mjs --clean');
+  if (finished) console.log(finished + (finished === 1 ? ' merged session' : ' merged sessions') + inMode`: preview cleanup with node workflow/scripts/session.mjs --clean`);
   if (!all.length) console.log('No matching kit session.');
 }
 
@@ -113,7 +113,7 @@ export function clean(yes, remove) {
   const todo = all.filter((s) => !s.isMain && s.state === 'merged');
   if (!todo.length) console.log('No finished session to remove (a session is removed when its branch is on main and it has no uncommitted work).');
   else if (!yes) {
-    console.log(`Would remove ${todo.length} finished session${todo.length === 1 ? '' : 's'}:\n${todo.map((s) => `  ${s.branch}  (${s.dir})`).join('\n')}\nRemoves nothing yet. Run: node workflow/scripts/session.mjs --clean --yes`);
+    console.log(inMode`Would remove ${todo.length} finished session${todo.length === 1 ? '' : 's'}:\n${todo.map((s) => `  ${s.branch}  (${s.dir})`).join('\n')}\nRemoves nothing yet. Run: node workflow/scripts/session.mjs --clean --yes`);
   } else {
     for (const s of todo) {
       try { remove(s.branch); } catch (e) { console.log(`Kept "${s.branch}": ${(e.stderr?.toString().trim() || e.message).split('\n')[0]}`); }
@@ -144,11 +144,11 @@ export function list({ onOf, claimLines }) {
   }
   const odd = strangers(all);
   if (odd.length) console.log(strangerNote(odd));
-  if (all.some((s) => !s.isMain && s.state === 'merged')) console.log('\nFinished sessions can be taken away: node workflow/scripts/session.mjs --clean');
+  if (all.some((s) => !s.isMain && s.state === 'merged')) console.log(inMode`\nFinished sessions can be taken away: node workflow/scripts/session.mjs --clean`);
   console.log(`\nPorts in use by sessions: ${[...ports].sort().join(', ') || 'none'} (main uses ${MAIN_PORT}, see ${basename(main)}/.env)`);
   const s = mainState(false);
   if (FLOW === 'pr') { console.log('Pull request flow: review and merge each PR separately.'); return; }
-  console.log(s.ahead.length ? `${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');
+  console.log(s.ahead.length ? inMode`${waiting(s.ahead.length)} not pushed yet: node workflow/scripts/session.mjs --push` : 'No finished feature is waiting to be pushed.');
 }
 
 export { sessions, strangers, strangerNote };

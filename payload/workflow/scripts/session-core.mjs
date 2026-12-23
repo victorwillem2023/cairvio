@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkPackages, checkShortcuts, describeMissing } from './packages.mjs';
 import { dataCopyOf, stopMessage, stopSessionServer } from './session-stop.mjs'; import { SIGNOFFS } from '../tools/lib/signoff.mjs'; import { folderEnv } from '../tools/lib/folderenv.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { ghRun } from '../tools/lib/gh.mjs'; import { changedSince, shipPassOf } from '../tools/lib/shippass.mjs';
-import { readConfig } from '../tools/lib/config.mjs'; import { standalone } from '../tools/lib/standalone.mjs';
+import { readConfig } from '../tools/lib/config.mjs'; import { standalone, inMode } from '../tools/lib/standalone.mjs';
 
 export const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
@@ -123,7 +123,7 @@ export async function onBoard(what, fn, ctx = getSessionContext()) {
   try {
     const lib = await import('../tools/lib/board.mjs');
     const board = readConfig(ctx.projectRoot).board;
-    if (!board) throw new Error('workflow/config/board.json has no "board" block.');
+    if (!board) throw new Error(inMode`workflow/config/board.json has no "board" block.`);
     fn(lib, board, ghRun);
   } catch (e) {
     console.log(`Board warning: ${(e.message ?? String(e)).split('\n')[0]} ${what} by hand on the board.`);

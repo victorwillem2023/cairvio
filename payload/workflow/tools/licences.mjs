@@ -12,6 +12,7 @@ import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { codeTest } from './lib/lang.mjs';
 import { draftEntries, licenceVerdict, projectInputs } from './lib/licences.mjs';
 import { audienceOf } from './lib/audience.mjs';
+import { inMode } from './lib/standalone.mjs';
 
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 << 20 }).trim();
 process.chdir(git('rev-parse', '--show-toplevel'));
@@ -28,7 +29,7 @@ if (process.argv.includes('--draft')) {
   if (!added.length && Array.isArray(config.licences)) { console.log('Every outside host and data file already has an entry: nothing to add.'); process.exit(0); }
   updateConfig('.', (c) => ({ ...c, licences: [...(Array.isArray(c.licences) ? c.licences : []), ...added] }));
   console.log(`Added ${added.length} entr${added.length === 1 ? 'y' : 'ies'} to "licences" in ${FILE}, each "unchecked": ${added.map((e) => e.name).join(', ') || '(an empty list)'}.`);
-  console.log('For each: read its terms page, then fill in a plain name, "licence" (its name, as the page says it), "terms" (the page), "commercial" (yes or no: may a product for others use it), "credit" (the words it asks you to show, if any) and "checked" (today).' + (existsSync('workflow/guides/LICENCES.md') ? ' workflow/guides/LICENCES.md says how.' : ''));
+  console.log('For each: read its terms page, then fill in a plain name, "licence" (its name, as the page says it), "terms" (the page), "commercial" (yes or no: may a product for others use it), "credit" (the words it asks you to show, if any) and "checked" (today).' + (existsSync('workflow/guides/LICENCES.md') ? inMode` workflow/guides/LICENCES.md says how.` : ''));
   process.exit(0);
 }
 

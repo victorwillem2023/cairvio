@@ -3,6 +3,8 @@
 // and left. Then the tests that reach those files, nothing else. It never replaces the gate: the lead runs that after the wave.
 // Pure apart from the `run` it is given.
 
+import { inMode } from './standalone.mjs';
+
 /** The files after --only, up to the next flag; commas split them too. Paths with forward slashes. */
 export function onlyFiles(args) {
   const at = args.indexOf('--only');
@@ -26,7 +28,7 @@ export function ownErrors(out, files) {
  */
 export function onlyCheck({ files, typecheck, testFiles, tests, run }) {
   const lines = [];
-  if (!files.length) return { ok: false, lines: ['--only needs the files you own: npm run gate -- --only src/a.ts src/b.ts'] };
+  if (!files.length) return { ok: false, lines: [inMode`--only needs the files you own: npm run gate -- --only src/a.ts src/b.ts`] };
   const t = run(typecheck);
   const { mine, others } = ownErrors(t.out, files);
   const elsewhere = others ? ` (${others} in other files, not yours: left to their owners)` : '';

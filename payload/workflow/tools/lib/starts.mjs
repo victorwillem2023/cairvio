@@ -2,6 +2,7 @@
 // are also a folder of the page's own files (the route then gets the page's files in the built app, while the dev server still
 // serves them: "works on my machine"), how the check sees that the main screen is up, and which critical walks run.
 import { createHash } from 'node:crypto';
+import { inMode } from './standalone.mjs';
 const COMMENT = /^\s*(?:\/\/|\*|\/\*|#)/;
 const SEG = String.raw`[\w.~-]+`;
 // '/map/*', '/map/:rest', '/map/{*any}', '/map/[...slug]': everything under /map/ (a root catch-all like '*' is the page fallback)
@@ -58,7 +59,7 @@ export function overlapLines(claims, folders, roots, exact = {}) {
     if (typeof why === 'string' && why.trim().length >= MIN_WHY) continue;
     if (why?.shape) lines.push(`${c.file}:${c.line}: "starts.exact" names ${c.file} without its routes: write { "/${c.prefix}/": "<why>" } under it`);
     else if (why !== null) lines.push(`${c.file}:${c.line}: "starts.exact" lets the route under /${c.prefix}/ through without a reason: say in a sentence why it takes exact addresses only`);
-    else lines.push(`${c.file}:${c.line}: the server claims every address under /${c.prefix}/, and ${hit}/ holds the page's own files there, so a request for one of them reaches the route instead (how a page works on the dev server and breaks in the built app). Give the route exact addresses (the server's own under /api/), or move the folder; a route whose handler hands every other address back goes in workflow/config/gate.json as "starts": { "exact": { "${c.file}": { "/${c.prefix}/": "<why>" } } }`);
+    else lines.push(inMode`${c.file}:${c.line}: the server claims every address under /${c.prefix}/, and ${hit}/ holds the page's own files there, so a request for one of them reaches the route instead (how a page works on the dev server and breaks in the built app). Give the route exact addresses (the server's own under /api/), or move the folder; a route whose handler hands every other address back goes in workflow/config/gate.json as "starts": { "exact": { "${c.file}": { "/${c.prefix}/": "<why>" } } }`);
   }
   return lines;
 }

@@ -11,6 +11,7 @@
 import { cardGraph } from './cardgraph.mjs';
 import { meet, touchedPaths } from './claims.mjs';
 import { touchedParts } from './today.mjs';
+import { inMode } from './standalone.mjs';
 
 const word = (labels, group) => labels.map((l) => new RegExp(`^${group}:\\s*(.+)$`, 'i').exec(l)?.[1]?.trim().toLowerCase()).find(Boolean);
 const tag = (cards) => cards.map((c) => `#${c.number}`);
@@ -100,6 +101,6 @@ export function togetherAnswer(cards, options = {}) {
   return [
     ...(groups.length ? togetherLines(groups) : ['together: nothing says any of these go together: one card at a time, best first']),
     ...(alone.length ? [`one at a time, after these: ${tag(alone).join(', ')}`] : []),
-    ...(lost.length ? [`could not place ${tag(lost).join(', ')}: no area, no file on a "Touches" line and no place on the app map (npm run board -- --touches <n> "<files>", or gh issue edit <n> --repo ${repo} --add-label "<${areas.join('|') || 'area: ...'}>")`] : []),
+    ...(lost.length ? [inMode`could not place ${tag(lost).join(', ')}: no area, no file on a "Touches" line and no place on the app map (npm run board -- --touches <n> "<files>", or gh issue edit <n> --repo ${repo} --add-label "<${areas.join('|') || 'area: ...'}>")`] : []),
   ];
 }

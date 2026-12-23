@@ -3,6 +3,8 @@
 // state but says neither a card nor "no card" for the rest gets an advice line. Also each item of what the user sees and of when
 // it fails names the test that fails without it (itemTestProblems). Specs not yet approved are still being written: not read. Pure.
 
+import { inMode } from './standalone.mjs';
+
 /** The text after "End state:", or null when the spec has no such line. */
 export function endStateOf(spec) {
   const m = /^End state:[ \t]*(.*)$/m.exec(String(spec ?? ''));
@@ -28,13 +30,13 @@ export function endStateProblems(specs) {
     if (!isApproved(text)) continue;
     const line = endStateOf(text);
     if (line == null || unfilled(line)) {
-      fails.push(`workflow/specs/${name}: the "End state:" line is ${line == null ? 'missing' : 'empty'}: say the best version in one sentence, and whether this spec is it or a step toward it (.claude/skills/spec/SKILL.md, step 2)`);
+      fails.push(inMode`workflow/specs/${name}: the "End state:" line is ${line == null ? 'missing' : 'empty'}: say the best version in one sentence, and whether this spec is it or a step toward it (.claude/skills/spec/SKILL.md, step 2)`);
       continue;
     }
     const thisSpec = /This spec:(.*)$/i.exec(line)?.[1] ?? '';
     // the rest becomes a card only on the owner's yes (/spec step 4): its number, or "no card", on the line
     if (/\bstep\b/i.test(thisSpec) && !/#\d+|\bno card\b/i.test(thisSpec)) {
-      advice.push(`advice: workflow/specs/${name} is a step toward its end state and does not say what becomes of the rest: ask the owner whether it becomes a card, then put its number, or "no card", on the End state line`);
+      advice.push(inMode`advice: workflow/specs/${name} is a step toward its end state and does not say what becomes of the rest: ask the owner whether it becomes a card, then put its number, or "no card", on the End state line`);
     }
   }
   return { fails, advice };
@@ -51,8 +53,8 @@ export function phoneLineProblems(specs, phone) {
   for (const [name, text] of specs) {
     if (!isApproved(text)) continue;
     const line = phoneLineOf(text);
-    if (line == null) advice.push(`advice: workflow/specs/${name} has no "On the phone:" line: say what the phone shows of this change before it is built (the spec template has the line)`);
-    else if (!line || /^<[^>]*>/.test(line)) fails.push(`workflow/specs/${name}: the "On the phone:" line is empty: say what the phone shows of this change, what it leaves off and why, or "the same as on the computer" (.claude/skills/spec/SKILL.md)`);
+    if (line == null) advice.push(inMode`advice: workflow/specs/${name} has no "On the phone:" line: say what the phone shows of this change before it is built (the spec template has the line)`);
+    else if (!line || /^<[^>]*>/.test(line)) fails.push(inMode`workflow/specs/${name}: the "On the phone:" line is empty: say what the phone shows of this change, what it leaves off and why, or "the same as on the computer" (.claude/skills/spec/SKILL.md)`);
   }
   return { fails, advice };
 }
@@ -168,14 +170,14 @@ export function itemTestProblems(specs) {
     const prose = ITEM_SECTIONS.filter((_, i) => sections[i].prose && !sections[i].bullets.length);
     const says = [...bare.map((b) => {
       const c = parseOneOffCheck(b.text);
-      if (c) return `workflow/specs/${name}:${b.line}: Check entry needs a non-empty method and expected result (Check: <method> | expected: <expected> | observed: <outcome>)`;
-      return `workflow/specs/${name}:${b.line}: "${b.text.replace(/^[-*\d.]+\s*/, '').slice(0, 60)}" names no test: end it with Test: "<the test that fails without it>", Test: walk <name> or Test: owner tries it`;
+      if (c) return inMode`workflow/specs/${name}:${b.line}: Check entry needs a non-empty method and expected result (Check: <method> | expected: <expected> | observed: <outcome>)`;
+      return inMode`workflow/specs/${name}:${b.line}: "${b.text.replace(/^[-*\d.]+\s*/, '').slice(0, 60)}" names no test: end it with Test: "<the test that fails without it>", Test: walk <name> or Test: owner tries it`;
     }),
-      ...prose.map((t) => `workflow/specs/${name}: "${t}" is a paragraph: write each item as a bullet ending with its Test:`)];
+      ...prose.map((t) => inMode`workflow/specs/${name}: "${t}" is a paragraph: write each item as a bullet ending with its Test:`)];
     if (!says.length) continue;
     const any = sections.some((x) => x.bullets.some((b) => hasItemVerification(b.text)));
     if (any) fails.push(...says);
-    else advice.push(`advice: workflow/specs/${name}: its items name no test: end each item of "What the user sees" and "When it fails" with its Test: (/spec, Tests)`);
+    else advice.push(inMode`advice: workflow/specs/${name}: its items name no test: end each item of "What the user sees" and "When it fails" with its Test: (/spec, Tests)`);
   }
   return { fails, advice };
 }
@@ -196,11 +198,11 @@ export function missingTests(specs, { testTexts, walks }) {
       const oneOff = parseOneOffCheck(b.text);
       if (oneOff) {
         if (isFieldPlaceholder(oneOff.method) || isFieldPlaceholder(oneOff.expected)) {
-          out.push(`workflow/specs/${name}:${b.line}: Check entry is incomplete: specify method and expected result`);
+          out.push(inMode`workflow/specs/${name}:${b.line}: Check entry is incomplete: specify method and expected result`);
         } else if (isObservedPlaceholder(oneOff.observed, oneOff.expected)) {
-          out.push(`workflow/specs/${name}:${b.line}: Check "${oneOff.method.slice(0, 60)}" has no observed outcome yet (empty, pending, or unknown)`);
+          out.push(inMode`workflow/specs/${name}:${b.line}: Check "${oneOff.method.slice(0, 60)}" has no observed outcome yet (empty, pending, or unknown)`);
         } else if (isFailedObservation(oneOff.observed, oneOff.expected)) {
-          out.push(`workflow/specs/${name}:${b.line}: Check "${oneOff.method.slice(0, 60)}" did not pass (observed: ${oneOff.observed.slice(0, 60)})`);
+          out.push(inMode`workflow/specs/${name}:${b.line}: Check "${oneOff.method.slice(0, 60)}" did not pass (observed: ${oneOff.observed.slice(0, 60)})`);
         }
       }
       const testPart = withoutCheck(b.text);
@@ -212,14 +214,14 @@ export function missingTests(specs, { testTexts, walks }) {
       const said = (q ? raw.slice(1, end > 0 ? end : undefined) : raw.replace(/\.+$/, '')).trim();
       const walk = /^walk\s+["'`]?([\w.-]+?)(?:\.json)?["'`]?(?:[\s.,;]|$)/i.exec(said)?.[1];
       if (walk) {
-        if (!walks.has(walk)) out.push(`workflow/specs/${name}:${b.line}: Test: walk ${walk} names no walk: tests/smoke/${walk}.json is not there`);
+        if (!walks.has(walk)) out.push(inMode`workflow/specs/${name}:${b.line}: Test: walk ${walk} names no walk: tests/smoke/${walk}.json is not there`);
         // a prototype walks only the critical ones, five at most: another is checked by nobody
-        else if (walks.get?.(walk) === 'off') out.push(`workflow/specs/${name}:${b.line}: Test: walk ${walk} is not walked in a prototype: mark it "critical": true (a path a person cannot do without), or write Test: owner tries it`);
-        else if (walks.get?.(walk) === 'later') out.push(`workflow/specs/${name}:${b.line}: Test: walk ${walk} is critical, but past the five a prototype walks: take the mark off one that matters less, or write Test: owner tries it`);
+        else if (walks.get?.(walk) === 'off') out.push(inMode`workflow/specs/${name}:${b.line}: Test: walk ${walk} is not walked in a prototype: mark it "critical": true (a path a person cannot do without), or write Test: owner tries it`);
+        else if (walks.get?.(walk) === 'later') out.push(inMode`workflow/specs/${name}:${b.line}: Test: walk ${walk} is critical, but past the five a prototype walks: take the mark off one that matters less, or write Test: owner tries it`);
         continue;
       }
       if ((!q && /\bowner\b|\bby hand\b/i.test(said)) || /^walk\b/i.test(said)) continue;
-      if (!all.some((t) => t.includes(plain(said)))) out.push(`workflow/specs/${name}:${b.line}: Test: "${said.slice(0, 70)}" is in no test file: write it, or put the name of the test that checks it`);
+      if (!all.some((t) => t.includes(plain(said)))) out.push(inMode`workflow/specs/${name}:${b.line}: Test: "${said.slice(0, 70)}" is in no test file: write it, or put the name of the test that checks it`);
     }
   }
   return out;

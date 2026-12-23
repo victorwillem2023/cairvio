@@ -4,6 +4,7 @@
 import { touchedPaths, claimOf, clashes, clashMessage, besideNote, stackOf } from '../tools/lib/claims.mjs';
 import { neverIn, resolverFor, sessionClaims, specOf } from '../tools/lib/sessionclaims.mjs';
 import { main, onBoard, eachCard, FLOW } from './session-core.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 /** The "Touches" paths of the cards (read only when the topic has no spec: the spec says it better). */
 async function touchesOf(card) {
@@ -42,7 +43,7 @@ export async function checkClaims(topic, card, on, anyway) {
   if (!found.length) return;
   if (!anyway) throw new Error(clashMessage(topic, card, found, { stack: FLOW !== 'pr' }));
   const which = `${found.map((o) => `"${o.topic}"`).join(', ')}, which also change${found.length === 1 ? 's' : ''} ${[...new Set(found.flatMap((o) => o.files))].slice(0, 4).join(', ')}`;
-  console.log(anyway === 'adopted' ? `Careful: this folder changes files beside ${which}. Settle who changes what before both are built (node workflow/scripts/session.mjs --beside ${topic}).`
+  console.log(anyway === 'adopted' ? inMode`Careful: this folder changes files beside ${which}. Settle who changes what before both are built (node workflow/scripts/session.mjs --beside ${topic}).`
     : `Started beside ${which} (the owner's choice: --anyway). Settle who changes what before both are built.`);
 }
 

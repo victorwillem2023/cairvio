@@ -9,6 +9,8 @@
 //   fixes          fix commits and shipped bug cards of the last weeks that changed the flow's files
 // Each flow gets a score from these, worst first. Pages (docs/anatomy/<flow>.md) say when a flow was last looked at.
 
+import { inMode } from './standalone.mjs';
+
 const isTestFile = (f) => /(^|\/)(tests?|__tests__|spec)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|\/)test_[^/]+\.py$/.test(f);
 // plain words joined by dashes: "HillRepeats", "hill_repeats" and "Hill repeats" are all hill-repeats
 export const slug = (s) => String(s).replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Z])([A-Z][a-z])/g, '$1-$2').toLowerCase().replace(/^area:\s*/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -165,17 +167,17 @@ export const pageStates = (pages) => pages.filter((p) => !/^readme$/i.test(p.nam
  * or the flow looked at longest ago when that was `every` (60) days or more.
  */
 export function anatomyLine(pages, codeFiles, { every = 60, now = new Date() } = {}) {
-  if (!pages.length) return codeFiles >= 15 ? `anatomy: no flow of the code has been looked at yet (${codeFiles} code files): one round of /anatomy draws the worst one and plans its clean-up (npm run anatomy lists them)` : null;
+  if (!pages.length) return codeFiles >= 15 ? inMode`anatomy: no flow of the code has been looked at yet (${codeFiles} code files): one round of /anatomy draws the worst one and plans its clean-up (npm run anatomy lists them)` : null;
   const old = pages.filter((p) => !p.lookedAt || now - Date.parse(p.lookedAt) >= every * 864e5).sort((a, b) => String(a.lookedAt).localeCompare(String(b.lookedAt)))[0];
   return old ? `anatomy: ${old.slug} was last looked at ${old.lookedAt ?? 'never'}: a round of /anatomy ${old.slug} compares it with its page` : null;
 }
 
 /** The table, worst first: one line per flow, and what to look at next. */
 export function anatomyTable(rows, n = 12) {
-  if (!rows.length) return 'anatomy: no flows found: no kind the code asks about, no app map; name them as seams in workflow/config/code.json, "seams": [{ "name": "<flow>", "implementations": ["<glob>"], "values": ["<kind>"] }] (workflow/tools/README.md, *seams*)';
+  if (!rows.length) return inMode`anatomy: no flows found: no kind the code asks about, no app map; name them as seams in workflow/config/code.json, "seams": [{ "name": "<flow>", "implementations": ["<glob>"], "values": ["<kind>"] }] (workflow/tools/README.md, *seams*)`;
   const cell = (r) => [`${r.files} files`, `asked about in ${r.spread} shared step${r.spread === 1 ? '' : 's'} (${r.kindChecks.length + r.ratchets.reduce((t, x) => t + x.n, 0)} checks)`,
     `${r.rules.length} repeated rules`, `${r.alikes.length} look-alikes`, `${r.fixes.length} fixes in 4 weeks`].join(', ');
-  return ['flows, worst first (npm run anatomy -- --flow <name> for one):',
+  return [inMode`flows, worst first (npm run anatomy -- --flow <name> for one):`,
     ...rows.slice(0, n).map((r, i) => `${i + 1}. ${r.name} (${r.from}): ${cell(r)}; ${r.page ? `page looked at ${r.page.lookedAt ?? '?'}` : 'no page yet'}`),
     ...(rows.length > n ? [`and ${rows.length - n} more`] : [])].join('\n');
 }
@@ -194,7 +196,7 @@ export function flowDetail(r) {
   return [`${r.name} (${r.from}), ${r.files} files, score ${r.score}`,
     `its files (${r.files}${r.files > 30 ? ', the first 30' : ''}): ${r.fileList.slice(0, 30).join(', ') || 'none'}`,
     `kind checks in shared steps (${r.kindChecks.length}):`, ...byWord(r.kindChecks),
-    ...(r.from !== 'code' && !r.kindChecks.length ? ['  (none counted: name its flags in its seam (seams in workflow/config/code.json), and every shared step that branches on them is counted)'] : []),
+    ...(r.from !== 'code' && !r.kindChecks.length ? [inMode`  (none counted: name its flags in its seam (seams in workflow/config/code.json), and every shared step that branches on them is counted)`] : []),
     ...r.ratchets.map((x) => `  ${x.file}: ${x.n} of the ratchet "${x.name}"`),
     `repeated rules (${r.rules.length}):`, ...r.rules.slice(0, 20).map((x) => `  ${x.what}: ${x.value} at ${x.places.map((p) => `${at(p)}${p.name ? ` (${p.name})` : ''}`).join(', ')}`),
     `look-alike functions (${r.alikes.length}):`, ...r.alikes.slice(0, 20).map((x) => `  ${x.a.file}:${x.a.line} ${x.a.name} ~ ${x.b.file}:${x.b.line} ${x.b.name} (${Math.round(x.alike * 100)}% alike)`),
@@ -211,7 +213,7 @@ export function pageSkeleton(r, today) {
   return [`# ${r.name}`, '', '- Starts at: <the route, command or screen>.', `- Looked at: not yet (the skeleton, ${today}: fill in the jobs and their homes).`,
     '- End state: <one sentence: how it should be built>.', '', '| Job, in order | Its home | Its home in the end state | Marks |', '|---|---|---|---|',
     '| <1. the job, in a few words> | <file, function> | <the same, or where it moves> | <none, or: two homes, a flag in a shared step, no clear home, the name says another job> |',
-    '', 'Cards: none', '', '## What the script found (npm run anatomy -- --flow, today)', '', '```', flowDetail(r), '```', ''].join('\n');
+    '', 'Cards: none', '', inMode`## What the script found (npm run anatomy -- --flow, today)`, '', '```', flowDetail(r), '```', ''].join('\n');
 }
 
 /**

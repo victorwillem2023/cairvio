@@ -3,6 +3,8 @@
 // from the comment over it. A figure is drawn only from these; the builder may name one, never give its numbers. Pure: texts in.
 
 // the number a setting's sum gives: digits and + - * / ( ) only, nothing run; undefined for anything else
+import { inMode } from './standalone.mjs';
+
 function sum(raw) {
   const toks = raw.replace(/_/g, '').match(/\d+(?:\.\d+)?|\.\d+|\S/g) ?? [];
   let i = 0;
@@ -472,7 +474,7 @@ export function figuresOf({ texts, brief, lookup = () => undefined, fnsOf = null
       if (c.by && CODE_WORDS.test(c.t)) delete c.by;
     }
     const raw = Object.values(s.sides).flat().filter((c) => !c.by && CODE_WORDS.test(c.t));
-    for (const c of raw) notes.push('names: who ' + s.key + ' takes: the case "' + c.t + '" needs a name in workflow/names.json: "' + (callOf(c.t) ?? '<the code name in it>') + '": "<at most four words>"');
+    for (const c of raw) notes.push('names: who ' + s.key + ' takes: the case "' + c.t + inMode`" needs a name in workflow/names.json: "` + (callOf(c.t) ?? '<the code name in it>') + '": "<at most four words>"');
   }
   const picks = fnsOf ? picksOf(read2.filter((x) => x.t.was == null || x.was).map(({ id, was, now }) => ({ id, was, now }))) : [];
   const stops = fnsOf ? stopsOf(read2.filter((x) => x.t.was == null || x.was).map(({ id, was, now }) => ({ id, was, now }))).filter((s) => !takes.some((t) => t.id === s.id && t.key === s.key)) : [];

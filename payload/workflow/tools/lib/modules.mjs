@@ -7,6 +7,7 @@
 // `path` is a folder (`src/core/weather`), a file (`src/core/analyze.ts`) or a list of both; a file belongs to the module whose path
 // matches it most closely. A file in no module is not checked here (the layer rules still are). Pure: no I/O here.
 import { matchesAny } from './glob.mjs';
+import { inMode } from './standalone.mjs';
 
 const pathsOf = (m) => (Array.isArray(m.path) ? m.path : m.path ? [m.path] : []).map((p) => String(p).replace(/\\/g, '/').replace(/\/+$/, ''));
 const isFilePath = (p) => /\.[^./]+$/.test(p.split('/').pop() ?? '');
@@ -126,8 +127,8 @@ export function moduleViolations(graph, map, { isTest = () => false } = {}) {
 export function moduleLine(v, map) {
   const m = (map?.list ?? []).find((x) => x.name === v.to);
   if (v.why === 'door') return `${v.file} (${v.from}) imports ${v.target}, past the front door of ${v.to}: import ${m?.door ?? 'its door'} instead`;
-  if (v.why === 'package') return `${v.file} (${v.from}) loads ${v.target}: ${v.from} is not among the modules that may (${v.to} in the module map). Go through the module that may, or propose a change to the map: npm run arch -- --propose "<title>"`;
-  return `${v.file} (${v.from}) imports ${v.target} (${v.to}), which ${v.from} does not use in the module map. Plug in where the map allows, or propose a change to the map: npm run arch -- --propose "<title>" (the owner decides)`;
+  if (v.why === 'package') return inMode`${v.file} (${v.from}) loads ${v.target}: ${v.from} is not among the modules that may (${v.to} in the module map). Go through the module that may, or propose a change to the map: npm run arch -- --propose "<title>"`;
+  return inMode`${v.file} (${v.from}) imports ${v.target} (${v.to}), which ${v.from} does not use in the module map. Plug in where the map allows, or propose a change to the map: npm run arch -- --propose "<title>" (the owner decides)`;
 }
 
 /**
@@ -170,7 +171,7 @@ export function whereLines(file, map) {
   const list = map?.list ?? [];
   if (matchesAny(file, map?.wiring ?? [])) return [`${file} is wiring: it puts the app together and may import any module`];
   const m = moduleOf(file, list);
-  if (!m) return [`${file} is in no module of the map (workflow/config/rules.json, modules): only the layer rules hold it`];
+  if (!m) return [inMode`${file} is in no module of the map (workflow/config/rules.json, modules): only the layer rules hold it`];
   const usedBy = list.filter((x) => (x.uses ?? []).includes(m.name)).map((x) => x.name);
   const doorOf = (n) => { const x = list.find((y) => y.name === n); return x?.door ? `${n} (through ${x.door})` : n; };
   const pk = (map.packages ?? []).filter((p) => (p.usedBy ?? []).includes(m.name) || (p.types ?? []).includes(m.name)).map((p) => ((p.usedBy ?? []).includes(m.name) ? p.name : `${p.name} (types only)`));

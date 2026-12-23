@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { inMode } from './standalone.mjs';
 
 /** null when the stop points start (or the project has none), else the loud line to print. */
 export function hookProblem(dir) {
@@ -13,5 +14,5 @@ export function hookProblem(dir) {
   if (r.status === 0) return null;
   const why = String(r.stderr || r.stdout || r.error?.message || 'no output').split('\n').map((l) => l.trim()).find((l) => /Error|Cannot|not found/i.test(l))
     ?? String(r.stderr || '').trim().split('\n')[0] ?? '';
-  return `!!! THE STOP POINTS DO NOT START: node workflow/scripts/stop-points.mjs --status fails (${why.slice(0, 200)}). Until it starts, an agent's commit, push and code edit in the main folder are NOT held. Fix it before any session: run the kit update again, or bring back the file the error names.`;
+  return inMode`!!! THE STOP POINTS DO NOT START: node workflow/scripts/stop-points.mjs --status fails (${why.slice(0, 200)}). Until it starts, an agent's commit, push and code edit in the main folder are NOT held. Fix it before any session: run the kit update again, or bring back the file the error names.`;
 }

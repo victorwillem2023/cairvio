@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { coverageLines, coverageSummary, readLcov } from './lib/coverage.mjs';
 import { readConfig } from './lib/config.mjs';
+import { inMode } from './lib/standalone.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
@@ -35,7 +36,7 @@ try {
     if (r.status !== 0) { console.log('coverage: the tests failed, so there is no figure (npm test says which)'); process.exit(1); }
     lcov = existsSync(out) ? readFileSync(out, 'utf8') : null;
   }
-  if (!lcov) { console.log('coverage: not measured for this project\'s language yet ("commands.coverage" and "coverageFile" in workflow/config/gate.json: a command that writes lcov)'); process.exit(0); }
+  if (!lcov) { console.log(inMode`coverage: not measured for this project's language yet ("commands.coverage" and "coverageFile" in workflow/config/gate.json: a command that writes lcov)`); process.exit(0); }
   console.log(coverageLines(coverageSummary(readLcov(lcov), { root: root.replace(/\\/g, '/') })).join('\n'));
 } finally {
   rmSync(tmp, { recursive: true, force: true });

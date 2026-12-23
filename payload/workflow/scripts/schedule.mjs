@@ -13,12 +13,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { configFrom, readConfig } from '../tools/lib/config.mjs';
-import { standalone } from '../tools/lib/standalone.mjs';
+import { standalone, inMode } from '../tools/lib/standalone.mjs';
 
 export const RUNS = [
   { name: 'security report', trigger: '0 9 * * 1', prompt: '/secops' },
   { name: 'retro', trigger: '0 16 * * 5', prompt: '/retro' },
-  { name: 'updates', trigger: '0 9 * * 3', prompt: 'Run npm run updates and say each verdict in one line. Change nothing; ask before any fix.' },
+  { name: 'updates', trigger: '0 9 * * 3', prompt: inMode`Run npm run updates and say each verdict in one line. Change nothing; ask before any fix.` },
 ];
 
 /**
@@ -36,9 +36,9 @@ export function planOf({ config, levels, hasSkill, project }) {
   const runs = (Array.isArray(session.schedule) ? session.schedule : defaultRuns)
     .filter((r) => r?.name && r.trigger && r.prompt && (!/^\/[a-z-]+/.test(r.prompt) || hasSkill(/^\/([a-z-]+)/.exec(r.prompt)[1])))
     .map((r) => ({ name: `${project}: ${r.name}`, trigger: String(r.trigger), time: r.time ? String(r.time) : undefined, prompt: String(r.prompt) }));
-  const off = String(session.orchestrator ?? '').toLowerCase() !== 'orca' ? 'they are the orchestrator\'s work: "orchestrator": "orca" under "session" in workflow/config/sessions.json (node workflow/scripts/session.mjs --connect orca)'
-    : session.schedule === false ? '"schedule": false under "session" in workflow/config/sessions.json'
-      : phase === 'prototype' ? 'the project is a prototype (workflow/levels.json); they start at pilot'
+  const off = String(session.orchestrator ?? '').toLowerCase() !== 'orca' ? inMode`they are the orchestrator's work: "orchestrator": "orca" under "session" in workflow/config/sessions.json (node workflow/scripts/session.mjs --connect orca)`
+    : session.schedule === false ? inMode`"schedule": false under "session" in workflow/config/sessions.json`
+      : phase === 'prototype' ? inMode`the project is a prototype (workflow/levels.json); they start at pilot`
         : !runs.length ? 'no run is left: none of their commands is installed' : '';
   return { off, runs };
 }
@@ -67,7 +67,7 @@ async function main(argv) {
     console.log(made ? `  ${r.name}  (${when(r)})  made: a chat in the main folder, which reports and waits for you` : `  ${r.name}  NOT made: ${why.said ?? 'Orca refused'}`);
     if (!made) return 1;
   }
-  if (!make && plan.runs.some((r) => !there.has(r.name))) console.log('Make the missing ones: npm run schedule -- --on');
+  if (!make && plan.runs.some((r) => !there.has(r.name))) console.log(inMode`Make the missing ones: npm run schedule -- --on`);
   return 0;
 }
 

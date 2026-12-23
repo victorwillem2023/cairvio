@@ -5,6 +5,8 @@
 // opened with /work, /build or /ship naming the topic or one of its cards; from there on the chat's answers count for it, until
 // one names another session folder. A chat run inside the session folder counts whole, as before.
 
+import { inMode } from './standalone.mjs';
+
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 
@@ -121,7 +123,7 @@ export function chatWork(chats, { topic, folder, others = [], prefix = null, dir
 /** A card's chat this long (its answers, `chatTurns` from chatWork) re-read so much each turn that a fix costs less in a fresh chat. */
 export const LONG_TURNS = 150;
 /** The hand-over's line for a card whose chats are long: a send-back is fixed in a fresh chat (session.mjs --chat), not here. null otherwise. */
-export const freshChatLine = (topic, turns) => (turns >= LONG_TURNS ? `long chat: ${turns} answers in this chat. When the owner sends it back, take the round in a fresh chat, not here: node workflow/scripts/session.mjs --chat "Feedback round on ${topic}, built in its session folder (.claude/skills/build/SKILL.md step 6, then step 5; change it in this chat, even if a subagent built it): <the owner's words>"; say so in one line and stop` : null);
+export const freshChatLine = (topic, turns) => (turns >= LONG_TURNS ? inMode`long chat: ${turns} answers in this chat. When the owner sends it back, take the round in a fresh chat, not here: node workflow/scripts/session.mjs --chat "Feedback round on ${topic}, built in its session folder (.claude/skills/build/SKILL.md step 6, then step 5; change it in this chat, even if a subagent built it): <the owner's words>"; say so in one line and stop` : null);
 
 /** The hand-over's line from the second send-back on (session-live.mjs says it once): rounds alone cannot identify a repeated failure. null otherwise. */
 export const thirdRoundLine = (rounds) => (rounds >= 2 ? 'third round on this card: compare feedback privately. For the same failure, reproduce and trace the previous fix before editing. Unrelated requests need no design review.' : null);

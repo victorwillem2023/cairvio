@@ -4,6 +4,8 @@
 // baseline with a little room (timings move a bit run to run). Google's lines for good (2.5 s first screen, 200 ms a tap) are said
 // as advice, never failed on alone: an older app starts from where it is.
 
+import { inMode } from './standalone.mjs';
+
 /** How much slower than its baseline a number may get: a share of it, plus the few milliseconds each one moves run to run. */
 export const ROOM = 0.25;
 export const SLACK_MS = { firstMs: 150, usableMs: 150, tapMs: 50 };
@@ -70,7 +72,7 @@ export function walkVerdict(walk, steps, base) {
     lines.push(`  ${s.name}: ${say(s.slowMs)} on ${LINES.slow.label}, ${say(s.fastMs)} on ${LINES.fast.label}${was ? ` (was ${say(was.slowMs)}, ${say(was.fastMs)})` : ''}${worse.length ? ' SLOWER' : ''}`);
     if (s.downloads?.length && s.downloads.reduce((n, f) => n + f.bytes, 0) >= 50 * 1024) lines.push(`    ${downloadLine(s.downloads)}`);
   }
-  if (slower.length) lines.push(`  slower than before: ${slower.join(', ')}. Load what the step does not need later, or keep the heavy part off the first screen; worth it: npm run speed -- --update in the main folder, with the owner's yes.`);
+  if (slower.length) lines.push(inMode`  slower than before: ${slower.join(', ')}. Load what the step does not need later, or keep the heavy part off the first screen; worth it: npm run speed -- --update in the main folder, with the owner's yes.`);
   return { ok: !slower.length, slower, lines };
 }
 
@@ -90,6 +92,6 @@ export function speedVerdict(page, today, base) {
   const slower = base ? Object.keys(NAMES).filter((k) => today[k] != null && base[k] != null && today[k] > limitOf(base[k], k)) : [];
   for (const k of slower) lines.push(`  slower than before: ${NAMES[k]} ${say(today[k])} (was ${say(base[k])}, allowed up to ${say(limitOf(base[k], k))})`);
   for (const k of Object.keys(GOOD)) if (today[k] != null && today[k] > GOOD[k]) lines.push(`  advice: ${NAMES[k]} is over Google's line for good (${say(GOOD[k])})`);
-  if (slower.length) lines.push('  Load the heavy part after the first screen (import()), show the screen before its data, or make the tap do less before it answers; a slower page that is worth it: npm run speed -- --update, with the owner\'s yes and why.');
+  if (slower.length) lines.push(inMode`  Load the heavy part after the first screen (import()), show the screen before its data, or make the tap do less before it answers; a slower page that is worth it: npm run speed -- --update, with the owner's yes and why.`);
   return { ok: !slower.length, slower, lines };
 }

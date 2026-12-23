@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { afterRun, cacheSalt, failedFiles, flakyCard, flakyLines, readRecord, splitByCache, testKey, updateFlaky } from './testcache.mjs';
 import { concurrencyOption, noteRun, shareOfCores } from './testload.mjs';
 import { CONFIG_PATHS } from './config.mjs';
+import { inMode } from './standalone.mjs';
 
 const readJson = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const slug = (f) => f.replace(/[^\w.-]+/g, '-');
@@ -142,7 +143,7 @@ export function runTests(ctx) {
   const seconds = whole && !skipped.length ? (ownEnd - t0) / 1000 : 0;
 
   const secs = (s) => `${Math.round(s)} s`;
-  const notes = [kitToo ? `${plan.note}, and the kit's own (npm run test:kit)` : plan.note];
+  const notes = [kitToo ? inMode`${plan.note}, and the kit's own (npm run test:kit)` : plan.note];
   if (seconds && kitSeconds) notes.push(`the project's tests ${secs(seconds)}, the kit's ${secs(kitSeconds)}`);
   if (skipped.length) notes.push(`${skipped.length} passed before with the same code`);
   if (cap) notes.push(`${load.others} other gate${load.others === 1 ? '' : 's'} running tests, so${cap}`);
@@ -169,5 +170,5 @@ export function testTimeLines(seconds, budget, crowded) {
   if (!budget || !seconds || seconds <= budget) return [];
   const s = Math.round(seconds);
   if (crowded) return [`test time: the project's tests took ${s} s while ${crowded} other gate${crowded === 1 ? '' : 's'} ran tests on this computer, so it is not held against the budget of ${budget} s`];
-  return [`advice: the project's tests took ${s} s, the budget is ${budget} s: make the slow ones faster or merge tests that check the same thing (npm run health)`];
+  return [inMode`advice: the project's tests took ${s} s, the budget is ${budget} s: make the slow ones faster or merge tests that check the same thing (npm run health)`];
 }

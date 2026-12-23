@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 /**
  * The packages the lock lists that are not installed as listed: [{ name, want, have }] (have null when missing). Optional
@@ -79,7 +80,7 @@ export function packagesFix(dir, list) {
   const target = realpathSync(join(dir, 'node_modules')).replace(/[\\/]node_modules$/, '');
   return `this session shares the main folder's packages. Either the main folder gets them: cd "${target}" && npm install --no-save `
     + `${list.map((p) => `${p.name}@${p.want}`).join(' ')} (it writes in the main folder, so a permission rule may ask the owner), `
-    + 'or this session gets its own copy and nothing outside it changes: node workflow/scripts/packages.mjs --own (slower: a full npm ci here)';
+    + inMode`or this session gets its own copy and nothing outside it changes: node workflow/scripts/packages.mjs --own (slower: a full npm ci here)`;
 }
 
 /** --own: the session's link to the main folder's packages is taken away (never followed) and npm ci installs its own copy. */

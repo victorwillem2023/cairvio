@@ -11,13 +11,14 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { openBrowser, sleep } from './browser.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 /** The options from the command line; throws a plain sentence when something is missing. */
 export function parseMemoryArgs(argv) {
   const value = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1] : fallback; };
   const script = (name) => { const v = value(name); return v?.startsWith('@') ? readFileSync(v.slice(1), 'utf8') : v; };
   const url = argv.find((a, i) => !a.startsWith('--') && (i === 0 || !argv[i - 1].startsWith('--') || ['--detached', '--json'].includes(argv[i - 1])));
-  if (!url) throw new Error('Say which page: node workflow/scripts/memory.mjs <url> --step "<one round>".');
+  if (!url) throw new Error(inMode`Say which page: node workflow/scripts/memory.mjs <url> --step "<one round>".`);
   const step = script('--step');
   if (!step) throw new Error('Say what one round does with --step, for example --step "app.open(0); app.close()" (or --step @round.js).');
   return { url, step, setup: script('--setup') ?? '', ready: script('--ready') ?? 'true', rounds: Number(value('--rounds', 20)), settle: Number(value('--settle', 250)),

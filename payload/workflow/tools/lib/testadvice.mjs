@@ -4,6 +4,7 @@
 import { posix } from 'node:path';
 import { matchesAny } from './glob.mjs';
 import { codeTest } from './lang.mjs';
+import { inMode } from './standalone.mjs';
 
 /** The folders the source lives in: the first part of each `untested`/`size` glob that is not a test folder (src, tools). */
 export function sourceRoots(config) {
@@ -90,7 +91,7 @@ export function testAdvice({ tests, added, fresh, imports, isSource, roots, prot
     const text = tests.get(file);
     if (text == null) continue;
     const read = sourceReads(text, lines, roots)[0];
-    if (read) out.push(`advice: ${file}:${read.line} reads the source as text: what the code looks like (which file imports which, how long a file is, a pattern that may not come back) is a gate rule (boundaries with "reach", ratchets, size in workflow/config/rules.json), not a test`);
+    if (read) out.push(inMode`advice: ${file}:${read.line} reads the source as text: what the code looks like (which file imports which, how long a file is, a pattern that may not come back) is a gate rule (boundaries with "reach", ratchets, size in workflow/config/rules.json), not a test`);
     if (fresh.includes(file) && testCount(text) <= 3) {
       const join = joinFileFor(file, { imports, tests: older, isSource });
       if (join) out.push(`advice: ${file} is a new test file with ${testCount(text)} test${testCount(text) === 1 ? '' : 's'}, and ${join} already tests the same part: add ${testCount(text) === 1 ? 'it' : 'them'} there`);

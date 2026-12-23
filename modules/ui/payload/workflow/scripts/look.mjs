@@ -263,7 +263,7 @@ async function main() {
   const value = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   if (argv.includes('--plan')) return plan(value('--plan'));
   const drift = argv.includes('--drift');
-  if (!argv.includes('--count') && !drift) { console.log('Usage: node workflow/scripts/look.mjs --plan small|medium|large | --count [--in src] [--top 10] [--json] | --drift [--base <commit>]'); return; }
+  if (!argv.includes('--count') && !drift) { console.log('Usage: look --plan small|medium|large | --count [--in src] [--top 10] [--json] | --drift [--base <commit>]'); return; }
   let ui = {};
   try { ui = (await import('../tools/lib/config.mjs')).readConfig('.').ui ?? {}; } catch { /* no settings: the defaults below */ }
   const tokensPath = projectPath(ui.tokens ?? 'src/web/styles.css');
@@ -290,7 +290,7 @@ async function main() {
     if (found.length) process.exitCode = 1;
     return;
   }
-  if (!existsSync(tokensPath)) throw new Error(`the tokens file ${tokensPath} is not there (ui.tokens in workflow/config/code.json says where it is).`);
+  if (!existsSync(tokensPath)) throw new Error(`the tokens file ${tokensPath} is not there (the ui.tokens setting says where it is).`);
   const folder = (value('--in') ?? 'src').replace(/\\/g, '/').replace(/\/$/, '');
   const skip = new Set([projectPath(ui.variants ?? 'src/variants')]);
   const files = walk(folder, skip).map((p) => {

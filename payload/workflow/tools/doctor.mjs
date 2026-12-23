@@ -10,6 +10,7 @@ import { onboarding } from './lib/onboarding.mjs';
 import { commandsFor } from './lib/capabilities.mjs';
 import { readLevels } from './lib/levels.mjs';
 import { readModels, resolveRoute, resolveProfile, profileList, STAGES } from './models.mjs';
+import { inMode } from './lib/standalone.mjs';
 
 const read = file => readFileSync(file, 'utf8');
 const run = (bin, ...args) => spawnSync(bin, args, { encoding: 'utf8', timeout: 30000 });
@@ -28,14 +29,14 @@ const minimal = field('profile') === 'minimal';
 check('Node ' + process.version, () => Number(process.versions.node.split('.')[0]) >= 26, 'Install Node 26 or newer.');
 check('Git project', () => run('git', 'rev-parse', '--show-toplevel').status === 0, 'Run in a Git project.');
 check('Kit', () => field('version') && [field('version'), field('profile'), field('lang'), field('modules')].filter(Boolean).join(' / '), 'Re-run the installer from the kit.');
-check('Settings', () => existsSync('workflow/config/project.json') && readConfig() && true, 'Check workflow/config and run npm run config.');
+check('Settings', () => existsSync('workflow/config/project.json') && readConfig() && true, inMode`Check workflow/config and run npm run config.`);
 check('Phase', () => {
   const levels = readLevels(read('workflow/levels.json'));
   if (levels.problems?.length) throw Error(levels.problems.join(', '));
   return levels.phase;
-}, 'Check workflow/levels.json.');
+}, inMode`Check workflow/levels.json.`);
 check('Gate', () => {
-  if (!existsSync('workflow/tools/gate.mjs')) throw Error('Missing workflow/tools/gate.mjs. Run the installer again.');
+  if (!existsSync('workflow/tools/gate.mjs')) throw Error(inMode`Missing workflow/tools/gate.mjs. Run the installer again.`);
   const scripts = JSON.parse(read('package.json')).scripts;
   const conflicts = commandsFor(minimal).filter(c => c.file === 'workflow/tools/gate.mjs' && scripts?.[c.name] !== c.command);
   if (conflicts.length) throw Error(conflicts.map(c => c.name + ' expected ' + c.command).join(', '));
@@ -76,7 +77,7 @@ if (!minimal) {
       try { resolveRoute(c, { task: 'build', profile: name }); } catch (error) { disabled.push(name + ' (' + error.message + ')'); }
     }
     return `${Object.keys(eff.assignments).length} tasks${prof.name ? ` (profile ${prof.name})` : ''}${disabled.length ? '; disabled: ' + disabled.join(', ') : ''}`;
-  }, 'Check workflow/config/models.json and run npm run models.');
+  }, inMode`Check workflow/config/models.json and run npm run models.`);
   check('Agent files', () => {
     const h = readConfig().harness ?? {};
     const enabled = ['claude', h.codex && 'codex', h.gemini && 'antigravity', h.opencode && 'opencode'].filter(Boolean);
@@ -85,7 +86,7 @@ if (!minimal) {
     const result = run(process.execPath, 'workflow/tools/harness.mjs', '--check');
     if (result.status !== 0) throw Error(result.stderr || result.stdout || 'Harness check failed');
     return enabled.map(a => onboarding(a).name).join(', ');
-  }, 'Check workflow/config/project.json and regenerate with node workflow/tools/harness.mjs.');
+  }, inMode`Check workflow/config/project.json and regenerate with node workflow/tools/harness.mjs.`);
 }
 check('Local kit version', () => {
   const kit = run('git', 'config', '--local', '--get', 'workflow.kit').stdout?.trim();

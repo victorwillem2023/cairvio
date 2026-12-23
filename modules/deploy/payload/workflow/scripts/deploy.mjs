@@ -18,6 +18,7 @@ import { FILE as LEVELS_FILE, readLevels } from '../tools/lib/levels.mjs';
 import { deployRefusal } from '../tools/lib/phase.mjs';
 import { isProductionEnv } from '../tools/lib/production.mjs';
 import { readConfig } from '../tools/lib/config.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 const args = process.argv.slice(2);
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -27,10 +28,10 @@ const all = readConfig().deploy ?? {};
 const stop = (line) => { console.log(line); process.exit(1); };
 // --env <name>: that environment's settings (deploy.environments.<name>: url, command, rollback, watch) over the shared ones
 const envName = args.includes('--env') ? args[args.indexOf('--env') + 1] : null;
-if (envName && !all.environments?.[envName]) stop(`No "${envName}" under deploy.environments in workflow/config/project.json. The environments: ${Object.keys(all.environments ?? {}).join(', ') || 'none yet (/launch sets them)'}.`);
+if (envName && !all.environments?.[envName]) stop(inMode`No "${envName}" under deploy.environments in workflow/config/project.json. The environments: ${Object.keys(all.environments ?? {}).join(', ') || 'none yet (/launch sets them)'}.`);
 const { environments: _envs, ...shared } = all;
 const cfg = envName ? { ...shared, ...all.environments[envName] } : shared;
-if (!cfg.url) stop('Not set up yet: put "deploy": { "url": ..., "command": ..., "rollback": ... } in workflow/config/project.json (docs/run/DEPLOY.md says how).');
+if (!cfg.url) stop(inMode`Not set up yet: put "deploy": { "url": ..., "command": ..., "rollback": ... } in workflow/config/project.json (docs/run/DEPLOY.md says how).`);
 // a production deploy goes only in the production phase (lib/phase.mjs); --smoke and --rollback always may: they only look or go back
 if (envName && isProductionEnv(envName) && !args.includes('--smoke') && !args.includes('--rollback')) {
   const refused = deployRefusal(readLevels(existsSync(LEVELS_FILE) ? readFileSync(LEVELS_FILE, 'utf8') : null).phase);
@@ -49,8 +50,8 @@ const logFile = join(resolve(root, git('rev-parse', '--git-common-dir')), `deplo
 const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').split('\n').filter(Boolean) : []);
 
 async function rollback(to, why) {
-  if (!cfg.rollback) stop(`${why}No "rollback" command in workflow/config/project.json: put the old version back by hand.`);
-  if (!to) stop(`${why}No earlier deploy is known on this computer. Name the commit: npm run rollback -- <commit>`);
+  if (!cfg.rollback) stop(inMode`${why}No "rollback" command in workflow/config/project.json: put the old version back by hand.`);
+  if (!to) stop(inMode`${why}No earlier deploy is known on this computer. Name the commit: npm run rollback -- <commit>`);
   console.log(`${why}Putting ${to} back...`);
   const back = run(fill(cfg.rollback, to)) && (await waitFor(get, url, to, waiting)).ok;
   console.log(back ? `Rolled back: ${cfg.url} runs ${to} again.` : `The rollback did not come up either: ${url} is not answering with ${to}. Look at the host now.`);
@@ -68,9 +69,9 @@ if (args.includes('--rollback')) {
   process.exit((await rollback(named && !named.startsWith('--') ? named : previous(log(), live), '')) ? 0 : 1);
 }
 
-if (!cfg.command) stop('No "command" under "deploy" in workflow/config/project.json (docs/run/DEPLOY.md says how).');
+if (!cfg.command) stop(inMode`No "command" under "deploy" in workflow/config/project.json (docs/run/DEPLOY.md says how).`);
 if (git('status', '--porcelain')) stop('There are uncommitted files: commit them first (only a commit is deployed).');
-try { git('merge-base', '--is-ancestor', 'HEAD', 'origin/main'); } catch { stop('This commit is not on origin/main yet: push first (node workflow/scripts/session.mjs --push).'); }
+try { git('merge-base', '--is-ancestor', 'HEAD', 'origin/main'); } catch { stop(inMode`This commit is not on origin/main yet: push first (node workflow/scripts/session.mjs --push).`); }
 const version = git('rev-parse', '--short=12', 'HEAD');
 const before = (await ask(get, url)).version;
 console.log(`Deploying ${version}${before ? ` (running now: ${before})` : ''}...`);

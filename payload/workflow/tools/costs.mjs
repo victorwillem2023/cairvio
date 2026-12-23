@@ -7,7 +7,7 @@
 // The options file: [{ "name": "Mapbox", "perUnit": 0.0005, "units": 40000 }, { "name": "Self-hosted GraphHopper", "monthly": 30,
 // "setupHours": 16, "hoursPerMonth": 3 }]; the hourly rate comes from docs/company/COSTS.md unless an option sets its own.
 import { existsSync, readFileSync } from 'node:fs';
-import { cmd } from './lib/standalone.mjs';
+import { cmd, inMode } from './lib/standalone.mjs';
 import { compareOptions, costReport, parseCosts } from './lib/costs.mjs';
 
 const args = process.argv.slice(2);
@@ -17,7 +17,7 @@ const eur = (n) => `€${n.toLocaleString('en', { maximumFractionDigits: 2 })}`;
 
 if (args.includes('--compare')) {
   const file = args[args.indexOf('--compare') + 1];
-  if (!file || !existsSync(file)) { console.log(`Name the options file: ${cmd('costs --compare <file.json>')} (the header of workflow/tools/costs.mjs shows its shape).`); process.exit(1); }
+  if (!file || !existsSync(file)) { console.log(inMode`Name the options file: ${cmd('costs --compare <file.json>')} (the header of workflow/tools/costs.mjs shows its shape).`); process.exit(1); }
   const { rows, notes } = compareOptions(JSON.parse(readFileSync(file, 'utf8')), costs.rate ?? 0);
   console.log(`| Option | first month | 12 months | 36 months | your hours in a year |\n|---|---|---|---|---|`);
   for (const r of rows) console.log(`| ${r.name} | ${eur(r.m1)} | ${eur(r.m12)} | ${eur(r.m36)} | ${r.hours} |`);

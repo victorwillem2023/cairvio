@@ -1,4 +1,5 @@
 import { sumUse } from './sessioncost.mjs';
+import { inMode } from './standalone.mjs';
 
 // Count identical read requests within a chat, without reading the requested files.
 export function readCounts() {
@@ -33,6 +34,6 @@ export function efficiency(answers, since, repeats, records) {
   for (const r of measured) out.push(r.tokens + '  ' + r.topic + '  kit ' + (r.kit ?? 'unknown'));
   if (measured.length) out.push('Mean ' + Math.round(measured.reduce((n,r) => n + r.tokens, 0) / measured.length));
   else out.push('No measured shipments in this period.');
-  out.push('Compare command usage across releases with npm run cost -- --by-kit.');
+  out.push(inMode`Compare command usage across releases with npm run cost -- --by-kit.`);
   return out;
 }

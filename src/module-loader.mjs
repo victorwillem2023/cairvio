@@ -5,6 +5,8 @@
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
+import { renderSkillText } from './skills.mjs';
 
 const MOD_PAYLOAD_RE = /([/\\])modules[/\\][^/\\]+[/\\]payload([/\\])/;
 
@@ -29,3 +31,6 @@ registerHooks({
     }
   },
 });
+
+// a module's script names Cairvio's own commands in what it says
+sayWith(renderSkillText);

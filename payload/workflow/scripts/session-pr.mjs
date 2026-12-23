@@ -12,6 +12,7 @@ import { readConfig } from '../tools/lib/config.mjs';
 import { MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
 import { heldMessage, removeFolder } from './session-stop.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 /** The pull-request flow's finish: the checked branch goes to origin (its own branch, so rewriting it is fine) and becomes a pull request. */
 export async function openPullRequest(topic, dir, card, subject, o) {
@@ -33,7 +34,7 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   if (card && o.partial !== undefined) await sayPartial(card, `Pull request: ${url} (${subject}). Still open: ${o.partial.trim()}`);
   else if (card) await moveAndSay(card, 'Waiting for your check', `Pull request: ${url} (${subject})`);
   orcaNote(dir, 'in-review', `pull request: ${url}`);
-  console.log(`Pull request: ${url}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).\nAfter checks and required reviews pass, on the owner’s word: node workflow/scripts/session.mjs --merge ${topic}`);
+  console.log(inMode`Pull request: ${url}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).\nAfter checks and required reviews pass, on the owner’s word: node workflow/scripts/session.mjs --merge ${topic}`);
 }
 
 function pullRequest(ref, topic, head) {
@@ -47,7 +48,7 @@ function pullRequest(ref, topic, head) {
 function requestMerge(pr, head, team) {
   if (pr.state !== 'OPEN' || pr.isDraft) throw new Error('Only an open, ready pull request can merge.');
   if (pr.reviewDecision === 'CHANGES_REQUESTED' || pr.reviewDecision === 'REVIEW_REQUIRED' || (team && pr.reviewDecision !== 'APPROVED')) {
-    throw new Error('Waiting for review approval. Check the pull request and the repository review rule (npm run protect -- --check).');
+    throw new Error(inMode`Waiting for review approval. Check the pull request and the repository review rule (npm run protect -- --check).`);
   }
   const id = pr.url;
   const checks = ghRun(['pr', 'checks', id, '--json', 'name,bucket']);
@@ -114,7 +115,7 @@ function verifyOpenPullRequestWorktree(dir, topic, head, pr) {
 }
 
 export async function merge(topic) {
-  if (FLOW !== 'pr') throw new Error('This project sends features straight to main (node workflow/scripts/session.mjs --push).');
+  if (FLOW !== 'pr') throw new Error(inMode`This project sends features straight to main (node workflow/scripts/session.mjs --push).`);
   if (topic === MAIN || topic.startsWith('-')) throw new Error('Name the session branch to merge.');
   const dir = folderOf(topic);
   const head = git(main, 'rev-parse', '--verify', 'refs/heads/' + topic);

@@ -5,6 +5,7 @@
 // TypeScript, JavaScript, Python, Go and Rust; the advice never fails the gate.
 import { addedLines } from './securityscan.mjs';
 import { addsRoute, CLIENT_FOLDERS, testSpeaksFor } from './routes.mjs';
+import { inMode } from './standalone.mjs';
 
 /** The migrations a change edits, renames or deletes: [{ file, how }], from `git diff --name-status -M <base>`. */
 export function editedMigrations(nameStatus, globs, matches) {
@@ -49,7 +50,7 @@ export function sqlAdvice(added) {
     if (!patterns || TESTS.test(file)) continue;
     const lines = all.filter((l) => !COMMENT.test(l));
     const hit = lines.some((l) => !WAIVED.test(l) && patterns.some((re) => re.test(l))) || (/\.(?:[mc]?[jt]sx?)$/.test(file) && templateSql(lines.join('\n')));
-    if (hit) out.push(`advice: ${file} builds SQL text from a value: pass it as a parameter (a name from a fixed list: say "fixed list" in a comment on that line). workflow/guides/DATA.md, *Queries*`);
+    if (hit) out.push(inMode`advice: ${file} builds SQL text from a value: pass it as a parameter (a name from a fixed list: say "fixed list" in a comment on that line). workflow/guides/DATA.md, *Queries*`);
   }
   return out;
 }
@@ -68,7 +69,7 @@ export function permissionAdvice(added, security = {}) {
   return [...added].sort(([a], [b]) => a.localeCompare(b))
     .filter(([f, lines]) => !TESTS.test(f) && addsRoute(f, lines, server, security.clientFolders ?? CLIENT_FOLDERS))
     .filter(([f]) => !tests.some(([t, lines]) => testSpeaksFor(f, t, lines)))
-    .map(([f]) => `advice: ${f} adds a route but no new test says who is refused (signed out, another user's id): workflow/guides/PERMISSIONS.md, *Tests*`);
+    .map(([f]) => inMode`advice: ${f} adds a route but no new test says who is refused (signed out, another user's id): workflow/guides/PERMISSIONS.md, *Tests*`);
 }
 
 /** Both advice lists for a diff, as the gate's other advice takes it: the diff text, the new files git does not know yet, the config. */

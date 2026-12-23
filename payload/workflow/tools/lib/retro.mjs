@@ -1,6 +1,7 @@
 // The weekly retro's numbers (no I/O here): what shipped per week and the streak, and whether the code's health moved
 // (the baseline's known exceptions, the tests) since a week ago. A script counts; /retro reads the counts and asks why.
 import { isoWeek } from './secops.mjs';
+import { inMode } from './standalone.mjs';
 
 const weekKey = (d) => { const w = isoWeek(d); return `${w.year}-W${String(w.week).padStart(2, '0')}`; };
 const FEATURE = (s) => /^[A-Z][\w &/-]{0,30}:\s/.test(s) && !/^(Workflow|Decisions):/.test(s) && !/^(Merge|Revert "|Release v?\d)/.test(s);
@@ -91,5 +92,5 @@ export function testGrowth(numstat, isTest, isSource, now, days = 30) {
   const then = was.tests / was.code, ratio = now.tests / now.code;
   if (ratio < then * 1.05) return null;
   const top = [...grew].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f]) => f);
-  return `In ${days} days the tests grew faster than the app: from ${then.toFixed(2)} to ${ratio.toFixed(2)} test lines per line of code (${tests} lines more of tests, ${code} of code); grew most: ${top.join(', ')}. Offer a clean-up card for that area (workflow/guides/TESTS-CLEANUP.md).`;
+  return inMode`In ${days} days the tests grew faster than the app: from ${then.toFixed(2)} to ${ratio.toFixed(2)} test lines per line of code (${tests} lines more of tests, ${code} of code); grew most: ${top.join(', ')}. Offer a clean-up card for that area (workflow/guides/TESTS-CLEANUP.md).`;
 }

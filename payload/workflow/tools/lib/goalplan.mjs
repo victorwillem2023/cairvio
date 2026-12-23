@@ -5,6 +5,7 @@
 // cards that wait for one outside the goal, the ones whose files nobody wrote down, and how much the goal grew since it was picked.
 import { cardGraph, isDone } from './cardgraph.mjs';
 import { meet } from './claims.mjs';
+import { inMode } from './standalone.mjs';
 
 const NOW = ['In progress', 'Waiting for your check'];
 const tags = (ns) => ns.map((n) => `#${n}`).join(', ');
@@ -64,13 +65,13 @@ export function growthOf(focus, cardsNow) {
 export function planLines(plan, { name, finish, growth, since, byNo = new Map() } = {}) {
   const say = (x) => `#${x.card} ${byNo.get(x.card)?.title ?? ''}${NOW.includes(byNo.get(x.card)?.column) ? ` (${byNo.get(x.card).column.toLowerCase()})` : ''}${x.why ? ` [${x.why}]` : ''}`;
   const lines = [`plan for "${name}"${since ? ` (picked ${since})` : ''}`,
-    finish ? `finish line: ${finish}` : 'finish line: not written yet: say what must work when this goal is done (npm run board -- --plan --finish "<what must work>")'];
+    finish ? `finish line: ${finish}` : inMode`finish line: not written yet: say what must work when this goal is done (npm run board -- --plan --finish "<what must work>")`];
   if (!plan.waves.length) lines.push('no card of this goal can be planned yet');
   plan.waves.forEach((w, i) => lines.push(`wave ${i + 1}${i === 0 ? ' (now)' : ''}, side by side:`, ...w.map((x) => `  ${say(x)}`)));
   if (plan.outside.length) lines.push(`waits for a card outside the goal: ${plan.outside.map((o) => `#${o.card} for ${tags(o.on)}`).join('; ')} (add that card to the goal, or take the dependency out)`);
   if (plan.stuck.length) lines.push(`cannot be planned yet: ${tags(plan.stuck)} (${plan.stuck.length === 1 ? 'it waits' : 'they wait'}, further down, for one of those)`);
   for (const l of plan.loops) lines.push(`LOOP: ${l.map((n) => `#${n}`).join(' waits for ')} waits for #${l[0]}: none of them can start; take one dependency out`);
-  if (plan.unknown.length) lines.push(`files not known: ${tags(plan.unknown)}: without them two cards on the same file can land in one wave (write each one's: npm run board -- --touches <n> "<files>")`);
+  if (plan.unknown.length) lines.push(inMode`files not known: ${tags(plan.unknown)}: without them two cards on the same file can land in one wave (write each one's: npm run board -- --touches <n> "<files>")`);
   const g = growthLine(growth);
   if (g) lines.push(g);
   return lines;
@@ -80,7 +81,7 @@ export function planLines(plan, { name, finish, growth, since, byNo = new Map() 
 export function waveLine(plan) {
   if (!plan.waves.length) return '';
   const [first, ...rest] = plan.waves;
-  return `plan: wave 1 of ${plan.waves.length} now: ${tags(first.map((x) => x.card))}${rest.length ? `; then ${rest.map((w) => tags(w.map((x) => x.card))).join('; then ')}` : ''} (npm run board -- --plan)`;
+  return inMode`plan: wave 1 of ${plan.waves.length} now: ${tags(first.map((x) => x.card))}${rest.length ? `; then ${rest.map((w) => tags(w.map((x) => x.card))).join('; then ')}` : ''} (npm run board -- --plan)`;
 }
 
 /** "grew by ..." when the goal took in cards since it was picked, or cards made along the way were parked; else ''. */

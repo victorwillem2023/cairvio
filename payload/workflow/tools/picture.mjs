@@ -40,7 +40,7 @@ import { GENERATED } from './lib/shipped.mjs';
 import { namesFile, asName, nameProblem, readNames } from './lib/names.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 // core.quotePath off: a name with an accent comes back as written, not quoted
 const git = (...a) => { try { return execFileSync('git', ['-c', 'core.quotePath=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }).trim(); } catch { return ''; } };
 const root = standalone?.projectRoot ?? (git('rev-parse', '--show-toplevel') || process.cwd());
@@ -315,8 +315,8 @@ function changeData() {
     brief.stale = seen?.brief === now.brief && seen.diff !== now.diff;
     if (seen?.brief !== now.brief) writeFileSync(seenFile, JSON.stringify(now));
   }
-  if (brief.stale) console.log('brief: written before the last change to the build: still true? (workflow/specs/' + topic + '.brief.txt)');
-  if (!brief.wrote) console.log('brief: none written: the figure starts from ' + (brief.from === 'card' ? "the card's title" : brief.from ? "the plan's end state" : 'the topic') + ' (workflow/specs/' + topic + '.brief.txt, tools README)');
+  if (brief.stale) console.log(inMode`brief: written before the last change to the build: still true? (workflow/specs/` + topic + '.brief.txt)');
+  if (!brief.wrote) console.log('brief: none written: the figure starts from ' + (brief.from === 'card' ? "the card's title" : brief.from ? "the plan's end state" : 'the topic') + inMode` (workflow/specs/` + topic + '.brief.txt, tools README)');
   if (brief.names.length) console.log('brief: names from the code in its lines: ' + brief.names.join(', '));
   for (const x of brief.named.filter((y) => y.t && !ownNames.has(y.code))) console.log('brief: Name: ' + x.code + ': names go in ' + NAMES_FILE + ' now, as "' + x.code + '": "' + x.t + '"');
   for (const l of brief.long) console.log('brief: too long, shorten it and hand over again: ' + l);

@@ -3,6 +3,8 @@
 // the log without personal data (workflow/guides/AI-SECURITY.md). A model SDK imported anywhere else, or a model API called directly,
 // fails the gate; so does using one with no wrapper declared, so AI in the app is always a decision the owner made.
 
+import { inMode } from './standalone.mjs';
+
 /** The SDKs and API hosts of the common model providers and frameworks. */
 const SDK = /^(@anthropic-ai\/|openai$|@openai\/|@google\/genai|@google\/generative-ai|@google-cloud\/vertexai|@mistralai\/|@ai-sdk\/|ai$|langchain|@langchain\/|llamaindex|ollama$|groq-sdk|cohere-ai|@huggingface\/inference|@aws-sdk\/client-bedrock|replicate$|together-ai)/;
 const PY_SDK = /^\s*(?:import|from)\s+(anthropic|openai|google\.genai|google\.generativeai|mistralai|langchain\w*|llama_index|ollama|groq|cohere|litellm)\b/m;
@@ -27,8 +29,8 @@ export function aiProblems(files, wrapper, configFile = 'cairvio.json') {
     const uses = modelUses(path, text);
     if (!uses.length) continue;
     out.push(wrapper
-      ? `${path} uses ${uses.join(', ')} directly: call the model only through ${wrapper}, where the spend cap, the limits and the guards live (workflow/guides/AI-SECURITY.md)`
-      : `${path} uses ${uses.join(', ')}, and no "ai.wrapper" is set in ${configFile}: put every model call in one file and name it there (workflow/guides/AI-SECURITY.md says what that file must hold)`);
+      ? inMode`${path} uses ${uses.join(', ')} directly: call the model only through ${wrapper}, where the spend cap, the limits and the guards live (workflow/guides/AI-SECURITY.md)`
+      : inMode`${path} uses ${uses.join(', ')}, and no "ai.wrapper" is set in ${configFile}: put every model call in one file and name it there (workflow/guides/AI-SECURITY.md says what that file must hold)`);
   }
   return out;
 }

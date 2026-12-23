@@ -30,7 +30,7 @@ import { builtPages, pageRoots, startupFiles } from './lib/perfbudget.mjs';
 import { LINES, median, speedVerdict, timedSteps, walkVerdict } from './lib/speed.mjs';
 import { hasWeb, surfacesOf } from './lib/surfaces.mjs';
 import { readConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 
 const BASELINE_AT = standalone ? '.cairvio/speed-baseline.json' : 'workflow/tools/speed-baseline.json';
 const uiScript = (name) => (standalone
@@ -115,7 +115,7 @@ async function main() {
   if (inSession && args.includes('--update')) console.log(`speed: a baseline is taken in the main folder only (${cmd('speed --update')} there); timing against the one there`);
   if (!hasWeb(surfacesOf(config).names)) { console.log(`speed: no web pages (project.surfaces: ${surfacesOf(config).names.join(', ')})`); return 0; }
   const browserAt = uiScript('browser.mjs');
-  if (!browserAt || !existsSync(browserAt)) { console.log('speed: not timed: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)'); return 0; }
+  if (!browserAt || !existsSync(browserAt)) { console.log(inMode`speed: not timed: it needs the headless browser of the ui module (workflow/scripts/browser.mjs)`); return 0; }
   if (!given && !args.includes('--no-build')) {
     const b = buildApp();
     if (b.none) { console.log('speed: no build script, nothing to time'); return 0; }
@@ -237,7 +237,7 @@ async function walkServer(speedCfg, given) {
 /** Times each named step of the walks `performance.speed.walks` names (tests/smoke/<name>.json) on both lines. */
 async function timeWalks({ openBrowser, perf, given, served, walkNames, savedWalks, walkBaselines, update, judged, runs, canKeep }) {
   const walkAt = uiScript('walk.mjs');
-  if (!walkAt || !existsSync(walkAt)) { console.log('speed walks: not timed: they need the walks of the ui module (workflow/scripts/walk.mjs)'); return true; }
+  if (!walkAt || !existsSync(walkAt)) { console.log(inMode`speed walks: not timed: they need the walks of the ui module (workflow/scripts/walk.mjs)`); return true; }
   const wm = await import(pathToFileURL(walkAt).href);
   let server = served ? { ...served, stop: () => {} } : null;
   if (!server) try { server = await walkServer(perf.speed, given); } catch (e) { console.log(`speed walks: not timed: ${e.message}`); return false; }

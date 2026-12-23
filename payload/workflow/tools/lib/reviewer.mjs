@@ -7,7 +7,7 @@ import { addedLines } from './securityscan.mjs';
 import { spawnSync } from 'node:child_process';
 import { readModels, resolve, effectiveConfig, hostModelRef } from '../models.mjs';
 import { FINDINGS } from './shipped.mjs';
-import { standalone } from './standalone.mjs';
+import { standalone, inMode } from './standalone.mjs';
 import { validateEvidenceLocation } from './history-decisions.mjs';
 import { assertSafePlanText } from './history-plan.mjs';
 
@@ -310,7 +310,7 @@ export function reviewTarget(dir, builder, options = {}) {
   if (!cfg) {
     throw Error(standalone
       ? 'No models configured in ~/.cairvio/config.json. Add a review model or run cairvio models.'
-      : 'Missing workflow/config/models.json. Add a review model or run npm run models -- review.');
+      : inMode`Missing workflow/config/models.json. Add a review model or run npm run models -- review.`);
   }
   const eff = effectiveConfig(cfg, options.profile);
   const pick = eff.overrides?.independentReview ? resolve(cfg, 'review', 'independentReview', builder, undefined, options) : resolve(cfg, 'review', undefined, builder, undefined, options);

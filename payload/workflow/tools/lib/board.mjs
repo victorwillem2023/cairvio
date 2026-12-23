@@ -4,6 +4,7 @@
 
 import { addDepends, dependsElsewhere, dependsOn, dependsOnLines, ownRefs, ownRefsOnLines, removeDepends } from './cardgraph.mjs';
 import { looksLikeFile, setTouches, touchedPaths } from './claims.mjs';
+import { inMode } from './standalone.mjs';
 
 /** A failure said as one plain sentence, safe to print as is. */
 export class BoardError extends Error {
@@ -214,7 +215,7 @@ export function missingLabels(board, number, labels) {
   const word = (l) => l.replace(/^[^:]*:\s*/, '');
   return [['type', groups.types, `gh issue edit ${number} --repo ${board.repo} --add-label <${groups.types.join('|')}>`],
     ['area', groups.areas, `gh issue edit ${number} --repo ${board.repo} --add-label "<${groups.areas.join('|')}>"`],
-    ['effort', groups.effort, `npm run board -- --rate ${number} effort <${groups.effort.map(word).join('|')}>`]]
+    ['effort', groups.effort, inMode`npm run board -- --rate ${number} effort <${groups.effort.map(word).join('|')}>`]]
     .filter(([, names]) => names.length && !names.some((n) => labels.includes(n))).map(([what, , fix]) => `no ${what} (${fix})`);
 }
 
@@ -420,7 +421,7 @@ export function initBoard(board, run, cache = boardCache(), { title } = {}) {
   let project = Number(board.project), created = false;
   if (!Number.isInteger(project) || project <= 0) {
     project = Number(ghJson(run, 'making the project', ['project', 'create', '--owner', board.owner, '--title', title ?? board.repo.split('/')[1], '--format', 'json']).number);
-    if (!project) throw new BoardError('gh made the project but did not say its number: look it up on GitHub and put it in workflow/config/board.json under board.project.');
+    if (!project) throw new BoardError(inMode`gh made the project but did not say its number: look it up on GitHub and put it in workflow/config/board.json under board.project.`);
     created = true;
     try { run(['project', 'link', String(project), '--owner', board.owner, '--repo', board.repo]); } catch { /* linking is a convenience */ }
   }

@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { readConfig } from './lib/config.mjs';
 import { FILE as LEVELS_FILE, readLevels } from './lib/levels.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { codeTest } from './lib/lang.mjs';
 import { globToRegExp, matchesAny } from './lib/glob.mjs';
 import { affectedTests, buildGraph, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
@@ -197,9 +197,9 @@ function discoverTools() {
       declared: browserDeclared,
       available: browserAvailable,
       reason: browserDeclared && !browserAvailable
-        ? 'workflow/scripts/browser.mjs is installed, but no Chrome/Edge binary was found.'
+        ? inMode`workflow/scripts/browser.mjs is installed, but no Chrome/Edge binary was found.`
         : !browserDeclared
-          ? 'UI browser helper (workflow/scripts/browser.mjs) is not installed.'
+          ? inMode`UI browser helper (workflow/scripts/browser.mjs) is not installed.`
           : undefined,
     },
     measure: { available: standalone ? true : existsSync('workflow/tools/measure.mjs') },

@@ -6,7 +6,7 @@
 // The script itself is the project's (its cases, its services; run by hand, never by npm test or the gate); it writes its run
 // as results.json in the shape lib/measure.mjs describes. The kit compares.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { cmd } from './lib/standalone.mjs';
+import { cmd, inMode } from './lib/standalone.mjs';
 import { basename, dirname, join } from 'node:path';
 import { compareLines, compareRuns, shapeProblems } from './lib/measure.mjs';
 
@@ -24,7 +24,7 @@ function load(p) {
   let r;
   try { r = JSON.parse(readFileSync(f, 'utf8')); } catch (e) { return { error: `${f}: not JSON (${e.message})` }; }
   const bad = shapeProblems(r);
-  return bad.length ? { error: `${f}: not the shape ${cmd('measure')} reads: ${bad.slice(0, 3).join('; ')} (workflow/tools/lib/measure.mjs says the shape)` } : { r, f };
+  return bad.length ? { error: inMode`${f}: not the shape ${cmd('measure')} reads: ${bad.slice(0, 3).join('; ')} (workflow/tools/lib/measure.mjs says the shape)` } : { r, f };
 }
 
 let pair = opt('--compare', 2);

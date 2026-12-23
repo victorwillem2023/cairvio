@@ -6,6 +6,8 @@
 //          config holds (`updates.hold` in workflow/config/security.json: { "<library>": "<why>" }); stop it at the source
 //          (an ignore entry in .github/dependabot.yml, holdSnippet) so the same pull request does not come back every week
 
+import { inMode } from './standalone.mjs';
+
 const ORDER = { take: 0, look: 1, hold: 2 };
 
 /** The libraries one pull request moves: [{ name, from, to }]. Reads the body's "Updates `x` from a to b" lines (a grouped pull
@@ -73,7 +75,7 @@ export function runtimeNode({ pkg, dockerfile, nvmrc, toolVersions } = {}) {
 
 /** The verdict on one library's update: { verdict, why }. */
 export function judge(u, { checks = 'none', node = null, hold = {}, tools = new Set() } = {}) {
-  if (hold[u.name]) return { verdict: 'hold', why: `held in workflow/config/security.json: ${hold[u.name]}` };
+  if (hold[u.name]) return { verdict: 'hold', why: inMode`held in workflow/config/security.json: ${hold[u.name]}` };
   const step = bump(u.from, u.to);
   // green checks do not prove these: the gate never runs the tool images (helm, k6, the scanners), and Node is what everything runs on
   if (tools.has(u.name)) return { verdict: 'look', why: 'a tool your checks do not run: try it once before taking it' };

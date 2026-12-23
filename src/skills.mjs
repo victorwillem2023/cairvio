@@ -46,17 +46,25 @@ export function renderSkillText(text) {
     .replace(/\bworkflow\/names\.json\b/g, '.cairvio/names.json')
     .replace(/\bworkflow\/loosened-ok\.json\b/g, '.cairvio/loosened-ok.json')
     .replace(/\bworkflow\/tools\/baseline\.json\b/g, '.cairvio/baseline.json')
-    .replace(/\bworkflow\/tools\/templates\/spec\.md\b/g, '`cairvio skill template spec`')
-    .replace(/\bworkflow\/tools\/README\.md\b/g, '`cairvio help`')
+    .replace(/`?\bworkflow\/tools\/templates\/spec\.md\b`?/g, '`cairvio skill template spec`')
+    .replace(/`?\bworkflow\/tools\/README\.md\b`?/g, '`cairvio skill guide REFERENCE`')
     .replace(/\bworkflow\/config\/models\.json\b/g, '~/.cairvio/config.json')
     .replace(/\bworkflow\/config\/[a-z0-9_-]+\.json\b/g, 'cairvio.json')
     .replace(/\bworkflow\/config\/?/g, 'cairvio.json')
     .replace(/\bworkflow\/specs\//g, '.cairvio/specs/')
     .replace(/\bworkflow\/scripts\/browser\.mjs\b/g, 'the ui module headless browser')
     .replace(/\bworkflow\/scripts\/session\.mjs\b/g, 'cairvio session')
+    .replace(/\b(?:node )?workflow\/scripts\/stop-points\.mjs\b/g, 'cairvio stop-points')
     .replace(/\bworkflow\/tools\/lib\/focus\.mjs\b/g, 'the gate focus helper')
     .replace(/\bworkflow\/tools\/lib\/quiet-reporter\.mjs\b/g, 'the quiet test reporter')
-    .replace(/\bworkflow\/tools\//g, 'Cairvio tools (`cairvio help`)')
+    .replace(/\bworkflow\/tools\/([a-z0-9_-]+)\.mjs\b/g, (_, name) =>
+      TOOL_TO_VERB.has(name) ? `cairvio ${TOOL_TO_VERB.get(name)}` : `Cairvio's ${name}.mjs`
+    )
+    .replace(/\bworkflow\/scripts\/([a-z0-9_-]+)\.mjs\b/g, (_, name) =>
+      SCRIPT_TO_VERB.has(name) ? `cairvio ${SCRIPT_TO_VERB.get(name)}` : MODULE_SCRIPT_COMMANDS.get(name) ?? `Cairvio's ${name}.mjs`
+    )
+    .replace(/\bworkflow\/tools\/(?:lib\/)?(?=[a-z0-9_-]+\.)/g, "Cairvio's ")
+    .replace(/\bworkflow\/(?:tools|scripts|tests)\b\/?/g, "Cairvio's own tools")
     .replace(/\bworkflow\/guides\/([A-Z0-9_-]+)\.md\b/g, 'cairvio skill guide $1')
     .replace(/\.claude\/skills\/([a-z0-9-]+)\/([a-z0-9._-]+\.md)\b/gi, (_, skill, file) =>
       file.toLowerCase() === 'skill.md' ? `cairvio skill show ${skill}` : `cairvio skill show ${skill} --file ${file}`
@@ -103,6 +111,9 @@ function guideSources(runtimeRoot, modules = []) {
     }
   };
   add(guidesDir(runtimeRoot), false, 'payload/workflow/guides');
+  // the tools' own reference, which the skills, guides and messages name by its sections
+  const reference = join(runtimeRoot, 'payload/workflow/tools/README.md');
+  if (existsSync(reference)) entries.push({ name: 'REFERENCE', file: reference, rel: 'README.md', template: false, label: 'payload/workflow/tools/README.md' });
   add(join(runtimeRoot, 'payload/docs'), false, 'payload/docs');
   for (const mod of modules ?? []) {
     add(join(runtimeRoot, 'modules', mod, 'payload/docs'), false, `modules/${mod}/payload/docs`);

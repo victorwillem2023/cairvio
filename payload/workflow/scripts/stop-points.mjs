@@ -17,7 +17,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
-import { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
+import { GUARD_PATHS, homeGuards, needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
@@ -36,13 +36,14 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
   const denied = deniedShell(command, { standalone: isStandalone });
   if (denied) return { ok: false, why: `Refused: ${denied}. (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
   const sib = siblingShell(command, ctx);
-  if (sib) return { ok: false, why: `Refused: ${sib}. (workflow/scripts/stop-points.mjs)` };
+  const by = isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs';
+  if (sib) return { ok: false, why: `Refused: ${sib}. (${by})` };
   const word = needsWord(command);
   if (!word) return { ok: true };
   const at = noted?.[word];
   if (at && now - at <= HOLDS_MS) return { ok: true };
   const say = word === 'push' ? '"push"' : '"done" (or "commit", "finish it")';
-  return { ok: false, why: `Stop point: this ${word === 'push' ? 'push' : 'commit'} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours. Hand the change over as the skill says and ask; do not try another way to ${word}. (workflow/scripts/stop-points.mjs)` };
+  return { ok: false, why: `Stop point: this ${word === 'push' ? 'push' : 'commit'} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours. Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
 }
 
 /**
@@ -63,18 +64,12 @@ export function editVerdict(main, file, { ignored = false, mainEdits = false, wo
   if (/(?:^|\/)\.git\/workflow-said\.json$/i.test(at)) {
     return 'Refused: the stop points\' note (.git/workflow-said.json) is written only by the hook, from what the owner types. (workflow/scripts/stop-points.mjs)';
   }
-  const GUARD_FILES = new Set([
-    '.claude/settings.json',
-    '.codex/hooks.json',
-    '.agents/hooks.json',
-    '.opencode/plugins/stop-points.js',
-    '.cairvio/glue.json',
-  ]);
+  if (homeGuards().includes(at.toLowerCase())) return `Refused: ${at} keeps Cairvio's stop-point hooks working on this computer and is protected. Ask the owner to change it.`;
   for (const dir of [...worktrees, worktree, main]) {
     const r = relIn(dir)?.toLowerCase();
     if (!r) continue;
     if (r === '.cairvio/levels.json' || r === '.cairvio/loosened-ok.json') return 'Refused: ' + r + ' is owner-controlled.';
-    if (GUARD_FILES.has(r)) return `Refused: ${relIn(dir)} holds Cairvio's stop-point hooks and is protected. Ask the owner to change it or run cairvio sync.`;
+    if (GUARD_PATHS.includes(r)) return `Refused: ${relIn(dir)} keeps Cairvio's stop-point hooks working and is protected. Ask the owner to change it or run cairvio sync.`;
     if (r === 'docs/company/signoffs.md' || r === 'docs/company/signers.md') return `Refused: ${relIn(dir)} is written only by \`${standalone ? 'cairvio signoff' : 'npm run signoff'}\`, in the owner's own terminal. (${standalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})`;
     if (r === 'workflow/levels.json') return 'Refused: workflow/levels.json is the owner\'s (how strict the gate is). Propose the change and let the owner make it. (workflow/scripts/stop-points.mjs)';
     if (r === 'workflow/loosened-ok.json') return `Refused: workflow/loosened-ok.json is the owner's (the rule loosenings they accepted, written by \`${standalone ? 'cairvio gate --ok-loosened' : 'npm run gate -- --ok-loosened'}\` in their own terminal). (workflow/scripts/stop-points.mjs)`;

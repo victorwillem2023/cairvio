@@ -7,6 +7,7 @@
 // then passed with the same key is written on the flaky list (every gate run prints it, with what failed) instead of being
 // forgotten, until it has passed CLEAR_AFTER times in a row in any session with no failure between.
 import { createHash } from 'node:crypto';
+import { inMode } from './standalone.mjs';
 
 /** The key of one test file: its own text and that of every project file under it, plus the salt. */
 export function testKey(test, graph, salt = '') {
@@ -118,7 +119,7 @@ export function flakyLines(list = {}, evidence = (f) => null) {
   return Object.entries(list).sort(([a], [b]) => a.localeCompare(b)).map(([f, e]) => {
     const first = String(e.failure ?? '').split('\n').find((l) => l.trim() && !l.startsWith('FAIL ')) ?? '';
     const body = evidence(f);
-    return `flaky: ${f} failed, then passed with the same code (since ${e.since}; ${e.passes ?? 0} of ${CLEAR_AFTER} passes in a row clear it)${first ? `: ${first.trim().slice(0, 160)}` : ''}. Fix the cause, never run it again until green (workflow/guides/TESTING.md, *Tests that fail sometimes*); a card: npm run board -- --add "Flaky test: ${f}" --label bug${body ? ` --body-file ${body}` : ''}`;
+    return inMode`flaky: ${f} failed, then passed with the same code (since ${e.since}; ${e.passes ?? 0} of ${CLEAR_AFTER} passes in a row clear it)${first ? `: ${first.trim().slice(0, 160)}` : ''}. Fix the cause, never run it again until green (workflow/guides/TESTING.md, *Tests that fail sometimes*); a card: npm run board -- --add "Flaky test: ${f}" --label bug${body ? ` --body-file ${body}` : ''}`;
   });
 }
 
@@ -126,7 +127,7 @@ export function flakyLines(list = {}, evidence = (f) => null) {
 export function flakyCard(file, e) {
   return [`\`${file}\` failed, then passed with the same code under it (first seen ${e.since}). What it said the last time it failed:`, '',
     '```', e.failure || '(no output kept)', '```', '',
-    'Look first at the clock, shared state, the order things finish in and the network (workflow/guides/TESTING.md, *Tests that fail sometimes*).',
+    inMode`Look first at the clock, shared state, the order things finish in and the network (workflow/guides/TESTING.md, *Tests that fail sometimes*).`,
     'A failure that names a missing command or package says the computer changed, not the code: then close this card.'].join('\n');
 }
 

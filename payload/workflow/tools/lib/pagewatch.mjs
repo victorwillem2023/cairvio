@@ -4,6 +4,8 @@
 // two never disagree on what a broken page is. pageProblem is pure; watchPage takes an open browser (workflow/scripts/browser.mjs).
 
 // what a page is made of: one of these that fails is a broken page (a 401 from a data request on a signed-out start is not)
+import { inMode } from './standalone.mjs';
+
 const FILES = new Set(['Document', 'Script', 'Stylesheet', 'Image', 'Font', 'Manifest', 'Media']);
 const SCRIPT_TYPES = /javascript|ecmascript|wasm/;
 // asked for by the browser itself, not by the page
@@ -72,7 +74,7 @@ export async function watchPage(b, { local = '', allow = [] } = {}) {
     urls.set(p.requestId, p.request?.url);
     const host = local && outsideHost(p.request?.url);
     if (host === own || allow.includes(host)) return;
-    const x = host && `the page reached ${host}, outside this computer: a critical walk never reaches the network, so the app answers it from recorded answers (workflow/guides/TESTING.md); a host the page cannot do without (a map's tiles, a font) goes in "starts.outside" in workflow/config/gate.json`;
+    const x = host && inMode`the page reached ${host}, outside this computer: a critical walk never reaches the network, so the app answers it from recorded answers (workflow/guides/TESTING.md); a host the page cannot do without (a map's tiles, a font) goes in "starts.outside" in workflow/config/gate.json`;
     if (x && !seen.includes(x)) seen.push(x);
   })];
   for (const m of EVENTS) offs.push(b.on(m, (p) => { const x = pageProblem(m, p, urls); if (x && !seen.includes(x)) seen.push(x); }));

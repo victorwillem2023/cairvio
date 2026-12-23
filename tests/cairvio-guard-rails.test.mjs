@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { homeGuards } from '../payload/workflow/scripts/stop-shell.mjs';
 import { editVerdict, verdict } from '../payload/workflow/scripts/stop-points.mjs';
 import { runtimeRoot } from '../src/project.mjs';
 
@@ -11,6 +12,8 @@ const bin = join(runtimeRoot, 'bin/cairvio.mjs');
 
 const GUARD_FILES = [
   '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.cairvio/guard-settings.json',
   '.codex/hooks.json',
   '.agents/hooks.json',
   '.opencode/plugins/stop-points.js',
@@ -54,6 +57,35 @@ test('stop-points refuses direct edits and shell writes to hook-holding guard-ra
     const sh2 = verdict(`rm ${rel}`, { commit: Date.now(), push: Date.now() });
     assert.equal(sh2.ok, false, `expected shell rm refusal for ${rel}`);
   }
+});
+
+test('stop-points refuses removing, moving or filling a folder that holds the hooks, and lets the rest through', () => {
+  const said = { commit: Date.now(), push: Date.now() };
+  for (const command of [
+    'rm -rf .claude', 'rm -rf ./.claude/', 'mv .claude old', 'rm -rf .cairvio', 'rmdir /s /q .claude', 'git rm -r .claude',
+    'Remove-Item -Recurse -Force .claude', 'Rename-Item .claude old', 'find .claude -delete', 'rm -r .opencode/plugins',
+    'cd .claude && echo x > settings.json', 'cd .claude; rm settings.json', 'cd src && rm -rf ../.claude',
+    'cp /tmp/settings.json .claude/', 'echo x > .claude/settings.local.json', 'npm test && rm -rf .claude',
+    'rm .cairvio/guard-settings.json', 'rm -rf /repo/app/.claude', 'rm -rf ~/.claude', 'echo x > ~/.codex/hooks.json',
+    'rm "$HOME/.config/opencode/plugins/cairvio-stop-points.js"', 'sudo rm -rf .claude',
+  ]) assert.equal(verdict(command, said).ok, false, `expected refusal for: ${command}`);
+  for (const command of [
+    'ls .claude', 'cat .claude/settings.json', 'cat .claude/settings.local.json', 'rm -rf .claude/worktrees/x', 'rm -rf dist',
+    'cp notes.md .claude/', 'mv draft.md .claude/commands/', 'cd src && rm settings.json', 'cd .claude && ls', 'find .claude -name "*.md"',
+    'git add .claude .cairvio', 'git commit -m "rm .claude"', 'echo "rm -rf .claude"', 'mkdir -p .claude/agents',
+    'rm .cairvio/specs/old.md', 'grep -rn remove .claude', 'git checkout main',
+  ]) { const v = verdict(command, said); assert.equal(v.ok, true, `expected allow for: ${command}, got: ${v.why}`); }
+});
+
+test('taking the stop points off the whole computer is the owner\'s, putting them back is not', () => {
+  assert.equal(verdict('cairvio computer --remove', {}).ok, false);
+  assert.equal(verdict('cairvio computer', {}).ok, true);
+});
+
+test('the hook files of the whole computer are refused from any folder, also where an agent keeps them elsewhere', () => {
+  const at = homeGuards({ CLAUDE_CONFIG_DIR: 'D:\\Tools\\claude' }, 'C:\\Users\\v');
+  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js']);
+  for (const file of homeGuards()) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
 });
 
 test('hook CLI refuses guard-rail actions while owner terminal can still run them directly', t => {

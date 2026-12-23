@@ -8,6 +8,7 @@
 // is an entry with "data": false and why.
 import { allowed, outboundHosts } from './network.mjs';
 import { matchesAny } from './glob.mjs';
+import { inMode } from './standalone.mjs';
 
 /** A file that holds data someone made: heights, map data and tiles, routes and tracks, tables, fonts. */
 export const DATA_FILE = /\.(hgt|tiff?|dem|asc|bil|dt[012]|rd5|pbf|osm|o5m|mbtiles|pmtiles|geojson|topojson|gpx|kml|kmz|fit|shp|gpkg|csv|tsv|parquet|ttf|otf|woff2?)$/i;
@@ -75,7 +76,7 @@ const said = (list, n = 3) => `${list.slice(0, n).join(', ')}${list.length > n ?
 export function licenceVerdict({ licences: sources, hosts, data, notices, shown = '', kinds = new Map(), matches, phase }) {
   if (!Array.isArray(sources)) {
     if (!hosts.size && !data.length && !kinds.size) return { fail: [], advise: [], note: 'no outside host or data file' };
-    return { fail: [], advise: [`nobody has checked the licences yet: the code calls ${hosts.size} outside host${hosts.size === 1 ? '' : 's'} and the project holds ${data.length} data file${data.length === 1 ? '' : 's'}${kinds.size ? ` and reads ${[...kinds.keys()].map((x) => `.${x}`).join(', ')} files git does not hold` : ''}, and none of them is on a list saying who made it and whether a product for others may use it. npm run licences -- --draft writes the list to fill in`], note: '' };
+    return { fail: [], advise: [inMode`nobody has checked the licences yet: the code calls ${hosts.size} outside host${hosts.size === 1 ? '' : 's'} and the project holds ${data.length} data file${data.length === 1 ? '' : 's'}${kinds.size ? ` and reads ${[...kinds.keys()].map((x) => `.${x}`).join(', ')} files git does not hold` : ''}, and none of them is on a list saying who made it and whether a product for others may use it. npm run licences -- --draft writes the list to fill in`], note: '' };
   }
   const gaps = [], advise = [];
   const name = (e, i) => (e?.name ? `"${e.name}"` : `entry ${i + 1}`);

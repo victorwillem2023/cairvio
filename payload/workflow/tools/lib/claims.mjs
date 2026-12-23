@@ -6,6 +6,7 @@
 // its own lines), the pages a script writes again, the sign-off rows, the lock files and the waiting specs.
 import { specPaths } from './scope.mjs';
 import { matchesAny } from './glob.mjs';
+import { inMode } from './standalone.mjs';
 
 /** Whether a written path looks like a file or a folder: a "/" in it, or a name with a file's ending (`package.json`), never a code name (`board.wip`). */
 const FILE_END = /\.(?:[cm]?[jt]sx?|json[c5]?|md|ya?ml|toml|lock|txt|css|s[ac]ss|html?|svg|sql|py|rs|go|java|kt|rb|php|sh|ps1|cmd|env|ini|xml|csv)$/i;
@@ -163,15 +164,15 @@ export function clashMessage(topic, card, found, { stack = true } = {}) {
   return [`"${topic}" would change files ${found.length === 1 ? 'another session is' : 'other sessions are'} changing:`,
     ...found.map((o) => `  ${tags(o.cards)} (session "${o.topic}"): ${some(o.files)}`),
     `Side by side, ${one ? 'the two' : 'they'} would change the same lines and one would undo another's work. One of:`,
-    ...(stack ? [`  - on top of it, once it is built: node workflow/scripts/session.mjs ${topic}${cardArg} --on ${one ? one.topic : '<its topic>'}`] : []),
+    ...(stack ? [inMode`  - on top of it, once it is built: node workflow/scripts/session.mjs ${topic}${cardArg} --on ${one ? one.topic : '<its topic>'}`] : []),
     `  - one session for both cards: combine them (.claude/skills/work/together.md)`,
-    `  - wait until ${one ? `"${one.topic}" is` : 'they are'} ${stack ? 'finished' : 'merged'}, and start something else meanwhile (npm run board -- --today)`,
+    inMode`  - wait until ${one ? `"${one.topic}" is` : 'they are'} ${stack ? 'finished' : 'merged'}, and start something else meanwhile (npm run board -- --today)`,
     'The owner may start it all the same: the same command with --anyway.'].join('\n');
 }
 
 /** For the gate: one advice line per running session whose files this change also changes. */
 export function clashAdvice(found) {
-  return found.map((o) => `advice: ${some(o.files, 3)} ${o.files.length === 1 ? 'is' : 'are'} also changed in session "${o.topic}" (${tags(o.cards)}): settle now who changes ${o.files.length === 1 ? 'it' : 'them'} (one of you, or one on top of the other), before both are built (node workflow/scripts/session.mjs --beside)`);
+  return found.map((o) => inMode`advice: ${some(o.files, 3)} ${o.files.length === 1 ? 'is' : 'are'} also changed in session "${o.topic}" (${tags(o.cards)}): settle now who changes ${o.files.length === 1 ? 'it' : 'them'} (one of you, or one on top of the other), before both are built (node workflow/scripts/session.mjs --beside)`);
 }
 
 /** The section of a spec under one heading ("## The rule and who shares it"), trimmed to `max` characters. */

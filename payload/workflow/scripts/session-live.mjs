@@ -9,6 +9,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { startHidden } from '../tools/lib/hidden.mjs';
 import { dataCopyOf, pidFileOf, uiLoopPidFileOf } from './session-stop.mjs'; import { orcaNote, orcaOpen } from './session-adopt.mjs'; import { MAIN } from '../tools/lib/branch.mjs';
 import { CHECKPOINT, FIRST_PORT, PREFIX, cardOf, eachCard, moveAndSay, catchUp, conflictsIn, ensurePackages, folderEnv, folderOf, git, gitQuiet, keepBoth, looseWork, stageLoose, main, mainState, mapPages, writePages, pagesFailed, mapScript, npmRun, sessionCfg, splitConflicts, stopServer } from './session-core.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 // "serve" under "session" in workflow/config/sessions.json: `lan` is what makes the app listen on every address (its own setting names),
 // `data` the setting that names the data folder and where the real one is (from the main folder).
@@ -32,7 +33,7 @@ function copyData(dir) {
   const cfg = serveCfg();
   const named = envValue(main, cfg.data.env) ?? String(cfg.data.from).split('{main}').join(main);
   const from = isAbsolute(named) ? named : resolve(main, named);
-  if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(`There is no data folder to copy at ${from} (${cfg.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
+  if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(inMode`There is no data folder to copy at ${from} (${cfg.data.env} in the main folder's .env, else "serve": { "data": { "env": "<the setting>", "from": "<the folder>" } } under "session" in workflow/config/sessions.json).`);
   const to = dataCopyOf(dir);
   rmSync(to, { recursive: true, force: true });
   cpSync(from, to, { recursive: true });
@@ -102,7 +103,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
   const answersAt = async (u) => { try { await fetch(u, { signal: AbortSignal.timeout(2000) }); return true; } catch { return false; } };
   const answers = () => answersAt(url);
   // how to watch it while trying it: one readable line per request (workflow/scripts/logs.mjs); --ref <reference> for one request
-  const watch = `  logs:   node workflow/scripts/logs.mjs ${topic} --follow   (one line per request; --ref <reference> shows one request)`;
+  const watch = inMode`  logs:   node workflow/scripts/logs.mjs ${topic} --follow   (one line per request; --ref <reference> shows one request)`;
   // asked again a few seconds later before "runs": a server that answers once and is gone (stopped by another session's finish,
   // crashed after start) is not said to run
   const stillAnswers = async () => { await new Promise((r) => setTimeout(r, Number(process.env.WORKFLOW_SERVE_RECHECK_MS ?? 3000))); return answers(); };
@@ -156,7 +157,7 @@ export async function serve(topic, { lan = false, copyData: withCopy = false, ph
 async function lanLines(address, port, answersAt) {
   const names = Object.entries(serveCfg().lan).map(([k, v]) => `${k}=${v}`).join(' ');
   if (!address) return '  Wi-Fi:  this computer has no address on a local network, so there is nothing to open from a phone';
-  if (!(await answersAt(`http://${address}:${port}`))) return `  Wi-Fi:  http://${address}:${port} does not answer: the app does not listen on every address with ${names}. Name the setting that does: "serve": { "lan": { "<NAME>": "<value>" } } under "session" in workflow/config/sessions.json`;
+  if (!(await answersAt(`http://${address}:${port}`))) return inMode`  Wi-Fi:  http://${address}:${port} does not answer: the app does not listen on every address with ${names}. Name the setting that does: "serve": { "lan": { "<NAME>": "<value>" } } under "session" in workflow/config/sessions.json`;
   const lines = [`  Wi-Fi:  http://${address}:${port}   (open it on a phone on the same network; every device on it can, until the server is stopped)`];
   if (process.platform === 'win32') lines.push(`  if the phone gets no answer, Windows blocks it. Once, in a terminal run as administrator:\n          netsh advfirewall firewall add rule name="${PREFIX} sessions" dir=in action=allow protocol=TCP localport=${FIRST_PORT}-${FIRST_PORT + 211} profile=private`);
   return lines.join('\n');
@@ -241,7 +242,7 @@ function changeFigure(topic) {
   const r = spawnSync(process.execPath, [tool, topic, '--built', '--handover'], { cwd: dir, encoding: 'utf8', timeout: 120000, maxBuffer: 16 << 20 });
   const out = (r.stdout ?? '').split('\n'), from = out.findIndex((l) => l.startsWith('figure:')), to = out.indexOf('end of figure');
   const said = out.filter((l, i) => /^(verdict|brief|names):/.test(l) || (from >= 0 && i >= from && i <= (to < 0 ? from : to)));
-  console.log(said.length ? said.join('\n') : 'figure: the change could not be drawn (npm run picture -- ' + topic + ' --built in the session folder says why)');
+  console.log(said.length ? said.join('\n') : inMode`figure: the change could not be drawn (npm run picture -- ` + topic + ' --built in the session folder says why)');
 }
 
 /**

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { dueChecks } from './checks.mjs';
-import { standalone } from './standalone.mjs';
+import { standalone, inMode } from './standalone.mjs';
 
 export function runCommand(command, cwd, { timeoutMs, env } = {}) {
   const started = Date.now();
@@ -172,7 +172,7 @@ function gateStep(dir, timeoutMs) {
     const timedOut = res.error?.code === 'ETIMEDOUT' || res.signal === 'SIGTERM' || res.signal === 'SIGKILL';
     r = { status: res.status, ok: res.status === 0 && !timedOut, out: `${res.stdout ?? ''}${res.stderr ?? ''}`, timedOut, seconds: (Date.now() - started) / 1000 };
   } else {
-    if (!existsSync(join(dir, 'workflow/tools/gate.mjs'))) return { ok: false, executed: true, missing: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'gate', message: 'workflow/tools/gate.mjs is missing', expected: null, actual: null, kind: 'gate' }] };
+    if (!existsSync(join(dir, 'workflow/tools/gate.mjs'))) return { ok: false, executed: true, missing: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'gate', message: inMode`workflow/tools/gate.mjs is missing`, expected: null, actual: null, kind: 'gate' }] };
     r = runCommand('node workflow/tools/gate.mjs --fresh', dir, { timeoutMs });
   }
   if (r.timedOut) return { ok: false, executed: true, failures: [{ check: 'gate', file: null, line: null, test: null, code: 'TIMEOUT', message: 'gate timed out', expected: null, actual: null, kind: 'timeout' }], out: r.out };

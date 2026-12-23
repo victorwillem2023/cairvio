@@ -25,6 +25,7 @@ import { readModels, resolve as resolveModel } from '../tools/models.mjs';
 import { runCustomLauncher } from '../tools/lib/launcher.mjs';
 import { captureSessionStart } from '../tools/lib/history-session.mjs';
 import { archivePreCleanup } from '../tools/lib/history-finish.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 export { detectAgent };
 
 /** Who makes the session folders and runs the agents in them: 'orca', or '' (the kit itself, in folders next to the main one). */
@@ -98,7 +99,7 @@ export async function adopt(card, approved = false) {
   if (fresh) await checkClaims(topic, cards, gitQuiet(main, 'config', '--get', `branch.${topic}.kitOn`) || undefined, 'adopted'); // made by the orchestrator: said, never refused
   orcaNote(dir, 'in-progress', sessionNote(cards, port));
   if (card !== undefined && card !== before) orcaCards(dir, card);
-  console.log(`Session "${topic}" ${fresh ? 'is ready' : 'was ready already'}.\n  folder: ${dir}\n  branch: ${topic}${cards ? `\n  card:   #${String(cards).split(',').join(', #')}` : ''}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
+  console.log(inMode`Session "${topic}" ${fresh ? 'is ready' : 'was ready already'}.\n  folder: ${dir}\n  branch: ${topic}${cards ? `\n  card:   #${String(cards).split(',').join(', #')}` : ''}\n  port:   ${port} (only for a change with a screen: node workflow/scripts/session.mjs --serve ${topic} starts it)`);
 }
 
 /** Before the folder is deleted by someone else: nothing of the main folder's goes with it. Never a failure: a delete is not held up by it. */
@@ -187,7 +188,7 @@ export function orcaOpen(dir, url, device) {
 export function orcaCreate(topic, from) {
   if (!isActive()) return null;
   const why = {};
-  const warn = (said) => { console.log(`Orca warning: ${said}. The folder is made next to the main one instead (Orca shows it once the project's non-Orca worktrees are shown: node workflow/scripts/session.mjs --connect orca).`); return null; };
+  const warn = (said) => { console.log(inMode`Orca warning: ${said}. The folder is made next to the main one instead (Orca shows it once the project's non-Orca worktrees are shown: node workflow/scripts/session.mjs --connect orca).`); return null; };
   const repo = orcaRepo(why);
   if (orcaDown) return warn(why.said);
   const before = worktrees().map((w) => w.dir);
@@ -279,7 +280,7 @@ export function spawnAgent(dir, topic, { task, stage, builder, profile, agent, m
   let pick = {};
   if (task) {
     const cfg = readModels(main);
-    if (!cfg) throw new Error('Missing workflow/config/models.json (needed for --task).');
+    if (!cfg) throw new Error(inMode`Missing workflow/config/models.json (needed for --task).`);
     pick = resolveModel(cfg, task.replace(/^\//, ''), stage || undefined, builder || undefined, undefined, { profile: profile || undefined });
   }
   const effectiveEffort = pick.effort === 'providerDefault' ? undefined : pick.effort;
@@ -292,7 +293,7 @@ export function connect(name) {
   if (name !== 'orca') throw new Error('--connect takes the orchestrator: --connect orca (the one the kit knows; any other tool that makes git worktrees works with --adopt in its setup script).');
   if (readConfig(main).session?.orchestrator !== 'orca') {
     const wrote = updateConfig(main, (c) => ({ ...c, session: { ...c.session, orchestrator: 'orca' } }));
-    if (wrote.length) console.log(`${wrote.join(', ')}: "orchestrator": "orca" under "session" (commit it with: node workflow/scripts/session.mjs --commit-notes "<subject>").`);
+    if (wrote.length) console.log(inMode`${wrote.join(', ')}: "orchestrator": "orca" under "session" (commit it with: node workflow/scripts/session.mjs --commit-notes "<subject>").`);
   }
   if (!existsSync(join(main, 'orca.yaml'))) console.log('No orca.yaml in the main folder: run the kit\'s installer again, it adds one (the setup and archive scripts Orca runs for each worktree).');
   activeOverride = true;
@@ -303,5 +304,5 @@ export function connect(name) {
   const shown = worktrees().filter((w) => !sameDir(w.dir, main) && w.branch);
   for (const w of shown) { orcaNote(w.dir, 'in-progress', sessionNote(cardOf(w.branch), keptPort(w.dir)) || w.branch); orcaCards(w.dir, cardOf(w.branch)); }
   console.log(orcaDown ? `Orca has the project, but it stopped answering: ${why.said ?? 'no answer'}.` : `Orca has the project (id ${repo}) and shows its ${shown.length} open session${shown.length === 1 ? '' : 's'}${shown.length ? `: ${shown.map((w) => w.branch).join(', ')}` : ''}. New sessions are made by Orca from now on.`);
-  console.log('The weekly runs (the security report, the retro, the updates) can be Orca\'s too, once the project is past a prototype: npm run schedule');
+  console.log(inMode`The weekly runs (the security report, the retro, the updates) can be Orca's too, once the project is past a prototype: npm run schedule`);
 }

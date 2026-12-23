@@ -11,3 +11,5 @@ type RuntimeContext = {
 export const standalone: RuntimeContext | undefined;
 export function bindProject(context: RuntimeContext): void;
 export function cmd(command: string): string;
+export function inMode(strings: TemplateStringsArray, ...values: unknown[]): string;
+export function sayWith(render: (text: string) => string): void;

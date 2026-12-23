@@ -9,6 +9,7 @@ import { partKey } from './stepskip.mjs';
 import { areaFiles } from './shipped.mjs';
 import { BACK, backLine } from './hotspots.mjs';
 import { isDone } from './cardgraph.mjs'; // a split card in Done is finished, not "that work"
+import { inMode } from './standalone.mjs';
 
 /** Evidence for /work and /spec. One bounded history even if both an area and a file were flagged. */
 export function shapeEvidence(parts, records) {
@@ -71,7 +72,7 @@ export function codeAdvice(card, { spots = [], records = [], areas = [], open = 
     const [wrong, first] = SAY[h.kind](h, file);
     const has = open.find((c) => c.number !== card.number && !isDone(c) && c.labels.includes(health) && `${c.title}\n${c.body ?? ''}`.includes(file));
     if (!has && ['hotspot', 'comes-back', 'in-the-way'].includes(h.kind) && quiet.has(partKey(file))) continue;
-    const then = has ? `#${has.number} is that work: do it first (npm run board -- --depends ${card.number} ${has.number})` : `${first} (${h.principle.split(':')[0]})`;
+    const then = has ? inMode`#${has.number} is that work: do it first (npm run board -- --depends ${card.number} ${has.number})` : `${first} (${h.principle.split(':')[0]})`;
     return { file, kind: h.kind, card: has?.number ?? null, line: `code: #${card.number} is likely to change ${file} (${reason}), and ${wrong}: ${then}` };
   }
   return null;

@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { buildGraph, projectAliases } from './lib/graph.mjs';
 import { codeFiles } from './lib/flows.mjs';
 import { configFrom, readConfig, updateConfig } from './lib/config.mjs';
-import { cmd, standalone } from './lib/standalone.mjs';
+import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { changeBase } from './lib/branch.mjs';
 import { globToRegExp } from './lib/glob.mjs';
@@ -50,7 +50,7 @@ function unreadLines() {
   const out = candidates.filter((f) => perFolder.get(f.slice(0, f.lastIndexOf('/'))) >= 3);
   if (!out.length) return [];
   const exts = [...new Set(out.map((f) => f.slice(f.lastIndexOf('.'))))];
-  return [`${out.length} code files the gate does not read (${exts.join(', ')}; ${out.slice(0, 3).join(', ')}${out.length > 3 ? ', ...' : ''}): the map cannot hold them. Add their folders to size.include (and their ending to code) in workflow/config/, on the owner's yes`];
+  return [inMode`${out.length} code files the gate does not read (${exts.join(', ')}; ${out.slice(0, 3).join(', ')}${out.length > 3 ? ', ...' : ''}): the map cannot hold them. Add their folders to size.include (and their ending to code) in workflow/config/, on the owner's yes`];
 }
 // each module folder's CLAUDE.md: the map's part written in, the owner's rules beside it kept; a new module's folder is made
 // with it, so its first file has a home and the rules before it is written
@@ -60,7 +60,7 @@ const find = (n) => proposals().find((p) => p.number === Number(n)) ?? (console.
 if (flag('--where')) {
   const file = String(value('--where') ?? '').replace(/\\/g, '/');
   if (!file) { console.log('--where needs a file'); process.exit(1); }
-  if (!map?.list?.length) { console.log('no module map yet (modules in workflow/config/rules.json): /arch design draws the first one'); process.exit(0); }
+  if (!map?.list?.length) { console.log(inMode`no module map yet (modules in workflow/config/rules.json): /arch design draws the first one`); process.exit(0); }
   console.log(whereLines(file, map).join('\n'));
 } else if (flag('--notes')) {
   if (!map?.list?.length) { console.log('no module map yet: /arch design draws the first one'); process.exit(0); }

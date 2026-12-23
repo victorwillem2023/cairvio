@@ -10,6 +10,7 @@
 import { roomToStart } from './focus.mjs';
 import { cardGraph, cardTag } from './cardgraph.mjs';
 import { meet, touchedPaths } from './claims.mjs';
+import { inMode } from './standalone.mjs';
 
 const smallCard = (c) => c.labels.some((l) => /^effort:\s*small$/i.test(l));
 const short = (s) => String(s).replace(/^(?!area:)[\w.-]+:/i, '').replace(/^area:\s*/i, '');
@@ -79,7 +80,7 @@ export const afterWords = (a) => (a.needs ? `${cardTag(a.card)} needs ${cardTag(
 
 /** Today's plan as lines: the one command first, then what waits and why. */
 export function todayLines(t, { show = 4 } = {}) {
-  if (!t.free) return [`today: no room (${t.count} of ${t.limit} in progress): finish or try what is built first (npm run board -- --room)`];
+  if (!t.free) return [inMode`today: no room (${t.count} of ${t.limit} in progress): finish or try what is built first (npm run board -- --room)`];
   const after = t.after.length ? [`after: ${t.after.slice(0, show).map(afterWords).join('; ')}${t.after.length > show ? `; and ${t.after.length - show} more` : ''}`] : [];
   if (!t.sessions.length) return [`today: ${t.free} of ${t.limit} free, but nothing can start beside the work running`, ...after];
   const nums = t.sessions.flat();

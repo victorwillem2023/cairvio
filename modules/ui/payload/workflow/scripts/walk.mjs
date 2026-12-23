@@ -27,6 +27,7 @@ import { pathToFileURL } from 'node:url';
 import { readConfig } from '../tools/lib/config.mjs';
 import { criticalToWalk } from '../tools/lib/starts.mjs';
 import { watchPage } from '../tools/lib/pagewatch.mjs';
+import { inMode } from '../tools/lib/standalone.mjs';
 
 export const DIR = 'tests/smoke';
 const KINDS = ['go', 'type', 'click', 'press', 'swipe', 'see', 'gone'];
@@ -160,7 +161,7 @@ export async function walk(b, base, w) {
 async function main(argv) {
   const flag = (f) => argv.includes(f);
   const on = walksOn(existsSync('workflow/levels.json') ? readFileSync('workflow/levels.json', 'utf8') : null);
-  const LATER = 'only the critical ones in a prototype (workflow/levels.json); from pilot on every walk is part of the hand-over';
+  const LATER = inMode`only the critical ones in a prototype (workflow/levels.json); from pilot on every walk is part of the hand-over`;
   if (flag('--on')) { console.log(on ? 'walks: on' : `walks: ${LATER}`); return 0; }
   const at = argv.indexOf('--url');
   const names = argv.filter((a, i) => !a.startsWith('--') && (at < 0 || i !== at + 1));
@@ -174,7 +175,7 @@ async function main(argv) {
   const port = existsSync('.env') ? /^PORT=(\d+)\s*$/m.exec(readFileSync('.env', 'utf8'))?.[1] : undefined;
   const base = at >= 0 ? argv[at + 1] : port ? `http://127.0.0.1:${port}` : null;
   if (!base) throw new Error('No address to walk: this folder\'s .env names no PORT. Give one: --url http://127.0.0.1:<port>');
-  try { await fetch(base, { signal: AbortSignal.timeout(3000) }); } catch { throw new Error(`${base} does not answer. Start the session's dev server first: node workflow/scripts/session.mjs --serve <topic>`); }
+  try { await fetch(base, { signal: AbortSignal.timeout(3000) }); } catch { throw new Error(inMode`${base} does not answer. Start the session's dev server first: node workflow/scripts/session.mjs --serve <topic>`); }
   const walks = all.map((n) => { if (!existsSync(join(DIR, `${n}.json`))) throw new Error(`There is no ${DIR}/${n}.json.`); return [n, readWalk(readFileSync(join(DIR, `${n}.json`), 'utf8'), n)]; });
   const { openBrowser } = await import('./browser.mjs');
   const outside = (() => { try { const o = readConfig().starts?.outside; return Array.isArray(o) ? o : []; } catch { return []; } })();

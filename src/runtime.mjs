@@ -8,9 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
 import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
-import { bindProject } from '../payload/workflow/tools/lib/standalone.mjs';
+import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
 import { readProject } from './project.mjs';
+import { renderSkillText } from './skills.mjs';
 import { PROJECT_DIRECT_VALUE_KEYS, PROJECT_OBJECT_KEYS, PROJECT_VALUE_KEYS } from './project-settings.mjs';
 
 let moduleHooksInstalled = false;
@@ -242,6 +243,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
   const testPickingReason = config.testPicking
     ? null
     : (langSupportsPicking ? 'commands.testFiles not set in cairvio.json' : `${project.language} runs the full suite`);
+  sayWith(renderSkillText);
   bindProject({
     ...context,
     version: project.version,

@@ -16,6 +16,7 @@ import { isRulesShim, rulesFileOf } from './lib/agents.mjs';
 import { codexFiles, codexHooks, managedFiles } from './lib/codex.mjs';
 import { readModels, resolveRoute, effectiveConfig, hostModelRef } from './models.mjs';
 import { readConfig, writeConfig } from './lib/config.mjs';
+import { inMode } from './lib/standalone.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
 process.chdir(root);
@@ -94,7 +95,7 @@ const ocOn = (hasConfigDir ? config.harness != null && h.opencode !== undefined 
 const agyOn = h.gemini === true;
 const codexOn = h.codex === true;
 const wantAgents = codexOn || h.agentsMd === true;
-if (!ocOn && !agyOn && !wantAgents) { console.log('harness: all agents are off in workflow/config/project.json'); process.exit(0); }
+if (!ocOn && !agyOn && !wantAgents) { console.log(inMode`harness: all agents are off in workflow/config/project.json`); process.exit(0); }
 const skillsDir = join('.claude', 'skills');
 const skills = existsSync(skillsDir) ? readdirSync(skillsDir).filter((n) => existsSync(join(skillsDir, n, 'SKILL.md'))).sort() : [];
 // Switching agents can reapply an existing project model over Orca's selection.
@@ -142,7 +143,7 @@ function syncCodex() {
 }
 const parts = [codexReady && 'ChatGPT (Codex) skills + agents + hooks', ocOn && `${skills.length} OpenCode commands`, agyOn && skills.length && 'Antigravity skills + hooks'].filter(Boolean).join(', ') || 'nothing to generate';
 if (check) {
-  if (stale.length) { console.log(`harness: out of date (npm run harness rewrites them): ${stale.join(', ')}`); process.exit(1); }
+  if (stale.length) { console.log(inMode`harness: out of date (npm run harness rewrites them): ${stale.join(', ')}`); process.exit(1); }
   if (process.exitCode) process.exit(process.exitCode);
   console.log(`harness: ${parts}, all current`);
   process.exit(0);

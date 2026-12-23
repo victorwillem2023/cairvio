@@ -1,5 +1,6 @@
 // Compare landed work. Flags are leads for investigation, never a reason to block or start a refactor.
 import { SOURCE, comingBack } from './shipped.mjs';
+import { inMode } from './standalone.mjs';
 
 export const PILOT = 25;
 const measures = {
@@ -59,7 +60,7 @@ export function architectureLines(records) {
 export function qualityLines(records) {
   const lines = architectureLines(records);
   const {count} = cohort(records);
-  return ['Quality pilot: ' + (count >= PILOT ? 'report available (node workflow/tools/pilot.mjs)' : count + '/' + PILOT + ' distinct cards landed') +
+  return ['Quality pilot: ' + (count >= PILOT ? inMode`report available (node workflow/tools/pilot.mjs)` : count + '/' + PILOT + ' distinct cards landed') +
     (landed(records).length < 9 ? '. Too little history for structural trends.' : ''),
     ...lines.slice(0,4).map(s => 'Investigate: ' + s)];
 }

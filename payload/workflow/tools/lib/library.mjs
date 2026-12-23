@@ -6,6 +6,8 @@
 // `files`: the guide's place in a project; `when`: the sign that it may help, which the skills (/advise, /arch, /launch, /market)
 // and `--list` show; `read`: who reads it once it is in.
 
+import { inMode } from './standalone.mjs';
+
 export const LIBRARY = {
   mesh: {
     files: ['docs/run/MESH.md'],
@@ -94,7 +96,7 @@ export const LIBRARY = {
   models: {
     files: ['workflow/guides/MODELS.md'],
     title: 'model routing, roles and fallbacks',
-    when: 'configuring workflow/config/models.json or picking models per command',
+    when: inMode`configuring workflow/config/models.json or picking models per command`,
     read: '/setup and /build',
   },
   orchestrator: {

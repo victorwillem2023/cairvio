@@ -1,6 +1,8 @@
 // Checks on the shape of the code, read from the import graph (graph.mjs): files or folders that import each other in a circle,
 // and source files no test reaches. Pure: the graph comes in. Both are kept by a baseline in the gate: what is there may stay, a new one fails.
 
+import { inMode } from './standalone.mjs';
+
 /** The import circles: each a sorted list of the files in it (a.ts imports b.ts and b.ts, directly or through others, imports a.ts). */
 export function importCycles(imports) {
   // Tarjan's algorithm without recursion limits in mind: the files of one circle form one strongly connected group
@@ -110,5 +112,5 @@ export function untestedDiagnostic(file, testFiles = []) {
   const hint = nearby.length
     ? ` Existing feature tests nearby: ${nearby.join(', ')}.`
     : '';
-  return `${file}: no test reaches it via imports.${hint} Cover a real behaviour in a feature test, configure a legitimate entry point in "untested.ignore" (workflow/config/rules.json), or report a genuine mismatch — never add an import-only filler test.`;
+  return inMode`${file}: no test reaches it via imports.${hint} Cover a real behaviour in a feature test, configure a legitimate entry point in "untested.ignore" (workflow/config/rules.json), or report a genuine mismatch — never add an import-only filler test.`;
 }

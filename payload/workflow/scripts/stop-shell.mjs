@@ -1,6 +1,7 @@
 // Which shell commands wait for the owner's word or touch the owner's files (stop-points.mjs). Apart from owner-words.mjs, so an
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
-import { basename, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, posix, resolve } from 'node:path';
 
 /** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
 export function needsWord(command) {
@@ -20,13 +21,32 @@ export function needsWord(command) {
 // by whether it could name it there
 const OWN_AT = { 'SIGNOFFS.md': 'docs/company/SIGNOFFS.md', 'SIGNERS.md': 'docs/company/SIGNERS.md', 'workflow-said.json': '.git/workflow-said.json', 'levels.json': 'workflow/levels.json', 'loosened-ok.json': 'workflow/loosened-ok.json' };
 const OWN = Object.keys(OWN_AT);
-const GUARD_PATHS = [
+/**
+ * The files the stop points hang on, by their path in the project: each agent's hooks, the settings that can switch Claude's
+ * off, and Cairvio's own records of them. No agent writes, moves or removes one, or a folder that holds one.
+ */
+export const GUARD_PATHS = [
   '.claude/settings.json',
+  '.claude/settings.local.json',
   '.codex/hooks.json',
   '.agents/hooks.json',
   '.opencode/plugins/stop-points.js',
   '.cairvio/glue.json',
+  '.cairvio/guard-settings.json',
 ];
+
+/**
+ * The same files where an agent keeps the ones for the whole computer: full paths, lower case with forward slashes. They are
+ * refused from any folder, so `env` may point an agent's own folder elsewhere.
+ */
+export function homeGuards(env = process.env, home = homedir()) {
+  const path = (...parts) => posix.normalize(parts.join('/').replace(/\\/g, '/')).toLowerCase();
+  return [
+    path(env.CLAUDE_CONFIG_DIR || `${home}/.claude`, 'settings.json'),
+    path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
+    path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
+  ];
+}
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
 const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append)File(?:Sync)?\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
 // one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
@@ -60,6 +80,59 @@ function guardNamed(command) {
     : w.toLowerCase() === gp || w.toLowerCase().endsWith('/' + gp))));
 }
 
+// a segment that takes its paths away or puts others in their place, by its first word (git's by its subcommand)
+const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
+const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|cpi|mi|(?:Copy|Move)-Item)$/i;
+const GIT_TAKES_AWAY = new Set(['rm', 'mv', 'checkout', 'restore']);
+const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
+
+/**
+ * The hook files a command reaches without naming one in full: it removes or moves the folder that holds them (`rm -rf .claude`),
+ * copies one into that folder, or names one from inside it (`cd .claude && rm settings.json`).
+ */
+function guardReached(command) {
+  const all = [...GUARD_PATHS, ...homeGuards()];
+  const home = homedir().replace(/\\/g, '/');
+  let at = '';
+  const from = (t) => {
+    const p = t.replace(/\\/g, '/').replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=\/|$)/i, home);
+    return posix.normalize(/^(?:\/|[a-z]:)/i.test(p) ? p : posix.join(at || '.', p)).replace(/\/+$/, '').toLowerCase();
+  };
+  // an absolute path is known by its end; the folders above the project are not judged
+  const same = (path, name) => path === name || path.endsWith(`/${name}`);
+  const holds = (path) => all.filter((g) => {
+    if (posix.isAbsolute(g) || /^[a-z]:/.test(g)) return g.startsWith(`${path}/`);
+    for (let dir = posix.dirname(g); dir !== '.'; dir = posix.dirname(dir)) if (same(path, dir)) return true;
+    return false;
+  });
+  const found = new Set();
+  for (const raw of shellSegments(command)) {
+    const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
+    const toks = shellTokens(seg);
+    while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
+    const verb = basename((toks.shift() ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
+    if (/^(?:cd|chdir|pushd|Set-Location|sl)$/i.test(verb)) {
+      const to = toks.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t));
+      if (to) at = from(to);
+      continue;
+    }
+    const redirects = [...seg.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => from(m[1].replace(/^["']|["']$/g, '')));
+    const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(/\)+$/, '')));
+    const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
+    const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
+    for (const p of written) for (const g of all) if (same(p, g)) found.add(g);
+    if (TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) || (/^find$/i.test(verb) && /\s-delete\b|\brm\b/.test(seg))) {
+      // the last path of a move is where it lands, judged below
+      for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) for (const g of holds(p)) found.add(g);
+    }
+    if (PUTS_IN.test(verb) && paths.length > 1) {
+      const into = paths.at(-1);
+      for (const p of paths.slice(0, -1)) for (const g of all) if (same(posix.join(into, posix.basename(p)), g)) found.add(g);
+    }
+  }
+  return [...found];
+}
+
 /**
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
  * signers or this script's note (the settings deny only the Edit and Write tools there). Its reason, or null.
@@ -69,9 +142,10 @@ export function ownersOnly(command, { standalone = false } = {}) {
   // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
   const intoGuard = guardNamed(redirected.join(' '));
-  const guards = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
+  const byName = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
+  const guards = byName.length ? byName : guardReached(c);
   if (guards.length) {
-    return `${guards.join(' and ')} holds Cairvio's stop-point hooks and cannot be modified by an agent (ask the owner or run cairvio sync)`;
+    return `${guards.join(' and ')} ${guards.length === 1 ? 'keeps' : 'keep'} Cairvio's stop-point hooks working and cannot be modified, moved or removed by an agent (ask the owner or run cairvio sync)`;
   }
   const intoOwn = ownNamed(redirected.join(' '));
   const named = intoOwn.length ? intoOwn : WRITES.test(c) ? ownNamed(c) : [];
@@ -206,6 +280,9 @@ export function deniedShell(command, { standalone = false } = {}) {
       const sub = toks[subIdx];
       if (sub === 'signoff') {
         return '`cairvio signoff` runs only in the owner\'s own terminal';
+      }
+      if (sub === 'computer' && toks.includes('--remove')) {
+        return '`cairvio computer --remove` runs only in the owner\'s own terminal: it takes the stop points away for every project';
       }
       if (sub === 'eject' || sub === 'restore') {
         return `\`cairvio ${sub}\` runs only in the owner's own terminal; ask the owner to run it`;

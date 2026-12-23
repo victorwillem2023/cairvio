@@ -74,6 +74,9 @@ export class Models {
   /** Makes sure everything a scene takes from elsewhere is here, and says what isn't there at all. */
   async ready(s: Scene): Promise<void> { await Promise.all(takenIn(s).map((x) => this.fetched(x.from, x.name, x.what))); }
 
+  /** Everything a scene takes from elsewhere is here already. */
+  has(s: Scene): boolean { return takenIn(s).every((x) => x.from === 'kaykit' || existsSync(join(this.folder, `${x.what}s`, x.name))); }
+
   /** What the makers call the surfaces of the models in a scene: by that name one gets another colour. */
   async surfaces(s: Scene): Promise<string[]> {
     return Promise.all(takenIn(s).filter((x) => x.what === 'model').map(async ({ from, name }) => {

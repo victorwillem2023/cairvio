@@ -5,6 +5,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { drawer, drawPrompt, type Drawer, type Sheet } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
+import { Stills } from '../src/engine/stills';
 import { NO_3D, Studio } from '../src/engine/studio';
 import { keepLast } from '../src/shared/kinds';
 import { act, readScene, readView, viewText, writeScene, type Scene } from '../src/shared/scene';
@@ -129,6 +130,38 @@ describe('a 3D scene in the studio', () => {
     await quiet(slow, other);
     expect(slow.get(other).state).toBe('ready');
     expect(slow.get(other).rounds[0]!.versions).toHaveLength(3);
+  });
+
+  it('has one still picture for the lists, made again only when the scene changed', async () => {
+    const { at, studio } = studioWith(practiceDrawer(0));
+    const id = studio.make('/p', 'scene', 'My living room');
+    await quiet(studio, id);
+    const [a, b] = studio.get(id).rounds[0]!.versions, names = () => readdirSync(join(at, id)).filter((f) => f.endsWith('.jpg'));
+    let now = 0, most = 0, here = true, during = async () => {};
+    const draw = vi.fn(async (_id: string, version: string, dark: boolean) => { most = Math.max(most, ++now); await during(); await new Promise((r) => setTimeout(r, 5)); now--; return Buffer.from(`${version} ${dark} ${draw.mock.calls.length}`); });
+    const stills = () => new Stills((i, v) => studio.file(i, v), draw, () => here);
+    const one = stills();
+    const [first, same] = await Promise.all([one.of(id, a!.id, false), one.of(id, a!.id, false), one.of(id, a!.id, true), one.of(id, b!.id, false)]);
+    expect([draw.mock.calls.length, most, String(same)]).toEqual([3, 1, String(first)]);
+    // also after the program was closed
+    expect(await stills().of(id, a!.id, false)).toEqual(first);
+    expect(draw).toHaveBeenCalledTimes(3);
+
+    const change = async () => studio.edit(id, a!.id, writeScene(act(readScene(await studio.html(id, a!.id)), { do: 'turn', id: 1, by: 15 })));
+    await change();
+    expect(await one.of(id, a!.id, false)).not.toEqual(first);
+    expect(names()).toHaveLength(3);
+    // a picture with something missing in it, or of a scene that changed under its hands, is not kept
+    await change();
+    here = false;
+    await one.of(id, a!.id, false);
+    here = true;
+    during = change;
+    await one.of(id, a!.id, false);
+    during = async () => {};
+    const calls = draw.mock.calls.length;
+    await one.of(id, a!.id, false);
+    expect(draw).toHaveBeenCalledTimes(calls + 1);
   });
 
   it('is made by an agent that hears what is wrong with it', async () => {

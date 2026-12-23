@@ -91,17 +91,24 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
     return () => watch.disconnect();
   }, []);
   const size = mainSize(d);
-  const src = `cairvio-drawing://${d.id}/${v.id}?still&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
+  const scene = d.shape === 'scene';
+  const src = `cairvio-drawing://${d.id}/${v.id}?${scene ? 'picture' : 'still'}&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
     <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
       {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
-        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}><iframe src={src} sandbox={d.shape === 'scene' ? 'allow-scripts' : ''} scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} /></i>;
+        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}>{scene ? <Still src={src} name={v.name} /> : <iframe src={src} sandbox="" scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} />}</i>;
       })}
     </span>
   );
+}
+/** A 3D scene as one picture: a live one in each place of a list would take a program of its own. */
+function Still({ src, name }: { src: string; name: string }) {
+  const [now, setNow] = useState<'comes' | 'here' | 'gone'>('comes');
+  if (now === 'gone') return <span className="soft">No picture of this scene</span>;
+  return <>{now === 'comes' && <span className="spin" />}<img src={src} alt={name} loading="lazy" onLoad={() => setNow('here')} onError={() => setNow('gone')} /></>;
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */

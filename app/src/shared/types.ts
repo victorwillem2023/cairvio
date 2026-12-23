@@ -914,6 +914,8 @@ export interface Throwing {
   sessions: number;
   /** Folders of sessions from when the project had another name. They stay. */
   apart?: string[];
+  /** Other whole projects in its folder, that go along. */
+  whole?: string[];
 }
 /** A project in the bin. */
 export interface Binned { path: string; name: string; at: number; /** When it goes. */ until: number; /** Its folder goes to the computer's own bin then. Otherwise only Cairvio's own files go out of it. */ files: boolean; why?: string; /** Its folder isn't there. */ away?: true }

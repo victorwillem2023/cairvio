@@ -45,6 +45,7 @@ export function ThrowAway({ project, onDone, onClose }: { project: Project; onDo
           <label><input type="radio" name="goes" checked={files} disabled={Boolean(look.stays)} onChange={() => setFiles(true)} /><span>Throw its folder away too<small>{look.stays ?? `It stays in Cairvio’s bin for 30 days. Then the folder${look.sessions ? ` and the ${look.sessions === 1 ? 'folder of 1 session' : `folders of ${look.sessions} sessions`} beside it go` : ' goes'} to your computer’s own bin, and Cairvio forgets its sessions and drawings.`}</small></span></label>
         </div>
         {files && <p className={`mark ${look.online === 'all' ? 'soft' : 'amber'}`}><Icon name={look.online === 'all' ? 'web' : 'alert'} size={14} />{ONLINE[look.online]}</p>}
+        {files && look.whole && <p className="soft">{look.whole.length === 1 ? 'This other project in its folder goes too' : 'These other projects in its folder go too'}: {look.whole.slice(0, 5).join(', ')}{look.whole.length > 5 ? ` and ${look.whole.length - 5} more` : ''}</p>}
         {files && look.apart && <p className="soft">This project had another name or place before. {look.apart.length === 1 ? 'This folder of a session is from then, and stays' : 'These folders of sessions are from then, and stay'}: {look.apart.join(', ')}</p>}
       </> : !why && <p className="soft"><span className="spin" /> Looking at what is in it</p>}
       {why && <p className="notice" role="alert">{why}</p>}

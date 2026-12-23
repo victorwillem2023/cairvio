@@ -541,7 +541,8 @@ const thrownAway = handleBin(handle, {
   never: () => [homedir(), app.getAppPath(), process.execPath, app.getPath('userData'), home],
   // the Cairvio of this window, so it also works where the command isn't installed
   unlink: (project) => unlink((cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out)))), fromPractice(project)),
-  repair: (project) => repair(fromPractice(project)),
+  // practice may open a real project, and leaves that as it is
+  repair: async (project) => { try { fromPractice(project); } catch { return false; } return repair(project); },
   // practice throws away only what it made, and leaves the person's own bin alone
   trash: async (folder) => { if (!demo) return shell.trashItem(folder); await rm(fromPractice(folder), { recursive: true }); },
   busy: (project) => (store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'

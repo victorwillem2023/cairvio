@@ -239,6 +239,58 @@ test('when the person committed since, it isn’t put back halfway', async () =>
   expect(git(p, 'status', '--porcelain')).toBe(''); expect(existsSync(b.kept)).toBe(false);
 }, 60_000);
 
+test('what the person committed since isn’t undone', async () => {
+  const b = await begun(), { p } = b;
+  b.start(); put(p, 'AGENTS.md', '# Mine\n'); git(p, 'commit', '-qam', 'without it');
+  rmSync(join(p, 'cairvio.json'));
+  await repair(p);
+  expect(readFileSync(join(p, 'AGENTS.md'), 'utf8')).toBe('# Mine\n');
+  expect(existsSync(join(p, 'cairvio.json'))).toBe(true);
+  expect(git(p, 'status', '--porcelain')).toBe(''); expect(existsSync(b.kept)).toBe(false);
+}, 60_000);
+
+test('on another branch it touches nothing and says where to go', async () => {
+  const b = await begun(), { p } = b;
+  b.start(); rmSync(join(p, 'cairvio.json')); git(p, 'switch', '-qc', 'walks');
+  await expect(repair(p)).rejects.toThrow('“main”');
+  expect(git(p, 'status', '--porcelain')).toBe(' D cairvio.json\n'); expect(existsSync(b.kept)).toBe(true);
+  git(p, 'switch', '-q', 'main'); await repair(p);
+  expect(git(p, 'status', '--porcelain')).toBe('');
+  // a branch that is gone can't be switched to
+  b.start(); rmSync(join(p, 'cairvio.json')); git(p, 'branch', '-m', 'main', 'trunk'); await repair(p);
+  expect(git(p, 'status', '--porcelain')).toBe('');
+  // and when it was done, any branch will do
+  b.start(); git(p, 'branch', 'main'); git(p, 'reset', '-q', '--hard', b.made); await repair(p);
+  expect(existsSync(b.kept)).toBe(false); expect(git(p, 'status', '--porcelain')).toBe('');
+}, 60_000);
+
+test.each(['', '{"at":1,"ma', 'null', '{}', '\0\0\0'])('what was kept can be damaged too: %j', async (damaged) => {
+  const b = await begun(), { p } = b;
+  b.start(); put(p, '.git/cairvio-off.json', damaged); rmSync(join(p, 'cairvio.json')); rmSync(join(p, 'CLAUDE.md')); put(p, 'AGENTS.md', 'my own words');
+  expect(await repair(p)).toBe(true);
+  expect(git(p, 'status', '--porcelain')).toBe(' M AGENTS.md\n');
+  expect(readFileSync(join(p, 'AGENTS.md'), 'utf8')).toBe('my own words');
+  expect(await repair(p)).toBe(false);
+  git(p, 'checkout', '-q', '--', 'AGENTS.md'); await unlink(cairvio, p);
+  expect(git(p, 'log', '-1', '--format=%s').trim()).toBe('Switch Cairvio off');
+}, 60_000);
+
+test('without its list it doesn’t say that everything is out', async () => {
+  const p = await project();
+  git(p, 'rm', '-q', '.cairvio/glue.json'); git(p, 'commit', '-qm', 'work');
+  const why = await unlink(cairvio, p).then(() => '', (e: Error) => e.message);
+  git(p, ...(/git (checkout .+? -- \S+?)\. /.exec(why)![1]!.split(' '))); git(p, 'commit', '-qm', 'back');
+  await unlink(cairvio, p);
+  expect(git(p, 'show', 'HEAD:AGENTS.md').trim()).toBe('# Mine');
+}, 60_000);
+
+test('damaged, in a folder that shows only a part', async () => {
+  const b = await begun((p) => { mkdirSync(join(p, 'src')); put(p, 'src/a.js', 'a'); git(p, 'add', '.'); git(p, 'commit', '-qm', 'src'); git(p, 'sparse-checkout', 'set', '--cone', 'src'); });
+  git(b.p, 'reset', '-q', '--hard', b.head); put(b.p, '.git/cairvio-off.json', '{'); rmSync(join(b.p, 'AGENTS.md')); rmSync(join(b.p, 'cairvio.json'));
+  await repair(b.p);
+  expect(git(b.p, 'status', '--porcelain')).toBe(''); expect(existsSync(join(b.p, 'AGENTS.md'))).toBe(true);
+}, 60_000);
+
 test('a lock that can be of another program stays, and the project stays known as cut off', async () => {
   const b = await begun(), { p } = b;
   b.start(); rmSync(join(p, 'cairvio.json'));

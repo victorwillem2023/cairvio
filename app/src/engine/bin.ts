@@ -103,7 +103,7 @@ export async function lookAt(project: string, others: string[], made: boolean): 
   let online = await onlineOf(project, all.folders);
   // what git says about this project says nothing about another one in it
   if (online === 'all') for (const p of all.whole) if (await onlineOf(p, [p]) !== 'all') { online = 'part'; break; }
-  return { made, linked, online: all.apart.length && online === 'all' ? 'part' : online, sessions: all.folders.length - 1, ...(all.apart.length ? { apart: all.apart } : {}) };
+  return { made, linked, ...(all.whole.length ? { whole: all.whole } : {}), online: all.apart.length && online === 'all' ? 'part' : online, sessions: all.folders.length - 1, ...(all.apart.length ? { apart: all.apart } : {}) };
 }
 
 /** Whether someone worked in it after that moment. What can't be read counts as a yes. */
@@ -138,13 +138,14 @@ export const isGone = (project: string) => !existsSync(project) && existsSync(di
 /** The folders of its sessions that are still there after the project itself went. One that became something else since then isn't touched. */
 export const leftOf = (project: string, sessions: string[], others: string[]) => sessions.filter((f) => belongs(f, project) && !others.some((o) => holds(f, o)));
 
-/** Hands the folders to the computer's own bin, one after the other. The project goes first: when that fails, nothing is gone yet. Gives the folders that stayed. */
-export async function emptyOut(folders: string[], trash: (folder: string) => Promise<void>): Promise<string[]> {
+/** Hands the folders to the computer's own bin, one after the other. The project goes first: when that fails, nothing is gone yet. Gives the folders that stayed. `went`: the project itself is gone. */
+export async function emptyOut(folders: string[], trash: (folder: string) => Promise<void>, went: () => void): Promise<string[]> {
   const left: string[] = [];
   for (const f of folders) {
     // it can stand in the project itself, and went along with it
     if (f !== folders[0] && !existsSync(f)) continue;
-    try { await trash(f); } catch { if (f === folders[0]) return folders; left.push(f); }
+    try { await trash(f); } catch { if (f === folders[0]) return folders; left.push(f); continue; }
+    if (f === folders[0]) went();
   }
   return left;
 }

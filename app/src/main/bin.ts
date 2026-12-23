@@ -18,7 +18,7 @@ interface Needs {
   /** Takes Cairvio's own files out of a project that stays. */
   unlink: (project: string) => Promise<void>;
   /** Puts a project right when that was cut off. */
-  repair: (project: string) => Promise<void>;
+  repair: (project: string) => Promise<boolean>;
   /** What still goes on in it, as a sentence. */
   busy: (project: string) => string | null;
   /** Stops what Cairvio runs in it. */
@@ -65,11 +65,10 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
         if (!asked && await changedSince(all.folders, b.at)) throw Error('Something in its folder changed after you threw it away, so Cairvio left it there.');
         folders = all.folders;
         same(b);
-        // kept before the first one goes, so what is left is still known when the program stops halfway
-        w.store().throwAway({ ...b, beside: folders.slice(1) });
       }
-      const left = await emptyOut(folders, w.trash);
-      if (left.length && existsSync(b.path)) { const { beside: _beside, ...whole } = b; w.store().throwAway(whole); }
+      const beside = folders.filter((f) => f !== b.path);
+      // only now: a project that got another name before it went still has its session folders
+      const left = await emptyOut(folders, w.trash, () => { if (folders[0] === b.path) w.store().throwAway({ ...b, beside }); });
       if (left.length) throw Error(existsSync(b.path) ? 'Your computer’s own bin didn’t take the folder, so it is still there. Something can still be open in it: close that and try again. It can also be too big for that bin.' : `The project is gone, but your computer didn’t take this yet: ${left.join(', ')}. Something can still be open in it, or it is too big for that bin.`);
       await forget(b.path);
     } catch (e) {
@@ -95,13 +94,26 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
     } finally { going.delete(b.path); tell(); }
   };
   /** Before anyone works in it again. */
-  const whole = async ({ path: project, files }: InBin) => {
-    if (files || !existsSync(project)) return;
-    going.add(project);
-    try { await w.repair(project); } finally { going.delete(project); }
+  const mending = new Map<string, Promise<boolean>>();
+  const whole = (project: string): Promise<boolean> => {
+    const now = mending.get(project);
+    if (now) return now;
+    if (!existsSync(project)) return Promise.resolve(false);
+    const next = w.repair(project).finally(() => mending.delete(project));
+    mending.set(project, next);
+    return next;
   };
-  const mend = async () => { for (const b of [...w.store().bin]) if (!going.has(b.path)) await whole(b).catch(() => undefined); };
-  const end = (b: InBin, asked: boolean) => (b.files ? empty(b, asked) : letGo(b, asked));
+  const mend = async () => { for (const b of [...w.store().bin]) {
+    if (going.has(b.path) || !await whole(b.path).catch(() => false) || !b.why || w.store().thrown(b.path) !== b) continue;
+    const { why: _why, ...rest } = b;
+    w.store().throwAway(rest); tell();
+  } };
+  const end = async (b: InBin, asked: boolean) => {
+    while (mending.has(b.path)) await mending.get(b.path)!.catch(() => undefined);
+    // someone can have pressed something else meanwhile
+    if (one(b.path).at !== b.at) return;
+    await (b.files ? empty : letGo)(w.store().thrown(b.path)!, asked);
+  };
 
   handle('bin', list);
   handle('bin-look', (project: string) => lookAt(w.known(project), others(project), w.made(project) !== undefined));
@@ -120,7 +132,7 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
     await w.quiet(project, sessions);
     tell();
   });
-  handle('bin-back', async (project: string) => { await whole(one(project)); w.store().putBack(project); w.woke(sessionsOf(project)); tell(); });
+  handle('bin-back', async (project: string) => { one(project); await whole(project); one(project); w.store().putBack(project); w.woke(sessionsOf(project)); tell(); });
   handle('bin-now', async (project: string) => {
     const b = one(project);
     await end(b, true);
@@ -128,9 +140,10 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
   return {
     open: async (path, last) => {
       if (going.has(path)) throw Error('It is being thrown away right now.');
-      const was = w.store().thrown(path);
-      if (was) await whole(was);
-      const project = w.store().addProject(path, last);
+      // it can have been cut off under another name
+      await whole(path);
+      if (going.has(path)) throw Error('It is being thrown away right now.');
+      const was = w.store().thrown(path), project = w.store().addProject(path, last);
       if (was) { w.woke(sessionsOf(path)); tell(); }
       return project;
     },

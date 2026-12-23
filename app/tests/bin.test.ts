@@ -29,13 +29,13 @@ function desk() {
   store.addProject(other); store.addProject(app);
   store.addSession(session(app, 's1')); store.addSession(session(other, 's2'));
   const calls = new Map<string, (...a: never[]) => unknown>(), gone: unknown[] = [];
-  const state = { locked: '', made: undefined as string | undefined, last: [] as Binned[], quiet: [] as string[], woke: [] as string[], unlinked: [] as string[], cant: '', repaired: [] as string[], broken: '' };
+  const state = { locked: '', made: undefined as string | undefined, last: [] as Binned[], quiet: [] as string[], woke: [] as string[], unlinked: [] as string[], cant: '', repaired: [] as string[], broken: '', wasCut: false };
   const { daily, open, mend } = handleBin((name, run) => { calls.set(name, run as never); }, {
     store: () => store, made: () => state.made, never: () => [join(root, 'home')],
     known: (p) => { if (!store.projects.some((x) => x.path === p)) throw Error('Add this project first.'); return p; }, mayChange: (p) => { if (!store.projects.some((x) => x.path === p)) throw Error('Add this project first.'); return p; },
     trash: async (f) => { if (state.locked && f === state.locked) throw Error('EBUSY'); await rename(f, join(trashed, basename(f))); },
     unlink: async (p) => { if (state.cant) throw Error(state.cant); state.unlinked.push(p); },
-    repair: async (p) => { if (state.broken) throw Error(state.broken); state.repaired.push(p); },
+    repair: async (p) => { if (state.broken) throw Error(state.broken); state.repaired.push(p); return state.wasCut; },
     busy: (p) => (store.sessions.some((s) => s.project === p && s.state === 'working') ? 'An agent is still working.' : null),
     quiet: async (_p, all) => { state.quiet = all.map((s) => s.id); }, woke: (all) => { state.woke = all.map((s) => s.id); },
     forget: async (p, ids) => { gone.push([p, ids]); }, tell: (all) => { state.last = all; },
@@ -106,8 +106,16 @@ test('a project that was cut off halfway is put right before anyone works in it 
   d.state.broken = '';
   await d.mend(); await d.ask('bin-back', d.app);
   expect(d.state.repaired).toEqual([d.app, d.app]);
+  // what it waited for is over once it is put right
+  await d.ask('bin-put', d.app, false); d.state.cant = 'It has changes.'; await expect(d.ask('bin-now', d.app)).rejects.toThrow('changes');
+  await d.mend(); expect(d.state.last[0]!.why).toBe('It has changes.');
+  d.state.wasCut = true; await d.mend(); expect(d.state.last[0]!.why).toBeUndefined();
+  await d.ask('bin-back', d.app); d.state.repaired = [];
   await d.ask('bin-put', d.app, false); await d.open(d.app);
-  expect(d.state.repaired).toHaveLength(3);
+  expect(d.state.repaired).toEqual([d.app]);
+  // also one that isn't in the bin: it can have been cut off under another name
+  await Promise.all([d.open(d.other), d.open(d.other)]);
+  expect(d.state.repaired).toEqual([d.app, d.other]);
   expect(d.store.bin).toEqual([]);
 });
 
@@ -148,6 +156,19 @@ test('a session folder that is still open is told, and goes with the next try', 
   await d.ask('bin-now', d.app);
   expect(existsSync(walks)).toBe(false);
   expect(d.store.bin).toEqual([]);
+});
+
+test('a project that got another name in the middle keeps its session folders', async () => {
+  const d = desk(), walks = join(d.root, 'app-walks');
+  git(d.app, 'worktree', 'add', '-q', '-b', 'walks', walks);
+  await d.ask('bin-put', d.app, true);
+  d.state.locked = d.app;
+  await expect(d.ask('bin-now', d.app)).rejects.toThrow('still be open');
+  // what a program that stops right there would leave
+  expect(new Store(d.file).bin[0]!.beside).toBeUndefined();
+  renameSync(d.app, `${d.app}-new`);
+  await d.ask('bin-now', d.app);
+  expect(existsSync(walks)).toBe(true);
 });
 
 test('a session folder inside the project goes along with it', async () => {
@@ -225,7 +246,7 @@ test('another whole project inside it goes along, and counts for what is only on
   git(root, 'init', '-q', '--bare', online); git(app, 'remote', 'add', 'origin', online); git(app, 'push', '-q', 'origin', 'main');
   expect((await lookAt(app, [], true)).online).toBe('all');
   project(nested); git(nested, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', sub, 'sub');
-  expect(await lookAt(app, [join(app, 'gone')], true)).toEqual({ made: true, linked: false, online: 'part', sessions: 0 });
+  expect(await lookAt(app, [join(app, 'gone')], true)).toEqual({ made: true, linked: false, online: 'part', sessions: 0, whole: [nested] });
 });
 
 test('a project that got another name goes, and says which session folders stay', async () => {

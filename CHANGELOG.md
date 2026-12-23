@@ -2,6 +2,17 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.4.0**: **Cairvio as a program for Windows, one Cairvio folder in your project, your cards on your own computer, and plugins.**
+  1. *The Cairvio window (`app/`)*: an installer for Windows that brings the `cairvio` command, the stop points and, when they are missing, Git and Node.js. Pick a card and follow it from plan to done, draw screens, see your app on your phone, and back up what git doesn't keep.
+  2. *Agent files once on the computer (`src/computer.mjs`)*: `cairvio computer` puts the stop points and skills in each agent's own folder, and `"agentFiles": "computer"` in `cairvio.json` keeps them out of the project. Your own steps for the skills can stand in `.cairvio/project/`, and `"map": { "out": false }` keeps no `docs/MAP.md`; `cairvio map --find` makes the map when you ask.
+  3. *Use what you already use (`src/uses.mjs`, `src/services.mjs`)*: `init` asks where your cards are, which agents you use and where the checks run. Cairvio's own board keeps the cards on this computer, without an account or network; GitHub stays a choice.
+  4. *Plugins*: a folder with your own skills and tools that you add and switch on. A plugin can't loosen the stop points or the gate.
+  5. *Stricter protections*: the stop points know a hook folder that is moved or removed, other spellings of a session folder, and the `cairvio` command itself; they start faster. The gate sees a check that was swapped for nothing, and a test or a type error that is left out.
+  6. *Node.js 24 is enough*; a plain JavaScript project can run its checks right after switching on; type checks are found in more kinds of project; the browser checks draw maps on GitHub.
+  **What may start failing after updating to 6.4.0 (and why):**
+  - **`gate`**: a test or type error that was left out of the checks, or a check command that does nothing, now fails.
+  - **`map --check`**: with `"map": { "out": false }`, a `docs/MAP.md` that is still there has to be deleted.
+  After updating: run `cairvio setup --version 6.4.0 --from <tarball>`, `cairvio update --to 6.4.0`, and `cairvio sync` in projects you want to upgrade.
 - **6.3.0**: **Restore standalone Cairvio gate protections, test picking, browser checks, starter setups, and guard rails.**
   1. *Gate accept commands & loosened checks (`bin/cairvio.mjs`, `src/commands.mjs`, `payload/workflow/tools/gate.mjs`, `lib/policy.mjs`, `stop-shell.mjs`)*: Accepts `--update-baseline`, `--ok-loosened`, `--unrecorded`, `--allow-growth "<reason>"`, and `--take <parts>`; shares `unacceptedLoosenings()` between `gate` and `--ok-loosened` (including new baseline sections); names `cairvio gate --ok-loosened` in failure text; and blocks `--ok-loosened` from agents in the stop-point hook.
   2. *Full project settings & orphaned baseline detection (`src/project-settings.mjs`, `src/project.mjs`, `src/config.mjs`, `src/runtime.mjs`, `schemas/project.schema.json`, `lib/loosened.mjs`)*: Restores all project settings tools still read (`ratchets`, `naming`, `seams`, `shapes`, `functions`, `untested`, `width`, `copies`, `quality`, `starts`, `performance`, `testSeconds`, `testsNaming`, `ui`, `scope`, `data`, etc.) from one shared list tested against the schema, and fails both `gate` and `doctor` if `.cairvio/baseline.json` records counted rules or a module map missing from settings.

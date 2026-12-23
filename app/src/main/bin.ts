@@ -15,6 +15,8 @@ interface Needs {
   never: () => string[];
   /** To the computer's own bin. */
   trash: (folder: string) => Promise<void>;
+  /** Takes Cairvio's own files out of a project that stays. */
+  unlink: (project: string) => Promise<void>;
   /** What still goes on in it, as a sentence. */
   busy: (project: string) => string | null;
   /** Stops what Cairvio runs in it. */
@@ -29,15 +31,15 @@ interface Needs {
 /** The projects the person threw away: in the bin, back out of it, and gone after thirty days. */
 export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void>; /** Adds a project to the list. One from the bin comes back whole. */ open: (path: string, last?: boolean) => Project } {
   const going = new Set<string>();
-  const list = (): Binned[] => w.store().bin.map((b) => ({
-    path: b.path, name: w.made(b.path) || basename(b.path), at: b.at, ...(b.files ? { until: untilOf(b.at) } : {}), ...(b.why ? { why: b.why } : {}), ...(existsSync(b.path) ? {} : { away: true as const }),
+  const list = (): Binned[] => w.store().bin.filter((b) => !b.off).map((b) => ({
+    path: b.path, name: w.made(b.path) || basename(b.path), at: b.at, until: untilOf(b.at), files: b.files, ...(b.why ? { why: b.why } : {}), ...(existsSync(b.path) ? {} : { away: true as const }),
   }));
   const tell = () => w.tell(list());
   const others = (project: string) => [...w.store().everyProject.filter((p) => p !== project), ...w.never()];
   const sessionsOf = (project: string) => w.store().everySession.filter((s) => s.project === project);
   const one = (project: string): InBin => {
     const b = w.store().thrown(project);
-    if (!b) throw Error('This project isn’t in the bin anymore.');
+    if (!b || b.off) throw Error('This project isn’t in the bin anymore.');
     if (going.has(project)) throw Error('It is being thrown away right now.');
     return b;
   };
@@ -70,6 +72,22 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
     } finally { going.delete(b.path); tell(); }
   };
 
+  /** The folder stays, and so does what Cairvio knows about it, for when the person opens it again. */
+  const letGo = async (b: InBin, asked: boolean) => {
+    going.add(b.path);
+    try {
+      if (isGone(b.path)) { await forget(b.path); return; }
+      if (!existsSync(b.path)) { if (asked) throw Error('Its folder isn’t there now. If it is on another drive, connect that.'); return; }
+      await w.unlink(b.path);
+      const { why: _why, ...rest } = b;
+      w.store().throwAway({ ...rest, off: true });
+    } catch (e) {
+      w.store().throwAway({ ...b, why: e instanceof Error ? e.message : String(e) });
+      throw e;
+    } finally { going.delete(b.path); tell(); }
+  };
+  const end = (b: InBin, asked: boolean) => (b.files ? empty(b, asked) : letGo(b, asked));
+
   handle('bin', list);
   handle('bin-look', (project: string) => lookAt(w.known(project), others(project), w.made(project) !== undefined));
   handle('bin-put', async (project: string, files: boolean) => {
@@ -92,8 +110,7 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
   handle('bin-back', (project: string) => { one(project); w.store().putBack(project); w.woke(sessionsOf(project)); tell(); });
   handle('bin-now', async (project: string) => {
     const b = one(project);
-    if (!b.files) throw Error('Its folder stays on your computer. Cairvio only let go of it.');
-    await empty(b, true);
+    await end(b, true);
   });
   return {
     open: (path, last) => {
@@ -102,6 +119,9 @@ export function handleBin(handle: Handle, w: Needs): { daily: () => Promise<void
       if (was) { w.woke(sessionsOf(path)); tell(); }
       return project;
     },
-    daily: async () => { for (const b of [...w.store().bin]) if (b.files && Date.now() >= untilOf(b.at) && !going.has(b.path) && w.store().thrown(b.path) === b) await empty(b, false).catch(() => undefined); },
+    daily: async () => { for (const b of [...w.store().bin]) {
+      if (going.has(b.path) || w.store().thrown(b.path) !== b) continue;
+      if (b.off) { if (isGone(b.path)) await forget(b.path); } else if (Date.now() >= untilOf(b.at)) await end(b, false).catch(() => undefined);
+    } },
   };
 }

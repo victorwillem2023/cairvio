@@ -28,11 +28,12 @@ function desk() {
   store.addProject(other); store.addProject(app);
   store.addSession(session(app, 's1')); store.addSession(session(other, 's2'));
   const calls = new Map<string, (...a: never[]) => unknown>(), gone: unknown[] = [];
-  const state = { locked: '', made: undefined as string | undefined, last: [] as Binned[], quiet: [] as string[], woke: [] as string[] };
+  const state = { locked: '', made: undefined as string | undefined, last: [] as Binned[], quiet: [] as string[], woke: [] as string[], unlinked: [] as string[], cant: '' };
   const { daily, open } = handleBin((name, run) => { calls.set(name, run as never); }, {
     store: () => store, made: () => state.made, never: () => [join(root, 'home')],
-    known: (p) => { if (!store.projects.some((x) => x.path === p)) throw Error('Add this project first.'); return p; }, mayChange: (p) => p,
+    known: (p) => { if (!store.projects.some((x) => x.path === p)) throw Error('Add this project first.'); return p; }, mayChange: (p) => { if (!store.projects.some((x) => x.path === p)) throw Error('Add this project first.'); return p; },
     trash: async (f) => { if (state.locked && f === state.locked) throw Error('EBUSY'); await rename(f, join(trashed, basename(f))); },
+    unlink: async (p) => { if (state.cant) throw Error(state.cant); state.unlinked.push(p); },
     busy: (p) => (store.sessions.some((s) => s.project === p && s.state === 'working') ? 'An agent is still working.' : null),
     quiet: async (_p, all) => { state.quiet = all.map((s) => s.id); }, woke: (all) => { state.woke = all.map((s) => s.id); },
     forget: async (p, ids) => { gone.push([p, ids]); }, tell: (all) => { state.last = all; },
@@ -59,7 +60,7 @@ test('a project in the bin is out of sight, also after a start, and comes back a
 test('its folder goes to the computer’s own bin after thirty days and not a day before', async () => {
   const d = desk();
   git(d.app, 'worktree', 'add', '-q', '-b', 'walks', join(d.root, 'app-walks'));
-  expect(await d.ask('bin-look', d.app)).toEqual({ made: false, online: 'none', sessions: 1 });
+  expect(await d.ask('bin-look', d.app)).toEqual({ made: false, linked: false, online: 'none', sessions: 1 });
   await d.ask('bin-put', d.app, true);
   later(DAYS - 1); await d.daily();
   expect(existsSync(d.app)).toBe(true);
@@ -72,12 +73,20 @@ test('its folder goes to the computer’s own bin after thirty days and not a da
   expect(d.store.sessions.map((s) => s.id)).toEqual(['s2']);
 });
 
-test('one that was only taken out keeps its folder for ever', async () => {
+test('one that was only taken out keeps its folder, and loses Cairvio’s files after thirty days', async () => {
   const d = desk();
   await d.ask('bin-put', d.app, false);
-  later(400); await d.daily();
+  later(DAYS - 1); await d.daily();
+  expect(d.state.unlinked).toEqual([]);
+  d.state.cant = 'It has changes.'; later(1.1); await d.daily();
+  expect(d.state.last).toMatchObject([{ why: 'It has changes.', files: false }]);
+  d.state.cant = ''; await d.daily(); await d.daily();
+  expect(d.state.unlinked).toEqual([d.app]);
   expect(existsSync(d.app)).toBe(true);
-  await expect(d.ask('bin-now', d.app)).rejects.toThrow('stays');
+  // out of the bin, and still out of sight
+  expect(d.state.last).toEqual([]);
+  expect(d.store.projects.map((p) => p.path)).toEqual([d.other]);
+  await expect(d.ask('bin-back', d.app)).rejects.toThrow('anymore');
   // opening the folder again is a way back too
   d.open(d.app);
   expect(d.state.last).toEqual([]); expect(d.state.woke).toEqual(['s1']);
@@ -121,6 +130,14 @@ test('a session folder that is still open is told, and goes with the next try', 
   d.state.locked = '';
   await d.ask('bin-now', d.app);
   expect(existsSync(walks)).toBe(false);
+  expect(d.store.bin).toEqual([]);
+});
+
+test('a session folder inside the project goes along with it', async () => {
+  const d = desk();
+  git(d.app, 'worktree', 'add', '-q', '-b', 'walks', join(d.app, 'trees/walks'));
+  await d.ask('bin-put', d.app, true);
+  await d.ask('bin-now', d.app);
   expect(d.store.bin).toEqual([]);
 });
 

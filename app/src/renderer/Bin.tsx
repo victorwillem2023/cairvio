@@ -41,7 +41,7 @@ export function ThrowAway({ project, onDone, onClose }: { project: Project; onDo
       <h2><Icon name="bin" />Throw away {project.name}?</h2>
       {look ? <>
         <div className="how-far" role="radiogroup" aria-label="What should go?">
-          <label><input type="radio" name="goes" checked={!files} onChange={() => setFiles(false)} /><span>Only take it out of Cairvio<small>Its folder stays on your computer. You can put it back whenever you want.</small></span></label>
+          <label><input type="radio" name="goes" checked={!files} onChange={() => setFiles(false)} /><span>Only take it out of Cairvio<small>Its folder stays on your computer. {look.linked ? 'You can put it back as it was for 30 days. Then Cairvio’s own files go out of it too, with one commit on this computer. Nothing is pushed.' : 'You can open it again whenever you want.'}</small></span></label>
           <label><input type="radio" name="goes" checked={files} disabled={Boolean(look.stays)} onChange={() => setFiles(true)} /><span>Throw its folder away too<small>{look.stays ?? `It stays in Cairvio’s bin for 30 days. Then the folder${look.sessions ? ` and the ${look.sessions === 1 ? 'folder of 1 session' : `folders of ${look.sessions} sessions`} beside it go` : ' goes'} to your computer’s own bin, and Cairvio forgets its sessions and drawings.`}</small></span></label>
         </div>
         {files && <p className={`mark ${look.online === 'all' ? 'soft' : 'amber'}`}><Icon name={look.online === 'all' ? 'web' : 'alert'} size={14} />{ONLINE[look.online]}</p>}
@@ -64,10 +64,10 @@ export function Bin({ all, onBack, onClose }: { all: Binned[]; onBack: (path: st
     <Box label="Bin" className="in-bin" onClose={onClose}>
       <header><h2><Icon name="bin" />Bin</h2><button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={14} /></button></header>
       {all.length ? <ul className="lines">{all.map((b) => (
-        <Line key={b.path} name={b.name} about={<><span className="stands">{b.path}</span><br />{b.why ? <span className="amber">{b.why}</span> : b.away ? 'Its folder isn’t there now' : b.until ? left(b.until) : 'Its folder stays on your computer'}</>}>
-          {b.until && (sure === b.path
-            ? <button className="button" disabled={busy !== null} onClick={() => void go(b.path, cairvio.bin.now(b.path))}>{busy === b.path && <span className="spin" />}Yes, throw away</button>
-            : <button className="button quiet" disabled={busy !== null} onClick={() => setSure(b.path)}>Throw away now</button>)}
+        <Line key={b.path} name={b.name} about={<><span className="stands">{b.path}</span><br />{b.why ? <span className="amber">{b.why}</span> : b.away ? 'Its folder isn’t there now' : `${left(b.until)}. ${b.files ? 'Then its folder goes to your computer’s own bin' : 'Its folder stays'}`}</>}>
+          {(sure === b.path
+            ? <button className="button" disabled={busy !== null} onClick={() => void go(b.path, cairvio.bin.now(b.path))}>{busy === b.path && <span className="spin" />}{b.files ? 'Yes, throw away' : 'Yes, unlink'}</button>
+            : <button className="button quiet" disabled={busy !== null} onClick={() => setSure(b.path)}>{b.files ? 'Throw away now' : 'Unlink now'}</button>)}
           <button className="button" disabled={busy !== null || Boolean(b.away)} onClick={() => void go(b.path, onBack(b.path))}>Put back</button>
         </Line>
       ))}</ul> : <p className="soft">The bin is empty.</p>}
@@ -82,7 +82,7 @@ export function Thrown({ one, onBack, onClose }: { one: Binned; onBack: (path: s
   useEffect(() => { const t = setTimeout(onClose, 15_000); return () => clearTimeout(t); }, []);
   return (
     <div className="thrown" role="status">
-      <span>{why || (one.until ? `${one.name} is in the bin for 30 days` : `${one.name} is out of Cairvio. Its folder is still there`)}</span>
+      <span>{why || (one.files ? `${one.name} is in the bin for 30 days` : `${one.name} is out of Cairvio. Its folder is still there`)}</span>
       <button className="button small" onClick={() => onBack(one.path).catch((e) => setWhy(said(e)))}><Icon name="undo" size={14} />Undo</button>
       <button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={14} /></button>
     </div>

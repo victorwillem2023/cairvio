@@ -904,6 +904,8 @@ export type Begin = { project: string; card: Card } | { project: string; text: s
 export interface Throwing {
   /** Cairvio made it, so its folder goes along unless the person says otherwise. */
   made: boolean;
+  /** Cairvio has files of its own in it. */
+  linked: boolean;
   /** Why its folder has to stay. Left out: it can go. */
   stays?: string;
   /** Whether git knows a copy of everything somewhere else. `none`: this is the only one. */
@@ -912,7 +914,7 @@ export interface Throwing {
   sessions: number;
 }
 /** A project in the bin. */
-export interface Binned { path: string; name: string; at: number; /** When its folder goes to the computer's own bin. Left out: only Cairvio let go of it, and the folder stays. */ until?: number; why?: string; /** Its folder isn't there. */ away?: true }
+export interface Binned { path: string; name: string; at: number; /** When it goes. */ until: number; /** Its folder goes to the computer's own bin then. Otherwise only Cairvio's own files go out of it. */ files: boolean; why?: string; /** Its folder isn't there. */ away?: true }
 
 export interface Api {
   projects(): Promise<Project[]>;
@@ -921,7 +923,7 @@ export interface Api {
   bin: {
     list(): Promise<Binned[]>;
     look(project: string): Promise<Throwing>;
-    /** `files`: its folder too, after thirty days. */
+    /** `files`: its folder goes after thirty days, and otherwise only Cairvio's own files in it. */
     put(project: string, files: boolean): Promise<void>;
     back(project: string): Promise<void>;
     /** Doesn't wait for the thirty days. */

@@ -49,8 +49,9 @@ async function onlineOf(project: string, folders: string[]): Promise<Throwing['o
 
 export async function lookAt(project: string, others: string[], made: boolean): Promise<Throwing> {
   const all = await foldersOf(project, others);
-  if ('stays' in all) return { made, stays: all.stays, online: 'part', sessions: 0 };
-  return { made, online: await onlineOf(project, all.folders), sessions: all.folders.length - 1 };
+  const linked = existsSync(join(project, 'cairvio.json'));
+  if ('stays' in all) return { made, linked, stays: all.stays, online: 'part', sessions: 0 };
+  return { made, linked, online: await onlineOf(project, all.folders), sessions: all.folders.length - 1 };
 }
 
 /** Whether someone worked in it after that moment. What can't be read counts as a yes. */
@@ -89,6 +90,8 @@ export const leftOf = (sessions: string[], others: string[]) => sessions.filter(
 export async function emptyOut(folders: string[], trash: (folder: string) => Promise<void>): Promise<string[]> {
   const left: string[] = [];
   for (const f of folders) {
+    // it can stand in the project itself, and went along with it
+    if (f !== folders[0] && !existsSync(f)) continue;
     try { await trash(f); } catch { if (f === folders[0]) return folders; left.push(f); }
   }
   return left;

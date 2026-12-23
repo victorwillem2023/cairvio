@@ -99,6 +99,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
+import { unlink } from '../engine/unlink';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
@@ -516,8 +517,9 @@ const backup = handleBackup(handle, { store: () => store, win: () => win, busy: 
   cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 
 /** Practice may look at a real project, and changes only what practice made itself. */
-function mayChange(project: string): string {
-  known(project);
+function mayChange(project: string): string { return fromPractice(known(project)); }
+/** Also for one in the bin, that isn't in the list. */
+function fromPractice(project: string): string {
   const inside = relative(app.getPath('userData'), project);
   if (demo && (!inside || inside.startsWith('..') || isAbsolute(inside))) throw Error('This is a real project, and practice changes nothing in it. Open it without practice.');
   return project;
@@ -537,8 +539,10 @@ const thrownAway = handleBin(handle, {
   store: () => store, known, mayChange, tell: (all) => win?.webContents.send('bin', all),
   made: (project) => { const s = starts.list().find((x) => x.path === project); return s && (s.name || basename(project)); },
   never: () => [homedir(), app.getAppPath(), process.execPath, app.getPath('userData'), home],
+  // the Cairvio of this window, so it also works where the command isn't installed
+  unlink: (project) => unlink((cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out)))), fromPractice(project)),
   // practice throws away only what it made, and leaves the person's own bin alone
-  trash: async (folder) => { if (!demo) return shell.trashItem(folder); const inside = relative(app.getPath('userData'), folder); if (!inside || inside.startsWith('..') || isAbsolute(inside)) throw Error('This isn’t from practice.'); await rm(folder, { recursive: true }); },
+  trash: async (folder) => { if (!demo) return shell.trashItem(folder); await rm(fromPractice(folder), { recursive: true }); },
   busy: (project) => (store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
     : studio.list(project).some((d) => d.state === 'drawing') ? 'Something is still being drawn in its Studio. Stop it first, or let it finish.'
     : starts.list().some((s) => s.path === project && s.doing) ? 'Cairvio is still busy starting this project. Try it again in a moment.' : apk.working ? 'An app for Android is still being made. Let it finish first.' : game.playing() ? 'Cairvio is still playing your game. Let it finish first.' : null),

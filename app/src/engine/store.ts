@@ -8,8 +8,8 @@ import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
-/** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, that go with it. `why`: what kept it from going. */
-export interface InBin { path: string; at: number; files: boolean; beside?: string[]; why?: string }
+/** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, that go with it. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `why`: what kept it from going. */
+export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; why?: string }
 type Aside = { kind: string; weight: number; at?: number };
 
 /**

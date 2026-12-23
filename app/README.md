@@ -215,7 +215,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
   running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
 - **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
-  goes too. Such a folder stays where it is for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
+  goes too. A project that is only taken out keeps its folder. After thirty days `src/engine/unlink.ts` takes Cairvio's own files out of it with `cairvio eject`, as one
+  commit on this computer: without that commit the stop points would hold every agent there. Its settings stay in git's history, what you changed in its part of a file
+  stays, and nothing is pushed. Opening the folder again brings its sessions back. A folder that goes stays where it is
+  for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
   something in it changed after you threw it away. A folder that isn't one whole git project, or that has another project in it, always stays. Nothing online is touched.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.

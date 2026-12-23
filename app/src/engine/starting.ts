@@ -228,7 +228,7 @@ interface Tools {
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
   /** The project exists now. */
-  made(path: string): void;
+  made(path: string): void | Promise<void>;
   changed(all: Start[]): void;
 }
 
@@ -388,7 +388,7 @@ export class Starts {
     await this.busy(id, 'Making the project', async () => {
       this.set(id, { name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) });
       const path = await this.tools.maker.make(this.get(id), parent);
-      this.tools.made(path);
+      await this.tools.made(path);
       this.set(id, { path });
       void this.plan(id);
       let why = '';

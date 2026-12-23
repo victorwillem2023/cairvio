@@ -45,6 +45,7 @@ export function ThrowAway({ project, onDone, onClose }: { project: Project; onDo
           <label><input type="radio" name="goes" checked={files} disabled={Boolean(look.stays)} onChange={() => setFiles(true)} /><span>Throw its folder away too<small>{look.stays ?? `It stays in Cairvio’s bin for 30 days. Then the folder${look.sessions ? ` and the ${look.sessions === 1 ? 'folder of 1 session' : `folders of ${look.sessions} sessions`} beside it go` : ' goes'} to your computer’s own bin, and Cairvio forgets its sessions and drawings.`}</small></span></label>
         </div>
         {files && <p className={`mark ${look.online === 'all' ? 'soft' : 'amber'}`}><Icon name={look.online === 'all' ? 'web' : 'alert'} size={14} />{ONLINE[look.online]}</p>}
+        {files && look.apart && <p className="soft">This project had another name or place before. {look.apart.length === 1 ? 'This folder of a session is from then, and stays' : 'These folders of sessions are from then, and stay'}: {look.apart.join(', ')}</p>}
       </> : !why && <p className="soft"><span className="spin" /> Looking at what is in it</p>}
       {why && <p className="notice" role="alert">{why}</p>}
       <div className="choices"><button className="button" onClick={onClose}>Cancel</button><button className="button main" disabled={!look || busy} onClick={() => void go()}>{busy && <span className="spin" />}{files ? 'Throw away' : 'Take it out'}</button></div>
@@ -64,7 +65,7 @@ export function Bin({ all, onBack, onClose }: { all: Binned[]; onBack: (path: st
     <Box label="Bin" className="in-bin" onClose={onClose}>
       <header><h2><Icon name="bin" />Bin</h2><button className="tool" aria-label="Close" onClick={onClose}><Icon name="close" size={14} /></button></header>
       {all.length ? <ul className="lines">{all.map((b) => (
-        <Line key={b.path} name={b.name} about={<><span className="stands">{b.path}</span><br />{b.why ? <span className="amber">{b.why}</span> : b.away ? 'Its folder isn’t there now' : `${left(b.until)}. ${b.files ? 'Then its folder goes to your computer’s own bin' : 'Its folder stays'}`}</>}>
+        <Line key={b.path} name={b.name} about={<><span className="stands">{b.path}</span><br />{b.why ? <span className="amber">{b.why}</span> : b.away ? 'Its folder isn’t there now' : `${left(b.until)}. ${b.files ? 'Then its folder goes to your computer’s own bin' : sure === b.path ? 'This takes Cairvio’s own files out of it, with one commit on this computer. Its folder stays, and nothing is pushed' : 'Its folder stays'}`}</>}>
           {(sure === b.path
             ? <button className="button" disabled={busy !== null} onClick={() => void go(b.path, cairvio.bin.now(b.path))}>{busy === b.path && <span className="spin" />}{b.files ? 'Yes, throw away' : 'Yes, unlink'}</button>
             : <button className="button quiet" disabled={busy !== null} onClick={() => setSure(b.path)}>{b.files ? 'Throw away now' : 'Unlink now'}</button>)}

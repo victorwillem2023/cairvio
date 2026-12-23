@@ -9,9 +9,9 @@ export { FOLLOWS };
 
 export type Names = { [key: string]: string | Names };
 
-export const git = (cwd: string, args: string[], env: Record<string, string> = {}) => new Promise<string>((done, fail) => {
+export const git = (cwd: string, args: string[], env: Record<string, string> = {}, timeout = 30_000) => new Promise<string>((done, fail) => {
   execFile('git', ['-c', 'core.quotepath=off', ...args], {
-    cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
+    cwd, windowsHide: true, maxBuffer: 32 << 20, encoding: 'utf8', timeout, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env },
   }, (error, out) => (error ? fail(Object.assign(error, { out })) : done(out)));
 });
 

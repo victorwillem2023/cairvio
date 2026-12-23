@@ -99,7 +99,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
-import { unlink } from '../engine/unlink';
+import { repair, unlink } from '../engine/unlink';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
@@ -541,6 +541,7 @@ const thrownAway = handleBin(handle, {
   never: () => [homedir(), app.getAppPath(), process.execPath, app.getPath('userData'), home],
   // the Cairvio of this window, so it also works where the command isn't installed
   unlink: (project) => unlink((cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out)))), fromPractice(project)),
+  repair: (project) => repair(fromPractice(project)),
   // practice throws away only what it made, and leaves the person's own bin alone
   trash: async (folder) => { if (!demo) return shell.trashItem(folder); await rm(fromPractice(folder), { recursive: true }); },
   busy: (project) => (store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
@@ -1089,7 +1090,7 @@ const beside = handleBeside(handle, {
     if (!picked) return null;
     if (!isCairvio(picked)) throw Error('This folder doesn’t hold Cairvio’s code, or an older one that can’t be changed live yet.');
       if (!hasHistory(picked)) throw Error('This copy of Cairvio came out of a zip, without its history, so it can’t be changed live. Choose the folder you got with git.');
-    if (!store.projects.some((p) => p.path === picked)) thrownAway.open(picked, true);
+    if (!store.projects.some((p) => p.path === picked)) await thrownAway.open(picked, true);
     return picked;
   },
   self: async () => (win ? soon(win.webContents.capturePage()) : null),
@@ -1178,7 +1179,7 @@ handle('leg', async (id: string, repo: string, words: string) => {
   const app = sessionOf(id).info;
   const one = (await family(app.project)).find((l) => l.repo === repo && !l.root);
   if (!one?.path) throw Error('This repo isn’t on this computer.');
-  if (!store.projects.some((p) => p.path === one.path)) thrownAway.open(one.path, true);
+  if (!store.projects.some((p) => p.path === one.path)) await thrownAway.open(one.path, true);
   if (!String(words).trim()) throw Error('Say first what should change there.');
   // a project that takes a branch or a commit gets no versions, so it waits for main
   const at = one.latest ?? one.at;
@@ -1603,7 +1604,7 @@ function run(): Promise<void> {
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
-      made: (path) => { thrownAway.open(path); },
+      made: async (path) => { await thrownAway.open(path); },
       changed: (all) => win?.webContents.send('starting', all),
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
@@ -1621,6 +1622,7 @@ function run(): Promise<void> {
     setInterval(letRest, 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
+    void thrownAway.mend();
     setTimeout(() => void thrownAway.daily(), 90_000).unref();
     setInterval(() => void thrownAway.daily(), 3600_000).unref();
   });

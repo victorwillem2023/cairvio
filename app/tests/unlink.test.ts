@@ -1,16 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { unlink } from '../src/engine/unlink';
+import { repair, unlink } from '../src/engine/unlink';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const cairvio = async (cwd: string, args: string[]) => execFileSync(process.execPath, [program, ...args], { cwd, encoding: 'utf8', stdio: 'pipe' });
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
 const put = (project: string, path: string, text: string) => writeFileSync(join(project, path), text);
 beforeEach(() => { vi.stubEnv('CAIRVIO_HOME', mkdtempSync(join(tmpdir(), 'cairvio-home-'))); for (const w of ['AUTHOR', 'COMMITTER']) { vi.stubEnv(`GIT_${w}_NAME`, 'T'); vi.stubEnv(`GIT_${w}_EMAIL`, 't@example.invalid'); } });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 /** A project of the person's own, with Cairvio switched on in it. */
 async function project() {
@@ -132,17 +132,55 @@ test.skipIf(process.platform === 'win32')('when git stops halfway the project is
   expect(git(p, 'status', '--porcelain')).toBe('');
 }, 60_000);
 
-test('a computer that stopped in the middle is put right by the next try', async () => {
-  const p = await project(), head = git(p, 'rev-parse', 'HEAD').trim();
-  await unlink(cairvio, p);
-  const made = git(p, 'rev-parse', 'HEAD').trim();
-  // back to the moment that git had taken two files out and nothing was committed
-  git(p, 'reset', '-q', '--hard', head); git(p, 'update-ref', 'refs/cairvio/off', made);
-  rmSync(join(p, 'cairvio.json')); rmSync(join(p, '.cairvio/glue.json')); put(p, 'new.txt', 'mine');
-  await unlink(cairvio, p);
-  expect(git(p, 'log', '-1', '--format=%s').trim()).toBe('Switch Cairvio off');
-  expect(git(p, 'status', '--porcelain')).toBe('?? new.txt\n');
-  expect(git(p, 'for-each-ref', 'refs/cairvio')).toBe('');
+/** The moment that git had only just begun: its commit is made, and the program is gone. */
+async function begun(prepare: (p: string) => void = () => undefined) {
+  const p = await project(); prepare(p);
+  const head = git(p, 'rev-parse', 'HEAD').trim(), was = snapshot(p), kept = join(p, '.git/cairvio-off.json');
+  let state = '';
+  const watch = vi.spyOn(JSON, 'stringify').mockImplementation(((v: unknown) => { const t = plainly(v); if (v && typeof v === 'object' && 'made' in v) state = t; return t; }) as typeof JSON.stringify);
+  try { await unlink(cairvio, p); } finally { watch.mockRestore(); }
+  const made = git(p, 'rev-parse', 'HEAD').trim(), after = snapshot(p);
+  expect(existsSync(kept)).toBe(false);
+  return { p, head, made, was, after, start: () => { if (made !== head) git(p, 'reset', '-q', '--hard', head); for (const [f, t] of Object.entries(was)) { mkdirSync(dirname(join(p, f)), { recursive: true }); writeFileSync(join(p, f), t); } writeFileSync(kept, state); }, kept };
+}
+const plainly = JSON.stringify.bind(JSON);
+const FILES = ['cairvio.json', 'AGENTS.md', 'CLAUDE.md', '.gitignore', '.claude/settings.json', '.cairvio/glue.json', '.cairvio/levels.json'];
+const snapshot = (p: string) => Object.fromEntries(FILES.filter((f) => existsSync(join(p, f))).map((f) => [f, readFileSync(join(p, f), 'utf8')]));
+
+test('a computer that stopped after any number of files is put right, and the next try finishes', async () => {
+  const b = await begun(), files = Object.keys(b.was);
+  for (let n = 0; n <= files.length; n += 1) {
+    b.start(); put(b.p, 'new.txt', 'mine');
+    for (const f of files.slice(0, n)) if (b.after[f] === undefined) rmSync(join(b.p, f)); else put(b.p, f, b.after[f]);
+    // and git had put that in its index already
+    if (n === files.length) git(b.p, 'add', '-u');
+    await repair(b.p);
+    expect(snapshot(b.p)).toEqual(b.was);
+    expect(git(b.p, 'status', '--porcelain')).toBe('?? new.txt\n');
+    expect(existsSync(b.kept)).toBe(false);
+  }
+  await unlink(cairvio, b.p);
+  expect(git(b.p, 'log', '-1', '--format=%s').trim()).toBe('Switch Cairvio off');
+}, 60_000);
+
+test('it isn’t taken for done when git has only some of Cairvio’s files', async () => {
+  const b = await begun((p) => { git(p, 'rm', '-q', '--cached', 'cairvio.json'); put(p, '.git/info/exclude', 'cairvio.json\n'); git(p, 'commit', '-qm', 'leave it out'); });
+  b.start(); rmSync(join(b.p, 'cairvio.json'));
+  // the commit of that try didn't survive the power cut
+  put(b.p, '.git/cairvio-off.json', readFileSync(b.kept, 'utf8').replace(b.made, '1'.repeat(40)));
+  await unlink(cairvio, b.p);
+  expect(existsSync(join(b.p, 'cairvio.json'))).toBe(false);
+  expect(git(b.p, 'show', 'HEAD:AGENTS.md').trim()).toBe('# Mine');
+  expect(git(b.p, 'status', '--porcelain')).toBe('');
+}, 60_000);
+
+test('a folder that shows only a part doesn’t stay cut off', async () => {
+  const b = await begun((p) => { mkdirSync(join(p, 'src')); put(p, 'src/a.js', 'a'); git(p, 'add', '.'); git(p, 'commit', '-qm', 'src'); git(p, 'sparse-checkout', 'set', '--cone', 'src'); });
+  // git had its index ready, and never got to the rest
+  b.start(); rmSync(join(b.p, 'AGENTS.md')); git(b.p, 'read-tree', b.made);
+  await repair(b.p);
+  expect(git(b.p, 'status', '--porcelain')).toBe(''); expect(existsSync(b.kept)).toBe(false);
+  expect(readFileSync(join(b.p, 'AGENTS.md'), 'utf8')).toBe(b.was['AGENTS.md']);
 }, 60_000);
 
 test('signatures, a tag called main and a folder that shows only a part don’t hold it', async () => {
@@ -161,4 +199,89 @@ test('a folder without git, or without a commit yet, just goes', async () => {
   git(p, 'init', '-q', '-b', 'main'); await unlink(cairvio, p);
   await cairvio(p, ['init']); await unlink(cairvio, p);
   expect(existsSync(join(p, 'cairvio.json'))).toBe(false);
+}, 60_000);
+
+const later = (ms: number) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.now() + ms); };
+
+test.skipIf(process.platform === 'win32')('git that is killed in the middle leaves nothing of the person’s behind', async () => {
+  const p = await project(), agents = readFileSync(join(p, 'AGENTS.md'), 'utf8'), head = git(p, 'rev-parse', 'HEAD'), lock = join(p, '.git/index.lock');
+  git(p, 'rm', '-q', '--cached', '.claude/settings.json'); put(p, '.git/info/exclude', '.claude/\n'); git(p, 'commit', '-qm', 'leave .claude out');
+  const settings = readFileSync(join(p, '.claude/settings.json'), 'utf8'), start = git(p, 'rev-parse', 'HEAD');
+  expect(start).not.toBe(head);
+  // the folder apart writes only the version with Cairvio's part, so this kills just the last step
+  halfway(p, 'f=$(cat); case "$f" in *cairvio*) printf "%s\\n" "$f";; *) kill -9 $PPID;; esac');
+  await expect(unlink(cairvio, p)).rejects.toThrow('Try again in a minute');
+  expect(statSync(lock).size).toBe(0);
+  expect(existsSync(join(p, 'AGENTS.md')) && existsSync(join(p, 'cairvio.json'))).toBe(false);
+  // still known as cut off, however often it is tried
+  await expect(repair(p)).rejects.toThrow('don’t commit');
+  expect(existsSync(join(p, '.git/cairvio-off.json'))).toBe(true);
+  later(120_000);
+  await repair(p);
+  expect(git(p, 'rev-parse', 'HEAD')).toBe(start);
+  expect(git(p, 'status', '--porcelain')).toBe('');
+  expect(readFileSync(join(p, 'AGENTS.md'), 'utf8').trim()).toBe(agents.trim());
+  expect(readFileSync(join(p, '.claude/settings.json'), 'utf8')).toBe(settings);
+  expect(existsSync(join(p, '.git/cairvio-off.json'))).toBe(false);
+  put(p, '.git/info/attributes', '');
+  await unlink(cairvio, p);
+  expect(git(p, 'show', 'HEAD:AGENTS.md').trim()).toBe('# Mine');
+  expect(git(p, 'status', '--porcelain')).toBe('');
+}, 60_000);
+
+test('when the person committed since, it isn’t put back halfway', async () => {
+  const b = await begun((p) => { git(p, 'rm', '-q', '--cached', '.claude/settings.json'); put(p, '.git/info/exclude', '.claude/\n'); git(p, 'commit', '-qm', 'leave .claude out'); }), { p } = b;
+  b.start(); git(p, 'reset', '-q', '--hard', b.made); put(p, '.claude/settings.json', b.after['.claude/settings.json']!);
+  // the same commit with another number, and a file that a power cut left empty
+  git(p, 'commit', '-q', '--amend', '-m', 'mine'); put(p, 'AGENTS.md', ''); put(p, '.claude/settings.json', '\0\0\0');
+  await repair(p);
+  expect(snapshot(p)).toEqual(b.after);
+  expect(git(p, 'status', '--porcelain')).toBe(''); expect(existsSync(b.kept)).toBe(false);
+}, 60_000);
+
+test('a lock that can be of another program stays, and the project stays known as cut off', async () => {
+  const b = await begun(), { p } = b;
+  b.start(); rmSync(join(p, 'cairvio.json'));
+  put(p, '.git/index.lock', 'a commit without its words yet'); put(p, '.git/HEAD.lock', ''); put(p, '.git/refs/heads/main.lock', b.made);
+  later(3600_000);
+  await expect(unlink(cairvio, p)).rejects.toThrow('index.lock');
+  expect(existsSync(join(p, '.git/index.lock'))).toBe(true); expect(existsSync(b.kept)).toBe(true);
+  rmSync(join(p, '.git/index.lock'));
+  // git wrote only the start of it, and the person wrote in another
+  put(p, 'AGENTS.md', '# Mi'); put(p, 'CLAUDE.md', 'my own words');
+  await repair(p);
+  expect(git(p, 'status', '--porcelain')).toBe(' M CLAUDE.md\n');
+  expect(readFileSync(join(p, 'CLAUDE.md'), 'utf8')).toBe('my own words');
+  put(p, 'new.txt', 'x'); git(p, 'add', '.'); git(p, 'commit', '-qm', 'the other locks are gone too');
+}, 60_000);
+
+test('a file that git couldn’t delete goes with the next try, also with other line endings', async () => {
+  const b = await begun(), { p } = b;
+  b.start(); git(p, 'reset', '-q', '--hard', b.made); mkdirSync(join(p, '.cairvio'), { recursive: true });
+  put(p, '.cairvio/glue.json', b.was['.cairvio/glue.json']!.replaceAll('\n', '\r\n')); put(p, 'cairvio.json', 'mine now');
+  await repair(p);
+  expect(git(p, 'status', '--porcelain')).toBe('?? cairvio.json\n');
+  expect(existsSync(b.kept)).toBe(false);
+}, 60_000);
+
+test('a folder that lost its own git never unlinks the project around it', async () => {
+  const outer = await project(), inner = join(outer, 'inner'), was = git(outer, 'rev-parse', 'HEAD');
+  cpSync(await project(), inner, { recursive: true }); rmSync(join(inner, '.git'), { recursive: true });
+  await expect(unlink(cairvio, inner)).rejects.toThrow('no git of its own');
+  // damaged is the same as gone
+  mkdirSync(join(inner, '.git'));
+  await expect(unlink(cairvio, inner)).rejects.toThrow('no git of its own');
+  rmSync(join(inner, 'cairvio.json')); await unlink(cairvio, inner);
+  expect(git(outer, 'rev-parse', 'HEAD')).toBe(was);
+  expect(existsSync(join(outer, 'cairvio.json'))).toBe(true);
+}, 60_000);
+
+test('it waits for newer work from online, and clears the folder apart of a try that was cut off', async () => {
+  const p = await project(), online = join(mkdtempSync(join(tmpdir(), 'cairvio-online-')), 'o.git');
+  git(p, 'init', '-q', '--bare', online); git(p, 'remote', 'add', 'origin', online); git(p, 'commit', '-q', '--allow-empty', '-m', 'newer'); git(p, 'push', '-qu', 'origin', 'main'); git(p, 'reset', '-q', '--hard', 'HEAD~1');
+  await expect(unlink(cairvio, p)).rejects.toThrow('newer work online');
+  git(p, 'pull', '-q'); git(p, 'worktree', 'add', '-q', '--detach', join(mkdtempSync(join(tmpdir(), 'cairvio-unlink-')), 'work'));
+  await unlink(cairvio, p);
+  expect(git(p, 'worktree', 'list').trim().split('\n')).toHaveLength(1);
+  expect(git(p, 'rev-list', '--count', 'origin/main..HEAD').trim()).toBe('1');
 }, 60_000);

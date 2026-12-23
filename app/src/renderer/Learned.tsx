@@ -53,7 +53,7 @@ export function Learned({ project, onSession }: { project: Project; onSession: (
             <section>
               <h2>You said later</h2>
               <ul className="liked">{kept.later.map((l) => (
-                <li key={l.id}><Icon name="clock" size={15} /><span className="grow">{l.name}<small>It comes back by itself when it gets clearly worse</small></span><span className="dim">{date(l.at)}</span>
+                <li key={l.id}><Icon name="clock" size={15} /><span className="grow">{l.name}<small>{l.id === 'package ' ? 'They come back by themselves when there is something newer' : 'It comes back by itself when it gets clearly worse'}</small></span><span className="dim">{date(l.at)}</span>
                   <button className="button quiet" onClick={() => void cairvio.settings.lookNow(project.path, l.id).then(() => setKept({ ...kept, later: kept.later.filter((x) => x.id !== l.id) }))}>Bring it up again</button></li>
               ))}</ul>
             </section>

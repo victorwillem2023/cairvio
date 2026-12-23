@@ -92,6 +92,8 @@ import { handleBackup } from './backup';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { addPlugin, askPlugins, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
+import { handlePackages, oneLine } from './packages';
+import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
@@ -634,13 +636,19 @@ handleStorm(handle, {
     return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
   },
 });
-handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sessions: () => store.sessions, start: (project, words, title, about) => start(project, words, null, title, (id) => {
+/** Starts work from a button. What it is about goes along as a file. */
+const startAbout = (project: string, words: string, title: string, about: unknown) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
   mkdirSync(folder, { recursive: true });
   const file = join(folder, `measured-${Date.now()}.json`);
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withMeasured(words, file);
-}) });
+});
+handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sessions: () => store.sessions, start: startAbout });
+handlePackages(handle, {
+  store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project), known, start: startAbout,
+  here: async (project) => Object.fromEntries((await family(project)).flatMap((l) => (l.latest ? [[l.repo, l.latest]] : []))),
+});
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
@@ -899,10 +907,10 @@ handle('settings-save', async (project: string, rules: Rules, stamp: string) => 
 });
 handle('learned', async (project: string): Promise<Learned> => {
   const [found, names] = await Promise.all([learnedOf(known(project)), namesIn(project)]);
-  const title = (id: string) => (id === 'map' ? 'The map of your app' : /^proposal \d+$/.test(id) ? `Proposal ${id.slice(9)} for the map` : nameOf(id.replace(/^card in /, ''), names));
-  return { ...found, later: store.asides(project).map((a) => ({ ...a, name: title(a.id) })).sort((a, b) => b.at - a.at).slice(0, 8) };
+  const title = (id: string) => (id === ASIDE ? 'Newer versions of your packages' : id === 'map' ? 'The map of your app' : /^proposal \d+$/.test(id) ? `Proposal ${id.slice(9)} for the map` : nameOf(id.replace(/^card in /, ''), names));
+  return { ...found, later: oneLine(store.asides(project)).map((a) => ({ ...a, name: title(a.id) })).sort((a, b) => b.at - a.at).slice(0, 8) };
 });
-handle('look-now', (project: string, id: string) => store.lookNow(known(project), String(id)));
+handle('look-now', (project: string, id: string) => { for (const part of id === ASIDE ? store.asides(known(project)).map((a) => a.id).filter((a) => a.startsWith(ASIDE)) : [String(id)]) store.lookNow(known(project), part); });
 handle('looks', (project: string) => looksOf(known(project)));
 handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAnswers.before(phase) : before(known(project), program, phase === 'production' ? phase : 'pilot')));
 handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));

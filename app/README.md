@@ -95,6 +95,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   or the tests of your project would fail in it.
 - **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
   asked about, once, and you say who goes first.
+- **Newer versions come to you.** `src/engine/packages.ts` reads the packages of a project from main, and asks npm, and GitHub for your own repos, what is
+  newer and which versions have a known security hole. "What's next" and the end of a finished timeline show it as one folded line. Cairvio's own
+  rules (`updates.mjs`) say what is a small step and what needs a look, and a changed licence always needs one. A version waits a week, unless it closes a hole.
+  A press starts a session with the list as a file, so your tests run and it waits for your yes. "Not now" lasts until there is something newer. It knows npm packages in
+  the `package.json` at the top of a project; it sends their names and versions to npm, never those of another registry.
 - **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
   a session that undoes it as a new change, with its own plan, checks and your yes.
 - **One piece of work can cross repos.** "Change an engine first" starts a session in a linked repo, with its own folder, checks and yes, because

@@ -1,0 +1,6 @@
+/* newer versions of the packages an app uses */
+.packages { gap: 16px; } .packages.folded { background: none; border-color: var(--line); } .timeline .packages { margin-bottom: 0; }
+.pack { flex: 1 0 100%; min-width: 0; } .pack header, .packages footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .packages footer { flex: 1 0 100%; }
+.pack header > div { display: grid; gap: 2px; } .pack h3, .pack header p { margin: 0; } .pack h3 { font-size: 13px; font-weight: 600; } .pack p, .packages footer p { font-size: 12px; }
+.pack ul { margin-top: 8px; border-top: 1px solid var(--line); } .pack li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 38px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pack .name { flex: 0 1 200px; min-width: 0; overflow-wrap: anywhere; } .pack .steps { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 170px; } .pack .grow { flex: 1; display: grid; font-size: 12px; } .pack a { font-size: 12px; }

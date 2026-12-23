@@ -11,6 +11,7 @@ import { Shipped } from './Shipped';
 import { said } from './Studio';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
+import { PackageNews } from './Packages';
 import { Menu, type Item } from './Menu';
 import { Mark } from './Sidebar';
 import { TryCard } from './Spike';
@@ -188,6 +189,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} />}
+          {!words && <PackageNews project={project.path} onOpen={onOpen} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}

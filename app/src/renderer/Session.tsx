@@ -13,6 +13,7 @@ import { ProofLine } from './ProofLine';
 import { EffectCard } from './Shape';
 import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
+import { PackageNews } from './Packages';
 import { ScanButton, useScans } from './Scan';
 import { SecondCard } from './Second';
 import { Examples } from './Replay';
@@ -126,6 +127,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
           {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && view.verdict.state !== 'busy') || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
+          {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}

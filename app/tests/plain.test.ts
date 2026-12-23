@@ -14,6 +14,7 @@ import { buildIt, trySomething } from '../src/engine/spike';
 import { stepFor } from '../src/engine/steps';
 import { Store } from '../src/engine/store';
 import { CLEAN, LOOK_UP, TAKE_OUT } from '../src/main/allow';
+import { TAKE } from '../src/engine/packages';
 import { agentSaid, buttonSaid, COMMAND, kitSaid, skillName } from '../src/shared/plain';
 import { ask, ERRANDS, extraAsk, SKILLS } from '../src/shared/skills';
 import type { SessionInfo } from '../src/shared/types';
@@ -24,7 +25,7 @@ const data = { what: 'data' as const, folder: 'data', files: ['data/a.gpx'] };
 /** Everything a button of the window says to an agent. */
 const SENT = [
   ...SKILLS.flatMap((s) => [ask(s.name).text, ask(s.name, '42').text, ask(s.name, 'offline maps').text]), ...ERRANDS.map((e) => e.text),
-  ...Object.values(STARTS), CHANGE, LOOK_UP, TAKE_OUT, ...Object.values(CLEAN), extraAsk('deploy', 'Going online', true).text, takeBack('abc1234', false),
+  ...Object.values(STARTS), CHANGE, LOOK_UP, TAKE_OUT, ...Object.values(CLEAN), ...Object.values(TAKE), extraAsk('deploy', 'Going online', true).text, takeBack('abc1234', false),
   buildIt('loops', 3), trySomething('Is it fast?', 14), forApp('A faster search', 'loops', true),
   reachWords({ what: 'host', host: 'a.example', parts: [], unlisted: true } as never, 'yes'), reachWords(data as never, 'own'), reachWords(data as never, 'look'), reachWords({ what: 'rules', rules: [] }, 'done'),
 ];

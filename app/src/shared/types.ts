@@ -253,6 +253,12 @@ export interface Moment { commit: string; at: number }
 export interface Linked { name: string; repo: string; path?: string; at?: string; latest?: string; root?: boolean }
 
 /**
+ * A package with a newer version. `own`: of the person's own repos; `small`: a small step; `big`: one that needs a look first;
+ * `inside`: another package brings it along, and it has a known security hole. `closes`: how bad the hole is that this closes.
+ */
+export interface Update { name: string; from: string; to: string; kind: 'own' | 'small' | 'big' | 'inside'; closes?: 'critical' | 'high' | 'moderate' | 'low'; /** The licence it had and gets, when that changes. */ licence?: [string, string]; page?: string; /** The newest known hole. */ mark?: number }
+
+/**
  * A change in an engine that has to come first, in a session of its own. `before`: the newest version when it started; without one
  * the engine has no versions. `ready`: it is there, and this work hasn't heard it yet. `tip`: where its main stood when the change
  * landed there. `byHand`: the person didn't want to wait longer.
@@ -816,6 +822,14 @@ export interface Api {
     draw(project: string, id: string): Promise<string>;
     /** Quiet until it gets clearly worse. */
     later(project: string, id: string): Promise<Advised | null>;
+  };
+  /** Newer versions of the packages the project uses. */
+  packages: {
+    list(project: string): Promise<Update[]>;
+    /** Starts a session that brings these in, with the tests and the person's yes like any work. */
+    start(project: string, names: string[], kind: Update['kind']): Promise<string>;
+    /** Quiet until there is something newer. */
+    later(project: string): Promise<void>;
   };
   linked: {
     /** The project and the repos it is built on. Empty when it stands alone. */

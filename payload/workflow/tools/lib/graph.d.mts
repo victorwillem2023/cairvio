@@ -20,6 +20,7 @@ export function lazyImportsOf(text: string, opts?: { keepBraces?: boolean }): st
 export function typeImportsOf(text: string, opts?: { keepBraces?: boolean }): string[];
 /** Whether a tsconfig keeps `import { type A } from './x'` as a load (`verbatimModuleSyntax`). */
 export function keepsTypeBraces(apps: { root?: string }[] | undefined, read: (path: string) => string | null): boolean;
+export function parseJsonc(text: string): any;
 export function isNodeModule(spec: string): boolean;
 export interface Alias { dir: string; pattern: string; targets: string[] }
 export function aliasesFrom(tsconfigText: string, dir?: string): Alias[];

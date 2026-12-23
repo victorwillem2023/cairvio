@@ -69,7 +69,7 @@ test('update runs sync with new runtime, passes doctor/sync/gate, and one restor
   });
 
   // Init with claude agent and move to 9.1.0 first
-  assert.equal(cli(['init', '--agents', 'claude']).status, 0);
+  assert.equal(cli(['init', '--agents', 'claude', '--typecheck', 'npm run typecheck']).status, 0);
   const to91 = cli(['update', '--to', '9.1.0', '--from', distDir]);
   assert.equal(to91.status, 0, to91.stdout + to91.stderr);
   assert.doesNotMatch(readFileSync(join(app, 'CLAUDE.md'), 'utf8'), /9\.2\.0 runtime/);
@@ -113,7 +113,7 @@ test('update stops and shows a hand-edited managed block without overwriting it,
     },
   });
 
-  assert.equal(cli(['init', '--agents', 'claude']).status, 0);
+  assert.equal(cli(['init', '--agents', 'claude', '--typecheck', 'npm run typecheck']).status, 0);
   assert.equal(cli(['update', '--to', '9.1.0', '--from', distDir]).status, 0);
 
   // 1. Hand-edit managed block in CLAUDE.md -> update must refuse, show it, and not overwrite

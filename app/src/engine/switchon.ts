@@ -7,6 +7,8 @@ import { commit, lastLine } from './starting';
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
 const LEVELS = '.cairvio/levels.json';
+/** What the checks still miss in this project, in the person's words. */
+const MISSING: Record<string, string> = { tests: 'There are no tests yet that Cairvio can run.', typecheck: 'Cairvio can’t tell yet how to check the types in this code.' };
 
 /** What the person uses today, as Cairvio finds it, with the window's own agents always in it. A Cairvio from before this question doesn't know it, and then nothing is asked. */
 async function usesOf(cairvio: Cairvio, project: string, own: string[]): Promise<Uses | undefined> {
@@ -40,19 +42,20 @@ export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: st
   if (main !== 'HEAD' && here !== `refs/heads/${name}`) return no(`This folder doesn’t stand on “${name}” now, and that is where Cairvio belongs. Switch to “${name}” first.`);
   uses = await usesOf(cairvio, project, agents);
   const words = answers(uses, agents, picks);
-  let files: string[];
+  let files: string[], open: string[];
   try {
-    const { corePaths = [], optInPaths = [] } = JSON.parse(await cairvio(project, ['init', ...words, ...(where ?? placeFor(words)), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[] };
+    const { corePaths = [], optInPaths = [], missing = [] } = JSON.parse(await cairvio(project, ['init', ...words, ...(where ?? placeFor(words)), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[]; missing?: string[] };
+    open = missing.flatMap((m) => MISSING[m] ?? []);
     files = [...new Set([...corePaths, ...optInPaths, LEVELS])];
   } catch (e) {
     return no(/ENOENT|not recognized|not found/i.test(`${(e as Error).message}`) ? 'The command “cairvio” isn’t on this computer yet. Install it once from your Cairvio folder; the README there says how.' : `Cairvio can’t be switched on here: ${lastLine(e)}`);
   }
-  const open = (await git(project, ['status', '--porcelain', '--untracked-files=all', '-z', '--', ...files])).split('\0').filter(Boolean);
-  if (open.length) return no(`These files have changes that aren’t committed: ${open.map((l) => l.slice(3)).join(', ')}. Commit them first, so nothing of yours gets mixed in.`);
+  const busy = (await git(project, ['status', '--porcelain', '--untracked-files=all', '-z', '--', ...files])).split('\0').filter(Boolean);
+  if (busy.length) return no(`These files have changes that aren’t committed: ${busy.map((l) => l.slice(3)).join(', ')}. Commit them first, so nothing of yours gets mixed in.`);
   // git says nothing about a file it was told to leave out, so a change to it could not be taken back
   const left = (await git(project, ['check-ignore', '--', ...files]).catch(() => '')).split('\n').filter(Boolean);
   if (left.length) return no(`Git is told to leave these files out: ${left.join(', ')}. Cairvio keeps them with your project, so take them out of .gitignore first.`);
-  return { files: files.map((path) => ({ path, there: existsSync(join(project, path)) })), ...(uses ? { uses } : {}) };
+  return { files: files.map((path) => ({ path, there: existsSync(join(project, path)) })), ...(open.length ? { missing: open } : {}), ...(uses ? { uses } : {}) };
 }
 
 /** Switches it on and commits only what that added, because sessions start from main. */

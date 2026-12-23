@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { boardFor } from '../payload/workflow/tools/lib/boarduse.mjs';
 import { DEFAULTS, withDefaults } from '../payload/workflow/tools/lib/config.mjs';
-import { DEFAULT_TESTS, readJsProject, typecheckCommand, typesIn } from '../payload/workflow/tools/lib/jsproject.mjs';
+import { DEFAULT_TESTS, parsePackage, readJsProject, readPackage, typecheckCommand, typesIn } from '../payload/workflow/tools/lib/jsproject.mjs';
 import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
@@ -67,7 +67,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     };
   };
   const rootHas = (p) => existsSync(join(context.projectRoot, p));
-  const rootPkg = () => (rootHas('package.json') ? JSON.parse(readFileSync(join(context.projectRoot, 'package.json'), 'utf8')) : {});
+  const rootPkg = () => readPackage(context.projectRoot) ?? {};
   const enabled = enabledFor(new Set(project.modules ?? []), rootHas, rootPkg);
   const languages = JSON.parse(readFileSync(join(context.runtimeRoot, 'starter/lang.json'), 'utf8'));
   const language = languages[project.language === 'typescript' ? 'ts' : project.language]?.config;
@@ -157,7 +157,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     const rawMod = read('.cairvio/arch-modules.json');
     const mod = rawMod ? JSON.parse(rawMod) : undefined;
     const has = (p) => (dir ? existsSync(join(dir, p)) : read(p) != null);
-    const readPkg = () => { const t = read('package.json'); try { return t ? JSON.parse(t) : {}; } catch { return {}; } };
+    const readPkg = () => { const t = read('package.json'); try { return t ? parsePackage(t) : {}; } catch { return {}; } };
     const docEnabled = enabledFor(new Set(doc?.modules ?? []), has, readPkg);
     return buildEffectiveConfig(doc, mod, docEnabled);
   };
@@ -304,7 +304,7 @@ function missingCommands(context, project) {
   if (!project.commands?.typecheck) {
     const js = project.language === 'typescript' ? readJsProject(context.projectRoot) : null;
     const types = js ? typesIn(js) : project.language;
-    if (types) out.push(`This project has types (${types}), and Cairvio doesn't know which command checks them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? '<the command>'}"`);
+    if (types) out.push(`This project has types (${types}), and Cairvio can't tell which command checks all of them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? '<the command>'}"`);
   }
   return out;
 }

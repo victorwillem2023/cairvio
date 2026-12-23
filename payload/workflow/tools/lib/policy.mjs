@@ -63,6 +63,7 @@ export function unacceptedLoosenings({ config, gitOk, base, readText, write }) {
       show,
       readText,
       smokeFiles,
+      paths: () => (gitOk('ls-files', '-z', '--cached', '--others', '--exclude-standard') ?? '').split('\0').filter((f) => f && existsSync(f)),
     }),
     ...orphaned,
     ...guardLoosenings({ gitOk, base, readText, write }),

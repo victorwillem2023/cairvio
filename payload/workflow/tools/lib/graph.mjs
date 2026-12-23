@@ -133,7 +133,7 @@ export function isNodeModule(spec) {
 }
 
 /** A tsconfig's text without its comments and trailing commas (tsconfig is JSON with comments), parsed; null when it is not. */
-function parseJsonc(text) {
+export function parseJsonc(text) {
   let out = '', i = 0;
   while (i < text.length) {
     const c = text[i];

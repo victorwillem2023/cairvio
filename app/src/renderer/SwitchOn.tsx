@@ -57,6 +57,7 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
           <div><p>Who uses this app now?</p><span className="switch" role="group" aria-label="Who uses this app now?">{PHASES.map(([p, label]) => <button key={p} aria-pressed={p === phase} onClick={() => setPhase(p)}>{label}</button>)}</span></div>
           <p className="soft">The more people rely on it, the more checks stop a mistake. You can change it later in the settings.</p>
           {!look.why && <details><summary>It adds {look.files.filter((f) => !f.there).length} small files, in one commit<Icon name="down" size={14} /></summary><ul>{look.files.map((f) => <li key={f.path}><code>{f.path}</code>{f.there && <span className="dim">gets a few lines</span>}</li>)}</ul></details>}
+          {look.missing && <p className="amber">{look.missing.join(' ')} The checks stop until that is there, so ask your agent to set it up first.</p>}
           {why && <p className="red">{why}</p>}
           <div className="choices"><button className="button" disabled={busy} onClick={() => setOpen(false)}>Not now</button><button className="button main" disabled={busy || Boolean(look.why)} onClick={() => void go()}>{busy && <span className="spin" />}Switch on and commit</button></div>
         </>

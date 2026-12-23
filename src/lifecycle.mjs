@@ -20,22 +20,6 @@ function detectLanguage(root) {
   return 'typescript';
 }
 
-function detectNodeTestFiles(testScript) {
-  if (typeof testScript !== 'string' || !/\bnode\b[^\n]*--test\b/.test(testScript)) return null;
-  // Strip only trailing test path/glob arguments so option values (e.g. --test-concurrency 2) stay intact.
-  const tokens = testScript.trim().match(/(?:"[^"]*"|'[^']*'|\S+)/g) ?? [];
-  const testIdx = tokens.indexOf('--test');
-  if (testIdx < 0) return null;
-  let end = tokens.length;
-  while (end > testIdx + 1) {
-    const raw = tokens[end - 1].replace(/^['"]|['"]$/g, '');
-    if (raw.startsWith('-')) break;
-    if (/[*?[\]/\\]|\.(?:[cm]?[jt]s)$/i.test(raw)) end--;
-    else break;
-  }
-  return tokens.slice(0, end).join(' ');
-}
-
 function detectCommands(app, language) {
   if (language === 'python') return { test: 'uv run pytest', typecheck: 'uv run mypy src' };
   if (language === 'go') return { test: 'go test ./...', typecheck: 'go vet ./...' };
@@ -46,8 +30,8 @@ function detectCommands(app, language) {
   const out = {};
   if (js.runsTests(scripts.test)) {
     out.test = 'npm test';
-    const tf = detectNodeTestFiles(scripts.test);
-    if (tf) out.testFiles = tf;
+    const run = js.nodeRun(scripts.test);
+    if (run) out.testFiles = run.command;
   }
   const typecheck = typed && js.typecheckCommand(app);
   if (typecheck) out.typecheck = typecheck;
@@ -55,12 +39,18 @@ function detectCommands(app, language) {
   return out;
 }
 
-/** What the gate still misses, or leaves out, said at once instead of halfway through the work. */
-function checksSaid(commands, types) {
+/** What the gate still misses, and what it leaves out: for --json, and for checksSaid. */
+const checksOpen = (commands, types) => ({
+  missing: [...(commands.test ? [] : ['tests']), ...(!commands.typecheck && types ? ['typecheck'] : [])],
+  off: commands.typecheck || types ? [] : ['typecheck'],
+});
+
+/** The same in words, said at once instead of halfway through the work. */
+function checksSaid({ missing, off }, types) {
   return [
-    ...(commands.test ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
-    ...(commands.typecheck ? [] : types ? [`  Type check: there are types here (${types}), and no command that checks them yet. Set commands.typecheck in cairvio.json.`]
-      : ['  Type check: off, because this project has no types.']),
+    ...(!missing.includes('tests') ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
+    ...(!missing.includes('typecheck') ? [] : [`  Type check: there are types here (${types}), and it isn't plain which command checks all of them. Set commands.typecheck in cairvio.json.`]),
+    ...(off.includes('typecheck') ? ['  Type check: off, because this project has no types.'] : []),
   ];
 }
 
@@ -146,13 +136,15 @@ export async function runInitCli(args, context, answered = null) {
   const commands = detectCommands(app, language);
   if (opts.testCmd) {
     commands.test = opts.testCmd;
-    const tf = detectNodeTestFiles(opts.testCmd);
-    if (tf) commands.testFiles = tf;
+    const run = js.nodeRun(opts.testCmd);
+    if (run) commands.testFiles = run.command;
     else delete commands.testFiles;
   }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
-  const { all = false, ...where } = app ? js.testSettings(app, commands.testFiles ? opts.testCmd ?? app.scripts.test : null) : {};
+  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test)) : {};
   if (all) delete commands.testFiles;
+  const types = app && js.typesIn(app);
+  const open = checksOpen(commands, types);
 
   const projectDoc = {
     schemaVersion: 1,
@@ -185,19 +177,19 @@ export async function runInitCli(args, context, answered = null) {
   const optInPaths = active.filter(e => !corePaths.includes(e.path)).map(e => e.path);
 
   if (opts.dryRun) {
-    if (opts.json) console.log(JSON.stringify({ dryRun: true, corePaths, optInPaths, total: active.length }, null, 2));
+    if (opts.json) console.log(JSON.stringify({ dryRun: true, corePaths, optInPaths, total: active.length, ...open }, null, 2));
     else console.log(formatPlan(plan));
     return;
   }
 
   const applied = applyPlan(plan);
   if (opts.json) {
-    console.log(JSON.stringify({ dryRun: false, version: bundledVersion, language, profile: opts.profile, corePaths, optInPaths, total: applied.changed, managed: glue.managed.length }, null, 2));
+    console.log(JSON.stringify({ dryRun: false, version: bundledVersion, language, profile: opts.profile, corePaths, optInPaths, total: applied.changed, managed: glue.managed.length, ...open }, null, 2));
     return;
   }
   console.log(`Initialized Cairvio ${bundledVersion} (${language}, ${opts.profile}).`);
   console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
-  for (const line of checksSaid(commands, app && js.typesIn(app))) console.log(line);
+  for (const line of checksSaid(open, types)) console.log(line);
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
   if (uses.board) console.log(uses.board.use === 'cairvio' ? '  Cards: on this computer. The first one: cairvio board --add "<title>" --label feature' : `  Cards: on GitHub (${uses.repo}). To make the board there: cairvio board --init`);

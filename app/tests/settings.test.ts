@@ -161,6 +161,8 @@ describe('switching Cairvio on', () => {
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
     writeFileSync(join(dir, 'busy.ts'), 'half');
     expect(await lookAtSwitch(cairvio, dir, ['claude'])).toEqual({ files: [{ path: 'cairvio.json', there: false }, { path: 'AGENTS.md', there: true }, { path: '.cairvio/levels.json', there: false }] });
+    const misses = async (cwd: string, args: string[]) => (args.includes('--dry-run') ? JSON.stringify({ corePaths: ['cairvio.json'], missing: ['tests', 'something new'], off: ['typecheck'] }) : cairvio(cwd, args));
+    expect((await lookAtSwitch(misses, dir, ['claude'])).missing).toEqual(['There are no tests yet that Cairvio can run.']);
     await switchOn(cairvio, dir, ['claude'], 'pilot');
     expect(git(dir, 'show', '--format=%s', '--name-only', 'HEAD').trim().split('\n').filter(Boolean)).toEqual(['Switch Cairvio on', '.cairvio/levels.json', 'AGENTS.md', 'cairvio.json']);
     expect(git(dir, 'status', '--porcelain').trim()).toBe('?? busy.ts');

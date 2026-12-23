@@ -682,8 +682,8 @@ export interface Plugin {
   reach: string[]; unused: string[]; problems: string[];
 }
 
-/** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet. */
-export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; uses?: Uses }
+/** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet; `missing`: what its checks still need. */
+export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; missing?: string[]; uses?: Uses }
 
 /** Something that went to main. `onTop`: what changed the same files since, first one first; `online`: GitHub has it too. */
 export interface Shipped { id: string; at: number; name: string; files: number; online: boolean; onTop: string[] }

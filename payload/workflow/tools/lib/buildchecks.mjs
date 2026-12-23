@@ -189,6 +189,9 @@ export function parseGateFailure(out) {
   return [{ check: name, file: null, line: null, test: null, code: 'GATE_FAIL', message: tail, expected: null, actual: null, kind: 'gate' }];
 }
 
+// no types at all, so no type check is missing (a package.json the change broke tells nothing)
+const untyped = (dir) => { try { return standalone?.language === 'typescript' && !typesIn(readJsProject(dir)); } catch { return false; } };
+
 /**
  * Runs the full validation in dependency order. On a typecheck failure dependent tests/checks/gate are skipped and
  * reported as unexecuted, never as passes.
@@ -210,7 +213,7 @@ export function runValidation(dir, config, { paths = [], timeoutMs } = {}) {
   const failures = [...earlier, ...gate.failures];
   const executed = [...(tc.executed ? ['typecheck'] : []), ...(tests.executed ? ['tests'] : []), ...checks.executed, ...(gate.executed ? ['gate'] : [])];
   const missingExecuted = [];
-  if (!config.commands?.typecheck && !(standalone?.language === 'typescript' && !typesIn(readJsProject(dir)))) missingExecuted.push('typecheck');
+  if (!config.commands?.typecheck && !untyped(dir)) missingExecuted.push('typecheck');
   if (!config.commands?.testAll) missingExecuted.push('tests');
   return {
     ok: failures.length === 0, missingExecuted, skippedDependent: [],

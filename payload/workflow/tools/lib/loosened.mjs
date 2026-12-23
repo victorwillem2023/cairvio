@@ -4,6 +4,9 @@
 // same as workflow/levels.json: the agent proposes, the owner accepts in their own terminal (`npm run gate -- --ok-loosened`),
 // which writes OK_FILE. The gate's `loosened` step is a safety stop. No I/O here.
 import { createHash } from 'node:crypto';
+import { matchesAny } from './glob.mjs';
+import { nodeRun, parsePackage, scriptsBehind } from './jsproject.mjs';
+import { standalone } from './standalone.mjs';
 
 export const OK_FILE = 'workflow/loosened-ok.json';
 // the code settings that take files out of every check, compared beside the rules: the folders read, the files skipped
@@ -157,6 +160,32 @@ export function acceptText(lines, okText, day) {
 }
 
 /**
+ * The commands that check the types and run the tests, changed or taken out, and the scripts of package.json behind them: another
+ * command may check nothing and still end well. Whole here, never cut short, so the owner accepts exactly what they read. Filling
+ * in one that was missing is not looser, except `testFiles`: from then on only what it runs counts. Nor are more test files.
+ */
+export function looserCommands(before, after, scriptsBefore, scriptsNow) {
+  const out = new Set();
+  for (const key of ['typecheck', 'testAll', 'testFiles']) {
+    const was = before?.[key], now = after?.[key];
+    const name = `commands.${key === 'testAll' && standalone ? 'test' : key}`;
+    if (!was && now && key === 'testFiles' && before?.testAll) out.add(`${name}: now ${now}, before that every test ran`);
+    if (!was || (!now && key === 'testFiles')) continue;
+    if (now !== was) { out.add(now ? `${name}: changed from ${was} to ${now}` : `${name}: taken out (was ${was})`); continue; }
+    for (const s of scriptsBehind(was, scriptsBefore)) {
+      if (scriptsNow[s] === scriptsBefore[s] || moreTests(scriptsBefore[s], scriptsNow[s])) continue;
+      out.add(`package.json script "${s}": ${scriptsNow[s] ? `changed from ${scriptsBefore[s]} to ${scriptsNow[s]}` : `taken out (was ${scriptsBefore[s]})`}`);
+    }
+  }
+  return [...out];
+}
+// the same run of node's own tests, naming more files than it did
+function moreTests(before, after) {
+  const b = nodeRun(before), a = nodeRun(after);
+  return Boolean(b?.files.length && a && a.command === b.command && b.files.every((f) => a.files.includes(f)));
+}
+
+/**
  * Whether a smoke walk (`tests/smoke/*.json`) was deleted or weakened since `base`: deleted, invalid JSON, `critical` turned
  * off, or fewer steps. A stricter walk (more steps, `critical` turned on) is never looser.
  */
@@ -178,16 +207,19 @@ export function looserSmoke(beforeText, afterText, path) {
 }
 
 /**
- * The loosenings of the change from `base`: the rule settings (read through `configFrom`), a type check taken out, the baseline file, and any
+ * The loosenings of the change from `base`: the rule settings (read through `configFrom`), the commands that check, the baseline file, and any
  * tracked smoke walks (`smokeFiles`, `tests/smoke/*.json`). `show(path)` is a file's text at the base (null when it had
- * none), `readText(path)` its text now.
+ * none), `readText(path)` its text now, `paths()` the project's files.
  */
-export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defaultBaseline = baselineFile, show, readText, smokeFiles = [] }) {
+export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defaultBaseline = baselineFile, show, readText, smokeFiles = [], paths = () => [] }) {
   let before = null;
   try { before = configFrom(show); } catch { before = null; }
   const rules = before && Object.keys(before).length ? looserRules(before, config, [...ruleKeys, ...CODE_KEYS]) : [];
-  // the type check gone, also when the types went with it: then the gate only says it is off
-  const check = before?.commands?.typecheck && !config.commands?.typecheck ? [`commands.typecheck: taken out (was ${short(before.commands.typecheck)})`] : [];
+  const scripts = (text) => { try { return parsePackage(text ?? '{}').scripts ?? {}; } catch { return {}; } };
+  const commands = looserCommands(before?.commands, config.commands, scripts(show('package.json')), scripts(readText('package.json')));
+  // another `tests` setting: looser when a test that is still there is no longer one
+  const [was, now] = [before?.tests, config.tests];
+  if (was && now !== was && paths().some((f) => matchesAny(f, [was]) && !matchesAny(f, [now]))) commands.push(`tests: changed from ${was} to ${now}`);
   let grown = [];
   try {
     // the baseline the base used, should the change point the setting at another file
@@ -195,7 +227,7 @@ export function loosenedSince({ configFrom, ruleKeys, config, baselineFile, defa
     if (was && now) grown = grownBaseline(JSON.parse(was), JSON.parse(now), { exists: (p) => readText(p) != null });
   } catch { grown = []; }
   const smoke = smokeFiles.flatMap((p) => looserSmoke(show(p), readText(p), p));
-  return [...rules, ...check, ...grown, ...smoke];
+  return [...rules, ...commands, ...grown, ...smoke];
 }
 
 /**

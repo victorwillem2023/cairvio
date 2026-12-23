@@ -155,7 +155,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
   (`lib/likeness.mjs`). It sees code of 8 lines or more; a one-line rule written twice is still the review's to find.
 - **loosened** (every phase): a change that makes the code rules looser fails until you accept it: a rule or a pattern taken
   out, a file added to an `exclude` or `skipFiles`, a limit raised in `rules.json`, a new exception or a lower quality score in the baseline (a file moved
-  keeps its row). `npm run gate -- --ok-loosened`, typed in your own terminal, records them in `workflow/loosened-ok.json` (`lib/loosened.mjs`).
+  keeps its row), another command for the types or tests, or another script behind it in `package.json` (more test files are fine). `npm run gate -- --ok-loosened`, typed in your own terminal, records them in `workflow/loosened-ok.json` (`lib/loosened.mjs`).
 - **signoff** (when `sensitive.paths` is set; an entry is a glob, a file or a folder, and a folder (`src/accounts/`) covers every
   file under it; an entry that covers no file is said on the check's line in a prototype and fails the check in a pilot and in production): a change to a sensitive file (money, health, legal texts, personal data) passes
   only when `docs/company/SIGNOFFS.md` holds a row whose fingerprint matches those files as they are now. The owner writes it with
@@ -219,7 +219,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
 - **tests**: the import graph (read from the source text) gives every test that reaches a changed file,
   also through `tests/fakes.ts`. A test that reads a non-code file by name (`styles.css`) is picked too.
   A changed file the gate doesn't understand (`package.json`, an unknown data file) runs the whole suite.
-  Docs and the paths in `ignoreChanged` are skipped.
+  Docs and the paths in `ignoreChanged` are skipped. In a Cairvio project, a test the settings don't know runs the whole suite too.
 
 A change to a file many things import (shared types) still runs most tests: that measures how coupled it is.
 

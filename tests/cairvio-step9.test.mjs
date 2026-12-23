@@ -48,7 +48,7 @@ function initProject(dir, env, { withPackageJson = true, lang = 'typescript' } =
       scripts: { test: 'node -e "process.exit(0)"', typecheck: 'node -e "process.exit(0)"' },
     }, null, 2) + '\n');
   }
-  const r = runCli(['init', '--lang', lang], { cwd: dir, env });
+  const r = runCli(['init', '--lang', lang, ...(lang === 'typescript' ? ['--typecheck', 'npm run typecheck'] : [])], { cwd: dir, env });
   assert.equal(r.status, 0, r.stderr);
 }
 

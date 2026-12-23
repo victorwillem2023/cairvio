@@ -104,7 +104,7 @@ test('CI commands pass in a clean folder with packed tarball installed and no re
     cwd: app, env, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32',
   });
 
-  assert.equal(runCairvio(['init', '--ci']).status, 0);
+  assert.equal(runCairvio(['init', '--ci', '--typecheck', process.platform === 'win32' ? '"npm run typecheck"' : 'npm run typecheck']).status, 0);
   git('add', '-A');
   git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'init');
   const prevSha = git('rev-parse', 'HEAD');

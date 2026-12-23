@@ -106,7 +106,7 @@ test('taking cairvio.json away does not open the project', t => {
 
 test('a project that keeps its stop points on the computer loses its own copies, and checks the computer instead', t => {
   const { home, app, run, ok, commit, claude } = computer(t);
-  ok(app, 'init', '--agents', 'claude,codex,opencode');
+  ok(app, 'init', '--agents', 'claude,codex,opencode', '--typecheck', 'npm run typecheck');
   const own = json(join(app, '.claude/settings.json'));
   writeFileSync(join(app, '.claude/settings.json'), JSON.stringify({ ...own, permissions: { deny: ['Bash(rm:*)'] } }));
   const doc = json(join(app, 'cairvio.json'));

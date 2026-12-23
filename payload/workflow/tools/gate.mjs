@@ -64,6 +64,7 @@ import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } fro
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
 import { configFrom, DEFAULTS, FILES as CONFIG_FILES, isConfigFile, readConfig } from './lib/config.mjs'; import { cmd, standalone, inMode } from './lib/standalone.mjs';
 import { OK_FILE as LEGACY_OK, acceptText, loosenedSince, notAccepted } from './lib/loosened.mjs';
+import { cantPick, parsePackage } from './lib/jsproject.mjs';
 import { takeParts, unrecorded, withParts } from './lib/baselineparts.mjs';
 
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -175,6 +176,9 @@ for (const f of listFiles()) {
 const readIf = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
 const graph = buildGraph(files, others, { aliases: projectAliases(config.apps, readIf), keepBraces: keepsTypeBraces(config.apps, readIf) }); // @/ imports followed too
 const isTest = (f) => globToRegExp(config.tests).test(f);
+// a test the settings don't know would never be picked: then the project's own command runs them all
+const allTests = standalone?.language === 'typescript' && config.testPicking ? cantPick('.', config.commands.testAll, (f) => graph.files.has(f) && isTest(f)) : null;
+if (allTests) { config.testPicking = false; standalone.testPickingReason = `all of them: ${allTests}`; }
 
 const baselineFile = config.baseline;
 const emptyBaseline = { boundaries: [], sizes: {}, docs: [] };
@@ -230,7 +234,7 @@ const repoFiles = git('ls-files', '--cached', '--others', '--exclude-standard').
 const docFiles = repoFiles
   .filter((f) => matchesAny(f, config.docs.include) && !matchesAny(f, config.docs.exclude) && existsSync(f));
 const docTexts = new Map(docFiles.map((f) => [f, readFileSync(f, 'utf8')]));
-const npmScripts = existsSync('package.json') ? Object.keys(JSON.parse(readFileSync('package.json', 'utf8')).scripts ?? {}) : [];
+const npmScripts = existsSync('package.json') ? Object.keys(parsePackage(readFileSync('package.json', 'utf8')).scripts ?? {}) : [];
 // a path from the roots, or a short one (`core/geo.ts`) no file of the repo ends with
 // the kit's own guides (workflow/) name example paths (`src/core`) a project may not have: their size is held, their paths are not
 const staleRefs = findStaleRefs(new Map([...docTexts].filter(([f]) => !f.startsWith('workflow/'))), (p) => existsSync(p), npmScripts, { roots: config.roots ?? [], tracked: repoFiles });
@@ -461,7 +465,7 @@ const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : change
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
 const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
 // a language whose tests the gate cannot pick by file (`testPicking: false`): the whole suite, unless only docs changed
-if (config.testPicking === false && (!flag('--list') || !standalone?.langSupportsPicking)) { reach.all = forTests.some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
+if (config.testPicking === false && (allTests || !flag('--list') || !standalone?.langSupportsPicking)) { reach.all = forTests.some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
 // which tests run (lib/testplan.mjs): the kit's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
 const plan = testPlan({ whole: wholeSuite, unknown: reach.all, reached: reach.tests, allTests: [...graph.files.keys()].filter(isTest), changed: forTests,
   forced: Boolean(process.env.WORKFLOW_KIT_TESTS && process.env.WORKFLOW_KIT_TESTS !== '0') || flag('--kit'), matches: matchesAny,
@@ -477,7 +481,7 @@ if (ownFiles) {
   process.exit(r.ok ? 0 : 1);
 }
 if (flag('--list')) {
-  console.log(reach.all ? 'everything (a changed file is not understood)' : reach.tests.join('\n') || 'no tests reached');
+  console.log(reach.all ? `everything (${allTests ?? 'a changed file is not understood'})` : reach.tests.join('\n') || 'no tests reached');
   process.exit(0);
 }
 
@@ -626,7 +630,7 @@ const steps = [
     // every tool pinned in .tool-versions, Node one version everywhere, OpenTofu stacks pinned with their lock file in git
     const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined);
     let pkg = null;
-    try { pkg = JSON.parse(read('package.json') ?? 'null'); } catch { pkg = null; }
+    try { pkg = parsePackage(read('package.json') ?? 'null'); } catch { pkg = null; }
     const tracked = new Set(git('ls-files').split('\n').filter(Boolean));
     const tf = new Map([...tracked, ...git('ls-files', '--others', '--exclude-standard').split('\n')].filter((f) => f && /\.tf$/.test(f) && existsSync(f)).map((f) => [f, readFileSync(f, 'utf8')]));
     const problems = [...unpinnedTools(read('.tool-versions')), ...nodeOutOfStep({ toolVersions: read('.tool-versions'), dockerfile: read('Dockerfile'), pkg }), ...tofuUnpinned(tf, tracked)];
@@ -697,7 +701,7 @@ const steps = [
     const out = [];
     if (existsSync('package.json')) {
       try {
-        for (const l of localLinkDeps(JSON.parse(readFileSync('package.json', 'utf8')))) {
+        for (const l of localLinkDeps(parsePackage(readFileSync('package.json', 'utf8')))) {
           out.push(inMode`package.json: "${l.dep}": "${l.spec}" is a local link: unlink with node workflow/scripts/session.mjs --unlink <topic> <alias> and release the package first`);
         }
       } catch { /* invalid JSON handled elsewhere */ }

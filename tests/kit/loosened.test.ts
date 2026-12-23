@@ -1,7 +1,7 @@
 // What a change loosens in the code rules and the baseline (workflow/tools/lib/loosened.mjs), for the gate's `loosened` stop.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptText, grownBaseline, looserRules, looserSmoke, notAccepted } from '../../payload/workflow/tools/lib/loosened.mjs';
+import { acceptText, grownBaseline, loosenedSince, looserCommands, looserRules, looserSmoke, notAccepted } from '../../payload/workflow/tools/lib/loosened.mjs';
 
 const KEYS = ['boundaries', 'size', 'ratchets', 'naming'];
 const rules: Record<string, any> = {
@@ -98,6 +98,32 @@ describe('the owner\'s OK', () => {
     const ok = acceptText(['size > maxLines: raised 400 -> 500'], null, '2026-12-09');
     assert.deepEqual(notAccepted(['size > maxLines: raised 400 -> 500', 'width > max: raised 25 -> 30'], ok), ['width > max: raised 25 -> 30']);
     assert.equal(JSON.parse(acceptText(['size > maxLines: raised 400 -> 500'], ok, '2026-12-10')).ok.length, 1);
+  });
+});
+
+describe('the commands that check', () => {
+  const commands = { typecheck: 'npm run typecheck', testAll: 'npm test', testFiles: 'node --test' };
+  const scripts = { typecheck: 'npm run types', types: 'tsc --noEmit', test: 'node --test "tests/a.test.mjs"', lint: 'eslint .' };
+  const looser = (now: object, scriptsNow: object = {}, was: object = commands) => looserCommands(was as typeof commands, { ...was, ...now } as typeof commands, scripts, { ...scripts, ...scriptsNow });
+  it('another command, one taken out, or another script behind it is named, whole', () => {
+    assert.deepEqual(looser({ typecheck: 'node --version' }), ['commands.typecheck: changed from npm run typecheck to node --version']);
+    assert.deepEqual(looser({ typecheck: undefined }), ['commands.typecheck: taken out (was npm run typecheck)']);
+    assert.deepEqual(looser({ testAll: 'true', testFiles: 'node --version' }).length, 2);
+    assert.deepEqual(looser({ testFiles: 'node --version' }, {}, { testAll: 'npm test' }), ['commands.testFiles: now node --version, before that every test ran']);
+    assert.deepEqual(looser({}, { types: 'exit 0' }), ['package.json script "types": changed from tsc --noEmit to exit 0']);
+    for (const test of ['exit 0', 'node --test "tests/a.test.mjs" || true', 'node --test --test-name-pattern=x "tests/a.test.mjs"', 'node --test tests/b.test.mjs']) assert.equal(looser({}, { test }).length, 1, test);
+    const long = 'x'.repeat(100);
+    assert.ok(looser({}, { types: `${long}1` })[0]?.endsWith('1'), 'never cut short: the OK covers all of it');
+  });
+  it('more test files, a script no check uses, and a command that was missing are not looser', () => {
+    assert.deepEqual(looser({}, { test: 'node --test "tests/a.test.mjs" tests/b.test.mjs', lint: 'true' }), []);
+    assert.deepEqual(looser({ testFiles: undefined }), []);
+    assert.deepEqual(looser({ typecheck: 'tsc', testAll: 'npm test' }, {}, {}), []);
+  });
+  it('another tests setting counts when a test that is there falls out of it', () => {
+    const since = (tests: string) => loosenedSince({ configFrom: () => ({ tests: 'tests/**/*.test.ts' }), ruleKeys: [], config: { tests }, baselineFile: 'b.json', show: () => null, readText: () => null, paths: () => ['tests/a.test.ts', 'src/b.test.ts'] });
+    assert.deepEqual(since('src/**/*.test.ts'), ['tests: changed from tests/**/*.test.ts to src/**/*.test.ts']);
+    assert.deepEqual(since('**/*.test.ts'), []);
   });
 });
 

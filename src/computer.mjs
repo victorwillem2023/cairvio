@@ -15,6 +15,7 @@ const PLACES = {
   claude: { folder: env => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), file: 'settings.json' },
   codex: { folder: env => env.CODEX_HOME || join(homedir(), '.codex'), file: 'hooks.json' },
   opencode: { folder: env => join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode'), file: 'plugins/cairvio-stop-points.js' },
+  pi: { folder: env => (env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agent')).replace(/^~(?=[\\/]|$)/, homedir()), file: 'extensions/cairvio-stop-points.js' },
 };
 export const COMPUTER_AGENTS = Object.keys(PLACES);
 
@@ -29,7 +30,9 @@ function expectedHooks(agent, runtimeRoot) {
   }
   return hooks;
 }
-const pluginSource = () => ADAPTERS.get('opencode').PLUGIN_SOURCE
+/** These two load a file of code, which is Cairvio's as a whole. */
+const isCode = agent => agent === 'opencode' || agent === 'pi';
+const pluginSource = agent => ADAPTERS.get(agent).PLUGIN_SOURCE
   .replace("['stop-points', flag]", "['stop-points', '--everywhere', flag]");
 
 const holds = (groups, want) => Array.isArray(groups) && groups.some(g => g?.matcher === want.matcher
@@ -44,7 +47,7 @@ function parsed(file, text) {
 
 /** The text the agent's file should have, with everything of the person's own kept. */
 function withHooks(agent, runtimeRoot, file, text) {
-  if (agent === 'opencode') return pluginSource();
+  if (isCode(agent)) return pluginSource(agent);
   const doc = text?.trim() ? parsed(file, text) : {};
   const hooks = { ...doc.hooks };
   for (const [event, groups] of Object.entries(expectedHooks(agent, runtimeRoot))) {
@@ -71,8 +74,8 @@ export function computerProblems(agents, runtimeRoot, env = process.env) {
     const file = computerFile(agent, env);
     const text = read(file);
     if (text === null) { problems.push(`${agent} has no stop points on this computer (${file})`); continue; }
-    if (agent === 'opencode') {
-      if (text.replace(/\r\n/g, '\n') !== pluginSource()) problems.push(`the stop points of opencode were changed (${file})`);
+    if (isCode(agent)) {
+      if (text.replace(/\r\n/g, '\n') !== pluginSource(agent)) problems.push(`the stop points of ${agent} were changed (${file})`);
       continue;
     }
     let doc;
@@ -124,7 +127,7 @@ export function removeFromComputer({ agents, runtimeRoot, skills = true, dryRun 
     const file = computerFile(agent, env);
     const text = read(file);
     if (text === null) continue;
-    const next = agent === 'opencode' ? null : withoutCairvioHooks(JSON.stringify(parsed(file, text)), COMPUTER_COMMAND);
+    const next = isCode(agent) ? null : withoutCairvioHooks(JSON.stringify(parsed(file, text)), COMPUTER_COMMAND);
     if (next !== null && JSON.stringify(JSON.parse(next)) === JSON.stringify(parsed(file, text))) continue;
     changed.push(file);
     if (dryRun) continue;
@@ -134,7 +137,7 @@ export function removeFromComputer({ agents, runtimeRoot, skills = true, dryRun 
   return { agents, changed, skills: gone.length };
 }
 
-const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode] [--no-skills] [--check | --remove] [--dry-run] [--json]';
+const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode,pi] [--no-skills] [--check | --remove] [--dry-run] [--json]';
 
 export function runComputerCli(args, context) {
   const opts = { agents: null, skills: true, check: false, remove: false, dryRun: false, json: false };

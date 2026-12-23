@@ -11,6 +11,7 @@ const AGENTS = [
   { value: 'codex', name: 'Codex', programs: ['codex'], files: ['.codex'] },
   { value: 'opencode', name: 'OpenCode', programs: ['opencode'], files: ['.opencode', 'opencode.json'] },
   { value: 'antigravity', name: 'Antigravity', programs: ['antigravity'], files: ['.agents/hooks.json', 'GEMINI.md'] },
+  { value: 'pi', name: 'Pi', programs: ['pi'], files: ['.pi'] },
 ];
 
 /** Whether a program is on the PATH, without starting it. */

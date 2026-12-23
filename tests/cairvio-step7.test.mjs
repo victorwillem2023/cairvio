@@ -83,14 +83,14 @@ test('two projects pinned to different versions resolve their own skill text fro
   assert.equal(bad.status, 1);
 });
 
-test('all four agent adapters sync, preserve unrelated JSON keys, check fail-closed, and publish support matrix', t => {
+test('all five agent adapters sync, preserve unrelated JSON keys, check fail-closed, and publish support matrix', t => {
   const tmp = makeTemp(t);
   const home = join(tmp, 'home');
   const env = makeEnv(home, join(tmp, 'empty.gitconfig'));
   const repo = join(tmp, 'multi-agent');
   initProject(repo, env, {
     schemaVersion: 1, version, profile: 'solo', language: 'typescript', modules: [],
-    agents: ['claude', 'codex', 'opencode', 'antigravity'],
+    agents: ['claude', 'codex', 'opencode', 'antigravity', 'pi'],
     commands: { test: 'node -e "process.exit(0)"', typecheck: 'node -e "process.exit(0)"' },
   });
 
@@ -100,14 +100,14 @@ test('all four agent adapters sync, preserve unrelated JSON keys, check fail-clo
 
   const cli = (...args) => spawnSync(process.execPath, [bin, '--project', repo, ...args], { cwd: tmp, env, encoding: 'utf8', windowsHide: true });
 
-  // Support matrix lists all 4 adapters
+  // Support matrix lists all 5 adapters
   const mx = cli('harness', '--matrix', '--json');
   assert.equal(mx.status, 0, mx.stderr);
   const matrix = JSON.parse(mx.stdout);
-  assert.deepEqual(matrix.map(m => m.agent), ['claude', 'codex', 'opencode', 'antigravity']);
-  assert.equal(SUPPORT_MATRIX.length, 4);
+  assert.deepEqual(matrix.map(m => m.agent), ['claude', 'codex', 'opencode', 'antigravity', 'pi']);
+  assert.equal(SUPPORT_MATRIX.length, 5);
 
-  // Sync generates all 4 integrations and preserves existing JSON keys
+  // Sync generates all 5 integrations and preserves existing JSON keys
   const synced = cli('harness', '--sync');
   assert.equal(synced.status, 0, synced.stderr + synced.stdout);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, '.claude/settings.json'), 'utf8')).permissions, { allow: ['Read'] });

@@ -99,7 +99,7 @@ export function readProject(root, { checkVersion = true } = {}) {
       && new Set(doc.modules).size === doc.modules.length,
     'modules'
   );
-  if (doc.agents !== undefined) requireField(Array.isArray(doc.agents) && doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity'].includes(a)), 'agents');
+  if (doc.agents !== undefined) requireField(Array.isArray(doc.agents) && doc.agents.every(a => ['claude', 'codex', 'opencode', 'antigravity', 'pi'].includes(a)), 'agents');
   if (doc.agentFiles !== undefined) requireField(['project', 'computer'].includes(doc.agentFiles), 'agentFiles (project or computer)');
   if (doc.agentFiles === 'computer') requireField(!doc.agents?.includes('antigravity'), 'agentFiles: antigravity reads its stop points from the project only');
   if (doc.commands !== undefined) {

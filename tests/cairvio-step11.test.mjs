@@ -120,12 +120,12 @@ test('step 11: managed CLAUDE.md rules block syncs, catches tampering, preserves
   assert.match(afterEject, /Keep routes pure\./);
   assert.doesNotMatch(afterEject, /<!-- cairvio:rules -->/);
 
-  // `cairvio skill install` works outside Git, writes thin pointers for all 4 agents, and preserves non-Cairvio skills
+  // `cairvio skill install` works outside Git, writes thin pointers for all 5 agents, and preserves non-Cairvio skills
   const skillDir = join(temp, 'user-skills');
   mkdirSync(join(skillDir, 'claude/skills/next'), { recursive: true });
   writeFileSync(join(skillDir, 'claude/skills/next/SKILL.md'), '# My custom non-Cairvio next skill\n');
 
-  const inst = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity', '--dir', skillDir, '--json'], { cwd: temp, env });
+  const inst = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity,pi', '--dir', skillDir, '--json'], { cwd: temp, env });
   assert.equal(inst.status, 0, inst.stderr);
   const instJson = JSON.parse(inst.stdout);
   assert.ok(instJson.skillCount >= 20);
@@ -138,9 +138,10 @@ test('step 11: managed CLAUDE.md rules block syncs, catches tampering, preserves
   assert.equal(existsSync(join(skillDir, 'opencode/commands/work.md')), true);
   assert.equal(existsSync(join(skillDir, 'codex/skills/work/SKILL.md')), true);
   assert.equal(existsSync(join(skillDir, 'antigravity/skills/work/SKILL.md')), true);
+  assert.equal(existsSync(join(skillDir, 'pi/skills/work/SKILL.md')), true);
 
   // Second run is idempotent (0 written)
-  const inst2 = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity', '--dir', skillDir, '--json'], { cwd: temp, env });
+  const inst2 = runBin(SOURCE_BIN, ['skill', 'install', '--agents', 'claude,codex,opencode,antigravity,pi', '--dir', skillDir, '--json'], { cwd: temp, env });
   assert.equal(inst2.status, 0, inst2.stderr);
   assert.equal(JSON.parse(inst2.stdout).written.length, 0);
 });

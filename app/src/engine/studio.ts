@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
 import { readScene, writeScene, type Style } from '../shared/scene';
+import type { Like } from '../shared/types';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
 const MOST_UNDO = 40;
+const KEPT = /^a\/[\da-f]{16}\.\w+$/;
 /** What can stand beside a drawing. An SVG is only ever shown as a picture, where nothing in it runs. */
 export const KINDS: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf' };
 
@@ -121,7 +123,7 @@ export class Studio {
     try {
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
-        folder: now.project, fonts, shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        folder: now.project, fonts, shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
@@ -164,10 +166,23 @@ export class Studio {
 
   note(id: string, n: Omit<Note, 'id'>) {
     this.version(id, n.version);
-    const text = String(n.text).trim().slice(0, 1000);
+    const like = n.like && this.like(id, n.like);
+    const text = String(n.text).trim().slice(0, 1000) || (like ? 'Make it like this.' : '');
     if (!text) return;
     const d = this.get(id);
-    this.set({ ...d, notes: [...d.notes, { id: randomUUID(), version: n.version, part: String(n.part).slice(0, 80), at: n.at.map(Number), text }] });
+    this.set({ ...d, notes: [...d.notes, { id: randomUUID(), version: n.version, part: String(n.part).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').replaceAll('"', "'").trim().slice(0, 80), at: n.at.map(Number), text, ...(like ? { like } : {}) }] });
+  }
+  /** What someone shows as an example, with only what belongs in it. */
+  private like(id: string, l: Like): Like {
+    // of a sound only what was measured is kept, so its file can be left out
+    if (l.file && (!KEPT.test(l.file) || !existsSync(join(this.folder, id, l.file)))) throw Error('What you showed isn’t there anymore. Add it again.');
+    const line = (t: unknown, most: number) => String(t).replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, most);
+    return { file: l.file, name: line(l.name, 80), take: l.take.slice(0, 8).map((t) => line(t, 40)), measured: line(l.measured, 400) };
+  }
+  /** Null for what isn't a picture: of a sound the agent only gets what was measured. */
+  private async picture(id: string, address: string): Promise<Shot | null> {
+    const { bytes, kind } = await this.kept(id, address.slice(2)).catch(() => { throw Error('What you showed isn’t there anymore. Remove that note and add it again.'); });
+    return !kind.startsWith('image/') || kind.includes('svg') ? null : { data: bytes.toString('base64'), mimeType: kind };
   }
   unnote(id: string, note: string) { const d = this.get(id); this.set({ ...d, notes: d.notes.filter((n) => n.id !== note) }); }
 

@@ -1,4 +1,4 @@
-import { act, READY, readScene, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
+import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -8,7 +8,7 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 import type { Advice, Advised, Agent, Card, Extra, Local, Model, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
 import { formatJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 import { extrasIn } from './asking';
-import { patch, type Drawer } from './draw';
+import { patch, type Drawer, type DrawWork } from './draw';
 import { advise } from './health';
 import { isPointed } from './pointed';
 import { LOOKS, STOP } from './practice-start';
@@ -182,16 +182,18 @@ export function practiceDrawer(pace = 1100): Drawer {
     w.doing('Changing it');
     await rest();
     if (w.stop.signal.aborted) return;
-    if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes.flatMap((n) => n.at?.[0] ?? [])) }); return; }
+    if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes) }); return; }
     await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
   };
 }
 
 /** In practice each thing with a note grows and turns, so you see that it was done. Without notes the light gets warmer. */
-function noted(text: string, ids: number[]): string {
+function noted(text: string, notes: DrawWork['notes']): string {
   let s = readScene(text);
+  const ids = notes.flatMap((n) => n.at?.[0] ?? []).filter((id) => !roomPart(id));
+  for (const n of notes) { const part = roomPart(n.at?.[0] ?? 1), colour = /#[\da-f]{6}/.exec(n.like?.measured ?? '')?.[0] ?? '#7a5233'; if (part) s = act(s, { do: 'room', part, to: `like-${colour.slice(1)}`, own: stuff('As in your picture', colour, { grain: part === 'floor' ? 'wood' : 'none' }) }); }
   for (const id of ids) s = act(act(s, { do: 'size', id, by: 1.25 }), { do: 'turn', id, by: 20 });
-  if (!ids.length) for (const key of Object.keys(s.effects)) if (s.effects[key]!.kind === 'glow') s = act(s, { do: 'effect', key, set: { colour: '#ff9d4d', amount: 0.9 } });
+  if (!notes.length) for (const key of Object.keys(s.effects)) if (s.effects[key]!.kind === 'glow') s = act(s, { do: 'effect', key, set: { colour: '#ff9d4d', amount: 0.9 } });
   return writeScene(s);
 }
 const part = (form: Form, size: Three, at: Three, material: string, turn: Three = [0, 0, 0]): Part => ({ form, size, at, turn, material });

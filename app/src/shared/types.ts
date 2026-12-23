@@ -1,6 +1,6 @@
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { Found, From } from './found';
-import type { Style } from './scene';
+import type { Scene, Style } from './scene';
 import type { PhoneOpened, PhoneState } from './phone';
 import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
@@ -355,7 +355,14 @@ export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: st
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing. */
-export interface Note { id: string; version: string; part: string; at: number[]; text: string }
+export interface Note { id: string; version: string; part: string; at: number[]; text: string; like?: Like }
+/**
+ * Something the person showed: "make it like this". `file`: its address beside the drawing, or empty when only what was measured is kept. `take`: what to take over from it, in the words
+ * they chose from. `measured`: what the program measured in it, in words, such as the colours of a picture.
+ */
+export interface Like { file: string; name: string; take: string[]; measured: string }
+/** Something from a scene that is kept, to use again in any scene. The scene holds only that one thing, or a ball that wears the material. */
+export interface KeptPiece { id: string; name: string; what: 'thing' | 'material'; at: number; scene: Scene }
 /** `from`: the version it goes on from. */
 export interface Round { id: string; asked: string; three: boolean; from?: string; versions: Version[] }
 export interface Drawing {
@@ -868,7 +875,14 @@ export interface Api {
     /** `style`: of a 3D scene; left out, the agent takes the one that fits the app. `own`: the id of one of the person's own kinds. */
     make(project: string, shape: Shape, words: string, style?: Style, own?: string): Promise<string>;
     /** Ready-made models that fit these words. */
-    models(words: string, from?: From): Promise<Found[]>;
+    models(words: string, from?: From, what?: Found['what']): Promise<Found[]>;
+    /** Puts a picture the person shows beside a drawing, and gives back its address there. */
+    show(id: string, jpg: Uint8Array): Promise<string>;
+    /** What was kept from scenes, the newest first. */
+    kept(): Promise<KeptPiece[]>;
+    /** Keeps one thing of a scene, by its number, or one material, by the name it has in there. */
+    keep(scene: string, what: KeptPiece['what'], key: string): Promise<KeptPiece[]>;
+    unkeep(id: string): Promise<KeptPiece[]>;
     kinds(): Promise<OwnKind[]>;
     dropKind(id: string): Promise<OwnKind[]>;
     /** Goes on from a version, with the words and the notes on it: one changed version, or three new ones. */

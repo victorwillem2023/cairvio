@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { Drawing, OwnKind, Project, Shape, Version } from '../shared/types';
+import type { Drawing, OwnKind, Project, Shape, Version, Like } from '../shared/types';
 import type { Style } from '../shared/scene';
 import type { Do, Move, Piece, Told, Touched } from '../main/touch';
 import { Composer } from './Composer';
 import { FromApp } from './FromApp';
 import { filmOf } from './film';
 import { Icon } from './Icon';
+import { TAKES } from '../shared/like';
 import { Ask, leaveNote, Notes, said } from './Notes';
 import { Stage, viewOf } from './Stage';
 
@@ -271,7 +272,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
       </div>
       <aside className="side-of" aria-label="Change it">
         {part ? <Part key={part.at.join()} part={part} colours={colours} drawing={drawing} act={act} onClose={() => { setPart(null); all({ do: 'pick', at: null }); }}
-          onNote={(text, go) => leaveNote(d, { version: v.id, part: part.name, at: part.at, text }, go, onTrouble)} />
+          d={d} onTrouble={onTrouble} onNote={(text, go, like) => leaveNote(d, { version: v.id, part: part.name, at: part.at, text, ...(like ? { like } : {}) }, go, onTrouble)} />
           : <div className="words"><strong>{v.name}</strong><p className="soft">{v.idea}</p><p className="soft">Click a part to change it.</p></div>}
         {!part && (colours.length > 0 || whole.corners || whole.spaces) && (
           <div className="part-of">
@@ -305,7 +306,7 @@ function hex(value: string): string {
   return /^#[\da-f]{6}$/i.test(pen.fillStyle) ? pen.fillStyle : '#808080';
 }
 
-function Part({ part, colours, drawing, act, onNote, onClose }: { part: Touched; colours: { name: string; value: string }[]; drawing: boolean; act: (m: Do) => void; onNote: (text: string, go: boolean) => void; onClose: () => void }) {
+function Part({ d, part, colours, drawing, act, onNote, onTrouble, onClose }: { d: Drawing; onTrouble: (why: string) => void; part: Touched; colours: { name: string; value: string }[]; drawing: boolean; act: (m: Do) => void; onNote: (text: string, go: boolean, like?: Like) => void; onClose: () => void }) {
   const [words, setWords] = useState(part.text ?? '');
   useEffect(() => setWords(part.text ?? ''), [part.text]);
   const { at } = part;
@@ -313,7 +314,7 @@ function Part({ part, colours, drawing, act, onNote, onClose }: { part: Touched;
   return (
     <div className="part-of">
       <h2><span className="name">{part.name}</span><button className="tool" onClick={onClose} aria-label="Let go of this part"><Icon name="close" size={14} /></button></h2>
-      <Ask drawing={drawing} onNote={onNote} />
+      <Ask d={d} drawing={drawing} takes={TAKES.page} onNote={onNote} onTrouble={onTrouble} />
       <h3>Or do it yourself</h3>
       {part.text !== null && <input value={words} aria-label="Words" onChange={(e) => setWords(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') keep(); }} />}
       {colours.length > 0 && <div className="paints" role="group" aria-label="Colour">{colours.map((c) => <button key={c.name} style={{ background: c.value }} aria-label={plain(c.name)} title={plain(c.name)} onClick={() => act({ do: 'colour', at, value: `var(${c.name})` })} />)}</div>}

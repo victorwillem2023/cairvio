@@ -20,7 +20,7 @@ export interface Around { /** The program's own folder. */ data: string; kept: K
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
 const KNOWN = 'kinds.json';
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN, 'kept'];
 
 /** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
 const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');

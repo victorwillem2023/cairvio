@@ -35,7 +35,7 @@ test('what is backed up on one computer comes back on another, where the project
   const claude = join(a.env.CLAUDE_CONFIG_DIR, 'projects', a.project.replace(/[^a-z0-9]/gi, '-'));
   put(join(claude, `${ID}.jsonl`), 'said'); put(join(claude, `${OTHER}.jsonl`), 'not from here');
   put(join(a.env.CODEX_HOME, `sessions/2026/12/01/rollout-2026-12-01T10-00-00-${OLD}.jsonl`), 'codex said');
-  put(join(a.data, 'studio/d1.json'), '{}'); put(join(a.data, 'Cache/big'), 'x');
+  put(join(a.data, 'studio/d1.json'), '{}'); put(join(a.data, 'kept/k1.json'), '{}'); put(join(a.data, 'Cache/big'), 'x');
   expect(await a.on(() => backUp(folder, 'PC a1b2', a.around()))).toEqual({ missed: [] });
   const from = (await backupsIn(folder))[0]!.from;
   expect(existsSync(join(from, 'app/Cache'))).toBe(false);
@@ -50,6 +50,7 @@ test('what is backed up on one computer comes back on another, where the project
   expect(readFileSync(join(b.env.CLAUDE_CONFIG_DIR, 'projects', b.project.replace(/[^a-z0-9]/gi, '-'), `${ID}.jsonl`), 'utf8')).toBe('said');
   expect(existsSync(join(b.env.CODEX_HOME, `sessions/2026/12/01/rollout-2026-12-01T10-00-00-${OLD}.jsonl`))).toBe(true);
   expect(existsSync(join(b.data, 'studio/d1.json'))).toBe(true);
+  expect(existsSync(join(b.data, 'kept/k1.json'))).toBe(true);
   expect(await b.on(() => cairvio(b.project, ['board', '--list']))).toContain('Shorter walks');
 }, 60_000);
 

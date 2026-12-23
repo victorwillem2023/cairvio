@@ -34,6 +34,10 @@ export interface Scene {
   last: number;
 }
 
+/** The floor and the walls of the room can be pointed at like a thing. They have the numbers no thing has. */
+export const FLOOR = 0, WALLS = -1;
+export const roomPart = (id: number): 'floor' | 'walls' | null => (id === FLOOR ? 'floor' : id === WALLS ? 'walls' : null);
+
 export const FORMS: Form[] = ['box', 'cylinder', 'cone', 'shade', 'ball', 'ring'];
 export const GRAINS: Grain[] = ['none', 'wood', 'cloth', 'stone'];
 export const STYLES: Style[] = ['soft', 'cartoon', 'real'];
@@ -145,23 +149,43 @@ export type Act =
   /** Puts one more of a blueprint in the scene. */
   | { do: 'place'; blueprint: string }
   | { do: 'does'; blueprint: string; text: string }
-  /** Every part of the blueprint that has the one material gets the other. */
-  | { do: 'dress'; blueprint: string; from: string; to: string }
+  /** Every part of the blueprint that has the one material gets the other. `own`: what that material is, when the scene doesn't have it yet. */
+  | { do: 'dress'; blueprint: string; from: string; to: string; own?: Material }
+  | { do: 'room'; part: 'floor' | 'walls'; to: string; own?: Material }
+  /** The first thing of another scene comes in, with everything it is made of. */
+  | { do: 'bring'; scene: Scene }
   /** Another ready-made model in the place of the one a blueprint has. */
   | { do: 'swap'; blueprint: string; model: { from: From; name: string; title: string } }
   /** One surface of a model gets another colour or material; both null is as its maker made it. */
-  | { do: 'surface'; blueprint: string; surface: string; tint: string | null; material: string | null }
+  | { do: 'surface'; blueprint: string; surface: string; tint: string | null; material: string | null; own?: Material }
   | { do: 'material'; key: string; set: Partial<Material> }
   | { do: 'effect'; key: string; set: Partial<Effect> };
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
+/** Which materials a scene really shows. */
+const usedIn = (s: Scene) => new Set([s.room?.floor, s.room?.walls, ...Object.values(s.blueprints).flatMap((b) => [...b.parts.map((p) => p.material), ...Object.values(b.model?.changed ?? {}).map((c) => c.material)])]);
+/** The name something gets when it comes in: its own, unless something else has that already. */
+export function nameFor(all: Record<string, unknown>, key: string, what: unknown): string {
+  let name = key;
+  for (let i = 2; Object.hasOwn(all, name) && JSON.stringify(all[name]) !== JSON.stringify(what); i++) name = `${key.slice(0, 36)}-${i}`;
+  return name;
+}
+
 /** The scene after one change by hand. The scene it was stays as it is. A change that would break it throws. */
 export function act(s: Scene, a: Act): Scene {
   const thing = (how: (t: Thing) => Thing): Scene => ({ ...s, things: s.things.map((t) => ('id' in a && t.id === a.id ? how(t) : t)) });
   const more = (t: Omit<Thing, 'id'>): Scene => ({ ...s, last: s.last + 1, things: [...s.things, { ...t, id: s.last + 1 }] });
-  const comes = (key: string) => (!Object.hasOwn(s.materials, key) && Object.hasOwn(READY, key) ? { [key]: READY[key]! } : {});
+  /** The scene with another material in one place. One that came from elsewhere and is no longer used goes, so they don't pile up. */
+  const wears = (to: string, own: Material | undefined, was: string | null | undefined, put: (s: Scene, to: string) => Scene): Scene => {
+    const comes = own ?? (Object.hasOwn(READY, to) && !Object.hasOwn(s.materials, to) ? READY[to] : undefined), key = comes ? nameFor(s.materials, to, comes) : to;
+    const next = put(comes ? { ...s, materials: { ...s.materials, [key]: comes } } : s, key);
+    const old = was && was !== key && Object.hasOwn(next.materials, was) ? next.materials[was]! : null;
+    if (!old || !(old.photo || Object.hasOwn(READY, was!) || was!.startsWith('kept-')) || usedIn(next).has(was!)) return next;
+    const { [was!]: _gone, ...materials } = next.materials;
+    return { ...next, materials };
+  };
   const next = ((): Scene => {
     switch (a.do) {
       case 'size': return thing((t) => ({ ...t, scale: round(clamp(t.scale * a.by, 0.05, 20)) }));
@@ -173,14 +197,20 @@ export function act(s: Scene, a: Act): Scene {
       case 'place': return more({ blueprint: a.blueprint, at: [0, 0, 0], turn: 0, scale: 1, on: true });
       case 'dress': {
         const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null;
-        return b ? { ...s, materials: { ...s.materials, ...comes(a.to) }, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, parts: b.parts.map((p) => (p.material === a.from ? { ...p, material: a.to } : p)) } } } : s;
+        return b ? wears(a.to, a.own, a.from, (n, to) => ({ ...n, blueprints: { ...n.blueprints, [a.blueprint]: { ...b, parts: b.parts.map((p) => (p.material === a.from ? { ...p, material: to } : p)) } } })) : s;
+      }
+      case 'room': return s.room ? wears(a.to, a.own, s.room[a.part], (n, to) => ({ ...n, room: { ...s.room!, [a.part]: to } })) : s;
+      case 'bring': {
+        const { scene, key } = joined(s, a.scene);
+        return { ...scene, last: scene.last + 1, things: [...scene.things, { id: scene.last + 1, blueprint: key, at: [0, 0, 0], turn: 0, scale: a.scene.things[0]!.scale, on: true }] };
       }
       case 'swap': { const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null; return b ? { ...s, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, model: { ...a.model, changed: {} } } } } : s; }
       case 'surface': {
         const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null;
         if (!b?.model) return s;
-        const { [a.surface]: _was, ...rest } = b.model.changed, changed = a.tint || a.material ? { ...rest, [a.surface]: { tint: a.tint, material: a.material } } : rest;
-        return { ...s, materials: { ...s.materials, ...(a.material ? comes(a.material) : {}) }, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, model: { ...b.model, changed } } } };
+        const model = b.model, { [a.surface]: was, ...rest } = model.changed;
+        const put = (n: Scene, material: string | null): Scene => ({ ...n, blueprints: { ...n.blueprints, [a.blueprint]: { ...b, model: { ...model, changed: a.tint || material ? { ...rest, [a.surface]: { tint: a.tint, material } } : rest } } } });
+        return a.material ? wears(a.material, a.own, was?.material, put) : put(s, null);
       }
       case 'does': return Object.hasOwn(s.blueprints, a.blueprint) ? { ...s, blueprints: { ...s.blueprints, [a.blueprint]: { ...s.blueprints[a.blueprint]!, does: a.text } } } : s;
       case 'material': return Object.hasOwn(s.materials, a.key) ? { ...s, materials: { ...s.materials, [a.key]: { ...s.materials[a.key]!, ...a.set } } } : s;
@@ -188,6 +218,43 @@ export function act(s: Scene, a: Act): Scene {
     }
   })();
   return readScene(writeScene(next));
+}
+
+/** One thing with only what it is made of, as a scene of its own. */
+export function alone(s: Scene, id: number): Scene {
+  const thing = s.things.find((t) => t.id === id);
+  if (!thing) throw Error('This thing isn’t in the scene anymore.');
+  const { blueprint, scale } = thing, b = s.blueprints[blueprint]!;
+  const pick = <T>(all: Record<string, T>, keys: (string | null)[]) => Object.fromEntries(Object.entries(all).filter(([k]) => keys.includes(k)));
+  return readScene(writeScene({
+    style: s.style, room: null, materials: pick(s.materials, [...b.parts.map((p) => p.material), ...Object.values(b.model?.changed ?? {}).map((c) => c.material)]), effects: pick(s.effects, b.effects.map((e) => e.effect)),
+    blueprints: { [blueprint]: b }, things: [{ id: 1, blueprint, at: [0, 0, 0], turn: 0, scale, on: true }], last: 1,
+  }));
+}
+/** Two kept scenes with the same text here show the same thing. */
+export const lookOf = (s: Scene) => JSON.stringify([s.materials, s.effects, s.blueprints, s.things[0]!.scale]);
+/** A material as a scene: a ball that wears it. */
+export const onBall = (m: Material, style: Style): Scene => ({ style, room: null, materials: { it: m }, effects: {}, blueprints: { ball: { name: m.name, does: '', model: null, parts: [{ form: 'ball', size: [0.6, 0.6, 0.6], at: [0, 0, 0], turn: [0, 0, 0], material: 'it' }], effects: [] } }, things: [{ id: 1, blueprint: 'ball', at: [0, 0, 0], turn: 0, scale: 1, on: true }], last: 1 });
+
+/** The first blueprint in use in `other`, put into `s`. What has the same name but is something else gets a name of its own. */
+function joined(s: Scene, other: Scene): { scene: Scene; key: string } {
+  const into = <T>(all: Record<string, T>, more: Record<string, T>) => {
+    const next = { ...all }, names = new Map<string, string>();
+    for (const [k, x] of Object.entries(more)) {
+      const name = nameFor(next, k, x);
+      next[name] = x;
+      names.set(k, name);
+    }
+    return { next, name: (k: string) => names.get(k) ?? k };
+  };
+  const from = other.things[0]!.blueprint, b = other.blueprints[from]!;
+  const materials = into(s.materials, other.materials), effects = into(s.effects, other.effects);
+  const mine: Blueprint = {
+    ...b, parts: b.parts.map((p) => ({ ...p, material: materials.name(p.material) })), effects: b.effects.map((e) => ({ ...e, effect: effects.name(e.effect) })),
+    model: b.model && { ...b.model, changed: Object.fromEntries(Object.entries(b.model.changed).map(([k, c]) => [k, { ...c, material: c.material && materials.name(c.material) }])) },
+  };
+  const blueprints = into(s.blueprints, { [from]: mine });
+  return { scene: { ...s, materials: materials.next, effects: effects.next, blueprints: blueprints.next }, key: blueprints.name(from) };
 }
 
 /** Where a scene is looked at from: around it and above it in degrees, how far, and the spot it looks at. */

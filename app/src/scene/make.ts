@@ -5,9 +5,9 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { From } from '../shared/found';
-import type { Effect, Form, Grain, Material, Scene, Style, Three } from '../shared/scene';
+import { FLOOR, WALLS, type Effect, type Form, type Grain, type Material, type Scene, type Style, type Three } from '../shared/scene';
 
-/** A scene as three.js draws it. `things`: each thing by its number. `tick`: moves what moves, `t` in seconds. */
+/** A scene as three.js draws it. `things`: each thing by its number, and the floor and the walls by theirs. `tick`: moves what moves, `t` in seconds. */
 export interface Made { all: Group; things: Map<number, Group>; tick: (t: number) => void; drop: () => void }
 
 /** What a scene takes from elsewhere, once it is here. Keep one for as long as you show scenes, so nothing is fetched twice. */
@@ -38,6 +38,12 @@ export async function take(s: Scene, taken: Taken, where: (from: From, name: str
       taken.missing.delete(key);
     } catch { taken.missing.add(key); }
   })]);
+}
+/** What a scene needs from elsewhere, by name; `taken` leaves out what is here. */
+export function needs(s: Scene, taken: Taken): Map<string, string> {
+  const models = Object.values(s.blueprints).flatMap((b) => (b.model ? [[`${b.model.from}/${b.model.name}`, b.model.title] as const] : [])).filter(([k]) => !taken.models.has(k));
+  const photos = Object.values(s.materials).flatMap((m) => (m.photo ? [[`${m.photo.from}/${m.photo.name}`, m.name] as const] : [])).filter(([k]) => !taken.photos.has(k));
+  return new Map([...models, ...photos]);
 }
 /** What the maker of a model called its surfaces. */
 export function surfacesOf(model: Group | undefined): string[] {
@@ -233,13 +239,16 @@ export function makeScene(s: Scene, { dark, taken }: { dark: boolean; taken: Tak
       m.receiveShadow = true;
       return m;
     };
+    const room = (id: number, material: string) => { const g = new Group(); g.userData = { material }; things.set(id, g); all.add(g); return g; };
     const floor = plane(s.room.floor, w, d);
     floor.rotation.x = -Math.PI / 2;
-    all.add(floor);
+    room(FLOOR, s.room.floor).add(floor);
+    const walls = room(WALLS, s.room.walls);
     // a wall is seen from inside only, so the one that stands between you and the room is not there
-    for (const [wide, x, z, turn] of [[w, 0, -d / 2, 0], [w, 0, d / 2, 180], [d, -w / 2, 0, 90], [d, w / 2, 0, -90]] as const) { const wall = plane(s.room.walls, wide, h); wall.position.set(x, h / 2, z); wall.rotation.y = MathUtils.degToRad(turn); all.add(wall); }
+    for (const [wide, x, z, turn] of [[w, 0, -d / 2, 0], [w, 0, d / 2, 180], [d, -w / 2, 0, 90], [d, w / 2, 0, -90]] as const) { const wall = plane(s.room.walls, wide, h); wall.position.set(x, h / 2, z); wall.rotation.y = MathUtils.degToRad(turn); walls.add(wall); }
   }
   const tick = (t: number) => { for (const f of ticks) f(t); };
   tick(1.7);
+  for (const id of [FLOOR, WALLS]) things.get(id)?.traverse((o) => { if (o instanceof Mesh) o.userData = { id, material: things.get(id)!.userData.material as string }; });
   return { all, things, tick, drop: () => { for (const x of gone) x.dispose(); } };
 }

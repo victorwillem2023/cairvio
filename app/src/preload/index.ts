@@ -79,7 +79,11 @@ const api: Api = {
   studio: {
     list: (project) => ipcRenderer.invoke('studio', project),
     make: (project, shape, words, style, own) => ipcRenderer.invoke('studio-make', project, shape, words, style, own),
-    models: (words, from) => ipcRenderer.invoke('studio-models', words, from),
+    models: (words, from, what) => ipcRenderer.invoke('studio-models', words, from, what),
+    show: (id, jpg) => ipcRenderer.invoke('studio-show', id, jpg),
+    kept: () => ipcRenderer.invoke('studio-kept'),
+    keep: (scene, what, key) => ipcRenderer.invoke('studio-keep', scene, what, key),
+    unkeep: (id) => ipcRenderer.invoke('studio-unkeep', id),
     kinds: () => ipcRenderer.invoke('kinds'),
     dropKind: (id) => ipcRenderer.invoke('kind-drop', id),
     again: (id, version, words, three) => ipcRenderer.invoke('studio-again', id, version, words, three),

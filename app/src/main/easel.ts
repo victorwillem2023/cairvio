@@ -9,6 +9,8 @@ import { touch } from './touch';
 import scenePage from 'virtual:scene-page';
 
 export const DRAWING = 'cairvio-drawing';
+/** The place in that address of what was kept from scenes, instead of a drawing. */
+export const SHELF = 'shelf';
 const MODEL_KINDS: Record<string, string> = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', jpg: 'image/jpeg', png: 'image/png' };
 /** Has to be said before the program is ready. */
 export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ scheme: DRAWING, privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } }]);

@@ -1,10 +1,10 @@
 import { Box3, Box3Helper, Color, MathUtils, PerspectiveCamera, Plane, Raycaster, Scene as World, Spherical, Vector2, Vector3, WebGLRenderer, type Object3D } from 'three';
-import { act, type Act, readScene, readView, type Scene, type SceneDo, type SceneTold, type View } from '../shared/scene';
+import { act, type Act, roomPart, readScene, readView, type Scene, type SceneDo, type SceneTold, type View } from '../shared/scene';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { N8AOPass } from 'n8ao';
-import { lightsFor, makeScene, nothingYet, surfacesOf, take, type Made } from './make';
+import { lightsFor, makeScene, needs, nothingYet, surfacesOf, take, type Made } from './make';
 
 /**
  * The page a scene is shown in: the only script that runs there. It draws the scene, tells the window what was clicked, and does the
@@ -17,22 +17,23 @@ const still = asked.has('still');
 async function start() {
   let scene: Scene = readScene(document.getElementById('scene')!.textContent!);
   let dark = asked.has('dark'), chosen: number | null = null, notes: { n: number; id: number }[] = [];
-  const draw = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: still });
-  draw.setPixelRatio(Math.min(2, devicePixelRatio));
-  document.body.append(draw.domElement);
-  const world = new World(), eye = new PerspectiveCamera(38, 1, 0.05, 600);
-  const lights = lightsFor(draw, world);
   const taken = nothingYet(), fetched = (s: Scene) => take(s, taken, (from, name, file) => new URL(`m/${from}/${name}/${file}`, location.href).href);
   const surfaces = () => Object.fromEntries(Object.entries(scene.blueprints).flatMap(([k, b]) => (b.model ? [[k, surfacesOf(taken.models.get(`${b.model.from}/${b.model.name}`))]] : [])));
   // the scene comes up with what is there; what takes longer stands in it as a plain box until it comes
   const all = fetched(scene);
   let complete = false;
   await Promise.race([all.then(() => { complete = true; }), new Promise((r) => setTimeout(r, still ? 20_000 : 4000))]);
+  // only now, because a browser keeps just so many of these at once
+  const draw = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: still });
+  draw.setPixelRatio(Math.min(2, devicePixelRatio));
+  document.body.append(draw.domElement);
+  const world = new World(), eye = new PerspectiveCamera(38, 1, 0.05, 600);
+  const lights = lightsFor(draw, world);
   let made: Made = makeScene(scene, { dark, taken });
   world.add(made.all);
 
   /** The box around a thing: its parts, not the light and smoke that come from it. */
-  const boxOf = (t: Object3D, b = new Box3()) => { t.updateWorldMatrix(true, true); t.traverse((part) => { if (part.userData.id) b.expandByObject(part); }); return b; };
+  const boxOf = (t: Object3D, b = new Box3()) => { t.updateWorldMatrix(true, true); t.traverse((part) => { if (part.userData.id !== undefined) b.expandByObject(part); }); return b; };
   const whole = () => { const b = new Box3(); for (const t of made.things.values()) boxOf(t, b); if (scene.room) { const [w, h, d] = scene.room.size; b.union(new Box3(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2))); } return b; };
   // the soft dark where things meet, which says that they stand on something
   const passes = new EffectComposer(draw), corners = new N8AOPass(world, eye, innerWidth, innerHeight);
@@ -109,45 +110,87 @@ async function start() {
   let fresh = true;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const moves = () => !calm.matches && scene.things.some((t) => t.on && scene.blueprints[t.blueprint]!.effects.some((e) => scene.effects[e.effect]!.kind !== 'glow'));
-  draw.setAnimationLoop((ms) => { if (moves()) made.tick(1.7 + ms / 1000); else if (!fresh) return; fresh = false; paint(); });
+  // without a good graphics card one picture can take long; then what moves by itself goes slower, so the rest of the window isn't held up
+  let rest = 0, last = 0, tries = 3;
+  draw.setAnimationLoop((ms) => {
+    const go = moves() && ms - last >= rest;
+    if (go) made.tick(1.7 + ms / 1000); else if (!fresh) return;
+    fresh = false;
+    if (go) last = ms;
+    const began = performance.now();
+    paint();
+    if (go && tries > 0) {
+      tries--;
+      const gl = draw.getContext();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // waits until it is really drawn
+      const took = performance.now() - began;
+      if (!tries) rest = took > 30 ? took * 5 : 0;
+    }
+  });
 
   const show = () => { world.remove(made.all); made.drop(); made = makeScene(scene, { dark, taken }); world.add(made.all); if (chosen !== null && !made.things.has(chosen)) choose(null, null); light(); mark(); fresh = true; };
   const choose = (id: number | null, material: string | null, surface: string | null = null) => { chosen = id; mark(); fresh = true; tell({ cairvio: 'chosen', id, material, surface }); };
-  /** A swap waits for its model first; what the person does meanwhile goes on, and the last swap of a blueprint wins. */
-  const swaps = new Map<string, number>();
-  const swap = async (what: Act & { do: 'swap' }) => {
-    const mine = (swaps.get(what.blueprint) ?? 0) + 1, { title, from, name } = what.model;
-    swaps.set(what.blueprint, mine);
-    tell({ cairvio: 'fetching', what: title });
-    try { await fetched(act(scene, what)); } catch { /* the change itself says what is wrong */ }
-    if (swaps.get(what.blueprint) !== mine) return;
-    swaps.delete(what.blueprint);
-    if (!swaps.size) tell({ cairvio: 'fetching', what: null });
-    if (taken.missing.has(`${from}/${name}`)) tell({ cairvio: 'trouble', why: `${title} couldn’t be fetched. Check your internet and try again.` }); else doIt(what);
+  /** The nearest place to the middle where a thing stands free. A rug under it is no trouble. */
+  const free = (s: Scene, id: number): Scene => {
+    const mine = boxOf(made.things.get(id)!), size = s.room?.size;
+    const others = [...made.things].filter(([k]) => k !== id && !roomPart(k)).map(([, t]) => boxOf(t)).filter((b) => b.max.y - b.min.y > 0.08);
+    for (let r = 0; r <= 10; r += 0.4) {
+      for (let i = 0; i < (r ? 12 : 1); i++) {
+        const x = r * Math.cos((i * Math.PI) / 6), z = r * Math.sin((i * Math.PI) / 6), b = mine.clone().translate(new Vector3(x, 0, z));
+        if (size && (b.min.x < -size[0] / 2 || b.max.x > size[0] / 2 || b.min.z < -size[2] / 2 || b.max.z > size[2] / 2)) continue;
+        if (!others.some((o) => o.intersectsBox(b))) return act(s, { do: 'put', id, at: [x, 0, z] });
+      }
+    }
+    return s;
   };
-  const hand = (what: Act) => { if (what.do === 'swap') void swap(what); else doIt(what); };
-  const doIt = (what: Act) => {
+  /** What arrives while the person drags waits until they let go. */
+  const later: (() => void)[] = [];
+  const calmly = (run: () => void) => { if (from) later.push(run); else run(); };
+  /** What needs something from elsewhere waits for it; what the person does meanwhile goes on, and the last choice for one place wins. */
+  const coming = new Map<string, number>();
+  let turn = 0;
+  const placeOf = (what: Act) => (what.do === 'swap' ? `model ${what.blueprint}` : what.do === 'room' ? what.part : what.do === 'material' ? `material ${what.key}` : what.do === 'dress' ? `dress ${what.blueprint} ${what.from}` : what.do === 'surface' ? `surface ${what.blueprint} ${what.surface}` : `${what.do} ${turn}`);
+  const hand = (what: Act) => {
+    let next: Scene;
+    try { next = act(scene, what); } catch { doIt(what); return; /* says what is wrong */ }
+    const here = needs(scene, taken), fetch = [...needs(next, taken)].filter(([k]) => !here.has(k)), mine = ++turn, place = placeOf(what), was = chosen;
+    // a choice that needs nothing also wins from one that is still on its way
+    if (!fetch.length) { if (coming.delete(place) && !coming.size) tell({ cairvio: 'fetching', what: null }); doIt(what); return; }
+    coming.set(place, mine);
+    tell({ cairvio: 'fetching', what: fetch.map(([, title]) => title).join(', ') });
+    void fetched(next).then(() => calmly(() => {
+      if (coming.get(place) !== mine) return;
+      coming.delete(place);
+      if (!coming.size) tell({ cairvio: 'fetching', what: null });
+      const gone = fetch.find(([k]) => taken.missing.has(k));
+      if (gone) tell({ cairvio: 'trouble', why: `${gone[1]} couldn’t be fetched. Check your internet and try again.` }); else doIt(what, chosen === was);
+    }));
+  };
+  /** `pick`: a thing that comes in is chosen, unless the person went on with something else while it was on its way. */
+  const doIt = (what: Act, pick = true) => {
     let next: Scene;
     try { next = act(scene, what); } catch (e) { tell({ cairvio: 'trouble', why: e instanceof Error ? e.message : 'That didn’t work.' }); return; }
     scene = next;
-    if (what.do === 'copy' || what.do === 'place') chosen = scene.things.at(-1)!.id;
+    const comes = what.do === 'copy' || what.do === 'place' || what.do === 'bring', id = scene.things.at(-1)!.id;
+    if (comes && pick) chosen = id;
     show();
+    if (comes && what.do !== 'copy') { scene = free(scene, id); show(); }
     tell({ cairvio: 'scene', scene, changed: true, surfaces: surfaces() });
-    if (what.do === 'copy' || what.do === 'place') choose(chosen, null);
+    if (comes && pick) choose(id, null);
   };
 
   const canvas = draw.domElement, ray = new Raycaster(), spot = new Vector2();
-  const under = (e: PointerEvent) => { ray.setFromCamera(spot.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), eye); return ray.intersectObjects([...made.things.values()], true).find((h) => h.object.userData.id); };
+  const under = (e: PointerEvent) => { ray.setFromCamera(spot.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), eye); return ray.intersectObjects([...made.things.values()], true).find((h) => h.object.userData.id !== undefined); };
   let from: { x: number; y: number; button: number; far: boolean; view: View; hit: ReturnType<typeof under>; grip: { plane: Plane; off: Vector3 } | null } | null = null;
   const said = () => tell({ cairvio: 'view', view });
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
-    const hit = under(e), t = hit && hit.object.userData.id === chosen && e.button === 0 ? made.things.get(chosen!) : undefined;
+    const hit = under(e), t = hit && hit.object.userData.id === chosen && !roomPart(chosen!) && e.button === 0 ? made.things.get(chosen!) : undefined;
     const plane = hit && new Plane(new Vector3(0, 1, 0), -hit.point.y);
     from = { x: e.clientX, y: e.clientY, button: e.button, far: false, view, hit, grip: t && plane ? { plane, off: t.position.clone().sub(hit.point) } : null };
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!from) { canvas.style.cursor = under(e) ? 'pointer' : 'grab'; return; }
+    if (!from) { const over = under(e); canvas.style.cursor = over && !roomPart(over.object.userData.id as number) ? 'pointer' : 'grab'; return; }
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     if (!from.far && Math.hypot(dx, dy) < 5) return;
     from.far = true;
@@ -169,6 +212,7 @@ async function start() {
     if (!far) choose(hit ? hit.object.userData.id as number : null, hit ? hit.object.userData.material as string | null : null, hit ? hit.object.userData.surface as string ?? null : null);
     else if (grip && chosen !== null) hand({ do: 'put', id: chosen, at: made.things.get(chosen)!.position.toArray() });
     else said();
+    for (const run of later.splice(0)) run();
   };
   canvas.addEventListener('pointerup', let_go);
   canvas.addEventListener('pointercancel', let_go);
@@ -179,7 +223,7 @@ async function start() {
     const turn = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, 5], ArrowDown: [0, -5] }[e.key];
     if (turn) { view = { ...view, around: view.around + turn[0]!, above: Math.min(88, Math.max(3, view.above + turn[1]!)) }; look(); fresh = true; said(); e.preventDefault(); }
     else if (e.key === 'Escape') choose(null, null);
-    else if (chosen !== null && (e.key === 'Delete' || e.key === 'Backspace')) hand({ do: 'remove', id: chosen });
+    else if (chosen !== null && !roomPart(chosen) && (e.key === 'Delete' || e.key === 'Backspace')) hand({ do: 'remove', id: chosen });
   });
   addEventListener('message', (e: MessageEvent) => {
     if (e.source !== window.parent) return;
@@ -191,10 +235,10 @@ async function start() {
   });
   tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() });
   if (!complete) tell({ cairvio: 'fetching', what: 'the models' });
-  void all.then(() => {
-    if (!complete) { show(); tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() }); if (!swaps.size) tell({ cairvio: 'fetching', what: null }); }
+  void all.then(() => calmly(() => {
+    if (!complete) { show(); tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() }); if (!coming.size) tell({ cairvio: 'fetching', what: null }); }
     if (taken.missing.size) tell({ cairvio: 'trouble', why: 'Some models couldn’t be fetched. Check your internet and open this again.' });
-  });
+  }));
 }
 
 start().catch(() => {

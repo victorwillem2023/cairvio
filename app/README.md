@@ -132,6 +132,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   that can't reach the web either. Before the agent builds a thing from shapes it looks for a ready-made one (`src/engine/models.ts`):
   KayKit's cartoony furniture comes with the program (`models/kaykit`), and models and photographed surfaces of Poly Haven are fetched
   the first time a scene uses them, by name only, and then stay on this computer. All of it is CC0: free to use, change and sell. "Build this" hands the session the scene, two pictures and the code that made its things and its light.
+- **"Make it like this" goes with a note.** A note can carry an example (`Like` in `src/shared/types.ts`): a picture beside the
+  drawing, or only what was measured in it, plus what to take over. The window reads it (`Ask` in `src/renderer/Notes.tsx`), so a
+  photo loses the place where it was taken. The agent sees it with its tool `look`, and small pictures of the materials it finds.
+- **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
+  Each is a small scene of its own, so it is checked and shown the same way.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

@@ -6,7 +6,7 @@ import { renamed } from './rename';
 import type { Found, From } from '../shared/found';
 import type { Scene } from '../shared/scene';
 
-const API = 'https://api.polyhaven.com', FILES = 'dl.polyhaven.org';
+const API = 'https://api.polyhaven.com', FILES = 'dl.polyhaven.org', THUMBS = 'cdn.polyhaven.com';
 /** Poly Haven asks each program to say who it is. */
 const WHO = { 'user-agent': 'Cairvio/1.0' };
 const NAME = /^[a-z0-9][\w-]{0,79}$/i, PATH = /^[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*){0,3}$/;
@@ -19,6 +19,8 @@ export const SURFACE = { 'colour.jpg': 'Diffuse', 'rough.jpg': 'Rough', 'relief.
 type Listed = Record<string, { name?: string; description?: string; tags?: string[]; categories?: string[]; dimensions?: number[]; type?: number }>;
 interface File { url: string; md5: string; size: number; include?: Record<string, File> }
 type What = Found['what'];
+/** What a picture is by its first letters, whatever its name says. */
+const kindOf = (b: Buffer) => (b.subarray(1, 4).toString('latin1') === 'PNG' ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null);
 
 /** What a scene takes from elsewhere. */
 export function takenIn(s: Scene): { from: From; name: string; what: What }[] {
@@ -57,6 +59,16 @@ export class Models {
       }
     }
     return scored.sort((a, b) => b.score - a.score).slice(0, 12).map((x) => x.f);
+  }
+
+  /** Small pictures of surfaces, to compare with a real one. One that doesn't come is left out. */
+  async pictures(names: string[]): Promise<{ name: string; data: string; mimeType: string }[]> {
+    const all = await Promise.all(names.filter((n) => NAME.test(n)).map(async (name) => {
+      const bytes = await this.ask(`https://${THUMBS}/asset_img/thumbs/${name}.png?width=256&height=256`, 20_000, async (r) => Buffer.from(await r.arrayBuffer())).catch(() => null);
+      const kind = bytes && bytes.length < 1 << 20 ? kindOf(bytes) : null;
+      return bytes && kind ? [{ name, data: bytes.toString('base64'), mimeType: kind }] : [];
+    }));
+    return all.flat();
   }
 
   /** Makes sure everything a scene takes from elsewhere is here, and says what isn't there at all. */

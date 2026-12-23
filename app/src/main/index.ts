@@ -73,6 +73,7 @@ import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/start
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
+import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
 import { SOURCES, type From } from '../shared/found';
 import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
@@ -83,7 +84,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
+import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -154,7 +155,9 @@ function lettersOf(project: string): Promise<Fonts> {
 const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
 /** The shelf with ready-made models for 3D scenes. */
 const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
+/** What the person kept from their scenes. */
+const kept = new Keep(join(app.getPath('userData'), 'kept'));
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -700,7 +703,15 @@ handle('made-open', async (id: string, thing: string) => {
 handle('studio', (project: string) => studio.list(known(project)));
 handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
   : studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
-handle('studio-models', (words: string, from?: From) => models.find(String(words), 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
+handle('studio-models', (words: string, from?: From, what?: string) => models.find(String(words), what === 'surface' ? 'surface' : 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
+handle('studio-show', (id: string, jpg: Uint8Array) => {
+  studio.get(id);
+  if (!(jpg instanceof Uint8Array) || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg.length > 12 << 20) throw Error('This picture can’t be shown here.');
+  return studio.keep(id, Buffer.from(jpg), 'jpg');
+});
+handle('studio-kept', () => kept.list());
+handle('studio-keep', (scene: string, what: string, key: string) => { kept.add(readScene(String(scene)), what === 'material' ? 'material' : 'thing', String(key)); return kept.list(); });
+handle('studio-unkeep', (id: string) => { kept.drop(String(id)); return kept.list(); });
 handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
 handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
@@ -1247,7 +1258,7 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
-    serveDrawings({ shape: (id) => studio.get(id).shape, model: (from, name, path) => models.file(from, name, path), html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();

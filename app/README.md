@@ -114,6 +114,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   its own mistakes. Drawings stay in the program's own folder until you press "Build this". They are shown as still pages: no script of
   theirs runs and nothing in them can reach the web. The one script in there is ours (`src/main/touch.ts`), for clicking and changing parts.
   You can also start from a screen of your running app (`src/main/snapshot.ts` copies how it looks, without its scripts), and save parts that move as a film.
+- **A 3D scene is a drawing too.** It has the same rounds, notes and way back as a screen. The scene is a file of plain data
+  (`src/shared/scene.ts`): materials, effects, blueprints made of those, and the things placed from them. Anything else in the file is
+  dropped, so nothing an agent writes there can run. `src/scene/make.ts` draws it with three.js in a page of ours (`src/scene/page.ts`)
+  that can't reach the web either. "Build this" hands the session the scene, two pictures and the code that made its things and its light.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

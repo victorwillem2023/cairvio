@@ -343,11 +343,11 @@ export interface Asking { /** The part of “How it goes” it stands in. */ tab
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
 
-/** What a drawing is for. A screen is shown for a browser and a phone; the others are pictures of one size. */
-export type Shape = 'screen' | 'post' | 'story' | 'banner';
+/** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned; the others are pictures of one size. */
+export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene';
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
-/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child. */
+/** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing. */
 export interface Note { id: string; version: string; part: string; at: number[]; text: string }
 /** `from`: the version it goes on from. */
 export interface Round { id: string; asked: string; three: boolean; from?: string; versions: Version[] }
@@ -854,7 +854,7 @@ export interface Api {
     /** How far the film is, from 0 to 1. */
     onFilm(cb: (done: number) => void): () => void;
     /** Saves it as a picture, where the person says, the way they see it now. */
-    save(id: string, version: string, how: { phone: boolean; dark: boolean }): Promise<boolean>;
+    save(id: string, version: string, how: { phone: boolean; dark: boolean; /** Where a 3D scene is looked at from. */ view?: string }): Promise<boolean>;
     /** Starts a session that builds it. */
     build(id: string, version: string): Promise<string>;
     /** Makes the look of a drawing the style of the app, as a session with a plan first. */

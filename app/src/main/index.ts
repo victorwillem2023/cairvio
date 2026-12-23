@@ -71,6 +71,9 @@ import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/start
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
+import { readView, viewText } from '../shared/scene';
+import makeSource from '../scene/make.ts?raw';
+import sceneSource from '../shared/scene.ts?raw';
 import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
@@ -90,7 +93,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -642,7 +645,7 @@ handle('made-open', async (id: string, thing: string) => {
   return reopen(await lines.catch(() => []), thing);
 });
 handle('studio', (project: string) => studio.list(known(project)));
-handle('studio-make', (project: string, shape: Shape, words: string) => studio.make(known(project), (['post', 'story', 'banner'] as const).find((s) => s === shape) ?? 'screen', String(words)));
+handle('studio-make', (project: string, shape: Shape, words: string) => studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words)));
 handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
 handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
@@ -650,11 +653,12 @@ handle('studio-note', (id: string, note: Omit<Note, 'id'>) => studio.note(id, no
 handle('studio-unnote', (id: string, note: string) => studio.unnote(id, note));
 handle('studio-edit', (id: string, version: string, html: string) => studio.edit(id, version, html));
 handle('studio-undo', (id: string, version: string) => studio.undo(id, version));
-handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean }) => {
+handle('studio-save', async (id: string, version: string, how: { phone: boolean; dark: boolean; view?: string }) => {
   const { name, shape } = studio.get(id);
+  const view = shape === 'scene' ? readView(how.view) : null;
   const to = win && await dialog.showSaveDialog(win, { title: 'Save as a picture', defaultPath: `${fileName(name)}.png`, filters: [{ name: 'Picture', extensions: ['png'] }] });
   if (!to || to.canceled || !to.filePath) return false;
-  writeFileSync(to.filePath, (await photograph(id, version, shape, [SIZES[shape].find((s) => how.phone && s.phone) ?? SIZES[shape][0]!], how.dark === true))[0]!.toPNG());
+  writeFileSync(to.filePath, (await photograph(id, version, shape, [SIZES[shape].find((s) => how.phone && s.phone) ?? SIZES[shape][0]!], how.dark === true, view ? viewText(view) : ''))[0]!.toPNG());
   return true;
 });
 const fileName = (name: string) => name.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'Drawing';
@@ -687,6 +691,7 @@ handle('studio-film-keep', async (id: string, bytes: Uint8Array, kind: 'mp4' | '
 async function filesOf(id: string, version: string) {
   const d = studio.get(id);
   const v = studio.version(id, version);
+  if (d.shape === 'scene') return sceneFilesOf(d, v);
   const [html, [browser, phone]] = await Promise.all([studio.html(id, version), photograph(id, version, d.shape)]);
   const beside = await Promise.all([...new Set([...html.matchAll(/\ba\/([\da-f]{16}\.\w+)/g)].map((m) => m[1]!))].map(async (name) => ({ name, bytes: await studio.kept(id, name).then((k) => k.bytes, () => null) })));
   return (session: string): string[] => {
@@ -702,11 +707,22 @@ async function filesOf(id: string, version: string) {
     return files;
   };
 }
+/** A 3D scene as files: its data, how it looked, and the code that drew it here, so the app can show the very same thing. */
+async function sceneFilesOf(d: Drawing, v: Version) {
+  const [scene, [day], [evening]] = await Promise.all([studio.html(d.id, v.id), photograph(d.id, v.id, 'scene'), photograph(d.id, v.id, 'scene', undefined, true)]);
+  return (session: string): string[] => {
+    const folder = join(notes, session, `scene-${Date.now()}`);
+    mkdirSync(folder, { recursive: true });
+    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first.' };
+    const all: [string, string | Buffer][] = [['scene.json', scene], ['about.json', JSON.stringify(about, null, 2)], ['make.ts', makeSource.replace('../shared/scene', './scene')], ['scene.ts', sceneSource], ['day.png', day!.toPNG()], ['evening.png', evening!.toPNG()]];
+    return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
+  };
+}
 handle('studio-build', async (id: string, version: string) => {
   const d = studio.get(id);
   const files = await filesOf(id, version);
   // its name can come from a page, so it stands in the file and not in the person's words
-  const words = '/work Build the screen I drew in the studio and picked. It is the design to follow, so no other versions of it first.';
+  const words = `/work Build the ${d.shape === 'scene' ? '3D scene I made' : 'screen I drew'} in the studio and picked. It is the design to follow, so no other versions of it first.`;
   return start(d.project, words, null, `Build: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
 handle('studio-taste', async (id: string, version: string) => {
@@ -1158,7 +1174,7 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
-    serveDrawings({ html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ shape: (id) => studio.get(id).shape, html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();

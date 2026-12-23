@@ -959,8 +959,9 @@ handle('app-film', async (id: string, n: number): Promise<string[]> => {
   const now = sessionOf(id).filmed(n);
   if (!now?.test.run) return [];
   const pictures = await films(id).read(filmOf(now.key, n), now.test.run);
+  const gone = !pictures.at(-1) && await films(id).gone(filmOf(now.key, n), now.test.run);
   // the end of it is gone, so it shows nothing anymore; unless a newer one just took its place
-  if (!pictures.at(-1) && sessionOf(id).filmed(n)?.test.run === now.test.run) sessionOf(id).unfilmed(n);
+  if (gone && sessionOf(id).filmed(n)?.test.run === now.test.run) sessionOf(id).unfilmed(n);
   return pictures.map((p) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : ''));
 });
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));

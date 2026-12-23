@@ -41,6 +41,14 @@ describe('the film of a test', () => {
     expect(film.seen(GOOD)).toEqual({ state: 'stuck', steps: 0, why: NO_FILM });
     expect(film.seen({ state: 'bad', steps: 2, why: 'no' })).toMatchObject({ state: 'bad', why: 'no' });
   });
+  it('is gone only when its last picture isn’t there, not when that can’t be read for a moment', async () => {
+    const at = place(), films = new Films(at), run = { ...GOOD, film: 'film-a-0-x' };
+    // a folder in its place can't be read either, on every kind of computer
+    mkdirSync(join(at, run.film, '1.jpg'), { recursive: true });
+    expect([(await films.read('film-a-0', run)).at(-1), await films.gone('film-a-0', run)]).toEqual([null, false]);
+    rmSync(join(at, run.film, '1.jpg'), { recursive: true });
+    expect(await films.gone('film-a-0', run)).toBe(true);
+  });
   it('is no proof anymore once its pictures are gone, and can be watched again', () => {
     const test: TryTest = { name: 'a', page: '/', steps: [], proves: ['p1'], run: GOOD };
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as unknown as Changes], tries: { key: 'c', tests: [test, { ...test, run: { state: 'bad', steps: 1 } }] } }, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0) });

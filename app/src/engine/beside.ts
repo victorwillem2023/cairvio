@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Changes } from '../shared/types';
-import { git } from './changes';
+import { git, inTurn } from './changes';
 
 const WHO = { GIT_AUTHOR_NAME: 'Cairvio', GIT_AUTHOR_EMAIL: 'cairvio@localhost', GIT_COMMITTER_NAME: 'Cairvio', GIT_COMMITTER_EMAIL: 'cairvio@localhost', GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z' };
 
@@ -19,8 +19,12 @@ export async function clashing(project: string, a: Changes, b: Changes): Promise
   const theirs = new Set(filesOf(b).map((f) => f.path));
   const both = filesOf(a).filter((f) => theirs.has(f.path) && !MADE.test(f.path));
   if (!both.length) return [];
-  const [mine, other] = await Promise.all([a, b].map((c) => git(project, ['commit-tree', c.tree, '-p', c.base, '-m', c.topic], WHO).then((s) => s.trim())));
-  const out = await git(project, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', mine!, other!]).catch((e: { code?: number; out?: string }) => (e.code === 1 ? e.out ?? '' : e.code === 129 ? null : ''));
+  const out = await inTurn(project, async () => {
+    const commit = async (c: Changes) => (await git(project, ['commit-tree', c.tree, '-p', c.base, '-m', c.topic], WHO)).trim();
+    const mine = await commit(a), other = await commit(b);
+    return git(project, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', mine, other])
+      .catch((e: { code?: number; out?: string }) => { if (e.code === 1) return e.out ?? ''; if (e.code === 129) return null; throw e; });
+  });
   if (out === null) return fileByFile(project, a, b, both);
   const hit = new Set(out.split('\0').slice(1).filter(Boolean));
   return both.filter((f) => hit.has(f.path)).map((f) => f.name);

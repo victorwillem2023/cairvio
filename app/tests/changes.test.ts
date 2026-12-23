@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clashing } from '../src/engine/beside';
 import { readChanges } from '../src/engine/changes';
 import { practice, practiceSignIn } from '../src/engine/practice';
 import { Session } from '../src/engine/session';
@@ -46,6 +47,23 @@ describe('what a session changed, beside its packages', () => {
     expect(await seen(root)).toEqual(['mine.private', 'src/b.ts']);
     git(root, 'config', 'core.excludesFile', join(home, 'mine', 'rules'));
     expect(await seen(root)).toEqual(['src/b.ts']);
+  });
+
+  it.skipIf(process.platform === 'win32')('finds a clash also where Git takes one writer at a time, as on Windows, and while others look', async () => {
+    const { root, folder } = project();
+    git(root, 'worktree', 'add', '-qb', 'other', `${root}-other`);
+    write(folder, { 'src/a.ts': 'export const a = 2;\n' }); write(`${root}-other`, { 'src/a.ts': 'export const a = 3;\n' });
+    const [one, two] = [(await readChanges(root, 'work', []))!, (await readChanges(root, 'other', []))!];
+    const bin = mkdtempSync(join(tmpdir(), 'cairvio-')), real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+    writeFileSync(join(bin, 'git'), `#!/bin/sh
+case " $* " in *" commit-tree "*|*" merge-tree "*|*" write-tree "*|*" add "*) ;; *) exec '${real}' "$@";; esac
+mkdir '${bin}/busy' 2>/dev/null || { echo 'unable to write file: Permission denied' >&2; exit 128; }
+sleep 0.1; '${real}' "$@"; code=$?; rmdir '${bin}/busy'; exit $code
+`);
+    chmodSync(join(bin, 'git'), 0o755);
+    vi.stubEnv('PATH', `${bin}${delimiter}${process.env.PATH}`);
+    const [first, second, ...looked] = await Promise.all([clashing(root, one, two), clashing(root, two, one), seen(root), readChanges(root, 'other', [])]);
+    expect([first, second, looked[0]]).toEqual([['A'], ['A'], ['src/a.ts']]);
   });
 
   it('says so when it can’t read them, instead of staying quiet', async () => {

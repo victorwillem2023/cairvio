@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,22 +8,22 @@ import { empty, applyLine, type Running } from '../src/engine/timeline';
 import { standsStill, Workshop } from '../src/engine/workshop';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, stdio: 'ignore' });
-/** A project with files saved at these moments. */
-function project(files: Record<string, number>, dev = 'node server.mjs') {
+const save = (dir: string, ...files: string[]) => { for (const f of files) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), 'x'); } };
+function project(files: string[] = [], dev = 'node server.mjs') {
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-fresh-'));
-  const all = { 'package.json': 1, '.gitignore': 1, ...files };
-  for (const [path, at] of Object.entries(all)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), path === 'package.json' ? JSON.stringify({ scripts: { dev } }) : path === '.gitignore' ? 'dist/\n' : 'x');
-    utimesSync(join(dir, path), at, at);
-  }
-  git(dir, 'init', '-q', '-b', 'main');
+  save(dir, ...files);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { dev } }));
+  writeFileSync(join(dir, '.gitignore'), 'dist/\n');
+  git(dir, 'init', '-q', '-b', 'main'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'a');
   return dir;
 }
-const sec = (n: number) => n * 1000;
+/** Now, clearly after what was saved before. */
+const later = async () => { await new Promise((r) => setTimeout(r, 200)); return Date.now(); };
+/** A project where the agent did this, and since when. */
+async function after(files: string[], did: (dir: string) => void) { const dir = project(files), from = await later(); did(dir); return [dir, from] as const; }
 
 describe('showing what the agent saved', () => {
-  const page = (o: { since?: number; held?: boolean; hot?: boolean } = {}) => ({ since: () => sec(o.since ?? 100), held: () => o.held ?? false, takesIn: async () => o.hot ?? false, reload: vi.fn() }) satisfies OpenPage;
+  const page = (o: { since?: number; held?: boolean; hot?: boolean } = {}) => ({ since: () => o.since ?? 0, held: () => o.held ?? false, takesIn: async () => o.hot ?? false, reload: vi.fn() }) satisfies OpenPage;
   const server = (o: { ended?: boolean; old?: boolean } = {}) => ({ ended: () => o.ended ?? false, old: () => o.old ?? false, again: vi.fn(async () => undefined), quiet: vi.fn(async () => undefined) }) satisfies OpenServer;
 
   it('knows what a page can show, and what only a server reads', () => {
@@ -37,44 +37,70 @@ describe('showing what the agent saved', () => {
     for (const url of ['ws://127.0.0.1:3000/chat', 'http://127.0.0.1:3000/app.js', 'ws://127.0.0.1:3000/ws']) expect(isHot(url), url).toBe(false);
   });
   it('finds what was saved since, in Git or not, and leaves out what Git ignores', async () => {
-    const dir = project({ 'a.html': 200, 'b.css': 50, 'dist/a.js': 200, 'README.md': 200 });
-    git(dir, 'add', 'a.html');
-    expect((await savedSince(dir, sec(100))).map((f) => f.path)).toEqual(['a.html']);
+    const [dir, from] = await after(['a.html', 'b.css'], (d) => save(d, 'a.html', 'c.html', 'dist/a.js', 'README.md'));
+    expect((await savedSince(dir, from)).map((f) => f.path).sort()).toEqual(['a.html', 'c.html']);
+  });
+  it('sees a file that got another name, and one that is gone, also when that is committed by now', async () => {
+    const [dir, from] = await after(['a.html', 'b.css', 'views/c.html', 'd.html'], (d) => {
+      renameSync(join(d, 'a.html'), join(d, 'new.html'));
+      rmSync(join(d, 'b.css'));
+      renameSync(join(d, 'views'), join(d, 'pages'));
+      git(d, 'rm', '-q', 'd.html'); git(d, 'commit', '-qm', 'b');
+    });
+    const seen = async (since: number) => (await savedSince(dir, since)).map((f) => f.path).sort();
+    expect(await seen(from)).toEqual(['a.html', 'b.css', 'd.html', 'new.html', 'views/c.html']);
+    // the same again when the page was in use, and not anymore for a later step, whatever else is saved there
+    expect(await seen(from)).toContain('b.css');
+    const next = await later();
+    save(dir, 'notes.db');
+    expect(await seen(next)).toEqual([]);
+    rmSync(join(dir, 'new.html'));
+    expect(await seen(next)).toEqual(['new.html']);
+  });
+  it('leaves the app alone when it saves what the person made in it, and takes a list that belongs to the project', async () => {
+    const [dir, from] = await after(['server.mjs', 'prices.json'], (d) => save(d, 'data/notes.json', 'data/all.csv'));
+    const p = page(), s = server({ old: true });
+    await bringIn(dir, from, p, s);
+    rmSync(join(dir, 'data'), { recursive: true });
+    await bringIn(dir, from, p, s);
+    expect([p.reload, s.again].some((f) => f.mock.calls.length)).toBe(false);
+    save(dir, 'prices.json');
+    await bringIn(dir, from, p, s);
+    expect([p.reload.mock.calls.length, s.again.mock.calls.length]).toEqual([1, 1]);
   });
   it('loads a page again that has the old one, once, and not when it already has the new one', async () => {
-    const dir = project({ 'a.html': 200 });
-    const old = page(), own = page({ since: 201 });
-    expect(await bringIn(dir, sec(150), old, server())).toBe('done');
+    const [dir, from] = await after(['a.html'], (d) => save(d, 'a.html'));
+    const old = page(), own = page({ since: await later() });
+    expect(await bringIn(dir, from, old, server())).toBe('done');
     expect(old.reload).toHaveBeenCalledTimes(1);
-    await bringIn(dir, sec(150), own, server());
+    await bringIn(dir, from, own, server());
     expect(own.reload).not.toHaveBeenCalled();
   });
   it('leaves a page with hot reload alone, and its server too', async () => {
-    const dir = project({ 'server.mjs': 200 });
     const hot = page({ hot: true }), s = server({ old: true });
-    await bringIn(dir, sec(150), hot, s);
+    await bringIn(...await after([], (d) => save(d, 'server.mjs')), hot, s);
     expect(hot.reload).not.toHaveBeenCalled();
     expect(s.again).not.toHaveBeenCalled();
   });
   it('does nothing for a test or a page about the code', async () => {
-    const dir = project({ 'tests/a.test.ts': 200, 'docs/a.md': 200 });
     const p = page(), s = server({ old: true });
-    await bringIn(dir, sec(150), p, s);
+    await bringIn(...await after([], (d) => save(d, 'tests/a.test.ts', 'docs/a.md')), p, s);
     expect([p.reload, s.again].some((f) => f.mock.calls.length)).toBe(false);
   });
   it('starts the server again only for what it reads itself, or when it ended', async () => {
     const code = server({ old: true }), look = server({ old: true }), gone = server({ ended: true }), p = page();
-    await bringIn(project({ 'server.mjs': 200 }), sec(150), p, code);
+    await bringIn(...await after([], (d) => save(d, 'server.mjs')), p, code);
     expect([code.again.mock.calls.length, p.reload.mock.calls.length]).toEqual([1, 1]);
-    await bringIn(project({ 'public/a.js': 200 }), sec(150), page(), look);
+    const drawn = await after([], (d) => save(d, 'public/a.js'));
+    await bringIn(...drawn, page(), look);
     expect([look.again.mock.calls.length, look.quiet.mock.calls.length]).toEqual([0, 1]);
-    await bringIn(project({ 'public/a.js': 200 }), sec(150), page({ hot: true }), gone);
+    await bringIn(...drawn, page({ hot: true }), gone);
     expect(gone.again).toHaveBeenCalledTimes(1);
   });
   it('waits for a page that is closed or in use', async () => {
-    const dir = project({ 'a.html': 200 }), used = page({ held: true });
-    expect(await bringIn(dir, sec(150), null, server())).toBe('closed');
-    expect(await bringIn(dir, sec(150), used, server())).toBe('later');
+    const dir = project(['a.html']), used = page({ held: true });
+    expect(await bringIn(dir, 0, null, server())).toBe('closed');
+    expect(await bringIn(dir, 0, used, server())).toBe('later');
     expect(used.reload).not.toHaveBeenCalled();
   });
 });
@@ -117,12 +143,12 @@ describe('an app that reads its code only at the start', () => {
   const shop = new Workshop(() => process.env, 8000);
   afterEach(() => shop.stopAll());
   it('is told apart from one that watches its files', () => {
-    for (const dev of ['node server.js', 'PORT=3000 node server.js', 'cross-env A=1 tsx src/a.ts', 'npm run build && node dist/a.js', 'python app.py']) expect(standsStill(project({}, dev), { command: 'npm run dev' }), dev).toBe(true);
-    for (const dev of ['vite', 'next dev', 'node --watch server.js', 'tsx watch a.ts', 'nodemon a.js', 'concurrently "vite" "node a.js"']) expect(standsStill(project({}, dev), { command: 'npm run dev' }), dev).toBe(false);
+    for (const dev of ['node server.js', 'PORT=3000 node server.js', 'cross-env A=1 tsx src/a.ts', 'npm run build && node dist/a.js', 'python app.py']) expect(standsStill(project([], dev), { command: 'npm run dev' }), dev).toBe(true);
+    for (const dev of ['vite', 'next dev', 'node --watch server.js', 'tsx watch a.ts', 'nodemon a.js', 'concurrently "vite" "node a.js"']) expect(standsStill(project([], dev), { command: 'npm run dev' }), dev).toBe(false);
     expect(standsStill('/nowhere', { command: 'node a.mjs' })).toBe(true);
   });
   it('starts again at the same address with the new code, also after it ended', async () => {
-    const dir = project({}), way = { command: 'node server.mjs' };
+    const dir = project(), way = { command: 'node server.mjs' };
     const say = (what: string) => writeFileSync(join(dir, 'server.mjs'), `import { createServer } from 'node:http'; createServer((q, a) => a.end('${what}')).listen(Number(process.env.PORT), '127.0.0.1');`);
     say('one');
     const first = await shop.start('s', dir, way) as { url: string };
@@ -142,4 +168,21 @@ describe('an app that reads its code only at the start', () => {
     await shop.again('s', dir, way);
     expect(shop.url('s')).toBeNull();
   });
+  it('waits until one with an address of its own, that is slow to stop, is really gone', async () => {
+    const dir = project(), way = { command: 'node server.mjs' };
+    // the first one takes its time, the second one doesn't stop at all when asked
+    const say = (what: string, stop: string) => writeFileSync(join(dir, 'server.mjs'), `import { createServer } from 'node:http'; process.on('SIGTERM', () => { ${stop} });
+      createServer((q, a) => a.end('${what}')).listen(${port}, '127.0.0.1', () => console.log('http://127.0.0.1:${port}/'));`);
+    const port = 20_000 + (process.pid % 20_000);
+    say('one', 'setTimeout(() => process.exit(), 1500)');
+    const first = await shop.start('own', dir, way) as { url: string };
+    expect(first.url).toBe(`http://127.0.0.1:${port}/`);
+    const read = () => fetch(first.url, { headers: { connection: 'close' } }).then((r) => r.text());
+    say('two', '');
+    await shop.again('own', dir, way);
+    expect([await read(), shop.said('own')]).toEqual(['two', expect.not.stringContaining('EADDRINUSE')]);
+    say('three', 'process.exit()');
+    await shop.again('own', dir, way);
+    expect([await read(), shop.said('own')]).toEqual(['three', expect.not.stringContaining('EADDRINUSE')]);
+  }, 30_000);
 });

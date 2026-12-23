@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Area, ChangedFile, Changes } from '../shared/types';
@@ -39,10 +39,16 @@ async function ownRules(folder: string): Promise<string> {
 }
 
 /** The files as they are now, uncommitted ones too, as a git tree. It uses a copy of the index, so the session's own stays as it is. */
-export async function treeOf(folder: string): Promise<string> {
-  // Windows refuses when several of these write into one repo at once, and all folders of a project share theirs
-  const repo = resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim());
-  const mine = (writing.get(repo) ?? Promise.resolve()).then(() => writeTree(folder)).catch(() => writeTree(folder)); // the agent can be writing too: once more
+export const treeOf = (folder: string): Promise<string> => inTurn(folder, () => writeTree(folder));
+
+/**
+ * One at a time for what writes into a project's git: Windows refuses several at once, and all folders of a project share theirs.
+ * `write` never waits for another turn, like `treeOf`: that one would come after it, and neither would end.
+ */
+export async function inTurn<T>(folder: string, write: () => Promise<T>): Promise<T> {
+  // a folder and its project can be spelled in two ways
+  const repo = await realpath(resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim()));
+  const mine = (writing.get(repo) ?? Promise.resolve()).then(write).catch(write); // the agent can be writing too: once more
   const done = mine.then(() => undefined, () => undefined);
   writing.set(repo, done);
   void done.then(() => { if (writing.get(repo) === done) writing.delete(repo); });

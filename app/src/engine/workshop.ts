@@ -1,7 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { git, mainOf } from './changes';
 import { answers, localAddress } from './live';
@@ -76,6 +76,12 @@ const freePort = () => new Promise<number>((done, fail) => {
   const s = createServer();
   s.on('error', fail);
   s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); });
+});
+/** Something still holds this address, also when it is too busy to answer. */
+const held = (url: string) => new Promise<boolean>((done) => {
+  const { hostname, port } = new URL(url), s = connect({ host: hostname.replace(/[[\]]/g, ''), port: Number(port) || 80, timeout: 2500 });
+  for (const on of ['connect', 'timeout']) s.on(on, () => { s.destroy(); done(true); });
+  s.on('error', () => done(false));
 });
 const plain = (text: string) => text.replace(/\x1b\[[\d;]*[a-zA-Z]/g, '');
 /** The first address on this computer in what a program said. */
@@ -152,9 +158,17 @@ export class Workshop {
     await r.starting;
     // someone stopped it, or started it again meanwhile
     if (this.all.get(id) !== r) return;
+    const ours = !r.over;
     this.end(r);
-    // the old one can answer for a moment longer, and would be taken for the new one
-    for (const until = Date.now() + 5000; Date.now() < until && await answers(`http://127.0.0.1:${r.port}/`);) await new Promise((done) => setTimeout(done, 100));
+    // the old one can stay for a moment longer: it would be taken for the new one, or keep it from its place. Some choose that place themselves
+    const gone = async (most: number) => {
+      const at = [`http://127.0.0.1:${r.port}/`, ...(r.url ? [r.url] : [])];
+      for (const until = Date.now() + most; ; await new Promise((done) => setTimeout(done, 100))) {
+        if (!(await Promise.all(at.map(held))).includes(true)) return true;
+        if (Date.now() > until) return false;
+      }
+    };
+    if (!(await gone(5000)) && ours) { endTree(r.child!, 'SIGKILL'); await gone(2000); }
     if (this.all.get(id) === r) await this.start(id, folder, way);
   }
   /** Waits while an app that watches its own files starts again: until it says nothing new, and answers. */
@@ -179,10 +193,10 @@ export class Workshop {
   }
 }
 /** Ends a program and all it started. It waits for that, so nothing stays behind when this program closes right after. */
-export function endTree({ pid }: ChildProcess) {
+export function endTree({ pid }: ChildProcess, how: NodeJS.Signals = 'SIGTERM') {
   if (!pid) return;
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 });
-  else try { process.kill(-pid, 'SIGTERM'); } catch { /* gone already */ }
+  else try { process.kill(-pid, how); } catch { /* gone already */ }
 }
 
 const busy = new Set<ChildProcess>();

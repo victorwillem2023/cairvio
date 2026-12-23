@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { TryRun } from '../shared/types';
 
@@ -35,5 +35,9 @@ export class Films {
   /** A picture for each step, empty where there is none. Films from before they had a name of their own stand under that of the test. */
   read(test: string, run: TryRun): Promise<(Buffer | null)[]> {
     return Promise.all(Array.from({ length: run.steps }, (_, i) => readFile(join(this.folder, run.film ?? test, `${i}.jpg`)).catch(() => null)));
+  }
+  /** The picture of its end isn't there anymore. One that can't be read now, because another program holds it, can be read again later. */
+  gone(test: string, run: TryRun): Promise<boolean> {
+    return stat(join(this.folder, run.film ?? test, `${run.steps - 1}.jpg`)).then(() => false, (e: { code?: string }) => e.code === 'ENOENT');
   }
 }

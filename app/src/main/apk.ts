@@ -46,6 +46,9 @@ export class Apk {
     this.crew = new Crew(this.builds);
   }
 
+  /** An app file is being made, also when it is only just stopping. */
+  get working(): boolean { return this.busy !== null; }
+
   private get toolsFile() { return join(this.o.data, 'apk-tools.json'); }
   /** Where the Android tools stand: what the person chose, or the usual place. */
   async tools(): Promise<string> { return readFile(this.toolsFile, 'utf8').then((t) => { const { folder } = JSON.parse(t) as { folder?: unknown }; return typeof folder === 'string' && folder ? folder : toolsAt(); }).catch(() => toolsAt()); }

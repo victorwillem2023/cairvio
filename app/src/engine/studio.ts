@@ -37,6 +37,9 @@ export class Studio {
     }
   }
 
+  /** Something is being drawn, in any project. */
+  get working(): boolean { return this.busy.size > 0; }
+
   list(project: string): Drawing[] { return [...this.all.values()].filter((d) => d.project === project).sort((a, b) => b.at - a.at); }
 
   get(id: string): Drawing {

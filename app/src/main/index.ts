@@ -449,7 +449,10 @@ function terminalWith(cwd: string, command: string[]) {
 /** One word of a shell command, inside a text of AppleScript. */
 const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]/g, '\\$&');
 
-const backup = handleBackup(handle, { store: () => store, win: () => win, busy: () => [...open.values()].some((s) => s.info.state === 'working'), demo,
+/** What a start again would cut off, as a sentence for the person. */
+const underWay = (): string | null => ([...open.values()].some((s) => s.info.state === 'working') ? 'An agent is still working.'
+  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : null);
+const backup = handleBackup(handle, { store: () => store, win: () => win, busy: underWay, demo,
   cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 
 /** Practice may look at a real project, and changes only what practice made itself. */
@@ -1252,7 +1255,7 @@ async function settleIn() {
         if (!no) void shell.openExternal(n.page);
       }
       // what is running already doesn't see the new ones
-      if (failed.length < without.length && ![...open.values()].some((s) => s.info.state === 'working')) { app.relaunch(); app.quit(); return; }
+      if (failed.length < without.length && !underWay()) { app.relaunch(); app.quit(); return; }
     }
   }
   const counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))];

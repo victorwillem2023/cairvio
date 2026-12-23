@@ -7,7 +7,7 @@ import type { Store } from '../engine/store';
 import type { Backup } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
-interface Needs { store: () => Store; win: () => BrowserWindow | null; cairvio: Around['cairvio']; busy: () => boolean; demo: boolean }
+interface Needs { store: () => Store; win: () => BrowserWindow | null; cairvio: Around['cairvio']; /** What is still going on, as a sentence: starting again would cut it off. */ busy: () => string | null; demo: boolean }
 const DAY = 20 * 3600_000;
 
 /** The backup page in Settings, and the one it makes by itself each day the program is open. */
@@ -53,7 +53,8 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     if (!w || !picked?.filePaths[0] || demo) return;
     const found = (await backupsIn(picked.filePaths[0])).slice(0, 5);
     if (!found.length) throw Error('There is no backup of Cairvio in this folder.');
-    if (busy()) throw Error('An agent is still working. Let it finish first.');
+    const quiet = () => { const now = busy(); if (now) throw Error(`${now} Let it finish first.`); };
+    quiet();
     const when = (at: number) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     const { response } = await dialog.showMessageBox(w, {
       type: 'question', title: 'Cairvio', message: found.length > 1 ? 'Which backup do you want back?' : 'Put this backup back?', noLink: true, defaultId: 0, cancelId: found.length,
@@ -62,6 +63,8 @@ export function handleBackup(handle: Handle, { store, win, cairvio, busy, demo }
     });
     const from = found[response]?.from;
     if (!from) return;
+    // a session can have woken up while the question stood there
+    quiet();
     const [first, ...more] = await putBack(from, around(), (k) => store().takeBack(k));
     await dialog.showMessageBox(w, { type: 'info', title: 'Cairvio', message: first!, detail: [...more, 'Cairvio opens again now, so you see everything.'].join('\n\n'), buttons: ['OK'], noLink: true });
     app.relaunch();

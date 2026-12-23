@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { backUp, backupsIn, putBack, type Around } from '../src/engine/backup';
 import { Store } from '../src/engine/store';
+import { handleBackup } from '../src/main/backup';
 import type { SessionInfo } from '../src/shared/types';
 
 /** The file that can't be read to its end: what copies it leaves half of it, and fails. */
@@ -17,6 +18,9 @@ vi.mock('node:fs/promises', async (real) => {
     copyFile: async (from: string, to: string) => { if (bad.file && from.endsWith(bad.file)) { await fs.writeFile(to, 'ha'); fail(); } await fs.copyFile(from, to); },
     cp: async (from: string, to: string, o: object) => { await fs.cp(from, to, o); if (bad.file && (await fs.readdir(from, { recursive: true }).catch(() => [] as string[])).some((f) => f.endsWith(bad.file!))) fail(); } };
 });
+const electron = vi.hoisted(() => ({ picked: '', asked: [] as string[], again: 0 }));
+vi.mock('electron', () => ({ app: { getPath: () => '/nowhere', relaunch: () => { electron.again++; }, quit: () => {} }, dialog: {
+  showOpenDialog: async () => ({ filePaths: [electron.picked] }), showMessageBox: async (_w: unknown, o: { message: string }) => { electron.asked.push(o.message); return { response: 1 }; } } }));
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
@@ -296,4 +300,18 @@ test('it says which conversations can’t come along, and Pi’s follow their pr
   const b = computer();
   await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
   expect([readFileSync(told(b, '', ID), 'utf8'), readFileSync(told(b, '-in-it', OLD), 'utf8')]).toEqual(['pi said', 'pi said there']);
+});
+
+test('nothing is put back while something is going on, also when it began after the question', async () => {
+  const a = computer(), folder = temp(), on = new Map<string, () => Promise<unknown>>();
+  a.store.addSession(session(a.project));
+  await backUp(folder, 'PC a1b2', a.around());
+  electron.picked = folder;
+  const says = ['An app for Android is still being made.', null, 'Something is still being drawn in the Studio.'];
+  handleBackup((name, run) => { on.set(name, run as never); }, { store: () => a.store, win: () => ({}) as never, cairvio, busy: () => says.shift()!, demo: false });
+  await expect(on.get('backup-back')!()).rejects.toThrow('An app for Android is still being made. Let it finish first.');
+  expect(electron.asked).toEqual([]);
+  vi.spyOn(await import('electron').then((e) => e.dialog), 'showMessageBox').mockResolvedValueOnce({ response: 0 } as never);
+  await expect(on.get('backup-back')!()).rejects.toThrow('Something is still being drawn in the Studio. Let it finish first.');
+  expect(electron.again).toBe(0);
 });

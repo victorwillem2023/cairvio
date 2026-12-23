@@ -983,7 +983,9 @@ describe('in the window', () => {
     await vi.waitFor(() => expect(existsSync(`${w.log}.pids`)).toBe(true), { timeout: 15_000, interval: 50 });
     const pids = await vi.waitFor(() => { const p = w.pids(); expect(p.every(Boolean) && p.length === 2).toBe(true); return p; });
     expect(pids.map(runs)).toEqual([true, true]);
+    expect(apk.working).toBe(true);
     await apk.cancel();
+    expect(apk.working).toBe(false);
     await vi.waitFor(() => expect(pids.map(runs)).toEqual([false, false]), { timeout: 5000 });
     expect(apk.state(w.project)).toMatchObject({ busy: null, failed: null, made: null });
     w.mode('');

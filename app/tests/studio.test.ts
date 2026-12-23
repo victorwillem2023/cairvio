@@ -162,6 +162,7 @@ describe('the studio', () => {
     fail = false;
     await studio.again(id, v, '', false);
     await expect(studio.again(id, v, 'more', false)).rejects.toThrow(/still drawing/);
+    expect(studio.working).toBe(true);
     studio.stop(id);
     await quiet(studio, id);
     expect(studio.get(id)).toMatchObject({ state: 'ready', notes: [{ text: 'Bigger' }] });

@@ -672,6 +672,20 @@ export interface Uses { /** The agents this window runs itself: always switched 
 /** What the person picked. */
 export interface Picks { cards: string; agents: string[]; checks: string }
 
+/** A part of an app, kept on this computer to use in every other one. `plugin`: it came with that plugin, and isn't the person's own. */
+export interface ShelfPart {
+  name: string; title: string; description: string; version: string; license: string; from: string; plugin?: string;
+  /** Other parts it brings along; packages an app needs for it. */
+  needs: string[]; packages: string[]; files: string[];
+  /** A picture, or a small page that shows it. */
+  shows?: { picture: string } | { page: string };
+  /** The apps on this computer that have it, and in which version. `old`: the one on the shelf is newer. */
+  apps: { project: string; name: string; version: string; old?: true }[];
+}
+/** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
+export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
+export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
+
 /** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
 export interface Plugin {
   name: string; version: string; description: string; state: 'on' | 'off' | 'changed'; everywhere: boolean; print: string; why?: string;
@@ -864,6 +878,19 @@ export interface Api {
     back(): Promise<void>;
     onChange(run: (b: Backup) => void): () => void;
   },
+  parts: {
+    list(project: string): Promise<PartsNow>;
+    /** Only what waits for a yes, to look again every so often. */
+    laid(project: string): Promise<LaidPart[]>;
+    /** Starts a session that puts a part in this app, or brings in its newer version. Gives the session. */
+    use(project: string, name: string, where: string): Promise<string>;
+    /** Starts a session that makes a loose copy of a part of this app. */
+    make(project: string, words: string): Promise<string>;
+    /** These give everything as it is after it. */
+    keep(project: string, id: string, print: string): Promise<PartsNow>;
+    no(project: string, id: string): Promise<PartsNow>;
+    drop(project: string, name: string): Promise<PartsNow>;
+  };
   /** Each gives the plugins as they are after it. */
   plugins: {
     list(project: string): Promise<Plugin[]>;

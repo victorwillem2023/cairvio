@@ -1,3 +1,5 @@
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Advised } from '../shared/types';
 import { git, mainOf } from './changes';
 import { HOOK, HOOK_WORDS } from './inside';
@@ -67,6 +69,22 @@ export function menusFor(l: Looked): Advised[] {
 export async function menusOf(project: string): Promise<Advised[]> {
   const want = (f: string) => isApp(f) || /(?:^|\/)(?:package\.json|index\.html)$/.test(f);
   return menusFor(look(await filesAt(project, `${await mainOf(project)}^{tree}`, want)));
+}
+
+/**
+ * Whether what runs from this folder is a game, as its files are now: one that was started today has no commit yet. A small one can live
+ * in one file, or in its page.
+ */
+export async function isGame(folder: string): Promise<boolean> {
+  const all = (await git(folder, ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])).split('\0')
+    .filter((f) => f && !/(?:^|\/)node_modules\//.test(f) && (isApp(f) || /(?:^|\/)package\.json$|\.html$/.test(f))).slice(0, 600);
+  const files = new Map((await Promise.all([...new Set(all)].map(async (f): Promise<[string, string][]> => {
+    const at = join(folder, f), size = (await stat(at).catch(() => null))?.size ?? Infinity;
+    return size > 400_000 ? [] : [[f, await readFile(at, 'utf8').catch(() => '')]];
+  }))).flat());
+  if (look(files).game) return true;
+  const own = [...files].filter(([f]) => !f.endsWith('.json')).map(([, t]) => t);
+  return own.length <= 6 && own.some((t) => DRAWS.test(t) && PLAYS.test(t));
 }
 
 const AWAY = `It is for building only. Keep it out of the release build, so load it only behind the development flag of our build tool, and add a test that builds the release and fails when ${HOOK} is in it. Never put a password, a key or something personal of a user in it.`;

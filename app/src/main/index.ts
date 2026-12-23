@@ -64,7 +64,9 @@ import { AllowShelf } from '../engine/allow';
 import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
 import { twinOf, weighed, type Asked } from '../engine/grow';
-import { MENU_TITLES, menusOf } from '../engine/menus';
+import { isGame, MENU_TITLES, menusOf } from '../engine/menus';
+import { playtester } from '../engine/playtest';
+import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { practiceMenus } from '../engine/practice-menus';
 import { leftIn } from '../engine/shipout';
 import { paceOf } from '../engine/pace';
@@ -92,6 +94,7 @@ import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shots
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
+import { handleGame } from './game';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
@@ -458,7 +461,7 @@ const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]
 
 /** What a start again would cut off, as a sentence for the person. */
 const underWay = (): string | null => ([...open.values()].some((s) => s.info.state === 'working') ? 'An agent is still working.'
-  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : isFilming() ? 'A video is still being made.' : null);
+  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : isFilming() ? 'A video is still being made.' : game.playing() ? 'Cairvio is still playing your game.' : null);
 const backup = handleBackup(handle, { store: () => store, win: () => win, busy: underWay, demo,
   cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 
@@ -1030,7 +1033,7 @@ handle('spike-drop', async (id: string) => {
   const { s, spike, topic } = await learnedIn(id);
   if (s.info.state === 'working') return 'It is still working. Wait until it stops.';
   // the page of the try-out is served from the folder that goes
-  if (wanted === id) { wanted = null; live?.close(); await phone.close(); }
+  if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); }
   const why = await (demo ? practiceDrop : (project: string, x: string) => dropSpike(program, project, x, spike.place))(mayChange(s.info.project), topic);
   if (why === null) s.cleared();
   return why;
@@ -1097,7 +1100,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   return { ok: false, start: Boolean(s.topic) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
-handle('app-open', (id: string, at?: string) => { if (wanted !== id) void phone.close(); wanted = id; return openApp(id, ++asks, pageAt(at)); });
+handle('app-open', (id: string, at?: string) => { if (wanted !== id || at) game.closed(); if (wanted !== id) void phone.close(); wanted = id; return openApp(id, ++asks, pageAt(at)); });
 handle('app-show', async (project: string, at?: string): Promise<Opened> => {
   const from = known(project);
   if (wanted !== from) void phone.close();
@@ -1131,6 +1134,7 @@ const films = (id: string) => new Films(join(notes, id));
 const filmOf = (key: string, n: number) => `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`;
 handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
   const s = sessionOf(id);
+  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
   if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
   const stop = new AbortController();
   testing = { id, stop };
@@ -1156,6 +1160,15 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
   } finally { testing = null; s.tryingAt(null); }
   return null;
 });
+const game = handleGame(handle, {
+  live: (id) => (wanted === id ? live : null),
+  folder: async (id) => { const s = sessionOf(id); return s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic) : null); },
+  mayChange: (id) => { mayChange(sessionOf(id).info.project); },
+  project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
+  reopen: (id) => openApp(id, ++asks, null),
+  tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
+  busy: () => testing !== null, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
+});
 handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');
 async function filmed(id: string, n: number): Promise<string[]> {
@@ -1180,7 +1193,7 @@ handle('proof', async (id: string): Promise<string | null> => {
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-stronger', (id: string, promise: unknown) => sessionOf(id).stronger(String(promise)));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
-handle('app-close', () => { wanted = null; testing?.stop.abort('Your app was closed halfway.'); live?.close(); return phone.close(); });
+handle('app-close', () => { wanted = null; game.closed(); testing?.stop.abort('Your app was closed halfway.'); live?.close(); return phone.close(); });
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());
@@ -1324,6 +1337,7 @@ function run(): Promise<void> {
       changed: (all) => win?.webContents.send('starting', all),
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
+    if (demo) store.addProject(practiceGame(join(app.getPath('userData'), 'Moon hopper')), true);
     for (const s of store.sessions) states.set(s.id, s.state);
     // packages that were being fetched when the program closed
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);

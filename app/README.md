@@ -159,6 +159,16 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   seconds you choose. Only those words go to the agent. The song stays where it is and isn't kept.
 - **Saving**: a video becomes an MP4 (or WebM) of 1080p at 30 pictures a second, made here with `mediabunny`; music becomes a WAV.
   "Use this one" hands the session those files and one sound file for each track.
+- **A game gets more beside it.** `src/engine/menus.ts` sees in the code whether what is open is a game; for any other app none of this shows.
+- **Pull the game back.** The last three minutes you played are kept in memory (`src/engine/tape.ts`): pictures, keys, what the game says of
+  itself and its errors. Pull the bar under the game back to where it went wrong, click in the picture and say what is wrong. Only then that one
+  moment goes to files for the agent. What you type in a field of the game is left out, and nothing is kept while nobody plays.
+- **Sliders for how it feels.** The numbers live in one `feel.json` of the game, and the game puts them on `window.__cairvio.feel`. A slider changes
+  the running game at once; "Keep" changes only those numbers in the file (`src/engine/feel.ts`), in the session's own folder. A game without them gets a button that asks the agent.
+- **An AI plays it.** `src/engine/playtest.ts` starts a fresh Claude that has only the screen, a keyboard and a mouse: no code, files or web. The game
+  opens without your saved game, and with a clock of ours (`src/engine/clock.ts`) that stands still while it thinks. That is why it isn't Playwright's MCP:
+  there the game goes on between two moves. It reports what is broken, too hard, not clear or no fun yet, each with its moment, and you tick what the agent solves. It never starts by itself.
+  It hears nothing, and sound and web workers don't stand still with the rest.
 - **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
   together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
   commits that on this computer only, and lets the studio draw the first screen in three looks. The look you pick and the first cards are

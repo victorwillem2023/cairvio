@@ -1,0 +1,20 @@
+/* under a game: its last minutes, and the moment you went back to */
+.gamebar { flex: none; border-top: 1px solid var(--line); background: var(--side); } .gamebar .line { min-height: 48px; padding: 0 12px; display: flex; align-items: center; gap: 12px; } .gamebar .first { flex: 0 0 218px; display: flex; align-items: center; gap: 10px; } .gamebar .dim { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; } .gamebar .line > .name { flex: 1; min-width: 0; }
+.gamebar .pulls { position: relative; flex: 1; min-width: 60px; display: flex; } .gamebar .pulls input:disabled { opacity: .4; cursor: default; }
+.gamebar .mark { position: absolute; top: -3px; width: 8px; height: 8px; margin-left: -4px; padding: 0; border: 0; border-radius: 50%; background: var(--amber); } .gamebar .mark:is(.error, .broken) { background: var(--red); } .gamebar .mark.good { background: var(--green); } .gamebar .mark::after { content: ''; position: absolute; inset: -6px -5px -4px; }
+.gamebar .feels { padding: 0 12px 10px; border-top: 0; } .live .button.small.on { border-color: var(--blue); }
+.moment { position: absolute; inset: 0; display: grid; place-items: center; background: #0a0a0c; animation: come 140ms ease-out; } .moment > span { position: relative; display: block; width: min(100cqw, 100cqh * var(--shape)); } .moment img { display: block; width: 100%; cursor: crosshair; }
+.moment i { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgb(0 0 0 / 60%), inset 0 0 0 2px rgb(0 0 0 / 60%); pointer-events: none; }
+.beside > .room:has(.moment) { position: relative; container: moment / size; }
+
+/* how it feels: one slider for each number, with a mark where the game's code has it */
+.knobs { display: grid; gap: 14px; } .knobs label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .knobs .name { padding: 0; } .knobs output { color: var(--soft); font-variant-numeric: tabular-nums; } .knobs .other output { color: var(--blue); font-weight: 600; }
+.knobs .pulls { position: relative; grid-column: 1 / -1; } .knobs .pulls i { position: absolute; top: 2px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: var(--dim); } .knobs .pulls input { position: relative; width: 100%; }
+.keeps { flex: none; display: flex; align-items: center; gap: 8px; min-height: 55px; padding: 8px 14px; border-top: 1px solid var(--line); } .keeps span { display: flex; align-items: center; gap: 7px; } .inside .none { display: grid; gap: 12px; justify-items: start; } .inside .none h2 { margin: 0; }
+
+.inside.tester { flex-basis: 320px; } .tester section { display: grid; gap: 12px; } .tester h2 { margin: 0; } .tester ol { list-style: none; display: grid; gap: 4px; margin: 0 -6px; }
+.inside.tester li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px; min-height: 0; align-items: start; animation: come 200ms ease-out; } .tester li > :is(input, .tick) { margin: 11px 0 0 2px; width: 15px; height: 15px; accent-color: var(--blue); } .tester .tick { color: var(--green); }
+.tester li button { display: grid; gap: 4px; padding: 8px; border: 0; border-radius: 8px; background: none; line-height: 1.4; text-align: left; } .tester li button:disabled { color: inherit; opacity: 1; cursor: default; } .tester li button:not(:disabled):hover { background: var(--hover); }
+.tester small { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--amber); } .tester small .dim { font-weight: 400; font-variant-numeric: tabular-nums; } .tester .broken small { color: var(--red); } .tester .good small { color: var(--green); }
+@container live (max-width: 700px) { .gamebar .first { flex-basis: 150px; } .gamebar .first > .dim:last-child:not(:first-child), .gamebar .line > .dim { display: none; } .gamebar .first > .dim { font-size: 0; } .gamebar .first > .dim::after { content: 'Pull it back'; font-size: 13px; } }
+@media (max-width: 1100px) { .inside.tester { flex-basis: 48%; } }

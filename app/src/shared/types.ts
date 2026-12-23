@@ -1110,6 +1110,8 @@ export interface Api {
     example(session: string, n: number, choice: NonNullable<Example['choice']>): Promise<void>;
     onState(cb: (s: AppState) => void): () => void;
   };
+  /** What a game gets beside it, while it is open in the window. */
+  game: import('./game').GameApi;
   /** Opens the page with all proof of a change. Gives back why when it can't. */
   proof(session: string): Promise<string | null>;
   /** Papers, photos and files from the person's phone. They wait beside the words until the person sends those. */

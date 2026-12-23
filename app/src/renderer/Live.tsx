@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppState, Opened, Pointed } from '../shared/types';
+import { FeelPanel, GameBar, Moment, TesterPanel, useGame } from './Game';
 import { Icon } from './Icon';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
@@ -37,7 +38,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
 
-  useRoom(room, opened?.ok === true, phone);
+  const game = useGame(session, opened?.ok === true, app?.url);
+  useRoom(room, opened?.ok === true && !game.back, phone);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
@@ -50,6 +52,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   /** While a file of the app is being made, that is what one wants to see. */
   const goPhone = async () => { const busy = expo && (await cairvio.apk.look(session).catch(() => null))?.busy?.mine; if (busy) setSide({ is: 'apk' }); else await toPhone(); };
   const live = opened?.ok ? app : null;
+  /** The findings come in beside the game while it is played. */
+  const letPlay = () => { toSide({ is: 'tester' }); void game.play(); };
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
   return (
@@ -75,6 +79,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
       <div className="beside">
       <div className="room" ref={room}>
+        {game.back && <Moment back={game.back} />}
         {!opened && <span className="soft thinking"><span className="spin" />Opening your app</span>}
         {opened && !opened.ok && (
           <div className="empty">
@@ -90,9 +95,12 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
         )}
       </div>
       {side?.is === 'inside' && live?.inside && <InsidePanel onSay={onSay} />}
+      {live && game.is && side?.is === 'feel' && <FeelPanel session={session} busy={busy} onMake={onSay && ((words) => onSay(words, null))} />}
+      {live && game.is && side?.is === 'tester' && <TesterPanel game={game} onSolve={onSay} onPlay={letPlay} />}
       {onPhone && <Phone opened={onPhone.opened} qr={onPhone.opened?.ok ? onPhone.opened.state.qr ?? null : null} onSolve={(e) => void hand(cairvio.phone.solve(session, e.id)).catch(() => undefined)} onPlay={(w) => cairvio.phone.play(session, w)} onRoutes={() => cairvio.phone.routes(session)} onClear={() => void cairvio.phone.clear()} onStop={() => toSide(null)} onRetry={() => void toPhone()} onApk={expo ? () => toSide({ is: 'apk' }) : undefined} />}
       {side?.is === 'apk' && <Apk session={session} onPointed={onPointed} onBack={() => void toPhone()} onClose={() => toSide(null)} />}
       </div>
+      {live && game.is && <GameBar game={game} side={side?.is ?? null} onSide={(is) => toSide(side?.is === is ? null : { is })} onPlay={letPlay} onSay={onSay} />}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { nativeImage, session, shell, WebContentsView, type BrowserWindow } from 'electron';
+import { nativeImage, session, shell, WebContentsView, type BrowserWindow, type WebContents } from 'electron';
 import { HOT, isHot, type OpenPage } from '../engine/fresh';
 import { localAddress } from '../engine/live';
 import { stillOf, type Screen } from '../engine/screen';
@@ -60,11 +60,11 @@ export class LiveApp {
   /** `door`: the script that lets the app hand something over; `heard`: who takes what it hands over, asked the moment it comes in. */
   constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void, private readonly door?: string, private readonly heard?: () => (text: string, note: PointedAt | null) => void) {}
 
-  /** `notes`: the session's own folder for what the person points at. */
-  async open(url: string, project: string, notes: string) {
+  /** `notes`: the session's own folder for what the person points at. `fresh`: without anything the app saved or knows of the person, and nothing of it stays. */
+  async open(url: string, project: string, notes: string, fresh = false) {
     this.close();
     this.notes = notes;
-    const partition = placeOf(project);
+    const partition = fresh ? `play-${randomUUID()}` : placeOf(project);
     const own = session.fromPartition(partition);
     own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
     const view = new WebContentsView({ webPreferences: { ...(this.door ? { preload: this.door } : {}), partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -164,7 +164,7 @@ export class LiveApp {
   /** The person clicks something in the app. Null when they stop, or when the page goes away. */
   async point(): Promise<PointedAt | null> {
     const page = this.view?.webContents;
-    if (!page) return null;
+    if (!page || this.driving) return null;
     if (this.pointing) { await this.run('window.cairvioPick?.stop()'); return null; }
     this.pointing = true;
     this.news();
@@ -249,6 +249,17 @@ export class LiveApp {
 
   /** The app is on the screen, so there is something to watch. */
   get shown(): boolean { return Boolean(this.view && this.place && !this.covered); }
+
+  /** Something else plays in the app now: a link that leads off this computer stays shut, and no switch is pressed beside it. */
+  drives(on: boolean) { this.driving = on; }
+  /** The page itself, for what plays in it and what keeps its last minutes. */
+  get web(): WebContents | null { const page = this.view?.webContents; return page && !page.isDestroyed() ? page : null; }
+  /** Puts something about this moment in files for the agent. `more`: other pictures that belong to it. */
+  async told(label: string, about: unknown, shot: Electron.NativeImage | null, more: { name: string; jpeg: Buffer }[] = []): Promise<PointedAt> {
+    const note = await this.note(label, about, shot);
+    for (const { name, jpeg } of more) { const file = join(this.notes, `${note.id.slice(0, 8)}-${name}.jpg`); await writeFile(file, jpeg); note.files.push(file); }
+    return note;
+  }
 
   /** Does a test in the app while the person watches. A link that leads off this computer stays shut meanwhile. */
   async try(test: TryTest, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>): Promise<TryRun> {

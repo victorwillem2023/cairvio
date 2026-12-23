@@ -1,7 +1,7 @@
 import type { PhoneOpened, PhoneState } from '../shared/phone';
 
-/** What stands beside the app: nothing, what goes on inside it, or the app on the person's phone. There is room for one, so opening one closes the other. */
-export type Side = null | { is: 'inside' } | { is: 'phone'; /** Null while it is still opening. */ opened: PhoneOpened | null } | /** The app as a file for Android. */ { is: 'apk' };
+/** What stands beside the app: nothing, what goes on inside it, the sliders of a game, what its playtester found, or the app on the person's phone. There is room for one, so opening one closes the other. */
+export type Side = null | { is: 'inside' } | { is: 'feel' } | { is: 'tester' } | { is: 'phone'; /** Null while it is still opening. */ opened: PhoneOpened | null } | /** The app as a file for Android. */ { is: 'apk' };
 
 /** The answer to one press on "On your phone". By now something else can stand there, or news of the phone itself. */
 export const answered = (side: Side, asked: Side, opened: PhoneOpened): Side => (side === asked ? { is: 'phone', opened } : side);

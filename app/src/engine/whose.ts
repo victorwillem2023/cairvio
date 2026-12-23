@@ -53,10 +53,11 @@ async function listeners(url: URL): Promise<number[]> {
   } finally { line.destroy(); }
 }
 
-/** Whether what answers at an address runs from this folder. Another project can have the same port, so an answer alone says nothing. When it can't be known, it isn't. */
-export async function runsIn(url: string, folder: string): Promise<boolean> {
+/** Whether what answers at an address runs from this folder. Another project can have the same port, so an answer alone says nothing. When it can't be known, it isn't. `inside`: the app of practice answers from this very program. */
+export async function runsIn(url: string, folder: string, inside = false): Promise<boolean> {
   const at = real(folder), pids = await listeners(new URL(url));
   if (!at || !pids.length) return false;
+  if (inside && pids.every((p) => p === process.pid)) return true;
   if (process.platform === 'win32') {
     const out = await said('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress']);
     let rows: { ProcessId: number; ParentProcessId: number; Name: string | null; CommandLine: string | null }[];

@@ -96,7 +96,12 @@ export function saidAddress(text: string): string | null {
 
 interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; starting: Promise<{ url: string } | { why: string }> }
 /** It answers, and it is the app of this folder. */
-export const here = async (url: string, folder: string) => await answers(url) && await runsIn(url, folder);
+export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, inside);
+/** The same page of another copy of the app. */
+export function pageOn(app: string, page: string): string {
+  const at = new URL(app), { pathname, search, hash } = new URL(page);
+  return Object.assign(at, { pathname, search, hash }).href;
+}
 const END = 'It ended by itself.';
 
 /** The apps that run beside a talk. They belong to this program and end with it. */
@@ -105,6 +110,17 @@ export class Workshop {
   constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined) {}
 
   url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
+  /** The first of these addresses where the app of this folder answers. `other`: something answers that is another project's app, or can be. */
+  async find(id: string, folder: string, at: (string | null | undefined)[], inside = false): Promise<{ url: string | null; other: boolean }> {
+    let other = false;
+    for (const url of at) {
+      if (!url || !(await answers(url))) continue;
+      const mine = this.url(id);
+      if ((mine && this.since(id) && new URL(mine).origin === new URL(url).origin) || await runsIn(url, folder, inside)) return { url, other };
+      other = true;
+    }
+    return { url: null, other };
+  }
   /** What it said last, for the agent when something is wrong. */
   said(id: string): string { return plain(this.all.get(id)?.said ?? '').trim().split('\n').slice(-25).join('\n').slice(-3000); }
 

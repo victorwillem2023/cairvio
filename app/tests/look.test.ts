@@ -16,7 +16,7 @@ vi.mock('../src/main/shoot', () => ({
   unseen: async (_p: string, url: string) => { calls.push(await (await fetch(url)).text()); await new Promise((r) => setTimeout(r, slow)); const shot = { toJPEG: () => Buffer.from('x') }; return { url, title: '', errors: [], shot, frames: [shot], away: false }; },
 }));
 const { handleSeen } = await import('../src/main/seen');
-const { Workshop } = await import('../src/engine/workshop');
+const { pageOn, Workshop } = await import('../src/engine/workshop');
 const { runsIn, startedIn } = await import('../src/engine/whose');
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -97,6 +97,23 @@ describe('another project on the same port', () => {
     await speak(); put(dir, 'src/a.css', 'a{color:red}'); await see.after(info, nothing, none);
     expect(shop.url(`s1 ${dir}`)).toContain('http');
     expect(new URL(shop.url(`s1 ${dir}`)!).port).not.toBe(new URL(own.url).port);
+  });
+
+  it('does not open for the person either, and their page opens in the copy of this app', async () => {
+    const { dir, shop } = app(), o = await other(), dead = 'http://127.0.0.1:9/';
+    expect(await shop.find('s', dir, [null, dead])).toEqual({ url: null, other: false });
+    expect(await shop.find('s', dir, [`${o.url}list`, dead])).toEqual({ url: null, other: true });
+    const { url } = await shop.start('s', dir, way) as { url: string };
+    expect(await shop.find('s', dir, [`${o.url}list`, shop.url('s')])).toEqual({ url, other: true });
+    expect(await shop.find('s', dir, [`${url}list`, o.url])).toEqual({ url: `${url}list`, other: false });
+    expect(pageOn('http://127.0.0.1:5/', 'http://localhost:7//q.example/list?a=1#b')).toBe('http://127.0.0.1:5//q.example/list?a=1#b');
+  });
+
+  it('is not the app of practice, that answers from Cairvio itself', async () => {
+    const { dir } = app(), s = createServer().listen(0, '127.0.0.1');
+    ends.push(() => { s.close(); });
+    const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
+    expect([await runsIn(`http://127.0.0.1:${port}/`, dir, true), await runsIn(`http://127.0.0.1:${port}/`, dir)]).toEqual([true, false]);
   });
 
   it('is told apart on Windows by how it was started', () => {

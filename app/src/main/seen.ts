@@ -19,6 +19,8 @@ interface With {
   keep: string;
   notes: string;
   live: (session: string) => LiveApp | null;
+  /** The app of practice answers from this very program. */
+  demo?: boolean;
   /** The address the agent handed over to try. */
   handed: (session: string) => string | undefined;
   /** Once what was saved is on the screen of an app that is open beside a talk. */
@@ -83,7 +85,7 @@ export function handleSeen(w: With) {
     const mine = w.shop.url(key);
     if (mine && w.shop.since(key) && await answers(mine)) return mine;
     // what answers there can be another project by now, and its picture is nobody's business here
-    for (const at of [mine, handed, own]) if (at && localAddress(at) && await here(at, folder)) return at;
+    for (const at of [mine, handed, own]) if (at && localAddress(at) && await here(at, folder, w.demo)) return at;
     const way = wayOf(folder);
     if (!start || failed.has(key) || !way || !startsQuietly(folder, way)) return null;
     try { w.mayChange(info.project); } catch { return null; }

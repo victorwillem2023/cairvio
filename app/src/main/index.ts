@@ -65,6 +65,7 @@ import { looseIn, reachOf } from '../engine/reach';
 import { practiceAllow } from '../engine/practice-allow';
 import { twinOf, weighed, type Asked } from '../engine/grow';
 import { isForGame, isGame, MENU_TITLES, menusOf } from '../engine/menus';
+import { lookOf as seenIn, startsQuietly } from '../engine/seen';
 import { playtester } from '../engine/playtest';
 import { practiceGame, practicePlaytester } from '../engine/practice-game';
 import { practiceMenus } from '../engine/practice-menus';
@@ -87,7 +88,7 @@ import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
 import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
-import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
+import { besideOf, hasHistory, here as runsHere, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
@@ -1033,7 +1034,7 @@ const beside = handleBeside(handle, {
 });
 tools.extra = beside.eyes;
 const seen = handleSeen({
-  shop, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
+  shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
   isGame, mayChange,
 });
 handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
@@ -1124,21 +1125,37 @@ let wanted: string | null = null;
 /** How often a page was asked for: only the last one opens. */
 let asks = 0;
 
-/** Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port. */
-async function openApp(id: string, nth: number, page: string | null, started?: string): Promise<Opened> {
+const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null) ?? s.info.project;
+/**
+ * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
+ * What answers there can be another project's app: then this one gets a copy of its own. `pressed`: the person asked to start it.
+ */
+async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
-  const { project } = s.info;
-  for (const at of [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)]) {
-    if (!at || !(await answers(at))) continue;
-    // an answer can take a while, and the person may have gone to another session by then
-    if (!live || wanted !== id || nth !== asks) break;
+  const { project } = s.info, folder = await folderOfApp(s), way = wayOf(folder);
+  // a copy that reads its code only once would go on showing the old code
+  if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
+    const { served } = await seenIn(project, folder, () => isGame(folder));
+    if (served && shop.olderThan(id, served)) await shop.again(id, folder, way);
+  }
+  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)], demo);
+  let at = found.url, why: string | undefined;
+  // an answer can take a while, and the person may have gone to another session by then
+  const still = () => Boolean(live) && wanted === id && nth === asks;
+  if (!at && way && still() && (pressed || (found.other && startsQuietly(folder, way)))) {
+    mayChange(project);
+    const got = await shop.start(id, folder, way);
+    if ('url' in got) at = got.url; else ({ why } = got);
+  }
+  if (at && still()) {
+    if (found.other && page) at = pageOn(at, page);
     phone.follow(at);
-    void live.open(at, project, join(notes, id));
+    void live!.open(at, project, join(notes, id));
     beside.opened(id);
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, start: Boolean(s.topic) };
+  return { ok: false, start: Boolean(s.topic) || (found.other && way !== null), ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1158,9 +1175,11 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
   const nth = ++asks;
   const env = await readFile(join(from, '.env'), 'utf8').catch(() => '');
   const port = /^PORT=(\d+)\s*$/m.exec(env)?.[1];
-  const sessions = store.sessions.filter((s) => s.project === from).sort((a, b) => b.updated - a.updated).slice(0, 12).map((s) => open.get(s.id)?.appUrl);
-  for (const url of typeof at === 'string' && at.trim() ? [localAddress(/^\w+:\/\//.test(at.trim()) ? at.trim() : `http://${at.trim()}`)] : [port ? `http://127.0.0.1:${port}/` : null, ...sessions]) {
-    if (!url || !(await answers(url))) continue;
+  const sessions = store.sessions.filter((s) => s.project === from).sort((a, b) => b.updated - a.updated).slice(0, 12).flatMap((s) => open.get(s.id) ?? []);
+  const typed = typeof at === 'string' && at.trim() ? localAddress(/^\w+:\/\//.test(at.trim()) ? at.trim() : `http://${at.trim()}`) : undefined;
+  // an address that the person types is their own choice; any other has to be of this project
+  for (const [url, of] of typed !== undefined ? [[typed, null] as const] : [[port ? `http://127.0.0.1:${port}/` : null, from] as const, ...sessions.map((s) => [s.appUrl, s] as const)]) {
+    if (!url || !(await (of ? runsHere(url, typeof of === 'string' ? of : await folderOfApp(of), demo) : answers(url)))) continue;
     if (!live || wanted !== from || nth !== asks) break;
     void live.open(url, from, join(notes, 'studio'));
     return { ok: true };
@@ -1169,12 +1188,12 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
 });
 handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
-  if (!s.topic) return { ok: false, start: false };
+  if (!s.topic && !wayOf(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   const nth = ++asks;
   const way = s.info.beside && wayOf(s.info.beside.folder);
-  const started = way ? await shop.start(id, s.info.beside!.folder, way) : await serve(s.info.project, s.topic, program);
-  return 'url' in started ? openApp(id, nth, pageAt(at), started.url) : { ok: false, start: true, why: started.why };
+  const started = way ? await shop.start(id, s.info.beside!.folder, way) : s.topic ? await serve(s.info.project, s.topic, program) : null;
+  return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };
 });
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
 handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));

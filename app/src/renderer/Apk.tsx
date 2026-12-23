@@ -115,7 +115,7 @@ function WhichKey({ ask, waits, again, onKey }: { ask: ApkAsk; waits: boolean; a
   );
   if (ask.about === 'same') return (
     <Middle title="Is this still the same app?">
-      <span className="soft">The app in this folder calls itself something else than the one you made before. If it is the same, your phone puts the new version over the old one and keeps what is in it. If it is another app, it comes beside the old one.</span>
+      <span className="soft">{ask.moved ? <>The app you made before now also stands in {ask.moved}, and this one has the same name.</> : 'The app in this folder calls itself something else than the one you made before.'} If it is the same, your phone puts the new version over the old one and keeps what is in it. If it is another app, it comes beside the old one.</span>
       <Keys keys={ask.keys} waits={waits} onKey={onKey} words={(_k, i) => (i ? 'No, it is this one' : 'Yes, the same app')} />
       {fresh('No, this is another app')}
     </Middle>

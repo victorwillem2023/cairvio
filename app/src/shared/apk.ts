@@ -8,8 +8,8 @@ export type ApkFirst = 'computer' | 'app' | null;
 
 /** A key that says who made an app. `print` tells it from the others, and is no secret. */
 export interface ApkKey { print: string; name: string; folder: string; at: number }
-/** `gone`: the app had one and it is lost. `moved`: it has none, and there is one of an app that can be this one. `same`: the app in the folder calls itself something else than the one with the first key; the others can be it too. `two`: the one in use first, then the one from a backup. */
-export interface ApkAsk { about: 'gone' | 'moved' | 'same' | 'two'; keys: ApkKey[] }
+/** `gone`: the app had one and it is lost. `moved`: it has none, and there is one of an app that can be this one. `same`: the app in the folder calls itself something else than the one with the first key; the others can be it too. With `moved` it has the same name, but the one with that key stands in that folder now. `two`: the one in use first, then the one from a backup. */
+export interface ApkAsk { about: 'gone' | 'moved' | 'same' | 'two'; keys: ApkKey[]; moved?: string }
 
 /** Whether it can be made now, and otherwise what is in the way. Sizes are in gigabytes. */
 export type ApkReady =

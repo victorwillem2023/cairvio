@@ -63,6 +63,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   The Android tools stand in `cairvio-android` in your home folder, or where you say. Cairvio says what is missing there, and doesn't fetch it.
 - **Each app has a key of its own.** `src/engine/apk-key.ts` makes it once and never writes over it: with another key, Android refuses the new version until the old one is gone, with its data. The build never
   sees the key, since the file is signed afterwards. Key and password stand together, readable, in the program's own folder and in your backup, because a lock of this computer would make the backup worthless. So keep that backup to yourself.
+  Of a project with more than one Expo app, the button only makes the first one that "On your phone" finds too.
   A lost key stays in every next backup. When a project was moved, another app stands in its folder, or a backup brings a second key, Cairvio asks which one is right and keeps the other.
 - **The file leaves through a door of its own.** `src/engine/apk-door.ts` gives that one file, on your own network, to who scanned the code. It closes after a quarter of an hour, but not halfway through a download. One door is open at a time.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.

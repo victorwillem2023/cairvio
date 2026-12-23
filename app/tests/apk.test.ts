@@ -597,7 +597,7 @@ describe('a key that is lost, moved or there twice', () => {
       ready: async (a) => { const q = keys.question(placeOf(a), appIn(a.root, a.part), a); return q ? { ok: false, why: 'key', ...q } : { ok: true, first: null }; },
       make: async (o) => {
         const place = placeOf(o), app = appIn(o.root, o.part);
-        if (keys.state(place) !== 'here') { if (keys.state(place) === 'gone' && !o.newKey) throw Error('gone'); if (at.fails) throw Error('npm'); put(join(dir, 'keys'), { [`${stampOf(place)}.json`]: JSON.stringify({ cairvio: 1, project: place, at: ++nth, print: createHash('sha256').update(String(nth)).digest('hex'), store: 'eA==', password: 'x', apps: [app] }) }); }
+        if (keys.state(place) !== 'here') { if (keys.state(place) === 'gone' && keys.known(place).again === undefined) throw Error('gone'); if (at.fails) throw Error('npm'); put(join(dir, 'keys'), { [`${stampOf(place)}.json`]: JSON.stringify({ cairvio: 1, project: place, at: ++nth, print: createHash('sha256').update(String(nth)).digest('hex'), store: 'eA==', password: 'x', apps: [app] }) }); }
         await keys.accept(place, app, join(o.root, o.part));
         const out = fileOf(builds, place), name = await keys.nameFor(place), print = keys.printOf(place)!;
         writeFileSync(out, `file ${print}`);
@@ -706,6 +706,79 @@ describe('a key that is lost, moved or there twice', () => {
     writeFileSync(file, JSON.stringify({ ...key, sum: undefined }));
     expect(w.keys.state(w.project)).toBe('here');
   });
+  it('offers an app that is back in its folder its own key again', async () => {
+    const w = making(), s = join(w.base, 'session');
+    expo(w.project, 'one'); expo(s, 'two');
+    const one = await w.press();
+    expect(await w.press('', undefined, s)).toBe('asks same');
+    const two = await w.press('', 'new', s);
+    for (let i = 0; i < 3; i++) for (const [root, print] of [[w.project, one], [s, two]] as const) {
+      const app = { project: w.project, root, part: '' }, ask = w.keys.question(w.project, appIn(root, ''), app)!, own = ask.keys.find((k) => print.startsWith(k.print))!;
+      expect([ask.about, ask.keys.length]).toEqual(['same', 2]);
+      await w.apk.make(app, own.print);
+      await vi.waitFor(() => expect(w.apk.state(w.project).busy).toBe(null));
+      expect(await w.press('', undefined, root)).toBe(print);
+    }
+  });
+  it('asks about a new app with the same name where a moved one stood, and not about a copy', async () => {
+    const w = making(), a = join(w.project, 'apps/my-app'), b = join(w.project, 'apps/recipes');
+    expo(a, 'my-app');
+    const first = await w.press('apps/my-app');
+    renameSync(a, b);
+    expect(await w.press('apps/recipes', 'yes')).toBe(first);
+    expo(a, 'my-app');
+    expect(await w.press('apps/my-app')).toBe('asks same');
+    expect(w.keys.question(a, appIn(a, ''), { project: w.project, root: w.project })?.moved).toBe(b);
+    const fresh = await w.press('apps/my-app', 'new');
+    expect(fresh.split(' ').some((x) => first.includes(x))).toBe(false);
+    expect([await w.press('apps/my-app'), await w.press('apps/recipes')]).toEqual([fresh, first]);
+    // a copy the person said yes to: neither asks again
+    const c = join(w.project, 'apps/copy');
+    cpSync(b, c, { recursive: true });
+    expect(await w.press('apps/copy')).toBe('asks moved');
+    await w.apk.make({ project: w.project, root: w.project, part: 'apps/copy' }, first.split(' ')[0]);
+    await vi.waitFor(() => expect(w.apk.state(c).busy).toBe(null));
+    expect([await w.press('apps/recipes'), await w.press('apps/copy')]).toEqual([first, first]);
+  });
+  it('asks nothing in the project itself while an app only moved in a session', async () => {
+    const w = making(), s = join(w.base, 'session');
+    expo(join(w.project, 'apps/a'), 'a'); expo(join(s, 'apps/b'), 'a');
+    const first = await w.press('apps/a');
+    expect(await w.press('apps/b', 'yes', s)).toBe(first);
+    expect(await w.press('apps/a')).toBe(first);
+  });
+  it('remembers that a new key may be made when the app could not be made then', async () => {
+    const w = making();
+    expo(w.project, 'one');
+    const first = await w.press();
+    rmSync(join(w.dir, 'keys', `${stampOf(w.project)}.json`));
+    expect(await w.press()).toBe('asks gone');
+    w.at.fails = true;
+    expect(await w.press('', 'new')).toBe('failed: npm');
+    w.at.fails = false;
+    const next = await w.press();
+    expect([next.split(' ')[1], next === first]).toEqual([first.split(' ')[1], false]);
+    // it counted for that one only
+    rmSync(join(w.dir, 'keys', `${stampOf(w.project)}.json`));
+    expect(await w.press()).toBe('asks gone');
+  });
+  it('does not ask a new project about an app that is gone and has nothing in common with it', async () => {
+    const a = computer(), old = join(temp(), 'try'), at = join(temp(), 'new'), print = await a.give(old, { apps: [{ slug: 'try', npm: 'try' }] });
+    expect(a.keys.question(at, { slug: 'x', npm: 'x' })).toBe(null);
+    expect(a.keys.question(at, { slug: 'x', npm: 'try' })).toMatchObject({ about: 'moved', keys: [{ print }] });
+  });
+  it('does not ask again which key is right when the same backup is put back twice', async () => {
+    const a = computer(), folder = temp();
+    await a.give();
+    await a.save(folder, 1);
+    const b = computer(a.project), own = await b.give();
+    await b.back(folder);
+    await b.back(folder);
+    expect(b.keys.question(b.project)?.about).toBe('two');
+    await b.keys.use(b.project, own);
+    await b.back(folder);
+    expect([b.keys.question(b.project), b.keys.printOf(b.project)]).toEqual([null, own]);
+  }, 30_000);
   it('offers every key that can be the one', async () => {
     const a = computer(), dir = temp();
     for (let i = 0; i < 8; i++) await a.give(join(dir, `gone${i}`));

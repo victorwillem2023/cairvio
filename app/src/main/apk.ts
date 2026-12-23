@@ -90,9 +90,10 @@ export class Apk {
       void (async () => {
         try {
           const newKey = key === 'new', called = appIn(app.root, app.part);
-          if (key && !newKey) { await this.keys.use(place, key); await this.keys.accept(place, called, join(app.root, app.part)); }
+          if (key && !newKey) { await this.keys.use(place, key, app); await this.keys.accept(place, called, join(app.root, app.part)); }
           const asked = newKey ? this.keys.question(place, called, app) : null;
           if (asked?.about === 'same' || asked?.about === 'moved') await this.keys.refuse(place, asked.keys.map((k) => k.print), called);
+          else if (asked?.about === 'gone') await this.keys.renew(place);
           const ready = await this.ready(app);
           // what is in the way stands in the window by itself, so there is nothing to tell here
           if (!ready.ok && !(ready.why === 'key' && newKey)) return;

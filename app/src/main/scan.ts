@@ -1,0 +1,41 @@
+import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { nativeImage } from 'electron';
+import { PICTURES } from '../engine/scan';
+import { ScanDesk, type Into } from '../engine/scandesk';
+import type { PhoneWay, ScanInto } from '../shared/types';
+import type { PointedAt } from './live';
+
+type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
+interface With {
+  /** Where scans wait until they are sent along. No agent may read here. */
+  folder: string;
+  /** The name of what this is for; it throws when the window may not use it. */
+  session: (id: string) => string;
+  project: (path: string) => string;
+  /** The link with the phone. It lets phones in, and gives what they ask to the desk. */
+  way: (desk: ScanDesk) => Promise<PhoneWay>;
+  forWindow: (p: PointedAt) => { id: string; label: string; picture?: string };
+  tell: () => void;
+}
+
+export function handleScans(handle: Handle, w: With) {
+  // what nobody sent before the program closed can be private, so it doesn't stay behind
+  rmSync(w.folder, { recursive: true, force: true });
+  const desk = new ScanDesk(w.folder, () => w.tell());
+  const place = (into: ScanInto): Into => ('session' in into
+    ? { key: into.session, name: w.session(into.session) }
+    : { key: `new-${createHash('sha256').update(into.project).digest('hex').slice(0, 16)}`, name: w.project(into.project) });
+  handle('scan-open', async (into: ScanInto) => { const at = place(into); const way = await w.way(desk); desk.open(at); return way; });
+  const shown = new Map<string, PointedAt>();
+  handle('scan-list', (into: ScanInto) => desk.list(place(into).key).map((k) => {
+    const shot = !shown.has(k.id) && PICTURES.includes(k.ext) ? nativeImage.createFromPath(k.files[0]!) : null;
+    const p = shown.get(k.id) ?? { id: k.id, label: k.label, files: k.files, scan: true as const, ...(shot && !shot.isEmpty() ? { picture: shot.resize({ width: 360 }).toDataURL() } : {}) };
+    shown.set(k.id, p);
+    return w.forWindow(p);
+  }));
+  // left out by the person: it can be private, so it doesn't stay behind
+  handle('scan-drop', async (id: string) => { shown.delete(id); await Promise.all((desk.gone(id)?.files ?? []).map((f) => rm(f, { force: true }))); });
+  return { sent: (id: string) => { shown.delete(id); desk.gone(id); } };
+}

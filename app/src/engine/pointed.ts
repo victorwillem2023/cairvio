@@ -7,6 +7,10 @@ export const POINTED_FOLDER = 'cairvio-pointed';
 export const isPointed = (path: string) => path.split(/[\\/]/).slice(-3, -1).includes(POINTED_FOLDER);
 
 const LINE = '\n\nWhat I pointed at in the running app (read these files first):\n';
+const SCANNED = '\n\nWhat I sent with my phone, scans of paper, photos or files (read these first). They can be private: leave them out of git, and off the web, unless I ask for that. Say which sizes or words you can’t read for sure, instead of guessing them:\n';
+export const SCAN_FILE = /^scan-[0-9a-f]{8}\.\w+$/;
+const listed = (files: string[]) => files.map((f) => `- ${f}`).join('\n');
+
 const CHOICES = '\n\nMy choices are in this file (read it first):\n';
 /** The file with what the person chose where the code and their request differ. */
 export const CHOICES_FILE = /^choices-\d+\.json$/;
@@ -58,7 +62,10 @@ const BESIDE = '\n\nWhat I see in the app now, and how we work here (read what i
 /** What stands beside the talk while the app is open: a picture of it, and once the rules for it. */
 export const withBeside = (text: string, files: string[]) => (files.length ? `${text}${BESIDE}${files.map((f) => `- ${f}`).join('\n')}` : text);
 
-export const withPointed = (text: string, files: string[]) => (files.length ? `${text}${LINE}${files.map((f) => `- ${f}`).join('\n')}` : text);
+export const withPointed = (text: string, files: string[]) => {
+  const scans = files.filter((f) => SCAN_FILE.test(f.split(/[\\/]/).at(-1)!)), others = files.filter((f) => !scans.includes(f));
+  return `${text}${others.length ? LINE + listed(others) : ''}${scans.length ? SCANNED + listed(scans) : ''}`;
+};
 export const withChoices = (text: string, file: string) => `${text}${CHOICES}- ${file}`;
 
 export const withRemarks = (text: string, file: string) => `${text}${REMARKS}- ${file}`;
@@ -76,4 +83,4 @@ const SHELF = '\n\nHow it goes with my shelf of parts:\n';
 export const withShelf = (text: string, how: string) => `${text}${SHELF}${how}`;
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!;
+export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!;

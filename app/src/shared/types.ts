@@ -430,7 +430,11 @@ export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: numb
 export interface Picture { id: string; name: string }
 
 /** Something the person clicked in their app, to say what should change about it. */
-export interface Pointed { id: string; label: string; picture?: string }
+export interface Pointed { id: string; label: string; picture?: string; /** It came from the person's phone. */ scan?: true }
+/** The way for a phone to Cairvio: the address, and the same as a picture to scan. `code`: what the phone has to say, where it asks for one. */
+export interface PhoneWay { url: string; qr?: string; code?: string }
+/** Where scans go: a talk, or the words for a new one in a project. */
+export type ScanInto = { session: string } | { project: string }
 
 /** Where the window leaves room for the app, in its own pixels. */
 export interface Place { x: number; y: number; width: number; height: number; phone: boolean }
@@ -938,7 +942,8 @@ export interface Api {
     /** Throws the try-out code away. The reason when that didn't work. */
     drop(session: string): Promise<string | null>;
   };
-  begin(what: Begin): Promise<string>;
+  /** `scans`: what the person's phone sent, to go along with the words. */
+  begin(what: Begin, scans?: string[]): Promise<string>;
   say(id: string, text: string, pointed?: string[]): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
   stop(id: string): Promise<void>;
@@ -1009,6 +1014,17 @@ export interface Api {
   };
   /** Opens the page with all proof of a change. Gives back why when it can't. */
   proof(session: string): Promise<string | null>;
+  /** Papers, photos and files from the person's phone. They wait beside the words until the person sends those. */
+  scan: {
+    /** Lets scans come in here, and says how the phone gets there. */
+    open(into: ScanInto): Promise<PhoneWay>;
+    /** What waits for this place. */
+    list(into: ScanInto): Promise<Pointed[]>;
+    /** Leaves one out, and throws it away. */
+    drop(id: string): Promise<void>;
+    /** The list changed. */
+    onScan(cb: () => void): () => void;
+  };
   /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
   peek(link: string): Promise<Peek | null>;
   /** Changing an app while it is open. */

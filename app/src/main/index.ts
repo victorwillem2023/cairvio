@@ -72,6 +72,7 @@ import { readSettings, saveRules } from '../engine/settings';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
+import { Stills } from '../engine/stills';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
@@ -85,7 +86,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf } from './easel';
+import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -122,6 +123,8 @@ for (const k of Object.keys(process.env)) if (/^(?:NODE_ENV|NODE_ENV_ELECTRON_VI
 process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((p) => !/[\\/]node_modules[\\/](?:\.bin|.*node-gyp-bin)[\\/]?$/.test(p)).join(delimiter);
 
 declareDrawings();
+// Without a usable graphics card Chromium draws 3D only with this. It is unsafe for pages of strangers, but scenes run only our script on checked data, and a page of the web gets no 3D (peek.ts).
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 /** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
 const door = demo && process.connected ? new Door() : null;
 
@@ -1290,7 +1293,8 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
-    serveDrawings({ shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
+    serveDrawings({ still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();

@@ -28,8 +28,9 @@ export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Versi
   const notes = d.notes.filter((n) => n.version === v.id);
   const pins = notes.flatMap((n, i) => (n.at[0] === undefined ? [] : [{ n: i + 1, id: n.at[0] }]));
   const key = viewKey(d, v);
-  const now = useRef({ dark, pins, chosen, key });
-  now.current = { dark, pins, chosen, key };
+  // the frame is made anew with each stamp, so this is always the version its page was read from
+  const now = useRef({ dark, pins, chosen, key, stamp: v.stamp });
+  now.current = { dark, pins, chosen, key, stamp: v.stamp };
   const send = (m: SceneDo) => frame.current?.contentWindow?.postMessage(m, '*');
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Versi
       else if (m.cairvio === 'scene') {
         setScene(m.scene);
         setSurfaces(m.surfaces);
-        if (m.changed) { cairvio.studio.edit(d.id, v.id, writeScene(m.scene)).catch((err) => onTrouble(said(err))); return; }
+        if (m.changed) { cairvio.studio.edit(d.id, v.id, writeScene(m.scene), now.current.stamp).catch((err) => onTrouble(said(err))); return; }
         // it was read (again), and knows nothing yet of how it was looked at
         const { chosen: c } = now.current;
         send({ do: 'theme', dark: now.current.dark });

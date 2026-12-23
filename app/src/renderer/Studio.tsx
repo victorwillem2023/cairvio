@@ -91,17 +91,24 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
     return () => watch.disconnect();
   }, []);
   const size = mainSize(d);
-  const src = `cairvio-drawing://${d.id}/${v.id}?still&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
+  const scene = d.shape === 'scene';
+  const src = `cairvio-drawing://${d.id}/${v.id}?${scene ? 'picture' : 'still'}&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
     <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
       {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
-        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}><iframe src={src} sandbox={d.shape === 'scene' ? 'allow-scripts' : ''} scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} /></i>;
+        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}>{scene ? <Still src={src} name={v.name} /> : <iframe src={src} sandbox="" scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} />}</i>;
       })}
     </span>
   );
+}
+/** A 3D scene as one picture: a live one in each place of a list would take a program of its own. */
+function Still({ src, name }: { src: string; name: string }) {
+  const [now, setNow] = useState<'comes' | 'here' | 'gone'>('comes');
+  if (now === 'gone') return <span className="soft">No picture of this scene</span>;
+  return <>{now === 'comes' && <span className="spin" />}<img src={src} alt={name} loading="lazy" onLoad={() => setNow('here')} onError={() => setNow('gone')} /></>;
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */
@@ -200,8 +207,9 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
   /** How often each page was read again, because the other one was changed. */
   const [reads, setReads] = useState([0, 0]);
   const notes = d.notes.filter((n) => n.version === v.id);
-  const now = useRef({ part, dark, notes });
-  now.current = { part, dark, notes };
+  // the pages are made anew with each stamp, so this is always the version they were read from
+  const now = useRef({ part, dark, notes, stamp: v.stamp });
+  now.current = { part, dark, notes, stamp: v.stamp };
 
   useLayoutEffect(() => {
     const el = room.current!;
@@ -230,7 +238,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
         setPart(m.part);
         send(1 - i, { do: 'pick', at: m.part?.at ?? null });
       } else if (m.cairvio === 'html') {
-        cairvio.studio.edit(d.id, v.id, m.html).then(() => setReads((r) => r.map((n, j) => (j === i ? n : n + 1))), (err) => onTrouble(said(err)));
+        cairvio.studio.edit(d.id, v.id, m.html, now.current.stamp).then(() => setReads((r) => r.map((n, j) => (j === i ? n : n + 1))), (err) => onTrouble(said(err)));
       }
     };
     window.addEventListener('message', hear);

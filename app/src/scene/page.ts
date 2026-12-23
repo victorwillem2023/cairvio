@@ -243,7 +243,7 @@ async function start() {
 
 start().catch(() => {
   const p = document.createElement('p');
-  p.textContent = 'This computer can’t show 3D here.';
+  p.textContent = document.createElement('canvas').getContext('webgl2') ? 'This scene couldn’t be drawn.' : 'This computer can’t show 3D here.';
   document.body.replaceChildren(p);
   tell({ cairvio: 'trouble', why: p.textContent });
 });

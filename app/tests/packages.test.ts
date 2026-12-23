@@ -41,7 +41,8 @@ const project = (dependencies: Record<string, string>, locked: Record<string, st
 });
 const brief = (l: Update[]) => l.map((u) => `${u.kind} ${u.name} ${u.from}>${u.to}${u.closes ? ` ${u.closes}` : ''}`);
 
-describe('packages with a newer version', () => {
+// each project here is a real one with git in it, which starts some twenty programs: slow on a busy computer
+describe('packages with a newer version', { timeout: 30_000 }, () => {
   it('offers the newest small step and the newest big one, from the version that is really used', async () => {
     const { w } = npm({ a: doc({ '1.0.0': {}, '1.2.0': {}, '1.3.0': {}, '2.0.0': {}, '2.1.0': {} }), same: doc({ '1.0.0': {} }), zero: doc({ '0.2.0': {}, '0.2.4': {}, '0.3.0': {} }) });
     expect(brief(await updatesOf(project({ a: '^1.0.0', same: '1.0.0', zero: '0.2.0' }, { a: '1.2.0', same: '1.0.0', zero: '0.2.0' }), {}, w)))

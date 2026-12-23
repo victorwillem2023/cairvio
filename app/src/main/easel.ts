@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { BrowserWindow, nativeImage, protocol } from 'electron';
 import { atNight, sizesOf, type Shot } from '../engine/draw';
 import type { Fonts } from '../engine/fonts';
-import { KINDS } from '../engine/studio';
+import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
@@ -21,7 +21,7 @@ export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ sch
  * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
-export function serveDrawings(from: { model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
+export function serveDrawings(from: { model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
   protocol.handle(DRAWING, async (request) => {
     const url = new URL(request.url);
     // a ready-made model or surface of a 3D scene
@@ -35,6 +35,10 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
       const file = await (folder === 'a' ? from.kept(url.hostname, name) : from.fonts(url.hostname).then(async (f) => ({ bytes: await readFile(f.files[parseInt(name, 10)]!), kind: KINDS[name.split('.')[1]!]! }))).catch(() => null);
       // a page in a sandbox has no address of its own, so its letters come from elsewhere in its eyes
       return file ? new Response(new Uint8Array(file.bytes), { headers: { 'content-type': file.kind, 'access-control-allow-origin': '*', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'max-age=3600' } }) : new Response('', { status: 404 });
+    }
+    if (url.searchParams.has('picture')) {
+      const bytes = await from.still(url.hostname, url.pathname.slice(1), url.searchParams.has('dark')).catch(() => null);
+      return bytes ? new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/jpeg', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'no-store' } }) : new Response('', { status: 404 });
     }
     const drawn = await from.html(url.hostname, url.pathname.slice(1)).catch(() => null);
     if (drawn !== null && from.shape(url.hostname) === 'scene') return sceneAnswer(drawn);
@@ -98,9 +102,9 @@ export async function photograph(id: string, version: string, shape: Shape, size
         await win.loadURL(address);
         let drawn = false;
         for (let i = 0; i < 200 && !drawn; i++) {
-          const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p') ? 'none' : document.querySelector('img')?.complete ? 'drawn' : ''` }) as { result: { value?: string } };
-          if (result.value === 'none') throw Error('This computer can’t show 3D here.');
+          const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p')?.textContent ?? (document.querySelector('img')?.complete ? 'drawn' : '')` }) as { result: { value?: string } };
           drawn = result.value === 'drawn';
+          if (!drawn && result.value) throw Error(result.value === NO_3D ? NO_3D : 'This scene couldn’t be drawn.');
           if (!drawn) await new Promise((r) => setTimeout(r, 150));
         }
         if (!drawn) throw Error('The scene took too long to draw. Try again.');
@@ -114,6 +118,9 @@ export async function photograph(id: string, version: string, shape: Shape, size
   }
   return out;
 }
+
+/** A scene for the lists, no bigger than it is shown there. */
+export const stillOf = async (id: string, version: string, dark: boolean): Promise<Buffer> => (await photograph(id, version, 'scene', undefined, dark))[0]!.resize({ width: 900, quality: 'best' }).toJPEG(85);
 
 /** What the agent sees of its drawing: each size by day, and the first one by night when it has a night look. */
 export const shotsOf = async (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind): Promise<Shot[]> =>

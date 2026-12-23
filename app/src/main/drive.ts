@@ -54,7 +54,7 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
     }
   };
   const show = async (at: Spot, tone: 'do' | 'good' | 'bad') => { await call(pointer, { ...at, tone }, hand).catch(() => undefined); hand = { x: at.x, y: at.y }; await wait(550); };
-  const picture = async (i: number) => { const shot = await within(page.capturePage(), ASK, null); if (shot && !shot.isEmpty() && !signal.aborted) await d.shot(i, shot); };
+  const picture = async (i: number) => { const shot = await within(page.capturePage().catch(() => null), ASK, null); if (shot && !shot.isEmpty() && !signal.aborted) await d.shot(i, shot); };
   const press = ({ x, y }: Spot) => {
     const zoom = page.getZoomFactor();
     const at = { x: Math.round(x * zoom), y: Math.round(y * zoom), button: 'left' as const, clickCount: 1 };

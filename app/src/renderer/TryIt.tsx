@@ -62,7 +62,7 @@ const Steps = ({ test, at }: { test: TryTest; at: number }) => (
 /** The pictures of a test, one per step, with a slider through them. */
 export function Film({ session, n, test, run, fixable = true }: { session: string; n: number; test: TryTest; run: TryRun; fixable?: boolean }) {
   const last = Math.max(0, run.steps - 1);
-  const [pictures, setPictures] = useState<string[]>([]);
+  const [pictures, setPictures] = useState<string[] | null>(null);
   const [at, setAt] = useState(run.state === 'good' ? 0 : last);
   const [playing, setPlaying] = useState(false);
   useEffect(() => { let here = true; void cairvio.app.film(session, n).then((p) => { if (here) setPictures(p); }); return () => { here = false; }; }, [session, n, run]);
@@ -76,7 +76,7 @@ export function Film({ session, n, test, run, fixable = true }: { session: strin
   if (!run.steps || !step) return <p className="ended soft">{run.why ?? 'It didn’t start.'}</p>;
   return (
     <div className="film">
-      {pictures[at] ? <img src={pictures[at]} alt={step.say} /> : <div className="none" />}
+      {pictures?.[at] ? <img src={pictures[at]} alt={step.say} /> : <div className="none">{pictures && <span className="dim">There is no picture of this step.</span>}</div>}
       <p className={failed ? 'amber' : ''}><strong>{step.say}</strong>{failed && run.why && <span> {run.why}</span>}</p>
       <div className="slide">
         <button className="tool" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && at === last) setAt(0); setPlaying(!playing); }}><Icon name={playing ? 'stop' : 'run'} /></button>

@@ -106,7 +106,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing }: { onDr
         else if (el.scrollTop < top.current - 2) follow.current = false;
         top.current = el.scrollTop;
       }}>
-        {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>Each change shows at once, and the agent sees what you see.</p></div>}
+        {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p></div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
           const link = (e.target as Element).closest('a');
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }

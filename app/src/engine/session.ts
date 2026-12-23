@@ -10,6 +10,7 @@ import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withK
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
+import { NO_FILM } from './film';
 import { FIX } from './second';
 import { FIX_TRY, triedAgain } from './trying';
 import { again, FIX_RAN, judged, MEANT_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
@@ -74,6 +75,8 @@ export interface Tools {
   extra?: (info: SessionInfo) => Partial<Options>;
   /** The person's own plugins that are on in a folder: their tools, and a line that names their skills. */
   plugins?: (folder: string) => Promise<{ servers: NonNullable<Options['mcpServers']>; hint: string }>;
+  /** A step that can have changed files is done; `from`: when it began. */
+  worked?: (info: SessionInfo, from: number) => void;
   env?: Record<string, string | undefined>;
   /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
   asks?: () => boolean;
@@ -899,6 +902,14 @@ export class Session {
   /** The film of a test, also once its work is committed. */
   filmed(n: number): { key: string; test: TryTest } | null { const { tries } = this.info; const test = tries?.key === this.changeKey() ? tries.tests[n] : undefined; return test ? { key: tries!.key, test } : null; }
 
+  /** Its film turned out to be gone: nobody can see anymore that it went well. */
+  unfilmed(n: number) {
+    const { tries } = this.info;
+    if (!this.filmed(n) || tries!.tests[n]!.run?.state !== 'good') return;
+    this.info.tries = { ...tries!, tests: tries!.tests.map((t, i) => (i === n ? { ...t, run: { state: 'stuck' as const, steps: 0, why: NO_FILM } } : t)) };
+    this.touch();
+  }
+
   /** What this work promises, with what the person changed since. */
   private get promises(): Promised[] { return inForce(this.info.promises ?? { list: [] }, this.info.swaps); }
 
@@ -1179,7 +1190,9 @@ export class Session {
         if (Array.isArray(m.message.content)) {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
           const before = this.t;
+          const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
+          if (began.length) this.tools.worked?.(this.info, Math.min(...began));
           void this.prove(before);
           this.enough();
           void this.look();

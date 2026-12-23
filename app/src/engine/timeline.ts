@@ -180,7 +180,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string; edits?: boolean }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
@@ -252,7 +252,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)) });
+        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), at: Date.now() });
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
         else if (!QUESTIONS.has(String(b.name))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }

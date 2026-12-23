@@ -21,6 +21,13 @@ export function wayOf(folder: string): Way | null {
   } catch { return null; }
 }
 
+/** The app reads its code only when it starts: a program that runs plainly, with nothing that watches the files. */
+export function standsStill(folder: string, way: Way): boolean {
+  let runs = way.command;
+  if (runs === 'npm run dev') try { runs = String((JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { scripts?: { dev?: unknown } }).scripts?.dev ?? ''); } catch { return false; }
+  return /(?:^|&&\s*|^(?:cross-env\s+)?(?:\w+=\S*\s+)+)(?:node|tsx|ts-node|bun|deno|python3?|py)\s/.test(runs.trim()) && !/\bwatch\b|\s-w\b|--(?:hot|hmr)\b|reload|nodemon|concurrently/.test(runs);
+}
+
 /** Cairvio's own code, the project that can show Cairvio itself. */
 export const isCairvio = (folder: string) => { try { return (JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { name?: string }).name === 'cairvio' && existsSync(join(folder, 'app', 'beside', 'run.mjs')); } catch { return false; } };
 
@@ -77,7 +84,7 @@ export function saidAddress(text: string): string | null {
   return null;
 }
 
-interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; said: string; url: string | null; over: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; starting: Promise<{ url: string } | { why: string }> }
 const END = 'It ended by itself.';
 
 /** The apps that run beside a talk. They belong to this program and end with it. */
@@ -100,18 +107,20 @@ export class Workshop {
     const inFile = /^PORT=(\d+)\s*$/m.exec(existsSync(join(folder, '.env')) ? readFileSync(join(folder, '.env'), 'utf8') : '')?.[1];
     // two presses at once: the second one waits for the first
     const own = inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
-    const port = own || await freePort();
+    // the same place as last time: what the person saved in the app belongs to its address
+    const was = this.all.get(id)?.port;
+    const port = own || (was && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort());
     // Cairvio gives each folder a port no other folder has, so what answers there is this very app
     const there = own ? `http://127.0.0.1:${own}/` : '';
     const runs = Boolean(there) && await answers(there);
     const known = this.all.get(id);
     if (known && !known.over) return known.starting;
-    if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { said: '', url: there, over: false, starting }); return starting; }
+    if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { since: 0, port, said: '', url: there, over: false, starting }); return starting; }
     const child = spawn(command, {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
-    const r: Running = { child, said: '', url: null, over: false, starting: Promise.resolve({ why: END }) };
+    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
@@ -129,6 +138,33 @@ export class Workshop {
       return { why };
     })();
     return r.starting;
+  }
+
+  /** It ended, though nobody stopped it. */
+  ended(id: string): boolean { return this.all.get(id)?.over === true; }
+  /** It runs since before then, and it is ours to stop. */
+  olderThan(id: string, then: number): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over && r.since < then); }
+
+  /** Starts it again in the same place. What it held in memory is gone. */
+  async again(id: string, folder: string, way: Way) {
+    const r = this.all.get(id);
+    if (!r || (!r.over && !r.child)) return;
+    await r.starting;
+    // someone stopped it, or started it again meanwhile
+    if (this.all.get(id) !== r) return;
+    this.end(r);
+    // the old one can answer for a moment longer, and would be taken for the new one
+    for (const until = Date.now() + 5000; Date.now() < until && await answers(`http://127.0.0.1:${r.port}/`);) await new Promise((done) => setTimeout(done, 100));
+    if (this.all.get(id) === r) await this.start(id, folder, way);
+  }
+  /** Waits while an app that watches its own files starts again: until it says nothing new, and answers. */
+  async quiet(id: string) {
+    const until = Date.now() + 8000, said = () => this.all.get(id)?.said;
+    for (let before = said(); Date.now() < until; before = said()) {
+      await new Promise((done) => setTimeout(done, 400));
+      const url = this.url(id);
+      if (!url || (said() === before && await answers(url))) return;
+    }
   }
 
   stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }
@@ -203,10 +239,10 @@ export async function ownPackages(folder: string, env: NodeJS.ProcessEnv, instal
 /** What the agent has to know once, in a file, because these are not the person's words. */
 export const houseRules = ({ folder, topic, cairvio, sees }: { folder: string; topic: string; cairvio: boolean; sees: boolean }) => `# How we work in this talk
 
-- The app is open beside this talk and I am looking at it. It runs from this folder: \`${folder}\` (branch \`${topic}\`). What you save there shows at once. Change nothing outside it.
+- The app is open beside this talk and I am looking at it. It runs from this folder: \`${folder}\` (branch \`${topic}\`). What you save there shows in a moment. Change nothing outside it.
 - Make the change I ask for directly, in small steps I can watch. No plan first, unless it is big or I ask for one.
 ${sees ? '- `look` (mcp__cairvio__look) shows you what I see. Use it after each change you can see, before you say it is done. It can also press through the app in a window of its own, so mine stays where it is.' : '- Each message of mine brings a new picture of what I see.'}
-- The app restarts by itself, so don't start or stop it. When a change breaks it, ${sees ? '`look` says why' : 'its errors come along with my next message'}: repair that first.
+- The app restarts by itself, so don't start or stop it. If a change still doesn't show, tell me instead of saying it is done. When a change breaks it, ${sees ? '`look` says why' : 'its errors come along with my next message'}: repair that first.
 - The packages in node_modules can be those of the main folder. Never run \`npm ci\` or remove them here. Ask me before you add one.
 - Say in one or two lines what changed, and if you see something that would feel better, name it. I decide.
 - Commit when I say it is good, on this branch. Taking it to main or to GitHub is a separate yes.

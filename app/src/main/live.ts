@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeImage, session, shell, WebContentsView, type BrowserWindow } from 'electron';
+import { HOT, isHot, type OpenPage } from '../engine/fresh';
 import { localAddress } from '../engine/live';
 import { stillOf, type Screen } from '../engine/screen';
 import { screenOf } from './snapshot';
@@ -48,6 +49,9 @@ export class LiveApp {
   private offers = false;
   /** The page was asked what goes on in it and hasn't answered yet, so it isn't asked again meanwhile. */
   private late: Promise<unknown> | null = null;
+  /** When the page that is open now started loading, and whether it takes in changes by itself. */
+  private since = 0;
+  private hot = false;
   private looks: ReturnType<typeof setInterval> | undefined;
 
   /** `door`: the script that lets the app hand something over; `heard`: who takes what it hands over, asked the moment it comes in. */
@@ -64,6 +68,9 @@ export class LiveApp {
     this.view = view;
     this.url = url;
     const page = view.webContents;
+    const { id } = page;
+    // only listens: what holds a page up to date is the first thing the page asks for
+    own.webRequest.onSendHeaders({ urls: ['<all_urls>'], types: ['script', 'xhr', 'webSocket'] }, (r) => { if (r.webContentsId === id && isHot(r.url)) this.hot = true; });
     const stay = (e: { preventDefault: () => void }, to: string) => {
       if (localAddress(to)) return;
       e.preventDefault();
@@ -76,7 +83,7 @@ export class LiveApp {
       else if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
       return { action: 'deny' };
     });
-    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.errors = []; this.pointing = false; this.offers = false; this.late = null; this.news(); } });
+    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.since = Date.now(); this.hot = false; this.errors = []; this.pointing = false; this.offers = false; this.late = null; this.news(); } });
     // a debug menu can come later than the page: once a level starts, after signing in, or because the agent just made it
     page.on('did-stop-loading', () => { setTimeout(() => { if (this.view === view) void this.inside(); }, 100).unref(); });
     this.looks = setInterval(() => { if (!this.offers && this.shown) void this.inside(); }, 3000);
@@ -124,6 +131,18 @@ export class LiveApp {
 
   back() { this.view?.webContents.navigationHistory.goBack(); }
   reload() { this.view?.webContents.reload(); }
+
+  /** The page as the one who keeps it up to date knows it. Null when nothing is open. */
+  get page(): OpenPage | null {
+    const { view } = this;
+    if (!view) return null;
+    const page = view.webContents;
+    return {
+      since: () => this.since, held: () => this.view === view && (this.driving || this.pointing),
+      takesIn: () => Promise.race([page.executeJavaScript(HOT).then(Boolean, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 1000))]).then((named) => this.hot || named),
+      reload: () => { if (this.view === view) page.reload(); },
+    };
+  }
 
   private fault(text: string) {
     const line = text.slice(0, 1000);

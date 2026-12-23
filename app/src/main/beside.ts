@@ -6,7 +6,8 @@ import { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { theirs as notMine } from '../engine/trying';
 import { treeOf } from '../engine/changes';
-import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, upToDate, wayOf, type Workshop } from '../engine/workshop';
+import { bringIn, Settling } from '../engine/fresh';
+import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
 import type { SessionInfo, TryStep } from '../shared/types';
 import { drive } from './drive';
 import { OVERLAY, placeOf, type LiveApp, type PointedAt } from './live';
@@ -77,6 +78,14 @@ export function handleBeside(handle: Handle, w: With) {
   handle('live-waiting', (id: string) => { const all = waiting.get(id) ?? []; waiting.delete(id); return all.map(w.forWindow); });
 
   const wayIn = (id: string) => { const { beside } = w.info(id); const way = beside && wayOf(beside.folder); return beside && way ? { ...beside, way } : null; };
+  const fresh = new Settling(async (id, from) => {
+    const at = wayIn(id);
+    if (!at) return 'done';
+    return bringIn(at.folder, from, w.live(id)?.page ?? null, {
+      ended: () => w.shop.ended(id), old: (then) => standsStill(at.folder, at.way) && w.shop.olderThan(id, then),
+      again: () => w.shop.again(id, at.folder, at.way), quiet: () => w.shop.quiet(id),
+    });
+  });
   handle('live-makes', (id: string) => Boolean(wayIn(id)?.way.build));
   const making = new Map<string, Promise<string | null>>();
   /** The code each talk's new program was made of. */
@@ -168,6 +177,8 @@ export function handleBeside(handle: Handle, w: With) {
       screen: z.enum(['browser', 'phone']).optional(),
     }, async ({ page, press, screen }) => {
       try {
+        // what it just saved can still be on its way to the screen
+        await fresh.settled(info.id);
         const url = w.shop.url(info.id);
         const steps = (press ?? []).map((on): TryStep => ({ do: 'press', on, say: on }));
         const no = steps.find((s) => notMine(s, [s.on]));
@@ -181,7 +192,7 @@ export function handleBeside(handle: Handle, w: With) {
     });
     return { mcpServers: { cairvio: createSdkMcpServer({ name: 'cairvio', alwaysLoad: true, tools: [look] }) }, allowedTools: ['mcp__cairvio__look'] };
   }
-  return { filesFor, eyes };
+  return { filesFor, eyes, worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
 }
 
 const small = (shot: Electron.NativeImage, width: number) => (shot.getSize().width > width ? shot.resize({ width }) : shot);

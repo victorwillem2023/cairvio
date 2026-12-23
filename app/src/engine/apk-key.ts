@@ -19,7 +19,9 @@ interface Key { cairvio: 1; project: string; at: number; /** SHA-256 of the cert
 export interface AppId { slug?: string; package?: string; npm?: string }
 /** What is known of the app of a project. It also tells that there was a key, when that is gone. */
 interface Known {
-  project: string; print?: string; /** How Android knows it, for each part of the project. */ names: Record<string, string>; version: number; made?: ApkMade & { part: string };
+  project: string; print?: string; /** How Android knows it, for each part of the project. */ names: Record<string, string>; version: number; made?: ApkMade & { part: string; /** When its file was written: that tells it from one made with another key. */ stamp?: number };
+  /** Keys the person said are not of this app, and how the app called itself then. */
+  not?: { prints: string[]; app: AppId };
   /** What the app in each part of the project called itself, each time the person said that it is this one. */
   apps?: Record<string, AppId[]>;
   /** Another key for this app came back with a backup, and the person didn't say yet which one it is. */
@@ -61,6 +63,17 @@ const WAYS = ['slug', 'package', 'npm'] as const;
 /** The same as far as both say it, and they have to say something. */
 const alike = (a: AppId, b: AppId) => WAYS.some((w) => a[w] && b[w]) && WAYS.every((w) => !a[w] || !b[w] || a[w] === b[w]);
 const fits = (known: AppId[], app: AppId) => known.some((k) => alike(k, app) || WAYS.every((w) => k[w] === app[w]));
+
+/** How the app calls itself. Settings that are a program aren't run for this, so then only the name of the package is known. */
+export function appIn(root: string, part: string): AppId {
+  const read = (file: string) => { try { return JSON.parse(readFileSync(join(root, part, file), 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>; } catch { return {}; } };
+  const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : undefined);
+  const all = read('app.json'), own = (all.expo && typeof all.expo === 'object' ? all.expo : all) as Record<string, unknown>;
+  const slug = word(own.slug) ?? word(own.name), name = word((own.android as { package?: unknown } | undefined)?.package), npm = word(read('package.json').name);
+  return { ...(slug ? { slug } : {}), ...(name && /^\w+(?:\.\w+)+$/.test(name) && !/^com\.anonymous(?:\.|$)/.test(name) ? { package: name } : {}), ...(npm ? { npm } : {}) };
+}
+/** Whether a part of the project still holds the app that was made from it. A folder that lost the app's settings can keep its package.json. */
+const holds = (root: string, part: string, known: AppId[]) => { const app = appIn(root, part); return existsSync(join(root, part, 'package.json')) && fits(known.filter((k) => !k.slug || app.slug), app); };
 
 export type Runs = readonly [string, ...string[]];
 
@@ -109,16 +122,18 @@ export class Keys {
     return all.map(({ k }) => k).filter((k) => same(k) || (!inUse.has(k.print) && !existsSync(k.project))).sort((a, b) => b.at - a.at).map((k) => this.show(k));
   }
   /** What the person has to say about the key before there can be an app file. `app`: how the app in this part of the project calls itself now. */
-  question(project: string, app: AppId = {}, part = ''): ApkAsk | null {
+  question(project: string, app: AppId = {}, part = '', root = project): ApkAsk | null {
     const state = this.state(project);
     if (state === 'here') {
       const { ask, apps = {} } = this.known(project), now = this.show(this.whole(this.read(project)!)), other = ask && this.others(project).find((k) => k.print === ask);
       if (other) return { about: 'two', keys: [now, other] };
       // another app can stand in the same folder now
-      const known = apps[part], left = Object.keys(apps).some((p) => existsSync(join(project, p, 'package.json')));
-      return (known ? !fits(known, app) : Object.keys(apps).length > 0 && !left) ? { about: 'same', keys: [now] } : null;
+      const known = apps[part], all = Object.entries(apps);
+      // one in a part that is new here can be the app that was made before, moved, or another one beside it
+      return (known ? !fits(known, app) : all.length > 0 && (!all.some(([p, k]) => holds(root, p, k)) || all.some(([, k]) => k.some((x) => alike(x, app))))) ? { about: 'same', keys: [now] } : null;
     }
-    const keys = [...new Map([...this.like(project, app), ...this.others(project)].map((k) => [k.print, k])).values()];
+    const { not } = this.known(project), no = state === 'none' && not && fits([not.app], app) ? not.prints : [];
+    const keys = [...new Map([...this.like(project, app), ...this.others(project)].map((k) => [k.print, k])).values()].filter((k) => !no.includes(k.print));
     return state === 'gone' ? { about: 'gone', keys } : keys.length ? { about: 'moved', keys } : null;
   }
   /** Writes down how the app calls itself, so that another one in its place is noticed. */
@@ -127,15 +142,18 @@ export class Keys {
     if (!known.some((k) => WAYS.every((w) => k[w] === app[w]))) await this.note(project, { apps: { ...apps, [part]: [...known, app].slice(-10) } });
   }
   /** The person says which key belongs to this app. The one before is set aside, and none is ever deleted. */
-  async use(project: string, print: string): Promise<void> {
+  async use(project: string, print: string, part?: string, app: AppId = {}, root = project): Promise<void> {
     const now = this.read(project), was = this.known(project), stamps = stampsOf(project), own = (file: string) => stamps.some((s) => basename(file).startsWith(s));
-    const all = this.every().filter(({ k }) => k.print === print), key = (all.find(({ file, aside }) => aside && own(file)) ?? all.find(({ aside }) => !aside) ?? all[0])?.k;
+    const same = now?.print === print, mixed = was.print !== undefined && was.print !== print;
+    // one that is in use is known best by the list, unless that tells of another key
+    const all = this.every().filter(({ k }) => k.print === print), key = same && !mixed ? this.whole(now) : (all.find(({ file, aside }) => aside && own(file)) ?? all.find(({ aside }) => !aside) ?? all[0])?.k;
     if (!key) throw Error('That key isn’t there any more.');
-    const same = now?.print === print, { names = {}, version = 0, apps = {}, made } = key;
+    const { names, version = 0, apps, made } = part === undefined ? { names: {}, apps: {}, ...key } : moved(key, part, app, root);
     if (now && !same) await setAside(this.dir, project, this.whole(now));
-    // The name for Android goes first, and which key it is last. When this is cut off halfway it asks again, and then nothing is lost.
-    const before = now && !same ? { names: {}, apps: {} } : was;
-    await this.note(project, { names: { ...before.names, ...names }, version: Math.max(was.version, version), apps: { ...before.apps, ...apps }, ...(same ? {} : { made: now ? made : was.made ?? made }) });
+    // The name for Android goes first, and the key after it. When this is cut off halfway it asks again, and then nothing is lost: until the key is there,
+    // the list says of which key it tells, so that never counts for the one before.
+    const before = now ? { names: {}, apps: {} } : was;
+    await this.note(project, { names: { ...before.names, ...names }, version: Math.max(was.version, version), apps: { ...before.apps, ...apps }, made: now ? made : was.made ?? made, ...(now && !same ? { print, ask: print } : {}) });
     if (!same) {
       const file = this.keyFile(project);
       if (!now && existsSync(file)) await rename(file, `${file}.unreadable-${Date.now()}`);
@@ -144,13 +162,15 @@ export class Keys {
     await this.note(project, { print, ask: undefined });
   }
   /** The person says that this is another app than before. The key and all that is known of the old one are set aside together. */
-  async renew(project: string): Promise<void> {
+  async renew(project: string, app: AppId = {}): Promise<void> {
     const now = this.read(project);
     if (!now) return;
     await setAside(this.dir, project, this.whole(now));
     await rm(this.keyFile(project));
-    await put(this.knownFile(project), { project, names: {}, version: 0 }, true);
+    await put(this.knownFile(project), { project, names: {}, version: 0, not: { prints: [now.print], app } }, true);
   }
+  /** The person says that none of the keys it could be is this app's. That counts from now on, also when making the app goes wrong before there is a new key. */
+  async refuse(project: string, prints: string[], app: AppId): Promise<void> { await this.note(project, { not: { prints: [...new Set([...this.known(project).not?.prints ?? [], ...prints])], app } }); }
 
   /** The key of a project. It is made when there never was one, or when the person said so (`again`) after it was lost. */
   async have(project: string, keytool: Runs, env: NodeJS.ProcessEnv, again = false): Promise<void> {
@@ -198,6 +218,18 @@ export class Keys {
   }
 }
 
+/** What is known of a key, for the app in this part of the project now. An app that moved to another part takes its name for Android along: with another one it comes beside the old app on the phone. */
+function moved(key: Aside, part: string, app: AppId, root: string): Pick<Known, 'names' | 'apps' | 'made'> & { version?: number } {
+  const { names = {}, apps = {}, made, version } = key, all = [...new Set([...Object.keys(names), ...Object.keys(apps)])];
+  const as = { names, apps, made, version };
+  if (all.includes(part)) return as;
+  const gone = all.filter((p) => !(apps[p] ? holds(root, p, apps[p]) : existsSync(join(root, p, 'package.json'))));
+  const from = all.find((p) => apps[p]?.some((x) => alike(x, app))) ?? gone.find((p) => p === made?.part) ?? (gone.length === 1 ? gone[0] : undefined);
+  if (from === undefined) return as;
+  const take = <T>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).map(([p, v]) => [p === from ? part : p, v]));
+  return { names: take(names), apps: take(apps), made: made?.part === from ? { ...made, part } : made, version };
+}
+
 const setAside = async (dir: string, project: string, key: Aside) => {
   const file = join(dir, 'keys', 'aside', `${stampOf(project)}-${key.print.slice(0, 16)}.json`), { names, version, apps, made } = key;
   // the same key can be set aside again, later in its life: then the newest is known of it
@@ -234,6 +266,8 @@ export async function bringKeys(from: string, to: string, place: (project: strin
     const right = known.print ? mine.others(project).find((o) => o.print === known.print)?.print : plainly(project) === plainly(k.project) || Object.keys(whole.apps ?? {}).length ? k.print : undefined;
     if (right) { await mine.use(project, right); back++; } else waits.push(basename(project));
   }
+  // a backup can have only a key that isn't in use: it is kept now, and the person has to say whether it is the one
+  for (const { k } of aside) { const project = place(k.project); if (existsSync(project) && mine.state(project) !== 'here' && !saved.known(k.project).not?.prints.includes(k.print) && !waits.includes(basename(project))) waits.push(basename(project)); }
   // an app that is known and has no key in the backup
   for (const f of listOf(join(from, 'apps'))) { const k = jsonOf<Known>(f); if (k && typeof k.project === 'string' && !now.some((n) => plainly(n.k.project) === plainly(k.project)) && mine.state(place(k.project)) === 'none') await mine.note(place(k.project), { ...k, project: place(k.project) }); }
   return { back, two, waits };

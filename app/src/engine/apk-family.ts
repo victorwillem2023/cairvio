@@ -26,6 +26,8 @@ export class Family {
   root(pid: number, from: number): (till: number) => void { const r: Known & { till?: number } = { pid, born: from }; this.roots.add(r); return (till) => { r.till = till; }; }
   /** What a run before this one wrote down. */
   recall(list: Known[]) { for (const p of list) this.noted.set(this.key(p), { pid: p.pid, born: p.born }); }
+  /** Cairvio started one that runs and stood in no list, so what came from it isn't known either. */
+  get unseen(): boolean { return [...this.roots].some((r) => r.till === undefined); }
   get all(): Known[] { return [...this.noted.values()]; }
 
   /**
@@ -64,8 +66,8 @@ const WATCH = scripted(`
 $owner = [Diagnostics.Process]::GetProcessById([int]$env:CAIRVIO_OWNER); $null = $owner.Handle
 while (-not $owner.HasExited) { try { ${EACH} } catch { '!' }; '.'; Start-Sleep -Milliseconds 1500 }`);
 const PS = ['-axo', 'pid=,ppid=,stat=,lstart='];
-/** Elsewhere the start is counted from when the computer started, and that can be off: a program can seem older than the moment Cairvio started it. */
-export const EARLY = windows ? 0 : 2000;
+/** A computer notes the start of a program with a coarser clock than the one Cairvio reads, so a program can seem older than the moment Cairvio started it. No other can have its number while it runs, so this lets no stranger in. */
+export const EARLY = 2000;
 const ASK = { windowsHide: true, timeout: 15_000, maxBuffer: 16 << 20, encoding: 'utf8' } as const;
 
 /** A list without Cairvio itself in it isn't a list: then it isn't known what runs. */

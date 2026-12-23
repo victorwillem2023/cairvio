@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { appIn, Broke, buildsAt, Crew, fileOf, makeApk, readyFor, toolsAt, type App, type Making } from '../engine/apk';
+import { Broke, buildsAt, Crew, fileOf, makeApk, readyFor, toolsAt, type App, type Making } from '../engine/apk';
 import { openFileDoor, type FileDoor } from '../engine/apk-door';
-import { Keys } from '../engine/apk-key';
+import { appIn, Keys } from '../engine/apk-key';
 import { PRACTICE_DOOR, practiceApk } from '../engine/practice-apk';
 import { lanAddress } from '../engine/phone';
 import { qrOf } from '../engine/qr';
@@ -54,8 +54,9 @@ export class Apk {
     if (this.o.demo) return this.played.get(project) ?? null;
     const { made } = this.keys.known(project);
     if (!made) return null;
-    try { if (statSync(fileOf(this.builds, project)).size !== made.bytes) return null; } catch { return null; }
-    const { part: _part, ...all } = made;
+    // the file there can be one that was signed with another key
+    try { const { size, mtimeMs } = statSync(fileOf(this.builds, project)); if (size !== made.bytes || mtimeMs !== (made.stamp ?? mtimeMs)) return null; } catch { return null; }
+    const { part: _part, stamp: _stamp, ...all } = made;
     return all;
   }
   state(project: string): ApkState {
@@ -88,10 +89,12 @@ export class Apk {
       this.failed.delete(app.project);
       void (async () => {
         try {
-          const newKey = key === 'new';
-          if (key && !newKey) { await this.keys.use(app.project, key); await this.keys.accept(app.project, app.part, appIn(app.root, app.part)); }
+          const newKey = key === 'new', called = appIn(app.root, app.part);
+          if (key && !newKey) { await this.keys.use(app.project, key, app.part, called, app.root); await this.keys.accept(app.project, app.part, called); }
           // another app in the same folder gets a key of its own
-          if (newKey && this.keys.question(app.project, appIn(app.root, app.part), app.part)?.about === 'same') await this.keys.renew(app.project);
+          const asked = newKey ? this.keys.question(app.project, called, app.part, app.root) : null;
+          if (asked?.about === 'same') await this.keys.renew(app.project, called);
+          if (asked?.about === 'moved') await this.keys.refuse(app.project, asked.keys.map((k) => k.print), called);
           const ready = await this.ready(app);
           // what is in the way stands in the window by itself, so there is nothing to tell here
           if (!ready.ok && !(ready.why === 'key' && newKey)) return;

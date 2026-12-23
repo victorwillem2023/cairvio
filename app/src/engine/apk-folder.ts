@@ -38,11 +38,14 @@ export async function claim(folder: string, shared = outside(folder)): Promise<v
   if (fresh || !sure.has(known)) {
     if (windows) {
       let r = await rightsOf(folder);
+      const theirs = () => { if (r ? r.owner !== r.me && r.owner !== ADMINS : shared) throw no('it belongs to someone else on this computer'); };
+      // an empty one can have been there already, so this comes before anything about it changes
+      theirs();
       if (shared && fresh && r) {
         await run(system('icacls.exe'), [folder, '/inheritance:r', '/grant:r', `*${r.me}:(OI)(CI)F`, `*${SYSTEM}:(OI)(CI)F`]);
         r = await rightsOf(folder);
       }
-      if (r ? r.owner !== r.me && r.owner !== ADMINS : shared) throw no('it belongs to someone else on this computer');
+      theirs();
       if (shared && !(r!.who.includes(r!.me) && r!.who.every((w) => [r!.me, SYSTEM, ADMINS].includes(w)))) throw no('others on this computer can change what is in it');
     } else if (Number(s.uid) !== process.getuid!()) throw no('it belongs to someone else on this computer');
     else if (shared && Number(s.mode) & 0o077) throw no('others on this computer can change what is in it');

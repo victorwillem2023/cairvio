@@ -7,7 +7,7 @@ import { basename, delimiter, dirname, join, parse, relative, sep } from 'node:p
 import type { ApkFirst, ApkMade, ApkPart, ApkReady } from '../shared/apk';
 import { configReads } from './apk-config';
 import { claim, NotOurs } from './apk-folder';
-import { stampOf, type AppId, type Keys, type Runs } from './apk-key';
+import { appIn, stampOf, type Keys, type Runs } from './apk-key';
 import { EARLY, Family, stopped, stoppedNow, watch, type Known } from './apk-family';
 import { onPath, ownNode } from './computer';
 import { mask } from './phone-log';
@@ -88,15 +88,6 @@ export const roomFor = (builds: string, project: string) => ({ computer: 7, app:
 const OTHERS = [['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'Yarn'], ['bun.lock', 'Bun'], ['bun.lockb', 'Bun']] as const;
 const lockAt = (root: string, part: string) => ['', ...(part ? [part] : [])].reverse().find((p) => existsSync(join(root, p, 'package-lock.json')));
 
-/** How the app calls itself. Settings that are a program aren't run for this, so then only the name of the package is known. */
-export function appIn(root: string, part: string): AppId {
-  const read = (file: string) => { try { return JSON.parse(text(join(root, part, file))) as Record<string, unknown>; } catch { return {}; } };
-  const word = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : undefined);
-  const all = read('app.json'), own = (all.expo && typeof all.expo === 'object' ? all.expo : all) as Record<string, unknown>;
-  const slug = word(own.slug) ?? word(own.name), name = word((own.android as { package?: unknown } | undefined)?.package), npm = word(read('package.json').name);
-  return { ...(slug ? { slug } : {}), ...(name && /^\w+(?:\.\w+)+$/.test(name) && !/^com\.anonymous(?:\.|$)/.test(name) ? { package: name } : {}), ...(npm ? { npm } : {}) };
-}
-
 export interface App { /** The project in the list: its key and its copy belong to that. */ project: string; /** Where it stands now, which can be the folder of a session. */ root: string; /** The app in it, "" for all of it. */ part: string }
 export async function readyFor({ project, root, part }: App, { tools, builds, keys, free = freeAt, node = ownNode }: { tools: string; builds: string; keys: Pick<Keys, 'question'>; free?: typeof freeAt; node?: () => string | null }): Promise<ApkReady> {
   const other = lockAt(root, part) === undefined && OTHERS.find(([f]) => existsSync(join(root, f)) || existsSync(join(root, part, f)));
@@ -106,7 +97,7 @@ export async function readyFor({ project, root, part }: App, { tools, builds, ke
   if (parts.length) return { ok: false, why: 'tools', folder: tools, parts };
   const needs = roomFor(builds, project), has = await free(builds);
   if (has < needs * GB) return { ok: false, why: 'space', free: has / GB, needs };
-  const ask = keys.question(project, appIn(root, part), part);
+  const ask = keys.question(project, appIn(root, part), part, root);
   if (ask) return { ok: false, why: 'key', ...ask };
   return { ok: true, first: firstOf(builds, project) };
 }
@@ -300,7 +291,7 @@ export class Crew {
     // looked at before anything stops: who started whom is less clear after that
     let now = this.family.see(await stopped([])) ?? this.family.see(await stopped([]));
     for (let i = 0; i < 6 && now?.length; i++) now = this.family.see(await stopped(now));
-    this.left = !now || now.length > 0;
+    this.left = !now || now.length > 0 || this.family.unseen;
     for (const c of this.all) c.kill('SIGKILL');
   }
   /** The same for when the program closes: it waits for nothing else. */
@@ -309,7 +300,7 @@ export class Crew {
     if (this.all.size || this.family.all.length) {
       let now = this.family.see(stoppedNow([]));
       for (let i = 0; i < 4 && now?.length; i++) now = this.family.see(stoppedNow(now));
-      this.left = !now || now.length > 0;
+      this.left = !now || now.length > 0 || this.family.unseen;
       for (const c of this.all) c.kill('SIGKILL');
       this.all.clear();
     }
@@ -509,12 +500,12 @@ async function build(o: Making): Promise<ApkMade> {
   signal.throwIfAborted();
   // the old one stays until this one takes its place
   await renamed(next, out);
-  const was = keys.known(project).made;
+  const was = keys.known(project).made, { size: bytes, mtimeMs: stamp } = statSync(out);
   const made: ApkMade = {
-    name: /^application-label:'(.*)'$/m.exec(about)?.[1]?.slice(0, 80) || basename(project), at: Date.now(), bytes: statSync(out).size, version: Number(code), package: id,
+    name: /^application-label:'(.*)'$/m.exec(about)?.[1]?.slice(0, 80) || basename(project), at: Date.now(), bytes, version: Number(code), package: id,
     ...(left.length ? { left: left.slice(0, 20) } : {}), ...(was && was.part === part && was.package !== id ? { renamed: true as const } : {}),
   };
-  await keys.note(project, { version: made.version, made: { ...made, part } });
+  await keys.note(project, { version: made.version, made: { ...made, part, stamp } });
   return made;
 }
 

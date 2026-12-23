@@ -166,8 +166,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
             <>
               <div className="state">
                 {goal && <span className="goal"><span>{goal.name}</span><progress value={goal.done} max={goal.total} aria-label="How far your goal is" /><span className="dim">{goal.done} of {goal.total} done</span></span>}
-                {places && <span className="places" role="img" aria-label={`${places.taken} of ${places.of} places in use`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
-                {places && <span className="dim" aria-hidden="true">{places.taken} of {places.of} places in use</span>}
+                {places && <span className="places" role="img" title={`${places.taken} of ${places.of} at the same time`} aria-label={`${places.taken} of ${places.of} at the same time`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}

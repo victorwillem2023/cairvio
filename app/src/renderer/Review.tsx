@@ -12,6 +12,7 @@ const { cairvio } = window;
 export function ReviewAdvice({ project, onOpen, onPage, onDrawing }: { project: Project; onOpen: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void }) {
   const [a, setA] = useState<Advised | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const [why, setWhy] = useState('');
   const [tries, setTries] = useState(0);
   useEffect(() => {
@@ -25,22 +26,23 @@ export function ReviewAdvice({ project, onOpen, onPage, onDrawing }: { project: 
   const begin = (other = false) => act(async () => { const id = await cairvio.review.start(project.path, a.id, other); if (id) onOpen(id); });
   const act = async (run: () => Promise<void>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
   return (
-    <section className="advised" aria-label="A review Cairvio recommends">
-      <div className="words">
-        <h2><Icon name="shape" />{a.title}</h2>
+    <section className={open ? 'advised' : 'advised folded'} aria-label="A review Cairvio recommends">
+      <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="shape" /><h2>{a.title}</h2>{!open && <span className="soft cut">{a.facts.join(' · ')}</span>}<span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+      {open && <><div className="words">
         <Facts facts={a.facts} />
         <p className="soft">{a.why}</p>
         <div className="choices">
           <button className="button main" disabled={busy} onClick={() => begin()}>{own?.go ?? { 'find-map': 'Bring it back', 'review-map': 'Review the architecture', 'review-part': 'Review its design', 'one-home': 'Make them one', decide: 'Decide in a terminal', split: '', product: '', screens: '', 'debug-menu': 'Show me a plan', 'agent-menu': 'Show me a plan' }[a.do]}</button>
           {own?.also && <button className="button" disabled={busy} onClick={() => (own.draws ? act(async () => onDrawing(await cairvio.review.draw(project.path, a.id))) : begin(true))}>{own.also}</button>}
           {page && <button className="button" onClick={() => onPage(page)}>Read it first</button>}
-          <button className="button quiet" disabled={busy} title={a.do === 'decide' ? 'It comes back tomorrow' : a.kind === 'menu' ? 'It stays away' : 'It comes back when it gets clearly worse'} onClick={() => act(async () => setA(await cairvio.review.later(project.path, a.id)))}>Not now</button>
+          <button className="button quiet" disabled={busy} title={a.do === 'decide' ? 'It comes back tomorrow' : a.kind === 'menu' ? 'It stays away' : 'It comes back when it gets clearly worse'} onClick={() => act(async () => { setA(await cairvio.review.later(project.path, a.id)); setOpen(false); })}>Not now</button>
         </div>
         {why && <p className="notice" role="status">{why}</p>}
       </div>
       <Picture a={a} />
       {around && around.usedBy.length > 0 && <Web left={around.usedBy} middle={[around.name]} labels={['Uses it', 'This part', '']} />}
       {a.kind === 'menu' && <MenuPicture talk={a.do === 'agent-menu'} />}
+      </>}
     </section>
   );
 }

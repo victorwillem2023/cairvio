@@ -10,23 +10,27 @@ type Trying = NonNullable<SessionView['trying']>;
 
 const END: Record<TryRun['state'], [tone: string, icon: IconName]> = { good: ['green', 'ok'], bad: ['amber', 'alert'], stuck: ['dim', 'alert'] };
 
-/** What Cairvio can do in the app to show that the change works. It does them where the person can watch, and keeps the film. */
-export function TryItCard({ session, trying: { tests, now }, promises = [], onWatch }: { session: string; trying: Trying; promises?: PromiseRow[] | undefined; onWatch: () => void }) {
+/** What Cairvio can do in the app to show that the change works. It does them where the person can watch, and keeps the film. One line, until something goes on in it. `first`: nothing else asks for the person now. */
+export function TryIt({ session, trying: { tests, now }, promises = [], first, onWatch }: { session: string; trying: Trying; promises?: PromiseRow[] | undefined; first: boolean; onWatch: () => void }) {
   const [open, setOpen] = useState<number | null>(null);
   const [held, setHeld] = useState<string | null>(null);
   const watch = (which: number[]) => { onWatch(); setOpen(null); setHeld(null); void cairvio.app.try(session, which).then(setHeld); };
   const ran = tests.filter((t) => t.run).length;
+  const bad = tests.filter((t) => t.run && t.run.state !== 'good').length;
+  const [unfolded, setUnfolded] = useState<boolean | null>(null);
+  const list = Boolean(now) || (unfolded ?? bad > 0);
   // the film of the last one that ran opens by itself, or of the first that went wrong
   const wrong = tests.findIndex((t) => t.run?.state === 'bad');
   const shown = now ? now.test : open ?? (wrong >= 0 ? wrong : tests.findLastIndex((t) => t.run));
   return (
-    <li className="report tryit" aria-live="polite">
-      <div className="head"><span className="name">See it work</span>
+    <div className="tryit" aria-live="polite">
+      <div className="head">
+        <button className="fold" aria-expanded={list} disabled={Boolean(now)} onClick={() => setUnfolded(!list)}><span className="name">See it work</span><span className={list ? 'flip' : ''}><Icon name="down" size={14} /></span>{ran > 0 && !now && <span className={`${bad ? 'amber' : 'green'} mark`}><Icon name={bad ? 'alert' : 'ok'} size={14} />{bad ? `${ran - bad} of ${ran} worked` : 'It works'}</span>}</button>
         {now ? <button className="button small" onClick={() => void cairvio.app.stopTry()}><Icon name="stop" size={14} />Stop</button>
-          : <button className={`button small ${ran ? '' : 'main'}`} onClick={() => watch(tests.map((_, i) => i))}><Icon name="run" size={14} />{ran ? 'Watch again' : 'Watch it'}</button>}
+          : <button className={`button small ${ran || !first ? '' : 'main'}`} onClick={() => watch(tests.map((_, i) => i))}><Icon name="run" size={14} />{ran ? 'Watch again' : 'Watch it'}</button>}
       </div>
       {held && !now && <p className="ended soft" role="status">{held}</p>}
-      <ul>{tests.map((t, i) => (
+      {list && <ul>{tests.map((t, i) => (
         <li key={t.name}>
           <button className="row" aria-expanded={shown === i} disabled={Boolean(now)} onClick={() => (t.run ? setOpen(shown === i ? -1 : i) : watch([i]))}>
             <State test={t} busy={now?.test === i} /><span>{t.name}{shows(t, promises)}</span>{t.run && <Icon name="down" size={14} />}
@@ -34,8 +38,8 @@ export function TryItCard({ session, trying: { tests, now }, promises = [], onWa
           {now?.test === i && <Steps test={t} at={now.step} />}
           {!now && shown === i && t.run && <Film session={session} n={i} test={t} run={t.run} />}
         </li>
-      ))}</ul>
-    </li>
+      ))}</ul>}
+    </div>
   );
 }
 

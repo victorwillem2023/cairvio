@@ -14,17 +14,18 @@ const Risks = ({ risks }: { risks: Risk[] }) => <>{risks.filter((r) => r !== 'un
 export function HandyCard({ session, now }: { session: string; now: NonNullable<SessionView['handy']> }) {
   const choose = (list: Handy[], choice: 'keep' | 'no') => void cairvio.scripts.choose(session, list.map((h) => h.id), choice);
   const { list, kept } = now, spills = kept?.some((k) => k.spills);
+  const [open, setOpen] = useState(false);
   return (
     <li className="report handy">
       {list.length > 0 && <>
-        <div className="head"><span className="blue"><Icon name="run" /></span><span className="name">{list.length === 1 ? 'Made for this, and useful again' : `${list.length} things made for this, and useful again`}</span>{list.length > 1 && <button className="link" onClick={() => choose(list, 'keep')}>Keep all</button>}</div>
-        <ul>{list.map((h) => (
+        <div className="head"><button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="blue"><Icon name="run" /></span><span className="name">Useful again later</span><span className="soft cut">{list.map((h) => h.name).join(', ')}</span><span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span></button>{open && list.length > 1 && <button className="link" onClick={() => choose(list, 'keep')}>Keep all</button>}</div>
+        {open && <ul>{list.map((h) => (
           <li key={h.id}>
             <span className="many-times" title={`Used ${h.times} ${h.times === 1 ? 'time' : 'times'} here`} aria-label={`Used ${h.times} ${h.times === 1 ? 'time' : 'times'} here`}><b>{h.times}×</b><i aria-hidden="true">{Array.from({ length: Math.min(h.times, 8) }, (_, i) => <u key={i} style={{ '--i': i } as React.CSSProperties} />)}</i></span>
             <div><strong>{h.name}</strong><p className="soft">{h.does}</p>{(h.fills.length > 0 || h.risks.some((r) => r !== 'unseen')) && <p className="slots">{h.fills.map((f) => <span key={f} className="slot">{f}</span>)}<Risks risks={h.risks} /></p>}</div>
-            <span className="keep-or"><button className="button small" onClick={() => choose([h], 'no')}>Not needed</button><button className="button small main" onClick={() => choose([h], 'keep')}>Keep it</button></span>
+            <span className="keep-or"><button className="button small" onClick={() => choose([h], 'no')}>Not needed</button><button className="button small" onClick={() => choose([h], 'keep')}>Keep it</button></span>
           </li>
-        ))}</ul>
+        ))}</ul>}
       </>}
       {kept && <div className={list.length ? 'stored next' : 'stored'}>
         {!kept.length ? <span className="soft"><Icon name="clock" size={14} />What you wanted to keep isn’t with your scripts yet.</span> : kept.map((k) => <span key={k.name} className={k.spills ? 'amber' : 'green'}><Icon name={k.spills ? 'alert' : 'ok'} size={14} />{k.name}<span className="soft">{k.spills ? 'still has a key or a folder of your computer in it' : 'is kept with your scripts'}</span></span>)}

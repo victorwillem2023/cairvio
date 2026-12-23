@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { installOnComputer } from '../src/computer.mjs';
+import { gitBashAdvice, installOnComputer } from '../src/computer.mjs';
 import { planFiles } from '../src/integrations/claude.mjs';
 import { runtimeRoot } from '../src/project.mjs';
 import { deniedShell, needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
@@ -65,6 +65,37 @@ test('a forced push in a PowerShell block is refused, also after the owner said 
 
 test('a long row of flags is read at once', () => {
   const start = Date.now();
-  needsWord(`git ${'-c '.repeat(5000)}x`);
-  assert.ok(Date.now() - start < 1000);
+  for (const long of [`git ${'-c '.repeat(5000)}x`, `git ${'-c a="b" '.repeat(5000)}x`, `rg ${'a '.repeat(5000)}(`, `rg x${' | cat'.repeat(2000)}`, `${'start /'.repeat(3000)}`]) { needsWord(long); deniedShell(long); }
+  assert.ok(Date.now() - start < 3000);
+});
+
+test('a commit or push behind a search is seen: on the next line, or run from what the search found', () => {
+  for (const c of ['rg TODO src\\\ngit push', 'sls foo .\\src\\\r\ngit push origin main', 'rg "git commit" src\\\ngit push', 'grep x `\ngit push\n`', 'grep -h "git push" deploy.sh | sh', 'findstr "git push" d.cmd | cmd',
+    'rg "git push" -N -I a | iex', 'rg "git push" a | cat | bash', 'grep "git push" a\n| sh', 'rg "git push" a |& bash', 'grep -h "git push" a | tee run.sh; sh run.sh', 'grep -h "git push" a | cat > run.sh; sh run.sh', 'rg --pre "git push" x',
+    '{ echo a; grep -h "git push" a; } | sh', 'if true; then\ngrep -h "git push" a\nfi | sh', 'iex (\nsls "git push" a\n)']) assert.equal(needsWord(c), 'push', c);
+  assert.equal(needsWord('Select-String "x" C:\\app\\\ngit commit -m "fix"'), 'commit');
+  assert.match(deniedShell('ls src\\\ngit push --force') ?? '', /force-pushing/);
+  for (const c of ['grep -rn "git commit" . 2>/dev/null | sort | head -5', 'sls "git push" a 2>$null | Select-Object -First 3', 'rg "git push" docs\\\nrg "git commit" src', 'grep "git push" a; npm test']) assert.equal(needsWord(c), null, c);
+});
+
+test('a message that names a push needs only the word for a commit', () => {
+  for (const c of ['git commit -m "Git push later"', 'git commit -m "Explain how GH PR merge works"']) assert.equal(needsWord(c), 'commit', c);
+});
+
+test('options with spaces, a list for Start-Process and a repository name hide nothing', () => {
+  assert.equal(needsWord('git.exe -c user.name="A B" commit -m x'), 'commit');
+  for (const c of ['Start-Process git -ArgumentList @("-C","C:\\app","push")', 'git --git-dir .git --work-tree . push', '& "C:\\Program Files\\Git\\cmd\\GIT.EXE" push', 'cmd /c GIT push', 'gh -R a/b pr merge 3']) assert.equal(needsWord(c), 'push', c);
+});
+
+test('a Windows computer without Git Bash hears that the stop points may not work', (t) => {
+  const dir = temp(t);
+  for (const d of ['Git/cmd', 'Git/bin']) mkdirSync(join(dir, d), { recursive: true });
+  writeFileSync(join(dir, 'Git/cmd/git.exe'), '');
+  const env = { PATH: join(dir, 'Git/cmd') };
+  assert.match(gitBashAdvice(['claude'], env, 'win32'), /Git Bash was not found/);
+  assert.equal(gitBashAdvice(['codex'], env, 'win32'), null);
+  assert.equal(gitBashAdvice(['claude'], env, 'linux'), null);
+  writeFileSync(join(dir, 'Git/bin/bash.exe'), '');
+  assert.equal(gitBashAdvice(['claude'], env, 'win32'), null);
+  assert.equal(gitBashAdvice(['claude'], { CLAUDE_CODE_GIT_BASH_PATH: join(dir, 'Git/bin/bash.exe') }, 'win32'), null);
 });

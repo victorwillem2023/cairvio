@@ -15,6 +15,7 @@ import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
+import { fetchNeeded, keepOnPath, leave, missing, ownNode, putCommand, putStopPoints, runNode } from '../engine/computer';
 import { drawer, SIZES } from '../engine/draw';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
@@ -61,7 +62,7 @@ import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { readSettings, saveRules } from '../engine/settings';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
-import { projectAt, Store } from '../engine/store';
+import { onComputer, projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
 import { ways } from '../engine/ways';
 import { besideOf, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
@@ -97,6 +98,11 @@ let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
 /** This repo's own Cairvio. The exe has a copy of it beside it. */
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
+const leaving = process.argv.includes('--leave'); // asked by the uninstaller
+/** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
+const bin = app.isPackaged && !demo && !leaving ? putCommand(program) : null;
+/** The same Cairvio in a terminal. Without Node.js on the computer that is the command the exe put there. */
+const inTerminal = () => (ownNode() ? ['node', program] : ['cairvio']);
 const notes = join(app.getPath('temp'), POINTED_FOLDER);
 const pointed = new Map<string, PointedAt>();
 let store: Store;
@@ -150,7 +156,7 @@ const compare: Tools['compare'] = async (project, c, asked, promises) => eyes.wo
 const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
 /** One command of Cairvio in a folder, with what it printed also when it ended with a fault: a page that got slower is one. */
 const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
-  execFile('node', [program, ...args], { cwd: folder, windowsHide: true, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
+  runNode([program, ...args], { cwd: folder, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
 });
 /** The look of one agent at what the other one built. */
 const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
@@ -203,7 +209,7 @@ const tools: Tools = {
     left: async (project, c) => leftIn(project, c, await folderOf(project, c.topic).catch(() => null)),
     loose: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? looseIn(folder, askCairvio) : null; },
     // Cairvio takes a yes to looser rules only from someone who types it, so that no agent can give it
-    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else terminalWith(folder, ['node', program, 'gate', '--ok-loosened']); },
+    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else terminalWith(folder, [...inTerminal(), 'gate', '--ok-loosened']); },
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
@@ -452,7 +458,7 @@ handle('review-start', async (project: string, id: string, other?: boolean): Pro
   const a = (await reviews(project)).find((r) => r.id === id);
   if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
   // Only the person can change the map, by typing yes in a terminal of their own. The window only opens it.
-  if (a.do === 'decide') { terminalWith(mayChange(project), ['node', program, 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
+  if (a.do === 'decide') { terminalWith(mayChange(project), [...inTerminal(), 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
   const own = begunBy(a, other === true);
   const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
@@ -964,7 +970,36 @@ function createWindow() {
   else void win.loadFile(join(here, '../renderer/index.html'));
 }
 
-if (!demo && !app.requestSingleInstanceLock()) app.quit();
+/** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
+async function settleIn() {
+  if (bin) void keepOnPath(bin, true);
+  const without = missing().filter((n) => !store.without.includes(n.name));
+  if (without.length && process.platform === 'win32' && win) {
+    const names = without.map((n) => n.name).join(' and ');
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'question', title: 'Cairvio', message: `Shall I install ${names} too?`, buttons: [`Install ${names}`, 'Not now'], defaultId: 0, cancelId: 1, noLink: true,
+      detail: `${without.map((n) => `${n.name} ${n.why}.`).join(' ')} ${without.length > 1 ? 'Both are' : 'It is'} free. Windows can ask for your permission.`,
+    });
+    if (response) store.goWithout(without.filter((n) => n.program !== 'git').map((n) => n.name));
+    else {
+      win?.setProgressBar(2);
+      const failed: typeof without = [];
+      for (const n of without) if (!await fetchNeeded(n)) failed.push(n);
+      win?.setProgressBar(-1);
+      for (const n of failed) {
+        const { response: no } = await dialog.showMessageBox({ type: 'warning', title: 'Cairvio', message: `${n.name} didn’t install.`, detail: 'You can get it from its own page. Start Cairvio again after that.', buttons: ['Open the page', 'Close'], defaultId: 0, cancelId: 1, noLink: true });
+        if (!no) void shell.openExternal(n.page);
+      }
+      // what is running already doesn't see the new ones
+      if (failed.length < without.length && ![...open.values()].some((s) => s.info.state === 'working')) { app.relaunch(); app.quit(); return; }
+    }
+  }
+  const counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))];
+  if (counting.length) await putStopPoints(ownCairvio, counting);
+}
+
+if (leaving) void leave(program).finally(() => app.exit());
+else if (!demo && !app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
   void app.whenReady().then(() => {
@@ -989,6 +1024,7 @@ else {
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     serveDrawings({ html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
+    if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
   });
   // what runs for this window ends with it, whichever way the program closes

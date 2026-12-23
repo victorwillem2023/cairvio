@@ -84,7 +84,7 @@ test('taking the stop points off the whole computer is the owner\'s, putting the
 
 test('the hook files of the whole computer are refused from any folder, also where an agent keeps them elsewhere', () => {
   const at = homeGuards({ CLAUDE_CONFIG_DIR: 'D:\\Tools\\claude' }, 'C:\\Users\\v');
-  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js']);
+  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.cairvio/bin/cairvio', 'c:/users/v/.cairvio/bin/cairvio.cmd']);
   for (const file of homeGuards()) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
 });
 

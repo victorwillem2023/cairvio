@@ -6,6 +6,7 @@ import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS
 import type { Drawing, FirstCard, About, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { git } from './changes';
+import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
@@ -187,7 +188,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
       if (existsSync(path) && !ours) throw Error(`There is already a folder “${folder}” there. Give it another name.`);
       if (!ours) {
         try { await cairvio(parent, ['--version']); } catch { throw Error('The command “cairvio” isn’t on this computer yet, and the stop points of a project need it. Install it once from your Cairvio folder (the README says how), then try again.'); }
-        try { await cairvio(parent, ['new', folder, '--agents', agents().join(',')]); } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
+        try { await cairvio(parent, ['new', folder, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]); } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
         writeFileSync(marker, s.id);
       }
       try { await cairvio(path, ['module', 'add', 'ui']); } catch (e) { throw Error(`Cairvio couldn’t finish the project: ${lastLine(e)}`); }

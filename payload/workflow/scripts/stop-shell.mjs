@@ -45,6 +45,9 @@ export function homeGuards(env = process.env, home = homedir()) {
     path(env.CLAUDE_CONFIG_DIR || `${home}/.claude`, 'settings.json'),
     path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
+    // the command those hooks call, where the app puts it
+    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin/cairvio'),
+    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin/cairvio.cmd'),
   ];
 }
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)

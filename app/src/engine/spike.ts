@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rmdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { SessionInfo, SpikeNote, SpikePlace, SpikeRow } from '../shared/types';
 import { folderOf, git } from './changes';
+import { runNode } from './computer';
 import { withTried } from './pointed';
 
 /** Cairvio gives a spike a folder of its own, and calls it by this. */
@@ -191,7 +191,7 @@ export async function dropSpike(program: string, project: string, topic: string,
   if (!found.note) return 'It isn’t sure that what this try-out taught is written down, so nothing was thrown away. Ask for its note first.';
   const { path } = found.place;
   const said = await new Promise<string>((done) => {
-    execFile('node', [program, 'session', '--drop', topic], { cwd: project, windowsHide: true, timeout: 120_000, maxBuffer: 8 << 20 }, (e, out, err) => done(e ? `${err}\n${out}`.trim() : ''));
+    runNode([program, 'session', '--drop', topic], { cwd: project, timeout: 120_000, maxBuffer: 8 << 20 }, (e, out, err) => done(e ? `${err}\n${out}`.trim() : ''));
   });
   if (!existsSync(path)) return null;
   if (await folderOf(project, topic).catch(() => path)) return said.split('\n').filter(Boolean).slice(-4).join('\n') || OPEN;

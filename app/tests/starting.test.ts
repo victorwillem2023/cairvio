@@ -140,7 +140,7 @@ test('a real project is made by Cairvio, saved once, and finished when the first
   }, () => ['claude', 'codex'], async (cwd) => { fetched++; writeFileSync(join(cwd, 'package-lock.json'), '{}'); if (!online) throw Error('no internet'); });
   await expect(m.make(about(ALL), dir)).rejects.toThrow('couldn’t finish the project: no room');
   const path = await m.make(about(ALL), dir);
-  expect(asked).toEqual([['--version'], ['new', 'dinner-plan', '--agents', 'claude,codex'], ['module', 'add', 'ui'], ['module', 'add', 'ui']]);
+  expect(asked).toEqual([['--version'], ['computer', '--agents', 'claude,codex'], ['new', 'dinner-plan', '--agents', 'claude,codex', '--agent-files', 'computer'], ['module', 'add', 'ui'], ['module', 'add', 'ui']]);
   expect(JSON.parse(readFileSync(join(path, '.cairvio/levels.json'), 'utf8'))).toEqual({ phase: 'prototype' });
   expect(git(path, 'log', '--format=%s')).toBe('Start Dinner plan');
   expect(git(path, 'status', '--short', '--ignored')).toBe('');

@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
 import type { Advice } from '../shared/types';
+import { runNode } from './computer';
 
 const cardsIn = (text: string) => [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
 
@@ -61,7 +61,7 @@ export function readAdvice(next: string, room: string): Advice | null {
 export async function askAdvice(project: string, program: string): Promise<Advice | null> {
   const ask = (...args: string[]) => new Promise<string>((done) => {
     // "no room left" ends with an exit code of its own, so what it printed counts, not the code
-    execFile('node', [program, 'board', ...args], { cwd: project, windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (_e, stdout) => done(stdout ?? ''));
+    runNode([program, 'board', ...args], { cwd: project, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (_e, stdout) => done(stdout ?? ''));
   });
   return readAdvice(...await Promise.all([ask('--next', '40', '--brief'), ask('--room')]));
 }

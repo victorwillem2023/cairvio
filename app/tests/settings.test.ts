@@ -142,6 +142,7 @@ describe('switching Cairvio on', () => {
   const git = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd, encoding: 'utf8' });
   /** A stand-in for the command: it says what it would add, and adds that. */
   const cairvio = async (cwd: string, args: string[]) => {
+    if (args.includes('--found')) throw Error('Unsupported init option: --found'); // as one from before that question says
     if (args.includes('--dry-run')) return JSON.stringify({ corePaths: ['cairvio.json'], optInPaths: ['AGENTS.md'] });
     writeFileSync(join(cwd, 'cairvio.json'), '{}\n');
     writeFileSync(join(cwd, 'AGENTS.md'), 'mine\nCairvio\n');
@@ -164,6 +165,35 @@ describe('switching Cairvio on', () => {
     expect(git(dir, 'show', '--format=%s', '--name-only', 'HEAD').trim().split('\n').filter(Boolean)).toEqual(['Switch Cairvio on', '.cairvio/levels.json', 'AGENTS.md', 'cairvio.json']);
     expect(git(dir, 'status', '--porcelain').trim()).toBe('?? busy.ts');
     expect(JSON.parse(readFileSync(join(dir, '.cairvio/levels.json'), 'utf8'))).toEqual({ phase: 'pilot' });
+  });
+
+  it('passes on what the person uses today, and only answers that were offered', async () => {
+    const dir = folder();
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    const q = (suggested: unknown, ...values: string[]) => ({ suggested, choices: values.map((value) => ({ value, name: value })) });
+    const uses = { code: { value: 'github', name: 'GitHub' }, cards: q('cairvio', 'cairvio', 'github'), agents: q(['claude'], 'claude', 'codex', 'opencode'), checks: q('here', 'here', 'github') };
+    const asked: string[] = [];
+    const knows = async (cwd: string, args: string[]) => { if (args.includes('--found')) return JSON.stringify(uses); asked.push(args.join(' ')); return cairvio(cwd, args); };
+    expect((await lookAtSwitch(knows, dir, ['claude', 'codex'])).uses).toEqual({ ...uses, own: ['claude', 'codex'], agents: { ...uses.agents, suggested: ['claude', 'codex'] } });
+    await switchOn(knows, dir, ['claude'], 'pilot', { cards: 'github', agents: ['opencode', 'x --ci', 'codex'], checks: '& calc' });
+    expect([asked[0], asked.at(-1)]).toEqual(['init --agents claude,codex --cards cairvio --checks here --dry-run --json', 'init --agents claude,codex,opencode --cards github --checks here']);
+  });
+
+  it('never drops the answers when it can’t look at the project again', async () => {
+    const dir = folder();
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    await expect(switchOn(cairvio, dir, ['claude'], 'pilot', { cards: 'github', agents: [], checks: 'here' })).rejects.toThrow(/answers can’t be used/);
+    expect(existsSync(join(dir, 'cairvio.json'))).toBe(false);
+  });
+
+  it('keeps the questions open when one answer can’t be used, so it can be changed', async () => {
+    const dir = folder();
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
+    writeFileSync(join(dir, '.git/info/exclude'), 'cairvio.json\n');
+    const q = { suggested: 'a', choices: [{ value: 'a', name: 'a' }] };
+    const knows = async (cwd: string, args: string[]) => (args.includes('--found') ? JSON.stringify({ code: { value: 'here', name: 'x' }, cards: q, agents: { ...q, suggested: [] }, checks: q }) : cairvio(cwd, args));
+    const look = await lookAtSwitch(knows, dir, ['claude']);
+    expect([look.why, look.uses?.cards.suggested]).toEqual([expect.stringContaining('leave these files out'), 'a']);
   });
 
   it('changes nothing when a file it needs has open changes', async () => {

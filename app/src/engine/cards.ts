@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Card, CardList, NewCard } from '../shared/types';
-import { boardAt, chosenBoard, gitPlaces } from '../../../payload/workflow/tools/lib/boarduse.mjs';
+import { boardAt } from '../../../payload/workflow/tools/lib/boarduse.mjs';
 
 interface Issue { number: number; title: string; body: string; labels: { name: string }[]; column?: string | null; projectItems?: { title?: string; status?: { name?: string } | null }[] }
 
@@ -56,18 +56,12 @@ function boardTitle(project: string): Promise<string | undefined> {
   });
 }
 
-/** The project is on GitHub while nobody said which board it uses, so its cards may well be there. */
-function maybeOnGithub(project: string): boolean {
-  if (chosenBoard(project)) return false;
-  try {
-    if ((JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')) as { board?: { use?: unknown } }).board?.use) return false;
-    return /^\s*url\s*=.*\bgithub\.com[:/]/m.test(readFileSync(join(gitPlaces(project)!.common, 'config'), 'utf8'));
-  } catch { return false; }
-}
-
 /** Whether the cards are on this computer, on Cairvio's own board: the rule of every Cairvio command (lib/boarduse.mjs), but a
  *  project that is on GitHub keeps showing its cards from there until someone chose. */
-export const cardsHere = (project: string): boolean => boardAt(project)?.use === 'cairvio' && !maybeOnGithub(project);
+export function cardsHere(project: string): boolean {
+  const board = boardAt(project);
+  return board?.use === 'cairvio' && !board.unsure;
+}
 
 const board = (project: string, program: string, args: string[]) => new Promise<string>((done, fail) => {
   execFile('node', [program, 'board', ...args], { cwd: project, windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 60_000 },

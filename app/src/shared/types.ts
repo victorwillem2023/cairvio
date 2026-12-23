@@ -660,8 +660,15 @@ export interface Card {
   needs?: number[];
 }
 
-/** What switching Cairvio on would add. `why`: the reason it can't be done now. */
-export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string }
+/** One question about what the person uses today. `why`: a few words beside the name; `found`: Cairvio saw it in use. */
+export interface UseChoices<S> { choices: { value: string; name: string; why?: string; found?: true }[]; suggested: S }
+/** What Cairvio found in a project before it is switched on, and what it suggests. */
+export interface Uses { /** The agents this window runs itself: always switched on, so their commits wait for a yes. */ own?: string[]; code: { value: string; name: string; repo?: string }; cards: UseChoices<string>; agents: UseChoices<string[]>; checks: UseChoices<string> }
+/** What the person picked. */
+export interface Picks { cards: string; agents: string[]; checks: string }
+
+/** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet. */
+export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; uses?: Uses }
 
 /** Something that went to main. `onTop`: what changed the same files since, first one first; `online`: GitHub has it too. */
 export interface Shipped { id: string; at: number; name: string; files: number; online: boolean; onTop: string[] }
@@ -716,7 +723,7 @@ export interface Api {
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
-  switchOn: { look(project: string): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase): Promise<void> };
+  switchOn: { look(project: string, picks?: Picks): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase, picks?: Picks): Promise<void> };
   shipped: {
     list(project: string): Promise<Shipped[]>;
     /** Starts a session that undoes it as a new change. `later`: also what was built on top of it. */

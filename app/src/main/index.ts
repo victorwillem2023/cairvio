@@ -76,7 +76,7 @@ import { handleBeside, soon, UNNAMED } from './beside';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
@@ -490,8 +490,8 @@ handle('linked-update', async (project: string, repo: string) => {
 handle('whole', async (project: string, moment?: string, before?: string) => (moment ? wholeOf(known(project), [], { commit: moment, before }) : wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name))));
 handle('moments', (project: string) => momentsOf(known(project)));
 handle('try-rule', (project: string, name: string, kind: Rule['kind']) => tryRule(known(project), name, kind));
-handle('switch-look', (project: string) => lookAtSwitch(ownCairvio, known(project), agents().here));
-handle('switch-on', (project: string, phase: Phase) => switchOn(ownCairvio, mayChange(project), agents().here, (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype'));
+handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), agents().here, picks));
+handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), agents().here, (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
 handle('shipped', (project: string) => shippedLately(known(project)));
 handle('shipped-back', async (project: string, id: string, later: boolean) => {
   const one = (await shippedLately(known(project))).find((s) => s.id === id);

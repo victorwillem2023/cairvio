@@ -156,10 +156,21 @@ export function removeFromComputer({ agents, runtimeRoot, skills = true, dryRun 
   return { agents, changed, skills: gone.length };
 }
 
+/** The agents whose stop points the person took off this computer. The program for Windows leaves those off until the person puts them back. */
+const takenOffFile = home => join(home, 'stop-points-off.json');
+function takenOff(home) {
+  try { const list = JSON.parse(read(takenOffFile(home)) ?? '[]'); return Array.isArray(list) ? list.filter(a => PLACES[a]) : []; } catch { return []; }
+}
+function remember(home, agents, off) {
+  const was = takenOff(home), now = [...was.filter(a => !agents.includes(a)), ...(off ? agents : [])];
+  if (!now.length) rmSync(takenOffFile(home), { force: true });
+  else if (now.join() !== was.join()) save(takenOffFile(home), `${JSON.stringify(now)}\n`);
+}
+
 const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode,antigravity,pi] [--no-skills] [--check | --remove] [--dry-run] [--json]';
 
 export function runComputerCli(args, context) {
-  const opts = { agents: null, skills: true, check: false, remove: false, dryRun: false, json: false };
+  const opts = { agents: null, skills: true, check: false, remove: false, leaving: false, dryRun: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--agents') {
@@ -170,11 +181,13 @@ export function runComputerCli(args, context) {
     } else if (a === '--no-skills') opts.skills = false;
     else if (a === '--check') opts.check = true;
     else if (a === '--remove') opts.remove = true;
+    // beside --remove, when the program itself goes: that says nothing about what the person wants when it comes back
+    else if (a === '--leaving') opts.leaving = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--json') opts.json = true;
     else throw Error(`Unsupported option: ${a}. ${USAGE}`);
   }
-  if (opts.check && (opts.remove || opts.dryRun)) throw Error(USAGE);
+  if ((opts.check && (opts.remove || opts.dryRun)) || (opts.leaving && !opts.remove)) throw Error(USAGE);
   const agents = opts.agents ?? COMPUTER_AGENTS.filter(a => existsSync(PLACES[a].folder(process.env)));
   if (!agents.length) throw Error(`No agent found on this computer. Name one: cairvio computer --agents ${COMPUTER_AGENTS.join(',')}`);
   const { runtimeRoot, home } = context;
@@ -187,6 +200,7 @@ export function runComputerCli(args, context) {
   }
   const what = { agents, runtimeRoot, home, skills: opts.skills, dryRun: opts.dryRun };
   const done = opts.remove ? removeFromComputer(what) : installOnComputer(what);
+  if (!opts.dryRun && !opts.leaving) remember(home, agents, opts.remove);
   // such as hooks the person switched off themselves: theirs to switch on
   const problems = opts.remove || opts.dryRun ? [] : computerProblems(agents, runtimeRoot);
   if (problems.length) process.exitCode = 1;

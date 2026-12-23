@@ -84,7 +84,7 @@ The second command adds the stop points and skill shortcuts to each agent's own 
 
 - **An existing project:** set `"agentFiles": "computer"` in `cairvio.json` and run `cairvio sync`. It takes Cairvio's hooks out of the project, and refuses while this computer has none.
 - **Everyone who works on the project** needs to run `cairvio computer` too. `cairvio sync --check` fails on a computer without the stop points and skips that part in CI.
-- **Check or undo:** `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can run it, in your own terminal.
+- **Check or undo:** `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can run it, in your own terminal. The program for Windows leaves them off until you put them back.
 
 Two more things can leave your project's other folders:
 

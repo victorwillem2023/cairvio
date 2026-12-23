@@ -15,7 +15,7 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putStopPoints, runNode } from '../engine/computer';
+import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putStopPoints, runNode, takenOff } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
@@ -1323,7 +1323,7 @@ async function settleIn() {
       if (failed.length < without.length && !underWay()) { app.relaunch(); app.quit(); return; }
     }
   }
-  const counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))];
+  const off = takenOff(), counting = [...new Set(store.projects.flatMap((p) => onComputer(p.path)))].filter((a) => !off.includes(a));
   if (counting.length) await putStopPoints(ownCairvio, counting);
 }
 

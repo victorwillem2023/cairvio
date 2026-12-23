@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { addToPath, commandFiles, keepVersion, leave, onPath, putCommand, putStopPoints, runNode } from '../src/engine/computer';
+import { addToPath, commandFiles, keepVersion, leave, onPath, putCommand, putStopPoints, runNode, takenOff } from '../src/engine/computer';
 import { projectAt } from '../src/engine/store';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
@@ -72,6 +72,12 @@ test('a project can count on the stop points of the computer, and they go when t
   await leave(program);
   expect(projectAt(project).cairvio).toBe(false);
   expect(existsSync(join(dir, '.cairvio/bin'))).toBe(false);
+  // that was the program going, not the person's wish. A wish is kept, until they ask for them again
+  expect(takenOff()).toEqual([]);
+  await cairvio(project, ['computer', '--agents', 'codex', '--remove']);
+  expect(takenOff()).toEqual(['codex']);
+  await putStopPoints(cairvio, ['codex']);
+  expect(takenOff()).toEqual([]);
   // another project doesn't count on them, whatever the computer has
   await putStopPoints(cairvio, ['claude']);
   writeFileSync(join(project, 'cairvio.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')), agentFiles: 'project' }));

@@ -136,8 +136,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   useEffect(() => {
     // three that came to nothing are gone again: back to what was open, not on to something older
     if (seen.current && !d.rounds.some((r) => r.id === seen.current)) {
+      const gone = seen.current;
       seen.current = openedOn(d);
-      const was = picked ?? before.current;
+      const was = picked ?? (round === gone ? before.current : null);
       if (was) { setPicked(was); setRound(roundWith(d, was)); }
       return;
     }

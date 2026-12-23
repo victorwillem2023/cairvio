@@ -37,7 +37,9 @@ export function homeGuards(env = process.env, home = homedir()) {
     path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'settings.json'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
     path(home, '.gemini/config/hooks.json'),
-    // the plugins the owner said yes to
+    // whose stop points the owner took off: the program for Windows leaves those off
+    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'stop-points-off.json'),
+    // the plugins the owner said yes to (the last two are taken from the end below)
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'plugins.json'),
     // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin'),

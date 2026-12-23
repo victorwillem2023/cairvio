@@ -33,6 +33,23 @@ function computer(t) {
   return { dir, home, app, other, git, run, ok, commit, tool, edit, claude };
 }
 
+test('what you took off this computer is remembered, and what the program takes along when it goes is not', t => {
+  const { home, dir, run, ok } = computer(t);
+  const off = join(home, '.cairvio/stop-points-off.json');
+  ok(dir, 'computer', '--agents', 'claude,codex');
+  ok(dir, 'computer', '--agents', 'claude', '--remove', '--dry-run');
+  ok(dir, 'computer', '--agents', 'codex', '--remove', '--leaving');
+  assert.equal(existsSync(off), false);
+  assert.notEqual(run(dir, ['computer', '--agents', 'claude', '--leaving']).status, 0, 'it never stands for --remove, which only the owner may run');
+  ok(dir, 'computer', '--agents', 'claude,codex', '--remove');
+  assert.deepEqual(json(off), ['claude', 'codex']);
+  ok(dir, 'computer', '--agents', 'codex', '--remove', '--leaving');
+  ok(dir, 'computer', '--agents', 'claude');
+  assert.deepEqual(json(off), ['codex'], 'putting them back is the way to have them again');
+  ok(dir, 'computer', '--agents', 'codex');
+  assert.equal(existsSync(off), false);
+});
+
 test('the computer gets stop points and shortcuts for each agent, keeps what is yours, and gives it all back', t => {
   const { home, dir, run, ok, claude } = computer(t);
   mkdirSync(join(home, '.claude'), { recursive: true });

@@ -108,7 +108,7 @@ export async function leave(program: string, env = process.env): Promise<void> {
   // one by one: a file of one agent that can't be read keeps only that one's stop points
   const stayed: string[] = [];
   for (const agent of ['claude', 'codex', 'opencode', 'antigravity', 'pi']) {
-    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, 
+    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--leaving', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, 
       // a Cairvio that doesn't know this agent put nothing there
       (e, _out, err) => done(!e || err.includes("can't have its stop points"))))) stayed.push(agent);
   }
@@ -121,6 +121,14 @@ export async function leave(program: string, env = process.env): Promise<void> {
   }
   await keepOnPath(binFolder(env), false);
   rmSync(binFolder(env), { recursive: true, force: true });
+}
+
+/** The agents whose stop points the person took off this computer with `cairvio computer --remove`. They come back only when the person asks for them. */
+export function takenOff(env = process.env): string[] {
+  try {
+    const list: unknown = JSON.parse(readFileSync(join(dirname(binFolder(env)), 'stop-points-off.json'), 'utf8'));
+    return Array.isArray(list) ? list.filter((a) => typeof a === 'string') : [];
+  } catch { return []; }
 }
 
 /** The folder of a Cairvio that npm put on this computer. One that npm only links to is somebody's own repo. */

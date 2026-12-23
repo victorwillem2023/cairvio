@@ -86,6 +86,10 @@ describe('one card, from plan to done', () => {
     s.say('and the footer');
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]!.message.content).toBe('and the footer');
+    await s.stop();
+    s.say('yes');
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]!.message.content).toBe('yes');
     s.close();
   });
 

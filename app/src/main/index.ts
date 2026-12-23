@@ -123,7 +123,8 @@ for (const k of Object.keys(process.env)) if (/^(?:NODE_ENV|NODE_ENV_ELECTRON_VI
 process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((p) => !/[\\/]node_modules[\\/](?:\.bin|.*node-gyp-bin)[\\/]?$/.test(p)).join(delimiter);
 
 declareDrawings();
-// Without a usable graphics card Chromium draws 3D only with this. It is unsafe for pages of strangers, but scenes run only our script on checked data, and a page of the web gets no 3D (peek.ts).
+// Without a usable graphics card Chromium draws 3D only with this. It is less safe for pages of strangers: a preview of a web page gets
+// no 3D (peek.ts), the person's own app and what it shows does.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 /** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
 const door = demo && process.connected ? new Door() : null;

@@ -169,7 +169,7 @@ export class Session {
   private unheard: { text: string; person: boolean } | null = null;
   /** What the person said before a stop that came first: the agent never got it, so it goes along with their next words. */
   private untold: string | null = null;
-  /** Stop takes back a yes that came before it. The next words tell the agent and its stop points. */
+  /** Stop takes back a yes that came before it. The next words the person types tell the agent and its stop points; "Go on" goes on with it. */
   private takenBack = false;
   private limitAt: number | undefined;
   private lastSaid = '';
@@ -1079,7 +1079,8 @@ export class Session {
   private send(text: string, person: boolean) {
     const { untold, takenBack } = this;
     if (person && !text.startsWith('/')) {
-      const earlier = untold && text !== untold ? (holdsYes(untold) ? `What I said before I pressed Stop: “${untold.replace(/["“”]/g, '’')}”` : untold) : '';
+      // a yes that stands alone counts only when nothing is around it
+      const earlier = untold && text !== untold && !(holdsYes(untold) && holdsYes(text)) ? (holdsYes(untold) ? `What I said before I pressed Stop: “${untold.replace(/["“”]/g, '’')}”` : untold) : '';
       if (takenBack && !holdsYes(text) && this.t.items.some((it) => it.kind === 'you' && it.text !== text && holdsYes(it.text))) text = `${TAKEN_BACK}${earlier ? `${earlier}\n\n` : ''}${text}`;
       else if (earlier) text = `${earlier}\n\n${text}`;
       this.takenBack = false;

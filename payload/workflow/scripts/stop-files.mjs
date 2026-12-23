@@ -46,7 +46,7 @@ export function homeGuards(env = process.env, home = homedir()) {
 /** Cairvio's copies of the plugins: an agent may read them and copy from them, and only the owner takes one away. */
 export const pluginFolder = (env = process.env, home = homedir()) => posix.normalize(`${env.CAIRVIO_HOME || `${home}/.cairvio`}/plugins`.replace(/\\/g, '/')).toLowerCase();
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
-export const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append|copy)File(?:Sync)?\b|\b(?:rm|unlink|rename)Sync\b|\bos\.(?:remove|unlink|rename|replace)\b|\bshutil\.\w+|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
+export const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append|copy)File(?:Sync)?\b|\b(?:rm|unlink|rename)Sync\b|\bos\.(?:remove|unlink|rename|replace)\b|\bshutil\.(?:copy\w*|move|rmtree)\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
 // one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
 const segRe = (s) => (s === '**' ? '.*' : s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]'));
 

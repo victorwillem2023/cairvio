@@ -152,6 +152,9 @@ export class Workshop {
     return r.starting;
   }
 
+  /** When the one that runs was started here; 0 when it ran already, so nobody knows. */
+  since(id: string): number | null { const r = this.all.get(id); return r && !r.over ? (r.child ? r.since : 0) : null; }
+
   /** It ended, though nobody stopped it. */
   isOver(id: string): boolean { return this.all.get(id)?.over === true; }
   /** It runs since before then, and it is ours to stop. */

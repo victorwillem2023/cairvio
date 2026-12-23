@@ -1,11 +1,12 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
-import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Stage, Step } from '../shared/types';
+import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
+import { isLook, judgedIt, lookedIn } from './seen';
 import { readCommand, stepFor, type Command } from './steps';
 import { tidiedIn } from './verdict';
 
@@ -166,6 +167,21 @@ function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
   return renew(t, 'pictures', (old) => ({ id: newId('g'), kind: 'pictures', pictures: [...(old?.pictures ?? []), ...pictures] }));
 }
 
+/**
+ * A picture of the app after a change. The pictures of one round stand on one card, right above the agent's last words, so what it hands
+ * over stays the last thing the person reads.
+ */
+export function withSeen(t: Timeline, look: Seen): Timeline {
+  const at = t.items.findLastIndex((it) => it.kind === 'seen'), old = at > t.items.findLastIndex((it) => it.kind === 'you') ? t.items[at] as Extract<Item, { kind: 'seen' }> : null;
+  // it was sent this one, and changed something since: that is what made a new picture
+  const looks = [...(old?.looks ?? []).filter((l) => l.id !== look.id).map((l) => (l.state === 'looking' ? { ...l, state: 'repaired' as const } : l)), look];
+  const items = t.items.filter((it) => it !== old), said = items.findLastIndex((it) => it.kind === 'say' || it.kind === 'plan');
+  const last = said > items.findLastIndex((it) => it.kind === 'you') ? items.splice(said, 1) : [];
+  return { ...t, items: [...items, { id: old?.id ?? newId('l'), kind: 'seen', looks }, ...last] };
+}
+/** The picture the agent has now, and didn't answer yet. */
+export const lookingAt = (t: Timeline): Seen | undefined => { const it = t.items.findLast((x) => x.kind === 'seen' || x.kind === 'you'); return it?.kind === 'seen' ? it.looks.findLast((l) => l.state === 'looking') : undefined; };
+
 function reach(t: Timeline, stage: Stage): Timeline {
   if (t.stages.includes(stage)) return t;
   let next: Timeline = { ...t, stages: [...t.stages, stage] };
@@ -182,6 +198,8 @@ function reach(t: Timeline, stage: Stage): Timeline {
 }
 
 function said(t: Timeline, text: string): Timeline {
+  const look = lookingAt(t), judged = look && judgedIt(text);
+  if (judged) return withSeen({ ...t, live: '' }, { ...look, state: judged === 'right' ? 'right' : 'shown' });
   const url = openLine(text);
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
   const asks = t.stages.length ? null : asksToBuild(text);
@@ -267,7 +285,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         const input = (b.input ?? {}) as Record<string, unknown>;
         running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), at: Date.now() });
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
-        else if (!QUESTIONS.has(String(b.name))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
+        else if (!QUESTIONS.has(String(b.name)) && !isLook(String(input.file_path ?? ''))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }
     } else if (b.type === 'tool_result') {
       const id = String(b.tool_use_id);
@@ -282,8 +300,9 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
     } else if (b.type === 'text' && !helper) {
       const text = typed(String(b.text ?? ''));
-      const back = text && tidiedIn(text);
-      if (back) t = sentBack(t, back);
+      const back = text && tidiedIn(text), look = text && lookedIn(text);
+      if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });
+      else if (back) t = sentBack(t, back);
       else if (text) t = youSaid(t, text);
     }
   }

@@ -2,15 +2,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
-import { BrowserWindow } from 'electron';
 import { z } from 'zod';
 import { theirs as notMine } from '../engine/trying';
 import { treeOf } from '../engine/changes';
 import { bringIn, Settling } from '../engine/fresh';
 import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
 import type { SessionInfo, TryStep } from '../shared/types';
-import { drive } from './drive';
-import { OVERLAY, placeOf, type LiveApp, type PointedAt } from './live';
+import type { LiveApp, PointedAt } from './live';
+import { SIZE, small, unseen } from './shoot';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface With {
@@ -26,6 +25,12 @@ interface With {
   folder: (project: string) => ((topic: string) => Promise<unknown>) | null;
   /** The app of this session, when that is what the window shows. */
   live: (session: string) => LiveApp | null;
+  /** Where the app of a session without an open page answers, started when that can be done quietly. */
+  address: (session: string) => Promise<string | null>;
+  /** What the app said that a session was pictured in. */
+  said: (session: string) => string;
+  /** The agent saw the app by itself, and how it got there; null when it saw what the person has open. */
+  looked: (session: string, way: { page: string; screen: 'browser' | 'phone' } | null) => void;
   /** Cairvio's own code, or null when the person chose none. */
   source: () => Promise<string | null>;
   /** The window itself, as the person sees it now. */
@@ -37,7 +42,6 @@ interface With {
 
 /** The name of a talk until something is said in it. */
 export const UNNAMED = 'Change it live';
-const SIZE = { browser: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 
 export function handleBeside(handle: Handle, w: With) {
   const waiting = new Map<string, PointedAt[]>();
@@ -141,36 +145,9 @@ export function handleBeside(handle: Handle, w: With) {
     return files;
   }
 
-  /** Goes through the app out of the person's sight, so what they look at stays where it is. */
-  async function apart(info: SessionInfo, url: string, steps: TryStep[], page: string, size: { width: number; height: number }) {
-    const win = new BrowserWindow({ ...size, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: placeOf(info.project), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
-    const c = win.webContents;
-    const errors: string[] = [];
-    const home = new URL(url).origin;
-    c.setAudioMuted(true);
-    c.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const stay = (e: { preventDefault: () => void; url: string }) => { let to = ''; try { to = new URL(e.url).origin; } catch { /* no address */ } if (to !== home) e.preventDefault(); };
-    c.on('will-navigate', stay);
-    c.on('will-redirect', stay);
-    c.on('console-message', (e) => { if (e.level === 'error' && errors.length < 20) errors.push(e.message.slice(0, 1000)); });
-    const stop = new AbortController(), late = setTimeout(() => stop.abort('It took too long.'), 60_000);
-    try {
-      const start = new URL(page || '/', url);
-      if (start.origin !== home) throw Error('That page isn’t in this app.');
-      const run = await drive({ name: 'look', page, steps }, {
-        page: c, start: start.href, signal: stop.signal, faults: () => errors, at: () => undefined, shot: async () => undefined,
-        run: <T>(code: string) => c.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T>,
-      });
-      if (!steps.length) await new Promise((r) => setTimeout(r, 900));
-      const over = await (c.executeJavaScriptInIsolatedWorld(1207, [{ code: OVERLAY }]) as Promise<string>).catch(() => '');
-      if (over && !errors.includes(over)) errors.push(over);
-      return { url: c.getURL(), title: c.getTitle(), errors, shot: await soon(c.capturePage()), why: run.why };
-    } finally { clearTimeout(late); win.destroy(); }
-  }
-
-  /** The agent's eyes, in a talk with an open app. The others have no way in for these yet; they get the picture with each message. */
+  /** The agent's eyes, wherever there is an app to look at. The others have no way in for these yet; they get a picture with each message or after a change. */
   function eyes(info: SessionInfo): Partial<Options> {
-    if (!info.beside || (info.agent ?? 'claude') !== 'claude') return {};
+    if (!canLook(info)) return {};
     const look = tool('look', 'Shows the app as it is now. Without anything else: what the person sees at this moment. With a page, a press or a size: the same app in a window of your own, from its start, so theirs stays where it is.', {
       page: z.string().optional().describe('A page of the app, like /plan'),
       press: z.array(z.string()).max(12).optional().describe('What to press on the way, in order, by the words on it'),
@@ -179,22 +156,22 @@ export function handleBeside(handle: Handle, w: With) {
       try {
         // what it just saved can still be on its way to the screen
         await fresh.settled(info.id);
-        const url = w.shop.url(info.id);
+        const url = info.beside ? w.shop.url(info.id) : await w.address(info.id);
         const steps = (press ?? []).map((on): TryStep => ({ do: 'press', on, say: on }));
         const no = steps.find((s) => notMine(s, [s.on]));
         if (no) throw Error(`“${no.on}” is the person’s to press.`);
         const theirs = page || steps.length || screen ? null : await w.live(info.id)?.now(true).catch(() => null);
-        if (!theirs?.shot && !url) throw Error(`The app isn’t running.\n${w.shop.said(info.id)}`);
-        const now = theirs?.shot ? { ...theirs, why: undefined } : await apart(info, url!, steps, page ?? '', SIZE[screen ?? 'browser']);
-        const words = [`${theirs?.shot ? 'What the person sees' : 'Your own window'}: ${now.title} (${now.url})`, now.why, now.errors.length ? `Errors on the page:\n${now.errors.join('\n')}\n\nWhat the app said last:\n${w.shop.said(info.id)}` : 'No errors on the page.'].filter(Boolean).join('\n');
+        if (!theirs?.shot && !url) throw Error(`The app isn’t running.\n${w.said(info.id)}`);
+        const now = theirs?.shot ? { ...theirs, why: undefined } : await unseen(info.project, url!, { steps, page: page ?? '', size: SIZE[screen ?? 'browser'] });
+        w.looked(info.id, theirs?.shot ? null : { page: page ?? '', screen: screen ?? 'browser' });
+        const words = [`${theirs?.shot ? 'What the person sees' : 'Your own window'}: ${now.title} (${now.url})`, now.why, now.errors.length ? `Errors on the page:\n${now.errors.join('\n')}\n\nWhat the app said last:\n${w.said(info.id)}` : 'No errors on the page.'].filter(Boolean).join('\n');
         return { content: [{ type: 'text' as const, text: words }, ...(now.shot ? [{ type: 'image' as const, data: small(now.shot, 1280).toJPEG(82).toString('base64'), mimeType: 'image/jpeg' }] : [])] };
       } catch (e) { return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : 'That did not work.' }] }; }
     });
     return { mcpServers: { cairvio: createSdkMcpServer({ name: 'cairvio', alwaysLoad: true, tools: [look] }) }, allowedTools: ['mcp__cairvio__look'] };
   }
-  return { filesFor, eyes, worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
+  return { filesFor, eyes, settled: (id: string) => fresh.settled(id), worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
 }
 
-const small = (shot: Electron.NativeImage, width: number) => (shot.getSize().width > width ? shot.resize({ width }) : shot);
-/** A window that isn't drawn never gives its picture. */
-export const soon = (shot: Promise<Electron.NativeImage>) => Promise.race([shot.then((s) => (s.isEmpty() ? null : s), () => null), new Promise<null>((r) => setTimeout(() => r(null), 3000))]);
+/** Whether this agent can look by itself: only Claude has a way in for a tool of this window. */
+export const canLook = (info: SessionInfo) => (info.agent ?? 'claude') === 'claude' && (Boolean(info.beside) || wayOf(info.project) !== null);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
@@ -8,7 +8,7 @@ import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { TAKEN_BACK, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak } from './pointed';
+import { TAKEN_BACK, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -20,8 +20,10 @@ import { again, FIX_RAN, judged, MEANT_RAN, runnable, settled, UNDO_RAN, withRan
 import type { Pair } from './replay';
 import { CLEAR, KEEP, madeHere, type Found } from './reuse';
 import { headOf, isSpike, spikeIn, threwAway } from './spike';
+import { openLine } from './live';
 import { find, madeOf, together } from './made';
-import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { judging, lookAtIt, lookedIn, type Shown } from './seen';
+import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { stepFor, WORDS } from './steps';
 import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
@@ -87,6 +89,11 @@ export interface Tools {
   reach?: { of: (project: string, changes: Changes) => Promise<Omit<Reach, 'key'>>; loose: (project: string, topic: string) => Promise<LooseRule[] | null>; /** Whether what is only for building is in the last release build. */ left?: (project: string, changes: Changes) => Promise<Reach['left']>; type: (project: string, topic: string) => Promise<void>; yes: (project: string, host: string) => void };
   /** The folder with what the person pointed at in their app. The agent may read the part of its own session. */
   notes?: string;
+  /**
+   * How the app looks after a change that can be seen. `before`: remembers how it is now, as the person says something; `after`: a picture
+   * when something new can be seen, and null otherwise. `url`: where the agent handed it over; `known`: pictures it looked at already; `shot`: when the newest picture was made that it took and looked at by itself.
+   */
+  see?: { before: (info: SessionInfo, about: { topic?: string | undefined; url?: string | undefined }) => void; after: (info: SessionInfo, about: { topic?: string | undefined; url?: string | undefined; known: string[]; shot: number }, stop: AbortSignal) => Promise<Shown | null> };
   /** What the agent gets extra in this session: its eyes on the app that is open beside it. */
   extra?: (info: SessionInfo) => Partial<Options>;
   /** The person's own plugins that are on in a folder: their tools, and a line that names their skills. */
@@ -167,6 +174,10 @@ export function clock(at: number, now: number): string {
   return new Date(at).toLocaleString([], at - now > 20 * 3600_000 ? { weekday: 'long', ...time } : time);
 }
 
+/** How often the agent gets a picture of its work before the person speaks again. After that it only stands on the timeline. */
+const MOST_LOOKS = 3;
+const KEPT_LOOKS = 20;
+
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 
 export class Session {
@@ -220,10 +231,23 @@ export class Session {
   private checking = false;
   private met: Met | null = null;
   private lookAgain: ReturnType<typeof setTimeout> | null = null;
+  /** A step can have changed something since the last picture; the picture that is being taken; and how many the agent got since the person spoke. */
+  private stirred = false;
+  private glancing: AbortController | null = null;
+  private glances = 0;
+  private ownShot = 0;
+  /** What it handed over before it looked. When it finds nothing wrong, that still stands. */
+  private offered = '';
+  /** Where the agent put its work to try, in this run of the program: what a saved session says can be another app by now. */
+  private handedAt: { url: string; topic: string | undefined } | null = null;
+  /** The person said something while the agent worked, so another turn can be on its way already. */
+  private more = false;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
     this.t = this.fresh();
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
+    // Its work was handed over already, and only a picture of it was still being taken: that is no stop.
+    if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
     if (info.unheard) { this.trouble = info.unheard.why; this.unheard = { text: info.unheard.text, person: false }; }
@@ -240,7 +264,8 @@ export class Session {
   view(): SessionView {
     const { spike, ...info } = this.info;
     return {
-      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.t.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live, question: this.question,
+      ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: true } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
@@ -282,7 +307,7 @@ export class Session {
       for (const l of part) t = applyLine(t, l, running);
     });
     const lines = read.at(-1) ?? [];
-    this.t = cut(t);
+    this.t = this.withLooks(cut(t));
     const last = this.t.items.at(-1);
     // The cards with changes come from git, not from the saved session: they go where they were, above the agent's last words.
     if (this.info.changes?.length) {
@@ -363,6 +388,7 @@ export class Session {
     this.dropPending('The person stopped the session.');
     this.trouble = null;
     this.takenBack = true;
+    if (this.glancing) { const { more } = this; this.unglance(); this.rest(); this.touch(); if (more) await this.run?.query?.interrupt().catch(() => undefined); return; }
     const run = this.run;
     if (run && !run.query) {
       // it hasn't started yet: what the person said is in the chat, and nothing was done with it
@@ -381,6 +407,8 @@ export class Session {
   close() {
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
+    // its work was handed over: only the picture is missing
+    if (this.glancing) { this.unglance(); this.info.state = 'needs-you'; }
     this.dropPending('The window closed.');
     const run = this.run;
     this.run = null;
@@ -390,6 +418,7 @@ export class Session {
 
   /** The session's own name in Cairvio, once it has a folder. */
   get topic(): string | undefined { return this.t.topics.at(-1); }
+  get liveUrl(): string | undefined { return this.handedAt?.topic === this.topic ? this.handedAt?.url : undefined; }
   get appUrl(): string | undefined { return this.t.app.url; }
 
   /** One thing it made, as long as this session is open here. */
@@ -1157,6 +1186,9 @@ export class Session {
   private now() { return (this.tools.now ?? Date.now)(); }
 
   private send(text: string, person: boolean) {
+    this.unglance();
+    if (person && this.info.state === 'working') this.more = true;
+    if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
     const { untold, takenBack } = this;
     if (person && !text.startsWith('/')) {
       // a yes that stands alone counts only when nothing is around it
@@ -1260,6 +1292,8 @@ export class Session {
   }
 
   private take(m: SDKMessage) {
+    // the agent is busy with what the person said meanwhile: a picture now would be of half a change
+    if (this.glancing && (m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) this.unglance();
     if ('session_id' in m && m.session_id) this.info.agentId = m.session_id;
     switch (m.type) {
       case 'system':
@@ -1314,7 +1348,10 @@ export class Session {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
           const before = this.t;
           const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
+          const paths = new Map([...this.running].flatMap(([id, c]) => (/\.(?:png|jpe?g|webp)$/i.test(c.path) && !isPointed(c.path) ? [[id, resolve(this.cwd, c.path)] as const] : [])));
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
+          if (began.length) this.stirred = true;
+          for (const b of results) { const path = b.type === 'tool_result' && !b.is_error && before !== this.t ? paths.get(b.tool_use_id) : ''; if (path) this.ownShot = Math.max(this.ownShot, statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0); }
           if (began.length) this.tools.worked?.(this.info, Math.min(...began));
           this.takeBrief();
           void this.prove(before);
@@ -1348,6 +1385,70 @@ export class Session {
     if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { this.halt(this.failure); return; }
     this.failure = null;
     this.t = cut(this.t);
+    if (!this.glance()) this.rest();
+  }
+
+  /** Before work is handed over: when something new can be seen, the agent gets a picture of it first. Nothing else costs anything. */
+  private glance(): boolean {
+    const { see } = this.tools, at = openLine(this.lastSaid);
+    this.unglance();
+    if (at) this.handedAt = { url: at, topic: this.topic };
+    if (!see || !this.stirred || this.takenBack || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
+    this.stirred = false;
+    const stop = this.glancing = new AbortController();
+    this.info.glancing = true;
+    void see.after(this.info, { topic: this.topic, url: this.liveUrl, known: this.round, shot: this.ownShot }, stop.signal).catch((e) => { console.error('Cairvio could not take a picture of the app:', e instanceof Error ? e.message : e); return null; }).then((got) => {
+      if (this.glancing !== stop) return;
+      this.glancing = null;
+      delete this.info.glancing;
+      if (!got || !this.shows(got)) this.rest();
+      this.touch();
+    });
+    return true;
+  }
+  /** The pictures since the person's last words. */
+  private get round() { const it = this.t.items.findLast((x) => x.kind === 'seen' || x.kind === 'you'); return it?.kind === 'seen' ? it.looks.map((l) => l.id) : []; }
+  /** Something came first. The change is still new, so it gets its picture later. */
+  private unglance() { if (this.glancing) this.stirred = true; this.glancing?.abort(); this.glancing = null; delete this.info.glancing; }
+
+  /** Puts a picture on the timeline, and has the agent look at it. False when it had its turns: then only the person does. */
+  private shows(got: Shown): boolean {
+    const asks = this.glances < MOST_LOOKS;
+    const before = this.round.at(-1);
+    this.t = withSeen(this.t, { ...got.seen, state: asks ? 'looking' : 'shown', ...(asks || !before ? {} : { after: before }) });
+    this.keepLooks();
+    if (!asks) return false;
+    this.glances++;
+    // a repair that asks nothing leaves the question of the hand-over standing
+    if (!this.offered || askFrom(this.lastSaid, '')) this.offered = this.lastSaid;
+    this.send(lookAtIt(got), false);
+    return true;
+  }
+  private keepLooks() {
+    const now = this.t.items.flatMap((it) => (it.kind === 'seen' ? it.looks : []));
+    if (now.length) this.info.seen = [...(this.info.seen ?? []).filter((l) => !now.some((n) => n.id === l.id)), ...now].sort((a, b) => a.at - b.at).slice(-KEPT_LOOKS);
+  }
+  /** The agent's own saved session knows only which pictures it was sent; the rest about them is kept here. */
+  private withLooks(t: Timeline): Timeline {
+    const known = new Map((this.info.seen ?? []).map((l) => [l.id, l]));
+    const items = t.items.flatMap((it): Item[] => {
+      if (it.kind !== 'seen') return [it];
+      const looks = it.looks.flatMap((l) => { const k = known.get(l.id); known.delete(l.id); return k ? [{ ...k, state: l.state === 'looking' ? 'shown' as const : l.state }] : []; });
+      return looks.length ? [{ ...it, looks }] : [];
+    });
+    // the agent was never sent the last one of a round that had them all
+    return { ...t, items: items.map((it) => (it.kind === 'seen' ? { ...it, looks: [...it.looks, ...[...known.values()].filter((l) => l.after === it.looks.at(-1)!.id)] } : it)) };
+  }
+
+  /** The agent stopped, and it is the person's turn. */
+  private rest() {
+    // what it says about the picture asks nothing new, so the question of its hand-over still stands
+    if (this.offered && !askFrom(this.lastSaid, '')) this.lastSaid = this.offered;
+    this.offered = '';
+    this.more = false;
+    const left = lookingAt(this.t);
+    if (left) this.t = { ...this.t, items: this.t.items.map((it) => (it.kind === 'seen' ? { ...it, looks: it.looks.map((l) => (l.id === left.id ? { ...l, state: 'shown' as const } : l)) } : it)) };
+    this.keepLooks();
     this.closing = askFrom(this.lastSaid, this.nextId());
     this.info.state = this.closing ? 'needs-you' : 'quiet';
     this.handed = true;
@@ -1366,6 +1467,7 @@ export class Session {
 
   private halt(trouble: Trouble) {
     this.dropPending('The session stopped.');
+    this.more = false;
     this.t = add(cut(this.t), { id: `t${this.nextId()}`, kind: 'trouble', trouble, by: this.info.agent ?? 'claude' });
     this.trouble = trouble;
     if (this.info.unheard) this.info.unheard = { ...this.info.unheard, why: trouble };
@@ -1610,7 +1712,17 @@ const styleKey = (v: { kind: string; value: string }) => `style ${v.kind} ${v.va
 const saidBy = (m: Extract<SDKMessage, { type: 'assistant' }>) =>
   m.message.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
 
+const textIn = (l: Line) => { const c = (l.message as { content?: unknown } | null)?.content; return typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: unknown }) => (typeof b.text === 'string' ? b.text : '')).join('\n') : ''; };
+
 const lastWords = (lines: Line[]) => {
-  const last = lines.findLast((l) => l.type === 'assistant' && !l.parent_tool_use_id && saidBy(l as never));
+  const looked = lines.filter((l) => l.type === 'user' && lookedIn(textIn(l))).length;
+  const says = (from: Line[]) => from.findLast((l) => l.type === 'assistant' && !l.parent_tool_use_id && saidBy(l as never));
+  let last = says(lines);
+  // each picture came after a hand-over; when the words after it ask nothing, the ones before it still count
+  for (let at = lines.length; last && looked > 0 && !askFrom(saidBy(last as never), '');) {
+    at = lines.slice(0, at).findLastIndex((l) => l.type === 'user' && Boolean(textIn(l).trim()));
+    if (at < 1 || !lookedIn(textIn(lines[at]!))) break;
+    last = says(lines.slice(0, at)) ?? last;
+  }
   return last ? saidBy(last as never) : '';
 };

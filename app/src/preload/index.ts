@@ -207,6 +207,7 @@ const api: Api = {
   concepts: { draw: (id) => ipcRenderer.invoke('concepts-draw', id), pick: (id, version) => ipcRenderer.invoke('concepts-pick', id, version) },
   patch: (id, tree, path) => ipcRenderer.invoke('patch', id, tree, path),
   picture: (id, picture) => ipcRenderer.invoke('picture', id, picture),
+  seen: (id, look) => ipcRenderer.invoke('seen', id, look),
   app: {
     show: (project, at) => ipcRenderer.invoke('app-show', project, at),
     open: (id, at) => ipcRenderer.invoke('app-open', id, at),

@@ -10,6 +10,7 @@ import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
 import { Promises } from './Promises';
 import { ProofLine } from './ProofLine';
+import { Looks } from './Looks';
 import { EffectCard } from './Shape';
 import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
@@ -133,7 +134,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
-          {busy && !view.live && <li className="soft thinking"><span className="spin" />Working on it</li>}
+          {busy && !view.live && <li className="soft thinking"><span className="spin" />{view.looks ? 'Looking at how it turned out' : 'Working on it'}</li>}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}
         </ol>
         <div ref={end} />
@@ -179,6 +180,7 @@ function Row({ session, item, last, busy, agent, other, view }: { view?: Session
     case 'checks': return <Checks checks={item.checks} tries={item.tries} />;
     case 'review': return <Review rounds={item.rounds} />;
     case 'pictures': return <Pictures session={session} pictures={item.pictures} />;
+    case 'seen': return <Looks session={session} looks={item.looks} busy={busy} />;
     case 'stage': return <li className="stage"><Icon name="ok" />{REACHED[item.stage]}</li>;
     case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(NAMES[item.by ?? agent].short)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;

@@ -105,7 +105,9 @@ import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
-import { handleBeside, soon, UNNAMED } from './beside';
+import { handleBeside, UNNAMED } from './beside';
+import { handleSeen } from './seen';
+import { closeUnseen, soon } from './shoot';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
@@ -281,6 +283,7 @@ const tools: Tools = {
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
   },
   worked: (info, from) => beside.worked(info, from),
+  see: { before: (info, about) => seen.see.before(info, about), after: (info, about, stop) => seen.see.after(info, about, stop) },
   changed: (s) => { tell(s); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
@@ -1000,6 +1003,9 @@ const beside = handleBeside(handle, {
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
   live: (id) => (wanted === id ? live : null),
+  address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
+  said: (id) => seen.said(id),
+  looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
   source: async () => {
     const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find((f) => isCairvio(f) && hasHistory(f));
     const picked = here ?? (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where is Cairvio’s own code?' })).filePaths[0]);
@@ -1026,6 +1032,11 @@ const beside = handleBeside(handle, {
   },
 });
 tools.extra = beside.eyes;
+const seen = handleSeen({
+  shop, keep: join(app.getPath('userData'), 'seen'), notes, program, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled,
+  cairvio: (project) => projectAt(project).cairvio, isGame, mayChange,
+});
+handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id, String(look)));
 const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
@@ -1315,7 +1326,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => win?.flashFrame(false));
-  win.on('closed', () => { win = null; live = null; void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };

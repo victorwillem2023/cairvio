@@ -66,6 +66,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   Of a project with more than one Expo app, the button only makes the first one that "On your phone" finds too.
   A lost key stays in every next backup. When a project was moved, another app stands in its folder, or a backup brings a second key, Cairvio asks which one is right and keeps the other.
 - **The file leaves through a door of its own.** `src/engine/apk-door.ts` gives that one file, on your own network, to who scanned the code. It closes after a quarter of an hour, but not halfway through a download. One door is open at a time.
+- **The agent sees its own work.** When it hands over a change that can be seen, `src/main/seen.ts` opens the app out of sight and takes a picture, or
+  six in two seconds when something moves. The agent looks at that before you have to, and repairs what looks wrong: at most three times, then it is yours to judge. The same picture stands on the timeline
+  as "How it looks now", beside how it was. `src/engine/seen.ts` reads from git whether anything new can be seen. When nothing can, no picture is sent, so it costs nothing of your plan.
+  The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.

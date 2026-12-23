@@ -12,6 +12,7 @@ import { extrasIn } from './asking';
 import { patch, type Drawer, type DrawWork } from './draw';
 import { advise } from './health';
 import { isPointed } from './pointed';
+import { lookedIn } from './seen';
 import { LOOKS, STOP } from './practice-start';
 import { ACCEPTED, LISTED, NEW_SERVICE, OUTSIDE } from './practice-allow';
 import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-behave';
@@ -519,6 +520,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (/^\/anatomy/.test(text)) {
       yield* use('Read', { file_path: 'src/routes/options.ts' });
       yield* talk('**The option picker does two jobs.** It chooses the routes, and it decides how many you see. Each new kind of place has to be added in both.\n\nNeeded from you:\n1. Give each job its own home\n2. Keep it as it is');
+      yield done();
+    } else if (lookedIn(text)) {
+      for (const [, f] of text.matchAll(/^- (\S.*\.(?:jpg|json))$/gm)) yield* use('Read', { file_path: f }, f!.endsWith('.jpg') ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: readFileSync(f!).toString('base64') } }] : readFileSync(f!, 'utf8'));
+      yield* talk('Looks right.');
       yield done();
     } else if (text.includes('.json')) {
       const files = [...text.matchAll(/^- (.+)$/gm)].map((f) => f[1]!).filter(isPointed);

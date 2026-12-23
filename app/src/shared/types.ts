@@ -472,6 +472,12 @@ export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: numb
 
 export interface Picture { id: string; name: string }
 
+/**
+ * How the app looked after a change. `page`: the address in the app; `frames`: how many pictures there are, more than one when it moves;
+ * `was`: the picture of that page from before. `state`: the agent looks at it, found it right, repaired something after it, or didn't judge it.
+ */
+export interface Seen { id: string; at: number; page: string; frames: number; was?: string; faults?: number; /** The one before it on the same card, when the agent didn't get this one. */ after?: string; state: 'looking' | 'right' | 'repaired' | 'shown' }
+
 /** Something the person clicked in their app, to say what should change about it. */
 export interface Pointed { id: string; label: string; picture?: string; /** It came from the person's phone. */ scan?: true }
 /** The way for a phone to Cairvio: the address, and the same as a picture to scan. `code`: what the phone has to say, where it asks for one. */
@@ -500,6 +506,8 @@ export type Item =
   | { id: string; kind: 'checks'; checks: Check[]; tries: number }
   | { id: string; kind: 'review'; rounds: ReviewRound[] }
   | { id: string; kind: 'pictures'; pictures: Picture[] }
+  /** What Cairvio saw in the app after the changes, the newest last. */
+  | { id: string; kind: 'seen'; looks: Seen[] }
   | { id: string; kind: 'intent'; state: 'reading' | 'read' | 'failed'; points: Point[] }
   | { id: string; kind: 'effect'; effect: Effect }
   | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] }
@@ -622,6 +630,10 @@ export interface SessionInfo {
   spike?: Spike;
   /** Cairvio had the agent tidy this work up once. */
   tidied?: true;
+  /** The last pictures of the app after its changes. The pictures themselves stand in the program's own folder. */
+  seen?: Seen[];
+  /** Its work is handed over, and Cairvio is taking a picture of it. */
+  glancing?: true;
   /** The app is open beside it from the start: the folder that app runs from, and its branch. */
   beside?: { folder: string; topic: string };
   updated: number;
@@ -691,6 +703,8 @@ export interface SessionView extends SessionInfo {
   /** Text that is still being written. */
   live: string;
   question: Question | null;
+  /** The app is being looked at after a change, by Cairvio or by the agent. */
+  looks?: true;
   /** The address where the agent put its work to try, and which hand-over that was. */
   app?: { url?: string; turn: number };
   model?: string;
@@ -1113,6 +1127,8 @@ export interface Api {
   };
   patch(id: string, tree: string, path: string): Promise<string>;
   picture(id: string, picture: string): Promise<string>;
+  /** The pictures of one look at the app after a change; none when they aren't kept anymore. */
+  seen(id: string, look: string): Promise<string[]>;
   /** The app that was built, inside the window. One at a time. */
   app: {
     /** The app of a project outside a session: the one that runs already, or the one at this address. */

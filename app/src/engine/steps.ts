@@ -1,6 +1,6 @@
 import { agentSaid, kitSaid, skillName } from '../shared/plain';
 import type { Stage, Step, StepKind } from '../shared/types';
-import { CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, SWAP_FILE, WRONG_FILE } from './pointed';
+import { CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, isScene, KEPT_FILE, MEASURED_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, SWAP_FILE, WRONG_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -23,7 +23,7 @@ function patchOf(input: Input): { patch?: string } {
 
 const ownFile = (path: string) => {
   const name = path.split(/[\\/]/).at(-1)!;
-  return SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : 'What you pointed at';
+  return isScene(path) ? 'The scene you picked' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : 'What you pointed at';
 };
 
 /** One tool call in plain words. */

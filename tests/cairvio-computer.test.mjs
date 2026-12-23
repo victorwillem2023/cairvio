@@ -201,3 +201,20 @@ test('shortcuts go where the agent was told to keep its settings, and --no-skill
   assert.ok(shortcuts.every(f => existsSync(f)));
   assert.equal(existsSync(join(dir, 'cc/settings.json')), false, 'the file held nothing but the stop points');
 });
+
+test('a stop point asks git the same thing only once, because it runs before every step of an agent', t => {
+  const { dir, app, other, ok, commit, run } = computer(t);
+  ok(app, 'init', '--agents', 'claude');
+  commit();
+  const asked = (cwd, mode, tool_input) => {
+    const trace = join(dir, 'git-trace');
+    rmSync(trace, { force: true });
+    run(cwd, ['stop-points', '--everywhere', mode], JSON.stringify({ session_id: 's', cwd, tool_input }), { GIT_TRACE2_EVENT: trace });
+    const calls = existsSync(trace) ? readFileSync(trace, 'utf8').split('\n').filter(l => l.includes('"event":"start"')).map(l => JSON.parse(l).argv.join(' ')) : [];
+    // by question, because a git wrapper on the computer can start git a few times more by itself
+    return ['rev-parse --show-toplevel', '--git-common-dir', 'worktree list'].map(q => calls.filter(c => c.includes(q)).length);
+  };
+  assert.deepEqual(asked(app, '--tool', { command: 'git status' }), [1, 1, 1]);
+  assert.deepEqual(asked(app, '--edit', { file_path: join(app, 'README.md') }), [1, 1, 1]);
+  assert.deepEqual(asked(other, '--tool', { command: 'npm test' }), [0, 0, 0]);
+});

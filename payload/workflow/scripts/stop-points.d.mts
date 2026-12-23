@@ -1,5 +1,5 @@
 export const HOLDS_MS: number;
-export function runHook(mode: string, input: Record<string, unknown>, strict?: boolean): void;
+export function runHook(mode: string, input: Record<string, unknown>, strict?: boolean, asked?: { folder: string; gitDir: string; worktrees: string[] } | null): void;
 type Said = { commit: boolean; push: boolean; clear: boolean };
 type Noted = { commit?: number; push?: number; typed?: { h: string; at: number }[] };
 export function saidInPrompt(prompt: string): Said;

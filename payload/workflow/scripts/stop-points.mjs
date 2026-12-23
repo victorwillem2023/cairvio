@@ -154,7 +154,7 @@ function followPath(base, target, budget = { left: 40 }, followLast = true, base
   return cur;
 }
 
-function checkEdit(cwd, target, standalone = false) {
+function checkEdit(cwd, target, standalone = false, listed = null) {
   if (!target) return null;
   const entryFile = followPath(cwd, target, { left: 40 }, false);
   const file = followPath(cwd, target, { left: 40 }, true);
@@ -162,7 +162,7 @@ function checkEdit(cwd, target, standalone = false) {
   const hookRoot = basename(process.cwd()) === '.agents' ? resolve(process.cwd(), '..') : process.cwd();
   let ancestor = resolve(file, '..');
   while (ancestor && !existsSync(ancestor)) { const p = resolve(ancestor, '..'); if (p === ancestor) break; ancestor = p; }
-  const worktrees = worktreesOf([cwd, hookRoot, ancestor]).map(realExisting);
+  const worktrees = (listed ?? worktreesOf([cwd, hookRoot, ancestor])).map(realExisting);
   const main = worktrees[0] ?? null;
   const cwdReal = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const worktree = worktrees.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdReal === n || cwdReal.startsWith(`${n}/`); }) ?? '';
@@ -192,10 +192,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   runHook(mode, input);
 }
 
-export function runHook(mode, input, strict = false) {
+/** `asked`: what git already said about one folder ({ folder, gitDir, worktrees }), so it isn't started again for the same question. */
+export function runHook(mode, input, strict = false, asked = null) {
   const agy = mode === '--agy-prompt' || mode === '--agy-tool' || mode === '--agy-edit';
   // the folder the agent says the command runs in, else the hook's own (Antigravity runs hooks from .agents/, so step up when cwd is omitted)
   const cwd = input.cwd && existsSync(input.cwd) ? input.cwd : agy && basename(process.cwd()) === '.agents' ? resolve(process.cwd(), '..') : process.cwd();
+  const known = asked?.worktrees?.length && realExisting(cwd) === asked.folder ? asked : null;
   if (mode === '--codex') {
     const refuse = (why) => { process.stderr.write(why + '\n'); process.exit(2); };
     if (!input.session_id) refuse('Missing Codex session id.');
@@ -207,7 +209,7 @@ export function runHook(mode, input, strict = false) {
       const paths = [...String(input.tool_input?.command).matchAll(/^[ \t]*\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)];
       if (!paths.length) refuse('Unable to verify Codex patch paths.');
       for (const [, path] of paths) {
-        const why = checkEdit(cwd, path.trim(), strict);
+        const why = checkEdit(cwd, path.trim(), strict, known?.worktrees);
         if (why) refuse(why);
       }
       process.exit(0);
@@ -220,14 +222,14 @@ export function runHook(mode, input, strict = false) {
   if (mode === '--edit' || mode === '--agy-edit') {
     const args = agy ? (input.toolCall?.args ?? {}) : (input.tool_input ?? {});
     const target = agy ? (args.Path ?? args.TargetFile ?? args.file_path ?? args.path) : (args.file_path ?? args.notebook_path);
-    const why = checkEdit(cwd, target, strict);
+    const why = checkEdit(cwd, target, strict, known?.worktrees);
     if (agy) agyReply(why ? { decision: 'deny', reason: why } : AGY_ALLOW);
     if (why) { process.stderr.write(`${why}\n`); process.exit(2); }
     process.exit(0);
   }
   // Antigravity PreInvocation fires on every model call in a turn; only invocation 0 carries a new user turn
   if (mode === '--agy-prompt' && input.invocationNum != null && input.invocationNum !== 0) agyReply({});
-  const file = noteFile(cwd) ?? noteFile(process.cwd());
+  const file = (known ? join(known.gitDir, 'workflow-said.json') : noteFile(cwd)) ?? noteFile(process.cwd());
   if (strict && !file) throw Error('Cannot locate Git approval records.');
   if (!file) { if (agy) agyReply(mode === '--agy-tool' ? AGY_ALLOW : {}); process.exit(0); } // not in a git repository: nothing to hold
   const all = existsSync(file) ? readNote(file) : {};
@@ -247,7 +249,7 @@ export function runHook(mode, input, strict = false) {
     const transcript = tpath && existsSync(tpath) ? readFileSync(tpath, 'utf8') : null;
     const typed = new Set((all[key]?.typed ?? []).map((t) => t.h));
     const command = agy ? (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command) : input.tool_input?.command;
-    const wts = worktreesOf([cwd]).map(realExisting);
+    const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
     const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, real: (p) => followPath(cwd, p), standalone: strict });

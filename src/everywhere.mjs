@@ -1,0 +1,69 @@
+// The way in for the hooks `cairvio computer` puts on this computer. They run in any folder, before every step of an agent, and
+// let everything through outside a Cairvio project, so this loads only what it needs.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
+import { createContext } from './project.mjs';
+
+const tracks = (root, path) => {
+  try { execFileSync('git', ['cat-file', '-e', `HEAD:${path}`], { cwd: root, windowsHide: true, stdio: 'ignore' }); return true; } catch { return false; }
+};
+
+/**
+ * The Cairvio project a folder belongs to, or null. Found by looking for .git, not by asking git: git gives no answer inside
+ * .git or in a repository of another user, and no answer may not mean "let it through". Only the repository's own cairvio.json
+ * counts, so one put in a subfolder opens nothing.
+ */
+function projectOf(folder) {
+  let root = resolve(folder);
+  while (!existsSync(root) && dirname(root) !== root) root = dirname(root);
+  root = realpathSync.native(root);
+  while (!existsSync(join(root, '.git'))) { if (dirname(root) === root) return null; root = dirname(root); }
+  if (existsSync(join(root, 'cairvio.json'))) return root;
+  if (tracks(root, 'cairvio.json')) {
+    throw Error(`cairvio.json was removed from ${root}, so its stop points can't be read, and agents wait here. The owner puts it back, or commits its removal themselves after cairvio eject.`);
+  }
+  return null;
+}
+
+/** Folders a shell command goes to: cd and pushd, git -C, --git-dir and --work-tree. As far as they are written out. */
+function foldersIn(command, cwd) {
+  const out = [];
+  for (const m of command.matchAll(/(?:(?:^|[\s;&|(])(?:cd|pushd)(?:\s+(?:--|\/d))?\s+|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
+    let to = m[1].replace(/^(["'])(.*)\1$/, '$2').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => homedir());
+    if (process.platform === 'win32') to = to.replace(/^\/([a-z])(?=\/|$)/i, '$1:/'); // Git Bash writes C:\ as /c/
+    out.push(resolve(out.at(-1) ?? cwd, to), resolve(cwd, to));
+  }
+  return out;
+}
+
+const PATCH_PATH = /^([ \t]*\*\*\* (?:Add File|Update File|Delete File|Move to): )(.+)$/gm;
+
+/** A hook event from the computer's own hooks: where to judge it and its text, or null when no Cairvio project is involved. */
+export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
+  const input = JSON.parse(text);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a hook event.');
+  const cwd = typeof input.cwd === 'string' && existsSync(input.cwd) ? input.cwd : start;
+  const tool = input.tool_input ?? {};
+  const target = tool.file_path ?? tool.notebook_path;
+  const command = typeof tool.command === 'string' ? tool.command : '';
+  const patched = [...command.matchAll(PATCH_PATH)].map(m => resolve(cwd, m[2].trim()));
+  const here = projectOf(cwd);
+  if (here) {
+    try { const context = createContext(cwd); if (context.projectRoot === here) return { start: cwd, text, context }; } catch { /* judged from the project's own folder below */ }
+  }
+  // an agent that stands outside, or in an odd corner of the project, may still write in it
+  const reaches = patched.length ? patched.map(dirname) : typeof target === 'string' && target ? [dirname(resolve(cwd, target))] : foldersIn(command, cwd);
+  let root = here;
+  for (const folder of reaches) root ??= projectOf(folder);
+  if (!root) return null;
+  if (!here && command && !patched.length && needsWord(command)) {
+    throw Error(`Stop point: a commit or push in ${root} is made from a session in that folder, where the owner's own words are heard. This session stands in ${cwd}.`);
+  }
+  const moved = { ...tool };
+  if (typeof target === 'string' && target) moved.file_path = resolve(cwd, target);
+  if (patched.length) moved.command = command.replace(PATCH_PATH, (_, head, path) => head + resolve(cwd, path.trim()));
+  return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}) }) };
+}

@@ -36,6 +36,7 @@ function parseGateFlags(args) {
 let hook = false;
 async function main(rawArgs) {
   let event; // a hook event already read from stdin
+  let seen; // the project it was found in, when that is worked out already
   let start = process.cwd();
   let args = rawArgs;
   if (args[0] === '--project') {
@@ -64,9 +65,9 @@ async function main(rawArgs) {
   }
   if (verb === 'stop-points' && rest[0] === '--everywhere') {
     // the computer's own hooks: they run in every folder, so first see whether a project is involved; its pinned version judges
-    const found = (await import('../src/computer.mjs')).everywhereEvent(start);
+    const found = (await import('../src/everywhere.mjs')).everywhereEvent(start);
     if (!found) return;
-    ({ start, text: event } = found);
+    ({ start, text: event, context: seen } = found);
     rest = rest.slice(1);
     rawArgs = ['--project', start, 'stop-points', ...rest];
   }
@@ -98,7 +99,7 @@ async function main(rawArgs) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }
-  const context = createContext(start);
+  const context = seen ?? createContext(start);
   if (spec.status === 'planned') {
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }
@@ -161,7 +162,7 @@ async function main(rawArgs) {
   if (spec.requireWorktreeRoot || verb === 'gate') {
     if (context.projectRoot !== context.worktreeRoot) throw Error('This command requires a project at the Git worktree root.');
   }
-  if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hooks.mjs')).hookEvent(rest[0], context, event);
+  if (verb === 'stop-points' && rest.length === 1) return (await import('../src/hook-event.mjs')).hookEvent(rest[0], context, event);
   if (verb === 'harness') {
     return (await import('../src/hooks.mjs')).harness(rest, context, project);
   }

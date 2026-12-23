@@ -1,11 +1,10 @@
 // The prototype reads project settings without downloading or installing anything.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
-import { knownModuleNames } from './modules.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
 
@@ -26,8 +25,12 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
   let startDir;
   try { startDir = real(start); }
   catch { throw Error('Selected directory does not exist: ' + start); }
-  let worktreeRoot;
-  try { worktreeRoot = real(git(startDir, 'rev-parse', '--show-toplevel')); }
+  let worktreeRoot, gitDir;
+  try {
+    const [top, common] = git(startDir, 'rev-parse', '--show-toplevel', '--git-common-dir').split(/\r?\n/);
+    worktreeRoot = real(top);
+    gitDir = resolve(startDir, common);
+  }
   catch {
     if (allowOutsideGit) {
       return { runtimeRoot, startDir, worktreeRoot: null, projectRoot: null, mainWorktreeRoot: null, home, mode: 'none' };
@@ -37,8 +40,11 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
   if (!inside(startDir, worktreeRoot)) {
     throw Error('The active Git worktree does not contain the selected directory.');
   }
-  const first = git(startDir, 'worktree', 'list', '--porcelain').split(/\r?\n/, 1)[0];
+  const listed = git(startDir, 'worktree', 'list', '--porcelain').split(/\r?\n/);
+  const first = listed[0];
   if (!first.startsWith('worktree ')) throw Error('Cannot identify the main Git worktree.');
+  // what git answered for this folder, so a stop point needn't start git again for the same question
+  const asked = { gitDir, worktrees: listed.filter(l => l.startsWith('worktree ')).map(l => l.slice('worktree '.length).trim()).filter(Boolean) };
   const mainWorktreeRoot = real(first.slice('worktree '.length));
   let projectRoot = startDir;
   while (!existsSync(join(projectRoot, 'cairvio.json'))) {
@@ -57,10 +63,14 @@ export function createContext(start = process.cwd(), { allowOutsideGit = false, 
     }
     projectRoot = dirname(projectRoot);
   }
-  return { runtimeRoot, startDir, worktreeRoot, projectRoot, mainWorktreeRoot, home, mode: 'standalone' };
+  return { runtimeRoot, startDir, worktreeRoot, projectRoot, mainWorktreeRoot, home, mode: 'standalone', asked };
 }
 
 export const discover = start => createContext(start);
+
+/** The names only. The whole catalog (modules.mjs) reads every file of every module, too much for each hook call. */
+const moduleNames = () => readdirSync(join(runtimeRoot, 'modules'), { withFileTypes: true })
+  .filter(d => d.isDirectory() && existsSync(join(runtimeRoot, 'modules', d.name, 'module.json'))).map(d => d.name);
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const requireField = (ok, key) => {
@@ -82,7 +92,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   if (checkVersion && doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
   requireField(['typescript', 'python', 'go', 'rust'].includes(doc.language), 'language');
-  const knownModules = new Set(knownModuleNames(runtimeRoot));
+  const knownModules = new Set(moduleNames());
   requireField(
     Array.isArray(doc.modules)
       && doc.modules.every(m => typeof m === 'string' && knownModules.has(m))

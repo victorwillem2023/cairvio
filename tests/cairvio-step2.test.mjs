@@ -146,8 +146,8 @@ test('legacy workflow/ paths in bin/ and src/ stay inside the migration allowlis
   // Temporary 5.x bridges only. Remove each entry as its step completes; never add new unallowlisted files.
   const ALLOWLIST = new Set([
     'src/project.mjs',
-    'src/computer.mjs',
-    'src/hooks.mjs',
+    'src/everywhere.mjs',
+    'src/hook-event.mjs',
     'src/integrations/claude.mjs',
     'src/preview.mjs',
     'src/runtime.mjs',

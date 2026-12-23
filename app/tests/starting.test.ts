@@ -245,6 +245,9 @@ test('words said quickly after each other are all heard, and a pick in between c
   expect(heard.at(-1)).toBe('BIGGER\nRED');
   await vi.waitFor(() => expect(d().state).toBe('ready'));
   expect(chosen(all.get(id), d())!.id).toBe(d().rounds.at(-1)!.versions[0]!.id);
+  // the look itself again takes its change away
+  all.pick(id, looks[0]!.id);
+  expect(chosen(all.get(id), d())!.id).toBe(looks[0]!.id);
   slow = true;
   await all.say(id, 'ROUND');
   all.pick(id, looks[1]!.id);

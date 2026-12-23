@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Pointed, Project, Start } from '../shared/types';
 import { ask, SKILLS } from '../shared/skills';
 import { Composer } from './Composer';
@@ -35,7 +35,10 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
 /** The box while a project starts: about the idea, the three looks, or the look that was picked. */
 export function Along({ s, onSaid }: { s: Start; onSaid?: () => void }) {
   const [why, setWhy] = useState('');
-  const send = async (text: string) => { setWhy(''); try { await cairvio.starting.say(s.id, text); onSaid?.(); } catch (e) { setWhy(said(e)); throw e; } };
+  // whoever went somewhere else meanwhile stays there
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const send = async (text: string) => { setWhy(''); try { await cairvio.starting.say(s.id, text); if (here.current) onSaid?.(); } catch (e) { setWhy(said(e)); throw e; } };
   return (
     <>
       {why && <p className="notice" role="alert">{why}</p>}

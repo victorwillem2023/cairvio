@@ -111,7 +111,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
                 return (
                   <li key={letter} className={mine ? 'mine' : ''}>
                     <button onClick={() => setCloser(v.id)} disabled={!!s.taste} aria-label={`Look at ${v.name} up close`}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong><span className="soft">{v.idea}</span></span></button>
-                    {!s.taste && <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => run(cairvio.starting.pick(s.id, v.id))}>{mine ? 'You picked this' : 'Pick this'}</button>}
+                    {!s.taste && <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>}
                   </li>
                 );
               })}</ul>

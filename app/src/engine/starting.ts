@@ -333,8 +333,8 @@ export class Starts {
     const s = this.get(id);
     if (!s.drawing || s.taste) return;
     const d = this.tools.draw.get(s.drawing);
-    // a change that is still being drawn counts for the look that was picked, and pressing the same look again changes nothing
-    if (s.picked?.version !== version && d.rounds.some((r) => r.versions.some((v) => v.id === version))) this.set(id, { picked: { version, rounds: d.rounds.filter((r) => r.versions.length).length } });
+    // a change of which nothing is drawn yet still counts for the look; picking the same look again takes away the ones that were
+    if (d.rounds.some((r) => r.versions.some((v) => v.id === version))) this.set(id, { picked: { version, rounds: d.rounds.filter((r) => r.versions.length).length } });
   }
 
   private plan(id: string): Promise<void> {

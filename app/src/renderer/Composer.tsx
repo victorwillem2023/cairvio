@@ -21,16 +21,20 @@ interface Props {
 }
 
 const unsent = new Map<string, string>();
+/** The box that stands there now under a name, for words that come back after the page changed. */
+const boxes = new Map<string, (back: string) => void>();
 
 export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, before, first = '', draft, keep }: Props) {
   const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
+  const back = (was: string) => setText((now) => (now.trim() ? `${was}\n${now}` : was));
+  useEffect(() => { if (!keep) return; boxes.set(keep, back); return () => { if (boxes.get(keep) === back) boxes.delete(keep); }; });
   useEffect(() => { if (keep) { if (text) unsent.set(keep, text); else unsent.delete(keep); } }, [keep, text]);
   const field = useRef<HTMLTextAreaElement>(null);
   const send = () => {
     if (!text.trim()) return;
     const going = onSend(text);
     setText('');
-    if (going instanceof Promise) going.catch(() => { if (keep && !unsent.get(keep)) unsent.set(keep, text); setText((now) => now || text); });
+    if (going instanceof Promise) going.catch(() => { const box = keep ? boxes.get(keep) : back; if (box) box(text); else unsent.set(keep!, [text, unsent.get(keep!)].filter(Boolean).join('\n')); });
   };
   useEffect(() => { if (pointed.length) field.current?.focus(); }, [pointed.length]);
   useEffect(() => { if (draft?.text) { setText((t) => (t.trim() ? `${t.trimEnd()}\n${draft.text}` : draft.text)); field.current?.focus(); } }, [draft]);

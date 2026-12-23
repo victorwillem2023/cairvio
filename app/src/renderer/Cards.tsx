@@ -5,7 +5,7 @@ import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
 import { layBoard, type Spot } from './board';
 import { Composer } from './Composer';
-import { Say } from './Say';
+import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
@@ -224,7 +224,7 @@ export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDra
       }} />}
       {first && <TryCard project={project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
-        <Say project={project} onOpen={onOpen} />
+        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} />}
       </div></footer>
     </main>
   );

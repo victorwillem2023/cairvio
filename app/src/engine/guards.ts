@@ -53,8 +53,8 @@ type Ran = Map<string, boolean>;
 /** The project's own way to run some tests, told to write down what each of them did. Null for a runner Cairvio can't read. */
 export function asked(testFiles: string, file: string | string[], to: string): { command: string; read: (text: string) => Ran } | null {
   const files = [file].flat(), q = (s: string) => `"${s}"`, all = files.map(q).join(' ');
-  // the path stands in a command line, and with options of its own a runner would lose the fence
-  if (/NODE_OPTIONS/.test(testFiles) || files.some((f) => !/^[\w@./-]+$/.test(f) || f.startsWith('-')) || /["`$%\n]/.test(to)) return null;
+  // one command that runs tests, and nothing behind it. The path stands in a command line too, and with options of its own a runner would lose the fence
+  if (/NODE_OPTIONS|[;&|<>$`\r\n]/.test(testFiles) || files.some((f) => !/^[\w@./-]+$/.test(f) || f.startsWith('-')) || /["`$%\n]/.test(to)) return null;
   const bare = testFiles.replace(/\s--(?:test-)?reporter(?:-destination)?[= ]\S+/g, '');
   if (/\bnode(?:\.exe)?\b.*\s--test(?:\s|$)/.test(bare)) return { command: `${bare} --test-reporter=tap --test-reporter-destination=${q(to)} ${all}`, read: fromTap };
   if (/\bvitest\b.*\srun\b/.test(bare)) return { command: `${bare} --reporter=json --outputFile=${q(to)} ${all}`, read: fromJson };
@@ -111,7 +111,7 @@ const quoted = (s: string) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
  * is written, and a package in the copy is a link to the real one. It holds off tests and tools that write without thinking, not ones
  * that mean harm: those could do that in the project's own checks too. This text is written to a file, so it uses nothing from outside itself.
  */
-function fenced(dir: string) {
+export function fenced(dir: string) {
   const get = (name: string) => process.getBuiltinModule(name) as any;
   const fs = get('node:fs'), path = get('node:path'), { fileURLToPath } = get('node:url'), { syncBuiltinESMExports } = get('node:module');
   const real = fs.realpathSync, link = fs.readlinkSync;
@@ -136,9 +136,18 @@ function fenced(dir: string) {
   for (const [names, look] of all) for (const n of names) { wrap(fs, n, look, false); wrap(fs, `${n}Sync`, look, false); wrap(fs.promises, n, look, true); }
   wrap(fs, 'createWriteStream', one, false);
   // a program it starts with an environment of its own stays behind the fence too
-  const cp = get('node:child_process'), { ChildProcess } = cp, start = ChildProcess.prototype.spawn, mine = process.env.NODE_OPTIONS;
-  ChildProcess.prototype.spawn = function (o: any) { if (mine && Array.isArray(o?.envPairs)) o.envPairs = [...o.envPairs.filter((x: string) => !/^NODE_OPTIONS=/i.test(x)), `NODE_OPTIONS=${mine}`]; return start.call(this, o); };
-  for (const n of ['spawnSync', 'execFileSync', 'execSync']) { const was = cp[n]; cp[n] = (...a: any[]) => was(...a.map((x) => (mine && x && typeof x === 'object' && !Array.isArray(x) && x.env ? { ...x, env: { ...x.env, NODE_OPTIONS: mine } } : x))); }
+  const cp = get('node:child_process'), { ChildProcess } = cp, start = ChildProcess.prototype.spawn, sync = cp.spawnSync, mine = process.env.NODE_OPTIONS, mineToo = new Set<any>();
+  ChildProcess.prototype.spawn = function (this: any, o: any) {
+    if (mine && Array.isArray(o?.envPairs)) o.envPairs = [...o.envPairs.filter((x: string) => !/^NODE_OPTIONS=/i.test(x)), `NODE_OPTIONS=${mine}`];
+    // and in the group of the test, so it ends when that is stopped
+    if (o) o.detached = false;
+    const said = start.call(this, o);
+    if (this.pid) mineToo.add(this);
+    return said;
+  };
+  // Windows has no such group: there each program ends what it started and left running
+  if (process.platform === 'win32') process.on('exit', () => { for (const c of mineToo) if (c.exitCode === null && c.signalCode === null) sync('taskkill', ['/pid', String(c.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); });
+  for (const n of ['spawnSync', 'execFileSync', 'execSync']) { const was = cp[n]; cp[n] = (...a: any[]) => was(...a.map((x) => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x, detached: false, ...(mine && x.env ? { env: { ...x.env, NODE_OPTIONS: mine } } : {}) } : x))); }
   syncBuiltinESMExports();
 }
 
@@ -180,7 +189,7 @@ async function others(root: string, files: string[], but: string, about: string)
 }
 
 /** Breaks each promise in a copy and looks whether its test notices. `folder`: where the project's packages are installed. */
-export async function guard(project: string, c: Pick<Changes, 'tree'>, folder: string, list: Watched[], limit = ALL, rest = REST): Promise<Guarded> {
+export async function guard(project: string, c: Pick<Changes, 'tree'> & Partial<Pick<Changes, 'base'>>, folder: string, list: Watched[], limit = ALL, rest = REST): Promise<Guarded> {
   const out: Guarded = {};
   let end = Date.now() + limit;
   if (!list.length) return out;
@@ -189,7 +198,8 @@ export async function guard(project: string, c: Pick<Changes, 'tree'>, folder: s
   const unknown = (w: Watched, why: string) => { out[w.promise] = { state: 'unknown', why }; };
   try {
     await Promise.all([lay(project, c.tree, root), mkdir(home)]);
-    const { testFiles } = await readFile(join(root, 'cairvio.json'), 'utf8').then((s) => (JSON.parse(s) as { commands?: { testFiles?: unknown } }).commands ?? {}, () => ({ testFiles: undefined }));
+    // the command from before this change: the agent that wrote the change doesn't choose what runs here
+    const { testFiles } = await git(project, ['show', `${c.base || c.tree}:cairvio.json`]).then((s) => (JSON.parse(s) as { commands?: { testFiles?: unknown } }).commands ?? {}, () => ({ testFiles: undefined }));
     const from = await realpath(folder), folders = [from, await realpath(project)];
     const files = (await git(project, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', c.tree])).split('\0');
     const parts = files.filter((f) => /(?:^|\/)package\.json$/.test(f)).map((f) => dirname(f));

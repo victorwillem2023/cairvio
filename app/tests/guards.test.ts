@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { readChanges, readWhole } from '../src/engine/changes';
-import { asked, broken, fromJson, fromTap, guard, guardLine, judged, ofChange, STRONGER, watchedIn, type Watched } from '../src/engine/guards';
+import { asked, broken, fenced, fromJson, fromTap, guard, guardLine, judged, ofChange, STRONGER, watchedIn, type Watched } from '../src/engine/guards';
 import { askedFor } from '../src/engine/intent';
 import { withoutPointed } from '../src/engine/pointed';
 import { practice, practiceGuard, practiceProject, practicePromiser, practiceReader, practiceSignIn } from '../src/engine/practice';
@@ -92,7 +92,7 @@ describe('what a run says', () => {
   it('asks the project’s own runner, and leaves another one alone', () => {
     expect(asked('node --import tsx --test --test-reporter=./q.mjs', 'tests/a.test.ts', '/t/o')!.command).toBe('node --import tsx --test --test-reporter=tap --test-reporter-destination="/t/o" "tests/a.test.ts"');
     expect(asked('npx vitest run --reporter=dot', 'a.test.ts', '/t/o')!.command).toBe('npx vitest run --reporter=json --outputFile="/t/o" "a.test.ts"');
-    for (const [run, file] of [['uv run pytest -q', 'a.py'], ['npm test', 'a.test.ts'], ['NODE_OPTIONS=--x node --test', 'a.test.ts'], ['node --test', 'a";rm x.test.ts'], ['node --test', '--x.test.ts']] as const) expect(asked(run, file, '/t/o')).toBeNull();
+    for (const [run, file] of [['uv run pytest -q', 'a.py'], ['npm test', 'a.test.ts'], ['NODE_OPTIONS=--x node --test', 'a.test.ts'], ...['touch /x; node --test', 'node --test && x', 'node --test | x', 'node --test > x', 'node --test $(x)', 'node --test `x`', 'x\nnode --test'].map((c) => [c, 'a.test.ts'] as const), ['node --test', 'a";rm x.test.ts'], ['node --test', '--x.test.ts']] as const) expect(asked(run, file, '/t/o')).toBeNull();
   });
 });
 
@@ -142,6 +142,31 @@ describe('breaking the code in a copy', () => {
     expect(await guard(dir, { tree }, dir, [w('p', 'it tries', three)])).toEqual({ p: { state: 'caught' } });
     expect(readdirSync(join(dir, 'node_modules/dep'))).toEqual(['index.js']);
     expect(readFileSync(join(dir, 'node_modules/dep/index.js'), 'utf8')).toBe('export {};');
+  });
+  it('takes the way to run tests from before the change, not from the change itself', async () => {
+    const { dir, tree } = project({ 'tests/pick.test.js': SIX }, 'node --test');
+    writeFileSync(join(dir, 'cairvio.json'), JSON.stringify({ commands: { testFiles: 'node other.js --test' } }));
+    writeFileSync(join(dir, 'other.js'), 'process.exit(0);');
+    g(dir, 'add', '-A');
+    const now = g(dir, 'write-tree');
+    expect(await guard(dir, { tree: now, base: tree }, dir, [w('p', 'a city shows five', three)])).toEqual({ p: { state: 'caught' } });
+    expect((await guard(dir, { tree: tree, base: now }, dir, [w('p', 'a city shows five', three)])).p).toMatchObject({ state: 'unknown' });
+  });
+  it.skipIf(process.platform === 'win32')('ends what a test left running, also what it set apart', async () => {
+    const at = join(temp(), 'pid.txt'), alive = (pid: number) => { try { process.kill(pid, 0); return !/^State:\s+Z/m.test(existsSync(`/proc/${pid}/status`) ? readFileSync(`/proc/${pid}/status`, 'utf8') : ''); } catch { return false; } };
+    const { dir, tree } = project({ 'tests/pick.test.js': `${HEAD}import { spawn, spawnSync } from 'node:child_process';\ntest('it starts something', () => { const c = spawn('sh', ['-c', 'echo $$ >> ${at}; exec sleep 60'], { detached: true, stdio: 'ignore' }); c.unref(); spawnSync('sh', ['-c', '(echo $$ >> ${at}; exec sleep 60) >/dev/null 2>&1 &'], { detached: true, stdio: 'ignore' }); spawnSync('sleep', ['0.3']); equal(pick(all, true).length, 5); });\n` }, 'node --test');
+    expect(await guard(dir, { tree }, dir, [w('p', 'it starts something', three)])).toEqual({ p: { state: 'caught' } });
+    const pids = readFileSync(at, 'utf8').trim().split('\n').map(Number);
+    expect(pids.length).toBeGreaterThan(3);
+    await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]), { timeout: 5000 });
+  });
+  it.skipIf(process.platform === 'win32')('asks Windows to end what a program left running, and only that', () => {
+    const dir = temp(), said = join(dir, 'said.txt');
+    writeFileSync(join(dir, 'taskkill'), `#!/bin/sh\necho "$@" >> ${said}\nkill -9 $2\n`); chmodSync(join(dir, 'taskkill'), 0o755);
+    writeFileSync(join(dir, 'fence.cjs'), `Object.defineProperty(process, 'platform', { value: 'win32' });\n(${fenced.toString()})(${JSON.stringify(dir)});\n`);
+    writeFileSync(join(dir, 'run.cjs'), "const { spawn } = require('node:child_process'); const o = { stdio: 'ignore' }; spawn('true', [], o).on('exit', () => { const c = spawn('sleep', ['60'], o); c.unref(); console.log(c.pid); });");
+    const { stdout } = spawnSync(process.execPath, ['--require', join(dir, 'fence.cjs'), join(dir, 'run.cjs')], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    expect(readFileSync(said, 'utf8')).toBe(`/pid ${stdout.trim()} /T /F\n`);
   });
   it('isn’t fooled by a test that trips over an earlier run', async () => {
     const { dir, tree } = project({ 'tests/pick.test.js': `${HEAD}import { mkdirSync } from 'node:fs';\ntest('it makes a folder', () => { mkdirSync('made'); equal(pick(all, true).length > 0, true); });\n` }, 'node --test');

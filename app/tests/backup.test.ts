@@ -251,6 +251,8 @@ test('own kinds and what was refused are added to the ones that are here, under 
   const kind = (id: string, name: string) => ({ id, name, gives: 'x', holds: ['y'], width: 800, height: 600 });
   a.store.addSession(session(a.project));
   put(join(a.data, 'kinds.json'), JSON.stringify({ kinds: [kind('1', 'Poster'), kind('2', 'Menu')], quiet: { [a.project]: { at: 5, names: ['Radio', 'Maps'] } } }));
+  put(join(a.data, 'likes.json'), JSON.stringify({ lines: [{ id: 'l', text: 'Calm' }], picks: [{ id: 'p', project: a.project, about: 'screen', picked: [{ name: 'Map' }], not: [] }], gone: [] }));
+  put(join(b.data, 'likes.json'), JSON.stringify({ lines: [{ id: 'm', text: 'Round' }] }));
   await a.on(() => backUp(folder, 'PC a1b2', a.around()));
   renameSync(a.home, `${a.home}-gone`);
   put(join(b.data, 'kinds.json'), JSON.stringify({ kinds: [kind('9', 'poster')], quiet: { [b.project]: { at: 9, names: ['radio'] } } }));
@@ -258,6 +260,8 @@ test('own kinds and what was refused are added to the ones that are here, under 
   const now = JSON.parse(readFileSync(join(b.data, 'kinds.json'), 'utf8'));
   expect(now.kinds.map((k: { id: string }) => k.id)).toEqual(['9', '2']);
   expect(now.quiet).toEqual({ [b.project]: { at: 9, names: ['Maps', 'radio'] } });
+  const likes = JSON.parse(readFileSync(join(b.data, 'likes.json'), 'utf8'));
+  expect([likes.lines.map((l: { text: string }) => l.text), likes.picks.map((p: { project: string }) => p.project)]).toEqual([['Round', 'Calm'], [b.project]]);
 }, 60_000);
 
 test('what breaks off halfway leaves nothing behind that counts, so the next time brings it back', async () => {

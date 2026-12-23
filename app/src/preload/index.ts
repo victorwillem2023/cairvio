@@ -189,7 +189,7 @@ const api: Api = {
     drop: (session) => ipcRenderer.invoke('spike-drop', session),
   },
   begin: (what, scans) => ipcRenderer.invoke('begin', what, scans ?? []),
-  say: (id, text, pointed) => ipcRenderer.invoke('say', id, text, pointed ?? []),
+  say: (id, text, pointed, typed) => ipcRenderer.invoke('say', id, text, pointed ?? [], typed === true),
   answer: (id, question, keys) => ipcRenderer.invoke('answer', id, question, keys),
   stop: (id) => ipcRenderer.invoke('stop', id),
   asks: (on) => ipcRenderer.invoke('asks', on),

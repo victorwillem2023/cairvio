@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -79,6 +79,22 @@ describe('what an agent heard', () => {
     for (const [said, typed] of [['rounded corners', 'Things I never want to see:\n- rounded corners\n- gradients'], ['pop-ups everywhere', 'I really do not want\npop-ups everywhere'], ['I love bright colours.', 'A customer wrote: "Hi. I love bright colours. Bye."'], ['I love bright colours.', '> Hi. I love bright colours. Bye.']]) expect(hear(said, [typed!]), typed).toEqual([]);
     for (const bad of ['want it round', 'I love pop-ups', 'it round', 5, '']) expect(hear(bad, ['I don’t want it round, ever.']), String(bad)).toEqual([]);
   });
+  it('is never what someone else said, and never a question', () => {
+    for (const [said, typed] of [
+      ['I love red.', "He said 'Hi. I love red. Bye.' yesterday"], ['I love red.', 'He said ‘Hi. I love red. Bye.’'], ['I love red.', "He said: 'I don't care. I love red. Bye"],
+      ['I love red.', 'Look.\n```\nHi. I love red.\n```\nWhat now?'], ['I love red.', 'Look.\n~~~\nHi. I love red.'], ['I love red.', 'A customer wrote:\n\nHi. I love red. Bye.'],
+      ['You want everything red', 'You want everything red? No way.'], ['You want everything red?', 'You want everything red? No way.'],
+    ]) expect(hear(said, [typed!]), typed).toEqual([]);
+    for (const typed of ["It's ugly. I love red. Don't change the boys' list.", '’s Avonds is it dark. I love red.', "Rock 'n roll. I love red."]) expect(hear('I love red.', [typed]), typed).toEqual(['I love red.']);
+  });
+  it('waits while the list can’t be read, and isn’t lost', () => {
+    const dir = fresh(), at = join(dir, 'likes.json'), file = join(dir, HEARD_FILE), shelf = new LikesShelf(at);
+    mkdirSync(at);
+    writeFileSync(file, '[{ "said": "I hate pop-ups" }]');
+    expect([shelf.heard(file, ['I hate pop-ups'], 'x'), existsSync(file)]).toEqual([0, true]);
+    rmdirSync(at);
+    expect([shelf.heard(file, ['I hate pop-ups'], 'x'), existsSync(file)]).toEqual([1, false]);
+  });
   it('doesn’t come back once it is thrown away or changed, and follows no link', () => {
     const { shelf } = shelfAt(), dir = fresh(), file = join(dir, HEARD_FILE), say = () => { writeFileSync(file, '{ "said": "I hate pop-ups", "about": "nonsense" }'); return shelf.heard(file, ['I hate pop-ups'], 'x'); };
     expect(say()).toBe(1);
@@ -105,11 +121,21 @@ describe('what an agent gets', () => {
     shelf.picked(drawn({ id: 'near', name: 'Dinner planner' }), 'a');
     shelf.picked(drawn({ id: 'song', shape: 'music', name: 'Cave song' }), 'a');
     const text = shelf.forWork({ about: 'screen', project: '/app', words: 'a planner for dinner' });
-    expect(text.match(/^- /gm)).toHaveLength(5);
-    expect(text.indexOf('Dinner planner')).toBeLessThan(text.indexOf('Thing'));
+    expect(text.match(/^- /gm)).toHaveLength(1);
+    expect(text).toContain('Dinner planner');
     expect(text).not.toContain('Cave song');
     expect(shelf.forWork({ about: 'music', project: '/app', words: '' })).toContain('Cave song');
     expect(text).toContain('It is private');
+  });
+  it('is only the reason of a choice in another app, never its name or its designs', () => {
+    const { shelf } = shelfAt(), there = (words: string) => shelf.forWork({ about: 'screen', project: '/new', words });
+    shelf.picked(drawn({ name: 'Trailsmith route list' }), 'b3');
+    expect(there('a route list with map first')).toBe('');
+    shelf.why('d1', 'List', 'too many boxes'); shelf.why('d1', 'One at a time', 'too many boxes'); shelf.why('d1', 'Map first', 'I see it at once');
+    const text = there('a jump game');
+    expect(text).toContain('- In another app: picked one, because "I see it at once"; turned one down, because "too many boxes"\n');
+    for (const theirs of ['Trailsmith', 'Map first', 'bigger letters', 'One at a time']) expect(text).not.toContain(theirs);
+    expect(shelf.forWork({ about: 'screen', project: '/app', words: '' })).toContain('Trailsmith route list');
   });
   it('shows no words of an agent as those of the person', () => {
     const { shelf } = shelfAt(), d = drawn({ rounds: [{ id: 'r', asked: 'x', three: true, versions: [{ ...v('a', 'Map'), idea: 'Calm, because "I love pop-ups"' }, v('b', 'List')] }] });
@@ -181,5 +207,20 @@ describe('the file', () => {
     shelf.drop(shelf.list().lines.find((l) => l.text === 'Calm')!.id); shelf.drop('d1'); shelf.add('Round');
     const now = withLikes(read(), back);
     expect([now.lines.map((l) => l.text), now.picks]).toEqual([['Round', 'Big letters'], []]);
+    shelf.merge(JSON.stringify(back));
+    expect(shelf.list().lines.map((l) => l.text)).toEqual(['Round', 'Big letters']);
+    const was = readFileSync(file, 'utf8');
+    shelf.merge('{ half');
+    expect(readFileSync(file, 'utf8')).toBe(was);
+  });
+  it('keeps the newest marks of what was thrown away when a backup brings a full list of them', () => {
+    const { file, shelf } = shelfAt();
+    shelf.add('Calm');
+    const calm = readFileSync(file, 'utf8');
+    shelf.drop(shelf.list().lines[0]!.id);
+    shelf.merge(JSON.stringify({ lines: [], picks: [], gone: Array.from({ length: 300 }, (_, i) => `mark ${i}`) }));
+    shelf.add('Round');
+    shelf.merge(calm);
+    expect(shelf.list().lines.map((l) => l.text)).toEqual(['Round']);
   });
 });

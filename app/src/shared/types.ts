@@ -560,6 +560,8 @@ export interface SessionInfo {
   title: string;
   /** What buttons sent that is written for the agent, so it is shown in everyday words. Left out: made before this was kept. */
   pressed?: string[];
+  /** Marks of what the person typed themselves, so only that can count as something they like. */
+  typed?: string[];
   card?: number;
   /** The agent's own id, so the same session opens in a terminal too. */
   agentId?: string;
@@ -821,7 +823,7 @@ export interface Local {
 }
 
 /** `title`: what the session is called, when that isn't what was said. */
-export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string };
+export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean };
 
 export interface Api {
   projects(): Promise<Project[]>;
@@ -1076,7 +1078,8 @@ export interface Api {
   };
   /** `scans`: what the person's phone sent, to go along with the words. */
   begin(what: Begin, scans?: string[]): Promise<string>;
-  say(id: string, text: string, pointed?: string[]): Promise<void>;
+  /** `typed`: the person wrote every word of it themselves. */
+  say(id: string, text: string, pointed?: string[], typed?: boolean): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
   stop(id: string): Promise<void>;
   /** Whether agents ask before each step, in all sessions. */

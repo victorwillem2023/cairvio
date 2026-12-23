@@ -395,14 +395,14 @@ function begin(what: Begin, scans: string[] = []): string {
   if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text, scans);
   // only a button gives a title or a card along
   const title = 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined;
-  return start(what.project, text, card, title, undefined, Boolean(card || title), scans);
+  return start(what.project, text, card, title, undefined, Boolean(card || title), scans, 'typed' in what && what.typed === true);
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true, scans: string[] = []): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true, scans: string[] = [], typed = false): string {
   if (!text) throw Error('Say what you want to make first.');
   const id = randomUUID(), files = along(id, scans);
   const info = add(project, title, card, id);
-  sessionOf(info.id).say(send(info.id), files, button);
+  sessionOf(info.id).say(send(info.id), files, button, [], typed);
   return info.id;
 }
 
@@ -1069,15 +1069,15 @@ handle('spike-drop', async (id: string) => {
   return why;
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */
-async function say(id: string, text: string, found: PointedAt[]) {
+async function say(id: string, text: string, found: PointedAt[], typed = false) {
   const s = sessionOf(id);
   const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
-  s.say(text, found, false, files);
+  s.say(text, found, false, files, typed);
 }
-handle('say', async (id: string, text: string, ids: string[]) => {
+handle('say', async (id: string, text: string, ids: string[], typed: boolean) => {
   sessionOf(id); // one that is gone takes no scans with it
-  await say(id, text, along(id, ids));
+  await say(id, text, along(id, ids), typed === true);
 });
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
 handle('stop', (id: string) => sessionOf(id).stop());

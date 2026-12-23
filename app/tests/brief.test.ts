@@ -32,7 +32,7 @@ it('stands in the pages of a new project once it is there', () => {
 });
 
 /** A session whose agent writes the brief during its first step. */
-async function session(more: Partial<SessionInfo> = {}, first = 'A new page to compare loops', tools: Partial<Tools> = {}) {
+async function session(more: Partial<SessionInfo> = {}, first = 'A new page to compare loops', tools: Partial<Tools> = {}, load = false) {
   const notes = fresh(), info = { id: 'one', project: fresh(), title: 'x', state: 'quiet', stages: [], updated: 0, ...more } as SessionInfo, sent: string[] = [];
   let hint = '', may = '';
   const s = new Session(info, {
@@ -47,6 +47,7 @@ async function session(more: Partial<SessionInfo> = {}, first = 'A new page to c
     })(),
     history: async () => [], signIn: async () => true, notes, changed: () => {}, asks: () => true, ...tools,
   } as unknown as Tools);
+  if (load) await s.load();
   s.say(first);
   await expect.poll(() => s.info.state).not.toBe('working');
   return { s, notes, sent, hint: () => hint, may };
@@ -78,5 +79,28 @@ it('goes on without the list when that can’t be written', async () => {
 it('isn’t asked of a session that is under way already', async () => {
   const { s, hint } = await session({ agentId: 'before' });
   expect(hint()).not.toContain(BRIEF_FILE);
+  s.close();
+});
+it('isn’t asked of an agent that takes over halfway, but it is when nothing was done yet', async () => {
+  const other = await session({ earlier: [{ agent: 'claude', agentId: 'before' }] });
+  expect(other.hint()).toContain(BRIEF_FILE);
+  other.s.close();
+  const history = async () => [{ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Read', input: { file_path: '/a' } }] } }];
+  const under = await session({ earlier: [{ agent: 'claude', agentId: 'before' }] }, 'Go on', { history: history as unknown as Tools['history'] }, true);
+  expect(under.s.view().items.some((it) => it.kind === 'work')).toBe(true);
+  expect(under.hint()).not.toContain(BRIEF_FILE);
+  under.s.close();
+});
+it('passes on as typed only what came from a box for the person’s own words', async () => {
+  let typed: string[] = [];
+  const { s, sent } = await session({}, 'I love red. An idea of the agent.', { likes: { hint: () => '', heard: (_i, t) => { typed = t; } } });
+  expect(typed).toEqual([]);
+  s.say('I hate  pop-ups.', [], false, [], true);
+  await expect.poll(() => sent.length).toBe(2);
+  await expect.poll(() => typed).toEqual(['I hate  pop-ups.']);
+  s.say('/work An idea', [], true, [], true);
+  await expect.poll(() => sent.length).toBe(3);
+  await expect.poll(() => s.info.state).not.toBe('working');
+  expect(typed).toEqual(['I hate  pop-ups.']);
   s.close();
 });

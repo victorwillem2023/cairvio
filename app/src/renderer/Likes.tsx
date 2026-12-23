@@ -27,7 +27,7 @@ export function Likes() {
       </form>
       <Rows all={lines} row={(l) => <Line key={l.id} l={l} act={act} />} />
       <Rows all={picks} row={(p) => <Pick key={p.id} p={p} act={act} />} />
-      <p className="soft">{why || (lines.length || picks.length ? 'Your agents get only what fits the work. It stays on this computer, and in your own backup.' : 'What you pick, turn down and say about it lands here by itself. It stays on this computer.')}</p>
+      <p className="soft">{why || (lines.length || picks.length ? 'It’s kept on this computer and in your own backup. Your agent, and so its AI service, reads what fits the work. From another app that is only why you chose something.' : 'What you pick, turn down and say about it lands here by itself. It’s kept on this computer, and your agent, and so its AI service, reads what fits the work.')}</p>
     </section>
   );
 }

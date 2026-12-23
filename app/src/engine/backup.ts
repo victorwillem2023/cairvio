@@ -7,7 +7,7 @@ import { NAMES } from '../shared/agents';
 import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
 import { readKnown, withKnown } from './wanted';
-import { readLikes, withLikes } from './likes';
+import { LikesShelf } from './likes';
 import { bringKeys, carryKeys, keysOf, plainly } from './apk-key';
 import { renamed } from './rename';
 
@@ -22,7 +22,7 @@ export interface Around { /** The program's own folder. */ data: string; kept: K
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
 const KNOWN = 'kinds.json', LIKES = 'likes.json';
 /** One file for all projects, so what is missing in it is added. */
-const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)), [LIKES]: (a, b) => withLikes(readLikes(a), readLikes(b)) };
+const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)) };
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
 const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN, LIKES, 'kept'];
 
@@ -263,6 +263,13 @@ async function addOwn(from: string, data: string, moved: [string, string][]) {
     for (const f of files) {
       const own = moved.find(([was]) => basename(f) === `${stampOf(was)}.json`);
       const to = join(data, name, own ? join(dirname(f), `${stampOf(own[1])}.json`) : f);
+      if (name === LIKES) {
+        // the program can keep something in it meanwhile, so it is read and written in one step
+        let text = await readFile(join(from, name, f), 'utf8');
+        for (const [was, now] of moved) text = text.replaceAll(JSON.stringify(was), () => JSON.stringify(now));
+        new LikesShelf(to).merge(text);
+        continue;
+      }
       const add = ADDED[name], here = add && existsSync(to) ? await readFile(to, 'utf8') : null;
       if (here === null && existsSync(to)) continue;
       if (here === null && (!moved.length || !/\.json$/.test(f || name))) { await whole(to, (next) => copyFile(join(from, name, f), next)); continue; }

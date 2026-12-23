@@ -65,9 +65,11 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
   const [page, setPage] = useState<{ url: string }>();
   const [pointed, setPointed] = useState<Pointed[]>([]);
   const [draft, setDraft] = useState<{ text: string }>();
+  /** Words that came in from the app stand in the box, so what is sent isn't all the person's own. */
+  const mixed = useRef(false);
   useEffect(() => {
     if (view.beside) void cairvio.live.waiting(view.id).then((all) => { if (all.length) setPointed((l) => [...l, ...all]); });
-    return cairvio.app.onSaid((s) => { if (s.session !== view.id) return; if (s.text) setDraft({ text: s.text }); const p = s.pointed; if (p) setPointed((l) => [...l, p]); });
+    return cairvio.app.onSaid((s) => { if (s.session !== view.id) return; if (s.text) { mixed.current = true; setDraft({ text: s.text }); } const p = s.pointed; if (p) setPointed((l) => [...l, p]); });
   }, [view.id]);
   useScans({ session: view.id }, (all) => setPointed((l) => [...l.filter((p) => !p.scan), ...all]));
   const shown = useRef(view.state === 'quiet' ? turn : 0);
@@ -139,7 +141,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         <Composer before={<ScanButton into={{ session: view.id }} got={pointed.filter((p) => p.scan).length} />} draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
-          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id)); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
+          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed.current), was = mixed.current; mixed.current = false; going.catch(() => { mixed.current = was; }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>

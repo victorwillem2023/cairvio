@@ -21,7 +21,7 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
   const [why, setWhy] = useState('');
   const send = async (text: string) => {
     setWhy('');
-    try { onOpen(await cairvio.begin({ project: project.path, ...(box ? ask(box, text) : { text }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
+    try { onOpen(await cairvio.begin({ project: project.path, ...(box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
   };
   return (
     <>

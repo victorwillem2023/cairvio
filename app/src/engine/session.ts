@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
@@ -108,6 +109,9 @@ const NEW_STYLE = 'These new values belong in my style. Add them to my style fil
 /** The other session is called by the name of its folder: its title can hold anyone's words. */
 const WAIT = (topic: string) => `The session "${topic}" changes the same place as this one, and goes first. Leave the files you share alone until its work is on main. Then bring main in and build on top of it. Go on with the rest meanwhile.`;
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
+/** Stands for a message, so the list of sessions doesn't hold its words twice. */
+const markOf = (s: string) => createHash('sha256').update(oneLine(s)).digest('hex').slice(0, 16);
+const MOST_TYPED = 200;
 const CAUSE = '/debug Find out first why this keeps failing. Change nothing until you know the cause, and tell me what it is.';
 /** Said when the person lets the other agent go on. Where the work stands is in a file, because the first agent's words are in it. */
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
@@ -124,9 +128,6 @@ const oldYes = ({ text, person }: { text: string; person: boolean }) => !person 
 
 /** Said when a session picks up again. It holds no approval, so it can never count as the owner's yes. */
 export const GO_ON = 'Continue where you stopped. Check first what is already finished, and repeat none of it.';
-
-/** What the program says for the person: never a wish of theirs. */
-const OURS = new Set([CORRECTED, MISSED, CHOSE, FIX, CHANGED, FIX_TRY, STRONGER, FIX_RAN, UNDO_RAN, MEANT_RAN, KEEP, LIKE_THIS, ROOM, MY_STYLE, NEW_STYLE, CAUSE, GO_ON]);
 
 /** The agents that sign in in a terminal of their own, and get their stop points from a press here. */
 const NEWER: Agent[] = ['opencode', 'antigravity', 'pi'];
@@ -318,12 +319,13 @@ export class Session {
   get cwd() { const own = this.info.beside?.folder; return own && existsSync(own) ? own : this.info.project; }
   private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
 
-  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. */
-  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = []) {
+  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. */
+  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false) {
     const words = text.trim();
     if (!words) return;
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
+    if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
     this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
   }
@@ -930,8 +932,8 @@ export class Session {
     return list.length || reuse.kept ? { list, ...(reuse.kept ? { kept: reuse.kept } : {}) } : undefined;
   }
 
-  /** New work gets a brief at its first words. A try-out and a talk beside the open app never do. */
-  private get briefs() { return Boolean(this.tools.notes && !this.info.brief && !this.spiking && !this.info.beside && !this.info.agentId); }
+  /** New work gets a brief at its first words. A try-out and a talk beside the open app never do, and neither does work another agent takes over halfway. */
+  private get briefs() { return Boolean(this.tools.notes && !this.info.brief && !this.spiking && !this.info.beside && !this.info.agentId && !(this.info.earlier?.length && this.t.items.some((it) => it.kind === 'work'))); }
   private own(name: string) { return this.tools.notes ? join(this.tools.notes, this.info.id, name) : ''; }
   private takeBrief() {
     if (this.info.brief || !this.tools.notes) return;
@@ -962,9 +964,9 @@ export class Session {
   }
 
   /** A list that can't be written now never keeps the agent from working. */
-  private liked(folder: string) { try { return this.tools.likes?.hint(this.info, `${this.info.title} ${this.typed[0] ?? ''}`, folder); } catch { return undefined; } }
-  /** What the person typed themselves, without the words of the buttons and of the program. */
-  private get typed(): string[] { return this.t.items.flatMap((it) => (it.kind === 'you' && !OURS.has(it.text) && !it.text.startsWith('The session "') && !this.info.pressed?.includes(oneLine(it.text)) ? [it.text] : [])); }
+  private liked(folder: string) { try { return this.tools.likes?.hint(this.info, `${this.info.title} ${this.t.items.find((it) => it.kind === 'you')?.text ?? ''}`, folder); } catch { return undefined; } }
+  /** What the person typed themselves. Only what the boxes for their own words sent counts: a button can carry an idea of an agent. */
+  private get typed(): string[] { return this.t.items.flatMap((it) => (it.kind === 'you' && this.info.typed?.includes(markOf(it.text)) ? [it.text] : [])); }
 
   /** Has the agent put them in the project, as part of this change, or remembers that the person doesn't need them. */
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') {

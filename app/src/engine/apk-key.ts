@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes, X509Certificate } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { constants, copyFile, link, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
@@ -37,7 +37,7 @@ interface Known {
   not?: { print: string; app: AppId }[];
   /** The key that was gone when the person said that a new one may be made. */
   again?: string;
-  /** Other places with an app that has the same key, as the person knows: a copy of this one. */
+  /** Other places with an app that had the same key when the person said yes here. */
   with?: string[];
   /** Another key for this app came back with a backup, and the person didn't say yet which one it is. */
   ask?: string;
@@ -100,6 +100,8 @@ export function isApp(folder: string): boolean {
 function standsIn(place: string, from?: { project: string; root: string }): boolean {
   return isApp(from && inside(from.project, place) ? join(from.root, relative(from.project, place)) : place);
 }
+/** A folder keeps the moment it was made when it gets another name, so one that is younger than a key was not there before under another name. */
+const olderThan = (folder: string, at: number) => { try { return statSync(folder).birthtimeMs <= at; } catch { return false; } };
 const inside = (project: string, place: string) => { const at = relative(project, place); return !/^\.\.(?:[\\/]|$)/.test(at) && !isAbsolute(at); };
 
 export type Runs = readonly [string, ...string[]];
@@ -161,7 +163,7 @@ export class Keys {
     const stands = (k: Aside) => (isApp(k.project) ? standsIn(k.project, from) : k.seen !== undefined && isApp(k.seen));
     const { not = [], ask, again, print } = this.known(place), state = this.state(place), now = this.read(place), no = new Set(not.filter((n) => fits([n.app], app)).map((n) => n.print));
     if (state === 'gone' && again === (print ?? '')) return null;
-    const could = (first: ApkKey[]) => [...new Map([...first, ...this.like(place, app, stands, (k) => state === 'gone' || inside(from?.project ?? place, k.project))].map((k) => [k.print, k])).values()].filter((k) => state === 'gone' || !no.has(k.print));
+    const could = (first: ApkKey[]) => [...new Map([...first, ...this.like(place, app, stands, (k) => state === 'gone' || inside(from?.project ?? place, k.project) || olderThan(place, k.at))].map((k) => [k.print, k])).values()].filter((k) => state === 'gone' || !no.has(k.print));
     if (now) {
       const mine = this.show(this.whole(now)), other = ask && this.others(place).find((k) => k.print === ask);
       if (other) return { about: 'two', keys: [mine, other] };
@@ -184,9 +186,7 @@ export class Keys {
   }
   /** The person says which key belongs to this app. The one before is set aside, and none is ever deleted. */
   async use(place: string, print: string, from?: { project: string; root: string }): Promise<void> {
-    const now = this.read(place), own = this.own(place), { version, not } = this.known(place), twins = this.twins(place, print);
-    // where the other one still stands, it is known there too that this is a copy
-    for (const p of twins) if (standsIn(p, from)) await this.note(p, { with: [...new Set([...this.known(p).with ?? [], place])] });
+    const now = this.read(place), own = this.own(place), { version, not } = this.known(place), twins = this.twins(place, print).filter((p) => standsIn(p, from));
     if (now?.print === print) { await this.note(place, { ask: undefined, with: twins }); return; }
     const all = this.every().filter(({ k }) => k.print === print), key = (all.find(({ file, aside }) => aside && own(file)) ?? all.find(({ aside }) => !aside) ?? all[0])?.k;
     if (!key) throw Error('That key isn’t there any more.');
@@ -298,10 +298,10 @@ export async function bringKeys(from: string, to: string, place: (was: string) =
     if (here) { await mine.note(at, { ask: k.print }); two.add(basename(at)); continue; }
     // the one that was lost here goes first. A folder with only the same name can hold another app: `question` sees that when it is known how the app calls itself
     const right = list.print ? mine.others(at).find((o) => o.print === list.print)?.print : plainly(at) === plainly(k.project) || k.apps?.length ? k.print : undefined;
-    if (right) { await mine.use(at, right); await mine.note(at, { with: saved.known(k.project).with?.map(place) }); back++; } else waits.add(basename(at));
+    if (right) { await mine.use(at, right); await mine.note(at, { with: [...new Set([...list.with ?? [], ...(saved.known(k.project).with ?? []).map(place)])] }); back++; } else { await mine.note(at, { again: undefined }); waits.add(basename(at)); }
   }
   // a backup can have only a key that isn't in use: it is kept now, and the person has to say whether it is the one
-  for (const { k, aside } of all) { const at = place(k.project); if (aside && existsSync(at) && mine.state(at) !== 'here' && ![saved.known(k.project), mine.known(at)].some((x) => x.not?.some((n) => n.print === k.print))) waits.add(basename(at)); }
+  for (const { k, aside } of all) { const at = place(k.project); if (aside && existsSync(at) && mine.state(at) !== 'here' && ![saved.known(k.project), mine.known(at)].some((x) => x.not?.some((n) => n.print === k.print))) { await mine.note(at, { again: undefined }); waits.add(basename(at)); } }
   // an app that is known and has no key in the backup
   for (const f of listOf(join(from, 'apps'))) { const k = jsonOf<Known>(f); if (k && typeof k.project === 'string' && !saved.printOf(k.project) && mine.state(place(k.project)) === 'none' && !mine.known(place(k.project)).not?.length) await mine.note(place(k.project), { ...k, project: place(k.project) }); }
   return { back, two: [...two], waits: [...waits] };

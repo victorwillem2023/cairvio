@@ -741,6 +741,9 @@ export interface Project {
   without?: Agent;
 }
 
+/** A folder with git in it. `at`: when it last got a commit or another branch. */
+export interface Nearby { path: string; name: string; at: number }
+
 /** Which agents are on this computer, and the one the person picked last. */
 export interface Agents { here: Agent[]; pick: Agent; /** They ask before each step. */ asks: boolean; /** The models each one offered last, and the one the person picked. */ models: Partial<Record<Agent, Model[]>>; wants: Partial<Record<Agent, string>> }
 
@@ -749,7 +752,10 @@ export type Begin = { project: string; card: Card } | { project: string; text: s
 
 export interface Api {
   projects(): Promise<Project[]>;
-  addProject(): Promise<Project | null>;
+  /** `path`: one that was found; without it the person picks a folder. */
+  addProject(path?: string): Promise<Project | null>;
+  /** The folders on this computer with git in them that aren't open here yet. */
+  nearby(): Promise<{ found: Nearby[]; /** False when the time was up first. */ all: boolean }>;
   agents(): Promise<Agents>;
   pickAgent(agent: Agent): Promise<Agents>;
   /** The model of an agent, for new and open sessions; null is the one it takes itself. */

@@ -9,7 +9,8 @@ const on = <T>(name: string) => (cb: (value: T) => void) => {
 
 const api: Api = {
   projects: () => ipcRenderer.invoke('projects'),
-  addProject: () => ipcRenderer.invoke('add-project'),
+  addProject: (path) => ipcRenderer.invoke('add-project', path),
+  nearby: () => ipcRenderer.invoke('nearby'),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),
   pickAgent: (agent) => ipcRenderer.invoke('pick-agent', agent),

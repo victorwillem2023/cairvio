@@ -26,13 +26,14 @@ import { askHealth, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
 import { arrived, forApp } from '../engine/legs';
 import { linkedRepos, newer } from '../engine/linked';
+import { nearby, rootsHere, samePlace } from '../engine/nearby';
 import { reopen, Shelf } from '../engine/made';
 import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
@@ -89,8 +90,9 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note } from '../shared/types';
 import { Proofs } from './proof';
+
 import { Phone, routesOf } from './phone';
 import type { Play } from '../shared/played';
 
@@ -416,7 +418,26 @@ function handle<A extends unknown[], R>(name: string, run: (...args: A) => R) {
 }
 
 handle('projects', () => store.projects);
-handle('add-project', async () => {
+/** What the last search found. Only a folder from here opens by its name; any other one the person picks in the list of the system. */
+let near: string[] = [];
+let searching: Promise<{ found: Nearby[]; all: boolean }> | null = null;
+handle('nearby', async () => {
+  const look = async () => {
+    const from = demo ? { roots: [{ path: practiceNearby(join(app.getPath('userData'), 'Found')) }], all: true } : await rootsHere(store.projects.map((p) => p.path));
+    const { found, all } = await nearby(from.roots);
+    return { found, all: all && from.all };
+  };
+  searching ??= look().finally(() => { searching = null; });
+  const { found, all } = await searching;
+  near = found.map((f) => f.path);
+  const here = new Set(store.projects.map((p) => samePlace(p.path)));
+  return { found: found.filter((f) => !here.has(samePlace(f.path))), all };
+});
+handle('add-project', async (path?: string) => {
+  if (path !== undefined) {
+    if (!near.includes(path) || !existsSync(path)) throw Error('This folder is not there any more.');
+    return store.addProject(path);
+  }
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
   return picked && picked.filePaths[0] ? store.addProject(picked.filePaths[0]) : null;
 });

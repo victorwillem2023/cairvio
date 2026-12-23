@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -83,7 +83,7 @@ test('Python starter: cairvio new, printed install command, and gate --all pass'
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
 });
 
-test('Godot starter: a game in its own folder, with a preview and no web app, and gate --all passes', t => {
+test('Godot starter: a game in its own folder, with a preview and no web app, and gate --all passes', async t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-starter-godot-')));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const env = cleanEnv(dir), dest = join(dir, 'moon-tower');
@@ -99,6 +99,19 @@ test('Godot starter: a game in its own folder, with a preview and no web app, an
   execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit', '-qm', 'init'], { cwd: dest, env, windowsHide: true });
   const gate = run('--project', dest, 'gate', '--all');
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+
+  // what a session and the preview write themselves leaves the work as it was
+  writeFileSync(join(dest, '.env'), 'PORT=0\n');
+  if (process.platform !== 'win32') {
+    const godot = join(dir, 'godot');
+    writeFileSync(`${godot}.mjs`, "import { writeFileSync } from 'node:fs'; writeFileSync(process.argv.at(-1), '<p>game</p>');");
+    writeFileSync(godot, `#!/bin/sh\nexec "${process.execPath}" "${godot}.mjs" "$@"\n`, { mode: 0o755 });
+    const preview = spawn(process.execPath, ['tools/preview.mjs', 'game'], { cwd: dest, env: { ...env, GODOT: godot, PORT: '0' } });
+    t.after(() => preview.kill());
+    const url = await new Promise(done => preview.stdout.on('data', d => { const at = /http:\S+/.exec(d); if (at) done(at[0]); }));
+    assert.match(await (await fetch(url)).text(), /<p>game/);
+  }
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: dest, env, encoding: 'utf8', windowsHide: true }), '');
 
   // its one test notices a scene that names a file that went away
   rmSync(join(dest, 'game/main.gd'));

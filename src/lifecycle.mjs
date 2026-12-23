@@ -287,7 +287,7 @@ export async function runNewCli(args, context) {
         '',
       ].join('\n'),
     },
-    { kind: 'write', path: '.gitignore', owner: 'project', content: '.venv/\n__pycache__/\n.pytest_cache/\n.mypy_cache/\n.ruff_cache/\n' },
+    { kind: 'write', path: '.gitignore', owner: 'project', content: '.env\n.venv/\n__pycache__/\n.pytest_cache/\n.mypy_cache/\n.ruff_cache/\n' },
     { kind: 'write', path: 'README.md', owner: 'project', content: `# ${name}\n\nScaffolded with Cairvio.\n` },
     { kind: 'write', path: 'src/__init__.py', owner: 'project', content: 'def greet(name: str) -> str:\n    return f"Hello, {name}!"\n' },
     { kind: 'write', path: 'tests/test_index.py', owner: 'project', content: 'from src import greet\n\n\ndef test_greet() -> None:\n    assert greet("Cairvio") == "Hello, Cairvio!"\n' },

@@ -9,6 +9,7 @@ import test from 'node:test';
 import { installOnComputer } from '../src/computer.mjs';
 import { planFiles } from '../src/integrations/claude.mjs';
 import { runtimeRoot } from '../src/project.mjs';
+import { deniedShell, needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
 
 const hookFor = (settings, tool) => settings.hooks.PreToolUse.find((g) => new RegExp(`^(?:${g.matcher})$`).test(tool))?.hooks[0].command;
 const temp = (t) => { const dir = mkdtempSync(join(tmpdir(), 'cairvio-ps-')); t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })); return dir; };
@@ -43,4 +44,27 @@ test('a commit or push written for PowerShell waits for the owner', (t) => {
     assert.equal(r.status, 2, c); assert.match(r.stderr, /waits for the owner/, c);
   }
   assert.equal(says('git status').status, 0);
+});
+
+test('the ways PowerShell writes a commit or a push are all seen', () => {
+  for (const c of ['if ($?) {git push}', 'git `\n  push', 'git `\r\n  push origin main', 'Git push', 'GIT.EXE PUSH', "& git 'push'", '& "git.exe" "push"', 'Start-Process git -ArgumentList "push"',
+    "Start-Process -FilePath git.exe -WorkingDirectory C:\\app -Wait -ArgumentList 'push','origin'", 'saps git -Args:@("push")', 'Select-String "x" a.txt; git push', 'Select-String (git push) a.txt', 'rg "$(git push)"', "grep it\\'s a; git push",
+    'Select-String "a\\" b; git push', 'grep x a | git push', 'GH pr merge 3']) assert.equal(needsWord(c), 'push', c);
+  for (const c of ['if ($?) {git commit -m x}', 'GIT.EXE commit -m x', "& git 'commit' -m x", 'Start-Process git -ArgumentList "commit","-m","x"', 'git -C C:\\app `\n commit -m x']) assert.equal(needsWord(c), 'commit', c);
+});
+
+test('a search for the words, a look and a stopped merge wait for nobody', () => {
+  for (const c of ['Select-String "git commit" *.md', "sls -Pattern 'git push' -Path docs\\a.md", 'rg -n "git push" src', 'grep -rn "git commit" . | head', 'git log --grep "commit"', 'git status', 'if ($?) {git status}',
+    'Start-Process git -ArgumentList "status"', "git 'merge' --abort", 'git merge --abort', 'git commit-graph write', 'cd digit; ls push']) assert.equal(needsWord(c), null, c);
+});
+
+test('a forced push in a PowerShell block is refused, also after the owner said push', () => {
+  for (const c of ['if ($?) {git push --force}', 'if ($LASTEXITCODE -eq 0) { git add .; git push -f }', 'try { git push --no-verify } catch {}', 'if ($a) {1} else {git push --force}', 'if ($a) {git push --force} else {1}']) assert.match(deniedShell(c) ?? '', /force-pushing/, c);
+  for (const c of ['if ($?) {git push}', 'git commit -m "never { git push --force }"']) assert.equal(deniedShell(c), null, c);
+});
+
+test('a long row of flags is read at once', () => {
+  const start = Date.now();
+  needsWord(`git ${'-c '.repeat(5000)}x`);
+  assert.ok(Date.now() - start < 1000);
 });

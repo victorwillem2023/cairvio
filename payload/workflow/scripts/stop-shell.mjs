@@ -6,17 +6,24 @@ import { WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
 
+/** A search for a text, with nothing in it a shell would run: each word is plain or closed in quotes. */
+const SEARCH = /^(?:grep|egrep|fgrep|rg|findstr|select-string|sls)(?:\.exe)?(?:\s+(?:"[^"`$]*"|'[^']*'|[^\s"'`$(){}<>;&|]+))+$/i;
+/** The command without its searches: `grep "git commit"` commits nothing. */
+const withoutSearches = (c) => shellSegments(c).filter((s) => /git/i.test(s) && SEARCH.test(s)).reduce((left, s) => left.replace(s, () => ' '), c);
+
 /** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
 export function needsWord(command) {
-  const c = String(command ?? '');
+  const c = withoutSearches(joined(command));
   // git's own subcommand, also by its full path (/usr/bin/git, git.exe) and after any options before it (git -C <dir> -c x=y
-  // commit); not the word in a path or a message
-  const sub = (name) => new RegExp(`(?:^|[\\s;&|(/\\\\"'])git(?:\\.exe)?["']?(?:\\s+(?:-[Cc]\\s+(?:"[^"]*"|'[^']*'|[^\\s"']+)|--?[\\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\\s"']+))?))*\\s+${name}(?![\\w-])`).test(c);
+  // commit); not the word in a path or a message. In capitals too (Windows runs GIT.EXE), the subcommand in quotes, in a
+  // PowerShell block ({git push}), and as what Start-Process hands to git (-ArgumentList "push")
+  const value = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"']+)`;
+  const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])git(?:\\.exe)?["']?(?:\\s+(?:-(?:c|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${value}|--?[\\w-]+(?:=${value})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*${name}(?![\\w-])`, 'i').test(c);
   // the session script by its file or through npm (npm run session -- x --finish)
   const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
-  if (sub('push') || session('push') || /\bgh(?:\.exe)?\s+pr\s+merge\b/.test(c)) return 'push';
+  if (sub('push') || session('push') || /\bgh(?:\.exe)?["']?\s+["']?pr["']?\s+["']?merge\b/i.test(c)) return 'push';
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
-  if (['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!\\s+--(?:abort|quit))`)) || session('finish|merge|commit-notes')) return 'commit';
+  if (['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`)) || session('finish|merge|commit-notes')) return 'commit';
   return null;
 }
 
@@ -40,6 +47,9 @@ function takesCairvioOff(seg) {
   return RUNS_TEXT.test(name) && (/uninstall(?:\\? cairvio|[^\s"']*[*?])/i.test(seg) || (/cairvio(?:\.exe)?\b/i.test(seg) && /--leave\b/.test(seg)));
 }
 
+/** What stands in the blocks of a command: `if ($?) { git push }` is how Windows PowerShell writes &&. A bracket in a message is none. */
+const blocksOf = (seg) => [...seg.matchAll(/\{\s*/g)].filter((m) => !/["']/.test(seg.slice(0, m.index))).map((m) => seg.slice(m.index + m[0].length));
+
 /**
  * Shell commands no agent may run whatever the owner said (mirrors .claude/settings.json's deny list for agents without
  * settings.json permission enforcement, such as Antigravity): skipping the push guard, force-pushing, sign-offs, --ok-loosened,
@@ -48,7 +58,7 @@ function takesCairvioOff(seg) {
 export function deniedShell(command, { standalone = false } = {}, depth = 0) {
   command = joined(command);
   const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*cairvio/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
-  for (const raw of [...shellSegments(command), ...inside]) {
+  for (const raw of [...shellSegments(command).flatMap((s) => [s, ...blocksOf(s)]), ...inside]) {
     // a command given to another shell as text: bash -c "...", eval "..."
     const words = shellTokens(raw.replace(ENV_PRE, ''));
     if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone }, depth + 1); if (why) return why; }
@@ -65,7 +75,7 @@ export function deniedShell(command, { standalone = false } = {}, depth = 0) {
         const [, opts, sub, args] = m;
         if (/(?:^|\s)-c\s+["']?core\.hooksPath\b/i.test(opts)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
         if (sub === 'config' && /\bcore\.hooksPath\b/i.test(args)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
-        if (sub === 'push' && /(?:^|\s)(?:--no-verify|--force|-f)(?=\s|$)/.test(args)) return 'force-pushing or skipping the push guard (--no-verify, --force, -f) is refused';
+        if (sub === 'push' && /(?:^|\s)(?:--no-verify|--force|-f)(?=[\s})]|$)/.test(args)) return 'force-pushing or skipping the push guard (--no-verify, --force, -f) is refused';
       }
       continue;
     }

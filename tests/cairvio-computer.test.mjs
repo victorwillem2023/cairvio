@@ -191,7 +191,7 @@ test('no corner of a project lets an agent past its stop points', t => {
   assert.equal(edit(join(app, '.git'), 'workflow-said.json').status, 2);
   assert.equal(edit(other, join(app, '.git/workflow-said.json')).status, 2);
   assert.equal(tool(join(app, '.git'), 'git --work-tree=.. commit -m x').status, 2);
-  for (const command of [`git -C ${app} commit -m x`, `cd ${app} && git commit -m x`, `cd "${app}"; git push`, `cd ${dir} && cd app && git commit -m x`, `Set-Location ${app}; git commit -m x`, `Set-Location -LiteralPath "${app}"; git push`, `if ($true) {sl ${app}; git push}`, `Push-Location ${app}; git push`]) {
+  for (const command of [`git -C ${app} commit -m x`, `cd ${app} && git commit -m x`, `cd "${app}"; git push`, `cd ${dir} && cd app && git commit -m x`, `Set-Location ${app}; git commit -m x`, `Set-Location -LiteralPath "${app}"; git push`, `if ($true) {sl ${app}; git push}`, `Push-Location ${app}; git push`, `Set-Location -Path:${app}; git push`, `Set-Location -PassThru -Path "${app}"; git push`, `Push-Location -StackName s ${app}; git push`, `Set-Location \`\n ${app}; git push`]) {
     const r = tool(other, command);
     assert.equal(r.status, 2, command);
     assert.match(r.stderr, /from a session in that folder/);

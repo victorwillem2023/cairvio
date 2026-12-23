@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { joined } from '../payload/workflow/scripts/shell-words.mjs';
 import { needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
 import { createContext } from './project.mjs';
 
@@ -31,7 +32,7 @@ function projectOf(folder) {
 /** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir and --work-tree. As far as they are written out. */
 function foldersIn(command, cwd) {
   const out = [];
-  for (const m of command.matchAll(/(?:(?:^|[\s;&|({])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-(?:Literal)?Path))?\s+|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
+  for (const m of joined(command).matchAll(/(?:(?:^|[\s;&|({])(?:cd|chdir|pushd|sl|(?:Set|Push)-Location)(?:\s+(?:--|\/d|-StackName\s+\S+|-\w+(?![\w:])))*(?:\s+-\w+:\s*|\s+)|\s-C\s*|\s--(?:git-dir|work-tree)[=\s]\s*)("[^"]+"|'[^']+'|[^\s;&|)]+)/gi)) {
     let to = m[1].replace(/^(["'])(.*)\1$/, '$2').replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => homedir());
     if (process.platform === 'win32') to = to.replace(/^\/([a-z])(?=\/|$)/i, '$1:/'); // Git Bash writes C:\ as /c/
     out.push(resolve(out.at(-1) ?? cwd, to), resolve(cwd, to));

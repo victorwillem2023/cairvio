@@ -5,16 +5,18 @@ import { Composer } from './Composer';
 import { FromApp } from './FromApp';
 import { filmOf } from './film';
 import { Icon } from './Icon';
+import { Ask, leaveNote, Notes, said } from './Notes';
+import { Stage, viewOf } from './Stage';
 
 const { cairvio } = window;
 type Size = { width: number; height: number };
 const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, height: 844 };
-const PICTURE: Record<Exclude<Shape, 'screen'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 } };
-const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see']];
+const PICTURE: Record<Exclude<Shape, 'screen'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 } };
+const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see'], ['scene', '3D scene', 'Describe the room or the thing you want to see in 3D']];
 export const mainSize = (shape: Shape) => (shape === 'screen' ? BROWSER : PICTURE[shape]);
 const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
 const PIECES: [Piece, string][] = [['title', 'Title'], ['text', 'Text'], ['button', 'Button'], ['choices', 'Choices'], ['slider', 'Slider'], ['numbers', 'Numbers'], ['card', 'Card'], ['photo', 'Photo']];
-export const said = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : 'That didn’t work.');
+export { said };
 
 /** Where you see something before it is built: ask for it, pick one, change it, and have it built. */
 export function Studio({ project, first = null, onSession }: { first?: string | null; project: Project; onSession: (id: string) => void }) {
@@ -84,7 +86,7 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
       {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
-        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}><iframe src={src} sandbox="" scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} /></i>;
+        return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}><iframe src={src} sandbox={d.shape === 'scene' ? 'allow-scripts' : ''} scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} /></i>;
       })}
     </span>
   );
@@ -101,6 +103,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
   const drawing = d.state === 'drawing';
+  const buildable = d.shape === 'screen' || d.shape === 'scene';
 
   // A new round comes into view by itself: three beside each other, or the one that was changed.
   const seen = useRef(last?.id);
@@ -127,12 +130,12 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
             {(['both', 'browser', 'phone'] as const).map((x) => <button key={x} aria-pressed={on === x} onClick={() => setOn(x)}>{x === 'both' ? 'Both' : x === 'browser' ? 'Browser' : 'Phone'}</button>)}
           </div>
         )}
-        <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => setLight(x)}>{label}</button>)}</div>
-        {v && <button className={`button ${d.shape === 'screen' ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark }))}>Save as picture</button>}
+        <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || d.shape !== 'scene').map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => setLight(x)}>{label}</button>)}</div>
+        {v && <button className={`button ${buildable ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
-        {v && onUse ? <button className="button main" disabled={drawing || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && d.shape === 'screen' && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}Build this</button>}
+        {v && onUse ? <button className="button main" disabled={drawing || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}Build this</button>}
       </header>
-      {v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
+      {v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} onTrouble={setWhy} />
         : (
           <div className="scroll"><div className="column wide">
             <ul className={`versions ${d.shape}`}>
@@ -158,7 +161,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', first
         {drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : from ? (
             <div className="go-on">
-              <Composer placeholder={notes.length ? 'Add something, or send only the notes' : 'Say what should change, or click a part'} onSend={(t) => run(cairvio.studio.again(d.id, from.id, t, false))} />
+              <Composer placeholder={notes.length ? 'Add something, or send only the notes' : d.shape === 'scene' ? 'Say what should change, or click a thing' : 'Say what should change, or click a part'} onSend={(t) => run(cairvio.studio.again(d.id, from.id, t, false))} />
               {notes.length > 0 && <button className="button main" onClick={() => run(cairvio.studio.again(d.id, from.id, '', false))}>{notes.length === 1 ? 'Do the note' : `Do the ${notes.length} notes`}</button>}
               <button className="button" onClick={() => run(cairvio.studio.again(d.id, from.id, '', true))}>Three more like this</button>
             </div>
@@ -258,10 +261,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
       </div>
       <aside className="side-of" aria-label="Change it">
         {part ? <Part key={part.at.join()} part={part} colours={colours} drawing={drawing} act={act} onClose={() => { setPart(null); all({ do: 'pick', at: null }); }}
-          onNote={(text, go) => {
-            const ask = cairvio.studio.note(d.id, { version: v.id, part: part.name, at: part.at, text });
-            (go ? ask.then(() => cairvio.studio.again(d.id, v.id, '', false)) : ask).catch((e) => onTrouble(said(e)));
-          }} />
+          onNote={(text, go) => leaveNote(d, { version: v.id, part: part.name, at: part.at, text }, go, onTrouble)} />
           : <div className="words"><strong>{v.name}</strong><p className="soft">{v.idea}</p><p className="soft">Click a part to change it.</p></div>}
         {!part && (colours.length > 0 || whole.corners || whole.spaces) && (
           <div className="part-of">
@@ -281,7 +281,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
             {(v.back ?? 0) > 0 && <button className="button" onClick={() => { setPart(null); void cairvio.studio.undo(d.id, v.id); }}><Icon name="undo" size={14} />Undo</button>}
           </div>
         )}
-        {notes.length > 0 && <ol className="notes">{notes.map((n, i) => <li key={n.id}><b>{i + 1}</b><span><small>{n.part}</small>{n.text}</span><button className="tool" aria-label="Remove this note" onClick={() => cairvio.studio.unnote(d.id, n.id)}><Icon name="close" size={13} /></button></li>)}</ol>}
+        <Notes d={d} notes={notes} />
       </aside>
     </div>
   );
@@ -297,16 +297,13 @@ function hex(value: string): string {
 
 function Part({ part, colours, drawing, act, onNote, onClose }: { part: Touched; colours: { name: string; value: string }[]; drawing: boolean; act: (m: Do) => void; onNote: (text: string, go: boolean) => void; onClose: () => void }) {
   const [words, setWords] = useState(part.text ?? '');
-  const [note, setNote] = useState('');
   useEffect(() => setWords(part.text ?? ''), [part.text]);
   const { at } = part;
   const keep = () => { if (part.text !== null && words.trim() && words !== part.text) act({ do: 'text', at, value: words }); };
-  const leave = (go: boolean) => { if (note.trim()) { onNote(note, go); setNote(''); } };
   return (
     <div className="part-of">
       <h2><span className="name">{part.name}</span><button className="tool" onClick={onClose} aria-label="Let go of this part"><Icon name="close" size={14} /></button></h2>
-      <textarea rows={2} value={note} placeholder="What should change here?" aria-label="What should change here?" onChange={(e) => setNote(e.target.value)} />
-      <div className="choices"><button className="button main" disabled={!note.trim() || drawing} onClick={() => leave(true)}>Change it</button><button className="button" disabled={!note.trim()} onClick={() => leave(false)}>Leave as note</button></div>
+      <Ask drawing={drawing} onNote={onNote} />
       <h3>Or do it yourself</h3>
       {part.text !== null && <input value={words} aria-label="Words" onChange={(e) => setWords(e.target.value)} onBlur={keep} onKeyDown={(e) => { if (e.key === 'Enter') keep(); }} />}
       {colours.length > 0 && <div className="paints" role="group" aria-label="Colour">{colours.map((c) => <button key={c.name} style={{ background: c.value }} aria-label={plain(c.name)} title={plain(c.name)} onClick={() => act({ do: 'colour', at, value: `var(${c.name})` })} />)}</div>}

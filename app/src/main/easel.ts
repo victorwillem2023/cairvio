@@ -6,6 +6,7 @@ import type { Fonts } from '../engine/fonts';
 import { KINDS } from '../engine/studio';
 import type { Film, Shape } from '../shared/types';
 import { touch } from './touch';
+import scenePage from 'virtual:scene-page';
 
 export const DRAWING = 'cairvio-drawing';
 /** Has to be said before the program is ready. */
@@ -16,7 +17,7 @@ export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ sch
  * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
-export function serveDrawings(from: { html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
+export function serveDrawings(from: { shape: (id: string) => Shape; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
   protocol.handle(DRAWING, async (request) => {
     const url = new URL(request.url);
     const [, folder, name] = /^\/([af])\/([\w.]+)$/.exec(url.pathname) ?? [];
@@ -26,6 +27,7 @@ export function serveDrawings(from: { html: (id: string, version: string) => Pro
       return file ? new Response(new Uint8Array(file.bytes), { headers: { 'content-type': file.kind, 'access-control-allow-origin': '*', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'max-age=3600' } }) : new Response('', { status: 404 });
     }
     const drawn = await from.html(url.hostname, url.pathname.slice(1)).catch(() => null);
+    if (drawn !== null && from.shape(url.hostname) === 'scene') return sceneAnswer(drawn);
     const { css } = drawn === null ? { css: '' } : await from.fonts(url.hostname).catch(() => ({ css: '' }));
     const page = drawn !== null && css ? drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${css}</style>`) : drawn;
     if (page === null) return new Response('', { status: 404 });
@@ -41,6 +43,18 @@ export function serveDrawings(from: { html: (id: string, version: string) => Pro
   });
 }
 
+/** A 3D scene is data, and the page that draws it is ours. The data can't get out of its place in that page: it holds no "<". */
+function sceneAnswer(scene: string): Response {
+  const nonce = randomBytes(16).toString('base64');
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>3D scene</title><style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0a0c; } canvas, img { display: block; width: 100vw; height: 100vh; object-fit: cover; touch-action: none; }
+i { position: fixed; top: 0; left: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e5ae52; color: #1a1408; font: 700 12px system-ui, sans-serif; pointer-events: none; }
+p { margin: 0; height: 100%; display: grid; place-items: center; color: #b0b0b8; font: 14px system-ui, sans-serif; }
+</style></head><body><script type="application/json" id="scene">${scene.replaceAll('<', '\\u003c')}</script><script nonce="${nonce}">${scenePage}</script></body></html>`, {
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
+  });
+}
+
 /** A long screen is pictured down to here, as a share of the window it is judged in. */
 const LONG = 3;
 
@@ -48,21 +62,32 @@ const LONG = 3;
  * Draws one version out of sight and takes its picture, once for each size it has. The page gets its size from the emulation and not
  * from the window: Windows rounds a window to the scale of the screen, and cuts one that is higher than the screen, like a story.
  */
-export async function photograph(id: string, version: string, shape: Shape, sizes = SIZES[shape], dark = false): Promise<Electron.NativeImage[]> {
+export async function photograph(id: string, version: string, shape: Shape, sizes = SIZES[shape], dark = false, view = ''): Promise<Electron.NativeImage[]> {
   const out: Electron.NativeImage[] = [];
   for (const { width, height } of sizes) {
     const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     try {
       win.webContents.on('will-navigate', (e) => e.preventDefault());
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      await win.loadURL(`${DRAWING}://${id}/${version}?still${dark ? '&dark' : ''}`);
+      const address = `${DRAWING}://${id}/${version}?still${dark ? '&dark' : ''}${view ? `&view=${view}` : ''}`;
+      // a scene is drawn once, as it opens, so it has to know its size before that
+      await win.loadURL(shape === 'scene' ? 'about:blank' : address);
       const page = win.webContents.debugger;
       page.attach();
       await page.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await page.sendCommand('Emulation.setScrollbarsHidden', { hidden: true });
       // a part that comes in late has to be there already; what moves anyway comes in first
       await page.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-      await new Promise((r) => setTimeout(r, 700));
+      if (shape === 'scene') {
+        await win.loadURL(address);
+        for (let i = 0; i < 80; i++) {
+          const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p') ? 'none' : document.querySelector('img')?.complete ? 'drawn' : ''` }) as { result: { value?: string } };
+          if (result.value === 'none') throw Error('This computer can’t show 3D here.');
+          if (result.value) break;
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+      await new Promise((r) => setTimeout(r, shape === 'scene' ? 150 : 700));
       const { cssContentSize } = await page.sendCommand('Page.getLayoutMetrics') as { cssContentSize: { height: number } };
       const down = shape === 'screen' ? Math.min(Math.max(height, Math.ceil(cssContentSize.height)), height * LONG) : height;
       const { data } = await page.sendCommand('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: down, scale: 1 } }) as { data: string };

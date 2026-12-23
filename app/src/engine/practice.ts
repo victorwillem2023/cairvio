@@ -1,3 +1,4 @@
+import { act, READY, readScene, writeScene, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -163,7 +164,8 @@ export function practiceDrawer(pace = 1100): Drawer {
   return async (w) => {
     w.doing(w.looks ? 'Thinking of three looks' : 'Looking at your app');
     await rest();
-    for (const [i, sheet] of (w.looks ? LOOKS : w.three ? SKETCHES : []).entries()) {
+    const sheets = w.shape === 'scene' ? ROOMS : SKETCHES;
+    for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {
       if (w.stop.signal.aborted) return;
       w.doing(`Drawing ${w.looks ? 'look' : 'version'} ${'ABC'[i]}`);
       await rest();
@@ -173,14 +175,51 @@ export function practiceDrawer(pace = 1100): Drawer {
     if (!w.from) {
       w.doing('Drawing it');
       await rest();
-      if (!w.stop.signal.aborted) await w.show({ ...SKETCHES[1]!, letter: 'A' });
+      if (!w.stop.signal.aborted) await w.show({ ...(w.shape === 'scene' ? ROOMS[0]! : SKETCHES[1]!), letter: 'A' });
       return;
     }
     w.doing('Changing it');
     await rest();
-    if (!w.stop.signal.aborted) await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
+    if (w.stop.signal.aborted) return;
+    if (w.shape === 'scene') { await w.show({ ...w.from, html: noted(w.from.html, w.notes.flatMap((n) => n.at?.[0] ?? [])) }); return; }
+    await w.show({ ...w.from, html: patch(w.from.html, ['#a9cfe0', '#25404c'].map((c) => ({ find: `--go: #1f7a4d; --water: ${c}`, replace: `--go: #b04e14; --water: ${c}` })).filter((c) => w.from!.html.includes(c.find))) });
   };
 }
+
+/** In practice each thing with a note grows and turns, so you see that it was done. Without notes the light gets warmer. */
+function noted(text: string, ids: number[]): string {
+  let s = readScene(text);
+  for (const id of ids) s = act(act(s, { do: 'size', id, by: 1.25 }), { do: 'turn', id, by: 20 });
+  if (!ids.length) for (const key of Object.keys(s.effects)) if (s.effects[key]!.kind === 'glow') s = act(s, { do: 'effect', key, set: { colour: '#ff9d4d', amount: 0.9 } });
+  return writeScene(s);
+}
+const part = (form: Form, size: Three, at: Three, material: string, turn: Three = [0, 0, 0]): Part => ({ form, size, at, turn, material });
+const stuff = (name: string, colour: string, more: Partial<Material> = {}): Material => ({ name, colour, metal: 0, rough: 0.7, clear: 0, shine: 0, grain: 'none', ...more });
+const HOME: Omit<Scene, 'things' | 'last'> = {
+  room: { size: [5.4, 2.6, 4.4], floor: 'oak', walls: 'plaster' },
+  materials: {
+    oak: READY.oak!, brass: READY.brass!, plaster: stuff('Plaster', '#d9d3c7', { rough: 0.95 }), linen: stuff('Linen shade', '#f3dcae', { rough: 0.9, shine: 0.6, grain: 'cloth' }), wool: stuff('Green wool', '#4f6b5c', { rough: 1, grain: 'cloth' }),
+    pillow: stuff('Ochre cotton', '#c98f3c', { rough: 1, grain: 'cloth' }), rug: stuff('Rug', '#a7492f', { rough: 1, grain: 'cloth' }), clay: stuff('Clay', '#b4623f', { rough: 0.85 }), leaf: stuff('Leaf', '#3f7a48', { rough: 0.8 }), cup: stuff('Porcelain', '#f1efe9', { rough: 0.25 }), bulb: stuff('Bulb', '#fff0c8', { shine: 1 }),
+  },
+  effects: {
+    'warm-glow': { name: 'Warm glow', kind: 'glow', colour: '#ffc777', amount: 0.65, size: 1.7, speed: 1 },
+    steam: { name: 'Steam', kind: 'smoke', colour: '#ffffff', amount: 0.4, size: 0.4, speed: 0.7 },
+  },
+  blueprints: {
+    'floor-lamp': { name: 'Floor lamp', does: 'On when the real lamp is on', effects: [{ effect: 'warm-glow', at: [0, 1.5, 0] }], parts: [part('cylinder', [0.34, 0.03, 0.34], [0, 0, 0], 'brass'), part('cylinder', [0.03, 1.42, 0.03], [0, 0.03, 0], 'brass'), part('ball', [0.1, 0.12, 0.1], [0, 1.43, 0], 'bulb'), part('shade', [0.46, 0.32, 0.46], [0, 1.35, 0], 'linen')] },
+    sofa: { name: 'Sofa', does: '', effects: [], parts: [part('box', [2.1, 0.26, 0.92], [0, 0.12, 0], 'wool'), part('box', [2.1, 0.46, 0.24], [0, 0.36, -0.34], 'wool'), part('box', [0.22, 0.28, 0.92], [-1.02, 0.34, 0], 'wool'), part('box', [0.22, 0.28, 0.92], [1.02, 0.34, 0], 'wool'), part('box', [0.88, 0.14, 0.62], [-0.45, 0.38, 0.1], 'wool'), part('box', [0.88, 0.14, 0.62], [0.45, 0.38, 0.1], 'wool'), part('box', [0.42, 0.4, 0.14], [-0.66, 0.5, -0.1], 'pillow', [-14, 12, 0]), ...[-0.95, 0.95].map((x) => part('box', [0.06, 0.12, 0.7], [x, 0, 0], 'oak'))] },
+    table: { name: 'Coffee table', does: '', effects: [{ effect: 'steam', at: [0.18, 0.46, 0.05] }], parts: [part('cylinder', [0.9, 0.04, 0.9], [0, 0.34, 0], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [-0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0, 0, -0.3], 'oak'), part('cylinder', [0.09, 0.09, 0.09], [0.18, 0.38, 0.05], 'cup')] },
+    rug: { name: 'Rug', does: '', effects: [], parts: [part('box', [2.6, 0.015, 1.8], [0, 0, 0], 'rug')] },
+    plant: { name: 'Plant', does: 'Says when it wants water', effects: [], parts: [part('cylinder', [0.34, 0.3, 0.34], [0, 0, 0], 'clay'), part('ball', [0.5, 0.6, 0.5], [0, 0.34, 0], 'leaf'), part('ball', [0.36, 0.42, 0.36], [0.16, 0.7, 0.05], 'leaf'), part('ball', [0.32, 0.4, 0.32], [-0.14, 0.76, -0.06], 'leaf')] },
+  },
+};
+const room = (over: Partial<Scene>, ...at: [blueprint: string, x: number, z: number, turn?: number, y?: number][]): string => writeScene({ ...HOME, things: at.map(([blueprint, x, z, turn = 0, y = 0], i) => ({ id: i + 1, blueprint, at: [x, y, z], turn, scale: 1, on: true })), last: at.length, ...over });
+const LIVING: Parameters<typeof room>[1][] = [['floor-lamp', -1.75, -1.5], ['sofa', 0, -1.45], ['rug', 0, 0.1], ['table', 0, 0, 0, 0.015], ['plant', 2.1, -1.6]];
+const ROOMS = [
+  { name: 'The living room', idea: 'One room up close, as you walk into it.', html: room({}, ...LIVING) },
+  { name: 'Seen from above', idea: 'The room without walls, so nothing stands in front of a lamp.', html: room({ room: null }, ...LIVING, ['floor-lamp', 1.75, 0.9]) },
+  { name: 'Only the lamps', idea: 'Just what you can switch, big enough to press.', html: room({ room: null }, ['floor-lamp', -0.8, 0], ['floor-lamp', 0, 0], ['floor-lamp', 0.8, 0]) },
+];
 
 const LOOPS: [name: string, km: string, time: string, climb: string, path: string][] = [
   ['Forest loop', '12.4 km', '1 h 08', '34 m', 'M60 150C40 60 170 30 230 80S330 190 220 200 80 220 60 150'],

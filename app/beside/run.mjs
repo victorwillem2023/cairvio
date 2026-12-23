@@ -13,6 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { build, createServer } from 'vite';
+import { scenePage } from '../scene-page.mjs';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = join(app, 'src');
@@ -133,7 +134,7 @@ function launch() {
 let soon = null, building = false;
 async function program() {
   const w = await build({
-    configFile: false, root: app, logLevel: 'silent', clearScreen: false,
+    configFile: false, root: app, logLevel: 'silent', clearScreen: false, plugins: [scenePage(app)],
     build: { ssr: join(src, 'main', 'index.ts'), outDir: join(app, 'out', 'main'), emptyOutDir: false, minify: false, target: 'node22', watch: { buildDelay: 80 }, rolldownOptions: { external: ['electron', /^node:/], output: { format: 'es', entryFileNames: 'index.js', chunkFileNames: '[name].js' } } },
   });
   const from = 'This change doesn’t build';

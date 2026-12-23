@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, Round, Shape, Version } from '../shared/types';
+import { readScene, writeScene } from '../shared/scene';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
@@ -68,7 +69,9 @@ export class Studio {
     if (!ext || !KINDS[ext]) throw Error('This isn’t there.');
     return { bytes: await readFile(join(this.folder, id, 'a', name)), kind: KINDS[ext] };
   }
-  file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, `${version}.html`); }
+  /** A drawing is a page; a 3D scene is a file of plain data. */
+  private named(id: string, version: string): string { return `${version}.${this.get(id).shape === 'scene' ? 'json' : 'html'}`; }
+  file(id: string, version: string): string { this.version(id, version); return join(this.folder, id, this.named(id, version)); }
   html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }
 
   /** `looks`: the first screen of a new project, under this name. `forCard`: three ways a card can look, before it is built. */
@@ -119,7 +122,7 @@ export class Studio {
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');
-          return this.shots(id, this.put(id, round.id, s).id, now.shape, /data-theme=['"]?dark/.test(s.html)).catch(() => []);
+          return this.shots(id, this.put(id, round.id, s).id, now.shape, now.shape === 'scene' || /data-theme=['"]?dark/.test(s.html)).catch(() => []);
         },
       });
     } catch (e) {
@@ -141,8 +144,8 @@ export class Studio {
     const v: Version = { id: old?.id ?? randomUUID(), letter: s.letter, name: s.name, idea: s.idea, stamp: (old?.stamp ?? 0) + 1 };
     // what the person changed in it by hand meanwhile stays one step back
     const byHand = old && this.before.get(old.id);
-    if (byHand?.length) { this.before.set(v.id, [...byHand, readFileSync(join(this.folder, id, `${v.id}.html`), 'utf8')].slice(-MOST_UNDO)); v.back = this.before.get(v.id)!.length; } else this.before.delete(v.id);
-    this.write(id, `${v.id}.html`, s.html);
+    if (byHand?.length) { this.before.set(v.id, [...byHand, readFileSync(this.file(id, v.id), 'utf8')].slice(-MOST_UNDO)); v.back = this.before.get(v.id)!.length; } else this.before.delete(v.id);
+    this.write(id, this.named(id, v.id), d.shape === 'scene' ? writeScene(readScene(s.html)) : s.html);
     this.set({ ...d, rounds: d.rounds.map((r) => (r.id === round ? { ...r, versions: old ? r.versions.map((x) => (x.id === v.id ? v : x)) : [...r.versions, v] } : r)) });
     return v;
   }
@@ -166,12 +169,12 @@ export class Studio {
   unnote(id: string, note: string) { const d = this.get(id); this.set({ ...d, notes: d.notes.filter((n) => n.id !== note) }); }
 
   async edit(id: string, version: string, html: string) {
-    const next = clean(html, MOST_OF_APP);
+    const next = this.get(id).shape === 'scene' ? writeScene(readScene(html)) : clean(html, MOST_OF_APP);
     const was = await this.html(id, version);
     if (was === next) return;
     const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);
     this.before.set(version, stack);
-    this.write(id, `${version}.html`, next);
+    this.write(id, this.named(id, version), next);
     this.change(id, version, (v) => ({ ...v, back: stack.length }));
   }
   undo(id: string, version: string) {
@@ -179,7 +182,7 @@ export class Studio {
     const stack = this.before.get(version) ?? [];
     const was = stack.pop();
     if (was === undefined) return;
-    this.write(id, `${version}.html`, was);
+    this.write(id, this.named(id, version), was);
     this.change(id, version, (v) => ({ ...v, back: stack.length, stamp: v.stamp + 1 }));
   }
   private change(id: string, version: string, how: (v: Version) => Version) {

@@ -1,0 +1,170 @@
+import {
+  ACESFilmicToneMapping, AdditiveBlending, DirectionalLight, HemisphereLight, PCFSoftShadowMap, PMREMGenerator, Vector3, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, MathUtils, Mesh, MeshPhysicalMaterial, NormalBlending,
+  PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Material as Paint, type Object3D, type Box3, type Scene as World, type Texture, type WebGLRenderer,
+} from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { Effect, Form, Grain, Material, Scene, Three } from '../shared/scene';
+
+/** A scene as three.js draws it. `things`: each thing by its number. `tick`: moves what moves, `t` in seconds. */
+export interface Made { all: Group; things: Map<number, Group>; tick: (t: number) => void; drop: () => void }
+
+/** The same numbers each time, so a scene looks the same whenever it is drawn. */
+const luck = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+
+function picture(size: number, draw: (pen: CanvasRenderingContext2D, size: number) => void): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d')!, size);
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+/** Light and dark over the colour of a material: it is multiplied, so white leaves the colour as it is. */
+function grainOf(kind: Exclude<Grain, 'none'>): Texture {
+  const next = luck(7);
+  const t = picture(256, (pen, size) => {
+    pen.fillStyle = '#fff';
+    pen.fillRect(0, 0, size, size);
+    if (kind === 'wood') {
+      for (let i = 0; i < 8; i++) { pen.fillStyle = `rgb(60 30 10 / ${(next() * 0.16).toFixed(3)})`; pen.fillRect(0, i * 32, size, 32); pen.fillStyle = 'rgb(40 20 5 / 45%)'; pen.fillRect(0, i * 32, size, 1.5); }
+      for (let i = 0; i < 90; i++) { pen.fillStyle = `rgb(60 30 10 / ${(0.04 + next() * 0.1).toFixed(3)})`; pen.fillRect(next() * size - 60, next() * size, 60 + next() * 200, 1); }
+    } else if (kind === 'cloth') {
+      for (let i = 0; i < size; i += 4) { pen.fillStyle = `rgb(0 0 0 / ${(0.05 + next() * 0.08).toFixed(3)})`; pen.fillRect(i, 0, 2, size); pen.fillRect(0, i, size, 2); }
+    } else {
+      pen.lineCap = 'round';
+      for (let i = 0; i < 14; i++) { pen.strokeStyle = `rgb(70 74 84 / ${(0.08 + next() * 0.2).toFixed(3)})`; pen.lineWidth = 0.6 + next() * 2; pen.beginPath(); let x = next() * size, y = next() * size; pen.moveTo(x, y); for (let j = 0; j < 7; j++) { x += next() * 60 - 14; y += next() * 60 - 26; pen.lineTo(x, y); } pen.stroke(); }
+    }
+  });
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+const softDot = () => picture(64, (pen, size) => {
+  const g = pen.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, 'rgb(255 255 255)'); g.addColorStop(0.35, 'rgb(255 255 255 / 45%)'); g.addColorStop(1, 'rgb(255 255 255 / 0%)');
+  pen.fillStyle = g;
+  pen.fillRect(0, 0, size, size);
+});
+
+/** Each form fits a box of 1 by 1 by 1 that stands on the floor; its size stretches it. */
+function formOf(form: Form): BufferGeometry {
+  if (form === 'ring') { const r = new TorusGeometry(0.42, 0.08, 14, 48).rotateX(Math.PI / 2); return r.scale(1, 1 / 0.16, 1).translate(0, 0.5, 0); }
+  const g = form === 'box' ? new BoxGeometry(1, 1, 1) : form === 'cylinder' ? new CylinderGeometry(0.5, 0.5, 1, 40) : form === 'cone' ? new ConeGeometry(0.5, 1, 40)
+    : form === 'shade' ? new CylinderGeometry(0.3, 0.5, 1, 40, 1, true) : new SphereGeometry(0.5, 36, 24);
+  return g.translate(0, 0.5, 0);
+}
+
+/** How large the particles of an effect start and end, how they move, and how many there are at most. */
+const MOVES: Record<Exclude<Effect['kind'], 'glow'>, { most: number; dot: number; life: number; bright: boolean }> = {
+  smoke: { most: 140, dot: 0.42, life: 3.2, bright: false }, rain: { most: 900, dot: 0.03, life: 0.9, bright: false }, dust: { most: 220, dot: 0.03, life: 9, bright: true }, sparks: { most: 160, dot: 0.05, life: 1.1, bright: true },
+};
+
+/** The light a scene stands in. Call what comes back when the scene or the time of day changes, with the box around everything. */
+export function lightsFor(draw: WebGLRenderer, world: World): (whole: Box3, dark: boolean) => void {
+  draw.shadowMap.enabled = true; draw.shadowMap.type = PCFSoftShadowMap;
+  draw.toneMapping = ACESFilmicToneMapping;
+  const sky = new HemisphereLight(), sun = new DirectionalLight();
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  world.add(sky, sun, sun.target);
+  world.environment = new PMREMGenerator(draw).fromScene(new RoomEnvironment(), 0.04).texture;
+  return (whole, dark) => {
+    world.background = new Color(dark ? '#0a0a0c' : '#dfe5ea');
+    world.environmentIntensity = dark ? 0.16 : 0.5;
+    sky.color.set(dark ? '#5b6fa8' : '#ffffff'); sky.groundColor.set(dark ? '#141420' : '#b9a78f'); sky.intensity = dark ? 0.5 : 0.8;
+    sun.color.set(dark ? '#7f97d8' : '#fff1dc'); sun.intensity = dark ? 0.35 : 2.4;
+    const r = whole.getSize(new Vector3()).length() / 2 + 0.5, at = whole.getCenter(new Vector3());
+    sun.position.copy(at).add(new Vector3(0.55, 1.3, 0.75).normalize().multiplyScalar(r * 2)); sun.target.position.copy(at);
+    Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 4 });
+    sun.shadow.camera.updateProjectionMatrix();
+  };
+}
+
+export function makeScene(s: Scene, { dark }: { dark: boolean }): Made {
+  const all = new Group(), things = new Map<number, Group>(), ticks: ((t: number) => void)[] = [], gone: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(x: T): T => { gone.push(x); return x; };
+  const forms = new Map<Form, BufferGeometry>(), grains = new Map<Grain, Texture>(), paints = new Map<string, Paint>();
+  const form = (f: Form) => { let g = forms.get(f); if (!g) forms.set(f, g = keep(formOf(f))); return g; };
+  const grain = (k: Grain) => { if (k === 'none') return null; let g = grains.get(k); if (!g) grains.set(k, g = keep(grainOf(k))); return g; };
+  let dot: Texture | null = null;
+  const soft = () => dot ??= keep(softDot());
+
+  const paint = (key: string, on: boolean, both = false): Paint => {
+    const id = `${key} ${on} ${both}`, known = paints.get(id);
+    if (known) return known;
+    const m: Material = s.materials[key]!;
+    const p = keep(new MeshPhysicalMaterial({ color: m.colour, metalness: m.metal, roughness: m.rough, map: grain(m.grain), transparent: m.clear > 0, opacity: 1 - m.clear * 0.85, side: both || m.clear > 0 ? DoubleSide : undefined, depthWrite: m.clear < 0.3 }));
+    if (m.shine > 0 && on) { p.emissive = new Color(m.colour); p.emissiveIntensity = m.shine * (dark ? 0.85 : 0.5); }
+    paints.set(id, p);
+    return p;
+  };
+
+  const particles = (e: Effect & { kind: keyof typeof MOVES }, seed: number): Object3D => {
+    const how = MOVES[e.kind], next = luck(seed), n = Math.max(1, Math.round(how.most * e.amount));
+    const place = new Float32Array(n * 3), tint = new Float32Array(n * 3), base = new Color(e.colour);
+    const each = Array.from({ length: n }, () => ({ a: next() * Math.PI * 2, r: Math.sqrt(next()), start: next(), wild: next() }));
+    const g = keep(new BufferGeometry());
+    const at = new BufferAttribute(place, 3), colour = new BufferAttribute(tint, 3);
+    g.setAttribute('position', at); g.setAttribute('color', colour);
+    // light on dark says how strong a particle is; smoke is told by how thin it gets
+    const p = new Points(g, keep(new PointsMaterial({ size: how.dot * (e.kind === 'smoke' ? e.size : Math.sqrt(e.size)), map: soft(), vertexColors: true, transparent: true, opacity: e.kind === 'smoke' ? 0.13 : 0.75, depthWrite: false, blending: how.bright || e.kind === 'smoke' && dark ? AdditiveBlending : NormalBlending })));
+    p.frustumCulled = false;
+    ticks.push((t) => {
+      each.forEach((x, i) => {
+        const life = ((t * e.speed) / how.life + x.start) % 1, h = e.size;
+        let [px, py, pz, strong] = [0, 0, 0, 1];
+        if (e.kind === 'smoke') { const wide = (0.05 + life * 0.22) * h * x.r; px = Math.cos(x.a) * wide + Math.sin(life * 5 + x.a) * 0.04 * h; py = life * h; pz = Math.sin(x.a) * wide; strong = Math.sin(Math.PI * Math.min(1, life * 1.15)) * (1 - life * 0.5); }
+        else if (e.kind === 'rain') { px = Math.cos(x.a) * x.r * h / 2; py = (1 - life) * h; pz = Math.sin(x.a) * x.r * h / 2; }
+        else if (e.kind === 'dust') { px = Math.cos(x.a + life) * x.r * h / 2; py = (x.wild + Math.sin(life * Math.PI * 2 + x.a) * 0.06) * h; pz = Math.sin(x.a + life) * x.r * h / 2; strong = Math.sin(Math.PI * life); }
+        else { const out = (0.2 + x.r * 0.5) * h * life; px = Math.cos(x.a) * out; py = Math.max(0, ((0.5 + x.wild) * life - 1.3 * life * life) * h * 1.6); pz = Math.sin(x.a) * out; strong = 1 - life; }
+        place.set([px, py, pz], i * 3);
+        tint.set([base.r * strong, base.g * strong, base.b * strong], i * 3);
+      });
+      at.needsUpdate = colour.needsUpdate = true;
+    });
+    return p;
+  };
+  const effect = (e: Effect, seed: number, light: boolean): Object3D => {
+    if (e.kind !== 'glow') return particles(e as Effect & { kind: keyof typeof MOVES }, seed);
+    const g = new Group();
+    const halo = new Sprite(keep(new SpriteMaterial({ map: soft(), color: e.colour, transparent: true, opacity: e.amount * (dark ? 0.5 : 0.16), depthWrite: false, blending: AdditiveBlending })));
+    halo.scale.setScalar(e.size * 0.75);
+    g.add(halo);
+    if (light) g.add(new PointLight(e.colour, e.amount * e.size * e.size * (dark ? 3 : 0.8), e.size * 4, 1.8));
+    return g;
+  };
+
+  let lights = 0;
+  for (const t of s.things) {
+    const b = s.blueprints[t.blueprint]!, g = new Group();
+    g.position.set(...t.at); g.rotation.y = MathUtils.degToRad(t.turn); g.scale.setScalar(t.scale);
+    for (const p of b.parts) {
+      const mesh = new Mesh(form(p.form), paint(p.material, t.on, p.form === 'shade'));
+      mesh.scale.set(...p.size); mesh.position.set(...p.at); mesh.rotation.set(...p.turn.map(MathUtils.degToRad) as Three);
+      const m = s.materials[p.material]!;
+      mesh.castShadow = m.clear < 0.3 && !(m.shine > 0 && t.on); mesh.receiveShadow = true;
+      mesh.userData = { id: t.id, material: p.material };
+      g.add(mesh);
+    }
+    // each light costs every surface, so only the first eight are real ones
+    if (t.on) b.effects.forEach((x, i) => { const o = effect(s.effects[x.effect]!, t.id * 31 + i, s.effects[x.effect]!.kind === 'glow' && lights++ < 8); o.position.set(...x.at); g.add(o); });
+    things.set(t.id, g);
+    all.add(g);
+  }
+  if (s.room) {
+    const [w, h, d] = s.room.size;
+    const plane = (key: string, wide: number, high: number) => {
+      const own = paint(key, true).clone() as MeshPhysicalMaterial;
+      if (own.map) { own.map = keep(own.map.clone()); own.map.repeat.set(wide / 1.6, high / 1.6); }
+      const m = new Mesh(keep(new PlaneGeometry(wide, high)), keep(own));
+      m.receiveShadow = true;
+      return m;
+    };
+    const floor = plane(s.room.floor, w, d);
+    floor.rotation.x = -Math.PI / 2;
+    all.add(floor);
+    // a wall is seen from inside only, so the one that stands between you and the room is not there
+    for (const [wide, x, z, turn] of [[w, 0, -d / 2, 0], [w, 0, d / 2, 180], [d, -w / 2, 0, 90], [d, w / 2, 0, -90]] as const) { const wall = plane(s.room.walls, wide, h); wall.position.set(x, h / 2, z); wall.rotation.y = MathUtils.degToRad(turn); all.add(wall); }
+  }
+  const tick = (t: number) => { for (const f of ticks) f(t); };
+  tick(1.7);
+  return { all, things, tick, drop: () => { for (const x of gone) x.dispose(); } };
+}

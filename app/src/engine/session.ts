@@ -30,6 +30,7 @@ import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
 import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
 import { HEARD_FILE } from './likes';
+import { ownLooks } from './reads';
 import { isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
@@ -201,6 +202,8 @@ export class Session {
   private loaded = false;
   private model: string | undefined;
   private account: 'plan' | 'key' | undefined;
+  /** The agent asks before each step though the person didn't choose that: it has no auto mode for this account or model. */
+  private unfree = false;
   private asked = 0;
   private looking = false;
   /** The changes that couldn't be read the last time. */
@@ -269,7 +272,7 @@ export class Session {
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
-      ...(this.tools.asks?.() ? { asks: true } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
+      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
       ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
       ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), ...(this.handy ? { handy: this.handy } : this.wanted ? { wanted: this.wanted } : {}),
     };
@@ -1226,7 +1229,10 @@ export class Session {
 
   /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
   asksChanged() {
-    void this.run?.query?.setPermissionMode?.(this.tools.asks?.() ? 'default' : 'auto').catch(() => undefined);
+    const run = this.run, auto = !this.tools.asks?.();
+    this.unfree = false;
+    // an agent that has no auto mode for this account or model says no here, and goes on asking
+    void run?.query?.setPermissionMode?.(auto ? 'auto' : 'default').catch(() => { if (this.run === run && auto) { this.unfree = true; this.touch(); } });
     this.touch();
   }
 
@@ -1273,6 +1279,7 @@ export class Session {
           ...(notes ? { additionalDirectories: [notes] } : {}),
           ...(this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
+          allowedTools: [...ownLooks(), ...(extra?.allowedTools ?? [])],
           ...(own && Object.keys(own.servers).length ? { mcpServers: { ...own.servers, ...extra?.mcpServers } } : {}),
         },
       });
@@ -1310,6 +1317,8 @@ export class Session {
           this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** ${NAMES[this.info.agent ?? 'claude'].full}’s own check didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, say so in your own words.` });
           break;
         }
+        if ((m.subtype === 'init' || m.subtype === 'status') && m.permissionMode) this.unfree = m.permissionMode === 'default' && !this.tools.asks?.();
+        if (m.subtype === 'status' && m.permissionMode) break;
         if (m.subtype !== 'init') return;
         this.model = m.model;
         this.account = m.apiKeySource === 'none' || m.apiKeySource === 'oauth' ? 'plan' : 'key';

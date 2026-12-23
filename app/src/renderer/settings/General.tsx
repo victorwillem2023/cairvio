@@ -7,7 +7,7 @@ import { later, Line, nameOfPhase, PHASES, Pick, Toggle, type Edit } from './row
 const { cairvio } = window;
 
 export const AsksFirst = ({ agents, onAgents }: { agents: Agents; onAgents: (a: Agents) => void }) => (
-  <Line name="Ask before each step" about={`It always waits for your plan, commit and push.${agents.here.includes('codex') ? ' Codex follows from its next turn.' : ''}`}>
+  <Line name="Ask before each step" about={`Off is auto mode. It always waits for your plan, commit and push.${agents.here.includes('codex') ? ' Codex follows from its next turn.' : ''}`}>
     <Toggle label="Ask before each step" on={agents.asks} onChange={(on) => void cairvio.asks(on).then(onAgents)} />
   </Line>
 );

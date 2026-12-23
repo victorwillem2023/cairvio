@@ -717,8 +717,8 @@ export interface SessionView extends SessionInfo {
   app?: { url?: string; turn: number };
   model?: string;
   account?: 'plan' | 'key';
-  /** It asks before each step. */
-  asks?: true;
+  /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
+  asks?: 'chosen' | 'agent';
   models?: Model[];
   /** The other agent, when it can check this change now. */
   other?: Agent;
@@ -1125,6 +1125,8 @@ export interface Api {
   stop(id: string): Promise<void>;
   /** Whether agents ask before each step, in all sessions. */
   asks(on: boolean): Promise<Agents>;
+  /** What the person allowed for good in the folder of a session, as the agent keeps it. */
+  always: { list(id: string): Promise<string[]>; takeBack(id: string, rule: string): Promise<string[]> };
   /** Starts the change in an engine that this session needs first. */
   leg(id: string, repo: string, words: string): Promise<string>;
   /** Goes on without waiting longer for that engine's session. */

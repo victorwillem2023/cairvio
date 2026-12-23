@@ -1,4 +1,4 @@
-import type { Force, Phase, Rules, Settings } from '../../shared/types';
+import type { Force, Phase, Rules, Settings, Size } from '../../shared/types';
 import { CHECKS } from '../../shared/checks';
 
 export const FORCES: [Force, string][] = [['fail', 'Stops'], ['advise', 'Warns'], ['off', 'Off']];
@@ -7,6 +7,15 @@ export const EXTRA: Record<string, string> = { pitch: 'Is it worth it?', spec: '
 
 /** What counts for a check: the person's own choice, or else what the phase says. */
 export const forceOf = (rules: Rules, s: Settings, check: string, phase: Phase = rules.phase ?? 'production'): Force => rules.checks?.[check] ?? s.presets[phase].checks[check] ?? 'fail';
+
+/** How many checks stop the work, only warn, or are off. */
+export function tally(list: string[], force: (check: string) => Force): string {
+  const n = (f: Force) => list.filter((c) => force(c) === f).length;
+  return [n('fail') && `${n('fail')} stop you`, n('advise') && `${n('advise')} warn`, n('off') && `${n('off')} off`].filter(Boolean).join(', ');
+}
+export const SIZE: Record<Size, string> = { always: 'For every card', small: 'From small cards', medium: 'From medium cards', large: 'For large cards', never: 'Never' };
+/** From which size of card someone who didn't build it looks for mistakes. */
+export const freshEyes = ({ rules, presets }: Settings) => SIZE[(rules.process?.review ?? presets[rules.phase ?? 'production'].process.review ?? 'never') as Size] ?? SIZE.never;
 
 /** What saving would change, in words. */
 export function differences(read: Settings, now: Rules): string[] {

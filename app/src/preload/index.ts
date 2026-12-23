@@ -200,6 +200,7 @@ const api: Api = {
   answer: (id, question, keys) => ipcRenderer.invoke('answer', id, question, keys),
   stop: (id) => ipcRenderer.invoke('stop', id),
   asks: (on) => ipcRenderer.invoke('asks', on),
+  always: { list: (id) => ipcRenderer.invoke('always', id), takeBack: (id, rule) => ipcRenderer.invoke('always-off', id, rule) },
   leg: (id, repo, words) => ipcRenderer.invoke('leg', id, repo, words),
   legGo: (id, session) => ipcRenderer.invoke('leg-go', id, session),
   second: (id) => ipcRenderer.invoke('second', id),

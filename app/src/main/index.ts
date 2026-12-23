@@ -73,6 +73,7 @@ import { practiceMenus } from '../engine/practice-menus';
 import { leftIn } from '../engine/shipout';
 import { paceOf } from '../engine/pace';
 import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
+import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
@@ -1113,6 +1114,8 @@ handle('say', async (id: string, text: string, ids: string[], typed: boolean) =>
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
 handle('stop', (id: string) => sessionOf(id).stop());
 handle('asks', (on: boolean) => { store.asks = on === true; for (const s of open.values()) s.asksChanged(); return agents(); });
+handle('always', (id: string) => ((sessionOf(id).info.agent ?? 'claude') === 'claude' ? alwaysAllowed(sessionOf(id).cwd) : []));
+handle('always-off', (id: string, rule: string) => askAgain(sessionOf(id).cwd, String(rule)));
 handle('leg', async (id: string, repo: string, words: string) => {
   const app = sessionOf(id).info;
   const one = (await family(app.project)).find((l) => l.repo === repo && !l.root);

@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import type { Rules, Size } from '../../shared/types';
-import { EXTRA } from './changed';
+import { EXTRA, SIZE } from './changed';
 import { Pick, withKey, type Edit } from './rows';
 
-const SIZE: Record<Size, string> = { always: 'For every card', small: 'From small cards', medium: 'From medium cards', large: 'For large cards', never: 'Never' };
 const BIG = ['400 lines or 15 files', '800 lines or 25 files', '1500 lines or 50 files', 'never'];
 
 /** The extra steps around the work, and from which size of card they are taken. */

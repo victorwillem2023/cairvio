@@ -18,10 +18,10 @@ const PAGES = [
   { id: 'general', name: 'General', saves: true }, { id: 'agents', name: 'Agents' }, { id: 'steps', name: 'Steps', rules: true, saves: true },
   { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'backup', name: 'Backup' },
 ] as const satisfies { id: string; name: string; rules?: true; saves?: true }[];
-type Page = (typeof PAGES)[number]['id'];
+export type Page = (typeof PAGES)[number]['id'];
 
-export function Settings({ project, onSession, onSwitched }: { project: Project; onSession: (id: string) => void; onSwitched: () => void }) {
-  const [page, setPage] = useState<Page>('general');
+export function Settings({ project, first = 'general', onSession, onSwitched }: { project: Project; /** The page it opens on. */ first?: Page; onSession: (id: string) => void; onSwitched: () => void }) {
+  const [page, setPage] = useState<Page>(first);
   const [read, setRead] = useState<Read | null>();
   const [rules, setRules] = useState<Rules>({});
   const [agents, setAgents] = useState<All | null>(null);

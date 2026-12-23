@@ -51,7 +51,7 @@ describe('one card, from plan to done', () => {
     expect(s.view().question).toMatchObject({ why: 'It runs code from a package this project never used.' });
     asks = true; s.asksChanged();
     expect(modes).toEqual(['auto', 'default']);
-    expect(s.view().asks).toBe(true);
+    expect(s.view().asks).toBe('chosen');
     s.close();
   });
 
@@ -125,6 +125,38 @@ describe('one card, from plan to done', () => {
     await until(s, (v) => v.question?.kind === 'allow');
     expect(s.view().question).toMatchObject({ detail: '{"to":"a"}', why: 'It sends something out' });
     s.close();
+  });
+
+  it('says when the agent asks before each step though the person wanted auto mode', async () => {
+    const got: unknown[] = [];
+    let asks = false, mode = 'default', takes = false;
+    const query: AgentQuery = ({ options }) => Object.assign((async function* () {
+      got.push(options!.permissionMode, options!.allowedTools);
+      yield { type: 'system', subtype: 'init', model: 'm', apiKeySource: 'none', permissionMode: mode, uuid: 'u', session_id: 'x' } as never;
+      await new Promise(() => {});
+    })(), { interrupt: async () => undefined, setPermissionMode: async (m: string) => { got.push(m); if (m === 'auto' && !takes) throw Error('no auto mode'); return undefined; } });
+    const { s } = begin({}, { query, asks: () => asks, extra: () => ({ allowedTools: ['mcp__cairvio__look'] }) });
+    s.say('go');
+    await until(s, (v) => v.asks === 'agent');
+    // what only looks never asks, and what the session may do already stays
+    expect(got).toEqual(['auto', expect.arrayContaining(['Bash(cairvio arch)', 'PowerShell(cairvio verify --plan *)', 'mcp__cairvio__look'])]);
+    asks = true;
+    s.asksChanged();
+    expect(s.view().asks).toBe('chosen');
+    asks = false;
+    s.asksChanged();
+    await until(s, (v) => v.asks === 'agent');
+    takes = true;
+    s.asksChanged();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.view().asks).toBeUndefined();
+    s.close();
+    mode = 'auto';
+    const { s: other } = begin({}, { query, asks: () => asks });
+    other.say('go');
+    await until(other, (v) => v.model === 'm');
+    expect(other.view().asks).toBeUndefined();
+    other.close();
   });
 
   it('shows a step that the agent’s own check refused without asking', async () => {

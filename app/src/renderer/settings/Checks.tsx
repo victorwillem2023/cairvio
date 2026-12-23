@@ -1,7 +1,7 @@
 import type { Force } from '../../shared/types';
 import { ALWAYS, CHECKS, GROUPS, type Group } from '../../shared/checks';
 import { Icon } from '../Icon';
-import { FORCES, forceOf } from './changed';
+import { FORCES, forceOf, tally } from './changed';
 import { Line, withKey, type Edit } from './rows';
 
 /** What the checks do when they find something. Closed groups first: few people change more than one or two. */
@@ -9,10 +9,7 @@ export function Checks({ read, rules, onRules }: Edit) {
   const phase = rules.phase ?? 'production';
   const force = (c: string) => forceOf(rules, read, c);
   const own = (c: string) => rules.checks?.[c] !== undefined;
-  const says = (list: string[]) => {
-    const n = (f: Force) => list.filter((c) => force(c) === f).length;
-    return [n('fail') && `${n('fail')} stop you`, n('advise') && `${n('advise')} warn`, n('off') && `${n('off')} off`].filter(Boolean).join(', ');
-  };
+  const says = (list: string[]) => tally(list, force);
   const choose = (check: string, f: Force) => onRules({ ...rules, checks: withKey(rules.checks, check, f === (read.presets[phase].checks[check] ?? 'fail') ? undefined : f) });
   const row = (c: string) => {
     const known = read.known[c];

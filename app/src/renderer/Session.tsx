@@ -5,6 +5,7 @@ import { NAMES } from '../shared/agents';
 import { Ask } from './Ask';
 import { Composer } from './Composer';
 import { Diff } from './Diff';
+import { HowFree } from './HowFree';
 import { Icon } from './Icon';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
@@ -36,7 +37,7 @@ const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check',
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ view, sessions, linked, onSession, onDrawing, onStudio }: { onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ view, sessions, linked, onSession, onDrawing, onStudio, onChecks }: { /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -141,7 +142,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
       </div>
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
-        <Composer before={<ScanButton into={{ session: view.id }} got={pointed.filter((p) => p.scan).length} />} draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+        <Composer before={<><ScanButton into={{ session: view.id }} got={pointed.filter((p) => p.scan).length} /><HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /></>} draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
           onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed.current), was = mixed.current; mixed.current = false; going.catch(() => { mixed.current ||= was; }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>

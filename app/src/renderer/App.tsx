@@ -15,7 +15,7 @@ import { Nearby, Opening } from './Nearby';
 import { ProjectPage } from './ProjectPage';
 import { Scripts } from './Scripts';
 import { Session } from './Session';
-import { Settings } from './Settings';
+import { Settings, type Page } from './Settings';
 import { inSight } from './sight';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { Along, Say } from './Say';
@@ -37,6 +37,7 @@ export function App() {
   /** Pressing “What’s next” again reads the board again. */
   const [visit, setVisit] = useState(0);
   const [place, setPlace] = useState<Where>(placeBefore);
+  const [settingsAt, setSettingsAt] = useState<Page>('general');
   // a live copy loads its page again after a change to the program, and comes back where the person was
   useEffect(() => { try { sessionStorage.setItem('place', place); } catch { /* then it opens on the board */ } }, [place]);
   /** The page to open the docs on. */
@@ -190,7 +191,7 @@ export function App() {
   const open = start && !start.done ? start : undefined;
   // right after a switch these can still be the repos of the project before
   const family = !unmade && linked.some((l) => l.path === path) ? linked : [];
-  const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setKind(null); setPlace(p); setVisit((n) => n + 1); };
+  const visitPlace = (p: Where) => { setOpenId(null); setPage(null); setDrawn(null); setKind(null); setSettingsAt('general'); setPlace(p); setVisit((n) => n + 1); };
   const says = !openId && !unmade && SAYS.includes(place);
   const toProject = () => visitPlace('project');
   return (
@@ -206,7 +207,7 @@ export function App() {
       {finding && <Find project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
-        {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={family} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} />)
+        {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={family} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} />)
           : unmade && !begun ? <Begin onBegun={setUnmade} />
           : open && (unmade || place === 'start') ? <Start key={open.id} s={open} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} />
@@ -218,7 +219,7 @@ export function App() {
           : place === 'storm' ? <Storm key={project.path} project={project} sessions={here} onBack={() => visitPlace('board')} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
           : place === 'allow' ? <Allow key={`${project.path} ${visit}`} project={project} onSession={setOpenId} onBack={toProject} />
           : place === 'scripts' ? <Scripts key={`${project.path} ${visit}`} project={project} onBack={toProject} />
-          : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
+          : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} first={settingsAt} onSwitched={switched} onSession={setOpenId} />
           : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
           : <Cards key={`${project.path} ${visit}`} project={project} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} start={start} sessions={family.length ? inSight(sessions, project.path, family) : here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
       </Boundary>

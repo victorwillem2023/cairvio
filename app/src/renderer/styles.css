@@ -365,7 +365,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 
 /* a 3D scene fills the room */
 .room.whole { padding: 0; } .scene-view { width: 100%; height: 100%; } .scene-view, .sheet-of.scene iframe { background: var(--card); } .side-of .hand [aria-pressed='true'], .made-of [aria-pressed='true'] { background: #26262b; border-color: var(--blue); }
-.made-of { display: flex; flex-wrap: wrap; gap: 7px; } .made-of i { width: 14px; height: 14px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 50%; } .tune { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; } .tune .wait span { flex: 0 0 84px; } .tune p { font-size: 12px; }
+.made-of { display: flex; flex-wrap: wrap; gap: 7px; } .paints [aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: 2px; } .made-of i { width: 14px; height: 14px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 50%; } .tune { display: flex; flex-direction: column; gap: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; } .tune .wait span { flex: 0 0 84px; } .tune p { font-size: 12px; }
 
 /* the plan through time, and the rules of the parts */
 .time { display: flex; align-items: center; gap: 14px; margin: 10px 0 4px; } .time input { flex: 1; accent-color: var(--blue); } .time .when { flex: 0 0 116px; text-align: right; color: var(--soft); } .time .button { min-width: 122px; }

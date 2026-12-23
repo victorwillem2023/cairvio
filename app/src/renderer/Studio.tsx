@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Drawing, OwnKind, Project, Shape, Version } from '../shared/types';
+import type { Style } from '../shared/scene';
 import type { Do, Move, Piece, Told, Touched } from '../main/touch';
 import { Composer } from './Composer';
 import { FromApp } from './FromApp';
@@ -13,6 +14,7 @@ type Size = { width: number; height: number };
 const BROWSER: Size = { width: 1280, height: 800 }, PHONE: Size = { width: 390, height: 844 };
 const PICTURE: Record<Exclude<Shape, 'screen' | 'own'>, Size> = { post: { width: 1080, height: 1080 }, story: { width: 1080, height: 1920 }, banner: { width: 1500, height: 500 }, scene: { width: 1280, height: 800 } };
 const SHAPES: [Shape, string, string][] = [['screen', 'Screen', 'Describe the screen you want to see'], ['post', 'Post', 'Describe the picture you want to share'], ['story', 'Story', 'Describe the picture you want to share'], ['banner', 'Banner', 'Describe the banner you want to see'], ['scene', '3D scene', 'Describe the room or the thing you want to see in 3D']];
+const STYLES: [Style | undefined, string][] = [[undefined, 'As my app'], ['soft', 'Soft'], ['cartoon', 'Cartoony'], ['real', 'Realistic']];
 export const mainSize = ({ shape, own }: Pick<Drawing, 'shape' | 'own'>): Size => (shape === 'screen' ? BROWSER : shape === 'own' ? own ?? PICTURE.post : PICTURE[shape]);
 const MOVES: [Move | null, string][] = [[null, 'At once'], ['fade', 'Fade'], ['rise', 'Rise'], ['slide', 'Slide'], ['pop', 'Pop'], ['draw', 'Draw like a pen']];
 const PIECES: [Piece, string][] = [['title', 'Title'], ['text', 'Text'], ['button', 'Button'], ['choices', 'Choices'], ['slider', 'Slider'], ['numbers', 'Numbers'], ['card', 'Card'], ['photo', 'Photo']];
@@ -55,6 +57,7 @@ export function Studio({ project, first = null, kind = null, onSession }: { kind
 
 function Start({ project, kind, onMade, onApp }: { kind: string | null; onApp: () => void; project: Project; onMade: (id: string) => void }) {
   const [shape, setShape] = useState<Shape>(kind ? 'own' : 'screen');
+  const [style, setStyle] = useState<Style | undefined>();
   /** The kinds the person added, and the one that is picked. */
   const [kinds, setKinds] = useState<OwnKind[]>([]);
   const [ownId, setOwnId] = useState(kind);
@@ -65,7 +68,8 @@ function Start({ project, kind, onMade, onApp }: { kind: string | null; onApp: (
     <section className="begin">
       <h2>What do you want to see?</h2>
       <div className="kinds" role="group" aria-label="Kind">{SHAPES.map(([s, label]) => <button key={s} className="button quiet" aria-pressed={shape === s} onClick={() => setShape(s)}>{label}</button>)}{kinds.map((k) => <button key={k.id} className="button quiet" aria-pressed={own === k} onClick={() => { setShape('own'); setOwnId(k.id); }}>{k.name}</button>)}<button className="button quiet from-app" onClick={onApp}><Icon name="app" />From your app</button></div>
-      <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
+      {shape === 'scene' && <div className="kinds" role="group" aria-label="Style">{STYLES.map(([s, label]) => <button key={label} className="button quiet" aria-pressed={style === s} onClick={() => setStyle(s)}>{label}</button>)}</div>}
+      <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'scene' ? style : undefined, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
       {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape('screen'); }}>Remove this kind</button></p>}
       <p className="soft">{why || 'You get three versions in the style of your app. Nothing in your project changes until you say “Build this”.'}</p>
     </section>

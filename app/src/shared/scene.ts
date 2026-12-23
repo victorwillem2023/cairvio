@@ -2,20 +2,29 @@
  * A 3D scene as a file of plain data: no code, so an agent can write it and nothing in it can run.
  * Sizes are in metres, turns in degrees, y is up and the floor is at 0. `at` is the middle of the underside of a thing or a part.
  */
+import type { From } from './found';
+
 export type Three = [number, number, number];
 export type Form = 'box' | 'cylinder' | 'cone' | 'shade' | 'ball' | 'ring';
 export type Grain = 'none' | 'wood' | 'cloth' | 'stone';
 /** `metal`, `rough`, `clear` (see-through) and `shine` (gives light itself, when the thing is on) go from 0 to 1. */
-export interface Material { name: string; colour: string; metal: number; rough: number; clear: number; shine: number; grain: Grain }
+export interface Material { name: string; colour: string; metal: number; rough: number; clear: number; shine: number; grain: Grain; photo: Photo | null }
+/** A real surface, photographed. `across`: how many metres one picture covers. The colour of the material colours it; white leaves it as it is. */
+export interface Photo { from: From; name: string; across: number }
 export type EffectKind = 'glow' | 'smoke' | 'rain' | 'dust' | 'sparks';
 /** `amount` goes from 0 to 1, `size` is how far it reaches in metres, `speed` is 1 for natural. */
 export interface Effect { name: string; kind: EffectKind; colour: string; amount: number; size: number; speed: number }
 /** `size`: width, height and depth. */
 export interface Part { form: Form; size: Three; at: Three; turn: Three; material: string }
-/** One thing made of the others, used as often as you like. `does`: what it does in the app, in the person's words. */
-export interface Blueprint { name: string; does: string; parts: Part[]; effects: { effect: string; at: Three }[] }
+/** A ready-made model. `changed`: what is ours about it, by the name its maker gave a surface: another colour over it, or one of our materials instead. */
+export interface Model { from: From; name: string; title: string; changed: Record<string, { tint: string | null; material: string | null }> }
+/** One thing made of the others, used as often as you like. It can be a model, parts, or a model with parts of ours added. `does`: what it does in the app, in the person's words. */
+export interface Blueprint { name: string; does: string; model: Model | null; parts: Part[]; effects: { effect: string; at: Three }[] }
 export interface Thing { id: number; blueprint: string; at: Three; turn: number; scale: number; on: boolean }
+/** What a scene is going for: it sets the light, and which models fit in it. */
+export type Style = 'soft' | 'cartoon' | 'real';
 export interface Scene {
+  style: Style;
   room: { size: Three; floor: string; walls: string } | null;
   materials: Record<string, Material>;
   effects: Record<string, Effect>;
@@ -27,18 +36,20 @@ export interface Scene {
 
 export const FORMS: Form[] = ['box', 'cylinder', 'cone', 'shade', 'ball', 'ring'];
 export const GRAINS: Grain[] = ['none', 'wood', 'cloth', 'stone'];
+export const STYLES: Style[] = ['soft', 'cartoon', 'real'];
+const SOURCE: From[] = ['kaykit', 'polyhaven'];
 export const EFFECTS: EffectKind[] = ['glow', 'smoke', 'rain', 'dust', 'sparks'];
 const MOST = { things: 200, blueprints: 80, materials: 60, effects: 30, parts: 60, drawn: 3000, moving: 24, text: 250_000 };
 const FAR = 200;
 
 /** Materials that are always there to choose. One comes into the scene when it is used. */
 export const READY: Record<string, Material> = {
-  brass: { name: 'Brass', colour: '#c9973f', metal: 1, rough: 0.28, clear: 0, shine: 0, grain: 'none' },
-  steel: { name: 'Steel', colour: '#a9b0ba', metal: 1, rough: 0.35, clear: 0, shine: 0, grain: 'none' },
-  oak: { name: 'Oak', colour: '#b5814f', metal: 0, rough: 0.6, clear: 0, shine: 0, grain: 'wood' },
-  linen: { name: 'Linen', colour: '#d8cdb8', metal: 0, rough: 0.95, clear: 0, shine: 0, grain: 'cloth' },
-  marble: { name: 'Marble', colour: '#e4e2de', metal: 0, rough: 0.2, clear: 0, shine: 0, grain: 'stone' },
-  glass: { name: 'Glass', colour: '#cfe6ea', metal: 0, rough: 0.05, clear: 0.7, shine: 0, grain: 'none' },
+  brass: { name: 'Brass', colour: '#c9973f', metal: 1, rough: 0.28, clear: 0, shine: 0, grain: 'none', photo: null },
+  steel: { name: 'Steel', colour: '#a9b0ba', metal: 1, rough: 0.35, clear: 0, shine: 0, grain: 'none', photo: null },
+  oak: { name: 'Oak', colour: '#b5814f', metal: 0, rough: 0.6, clear: 0, shine: 0, grain: 'wood', photo: null },
+  linen: { name: 'Linen', colour: '#d8cdb8', metal: 0, rough: 0.95, clear: 0, shine: 0, grain: 'cloth', photo: null },
+  marble: { name: 'Marble', colour: '#e4e2de', metal: 0, rough: 0.2, clear: 0, shine: 0, grain: 'stone', photo: null },
+  glass: { name: 'Glass', colour: '#cfe6ea', metal: 0, rough: 0.05, clear: 0.7, shine: 0, grain: 'none', photo: null },
 };
 
 type Any = Record<string, unknown>;
@@ -61,6 +72,7 @@ function words(v: unknown, where: string, most: number, otherwise?: string): str
   const said = typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, most) : '';
   return said || otherwise !== undefined ? said : wrong(where, 'should be a few words');
 }
+const named = (v: unknown, where: string): string => (typeof v === 'string' && /^[a-z0-9][\w-]{0,79}$/i.test(v) ? v : wrong(where, 'should be a name that "find" gave'));
 const colour = (v: unknown, where: string): string => (typeof v === 'string' && /^#[\da-f]{6}$/i.test(v) ? v.toLowerCase() : wrong(where, 'should be a colour like #c9973f'));
 const one = <T extends string>(v: unknown, where: string, all: T[], otherwise?: T): T => (v === undefined && otherwise ? otherwise : all.find((x) => x === v) ?? wrong(where, `should be one of ${all.join(', ')}`));
 function table<T>(v: unknown, where: string, most: number, read: (v: Any, where: string) => T): Record<string, T> {
@@ -83,6 +95,7 @@ export function readScene(text: string): Scene {
   const materials = table(s.materials, 'materials', MOST.materials, (m, at): Material => ({
     name: words(m.name, `${at}.name`, 40), colour: colour(m.colour, `${at}.colour`), metal: number(m.metal, `${at}.metal`, 0, 1, 0), rough: number(m.rough, `${at}.rough`, 0, 1, 0.7),
     clear: number(m.clear, `${at}.clear`, 0, 1, 0), shine: number(m.shine, `${at}.shine`, 0, 1, 0), grain: one(m.grain, `${at}.grain`, GRAINS, 'none'),
+    photo: m.photo == null ? null : ((p) => ({ from: one(p.from, `${at}.photo.from`, SOURCE), name: named(p.name, `${at}.photo.name`), across: number(p.across, `${at}.photo.across`, 0.05, 50, 1) }))(object(m.photo, `${at}.photo`)),
   }));
   const effects = table(s.effects, 'effects', MOST.effects, (e, at): Effect => ({
     name: words(e.name, `${at}.name`, 40), kind: one(e.kind, `${at}.kind`, EFFECTS), colour: colour(e.colour, `${at}.colour`),
@@ -90,12 +103,17 @@ export function readScene(text: string): Scene {
   }));
   const there = (v: unknown, all: Record<string, unknown>, at: string, what: string): string => (typeof v === 'string' && Object.hasOwn(all, v) ? v : wrong(at, `there is no ${what} "${String(v).slice(0, 40)}"`));
   const blueprints = table(s.blueprints, 'blueprints', MOST.blueprints, (b, at): Blueprint => {
-    const parts = list(b.parts, `${at}.parts`, MOST.parts).map((p, i): Part => ({
+    const m = b.model == null ? null : object(b.model, `${at}.model`);
+    const model: Model | null = m && {
+      from: one(m.from, `${at}.model.from`, SOURCE), name: named(m.name, `${at}.model.name`), title: words(m.title, `${at}.model.title`, 60, String(m.name)),
+      changed: Object.fromEntries(Object.entries(object(m.changed ?? {}, `${at}.model.changed`)).slice(0, 30).map(([k, v]) => { const c = object(v, `${at}.model.changed.${k.slice(0, 80)}`); return [k.slice(0, 80), { tint: c.tint == null ? null : colour(c.tint, `${at}.model.changed.tint`), material: c.material == null ? null : there(c.material, materials, `${at}.model.changed.material`, 'material') }]; })),
+    };
+    const parts = list(b.parts ?? [], `${at}.parts`, MOST.parts).map((p, i): Part => ({
       form: one(p.form, `${at}.parts[${i}].form`, FORMS), size: three(p.size, `${at}.parts[${i}].size`, 0.001, 50), at: three(p.at, `${at}.parts[${i}].at`, -50, 50, [0, 0, 0]),
       turn: three(p.turn, `${at}.parts[${i}].turn`, -360, 360, [0, 0, 0]), material: there(p.material, materials, `${at}.parts[${i}].material`, 'material'),
     }));
-    if (!parts.length) wrong(`${at}.parts`, 'needs at least one part');
-    return { name: words(b.name, `${at}.name`, 40), does: words(b.does, `${at}.does`, 120, ''), parts, effects: list(b.effects ?? [], `${at}.effects`, 6).map((e, i) => ({ effect: there(e.effect, effects, `${at}.effects[${i}].effect`, 'effect'), at: three(e.at, `${at}.effects[${i}].at`, -50, 50, [0, 0, 0]) })) };
+    if (!parts.length && !model) wrong(`${at}.parts`, 'needs at least one part, or a model');
+    return { name: words(b.name, `${at}.name`, 40), does: words(b.does, `${at}.does`, 120, ''), model, parts, effects: list(b.effects ?? [], `${at}.effects`, 6).map((e, i) => ({ effect: there(e.effect, effects, `${at}.effects[${i}].effect`, 'effect'), at: three(e.at, `${at}.effects[${i}].at`, -50, 50, [0, 0, 0]) })) };
   });
   const ids = new Set<number>();
   const things = list(s.things, 'things', MOST.things).map((t, i): Thing => {
@@ -106,10 +124,10 @@ export function readScene(text: string): Scene {
   });
   if (!things.length) wrong('things', 'needs at least one thing');
   const count = (of: (b: Blueprint) => number) => things.reduce((n, t) => n + of(blueprints[t.blueprint]!), 0);
-  if (count((b) => b.parts.length) > MOST.drawn) wrong('things', `these make more than ${MOST.drawn} parts together`);
+  if (count((b) => b.parts.length + (b.model ? 5 : 0)) > MOST.drawn) wrong('things', `these make more than ${MOST.drawn} parts together`);
   if (count((b) => b.effects.length) > MOST.moving) wrong('things', `these make more than ${MOST.moving} effects together`);
   const r = s.room == null ? null : object(s.room, 'room');
-  return { room: r && { size: three(r.size, 'room.size', 0.5, FAR), floor: there(r.floor, materials, 'room.floor', 'material'), walls: there(r.walls, materials, 'room.walls', 'material') }, materials, effects, blueprints, things, last: Math.max(number(s.last, 'last', 0, 2e6, 0), ...ids) };
+  return { style: one(s.style, 'style', STYLES, 'soft'), room: r && { size: three(r.size, 'room.size', 0.5, FAR), floor: there(r.floor, materials, 'room.floor', 'material'), walls: there(r.walls, materials, 'room.walls', 'material') }, materials, effects, blueprints, things, last: Math.max(number(s.last, 'last', 0, 2e6, 0), ...ids) };
 }
 /** Three numbers stay on one line, so a person or an agent can read it. */
 export function writeScene(s: Scene): string {
@@ -129,6 +147,10 @@ export type Act =
   | { do: 'does'; blueprint: string; text: string }
   /** Every part of the blueprint that has the one material gets the other. */
   | { do: 'dress'; blueprint: string; from: string; to: string }
+  /** Another ready-made model in the place of the one a blueprint has. */
+  | { do: 'swap'; blueprint: string; model: { from: From; name: string; title: string } }
+  /** One surface of a model gets another colour or material; both null is as its maker made it. */
+  | { do: 'surface'; blueprint: string; surface: string; tint: string | null; material: string | null }
   | { do: 'material'; key: string; set: Partial<Material> }
   | { do: 'effect'; key: string; set: Partial<Effect> };
 
@@ -139,6 +161,7 @@ const round = (n: number) => Math.round(n * 1000) / 1000;
 export function act(s: Scene, a: Act): Scene {
   const thing = (how: (t: Thing) => Thing): Scene => ({ ...s, things: s.things.map((t) => ('id' in a && t.id === a.id ? how(t) : t)) });
   const more = (t: Omit<Thing, 'id'>): Scene => ({ ...s, last: s.last + 1, things: [...s.things, { ...t, id: s.last + 1 }] });
+  const comes = (key: string) => (!Object.hasOwn(s.materials, key) && Object.hasOwn(READY, key) ? { [key]: READY[key]! } : {});
   const next = ((): Scene => {
     switch (a.do) {
       case 'size': return thing((t) => ({ ...t, scale: round(clamp(t.scale * a.by, 0.05, 20)) }));
@@ -150,8 +173,14 @@ export function act(s: Scene, a: Act): Scene {
       case 'place': return more({ blueprint: a.blueprint, at: [0, 0, 0], turn: 0, scale: 1, on: true });
       case 'dress': {
         const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null;
-        const add = !Object.hasOwn(s.materials, a.to) && Object.hasOwn(READY, a.to) ? { [a.to]: READY[a.to]! } : {};
-        return b ? { ...s, materials: { ...s.materials, ...add }, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, parts: b.parts.map((p) => (p.material === a.from ? { ...p, material: a.to } : p)) } } } : s;
+        return b ? { ...s, materials: { ...s.materials, ...comes(a.to) }, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, parts: b.parts.map((p) => (p.material === a.from ? { ...p, material: a.to } : p)) } } } : s;
+      }
+      case 'swap': { const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null; return b ? { ...s, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, model: { ...a.model, changed: {} } } } } : s; }
+      case 'surface': {
+        const b = Object.hasOwn(s.blueprints, a.blueprint) ? s.blueprints[a.blueprint]! : null;
+        if (!b?.model) return s;
+        const { [a.surface]: _was, ...rest } = b.model.changed, changed = a.tint || a.material ? { ...rest, [a.surface]: { tint: a.tint, material: a.material } } : rest;
+        return { ...s, materials: { ...s.materials, ...(a.material ? comes(a.material) : {}) }, blueprints: { ...s.blueprints, [a.blueprint]: { ...b, model: { ...b.model, changed } } } };
       }
       case 'does': return Object.hasOwn(s.blueprints, a.blueprint) ? { ...s, blueprints: { ...s.blueprints, [a.blueprint]: { ...s.blueprints[a.blueprint]!, does: a.text } } } : s;
       case 'material': return Object.hasOwn(s.materials, a.key) ? { ...s, materials: { ...s.materials, [a.key]: { ...s.materials[a.key]!, ...a.set } } } : s;
@@ -171,8 +200,11 @@ export function readView(text: string | null | undefined): View | null {
 
 /** What the page of a scene tells the window. `material`: that of the part that was clicked. */
 export type SceneTold =
-  | { cairvio: 'scene'; scene: Scene; changed: boolean }
-  | { cairvio: 'chosen'; id: number | null; material: string | null }
+  /** `surfaces`: what each blueprint's model calls its surfaces. */
+  | { cairvio: 'scene'; scene: Scene; changed: boolean; surfaces: Record<string, string[]> }
+  | { cairvio: 'chosen'; id: number | null; material: string | null; surface: string | null }
   | { cairvio: 'view'; view: View }
+  /** A model is on its way; null when everything is here. */
+  | { cairvio: 'fetching'; what: string | null }
   | { cairvio: 'trouble'; why: string };
 export type SceneDo = Act | { do: 'choose'; id: number | null } | { do: 'theme'; dark: boolean } | { do: 'notes'; list: { n: number; id: number }[] };

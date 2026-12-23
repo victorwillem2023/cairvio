@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
 import { cp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
@@ -73,9 +73,12 @@ import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/start
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
-import { readView, viewText } from '../shared/scene';
+import { Models, takenIn } from '../engine/models';
+import { SOURCES, type From } from '../shared/found';
+import { readScene, readView, STYLES, viewText, type Style } from '../shared/scene';
 import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
+import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
@@ -149,7 +152,9 @@ function lettersOf(project: string): Promise<Fonts> {
 }
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv()), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
+/** The shelf with ready-made models for 3D scenes. */
+const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how));
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families);
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */
@@ -693,8 +698,9 @@ handle('made-open', async (id: string, thing: string) => {
   return reopen(await lines.catch(() => []), thing);
 });
 handle('studio', (project: string) => studio.list(known(project)));
-handle('studio-make', (project: string, shape: Shape, words: string, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
-  : studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words))));
+handle('studio-make', (project: string, shape: Shape, words: string, style?: Style, own?: string) => (shape === 'own' ? studio.make(known(project), 'own', String(words), undefined, undefined, undefined, wantedShelf.kinds.find((k) => k.id === own))
+  : studio.make(known(project), (['post', 'story', 'banner', 'scene'] as const).find((s) => s === shape) ?? 'screen', String(words), undefined, undefined, STYLES.find((s) => s === style))));
+handle('studio-models', (words: string, from?: From) => models.find(String(words), 'model', from === 'kaykit' || from === 'polyhaven' ? from : undefined));
 handle('studio-again', (id: string, version: string, words: string, three: boolean) => studio.again(id, version, String(words), three === true));
 handle('studio-stop', (id: string) => studio.stop(id));
 handle('studio-drop', (id: string) => studio.drop(id));
@@ -759,11 +765,18 @@ async function filesOf(id: string, version: string) {
 /** A 3D scene as files: its data, how it looked, and the code that drew it here, so the app can show the very same thing. */
 async function sceneFilesOf(d: Drawing, v: Version) {
   const [scene, [day], [evening]] = await Promise.all([studio.html(d.id, v.id), photograph(d.id, v.id, 'scene'), photograph(d.id, v.id, 'scene', undefined, true)]);
+  const from = takenIn(readScene(scene));
+  const beside = await Promise.all(from.map(async (x) => ({ ...x, at: await models.fetched(x.from, x.name, x.what) })));
   return (session: string): string[] => {
     const folder = join(notes, session, `scene-${Date.now()}`);
     mkdirSync(folder, { recursive: true });
-    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first.' };
-    const all: [string, string | Buffer][] = [['scene.json', scene], ['about.json', JSON.stringify(about, null, 2)], ['make.ts', makeSource.replace('../shared/scene', './scene')], ['scene.ts', sceneSource], ['day.png', day!.toPNG()], ['evening.png', evening!.toPNG()]];
+    const about = { name: d.name, asked: d.rounds.map((r) => r.asked), picked: { name: v.name, idea: v.idea }, how: 'scene.json is the scene. make.ts makes the things in it with three.js (makeScene) and the light they stand in (lightsFor), as in the pictures; the camera and the clicks are yours to make. The soft dark where things meet comes from the package n8ao on top of that (N8AOPass: aoRadius 0.6, distanceFalloff 0.6, intensity 2.4, gammaCorrection false), then OutputPass and SMAAPass of three.js. scene.ts reads scene.json and says what may be in it. Take both into the app as they are, or as far as they fit. "does" on a blueprint is what that thing has to do in the app, and "on" of a thing is how it stands at first. The models and surfaces it uses are in m/, at <maker>/<name>/<file>: copy them into the app, and give take() the address they get there.', madeBy: beside.map((x) => `${x.name}: ${SOURCES[x.from].name}, free to use and change (CC0), ${SOURCES[x.from].web}`) };
+    for (const x of beside) {
+      const to = join(folder, 'm', x.from, x.name);
+      mkdirSync(to, { recursive: true });
+      if (x.from === 'kaykit') copyFileSync(join(x.at, `${x.name}.glb`), join(to, 'model.glb')); else cpSync(x.at, to, { recursive: true });
+    }
+    const all: [string, string | Buffer][] = [['scene.json', scene], ['about.json', JSON.stringify(about, null, 2)], ['make.ts', makeSource.replace('../shared/scene', './scene').replace('../shared/found', './found')], ['found.ts', foundSource], ['scene.ts', sceneSource], ['day.png', day!.toPNG()], ['evening.png', evening!.toPNG()]];
     return all.map(([name, what]) => { writeFileSync(join(folder, name), what); return join(folder, name); });
   };
 }
@@ -1234,7 +1247,7 @@ function run(): Promise<void> {
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
-    serveDrawings({ shape: (id) => studio.get(id).shape, html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ shape: (id) => studio.get(id).shape, model: (from, name, path) => models.file(from, name, path), html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();

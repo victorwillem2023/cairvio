@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
-import { readScene, writeScene } from '../shared/scene';
+import { readScene, writeScene, type Style } from '../shared/scene';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
 
 const ID = /^[\da-f-]{36}$/;
@@ -77,11 +77,11 @@ export class Studio {
   html(id: string, version: string): Promise<string> { return readFile(this.file(id, version), 'utf8'); }
 
   /** `looks`: the first screen of a new project, under this name. `forCard`: three ways a card can look, before it is built. */
-  make(project: string, shape: Shape, words: string, looks?: string, forCard?: { session: string; name: string }, own?: OwnKind): string {
+  make(project: string, shape: Shape, words: string, looks?: string, forCard?: { session: string; name: string }, style?: Style, own?: OwnKind): string {
     const asked = words.trim();
     if (shape === 'own' && !own) throw Error('This kind isn’t in your Studio anymore.');
     if (!asked) throw Error('Say what you want to see first.');
-    const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}), ...(own ? { own } : {}) };
+    const d: Drawing = { id: randomUUID(), project, name: looks ?? forCard?.name ?? asked.split('\n')[0]!.slice(0, 70), shape, at: Date.now(), state: 'drawing', rounds: [], notes: [], ...(looks ? { looks: true } : {}), ...(forCard ? { session: forCard.session } : {}), ...(style && shape === 'scene' ? { style } : {}), ...(own ? { own } : {}) };
     this.all.set(d.id, d);
     void this.round(d.id, asked, true);
     return d.id;
@@ -121,7 +121,7 @@ export class Studio {
     try {
       const fonts = looks ? [] : await this.fonts(now.project).catch(() => []);
       await this.draw({
-        folder: now.project, fonts, shape: now.shape, ...(now.own ? { own: now.own } : {}), words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
+        folder: now.project, fonts, shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: notes.map(({ part, at, text }) => ({ part, at, text })), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         doing: (doing) => { if (this.all.has(id) && !stop.signal.aborted) this.set({ ...this.get(id), doing }); },
         show: async (s) => {
           if (stop.signal.aborted || !this.all.has(id)) throw Error('The person stopped this.');

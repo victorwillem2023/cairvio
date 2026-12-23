@@ -1,4 +1,6 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { Found, From } from './found';
+import type { Style } from './scene';
 import type { PhoneOpened, PhoneState } from './phone';
 import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
@@ -371,7 +373,7 @@ export interface Drawing {
   rounds: Round[];
   notes: Note[];
   /** The first drawing of a new project: its three versions differ in their look. */
-  looks?: true;
+  style?: Style; looks?: true;
   /** The session it was drawn for: three ways its card can look. */
   session?: string;
 }
@@ -863,8 +865,10 @@ export interface Api {
   studio: {
     list(project: string): Promise<Drawing[]>;
     /** Asks for three first versions. */
-    /** `own`: the id of one of the person's own kinds. */
-    make(project: string, shape: Shape, words: string, own?: string): Promise<string>;
+    /** `style`: of a 3D scene; left out, the agent takes the one that fits the app. `own`: the id of one of the person's own kinds. */
+    make(project: string, shape: Shape, words: string, style?: Style, own?: string): Promise<string>;
+    /** Ready-made models that fit these words. */
+    models(words: string, from?: From): Promise<Found[]>;
     kinds(): Promise<OwnKind[]>;
     dropKind(id: string): Promise<OwnKind[]>;
     /** Goes on from a version, with the words and the notes on it: one changed version, or three new ones. */

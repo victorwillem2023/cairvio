@@ -9,17 +9,24 @@ import { touch } from './touch';
 import scenePage from 'virtual:scene-page';
 
 export const DRAWING = 'cairvio-drawing';
+const MODEL_KINDS: Record<string, string> = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', jpg: 'image/jpeg', png: 'image/png' };
 /** Has to be said before the program is ready. */
-export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ scheme: DRAWING, privileges: { standard: true, secure: true, corsEnabled: true } }]);
+export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ scheme: DRAWING, privileges: { standard: true, secure: true, corsEnabled: true, supportFetchAPI: true } }]);
 
 /**
  * Shows drawings at an address of their own: cairvio-drawing://<drawing>/<version>. A drawing comes from an agent, so nothing in it
  * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
-export function serveDrawings(from: { shape: (id: string) => Shape; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
+export function serveDrawings(from: { model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
   protocol.handle(DRAWING, async (request) => {
     const url = new URL(request.url);
+    // a ready-made model or surface of a 3D scene
+    const [, maker, model, path] = /^\/m\/(\w+)\/([\w-]+)\/([\w./-]+)$/.exec(url.pathname) ?? [];
+    if (maker && model && path) {
+      const bytes = await from.model(maker, model, path).catch(() => null);
+      return bytes ? new Response(new Uint8Array(bytes), { headers: { 'content-type': MODEL_KINDS[path.split('.').at(-1)!] ?? 'application/octet-stream', 'access-control-allow-origin': '*', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'max-age=3600' } }) : new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
+    }
     const [, folder, name] = /^\/([af])\/([\w.]+)$/.exec(url.pathname) ?? [];
     if (folder && name) {
       const file = await (folder === 'a' ? from.kept(url.hostname, name) : from.fonts(url.hostname).then(async (f) => ({ bytes: await readFile(f.files[parseInt(name, 10)]!), kind: KINDS[name.split('.')[1]!]! }))).catch(() => null);
@@ -51,7 +58,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0a0c; } c
 i { position: fixed; top: 0; left: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #e5ae52; color: #1a1408; font: 700 12px system-ui, sans-serif; pointer-events: none; }
 p { margin: 0; height: 100%; display: grid; place-items: center; color: #b0b0b8; font: 14px system-ui, sans-serif; }
 </style></head><body><script type="application/json" id="scene">${scene.replaceAll('<', '\\u003c')}</script><script nonce="${nonce}">${scenePage}</script></body></html>`, {
-    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
+    headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: blob: ${DRAWING}:; connect-src blob: ${DRAWING}:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
   });
 }
 
@@ -80,12 +87,14 @@ export async function photograph(id: string, version: string, shape: Shape, size
       await page.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       if (shape === 'scene') {
         await win.loadURL(address);
-        for (let i = 0; i < 80; i++) {
+        let drawn = false;
+        for (let i = 0; i < 200 && !drawn; i++) {
           const { result } = await page.sendCommand('Runtime.evaluate', { expression: `document.querySelector('p') ? 'none' : document.querySelector('img')?.complete ? 'drawn' : ''` }) as { result: { value?: string } };
           if (result.value === 'none') throw Error('This computer can’t show 3D here.');
-          if (result.value) break;
-          await new Promise((r) => setTimeout(r, 150));
+          drawn = result.value === 'drawn';
+          if (!drawn) await new Promise((r) => setTimeout(r, 150));
         }
+        if (!drawn) throw Error('The scene took too long to draw. Try again.');
       }
       await new Promise((r) => setTimeout(r, shape === 'scene' ? 150 : 700));
       const { cssContentSize } = await page.sendCommand('Page.getLayoutMetrics') as { cssContentSize: { height: number } };

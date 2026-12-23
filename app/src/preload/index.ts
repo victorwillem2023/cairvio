@@ -78,7 +78,8 @@ const api: Api = {
   wanted: { choose: (session, id, choice) => ipcRenderer.invoke('wanted-choose', session, id, choice) },
   studio: {
     list: (project) => ipcRenderer.invoke('studio', project),
-    make: (project, shape, words, own) => ipcRenderer.invoke('studio-make', project, shape, words, own),
+    make: (project, shape, words, style, own) => ipcRenderer.invoke('studio-make', project, shape, words, style, own),
+    models: (words, from) => ipcRenderer.invoke('studio-models', words, from),
     kinds: () => ipcRenderer.invoke('kinds'),
     dropKind: (id) => ipcRenderer.invoke('kind-drop', id),
     again: (id, version, words, three) => ipcRenderer.invoke('studio-again', id, version, words, three),

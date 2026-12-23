@@ -4,6 +4,8 @@ productName: Cairvio
 copyright: Cairvio
 files:
   - out/{main,preload,renderer}/**
+  # Ready-made models for 3D scenes.
+  - models/**
 # Claude Code is a program of its own, and that can't be started from inside the archive.
 asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk-*/**

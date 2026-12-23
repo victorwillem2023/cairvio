@@ -1,12 +1,50 @@
 import {
-  ACESFilmicToneMapping, AdditiveBlending, DirectionalLight, HemisphereLight, PCFSoftShadowMap, PMREMGenerator, Vector3, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, MathUtils, Mesh, MeshPhysicalMaterial, NormalBlending,
-  PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Material as Paint, type Object3D, type Box3, type Scene as World, type Texture, type WebGLRenderer,
+  ACESFilmicToneMapping, AdditiveBlending, AgXToneMapping, DirectionalLight, HemisphereLight, PCFSoftShadowMap, PMREMGenerator, Vector3, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, MathUtils, Mesh, MeshPhysicalMaterial, NormalBlending,
+  PlaneGeometry, PointLight, Points, PointsMaterial, RepeatWrapping, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, type Material as Paint, Box3, TextureLoader, type Object3D, type Scene as World, type Texture, type WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { Effect, Form, Grain, Material, Scene, Three } from '../shared/scene';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { From } from '../shared/found';
+import type { Effect, Form, Grain, Material, Scene, Style, Three } from '../shared/scene';
 
 /** A scene as three.js draws it. `things`: each thing by its number. `tick`: moves what moves, `t` in seconds. */
 export interface Made { all: Group; things: Map<number, Group>; tick: (t: number) => void; drop: () => void }
+
+/** What a scene takes from elsewhere, once it is here. Keep one for as long as you show scenes, so nothing is fetched twice. */
+export interface Taken { models: Map<string, Group>; photos: Map<string, { map: Texture; roughnessMap: Texture | null; normalMap: Texture | null }>; missing: Set<string> }
+export const nothingYet = (): Taken => ({ models: new Map(), photos: new Map(), missing: new Set() });
+/** Fetches what a scene needs and isn't here yet. `where`: the address of a file of a model or a surface. */
+export async function take(s: Scene, taken: Taken, where: (from: From, name: string, file: string) => string): Promise<void> {
+  const models = Object.values(s.blueprints).flatMap((b) => (b.model ? [b.model] : [])), photos = Object.values(s.materials).flatMap((m) => (m.photo ? [m.photo] : []));
+  await Promise.all([...models.map(async ({ from, name }) => {
+    const key = `${from}/${name}`;
+    if (taken.models.has(key)) return;
+    try {
+      const made = (await new GLTFLoader().loadAsync(where(from, name, from === 'kaykit' ? 'model.glb' : 'model.gltf'))).scene, box = new Box3().setFromObject(made), whole = new Group();
+      // like everything here it stands on the middle of its underside
+      made.position.sub(new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2));
+      whole.add(made);
+      taken.models.set(key, whole);
+      taken.missing.delete(key);
+    } catch { taken.missing.add(key); }
+  }), ...photos.map(async ({ from, name }) => {
+    const key = `${from}/${name}`;
+    if (taken.photos.has(key)) return;
+    const picture = async (file: string) => { const t = await new TextureLoader().setCrossOrigin('anonymous').loadAsync(where(from, name, file)); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; return t; };
+    try {
+      const [map, roughnessMap, normalMap] = await Promise.all([picture('colour.jpg'), picture('rough.jpg').catch(() => null), picture('relief.jpg').catch(() => null)]);
+      map.colorSpace = SRGBColorSpace;
+      taken.photos.set(key, { map, roughnessMap, normalMap });
+      taken.missing.delete(key);
+    } catch { taken.missing.add(key); }
+  })]);
+}
+/** What the maker of a model called its surfaces. */
+export function surfacesOf(model: Group | undefined): string[] {
+  const names = new Set<string>();
+  model?.traverse((o) => { if (o instanceof Mesh) for (const m of [o.material as Paint | Paint[]].flat()) names.add(m.name); });
+  return [...names];
+}
 
 /** The same numbers each time, so a scene looks the same whenever it is drawn. */
 const luck = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
@@ -59,18 +97,20 @@ const MOVES: Record<Exclude<Effect['kind'], 'glow'>, { most: number; dot: number
 };
 
 /** The light a scene stands in. Call what comes back when the scene or the time of day changes, with the box around everything. */
-export function lightsFor(draw: WebGLRenderer, world: World): (whole: Box3, dark: boolean) => void {
+export function lightsFor(draw: WebGLRenderer, world: World): (whole: Box3, dark: boolean, style: Style) => void {
   draw.shadowMap.enabled = true; draw.shadowMap.type = PCFSoftShadowMap;
-  draw.toneMapping = ACESFilmicToneMapping;
   const sky = new HemisphereLight(), sun = new DirectionalLight();
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   world.add(sky, sun, sun.target);
   world.environment = new PMREMGenerator(draw).fromScene(new RoomEnvironment(), 0.04).texture;
-  return (whole, dark) => {
-    world.background = new Color(dark ? '#0a0a0c' : '#dfe5ea');
+  return (whole, dark, style) => {
+    const real = style === 'real', cartoon = style === 'cartoon';
+    draw.toneMapping = real ? AgXToneMapping : ACESFilmicToneMapping;
+    draw.toneMappingExposure = real ? 1.25 : 1;
+    world.background = new Color(cartoon ? (dark ? '#1d2140' : '#f6d9b8') : dark ? '#0a0a0c' : real ? '#d9dcdf' : '#dfe5ea');
     world.environmentIntensity = dark ? 0.16 : 0.5;
-    sky.color.set(dark ? '#5b6fa8' : '#ffffff'); sky.groundColor.set(dark ? '#141420' : '#b9a78f'); sky.intensity = dark ? 0.5 : 0.8;
-    sun.color.set(dark ? '#7f97d8' : '#fff1dc'); sun.intensity = dark ? 0.35 : 2.4;
+    sky.color.set(dark ? '#5b6fa8' : cartoon ? '#fff3e2' : '#ffffff'); sky.groundColor.set(dark ? '#141420' : '#b9a78f'); sky.intensity = (dark ? 0.5 : 0.8) * (real ? 0.35 : 1);
+    sun.color.set(dark ? '#7f97d8' : '#fff1dc'); sun.intensity = dark ? 0.35 : real ? 3.2 : 2.4;
     const r = whole.getSize(new Vector3()).length() / 2 + 0.5, at = whole.getCenter(new Vector3());
     sun.position.copy(at).add(new Vector3(0.55, 1.3, 0.75).normalize().multiplyScalar(r * 2)); sun.target.position.copy(at);
     Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.1, far: r * 4 });
@@ -78,7 +118,7 @@ export function lightsFor(draw: WebGLRenderer, world: World): (whole: Box3, dark
   };
 }
 
-export function makeScene(s: Scene, { dark }: { dark: boolean }): Made {
+export function makeScene(s: Scene, { dark, taken }: { dark: boolean; taken: Taken }): Made {
   const all = new Group(), things = new Map<number, Group>(), ticks: ((t: number) => void)[] = [], gone: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T): T => { gone.push(x); return x; };
   const forms = new Map<Form, BufferGeometry>(), grains = new Map<Grain, Texture>(), paints = new Map<string, Paint>();
@@ -87,12 +127,19 @@ export function makeScene(s: Scene, { dark }: { dark: boolean }): Made {
   let dot: Texture | null = null;
   const soft = () => dot ??= keep(softDot());
 
-  const paint = (key: string, on: boolean, both = false): Paint => {
-    const id = `${key} ${on} ${both}`, known = paints.get(id);
+  /** `size`: how large the surface is in metres, so planks and threads are as large as in the real thing. */
+  const paint = (key: string, on: boolean, both = false, size: [number, number] = [1, 1]): Paint => {
+    const photo = s.materials[key]!.photo, shot = photo && taken.photos.get(`${photo.from}/${photo.name}`);
+    const id = `${key} ${on} ${both} ${shot ? size.map((n) => n.toFixed(2)).join() : ''}`, known = paints.get(id);
     if (known) return known;
     const m: Material = s.materials[key]!;
     const p = keep(new MeshPhysicalMaterial({ color: m.colour, metalness: m.metal, roughness: m.rough, map: grain(m.grain), transparent: m.clear > 0, opacity: 1 - m.clear * 0.85, side: both || m.clear > 0 ? DoubleSide : undefined, depthWrite: m.clear < 0.3 }));
     if (m.shine > 0 && on) { p.emissive = new Color(m.colour); p.emissiveIntensity = m.shine * (dark ? 0.85 : 0.5); }
+    if (shot && photo) {
+      const over = (t: Texture | null) => { if (!t) return null; const own = keep(t.clone()); own.repeat.set(size[0] / photo.across, size[1] / photo.across); return own; };
+      p.map = over(shot.map); p.normalMap = over(shot.normalMap); p.roughnessMap = over(shot.roughnessMap);
+      if (p.roughnessMap) p.roughness = 1;
+    }
     paints.set(id, p);
     return p;
   };
@@ -136,8 +183,36 @@ export function makeScene(s: Scene, { dark }: { dark: boolean }): Made {
   for (const t of s.things) {
     const b = s.blueprints[t.blueprint]!, g = new Group();
     g.position.set(...t.at); g.rotation.y = MathUtils.degToRad(t.turn); g.scale.setScalar(t.scale);
+    const model = b.model && taken.models.get(`${b.model.from}/${b.model.name}`);
+    if (b.model && !model) {
+      // it couldn't be fetched: something stands there, so the scene doesn't fall apart
+      const box = new Mesh(form('box'), keep(new MeshPhysicalMaterial({ color: '#8e8e98', transparent: true, opacity: 0.4 })));
+      box.scale.setScalar(0.6); box.userData = { id: t.id, material: null };
+      g.add(box);
+    }
+    if (b.model && model) {
+      const own = model.clone(true), changed = b.model.changed;
+      own.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const surface = (m: Paint): Paint => {
+          const c = Object.hasOwn(changed, m.name) ? changed[m.name]! : null;
+          if (c?.material) return paint(c.material, t.on);
+          if (!c?.tint) return m;
+          const id = `${b.model!.from}/${b.model!.name}/${m.name} ${c.tint}`, known = paints.get(id);
+          if (known) return known;
+          const mine = keep(m.clone()) as MeshPhysicalMaterial;
+          mine.color.multiply(new Color(c.tint));
+          paints.set(id, mine);
+          return mine;
+        };
+        o.userData = { id: t.id, material: null, surface: ([o.material as Paint | Paint[]].flat()[0]!).name };
+        o.material = Array.isArray(o.material) ? o.material.map(surface) : surface(o.material);
+        o.castShadow = o.receiveShadow = true;
+      });
+      g.add(own);
+    }
     for (const p of b.parts) {
-      const mesh = new Mesh(form(p.form), paint(p.material, t.on, p.form === 'shade'));
+      const [w, h, d] = p.size, mesh = new Mesh(form(p.form), paint(p.material, t.on, p.form === 'shade', h < Math.min(w, d) ? [w, d] : [Math.max(w, d), h]));
       mesh.scale.set(...p.size); mesh.position.set(...p.at); mesh.rotation.set(...p.turn.map(MathUtils.degToRad) as Three);
       const m = s.materials[p.material]!;
       mesh.castShadow = m.clear < 0.3 && !(m.shine > 0 && t.on); mesh.receiveShadow = true;
@@ -152,8 +227,8 @@ export function makeScene(s: Scene, { dark }: { dark: boolean }): Made {
   if (s.room) {
     const [w, h, d] = s.room.size;
     const plane = (key: string, wide: number, high: number) => {
-      const own = paint(key, true).clone() as MeshPhysicalMaterial;
-      if (own.map) { own.map = keep(own.map.clone()); own.map.repeat.set(wide / 1.6, high / 1.6); }
+      const own = paint(key, true, false, [wide, high]).clone() as MeshPhysicalMaterial;
+      if (own.map && !s.materials[key]!.photo) { own.map = keep(own.map.clone()); own.map.repeat.set(wide / 1.6, high / 1.6); }
       const m = new Mesh(keep(new PlaneGeometry(wide, high)), keep(own));
       m.receiveShadow = true;
       return m;

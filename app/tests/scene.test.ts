@@ -9,10 +9,11 @@ import { Studio } from '../src/engine/studio';
 import { act, readScene, readView, viewText, writeScene, type Scene } from '../src/shared/scene';
 
 const LAMP: Scene = {
+  style: 'soft',
   room: null,
-  materials: { brass: { name: 'Brass', colour: '#c9973f', metal: 1, rough: 0.3, clear: 0, shine: 0, grain: 'none' }, linen: { name: 'Linen', colour: '#f3dcae', metal: 0, rough: 0.9, clear: 0, shine: 0.6, grain: 'cloth' } },
+  materials: { brass: { name: 'Brass', colour: '#c9973f', metal: 1, rough: 0.3, clear: 0, shine: 0, grain: 'none', photo: null }, linen: { name: 'Linen', colour: '#f3dcae', metal: 0, rough: 0.9, clear: 0, shine: 0.6, grain: 'cloth', photo: null } },
   effects: { glow: { name: 'Warm glow', kind: 'glow', colour: '#ffcf70', amount: 0.6, size: 1.6, speed: 1 } },
-  blueprints: { lamp: { name: 'Floor lamp', does: 'On when the real lamp is on', parts: [{ form: 'cylinder', size: [0.03, 1.4, 0.03], at: [0, 0, 0], turn: [0, 0, 0], material: 'brass' }, { form: 'shade', size: [0.4, 0.3, 0.4], at: [0, 1.4, 0], turn: [0, 0, 0], material: 'linen' }], effects: [{ effect: 'glow', at: [0, 1.5, 0] }] } },
+  blueprints: { lamp: { name: 'Floor lamp', does: 'On when the real lamp is on', model: null, parts: [{ form: 'cylinder', size: [0.03, 1.4, 0.03], at: [0, 0, 0], turn: [0, 0, 0], material: 'brass' }, { form: 'shade', size: [0.4, 0.3, 0.4], at: [0, 1.4, 0], turn: [0, 0, 0], material: 'linen' }], effects: [{ effect: 'glow', at: [0, 1.5, 0] }] } },
   things: [{ id: 1, blueprint: 'lamp', at: [0, 0, 0], turn: 0, scale: 1, on: true }, { id: 4, blueprint: 'lamp', at: [2, 0, 0], turn: 0, scale: 1, on: false }],
   last: 4,
 };

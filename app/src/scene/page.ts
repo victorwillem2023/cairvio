@@ -1,6 +1,10 @@
 import { Box3, Box3Helper, Color, MathUtils, PerspectiveCamera, Plane, Raycaster, Scene as World, Spherical, Vector2, Vector3, WebGLRenderer, type Object3D } from 'three';
-import { act, readScene, readView, type Scene, type SceneDo, type SceneTold, type View } from '../shared/scene';
-import { lightsFor, makeScene, type Made } from './make';
+import { act, type Act, readScene, readView, type Scene, type SceneDo, type SceneTold, type View } from '../shared/scene';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { N8AOPass } from 'n8ao';
+import { lightsFor, makeScene, nothingYet, surfacesOf, take, type Made } from './make';
 
 /**
  * The page a scene is shown in: the only script that runs there. It draws the scene, tells the window what was clicked, and does the
@@ -10,7 +14,7 @@ const tell = (m: SceneTold) => { if (window.parent !== window) window.parent.pos
 const asked = new URLSearchParams(location.search);
 const still = asked.has('still');
 
-function start() {
+async function start() {
   let scene: Scene = readScene(document.getElementById('scene')!.textContent!);
   let dark = asked.has('dark'), chosen: number | null = null, notes: { n: number; id: number }[] = [];
   const draw = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: still });
@@ -18,12 +22,23 @@ function start() {
   document.body.append(draw.domElement);
   const world = new World(), eye = new PerspectiveCamera(38, 1, 0.05, 600);
   const lights = lightsFor(draw, world);
-  let made: Made = makeScene(scene, { dark });
+  const taken = nothingYet(), fetched = (s: Scene) => take(s, taken, (from, name, file) => new URL(`m/${from}/${name}/${file}`, location.href).href);
+  const surfaces = () => Object.fromEntries(Object.entries(scene.blueprints).flatMap(([k, b]) => (b.model ? [[k, surfacesOf(taken.models.get(`${b.model.from}/${b.model.name}`))]] : [])));
+  // the scene comes up with what is there; what takes longer stands in it as a plain box until it comes
+  const all = fetched(scene);
+  let complete = false;
+  await Promise.race([all.then(() => { complete = true; }), new Promise((r) => setTimeout(r, still ? 20_000 : 4000))]);
+  let made: Made = makeScene(scene, { dark, taken });
   world.add(made.all);
 
   /** The box around a thing: its parts, not the light and smoke that come from it. */
-  const boxOf = (t: Object3D, b = new Box3()) => { t.updateWorldMatrix(true, true); for (const part of t.children) if (part.userData.id) b.expandByObject(part); return b; };
+  const boxOf = (t: Object3D, b = new Box3()) => { t.updateWorldMatrix(true, true); t.traverse((part) => { if (part.userData.id) b.expandByObject(part); }); return b; };
   const whole = () => { const b = new Box3(); for (const t of made.things.values()) boxOf(t, b); if (scene.room) { const [w, h, d] = scene.room.size; b.union(new Box3(new Vector3(-w / 2, 0, -d / 2), new Vector3(w / 2, h, d / 2))); } return b; };
+  // the soft dark where things meet, which says that they stand on something
+  const passes = new EffectComposer(draw), corners = new N8AOPass(world, eye, innerWidth, innerHeight);
+  Object.assign(corners.configuration, { aoRadius: 0.6, distanceFalloff: 0.6, intensity: 2.4, gammaCorrection: false });
+  corners.setQualityMode(still ? 'High' : 'Medium');
+  passes.addPass(corners); passes.addPass(new OutputPass()); passes.addPass(new SMAAPass());
   let view: View = { around: 45, above: 26, far: 1, at: [0, 0, 0] };
   const frame = new Box3Helper(new Box3(), new Color('#7ab0ff'));
   frame.visible = false;
@@ -47,10 +62,11 @@ function start() {
       return p.z < 1 ? [i] : [];
     }));
   };
-  const light = () => lights(whole(), dark);
+  const light = () => lights(whole(), dark, scene.style);
   const look = () => {
     const wide = Math.max(1, innerWidth), high = Math.max(1, innerHeight);
     draw.setSize(wide, high, false);
+    passes.setSize(wide, high);
     eye.aspect = wide / high;
     // a narrow window steps back, so the sides stay in sight
     const back = eye.aspect < 1.4 ? 1.4 / eye.aspect : 1;
@@ -60,7 +76,7 @@ function start() {
     eye.updateProjectionMatrix();
     eye.updateMatrixWorld();
   };
-  const paint = () => { draw.render(world, eye); pin(); };
+  const paint = () => { passes.render(); pin(); };
   /** From where everything is just in sight. */
   const home = () => {
     const b = whole(), size = b.getSize(new Vector3()).length();
@@ -78,6 +94,8 @@ function start() {
   light(); look();
 
   if (still) {
+    // what smooths the edges reads two small pictures first
+    await new Promise((r) => setTimeout(r, 80));
     paint();
     // a browser draws only so many of these at once, so this one makes room after its picture
     const picture = new Image();
@@ -93,13 +111,28 @@ function start() {
   const moves = () => !calm.matches && scene.things.some((t) => t.on && scene.blueprints[t.blueprint]!.effects.some((e) => scene.effects[e.effect]!.kind !== 'glow'));
   draw.setAnimationLoop((ms) => { if (moves()) made.tick(1.7 + ms / 1000); else if (!fresh) return; fresh = false; paint(); });
 
-  const show = () => { world.remove(made.all); made.drop(); made = makeScene(scene, { dark }); world.add(made.all); if (chosen !== null && !made.things.has(chosen)) choose(null, null); light(); mark(); fresh = true; };
-  const choose = (id: number | null, material: string | null) => { chosen = id; mark(); fresh = true; tell({ cairvio: 'chosen', id, material }); };
-  const hand = (what: Parameters<typeof act>[1]) => {
-    try { scene = act(scene, what); } catch (e) { tell({ cairvio: 'trouble', why: e instanceof Error ? e.message : 'That didn’t work.' }); return; }
+  const show = () => { world.remove(made.all); made.drop(); made = makeScene(scene, { dark, taken }); world.add(made.all); if (chosen !== null && !made.things.has(chosen)) choose(null, null); light(); mark(); fresh = true; };
+  const choose = (id: number | null, material: string | null, surface: string | null = null) => { chosen = id; mark(); fresh = true; tell({ cairvio: 'chosen', id, material, surface }); };
+  /** A swap waits for its model first; what the person does meanwhile goes on, and the last swap of a blueprint wins. */
+  const swaps = new Map<string, number>();
+  const swap = async (what: Act & { do: 'swap' }) => {
+    const mine = (swaps.get(what.blueprint) ?? 0) + 1, { title, from, name } = what.model;
+    swaps.set(what.blueprint, mine);
+    tell({ cairvio: 'fetching', what: title });
+    try { await fetched(act(scene, what)); } catch { /* the change itself says what is wrong */ }
+    if (swaps.get(what.blueprint) !== mine) return;
+    swaps.delete(what.blueprint);
+    if (!swaps.size) tell({ cairvio: 'fetching', what: null });
+    if (taken.missing.has(`${from}/${name}`)) tell({ cairvio: 'trouble', why: `${title} couldn’t be fetched. Check your internet and try again.` }); else doIt(what);
+  };
+  const hand = (what: Act) => { if (what.do === 'swap') void swap(what); else doIt(what); };
+  const doIt = (what: Act) => {
+    let next: Scene;
+    try { next = act(scene, what); } catch (e) { tell({ cairvio: 'trouble', why: e instanceof Error ? e.message : 'That didn’t work.' }); return; }
+    scene = next;
     if (what.do === 'copy' || what.do === 'place') chosen = scene.things.at(-1)!.id;
     show();
-    tell({ cairvio: 'scene', scene, changed: true });
+    tell({ cairvio: 'scene', scene, changed: true, surfaces: surfaces() });
     if (what.do === 'copy' || what.do === 'place') choose(chosen, null);
   };
 
@@ -133,7 +166,7 @@ function start() {
     if (!from) return;
     const { far, grip, hit } = from;
     from = null;
-    if (!far) choose(hit ? hit.object.userData.id as number : null, hit ? hit.object.userData.material as string : null);
+    if (!far) choose(hit ? hit.object.userData.id as number : null, hit ? hit.object.userData.material as string | null : null, hit ? hit.object.userData.surface as string ?? null : null);
     else if (grip && chosen !== null) hand({ do: 'put', id: chosen, at: made.things.get(chosen)!.position.toArray() });
     else said();
   };
@@ -156,12 +189,17 @@ function start() {
     else if (m.do === 'notes') { notes = m.list; fresh = true; }
     else hand(m);
   });
-  tell({ cairvio: 'scene', scene, changed: false });
+  tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() });
+  if (!complete) tell({ cairvio: 'fetching', what: 'the models' });
+  void all.then(() => {
+    if (!complete) { show(); tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() }); if (!swaps.size) tell({ cairvio: 'fetching', what: null }); }
+    if (taken.missing.size) tell({ cairvio: 'trouble', why: 'Some models couldn’t be fetched. Check your internet and open this again.' });
+  });
 }
 
-try { start(); } catch {
+start().catch(() => {
   const p = document.createElement('p');
   p.textContent = 'This computer can’t show 3D here.';
   document.body.replaceChildren(p);
   tell({ cairvio: 'trouble', why: p.textContent });
-}
+});

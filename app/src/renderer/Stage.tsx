@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { READY, viewText, writeScene, type Act, type Effect, type Material, type Scene, type SceneDo, type SceneTold, type View } from '../shared/scene';
+import { SOURCES, type Found } from '../shared/found';
 import type { Drawing, Version } from '../shared/types';
 import { Icon } from './Icon';
 import { Ask, leaveNote, Notes, said } from './Notes';
@@ -18,7 +19,9 @@ export function viewOf(d: Drawing, v: Version): string | undefined { const view 
 export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Version; dark: boolean; drawing: boolean; onTrouble: (why: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
-  const [chosen, setChosen] = useState<{ id: number; material: string | null } | null>(null);
+  const [fetching, setFetching] = useState<string | null>(null);
+  const [surfaces, setSurfaces] = useState<Record<string, string[]>>({});
+  const [chosen, setChosen] = useState<{ id: number; material: string | null; surface: string | null } | null>(null);
   const notes = d.notes.filter((n) => n.version === v.id);
   const pins = notes.flatMap((n, i) => (n.at[0] === undefined ? [] : [{ n: i + 1, id: n.at[0] }]));
   const key = viewKey(d, v);
@@ -31,10 +34,12 @@ export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Versi
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const m = e.data as SceneTold;
       if (m.cairvio === 'view') views.set(now.current.key, m.view);
-      else if (m.cairvio === 'chosen') setChosen(m.id === null ? null : { id: m.id, material: m.material });
+      else if (m.cairvio === 'chosen') setChosen(m.id === null ? null : { id: m.id, material: m.material, surface: m.surface });
       else if (m.cairvio === 'trouble') onTrouble(m.why);
+      else if (m.cairvio === 'fetching') setFetching(m.what);
       else if (m.cairvio === 'scene') {
         setScene(m.scene);
+        setSurfaces(m.surfaces);
         if (m.changed) { cairvio.studio.edit(d.id, v.id, writeScene(m.scene)).catch((err) => onTrouble(said(err))); return; }
         // it was read (again), and knows nothing yet of how it was looked at
         const { chosen: c } = now.current;
@@ -47,6 +52,8 @@ export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Versi
     return () => window.removeEventListener('message', hear);
   }, [d.id, v.id]);
   useEffect(() => send({ do: 'theme', dark }), [dark]);
+  // a page that is read again starts over with what it was fetching
+  useEffect(() => setFetching(null), [v.stamp]);
   const pinned = notes.map((n) => n.id).join();
   useEffect(() => send({ do: 'notes', list: pins }), [pinned]);
 
@@ -58,7 +65,8 @@ export function Stage({ d, v, dark, drawing, onTrouble }: { d: Drawing; v: Versi
     <div className="desk">
       <div className="room canvas whole"><iframe ref={frame} className="scene-view" key={v.stamp} src={src} sandbox="allow-scripts" title={v.name} /></div>
       <aside className="side-of" aria-label="Change it">
-        {scene && thing ? <OneThing key={thing.id} scene={scene} id={thing.id} picked={chosen!.material} drawing={drawing} act={send} onClose={letGo}
+        {fetching && <p className="thinking soft" role="status"><span className="spin" />Fetching {fetching}</p>}
+        {scene && thing ? <OneThing key={thing.id} scene={scene} id={thing.id} picked={chosen!.material} surface={chosen!.surface} surfaces={surfaces[thing.blueprint] ?? []} onTrouble={onTrouble} drawing={drawing} act={send} onClose={letGo}
           onNote={(text, go) => leaveNote(d, { version: v.id, part: scene.blueprints[thing.blueprint]!.name, at: [thing.id], text }, go, onTrouble)} />
           : (
             <>
@@ -77,7 +85,7 @@ const LOOK: [keyof Pick<Material, 'metal' | 'rough' | 'clear' | 'shine'>, string
 const GRAIN: [Material['grain'], string][] = [['none', 'Plain'], ['wood', 'Wood'], ['cloth', 'Cloth'], ['stone', 'Stone']];
 const MOVE: [keyof Pick<Effect, 'amount' | 'size' | 'speed'>, string, number, number][] = [['amount', 'How much', 0, 1], ['size', 'How far', 0.1, 6], ['speed', 'Speed', 0.1, 3]];
 
-function OneThing({ scene, id, picked, drawing, act, onNote, onClose }: { scene: Scene; id: number; picked: string | null; drawing: boolean; act: (a: Act) => void; onNote: (text: string, go: boolean) => void; onClose: () => void }) {
+function OneThing({ scene, id, picked, surface, surfaces, onTrouble, drawing, act, onNote, onClose }: { scene: Scene; id: number; picked: string | null; surface: string | null; surfaces: string[]; onTrouble: (why: string) => void; drawing: boolean; act: (a: Act) => void; onNote: (text: string, go: boolean) => void; onClose: () => void }) {
   const t = scene.things.find((x) => x.id === id)!, b = scene.blueprints[t.blueprint]!;
   const materials = [...new Set(b.parts.map((p) => p.material))], effects = [...new Set(b.effects.map((e) => e.effect))];
   const [open, setOpen] = useState<string | null>(picked);
@@ -98,6 +106,7 @@ function OneThing({ scene, id, picked, drawing, act, onNote, onClose }: { scene:
         <button className="button" onClick={() => act({ do: 'copy', id })}>Copy</button><button className="button" disabled={scene.things.length < 2} onClick={() => act({ do: 'remove', id })}>Remove</button>
       </div>
       <h3>{used > 1 ? `All ${used} of these` : 'What it is made of'}</h3>
+      {b.model && <OneModel scene={scene} blueprint={t.blueprint} picked={surface} surfaces={surfaces} act={act} onTrouble={onTrouble} />}
       <div className="made-of" role="group" aria-label="Materials">{materials.map((k) => <button key={k} className="button" aria-pressed={open === k} onClick={() => setOpen(open === k ? null : k)}><i style={{ background: scene.materials[k]!.colour }} />{scene.materials[k]!.name}</button>)}</div>
       {m && open && (
         <div className="tune">
@@ -118,6 +127,37 @@ function OneThing({ scene, id, picked, drawing, act, onNote, onClose }: { scene:
       <h3>What it does in your app</h3>
       <input key={b.does} defaultValue={b.does} maxLength={120} placeholder="For example: on when the real lamp is on" aria-label="What it does in your app" onBlur={(x) => { const text = x.currentTarget.value.trim(); if (text !== b.does) act({ do: 'does', blueprint: t.blueprint, text }); }} onKeyDown={(x) => { if (x.key === 'Enter') x.currentTarget.blur(); }} />
     </div>
+  );
+}
+
+/** A ready-made model: where it is from, another one like it, and what is changed about it. */
+function OneModel({ scene, blueprint, picked, surfaces, act, onTrouble }: { scene: Scene; blueprint: string; picked: string | null; surfaces: string[]; act: (a: Act) => void; onTrouble: (why: string) => void }) {
+  const b = scene.blueprints[blueprint]!, model = b.model!, from = SOURCES[model.from];
+  const [others, setOthers] = useState<Found[] | null>(null);
+  const [open, setOpen] = useState(picked);
+  useEffect(() => { if (picked) setOpen(picked); }, [picked]);
+  const one = open !== null && surfaces.includes(open) ? open : surfaces.length === 1 ? surfaces[0]! : null;
+  const now = one !== null && Object.hasOwn(model.changed, one) ? model.changed[one]! : null;
+  const materials = [...Object.entries(scene.materials), ...Object.entries(READY).filter(([k]) => !Object.hasOwn(scene.materials, k))];
+  const set = (tint: string | null, material: string | null) => { if (one !== null) act({ do: 'surface', blueprint, surface: one, tint, material }); };
+  const look = () => {
+    if (others) { setOthers(null); return; }
+    cairvio.studio.models(b.name, model.from).then(async (l) => (l.length > 1 ? l : cairvio.studio.models(model.title, model.from))).then((l) => setOthers(l), (e) => onTrouble(said(e)));
+  };
+  return (
+    <>
+      <p className="soft">{model.title}, a free model from {from.name}.</p>
+      <button className="button" aria-expanded={!!others} onClick={look}>Another like this</button>
+      {others && (others.some((f) => f.name !== model.name) ? <div className="made-of">{others.filter((f) => f.name !== model.name).map((f) => <button key={f.name} className="button" title={f.about} onClick={() => act({ do: 'swap', blueprint, model: { from: f.from, name: f.name, title: f.title } })}>{f.title}</button>)}</div> : <p className="soft">There is no other one like this.</p>)}
+      {surfaces.length > 1 && <div className="made-of" role="group" aria-label="Surfaces">{surfaces.map((s, i) => <button key={s} className="button" title={s} aria-pressed={one === s} onClick={() => setOpen(s)}>{`Part ${i + 1}`}</button>)}</div>}
+      {one !== null && (
+        <div className="tune">
+          <Colour label="Colour over it" value={now?.tint ?? '#ffffff'} onPick={(c) => set(c, null)} />
+          <div className="paints" role="group" aria-label="Another material">{materials.map(([k, o]) => <button key={k} style={{ background: o.colour }} aria-pressed={now?.material === k} aria-label={o.name} title={o.name} onClick={() => set(null, k)} />)}</div>
+          {now && <button className="button" onClick={() => set(null, null)}>As it came</button>}
+        </div>
+      )}
+    </>
   );
 }
 

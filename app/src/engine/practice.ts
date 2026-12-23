@@ -1,4 +1,4 @@
-import { act, READY, readScene, writeScene, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
+import { act, READY, readScene, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -165,7 +165,7 @@ export function practiceDrawer(pace = 1100): Drawer {
   return async (w) => {
     w.doing(w.looks ? 'Thinking of three looks' : 'Looking at your app');
     await rest();
-    const sheets = w.shape === 'scene' ? ROOMS : w.shape === 'own' ? POSTERS : SKETCHES;
+    const sheets = w.shape === 'scene' ? w.style === 'cartoon' ? CARTOON : ROOMS : w.shape === 'own' ? POSTERS : SKETCHES;
     for (const [i, sheet] of (w.looks ? LOOKS : w.three ? sheets : []).entries()) {
       if (w.stop.signal.aborted) return;
       w.doing(`Drawing ${w.looks ? 'look' : 'version'} ${'ABC'[i]}`);
@@ -176,7 +176,7 @@ export function practiceDrawer(pace = 1100): Drawer {
     if (!w.from) {
       w.doing('Drawing it');
       await rest();
-      if (!w.stop.signal.aborted) await w.show({ ...(w.shape === 'scene' ? ROOMS[0]! : SKETCHES[1]!), letter: 'A' });
+      if (!w.stop.signal.aborted) await w.show({ ...(w.shape === 'scene' ? sheets[0]! : SKETCHES[1]!), letter: 'A' });
       return;
     }
     w.doing('Changing it');
@@ -195,8 +195,9 @@ function noted(text: string, ids: number[]): string {
   return writeScene(s);
 }
 const part = (form: Form, size: Three, at: Three, material: string, turn: Three = [0, 0, 0]): Part => ({ form, size, at, turn, material });
-const stuff = (name: string, colour: string, more: Partial<Material> = {}): Material => ({ name, colour, metal: 0, rough: 0.7, clear: 0, shine: 0, grain: 'none', ...more });
+const stuff = (name: string, colour: string, more: Partial<Material> = {}): Material => ({ name, colour, metal: 0, rough: 0.7, clear: 0, shine: 0, grain: 'none', photo: null, ...more });
 const HOME: Omit<Scene, 'things' | 'last'> = {
+  style: 'soft',
   room: { size: [5.4, 2.6, 4.4], floor: 'oak', walls: 'plaster' },
   materials: {
     oak: READY.oak!, brass: READY.brass!, plaster: stuff('Plaster', '#d9d3c7', { rough: 0.95 }), linen: stuff('Linen shade', '#f3dcae', { rough: 0.9, shine: 0.6, grain: 'cloth' }), wool: stuff('Green wool', '#4f6b5c', { rough: 1, grain: 'cloth' }),
@@ -207,11 +208,11 @@ const HOME: Omit<Scene, 'things' | 'last'> = {
     steam: { name: 'Steam', kind: 'smoke', colour: '#ffffff', amount: 0.4, size: 0.4, speed: 0.7 },
   },
   blueprints: {
-    'floor-lamp': { name: 'Floor lamp', does: 'On when the real lamp is on', effects: [{ effect: 'warm-glow', at: [0, 1.5, 0] }], parts: [part('cylinder', [0.34, 0.03, 0.34], [0, 0, 0], 'brass'), part('cylinder', [0.03, 1.42, 0.03], [0, 0.03, 0], 'brass'), part('ball', [0.1, 0.12, 0.1], [0, 1.43, 0], 'bulb'), part('shade', [0.46, 0.32, 0.46], [0, 1.35, 0], 'linen')] },
-    sofa: { name: 'Sofa', does: '', effects: [], parts: [part('box', [2.1, 0.26, 0.92], [0, 0.12, 0], 'wool'), part('box', [2.1, 0.46, 0.24], [0, 0.36, -0.34], 'wool'), part('box', [0.22, 0.28, 0.92], [-1.02, 0.34, 0], 'wool'), part('box', [0.22, 0.28, 0.92], [1.02, 0.34, 0], 'wool'), part('box', [0.88, 0.14, 0.62], [-0.45, 0.38, 0.1], 'wool'), part('box', [0.88, 0.14, 0.62], [0.45, 0.38, 0.1], 'wool'), part('box', [0.42, 0.4, 0.14], [-0.66, 0.5, -0.1], 'pillow', [-14, 12, 0]), ...[-0.95, 0.95].map((x) => part('box', [0.06, 0.12, 0.7], [x, 0, 0], 'oak'))] },
-    table: { name: 'Coffee table', does: '', effects: [{ effect: 'steam', at: [0.18, 0.46, 0.05] }], parts: [part('cylinder', [0.9, 0.04, 0.9], [0, 0.34, 0], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [-0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0, 0, -0.3], 'oak'), part('cylinder', [0.09, 0.09, 0.09], [0.18, 0.38, 0.05], 'cup')] },
-    rug: { name: 'Rug', does: '', effects: [], parts: [part('box', [2.6, 0.015, 1.8], [0, 0, 0], 'rug')] },
-    plant: { name: 'Plant', does: 'Says when it wants water', effects: [], parts: [part('cylinder', [0.34, 0.3, 0.34], [0, 0, 0], 'clay'), part('ball', [0.5, 0.6, 0.5], [0, 0.34, 0], 'leaf'), part('ball', [0.36, 0.42, 0.36], [0.16, 0.7, 0.05], 'leaf'), part('ball', [0.32, 0.4, 0.32], [-0.14, 0.76, -0.06], 'leaf')] },
+    'floor-lamp': { name: 'Floor lamp', does: 'On when the real lamp is on', model: null, effects: [{ effect: 'warm-glow', at: [0, 1.5, 0] }], parts: [part('cylinder', [0.34, 0.03, 0.34], [0, 0, 0], 'brass'), part('cylinder', [0.03, 1.42, 0.03], [0, 0.03, 0], 'brass'), part('ball', [0.1, 0.12, 0.1], [0, 1.43, 0], 'bulb'), part('shade', [0.46, 0.32, 0.46], [0, 1.35, 0], 'linen')] },
+    sofa: { name: 'Sofa', does: '', model: null, effects: [], parts: [part('box', [2.1, 0.26, 0.92], [0, 0.12, 0], 'wool'), part('box', [2.1, 0.46, 0.24], [0, 0.36, -0.34], 'wool'), part('box', [0.22, 0.28, 0.92], [-1.02, 0.34, 0], 'wool'), part('box', [0.22, 0.28, 0.92], [1.02, 0.34, 0], 'wool'), part('box', [0.88, 0.14, 0.62], [-0.45, 0.38, 0.1], 'wool'), part('box', [0.88, 0.14, 0.62], [0.45, 0.38, 0.1], 'wool'), part('box', [0.42, 0.4, 0.14], [-0.66, 0.5, -0.1], 'pillow', [-14, 12, 0]), ...[-0.95, 0.95].map((x) => part('box', [0.06, 0.12, 0.7], [x, 0, 0], 'oak'))] },
+    table: { name: 'Coffee table', does: '', model: null, effects: [{ effect: 'steam', at: [0.18, 0.46, 0.05] }], parts: [part('cylinder', [0.9, 0.04, 0.9], [0, 0.34, 0], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [-0.25, 0, 0.18], 'oak'), part('cylinder', [0.05, 0.34, 0.05], [0, 0, -0.3], 'oak'), part('cylinder', [0.09, 0.09, 0.09], [0.18, 0.38, 0.05], 'cup')] },
+    rug: { name: 'Rug', does: '', model: null, effects: [], parts: [part('box', [2.6, 0.015, 1.8], [0, 0, 0], 'rug')] },
+    plant: { name: 'Plant', does: 'Says when it wants water', model: null, effects: [], parts: [part('cylinder', [0.34, 0.3, 0.34], [0, 0, 0], 'clay'), part('ball', [0.5, 0.6, 0.5], [0, 0.34, 0], 'leaf'), part('ball', [0.36, 0.42, 0.36], [0.16, 0.7, 0.05], 'leaf'), part('ball', [0.32, 0.4, 0.32], [-0.14, 0.76, -0.06], 'leaf')] },
   },
 };
 const room = (over: Partial<Scene>, ...at: [blueprint: string, x: number, z: number, turn?: number, y?: number][]): string => writeScene({ ...HOME, things: at.map(([blueprint, x, z, turn = 0, y = 0], i) => ({ id: i + 1, blueprint, at: [x, y, z], turn, scale: 1, on: true })), last: at.length, ...over });
@@ -220,6 +221,28 @@ const ROOMS = [
   { name: 'The living room', idea: 'One room up close, as you walk into it.', html: room({}, ...LIVING) },
   { name: 'Seen from above', idea: 'The room without walls, so nothing stands in front of a lamp.', html: room({ room: null }, ...LIVING, ['floor-lamp', 1.75, 0.9]) },
   { name: 'Only the lamps', idea: 'Just what you can switch, big enough to press.', html: room({ room: null }, ['floor-lamp', -0.8, 0], ['floor-lamp', 0, 0], ['floor-lamp', 0.8, 0]) },
+];
+
+/** The same room with models that come with the program, so practice needs no web. */
+const model = (name: string, kit: string, more: Partial<Blueprint> = {}): Blueprint => ({ name, does: '', model: { from: 'kaykit', name: kit, title: name, changed: {} }, parts: [], effects: [], ...more });
+const cartoon = (over: Partial<Scene>, ...at: Parameters<typeof room>[1][]): string => room({
+  style: 'cartoon',
+  materials: { floor: stuff('Honey floor', '#dba86c', { rough: 0.85 }), wall: stuff('Mint wall', '#7fb7a6', { rough: 0.9 }), blanket: stuff('Coral blanket', '#e2705a', { grain: 'cloth', rough: 1 }) },
+  room: { size: [5, 2.4, 4], floor: 'floor', walls: 'wall' },
+  effects: HOME.effects,
+  blueprints: {
+    'floor-lamp': model('Floor lamp', 'lamp_standing', { does: 'On when the real lamp is on', effects: [{ effect: 'warm-glow', at: [0, 1.45, 0] }] }),
+    // a found sofa with a part of our own on it
+    sofa: model('Sofa', 'couch_pillows', { parts: [part('box', [0.5, 0.05, 0.62], [0.35, 0.44, 0.12], 'blanket')] }),
+    table: model('Coffee table', 'table_low'), rug: model('Rug', 'rug_oval_A'), plant: model('Plant', 'cactus_medium_A', { does: 'Says when it wants water' }), chair: model('Armchair', 'armchair_pillows'), frame: model('Picture', 'pictureframe_large_A'),
+  },
+  ...over,
+}, ...at);
+const COSY: Parameters<typeof room>[1][] = [['floor-lamp', -2, -1.5], ['sofa', 0, -1.4], ['rug', 0, 0.15], ['table', 0, 0.15, 0, 0.07], ['plant', 2.05, -1.55], ['chair', -1.75, 0.3, 90], ['frame', 1.5, -1.93, 0, 1.1]];
+const CARTOON = [
+  { name: 'The cosy room', idea: 'Everything you can switch, in a room you want to sit in.', html: cartoon({}, ...COSY) },
+  { name: 'Without walls', idea: 'You see every thing, from every side.', html: cartoon({ room: null }, ...COSY.slice(0, 6)) },
+  { name: 'Only the lamps', idea: 'Just what you can switch, big enough to press.', html: cartoon({ room: null }, ['floor-lamp', -0.8, 0], ['floor-lamp', 0, 0], ['floor-lamp', 0.8, 0]) },
 ];
 
 const LOOPS: [name: string, km: string, time: string, climb: string, path: string][] = [

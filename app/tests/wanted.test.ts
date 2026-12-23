@@ -166,7 +166,7 @@ describe('a kind of the person’s own in the studio', () => {
     const draw = async (w: { own?: unknown; show: (s: object) => Promise<unknown> }) => { seen.push(w.own); await w.show({ letter: 'A', name: 'a', idea: 'b', html: '<!doctype html><body>x</body>' }); };
     const studio = new Studio(folder, draw as never, (async (...x: unknown[]) => { seen.push(x[4]); return []; }) as never, () => {});
     expect(() => studio.make('/p', 'own', 'Bruges')).toThrow('isn’t in your Studio');
-    const id = studio.make('/p', 'own', 'Bruges', undefined, undefined, kind);
+    const id = studio.make('/p', 'own', 'Bruges', undefined, undefined, undefined, kind);
     await expect.poll(() => studio.get(id).state).toBe('ready');
     expect(seen).toEqual([kind, kind]);
     expect(new Studio(folder, draw as never, (async () => []) as never, () => {}).get(id).own).toEqual(kind);

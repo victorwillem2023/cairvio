@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,6 +9,8 @@ import { scanPage } from './scanpage';
 
 /** Where scans go: a talk that is there, or the words for a new one in a project. */
 export interface Into { key: string; name: string }
+/** Tells one place from another on the page of the phone, without saying which it is. */
+const markOf = (into: Into) => createHash('sha256').update(into.key).digest('hex').slice(0, 12);
 /** So many files wait at most until the person sends them along. */
 const MOST = 40;
 /** Without a new scan for this long, the phone has to be asked again. */
@@ -23,7 +25,7 @@ export class ScanDesk {
   private last = 0;
   private readonly waiting = new Map<string, Kept[]>();
   private coming = 0;
-  constructor(private readonly folder: string, private readonly came: (key: string) => void, private readonly now = Date.now) {}
+  constructor(private readonly folder: string, private readonly came: (key: string) => void, private readonly now = Date.now, /** So long an upload may stand still: a phone that is gone says nothing. */ private readonly patience = 60_000) {}
 
   open(into: Into) { this.into = into; this.last = this.now(); }
   close() { this.into = null; }
@@ -56,7 +58,7 @@ export class ScanDesk {
     if (at === '' && req.method === 'GET') {
       if (!into) return say(200, 'Press “Scan with your phone” in Cairvio first, and open this page again.');
       const nonce = randomBytes(16).toString('base64');
-      return say(200, scanPage(nonce, into.name), {
+      return say(200, scanPage(nonce, into.name, markOf(into)), {
         'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY',
         'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       });
@@ -66,10 +68,14 @@ export class ScanDesk {
     const { origin, host } = req.headers;
     if (origin !== `http://${host}` && origin !== `https://${host}`) return no(403, 'Not allowed.');
     if (!into) return no(409, 'Press “Scan with your phone” in Cairvio first, and try again.');
+    // the page says where it goes, and that can have changed since it was opened
+    const said = new URLSearchParams(query), meant = said.get('to');
+    if (meant && meant !== markOf(into)) return no(409, `Cairvio asks for scans for “${into.name}” now. Open this page again to send them there.`);
     const here = this.waiting.get(into.key) ?? [];
     if (here.length + this.coming >= MOST) return no(409, 'Send these along in Cairvio first. After that there is room for more.');
-    const name = new URLSearchParams(query).get('name') ?? '';
+    const name = said.get('name') ?? '';
     this.coming++;
+    req.setTimeout(this.patience, () => req.destroy());
     try {
       const kept = await keepScan(req, join(this.folder, into.key), name, name.replace(/\.\w+$/, '').replace(/[^\w ]/g, '').slice(0, 40) || 'Scan');
       this.last = this.now();

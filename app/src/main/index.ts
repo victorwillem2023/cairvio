@@ -397,7 +397,11 @@ function beginSpike(project: string, question: string, card?: number, title = ca
 /** What the person points at or scanned, to go along with their words: each once, in the folder that this agent may read. */
 function along(id: string, ids: string[]): PointedAt[] {
   // first everything has to be there; only then it is gone from beside the words
-  const all = ids.flatMap((p) => { const at = pointed.get(p); return at ? [at.scan ? { ...at, files: moveTo(at.files, join(notes, id)) } : at] : []; });
+  const asked = ids.flatMap((p) => pointed.get(p) ?? []);
+  // all scans at once, so when one can't go they all stay beside the words
+  const scanned = asked.flatMap((at) => (at.scan ? at.files : []));
+  const moved = scanned.length ? moveTo(scanned, join(notes, id)) : [];
+  const all = asked.map((at) => (at.scan ? { ...at, files: moved.splice(0, at.files.length) } : at));
   for (const at of all) { pointed.delete(at.id); if (at.scan) scans.sent(at.id); }
   return all;
 }
@@ -1120,7 +1124,7 @@ handle('phone-solve', async (id: string, event: string) => {
 });
 /** Tried out with a phone in practice: its address on this computer's network. A live copy never opens a port. */
 const tryAt = demo && !door ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
-const scanWay = new ScanWay(() => win?.webContents.send('scan', null), tryAt);
+const scanWay = new ScanWay((shut) => win?.webContents.send('scan', shut ? 'shut' : null), tryAt ? () => tryAt : undefined);
 const scans = handleScans(handle, {
   folder: join(app.getPath('userData'), 'scans'), forWindow: (p) => forWindow(p)!, tell: () => win?.webContents.send('scan', null), 
   way: demo && !tryAt ? practiceWay() : (desk) => scanWay.open(desk),
@@ -1198,6 +1202,7 @@ function run(): Promise<void> {
     void sweep();
     if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath); // notices need a name
     mkdirSync(notes, { recursive: true });
+    scans.clear();
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),

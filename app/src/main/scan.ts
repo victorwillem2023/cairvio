@@ -21,8 +21,6 @@ interface With {
 }
 
 export function handleScans(handle: Handle, w: With) {
-  // what nobody sent before the program closed can be private, so it doesn't stay behind
-  rmSync(w.folder, { recursive: true, force: true });
   const desk = new ScanDesk(w.folder, () => w.tell());
   const place = (into: ScanInto): Into => ('session' in into
     ? { key: into.session, name: w.session(into.session) }
@@ -37,5 +35,9 @@ export function handleScans(handle: Handle, w: With) {
   }));
   // left out by the person: it can be private, so it doesn't stay behind
   handle('scan-drop', async (id: string) => { shown.delete(id); await Promise.all((desk.gone(id)?.files ?? []).map((f) => rm(f, { force: true }))); });
-  return { sent: (id: string) => { shown.delete(id); desk.gone(id); } };
+  return {
+    /** What nobody sent before the program closed can be private, so it doesn't stay behind. Only for the one program that runs: a second start would throw away what waits in the first. */
+    clear: () => rmSync(w.folder, { recursive: true, force: true }),
+    sent: (id: string) => { shown.delete(id); desk.gone(id); },
+  };
 }

@@ -202,6 +202,23 @@ describe('the studio', () => {
     expect(studio.get(id).rounds).toHaveLength(2);
   });
 
+  it('refuses a change by hand on a version the agent repaired since', async () => {
+    let go = () => {};
+    const { studio } = studioWith(async ({ show }) => {
+      const one = { letter: 'A', name: 'One', idea: 'x' };
+      await show({ ...one, html: page('<p>First</p>') });
+      await new Promise<void>((r) => { go = r; });
+      await show({ ...one, html: page('<p>Repaired</p>') });
+    });
+    const id = studio.make('/p', 'screen', 'Pick a route');
+    await vi.waitFor(() => { expect(studio.get(id).rounds[0]?.versions).toHaveLength(1); });
+    const v = studio.get(id).rounds[0]!.versions[0]!;
+    go();
+    await quiet(studio, id);
+    await expect(studio.edit(id, v.id, page('<p>Mine</p>'), v.stamp)).rejects.toThrow(/just changed/);
+    expect(await studio.html(id, v.id)).toBe(page('<p>Repaired</p>'));
+  });
+
   it('hands the picked drawing over as files, not as words of the person', () => {
     expect(withoutPointed(withDrawing('/work Build it', ['/n/cairvio-pointed/s/drawing-1.html']))).toBe('/work Build it');
   });

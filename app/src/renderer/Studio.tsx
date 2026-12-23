@@ -200,8 +200,9 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
   /** How often each page was read again, because the other one was changed. */
   const [reads, setReads] = useState([0, 0]);
   const notes = d.notes.filter((n) => n.version === v.id);
-  const now = useRef({ part, dark, notes });
-  now.current = { part, dark, notes };
+  // the pages are made anew with each stamp, so this is always the version they were read from
+  const now = useRef({ part, dark, notes, stamp: v.stamp });
+  now.current = { part, dark, notes, stamp: v.stamp };
 
   useLayoutEffect(() => {
     const el = room.current!;
@@ -230,7 +231,7 @@ function Touch({ d, v, dark, sun, on, drawing, onTrouble }: { d: Drawing; v: Ver
         setPart(m.part);
         send(1 - i, { do: 'pick', at: m.part?.at ?? null });
       } else if (m.cairvio === 'html') {
-        cairvio.studio.edit(d.id, v.id, m.html).then(() => setReads((r) => r.map((n, j) => (j === i ? n : n + 1))), (err) => onTrouble(said(err)));
+        cairvio.studio.edit(d.id, v.id, m.html, now.current.stamp).then(() => setReads((r) => r.map((n, j) => (j === i ? n : n + 1))), (err) => onTrouble(said(err)));
       }
     };
     window.addEventListener('message', hear);

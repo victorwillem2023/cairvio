@@ -1,8 +1,9 @@
 // `cairvio computer`: the stop points and skill shortcuts live once on this computer, in each agent's own folder, instead of in
 // every project. The hooks run in any folder and let everything through outside a Cairvio project.
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { ADAPTERS, withoutCairvioHooks } from './integrations/index.mjs';
 import { installThinSkills, listSkills, personalSkillFiles, THIN_MARKER } from './skills.mjs';
 import { knownModuleNames } from './modules.mjs';
@@ -167,6 +168,28 @@ function remember(home, agents, off) {
   else if (now.join() !== was.join()) save(takenOffFile(home), `${JSON.stringify(now)}\n`);
 }
 
+/**
+ * The `cairvio` commands on the path that answer these hooks with an error, such as an old one from npm. Whichever stands first where an
+ * agent runs gets the hooks, and an error there holds every message and every step. `first`: here that one is the first.
+ */
+export function wrongOnPath(agents, env = process.env) {
+  const windows = process.platform === 'win32';
+  const path = Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '';
+  const runs = f => { try { accessSync(f, constants.X_OK); return statSync(f).isFile(); } catch { return false; } };
+  const files = path.split(delimiter).map(dir => dir.replace(/^"(.*)"$/, '$1')).filter(isAbsolute).map(dir => join(dir, windows ? 'cairvio.cmd' : 'cairvio')).filter(runs);
+  // about a folder without a project, where the hooks let everything through; Antigravity's has to say so
+  const cwd = dirname(resolve(homedir()));
+  const asks = [['--tool', { session_id: 'cairvio-computer', cwd, tool_input: { command: 'cairvio --version' } }]];
+  if (agents.includes('antigravity')) asks.push(['--agy-tool', { conversationId: 'cairvio-computer', cwd, toolCall: { name: 'run_command', args: { CommandLine: 'cairvio --version' } } }]);
+  const wrong = file => asks.some(([mode, event]) => {
+    const r = spawnSync(`"${file}" stop-points --everywhere ${mode}`, { cwd: homedir(), env, input: JSON.stringify(event), encoding: 'utf8', windowsHide: true, shell: true, timeout: 30_000 });
+    return !r.error && (r.status !== 0 || (mode === '--agy-tool' && !r.stdout.includes('"allow"')));
+  });
+  return [...new Set(files)].map((file, i) => ({ file, first: i === 0 })).filter(f => wrong(f.file));
+}
+const TAKE_AWAY = 'Take it away (npm uninstall -g cairvio, when it came from npm)';
+const inTheWay = file => `Another Cairvio stands first on the path and gives an error on the stop points: ${file}. It would hold every message to your agents. ${TAKE_AWAY}, or open a new terminal if you just installed this one.`;
+
 const USAGE = 'Usage: cairvio computer [--agents claude,codex,opencode,antigravity,pi] [--no-skills] [--check | --remove] [--dry-run] [--json]';
 
 export function runComputerCli(args, context) {
@@ -191,13 +214,17 @@ export function runComputerCli(args, context) {
   const agents = opts.agents ?? COMPUTER_AGENTS.filter(a => existsSync(PLACES[a].folder(process.env)));
   if (!agents.length) throw Error(`No agent found on this computer. Name one: cairvio computer --agents ${COMPUTER_AGENTS.join(',')}`);
   const { runtimeRoot, home } = context;
+  const wrong = opts.remove ? [] : wrongOnPath(agents);
+  const first = wrong.find(f => f.first)?.file;
+  for (const { file } of wrong.filter(f => !f.first)) console.error(`Note: there is another Cairvio on the path that gives an error on the stop points: ${file}. A program where that one comes first gets no message through. ${TAKE_AWAY}.`);
   if (opts.check) {
-    const problems = computerProblems(agents, runtimeRoot);
+    const problems = [...(first ? [inTheWay(first)] : []), ...computerProblems(agents, runtimeRoot)];
     if (opts.json) console.log(JSON.stringify({ agents, problems }, null, 2));
     else console.log(problems.length ? problems.join('\n') : `Stop points are in place for ${agents.join(', ')}.`);
     if (problems.length) process.exitCode = 1;
     return;
   }
+  if (first) throw Error(`${inTheWay(first)} Nothing was changed.`);
   const what = { agents, runtimeRoot, home, skills: opts.skills, dryRun: opts.dryRun };
   const done = opts.remove ? removeFromComputer(what) : installOnComputer(what);
   if (!opts.dryRun && !opts.leaving) remember(home, agents, opts.remove);

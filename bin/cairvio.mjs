@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Opt-in source prototype. Each invocation runs one local command.
 import { spawnSync } from 'node:child_process';
+import { readFileSync, writeSync } from 'node:fs';
 import { version, runtimeRoot, createContext, readProject } from '../src/project.mjs';
 import { formatHelp, resolveCommand } from '../src/commands.mjs';
 import { newerMainPin, resolveRuntime } from '../src/versions.mjs';
@@ -141,6 +142,17 @@ async function main(rawArgs) {
     if (verb === 'doctor' && !rest.length) {
       process.chdir(context.projectRoot);
       return (await import('../src/runtime.mjs')).doctor(context, project);
+    }
+    // What the person says is noted by this version then, and goes on to the agent with the reason. Held back, all they see is
+    // silence. The agent's steps are still refused, by the same error.
+    if (verb === 'stop-points' && ['--prompt', '--codex'].includes(rest[0])) {
+      event ??= readFileSync(0, 'utf8');
+      if (rest[0] === '--prompt' || JSON.parse(event)?.hook_event_name === 'UserPromptSubmit') {
+        process.chdir(context.projectRoot);
+        const { hookEvent } = await import('../src/hook-event.mjs');
+        writeSync(1, `Cairvio refuses your steps in this project for now. ${err.message}\nTell the person this in your answer.\n`);
+        return hookEvent(rest[0], context, event);
+      }
     }
     throw err;
   }

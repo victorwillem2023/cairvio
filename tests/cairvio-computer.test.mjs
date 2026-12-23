@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { runtimeRoot } from '../src/project.mjs';
 
@@ -17,6 +17,9 @@ function computer(t) {
   const env = { ...process.env, HOME: home, USERPROFILE: home, CAIRVIO_HOME: join(home, '.cairvio'), GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig') };
   for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_CONFIG_GLOBAL') delete env[k];
   for (const k of ['CI', 'NODE_TEST_CONTEXT', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'PI_CODING_AGENT_DIR', 'XDG_CONFIG_HOME']) delete env[k];
+  // a Cairvio that is installed on this machine has no say here
+  const path = Object.keys(env).find(k => k.toUpperCase() === 'PATH');
+  env[path] = env[path].split(delimiter).filter(d => !existsSync(join(d, 'cairvio')) && !existsSync(join(d, 'cairvio.cmd'))).join(delimiter);
   const app = join(dir, 'app');
   const other = join(dir, 'other');
   for (const d of [home, join(app, 'src'), other]) mkdirSync(d, { recursive: true });
@@ -30,7 +33,7 @@ function computer(t) {
   const tool = (cwd, command, at = cwd) => run(at, ['stop-points', '--everywhere', '--tool'], JSON.stringify({ session_id: 's', cwd, tool_input: { command } }));
   const edit = (cwd, file) => run(cwd, ['stop-points', '--everywhere', '--edit'], JSON.stringify({ session_id: 's', cwd, tool_input: { file_path: file } }));
   const claude = join(home, '.claude/settings.json');
-  return { dir, home, app, other, git, run, ok, commit, tool, edit, claude };
+  return { dir, home, env, app, other, git, run, ok, commit, tool, edit, claude };
 }
 
 test('what you took off this computer is remembered, and what the program takes along when it goes is not', t => {
@@ -359,4 +362,68 @@ test('a commit message that looks like a patch does not hide which project it go
   ok(app, 'init', '--agents', 'claude');
   commit();
   assert.equal(tool(other, `git -C ${app} commit -m 'x\n*** Update File: mine.ts\n'`).status, 2);
+});
+
+test("in a project whose version isn't installed, what you say is noted and reaches the agent, which hears why its steps are refused", t => {
+  const { app, ok, commit, run } = computer(t);
+  ok(app, 'init', '--agents', 'claude,codex');
+  commit();
+  const config = join(app, 'cairvio.json');
+  const good = readFileSync(config, 'utf8');
+  const missing = JSON.stringify({ ...JSON.parse(good), version: '9.9.9' });
+  for (const flags of [['--everywhere'], []]) {
+    const hook = (mode, more) => run(app, ['stop-points', ...flags, mode], JSON.stringify({ session_id: 's', cwd: app, ...more }));
+    const ways = {
+      claude: [prompt => hook('--prompt', { prompt }), command => hook('--tool', { tool_input: { command } })],
+      codex: [prompt => hook('--codex', { hook_event_name: 'UserPromptSubmit', prompt }), command => hook('--codex', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } })],
+    };
+    for (const [say, step] of Object.values(ways)) {
+      writeFileSync(config, good);
+      assert.deepEqual([say('done').status, say('done').stdout], [0, '']);
+      assert.equal(step('git commit -m x').status, 0);
+      writeFileSync(config, missing);
+      const r = say('wait');
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /refuses your steps.*9\.9\.9/);
+      assert.equal(step('git status').status, 2);
+      assert.equal(hook('--edit', { tool_input: { file_path: 'a.ts' } }).status, 2);
+      writeFileSync(config, good);
+      assert.equal(step('git commit -m x').status, 2, 'the "wait" took back the "done"');
+    }
+  }
+});
+
+test('a Cairvio on the path that does not know the hooks keeps them off when it stands first, and is named when it stands later', t => {
+  const { home, dir, env, run, claude } = computer(t);
+  const noProgram = join(dir, 'code'), old = join(dir, 'npm'), now = join(dir, 'now'), early = join(dir, 'early');
+  // a folder of that name is no program, and what stands behind a relative path differs from place to place
+  for (const name of ['cairvio', 'cairvio.cmd']) mkdirSync(join(noProgram, name), { recursive: true });
+  const put = (folder, script) => {
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'cairvio'), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`, { mode: 0o755 });
+    writeFileSync(join(folder, 'cairvio.cmd'), `@"${process.execPath}" "${script}" %*\r\n`);
+  };
+  const script = (name, code) => { writeFileSync(join(dir, name), code); return join(dir, name); };
+  put(now, bin);
+  put(old, script('old.cjs', "if (process.argv.includes('--everywhere')) { console.error('Unsupported prototype arguments'); process.exit(2); }"));
+  put(early, script('early.cjs', '')); // knows the hooks, but gives Antigravity no answer
+  const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH');
+  const go = (folders, agents, ...more) => run(dir, ['computer', '--agents', agents, '--no-skills', ...more], undefined, { [key]: [noProgram, './npm', ...folders, env[key]].join(delimiter) });
+
+  const r = go([old, now], 'claude,codex');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Another Cairvio stands first/);
+  assert.ok(r.stderr.includes(old));
+  assert.equal(go([old, now], 'claude', '--dry-run').status, 1);
+  assert.equal(go([early], 'antigravity').status, 1);
+  assert.equal(existsSync(claude) || existsSync(join(home, '.codex/hooks.json')) || existsSync(join(home, '.gemini/config/hooks.json')), false);
+
+  const quiet = go([now], 'claude,antigravity');
+  assert.deepEqual([quiet.status, quiet.stderr], [0, '']);
+  const later = go([now, old], 'claude,antigravity');
+  assert.equal(later.status, 0);
+  assert.ok(later.stderr.startsWith('Note: ') && later.stderr.includes(old));
+  assert.equal(go([now, old], 'claude', '--check').status, 0);
+  assert.equal(go([old, now], 'claude', '--check').status, 1);
+  assert.equal(go([old, now], 'claude,antigravity', '--remove').status, 0, 'taking them off always works');
 });

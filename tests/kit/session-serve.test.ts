@@ -3,6 +3,7 @@
 // instead. Runs in throwaway repos (workflow/tests/session-repo.ts), on a port picked free here.
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -58,6 +59,34 @@ describe('serving a session for the owner to try', () => {
     const again = run(r, '--serve', 'a');
     assert.ok(again.ok, again.out);
     assert.match(again.out, /runs already/);
+  });
+
+  it('--rest ends what --serve started, and --serve brings it back; a server it did not start, or one on a copy, stays', async () => {
+    const r = await withDev(true);
+    const url = `http://127.0.0.1:${portOf(r)}`, up = () => fetch(url).then(() => true, () => false);
+    assert.match(run(r, '--rest', 'a').out, /Left running: --serve did not start it/);
+    assert.ok(run(r, '--serve', 'a').ok);
+    const out = run(r, '--rest', 'a');
+    assert.match(out.out, /^The dev server of a rests\.$/m);
+    assert.equal(await up(), false);
+    assert.match(run(r, '--serve', 'a').out, new RegExp(`The dev server runs: ${url}`));
+    assert.match(run(r, '--rest', 'a').out, /rests/);
+    // what the person starts there themselves later is theirs, also after one of --serve that crashed
+    assert.ok(run(r, '--serve', 'a').ok);
+    process.kill(Number(readFileSync(pids.at(-1)!, 'utf8')), 'SIGKILL');
+    while (await up()) await new Promise((ok) => setTimeout(ok, 50));
+    const own = spawn(process.execPath, ['server.cjs', pids.at(-1)!], { cwd: r.wt('a'), stdio: 'ignore' });
+    while (!(await up())) await new Promise((ok) => setTimeout(ok, 50));
+    assert.match(run(r, '--rest', 'a').out, /Left running/);
+    assert.equal(await up(), true);
+    own.kill();
+    while (await up()) await new Promise((ok) => setTimeout(ok, 50));
+    mkdirSync(join(r.main, 'data'));
+    const copy = run(r, '--serve', 'a', '--copy-data');
+    rmSync(join(r.main, 'data'), { recursive: true });
+    assert.ok(copy.ok, copy.out);
+    assert.match(run(r, '--rest', 'a').out, /Left running: it was started with/);
+    assert.equal(await up(), true);
   });
 
   it('--copy-data: the server runs on a copy of the main folder\'s data, which goes when the session is removed', async () => {

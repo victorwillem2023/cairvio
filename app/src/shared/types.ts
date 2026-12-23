@@ -526,7 +526,7 @@ export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 
 export interface Inside { state: InsideFact[]; actions: { nth: number; id: string; name: string; on?: boolean }[]; bad?: string }
 
 /** What came of opening the app. `start`: Cairvio can start it for this session. */
-export type Opened = { ok: true } | { ok: false; start: boolean; why?: string };
+export type Opened = { ok: true } | { ok: false; start: boolean; why?: string; /** Cairvio put it to sleep, so it starts again without a press. */ asleep?: true };
 
 export type Item =
   | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];

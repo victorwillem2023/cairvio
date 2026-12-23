@@ -44,6 +44,7 @@
 //   node workflow/scripts/session.mjs --serve <topic> [--lan] [--copy-data]  start the session's dev server in the background and wait until its link answers (for
 //                                               the owner's check); it starts with the folder's .env deciding, never a PORT left set in the shell. --lan: also
 //                                               on the Wi-Fi, for a phone (prints the address); --copy-data: on a copy of the real data. Both end when it is stopped
+//   node workflow/scripts/session.mjs --rest <topic>     end the server --serve started, until --serve is asked again (Cairvio's window does this when nobody uses it)
 //   node workflow/scripts/session.mjs --catch-up <topic> bring main into a session mid-build (main's fixes come in). Work main also changed is saved first as a checkpoint
 //                                               on the session's own branch; a clash is left open in the folder, named, and the same command goes on once it is settled
 //   node workflow/scripts/session.mjs --handover <topic> before the owner tries it: main comes in (as --catch-up) and the cards wait for the check
@@ -64,7 +65,7 @@ import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'no
 import { basename, dirname, join, resolve } from 'node:path';
 import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
 import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, hasOrigin, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
-import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
+import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { restServer, serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
 
 async function make(topic, card, on, start, anyway, approved = false, security = false) {
@@ -361,6 +362,7 @@ try {
   }
   else if (a === '--connect') connect(b);
   else if (a === '--serve' && b) await serve(b, { lan: has('--lan'), copyData: has('--copy-data'), phone: has('--phone'), noUiLoop: has('--no-ui-loop') });
+  else if (a === '--rest' && b) await restServer(b);
   else if (a === '--catch-up' && b) catchUpSession(b);
   else if (a === '--handover' && b) await handover(b);
   else if (a === '--push') push({ noChecks: has('--no-checks') });

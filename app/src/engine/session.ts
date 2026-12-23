@@ -6,6 +6,7 @@ import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserM
 import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
 import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
+import { serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { askFrom } from './ask';
@@ -173,11 +174,14 @@ interface Run {
   inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null;
   /** When something last came from it or went to it. */ heard: number;
   /** It is in the middle of something, also when it began that by itself. */ turn: boolean;
-  /** Something of it still runs beside the talk, and would end with it. */ behind: boolean;
+  /** What still runs beside the talk and would end with it. */ aside: string[];
+  /** Its commands by the step that ran them, and the tasks that only keep an app running, with the folder each went to. A task is in the first list before it says which step began it. */ commands: Map<string, string>; servers: Map<string, string | undefined>;
   /** It only makes a plan. Started again, it wouldn't know that anymore. */ planning: boolean;
 }
 /** So many answers about steps stay with a session. */
 const MOST_ANSWERED = 300;
+/** Something else than an app runs beside the talk. */
+const behind = (run: Run) => run.aside.some((t) => !run.servers.has(t));
 interface Pending { /** The step it is for. */ step?: string;
   tool: string;
   input: Record<string, unknown>;
@@ -519,16 +523,21 @@ export class Session {
   }
 
   /** Its agent is in the middle of something, or waits for an answer in the middle of it. */
-  get busy(): boolean { return this.info.state === 'working' || this.pending.length > 0 || Boolean(this.run?.turn || this.run?.behind); }
+  get busy(): boolean { return this.info.state === 'working' || this.pending.length > 0 || Boolean(this.run && (this.run.turn || behind(this.run))); }
 
   /** Since when its agent has nothing to do; null when there is none, or when stopping it would break something off. */
   get idleSince(): number | null {
     const { run } = this;
     // only Claude says what it still has running beside the talk; of the others nobody would know what ends with them
     if ((this.info.agent ?? 'claude') !== 'claude') return null;
-    if (!run?.query || !this.info.agentId || run.turn || run.behind || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing || this.underway.size || this.afterStop) return null;
+    if (!run?.query || !this.info.agentId || run.turn || behind(run) || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing || this.underway.size || this.afterStop) return null;
     return run.heard;
   }
+
+  /** Its agent keeps an app running, which ends with it: the folders it went to for that, where it said one. */
+  get serving(): (string | undefined)[] { const { run } = this; return run ? run.aside.flatMap((t) => (run.servers.has(t) ? [run.servers.get(t)] : [])) : []; }
+  /** Until the agent that was put to sleep is gone, with what it kept running. */
+  get ending(): Promise<void> | undefined { return this.leaving?.gone; }
 
   /** Lets the agent's program end by itself. The talk stays as it is, and the next words start it again where it was. */
   sleep() {
@@ -1469,7 +1478,7 @@ export class Session {
   }
 
   private start(): Run {
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, behind: false, planning: false };
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), planning: false };
     this.behind.clear();
     this.following = this.follow(run);
     return run;
@@ -1537,9 +1546,10 @@ export class Session {
     run.heard = this.now();
     if (m.type === 'result') run.turn = false;
     else if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) run.turn = true;
-    else if (m.type === 'system' && m.subtype === 'background_tasks_changed') run.behind = m.tasks.some((t) => !t.ambient);
+    else if (m.type === 'system' && m.subtype === 'task_started') { const app = serves(run.commands.get(m.tool_use_id ?? '') ?? ''); if (app) run.servers.set(m.task_id, app.at); }
+    else if (m.type === 'system' && m.subtype === 'background_tasks_changed') run.aside = m.tasks.filter((t) => !t.ambient).map((t) => t.task_id);
     if (m.type !== 'assistant') return;
-    for (const b of m.message.content) if (b.type === 'tool_use') { if (ALARMS.has(b.name)) this.info.alarm = true; else if (b.name === 'EnterPlanMode') run.planning = true; }
+    for (const b of m.message.content) if (b.type === 'tool_use') { const { command } = (b.input ?? {}) as { command?: unknown }; if (typeof command === 'string') run.commands.set(b.id, command); if (ALARMS.has(b.name)) this.info.alarm = true; else if (b.name === 'EnterPlanMode') run.planning = true; }
   }
 
   private take(m: SDKMessage) {

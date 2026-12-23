@@ -211,6 +211,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   minutes, or sooner when more than three wait, and the next words start it again in the same conversation. An app of a "Change it live" talk
   ends ten minutes after nobody needs it, and comes back at the same address. An agent that works, waits for an answer in the middle of
   something, runs something beside the talk or set itself an alarm stays, and so does the session on the screen. The other agents stay too: they don't say what they still have running.
+  The localhost app of a work card ends after half an hour in which nobody used it: not shown here, no browser connected to it, and no agent
+  at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
+  running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

@@ -234,6 +234,8 @@ export class Workshop {
     }
   }
 
+  /** An app that ran elsewhere on this port comes back there when it is started here. */
+  placed(id: string, port: number) { const r = this.all.get(id); if (!r || r.over) this.all.set(id, { since: 0, port, said: '', url: null, over: true, sure: true, starting: Promise.resolve({ why: END }) }); }
   /** Whether one is there that was started here. */
   has(id: string): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over); }
   stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }

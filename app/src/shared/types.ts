@@ -1,4 +1,6 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { PhoneOpened, PhoneState } from './phone';
+import type { Play } from './played';
 
 import type { StormApi } from './storm';
 
@@ -993,6 +995,22 @@ export interface Api {
     make(session: string): Promise<string | null>;
     /** Closes this program and opens the installer of the new one. */
     install(session: string): Promise<void>;
+  };
+  /** The app that is open beside the timeline, on the person's phone. */
+  phone: {
+    open(session: string): Promise<PhoneOpened>;
+    /** Whether there is an Expo app in this session. That can go to a phone without being open here. */
+    expo(session: string): Promise<boolean>;
+    stop(): Promise<void>;
+    clear(): Promise<void>;
+    /** Plays a location to the app on the phone, only while it is opened through Cairvio. */
+    play(session: string, what: Play): Promise<void>;
+    /** The routes (GPX files) in the project. */
+    routes(session: string): Promise<string[]>;
+    /** Hands what went wrong on the phone to the agent of this session. It comes back to go with the next message when the agent is busy or waits for an answer. */
+    solve(session: string, event: string): Promise<Pointed | null>;
+    /** Null once it is off again. */
+    onState(cb: (s: PhoneState | null) => void): () => void;
   };
   onView(cb: (view: SessionView) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;

@@ -36,6 +36,8 @@ import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
 import { aboutApp, dreamer, StormShelf } from '../engine/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
+import { findExpo } from '../engine/expo';
+import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
@@ -80,6 +82,8 @@ import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { peekAt } from './peek';
 import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
+import { Phone, routesOf } from './phone';
+import type { Play } from '../shared/played';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
@@ -98,6 +102,7 @@ const door = demo && process.connected ? new Door() : null;
 
 let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
+const phone = new Phone((s) => win?.webContents.send('phone', s ? { ...s, qr: qrOf(s.url) } : null));
 /** This repo's own Cairvio. The exe has a copy of it beside it. */
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
 // practice has plugins and a board of its own, in a folder that goes away with it
@@ -753,7 +758,7 @@ handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(kn
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
 handle('begin', (what: Begin) => begin(what));
-const shop = new Workshop(cleanEnv);
+const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
 const EARLIER = join(app.getPath('userData'), 'earlier');
 const beside = handleBeside(handle, {
@@ -821,16 +826,20 @@ handle('spike-drop', async (id: string) => {
   const { s, spike, topic } = await learnedIn(id);
   if (s.info.state === 'working') return 'It is still working. Wait until it stops.';
   // the page of the try-out is served from the folder that goes
-  if (wanted === id) { wanted = null; live?.close(); }
+  if (wanted === id) { wanted = null; live?.close(); await phone.close(); }
   const why = await (demo ? practiceDrop : (project: string, x: string) => dropSpike(program, project, x, spike.place))(mayChange(s.info.project), topic);
   if (why === null) s.cleared();
   return why;
 });
-handle('say', async (id: string, text: string, ids: string[]) => {
+/** What the person says or presses, with what goes along while an app is open beside the talk. */
+async function say(id: string, text: string, found: PointedAt[]) {
   const s = sessionOf(id);
   const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
-  s.say(text, ids.flatMap((p) => pointed.get(p) ?? []), false, files);
+  s.say(text, found, false, files);
+}
+handle('say', async (id: string, text: string, ids: string[]) => {
+  await say(id, text, ids.flatMap((p) => pointed.get(p) ?? []));
   for (const p of ids) pointed.delete(p);
 });
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
@@ -875,15 +884,18 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     if (!at || !(await answers(at))) continue;
     // an answer can take a while, and the person may have gone to another session by then
     if (!live || wanted !== id || nth !== asks) break;
+    phone.follow(at);
     void live.open(at, project, join(notes, id));
     return { ok: true };
   }
+  if (wanted === id && nth === asks) phone.follow(null);
   return { ok: false, start: Boolean(s.topic) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
-handle('app-open', (id: string, at?: string) => { wanted = id; return openApp(id, ++asks, pageAt(at)); });
+handle('app-open', (id: string, at?: string) => { if (wanted !== id) void phone.close(); wanted = id; return openApp(id, ++asks, pageAt(at)); });
 handle('app-show', async (project: string, at?: string): Promise<Opened> => {
   const from = known(project);
+  if (wanted !== from) void phone.close();
   wanted = from;
   const nth = ++asks;
   const env = await readFile(join(from, '.env'), 'utf8').catch(() => '');
@@ -948,7 +960,7 @@ handle('app-film', async (id: string, n: number): Promise<string[]> => {
 });
 handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
 handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
-handle('app-close', () => { wanted = null; testing?.stop.abort('Your app was closed halfway.'); live?.close(); });
+handle('app-close', () => { wanted = null; testing?.stop.abort('Your app was closed halfway.'); live?.close(); return phone.close(); });
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());
@@ -964,6 +976,34 @@ handle('app-faults', async () => forWindow(await live?.faults()));
 handle('app-inside', () => live?.inside() ?? null);
 handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);
 handle('app-moment', async () => forWindow(await live?.moment()));
+async function expoOf(id: string) {
+  const s = sessionOf(id);
+  return findExpo(s.info.beside?.folder || (s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project);
+}
+handle('phone-expo', async (id: string) => Boolean(await expoOf(id)));
+handle('phone-open', async (id: string) => {
+  // the page of a live copy can be reached without its window, and nothing but a press there may open a port
+  if (door) return { ok: false, why: 'failed', detail: 'This is a live copy of Cairvio, and it stays on this computer.' };
+  const s = sessionOf(id), address = demo ? process.env.CAIRVIO_PHONE_ADDRESS : undefined;
+  const { turn } = phone, expo = await expoOf(id);
+  if (turn !== phone.turn) return { ok: false, why: 'failed' };
+  // a project can have a site and an Expo app side by side: then what is open here goes to the phone
+  const at = wanted === id ? live?.at ?? null : null;
+  const opened = expo && (expo.whole || !at) ? await phone.openExpo(expo.folder, address) : await phone.open(at, s.info.project, s.topic ?? null, address);
+  return opened.ok ? { ...opened, state: { ...opened.state, qr: qrOf(opened.state.url) } } : opened;
+});
+handle('phone-stop', () => phone.close());
+handle('phone-clear', () => phone.clear());
+handle('phone-play', (id: string, what: Play) => phone.play(what, sessionOf(id).info.project));
+handle('phone-routes', (id: string) => routesOf(sessionOf(id).info.project));
+handle('phone-solve', async (id: string, event: string) => {
+  const s = sessionOf(id), found = await phone.note(String(event), join(notes, id));
+  if (!found) throw Error('That is gone from the list.');
+  // a question that waits for an answer, or work under way, is not swept aside for this
+  if (s.info.state !== 'quiet') return forWindow(found);
+  await say(id, 'Something went wrong in the app on my phone. Find out why, and fix it.', [found]);
+  return null;
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -976,12 +1016,15 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => win?.flashFrame(false));
-  win.on('closed', () => { win = null; live = null; });
+  win.on('closed', () => { win = null; live = null; void phone.close(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // a window that starts again knows nothing of a phone, and nobody could press Stop
+  win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) void phone.close(); });
+  win.webContents.on('render-process-gone', () => void phone.close());
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));

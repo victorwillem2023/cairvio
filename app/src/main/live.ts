@@ -210,6 +210,12 @@ export class LiveApp {
 
   /** The address the app was opened at, which answered then. */
   get opened(): string | null { return this.view ? this.url : null; }
+  /** The page of the app that is open now. A page can lead to another program on this computer, and that is not the app. */
+  get at(): string | null {
+    const { opened } = this, page = this.view?.webContents;
+    const now = page && !page.isDestroyed() ? localAddress(page.getURL()) : null;
+    return opened && now && new URL(now).origin === new URL(opened).origin ? now : opened;
+  }
 
   /** What the app shows now, when that is the page behind this link. */
   async pictureOf(link: string): Promise<{ title: string; shot: Electron.NativeImage } | null> {

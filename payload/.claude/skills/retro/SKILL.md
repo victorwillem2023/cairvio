@@ -17,7 +17,8 @@ Weekly, in a fresh main-folder chat. Read the numbers and ask.
 - `npm run cost`: give this week's total AI use and costliest command in one line.
 - `npm run cost -- --by-kit`: pass on a line only when it ends in "% more" or "% less" (a kit update changed a command's cost).
   The same for *The last 14 days against the 14 before* in `npm run retro`: only the lines that end in "(moved)".
-- **Monthly** run `npm run coverage`. Give the figure and offer a card for the top untested rule.
+- **Monthly** run `cairvio gate --stops`: name a check that takes minutes and never stopped anything; dropping it is the owner's choice.
+  Run `npm run coverage`. Give the figure and offer a card for the top untested rule.
   Run `node workflow/tools/usage.mjs`. Offer one unobserved module for review if data exists. Mention the Claude-only coverage.
 
 Use up to four lines for trends. Leave numbers in the figure or cost line. Explain what changed and why it matters once. No praise, no blame.
@@ -73,5 +74,3 @@ Only for `project.audience` team or customers:
 
 Write three lines at the top of `docs/PRODUCT.md`, *What we learned*, when the week taught something about the product. A
 lesson about the workflow goes through `/lesson` instead. Commit only when the owner says so ("Docs: the retro of week <n>").
-
-**This project's own**: when `.claude/project/retro.md` exists, read it before you start: it holds this project's own steps and rules for /retro, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

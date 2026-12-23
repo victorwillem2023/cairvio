@@ -61,5 +61,3 @@ Report the files changed and the changed lines (`git diff`), and that the next `
 (`commits.notes`):
 - as their own commit, after the quick gate (`node workflow/scripts/session.mjs --commit-notes`, which the owner can also run now);
 - or with the feature's commit.
-
-**This project's own**: when `.claude/project/docs.md` exists, read it before you start: it holds this project's own steps and rules for /docs, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

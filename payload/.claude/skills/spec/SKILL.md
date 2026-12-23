@@ -41,5 +41,3 @@ On the owner's yes, save the approved plan to the GitHub card:
 `npm run board -- --plan-save <n> --touches "<files>" --approved --text "<concise plan>"` (or `--body-file <file>`), and move the card to *Ready* (`npm run board -- --move <n> "Ready"`). If saving a draft before approval, omit `--approved` and leave the card in its current column.
 
 Tell the owner they can start it anytime with `/work <n>` (or `/build <topic>` to resume in its own chat).
-
-**This project's own**: when `.claude/project/spec.md` exists, read it before you start; it never overrides the owner's yes, "done", the gate, or a sign-off.

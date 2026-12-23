@@ -25,15 +25,21 @@ function project(t) {
 
 test('the skills read this project\'s own steps from .cairvio/project when it keeps them there', t => {
   const { dir, git, put, cairvio } = project(t);
-  assert.match(cairvio('skill', 'show', 'spec').stdout, /`\.claude\/project\/spec\.md`/);
+  const ownLine = (name, at = dir) => /\*\*This project's own\*\*: read `([^`]+)`/.exec(cairvio('--project', at, 'skill', 'show', name).stdout)?.[1];
+  assert.equal(ownLine('spec'), undefined, 'no steps of its own: not a word about them');
+  put('.claude/project/spec.md', 'Name the route.');
+  assert.equal(ownLine('spec'), '.claude/project/spec.md');
+  assert.equal(ownLine('ship'), undefined);
+  assert.doesNotMatch(cairvio('skill', 'show', 'spec', '--file', 'when.md').stdout, /This project's own/);
   put('.cairvio/project/review.md', 'Mind the maps.');
-  const shown = cairvio('skill', 'show', 'spec').stdout;
-  assert.match(shown, /`\.cairvio\/project\/spec\.md`/);
-  assert.doesNotMatch(shown, /\.claude\/project/);
+  put('.cairvio/project/spec.md', 'Name the route.');
+  assert.equal(ownLine('spec'), '.cairvio/project/spec.md');
   put('.claude/project/ship.md', 'Not moved yet.');
-  assert.match(cairvio('skill', 'show', 'ship').stdout, /`\.claude\/project\/ship\.md`/);
+  assert.equal(ownLine('ship'), '.claude/project/ship.md');
   put('packages/web/cairvio.json', readFileSync(join(dir, 'cairvio.json'), 'utf8')); // its own project, with steps of its own
-  assert.match(cairvio('--project', join(dir, 'packages/web'), 'skill', 'show', 'spec').stdout, /`\.claude\/project\/spec\.md`/);
+  assert.equal(ownLine('spec', join(dir, 'packages/web')), undefined);
+  put('packages/web/.claude/project/spec.md', 'Of its own.');
+  assert.equal(ownLine('spec', join(dir, 'packages/web')), '.claude/project/spec.md');
   git('add', '-A'); git('commit', '-qm', 'x');
   const tree = git('rev-parse', 'HEAD^{tree}').trim();
   assert.match(JSON.stringify(reviewInput(dir, { base: tree, tree, plans: [] })), /Mind the maps/);

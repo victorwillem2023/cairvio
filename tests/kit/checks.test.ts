@@ -1,7 +1,7 @@
 // The project's own gate steps (workflow/tools/lib/checks.mjs) and the secret scan (lib/secrets.mjs).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { dueChecks, missingPartners } from '../../payload/workflow/tools/lib/checks.mjs';
+import { dueChecks, missingPartners, touchesApp } from '../../payload/workflow/tools/lib/checks.mjs';
 import { secretsIn, envFiles } from '../../payload/workflow/tools/lib/secrets.mjs';
 
 describe('the project\'s own checks', () => {
@@ -17,8 +17,20 @@ describe('the project\'s own checks', () => {
     assert.equal(dueChecks([audit], [], true)[0].due, true);
     const starts = { name: 'starts', command: 'node workflow/tools/starts.mjs', when: ['src/server/**'], ship: true };
     assert.equal(dueChecks([starts], ['docs/a.md'])[0].due, false);
-    assert.equal(dueChecks([starts], ['docs/a.md'], false, true)[0].due, true, 'a ship check runs at gate:ship whatever changed');
+    assert.equal(dueChecks([starts], ['src/core/a.ts'], false, true)[0].due, true, 'a ship check runs at gate:ship, also where `when` does not match');
+    assert.deepEqual(dueChecks([starts], ['docs/a.md'], false, true, false).map((c) => [c.due, c.why]), [[false, 'only docs, notes or tests changed']]);
+    assert.equal(dueChecks([starts], ['src/server/README.md'], false, true, false)[0].due, true, 'its own `when` still counts');
+    assert.equal(dueChecks([starts], ['docs/a.md'], true, true, false)[0].due, true, '--all runs it');
     assert.equal(dueChecks([audit], [], false, true)[0].due, false, 'gate:ship alone is not --all');
+  });
+});
+
+describe('a change that can alter the app', () => {
+  const isTest = (f: string) => f.startsWith('tests/');
+  it('docs, notes and tests cannot; a source file, a library or the project\'s settings can', () => {
+    assert.equal(touchesApp(['docs/a.md', 'README.md', 'src/web/CLAUDE.md', '.cairvio/levels.json', 'tests/a.test.ts'], isTest), false);
+    for (const f of ['src/a.ts', 'package.json', 'cairvio.json', 'apps/web/cairvio.json', 'public/logo.svg', 'content/about.md']) assert.equal(touchesApp(['docs/a.md', f], isTest), true, f);
+    assert.equal(touchesApp([], isTest), true, 'nothing to compare with: unknown');
   });
 });
 

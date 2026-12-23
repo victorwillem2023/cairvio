@@ -179,7 +179,7 @@ Quiet on success (one line per check); after the checks one `advice:` line per c
 - **your own checks** (`checks` in the config), after the tests, each a command that must pass:
   `{ "name": "e2e", "command": "npx playwright test", "when": ["src/web/**"], "all": true, "setup": "npx playwright install --with-deps chromium" }`.
   `when`: only when a changed file matches; `all`: only with `--all`; `setup`: run first, on GitHub only; `ship`: at every
-  gate:ship, whatever changed. The kit sets
+  gate:ship too, unless only docs, notes or tests changed. The kit sets
   two per language: `unused` (dead code and libraries nothing uses) and `audit` (libraries with a known security problem).
 - **dependencies** (advice, when `docs/STACK.md` exists): a library a change adds to `package.json`, `Cargo.toml`, `pyproject.toml`
   or `go.mod` that `docs/STACK.md` does not name gets an `advice:` line.

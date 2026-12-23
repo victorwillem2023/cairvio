@@ -98,5 +98,3 @@ End each finding with its kind in brackets, one of: `missing` (the spec asked fo
 `tests` (bent, or would not catch its mistake), `two-ways` (a second way of doing one job, the design not taken),
 `messier`, `rule-copied` (or a rule with no row), `safety`, `data`, `other`. `/ship` counts them per card
 (`npm run shipped`) to catch a kind that keeps coming back in the plan.
-
-**This project's own**: when `.claude/project/review.md` exists, read it before you start: it holds this project's own steps and rules for /review, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

@@ -73,5 +73,3 @@ Accept yes, a number or card ref(s). "Not now" ends it. On a choice: if a launch
 `workflow/config/sessions.json`, start it with `node workflow/scripts/session.mjs --chat "<command>"` (routes parent
 and linked child repos automatically) and report; otherwise follow parent-repo commands here and report the folder and
 command `session.mjs --chat` prints for any linked child repo.
-
-**This project's own**: when `.claude/project/next.md` exists, read it before you start: it holds this project's own steps and rules for /next, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

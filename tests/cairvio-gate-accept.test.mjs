@@ -121,7 +121,7 @@ test('stop-points hook refuses cairvio gate --ok-loosened and help lists accept 
 
   const help = spawnSync(process.execPath, [bin, 'help'], { encoding: 'utf8', windowsHide: true });
   assert.equal(help.status, 0);
-  for (const opt of ['--update-baseline', '--ok-loosened', '--unrecorded', '--allow-growth', '--take']) {
+  for (const opt of ['--update-baseline', '--ok-loosened', '--unrecorded', '--stops', '--allow-growth', '--take']) {
     assert.match(help.stdout, new RegExp(opt));
   }
 });

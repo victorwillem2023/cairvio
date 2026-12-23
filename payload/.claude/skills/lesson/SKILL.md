@@ -31,5 +31,3 @@ A correction that is only said once is made again next week. Pick the first of t
 - Show the owner the line before writing it.
 
 No commit: the next `/ship` puts it in, as its own commit or with the feature, as the project chose (`commits.notes`).
-
-**This project's own**: when `.claude/project/lesson.md` exists, read it before you start: it holds this project's own steps and rules for /lesson, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

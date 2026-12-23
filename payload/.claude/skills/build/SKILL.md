@@ -38,5 +38,3 @@ For several topics at once (`/build a b c`) or multi-package specs, read `.claud
 ## 4. Independent review before each handover
 
 Follow `try-it.md` (including after numbered feedback). Only on explicit "finish it" or "commit and push" run /ship.
-
-**This project's own**: when `.claude/project/build.md` exists, read it before you start; it never overrides the owner's yes, "done", the gate, or a sign-off.

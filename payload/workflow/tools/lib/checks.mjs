@@ -1,17 +1,23 @@
 // The project's own gate steps, from workflow/config/. Pure: the changed files come in as a list.
 //   "checks":   [{ "name": "e2e", "command": "npx playwright test", "when": ["src/web/**"], "all": true, "setup": "npx playwright install --with-deps chromium" }]
 //               a command that must pass. `when`: only when a changed file matches; `all`: only with --all (slow checks); `setup`: run first, on GitHub only;
-//               `ship`: always at gate:ship, whatever changed (the app starts).
+//               `ship`: also at gate:ship when no `when` matches, unless only docs, notes or tests changed (the app starts).
 //   "together": [{ "name": "migration", "when": ["src/db/schema.ts"], "needs": ["migrations/**"] }]
 //               files that change together: a change to `when` without a change to `needs` fails (a table changed, no migration written).
 import { matchesAny } from './glob.mjs';
 
-/** Each check with whether it runs now, and why not when it doesn't: [{ check, due, why }]. */
-export function dueChecks(checks = [], changed = [], all = false, ship = false) {
+// what no app is made of: the docs folder, the notes in the main folder, the agents' rules and Cairvio's own records. Not a project's
+// `ignoreChanged`: that says which files pick no test, and a page can still be drawn from one (content/about.md, public/logo.svg)
+const NO_APP = ['docs/**', '*.md', '**/CLAUDE.md', '**/AGENTS.md', '.claude/**', '.cairvio/**', 'workflow/specs/**', '.gitignore'];
+/** Whether a change can alter what the app does: any file, a deleted one too, that is no test and not in NO_APP. No file at all: unknown, so yes. */
+export const touchesApp = (files, isTest = () => false) => !files.length || files.some((f) => !isTest(f) && !matchesAny(f, NO_APP));
+
+/** Each check with whether it runs now, and why not when it doesn't: [{ check, due, why }]. `app`: touchesApp of the change. */
+export function dueChecks(checks = [], changed = [], all = false, ship = false, app = true) {
   return checks.map((check) => {
     if (check.all && !all) return { check, due: false, why: 'only with --all' };
-    if (check.ship && ship) return { check, due: true, why: '' };
-    if (!all && check.when && !changed.some((f) => matchesAny(f, check.when))) return { check, due: false, why: 'not reached by this change' };
+    if (check.ship && ship && app) return { check, due: true, why: '' };
+    if (!all && check.when && !changed.some((f) => matchesAny(f, check.when))) return { check, due: false, why: check.ship && ship ? 'only docs, notes or tests changed' : 'not reached by this change' };
     return { check, due: true, why: '' };
   });
 }

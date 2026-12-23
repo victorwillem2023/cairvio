@@ -267,6 +267,12 @@ const withOwnSteps = (text, root) => (existsSync(join(root, OWN_STEPS))
   ? text.replace(/\.claude\/project\/([a-z0-9-]+\.md)?/g, (was, file = '') => (existsSync(join(root, OLD_STEPS, file)) && !(file && existsSync(join(root, OWN_STEPS, file))) ? was : OWN_STEPS + file))
   : text);
 
+/** The line that points at this project's own steps for a skill; empty when it has none, so the other skills carry no word of it. */
+function ownStepsLine(name, root) {
+  const file = [OWN_STEPS, OLD_STEPS].map((d) => `${d}${name}.md`).find((f) => existsSync(join(root, f)));
+  return file ? `\n**This project's own**: read \`${file}\` before you start: it holds this project's own steps and rules for /${name}, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner.\n` : '';
+}
+
 export function runSkillCli(args, context, project = null) {
   const modules = project?.modules ?? [];
   const [sub, ...rest] = args;
@@ -323,7 +329,7 @@ export function runSkillCli(args, context, project = null) {
     if (pos.length !== 1 || json) throw Error('Usage: cairvio skill show <name> [--file <companion.md>]');
     if (isPluginSkill(pos[0])) { process.stdout.write(readPluginSkill(pos[0], context, companion)); return; }
     const text = readSkill(context.runtimeRoot, pos[0], companion, modules);
-    process.stdout.write(context.projectRoot ? withOwnSteps(text, context.projectRoot) : text);
+    process.stdout.write(context.projectRoot ? withOwnSteps(text, context.projectRoot) + (companion === 'SKILL.md' ? ownStepsLine(pos[0], context.projectRoot) : '') : text);
     return;
   }
   if (sub === 'guides') {

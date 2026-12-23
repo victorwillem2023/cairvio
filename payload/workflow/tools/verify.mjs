@@ -21,7 +21,7 @@ import { affectedTests, buildGraph, keepsTypeBraces, projectAliases } from './li
 import { KIT_TESTS, testPlan } from './lib/testplan.mjs';
 import { changeBase } from './lib/branch.mjs';
 import { sensitiveFiles } from './lib/signoff.mjs';
-import { dueChecks } from './lib/checks.mjs';
+import { dueChecks, touchesApp } from './lib/checks.mjs';
 import { isTreeish } from './lib/shippass.mjs';
 import { extractPathsFromPlan, formatPlanText, normalizePath, planVerification } from './lib/verify.mjs';
 
@@ -333,7 +333,8 @@ const selection = testPlan({
 });
 
 const sensitiveMatched = sensitiveFiles(scope.files, config.sensitive?.paths ?? [], matchesAny);
-const dueProjectChecks = dueChecks(config.checks ?? [], scope.files, wholeSuite, ship)
+const dueProjectChecks = dueChecks(config.checks ?? [], scope.files, wholeSuite, ship,
+  !!process.env.CI || scope.source === 'unknown' || touchesApp(scope.files, isTest))
   .filter((d) => d.due)
   .map((d) => ({ name: d.check.name, command: d.check.command }));
 

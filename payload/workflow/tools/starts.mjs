@@ -9,7 +9,7 @@
 // then passes with the same code goes on the flaky list, and over 60 s together the slowest is named (advice). First,
 // without a browser: a server route that claims a whole folder of addresses (/map/*) where the page has a folder of its own
 // files (src/web/map/) fails (lib/starts.mjs).
-// A `checks` entry of the gate when the server, the screens or the build change, and always at gate:ship ("ship": true).
+// A `checks` entry of the gate when the server, the screens or the build change, and at gate:ship ("ship": true) unless only docs, notes or tests changed.
 // Settings, all optional: "starts": { "path": "/", "see": "<words, or css:<selector>, the main screen shows>",
 //   "dev": "<command>", "built": "<command>", "pages": ["src/web/", "public/"],
 //   "exact": { "<server file>": { "/map/": "<why its handler hands every other address back>" } },

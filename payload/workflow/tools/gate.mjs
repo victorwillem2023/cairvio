@@ -18,6 +18,7 @@
 //   --advice      only print the advice lines (security-review, hostile-input test, SQL built from a value, a route with no refusal test, a missing push guard) (a full run prints them at the end; they never fail the gate)
 //   --ok-loosened the owner, in their own terminal: accept what this change loosens in the code rules (lib/loosened.mjs)
 //   --base <ref>  compare with this commit instead of where the branch left main (lib/branch.mjs changeBase)
+//   --stops       what each check stopped and how long it took, over the runs kept on this computer (lib/gatelog.mjs)
 //   --only <files> one builder of several: the type errors in these files only, and the tests that reach them (lib/only.mjs)
 //   --ship        what /ship runs (the phase says how much); a pass is recorded, and a second --ship on the same files stops at once
 // Project settings live in workflow/config/; nothing here knows about the project.
@@ -58,7 +59,7 @@ import { unlisted } from './lib/envcheck.mjs';
 import { nodeOutOfStep, tofuUnpinned, unpinnedTools } from './lib/versions.mjs';
 import { namingProblems } from './lib/naming.mjs';
 import { policySteps, dataAdvice, unacceptedLoosenings } from './lib/policy.mjs';
-import { dueChecks, missingPartners } from './lib/checks.mjs';
+import { dueChecks, missingPartners, touchesApp } from './lib/checks.mjs'; import { FILE as RUNS_FILE, readRuns, recordRun, stopLines } from './lib/gatelog.mjs';
 import { secretsIn, envFiles } from './lib/secrets.mjs'; import { changeBase, MAIN } from './lib/branch.mjs';
 import { FILE as LEGACY_LEVELS, levelOf, loosenedLine, PRESETS, readLevels } from './lib/levels.mjs';
 import { appsOf, surfacesOf } from './lib/surfaces.mjs'; import { viewsCheck } from './lib/views.mjs'; import { lines } from './lib/text.mjs'; import { useFolderEnv } from './lib/folderenv.mjs'; import { localLinkDeps, localLinkLock } from './lib/workspace.mjs';
@@ -95,8 +96,12 @@ const wholeSuite = flag('--all') || (flag('--ship') && levels.ship === 'all');
 
 // (git's warnings stay out of the output: on Windows "LF will be replaced by CRLF" came once per file and hid the failure; an error still carries what git said)
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const runsFile = () => `${git('rev-parse', '--path-format=absolute', '--git-common-dir')}/${RUNS_FILE}`;
 // a git call that may fail (no origin yet, say): no output on stderr, null instead
 const gitOk = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
+
+// --stops: what each check stopped so far and the time it took, nothing run
+if (flag('--stops')) { console.log(stopLines(readRuns(runsFile())).join('\n')); process.exit(0); }
 
 // what the change is compared with: --base, or where this branch left main (no commit yet: git's empty tree, all new)
 // gate:ship on exactly the files it passed on before (lib/shippass.mjs) tells nothing new: said, and not run again
@@ -461,6 +466,9 @@ const changed = changedFiles();
 // the new values, and no test is picked for it (neither the kit's tests nor, for a file no test names, the whole suite)
 const settingsBefore = () => { try { const was = configFrom((p) => gitOk('show', `${base}:${p}`)); return Object.keys(was).length ? JSON.stringify(was) : null; } catch { return null; } };
 const gateSettings = changed.some(isConfigFile) ? gateOnlySettings(settingsBefore(), JSON.stringify(config)) : null;
+// what the app does can only change with one of its own files, a deleted one too (`changed` has none of those)
+const deleted = gitOk('diff', '--name-only', '--no-renames', '--diff-filter=D', base);
+const appChanged = deleted == null || touchesApp([...changed, ...deleted.split('\n').filter(Boolean)], isTest);
 const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : changed;
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
 const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
@@ -750,8 +758,8 @@ const steps = [
     return found.length ? { ok: false, out: found.join('\n') } : { ok: true };
   }],
   ...appSteps({ config, changed, all: wholeSuite, run, matches: matchesAny }), // several apps: each one's own (lib/apps.mjs)
-  ...dueChecks(config.checks, changed, wholeSuite, flag('--ship')).map(({ check, due, why }) => [check.name, () => {
-    if (!due) return { ok: true, note: why };
+  ...dueChecks(config.checks, changed, wholeSuite, flag('--ship'), appChanged || !!process.env.CI).map(({ check, due, why }) => [check.name, () => {
+    if (!due) return { ok: true, note: why, skipped: true };
     const kitTool = /^node\s+(workflow\/tools\/[\w./-]+\.mjs)\b/.exec(check.command)?.[1];
     if (kitTool && !standalone && !existsSync(kitTool)) return { ok: true, note: 'not installed for this profile/surface' };
     // `setup` (installing a browser, say) runs on GitHub only; on your own computer it is installed once by hand
@@ -785,7 +793,7 @@ const slowLines = () => testTimeLines(suiteSeconds, config.testSeconds, suiteCro
  */
 function runSteps(steps) {
   if (levels.problems.length) { console.log(`FAIL levels\n${levels.problems.join('\n')}`); process.exit(1); }
-  const advised = [];
+  const advised = [], adviseOf = [], ran = {};
   let notMine = 0; // advice about files this change did not touch, left out while prototyping
   for (const [name, fn] of steps) {
     const level = levelOf(levels, name);
@@ -794,8 +802,10 @@ function runSteps(steps) {
     const r = fn();
     const secs = ((Date.now() - t) / 1000).toFixed(1);
     stepSeconds[name] = Number(secs);
+    if (!r.skipped && !r.off) ran[name] = Number(secs);
     if (r.off) { console.log(`off  ${name} ${r.off}`); continue; }
     if (!r.ok && level === 'advise') {
+      adviseOf.push(name);
       // whose it is: the changed files its output names, or none (then it was there before this change)
       const touched = changed.filter((f) => (r.out ?? '').includes(f));
       const whose = touched.length ? `in this change: ${touched.slice(0, 3).join(', ')}${touched.length > 3 ? ', ...' : ''}` : 'not your change (none of its files)';
@@ -804,13 +814,19 @@ function runSteps(steps) {
       advised.push(`advice: ${name} (set to advise): ${tail(r.out ?? '').split('\n').filter(Boolean).slice(0, 3).join(' | ')}`);
       continue;
     }
-    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); process.exit(1); }
+    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); recordStops(name, adviseOf, ran); process.exit(1); }
     console.log(`ok   ${name} (${secs}s)${r.note ? ' - ' + r.note : ''}`);
   }
+  recordStops(null, adviseOf, ran);
   if (notMine) advised.push(`(${notMine} advice line${notMine === 1 ? '' : 's'} about files this change did not touch left out while prototyping: ${cmd('gate:all')} says ${notMine === 1 ? 'it' : 'them'})`);
   for (const line of advised) { console.log(line); said.push(line); }
   console.log(loosenedLine(levels, LEVELS_FILE));
   if (flag('--ship')) console.log(`ship: phase ${levels.phase}, so ${wholeSuite ? 'the whole suite ran' : 'the tests this change reaches ran (the whole suite runs on GitHub after the push)'}`);
+}
+/** This run in the project's record of what each check stops (lib/gatelog.mjs); a record that can't be written is never a reason to fail. */
+function recordStops(stopped, advised, took) {
+  if (process.env.CI || standalone?.noRecordPass) return;
+  try { recordRun(runsFile(), { at: new Date().toISOString(), branch: gitOk('branch', '--show-current') ?? '', ship: flag('--ship'), took, stopped, advised }); } catch { /* not recorded */ }
 }
 const started = Date.now();
 const gateStartTree = (() => { try { return treeOf('.'); } catch { return null; } })();

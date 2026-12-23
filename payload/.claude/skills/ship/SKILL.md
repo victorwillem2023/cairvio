@@ -43,5 +43,3 @@ Confirm expected docs (`README.md`, guide parts unless deferred by `npm run leve
    - **Direct**: commits once on local main; report unpushed count. Run `node workflow/scripts/session.mjs --push` ONLY when the owner says push.
    - **PR**: report link and checks; run `node workflow/scripts/session.mjs --merge <topic>` only on the owner's word once checks and required approvals are green.
    - **Package** (`npm run surfaces` includes `package`): after landing on main, offer `node workflow/tools/release.mjs patch|minor|major`.
-
-**This project's own**: when `.claude/project/ship.md` exists, read it before you start; it never overrides the owner's yes, "done", the gate, or a sign-off.

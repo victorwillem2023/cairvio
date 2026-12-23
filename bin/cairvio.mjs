@@ -10,7 +10,7 @@ function parseGateFlags(args) {
   const out = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (['--all', '--fresh', '--ship', '--update-baseline', '--ok-loosened', '--unrecorded'].includes(a)) { out.push(a); continue; }
+    if (['--all', '--fresh', '--ship', '--update-baseline', '--ok-loosened', '--unrecorded', '--stops'].includes(a)) { out.push(a); continue; }
     if (a === '--base') {
       const ref = args[++i];
       if (!ref || ref.startsWith('-')) throw Error('--base needs a Git ref');

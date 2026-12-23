@@ -26,5 +26,3 @@ A plugin is one folder with the owner's own skills and tools. It works only afte
 
 Offer a plugin once, in one sentence, when you made something in a session that will be of use again. Never put in it what works
 around the gate, a stop point or a sign-off.
-
-**This project's own**: when `.claude/project/plugin.md` exists, read it before you start: it holds this project's own steps and rules for /plugin, each saying where it goes ("after step 3", "instead of step 5", "always"). Follow it there. It never replaces the owner's yes or "done", the gate, or a sign-off; where it seems to, ask the owner. The kit's updates never write that file (`.claude/project/README.md`).

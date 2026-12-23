@@ -79,5 +79,3 @@ On approval, stay in **this same chat** (no chat hopping):
 On an explicit `"finish it"`, `"finish #12"`, `"finish all"`, or `"commit and push"` on its own line:
 - Run `/ship <topic>` for each finished session (ship a stacked base first).
 - Never push until the owner says push (`node workflow/scripts/session.mjs --push`).
-
-**This project's own**: when `.claude/project/work.md` exists, read it before you start and follow it where it specifies; it never overrides the owner's yes, "done", the gate, or a sign-off.

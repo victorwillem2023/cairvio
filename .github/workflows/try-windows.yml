@@ -1,0 +1,55 @@
+name: try-windows
+on:
+  push:
+    branches: [try-windows]
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: starter/.tool-versions }
+      - run: cd app; npm ci --no-audit --no-fund
+      - run: cd app; npx tsc --noEmit; npx vitest run tests/computer.test.ts tests/backup.test.ts tests/starting.test.ts tests/settings.test.ts tests/engine.test.ts
+        continue-on-error: true
+      - run: cd app; npm run exe
+      - name: install, start, look
+        run: |
+          $exe = "$pwd\app\dist\Cairvio-Setup.exe"
+          Start-Process $exe '/S' -Wait
+          $at = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 1 -Filter *.exe | Select-Object -Expand FullName; $at
+          $app = $at | Where-Object { $_ -match 'Cairvio.exe$' } | Select-Object -First 1
+          $before = (Get-Item HKCU:\Environment).GetValue('Path','','DoNotExpandEnvironmentNames'); "before: $before"
+          # as on a computer without Node.js
+          $nodeless = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) }) -join ';'
+          $keep = $env:PATH; $env:PATH = $nodeless
+          $p = Start-Process $app -PassThru; Start-Sleep 25; 'running: ' + (-not $p.HasExited)
+          Get-ChildItem "$HOME\.cairvio\bin"; Get-Content "$HOME\.cairvio\bin\cairvio.cmd"
+          $after = (Get-Item HKCU:\Environment).GetValue('Path','','DoNotExpandEnvironmentNames'); "after: $after"; 'kind: ' + (Get-Item HKCU:\Environment).GetValueKind('Path')
+          Get-Process Cairvio -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:PATH = "$HOME\.cairvio\bin;$nodeless"
+          'cmd:'; cmd /c "cairvio --version"; "exit $LASTEXITCODE"
+          mkdir "$HOME\p" | Out-Null; cd "$HOME\p"; git init -q
+          cairvio computer --agents claude,codex; cairvio init --agents claude,codex --agent-files computer; cairvio sync --check; cairvio doctor
+          $e = @{ session_id='a'; cwd="$pwd"; tool_input=@{ command='git push --force' } } | ConvertTo-Json -Compress
+          'stop in PowerShell:'; $e | cairvio stop-points --everywhere --tool; "exit $LASTEXITCODE"
+          'stop in Git Bash:'; $e | Set-Content e.json; & 'C:\Program Files\Git\bin\bash.exe' -c 'command -v cairvio; cairvio stop-points --everywhere --tool < e.json; echo "exit $?"'
+          'words with ) and &:'; cairvio skill show 'x) & y'; "exit $LASTEXITCODE"
+          'again over itself:'; $dir = Split-Path $app; cd $env:TEMP
+          $t = Get-Date; $q = Start-Process $exe '/S' -Wait -PassThru; "exit $($q.ExitCode) in $(((Get-Date) - $t).TotalSeconds) s, folder: $(Test-Path $dir)"
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Cairvio|uninst' } | Select-Object Name, CommandLine | Format-List
+          foreach ($i in 1..12) { if (Test-Path $app) { "there after $($i*5-5) s"; break }; Start-Sleep 5 }
+          'settings still there: ' + (Test-Path "$HOME\.claude\settings.json") + ', command: ' + (Test-Path "$HOME\.cairvio\bin\cairvio.cmd")
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" | Select-Object -Expand Name
+          & "$HOME\.cairvio\bin\cairvio.cmd" --version
+          'kept: ' + (Get-ChildItem "$HOME\.cairvio\versions" | Select-Object -Expand Name); Test-Path "$HOME\.cairvio\versions\*\.complete"
+          'uninstall:'; $u = Get-ChildItem (Split-Path $app) -Filter 'Uninstall*.exe' | Select-Object -First 1 -Expand FullName; Start-Process $u '/S' -Wait; Start-Sleep 15
+          'settings: ' + (Test-Path "$HOME\.claude\settings.json") + ', codex: ' + (Test-Path "$HOME\.codex\hooks.json") + ', bin: ' + (Test-Path "$HOME\.cairvio\bin") + ', app: ' + (Test-Path $app)
+          "end: " + (Get-Item HKCU:\Environment).GetValue('Path','','DoNotExpandEnvironmentNames')
+          'winget: ' + (Get-Command winget -ErrorAction SilentlyContinue).Source
+          exit 0

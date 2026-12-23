@@ -4,7 +4,7 @@
 // plugin, never switch one on. The stop points and the gate don't read plugins at all, so none can loosen them.
 import { spawn } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { delimiter, isAbsolute, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
@@ -12,7 +12,7 @@ import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from 
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
-/** What the owner said yes to: { plugins: { <name>: { from, free (it is one of Cairvio's own free tools), yes: <print>, everywhere, projects: [<folder>] } } }. */
+/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>] } } }. */
 const recordOf = home => join(home, 'plugins.json');
 
 function readRecord(home) {
@@ -112,6 +112,12 @@ function aside(store, name) {
   return old;
 }
 
+/** An empty file beside the plugins says that one is a free tool of Cairvio's own. Not in plugins.json: a backup takes the plugins along without it. */
+const markOf = (home, name) => join(folderOf(home), '.free', name);
+function mark(home, name, free) {
+  if (free) { mkdirSync(dirname(markOf(home, name)), { recursive: true }); writeFileSync(markOf(home, name), ''); } else rmSync(markOf(home, name), { force: true });
+}
+
 /** Copies a plugin into Cairvio's folder. Nothing in it is started, and it stays off until the owner's yes. */
 export function addPlugin(folder, context, { free = false } = {}) {
   const from = realpathSync.native(resolve(context.startDir, folder));
@@ -133,19 +139,20 @@ export function addPlugin(folder, context, { free = false } = {}) {
       // the one it replaces is kept: its own folder may be gone, and an agent can add but not take away
       if (existsSync(to)) { const old = aside(store, p.name); rmSync(before, { recursive: true, force: true }); mkdirSync(join(store, '.before'), { recursive: true }); renameSync(old, before); }
       try { renameSync(next, to); } catch (e) { if (!existsSync(to) && existsSync(before)) renameSync(before, to); throw e; }
-      record[p.name] = { ...record[p.name], from, free };
+      mark(context.home, p.name, free);
+      record[p.name] = { ...record[p.name], from };
     });
   } finally { rmSync(next, { recursive: true, force: true }); }
   return { ...look(p.name, context), ...(was ? { replaced: { version: was.version, from: was.from, on: was.state === 'on', kept: before } } : {}) };
 }
 
 /** The free tools that come with Cairvio (src/free-tools.mjs), and which of them are added. */
-export const listFree = context => { const record = readRecord(context.home); return freeTools({ copyOf: name => copyOf(context.home, name), oursOf: name => record[name]?.free === true }); };
+export const listFree = context => freeTools({ copyOf: name => copyOf(context.home, name), oursOf: name => existsSync(markOf(context.home, name)) });
 
 /** Adds one of them, like any plugin. One of the person's own with that name is never replaced by it. */
 export function addFree(name, context) {
   const folder = freeFolder(name);
-  if (existsSync(copyOf(context.home, name)) && readRecord(context.home)[name]?.free !== true) throw Error(`You have a plugin of your own called ${name}. Take that one away first, or give it another name.`);
+  if (existsSync(copyOf(context.home, name)) && !existsSync(markOf(context.home, name))) throw Error(`You have a plugin of your own called ${name}. Take that one away first, or give it another name.`);
   return addPlugin(folder, context, { free: true });
 }
 
@@ -160,7 +167,7 @@ export function switchPlugin(name, context, { print, everywhere = false }) {
     const was = record[name] ?? {};
     // a yes for other content than before counts for this place only: elsewhere it is asked again
     const same = was.yes === p.print;
-    record[name] = { from: was.from ?? null, free: was.free === true, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
+    record[name] = { from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
   });
   return look(name, context);
 }
@@ -179,7 +186,7 @@ export function stopPlugin(name, context) {
 export function removePlugin(name, context) {
   notShelf(name);
   added(name, context);
-  const old = changing(context.home, record => { delete record[name]; return aside(folderOf(context.home), name); });
+  const old = changing(context.home, record => { delete record[name]; const gone = aside(folderOf(context.home), name); mark(context.home, name, false); return gone; });
   rmSync(old, { recursive: true, force: true });
 }
 

@@ -254,9 +254,9 @@ These come with Cairvio as plugins, ready to add: in the app under Settings, Plu
 | `levels` | Maps for 2D games, for the free editor [Tiled](https://www.mapeditor.org) | Cairvio's own script | Yes, compared with Tiled |
 | `music` | Music and sounds, as WAV files | Cairvio's own script | Yes, but nobody has judged the sound |
 
-- **Blender** runs code of the agent. Its safe mode is on and stops most risky code, but not all: a script can still get around it. While Blender is open, other programs on your computer can reach its add-on too. What it sends about its use is switched off. [Blender's own server](https://projects.blender.org/lab/blender_mcp) works too, but has no such safe mode, so Cairvio doesn't offer it.
-- **Versions stand still.** Each tool is started in the exact version you said yes to. A newer one comes with a newer Cairvio, and asks again.
-- **Your models in a 3D scene.** A `.glb` in `~/.cairvio/models` can be used in the Studio by its name, like a ready-made model. Use only letters, digits, hyphens and underscores in the name, and at most 30 MB. Your backup keeps them too. A scene shows it standing still, without its animation.
+- **Blender** runs code of the agent. Its safe mode is on and stops most risky code, but not all: a script can still get around it. While Blender is open, other programs on your computer can reach its add-on too. What it sends about its use is switched off. Its add-on still asks GitHub for a newer version each time Blender opens, and installs one only when you press it. [Blender's own server](https://projects.blender.org/lab/blender_mcp) works too, but has no such safe mode, so Cairvio doesn't offer it.
+- **Versions stand still.** Blender, Godot and Unity's tools are started in the exact version you said yes to, with nothing they use newer than one fixed day. Unreal's tool is part of Unreal itself. A newer one comes with a newer Cairvio, and asks again.
+- **Your models in a 3D scene.** A `.glb` in `~/.cairvio/models` can be used in the Studio by its name, like a ready-made model. Use only letters, digits, hyphens and underscores in the name, at most 30 MB, and export without compression. Your backup keeps one copy of each, also of one you deleted. A scene shows it standing still, without its animation.
 
 ## Parts for every app
 

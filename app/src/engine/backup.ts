@@ -15,7 +15,7 @@ import { renamed } from './rename';
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
 export interface Kept { projects: string[]; sessions: SessionInfo[] }
-interface Made { cairvio: 1; at: number; /** The drawings with files beside them, and the names of those. The files are kept once (FILES). */ files?: Record<string, string[]>; projects: { path: string; dir: string; history: boolean; board: boolean }[]; missed: string[] }
+interface Made { cairvio: 1; at: number; /** The drawings with files beside them, and the names of those. The files are kept once (FILES). */ files?: Record<string, string[]>; projects: { path: string; dir: string; history: boolean; board: boolean }[]; missed: string[]; /** How many 3D models of the person's own lie beside it. */ models?: number }
 export interface Around { /** The program's own folder. */ data: string; kept: Kept; cairvio: Cairvio; env?: NodeJS.ProcessEnv }
 
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
@@ -38,9 +38,14 @@ const proofOf = async (project: string) => resolve(project, (await git(project, 
 const pagesIn = async (dir: string) => (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((f) => f.isFile() && !f.name.endsWith('.next')).map((f) => f.name);
 /** The project keeps sixty pages, each with a file beside it. They are big, so there is one copy of each and not one a day. */
 const PROOF = 'proof', PAGES = 120;
-async function keepProof(from: string, to: string) {
-  const here = await pagesIn(from);
-  for (const f of here) {
+/** The 3D models the person made are big too. One that is gone from their folder stays in the backup: this can be the only one left. */
+const MODELS = 'models';
+const modelsIn = async (dir: string) => (await readdir(dir).catch(() => [])).filter((f) => /^[^.].*\.glb$/i.test(f));
+/** One copy of each file. What can't be read holds the others up no more, and is told at the end. */
+async function keepOne(from: string, to: string, most: number, list = pagesIn) {
+  const here = await list(from);
+  let failed = 0;
+  for (const f of here) try {
     const [a, b] = await Promise.all([stat(join(from, f)), stat(join(to, f)).catch(() => null)]);
     // two seconds: a USB stick keeps the time no finer than that
     if (b && b.size === a.size && Math.abs(b.mtimeMs - a.mtimeMs) < 2000) continue;
@@ -48,10 +53,11 @@ async function keepProof(from: string, to: string) {
     await copyFile(join(from, f), join(to, `${f}.next`));
     await utimes(join(to, `${f}.next`), a.atime, a.mtime);
     await rename(join(to, `${f}.next`), join(to, f));
-  }
-  // of the pages the project let go, the newest stay
+  } catch { failed++; }
+  if (failed) throw Error(`${failed} could not be copied.`);
+  // of those that are gone there, the newest stay
   const gone = await Promise.all((await pagesIn(to)).filter((f) => !here.includes(f)).map(async (f) => ({ f, at: (await stat(join(to, f))).mtimeMs })));
-  for (const { f } of gone.sort((a, b) => b.at - a.at).slice(PAGES)) await rm(join(to, f), { force: true });
+  for (const { f } of gone.sort((a, b) => b.at - a.at).slice(most)) await rm(join(to, f), { force: true });
 }
 /** Adds the pages that aren't here. One that can't be written holds nothing else up. */
 async function addProof(from: string, project: string): Promise<{ pages: number; failed: boolean }> {
@@ -113,8 +119,8 @@ async function addFiles(from: string, files: Record<string, string[]>, studio: s
   return missed;
 }
 
-/** What the person has in Cairvio's own folder: what they plugged in, the older versions of the parts they keep, and the 3D models they made. Not what they switched on (plugins.json): that yes is for one computer. */
-const THEIRS = ['plugins', 'parts-before', 'models'];
+/** What the person has in Cairvio's own folder: what they plugged in, and the older versions of the parts they keep. Not what they switched on (plugins.json): that yes is for one computer. */
+const THEIRS = ['plugins', 'parts-before'];
 /** The person's shelf is a plugin too, but it grows by a part at a time. */
 const SHELF = join('plugins', 'my-parts', 'com.cairvio', 'parts');
 const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
@@ -167,6 +173,8 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   if (beside.failed) made.missed.push('some pictures, films or sounds in your drawings');
   if (last) await carryKeys(join(all, last, 'app', 'apk'), join(next, 'app', 'apk'));
   for (const name of THEIRS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
+  await keepOne(join(cairvioHome(env), MODELS), join(all, MODELS), Infinity, modelsIn).catch(() => { made.missed.push('one or more of your own 3D models'); });
+  made.models = (await modelsIn(join(all, MODELS))).length;
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
@@ -175,7 +183,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
     const dir = `${i + 1} ${basename(path)}`, to = join(next, 'projects', dir);
     // a folder without git has no pages
     const proof = existsSync(path) ? await proofOf(path).catch(() => null) : null;
-    if (proof) await keepProof(proof, join(all, PROOF, stampOf(path))).catch(() => { made.missed.push(`the proof pages of ${basename(path)}`); });
+    if (proof) await keepOne(proof, join(all, PROOF, stampOf(path)), PAGES).catch(() => { made.missed.push(`the proof pages of ${basename(path)}`); });
     const was = before.find((p) => p.path === path);
     if (!existsSync(join(path, 'cairvio.json'))) {
       // a project that is away keeps what the last backup had of it: that can be all there is
@@ -285,16 +293,23 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   // a plugin that is here stays whole: files of an older one in it would make a mix nobody said yes to
   const theirs = join(from, 'home'), mine = cairvioHome(env);
   const namesIn = async (at: string) => (await readdir(at).catch(() => [])).filter((n) => !n.startsWith('.'));
-  const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins'))), modelsWere = new Set(await namesIn(join(mine, 'models')));
-  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', 'models', SHELF].map(async (at) => (await namesIn(join(theirs, at))).map((n) => join(at, n))))).flat();
+  const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins')));
+  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', SHELF].map(async (at) => (await namesIn(join(theirs, at))).map((n) => join(at, n))))).flat();
   // half a part may not lie on the shelf either: all that lies there belongs to one plugin
-  for (const at of plugged) if (!existsSync(join(mine, at))) await whole(join(mine, at), (next) => cp(join(theirs, at), next, { recursive: true }), join(mine, 'plugins', `.${basename(at)}.next`));
+  for (const at of plugged) if (!existsSync(join(mine, at))) {
+    // whether it is a free tool of Cairvio's own comes along with it, and only then: one that was here can be the person's
+    if (dirname(at) === 'plugins') { const mark = join('plugins', '.free', basename(at)); if (existsSync(join(theirs, mark))) { await mkdir(join(mine, 'plugins', '.free'), { recursive: true }); await writeFile(join(mine, mark), ''); } else await rm(join(mine, mark), { force: true }); }
+    await whole(join(mine, at), (next) => cp(join(theirs, at), next, { recursive: true }), join(mine, 'plugins', `.${basename(at)}.next`));
+  }
   const parts = (await namesIn(join(mine, SHELF))).filter((n) => !partsWere.has(n)).length;
   const came = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)), plugins = came.length;
   // a plugin that was only gone here keeps the yes it had on this computer
   const yes = await readFile(join(mine, 'plugins.json'), 'utf8').then((t) => (JSON.parse(t) as { plugins?: Record<string, { yes?: string }> }).plugins, () => undefined).catch(() => undefined);
   const off = came.filter((n) => !yes?.[n]?.yes).length;
-  const models = (await namesIn(join(mine, 'models'))).filter((n) => !modelsWere.has(n)).length;
+  let models = 0, modelsLeft = false;
+  for (const f of await modelsIn(join(dirname(from), MODELS))) if (!existsSync(join(mine, MODELS, f))) try { await whole(join(mine, MODELS, f), (next) => copyFile(join(dirname(from), MODELS, f), next)); models++; } catch { modelsLeft = true; }
+  if (made.models && !existsSync(join(dirname(from), MODELS))) says.push('Your own 3D models aren’t in this folder. They are in the folder “models” beside it.');
+  if (modelsLeft) says.push('Not all your own 3D models could be put back.');
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   const files = join(dirname(from), FILES);
   if (made.files && Object.values(made.files).some((l) => l.length)) {

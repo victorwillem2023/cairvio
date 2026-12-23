@@ -237,7 +237,7 @@ async function start() {
   if (!complete) tell({ cairvio: 'fetching', what: 'the models' });
   void all.then(() => calmly(() => {
     if (!complete) { show(); tell({ cairvio: 'scene', scene, changed: false, surfaces: surfaces() }); if (!coming.size) tell({ cairvio: 'fetching', what: null }); }
-    if (taken.missing.size) tell({ cairvio: 'trouble', why: 'Some models couldn’t be fetched. Check your internet and open this again.' });
+    if (taken.missing.size) tell({ cairvio: 'trouble', why: [...taken.missing].every((k) => k.startsWith('own/')) ? 'A model of your own can’t be shown. It is gone from your folder with models, or it can’t be read.' : 'Some models couldn’t be fetched. Check your internet and open this again.' });
   }));
 }
 

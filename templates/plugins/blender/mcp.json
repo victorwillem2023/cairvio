@@ -5,6 +5,8 @@
       "type": "stdio",
       "command": "uvx",
       "args": [
+        "--exclude-newer",
+        "2026-12-22",
         "mcp-for-blender==2.7.0"
       ],
       "env": {

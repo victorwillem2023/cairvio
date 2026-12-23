@@ -133,6 +133,7 @@ describe('a found model in a scene', () => {
     writeFileSync(join(mine, 'broken-chest.glb'), 'no');
     writeFileSync(join(mine, 'odd-chest.glb'), glb({ scenes: [{ nodes: 5 }] }));
     writeFileSync(join(mine, 'loose-chest.glb'), glb({ images: [{ uri: 'https://elsewhere.example/x.png' }] }));
+    writeFileSync(join(mine, 'packed-chest.glb'), glb({ extensionsUsed: ['KHR_draco_mesh_compression'] }));
     const models = new Models(shipped, mkdtempSync(join(tmpdir(), 'cairvio-test-')), no as unknown as typeof fetch, mine);
     expect(await models.find('chest', 'model')).toEqual([{ from: 'own', name: 'old-chest', title: 'Old chest', about: 'Made by the person', size: [1, 1, 2], what: 'model' }]);
     expect(await models.find('chest', 'model', 'kaykit')).toEqual([]);
@@ -142,6 +143,7 @@ describe('a found model in a scene', () => {
     expect(await models.surfaces(scene('own', 'old-chest'))).toEqual(['old-chest: "iron"']);
     expect((await models.file('own', 'old-chest', 'model.glb')).toString('latin1', 0, 4)).toBe('glTF');
     await expect(models.ready(scene('own', 'loose-chest'))).rejects.toThrow(/files beside it/);
+    await expect(models.ready(scene('own', 'packed-chest'))).rejects.toThrow(/without compression/);
     await expect(models.ready(scene('own', 'gone'))).rejects.toThrow(/isn’t there/);
     await expect(models.file('own', '../x', 'model.glb')).rejects.toThrow(/no such file/);
     await expect(web().models.ready(scene('own', 'old-chest'))).rejects.toThrow(/isn’t there/);

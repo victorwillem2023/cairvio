@@ -22,7 +22,7 @@ type What = Found['what'];
 /** What a picture is by its first letters, whatever its name says. */
 const kindOf = (b: Buffer) => (b.subarray(1, 4).toString('latin1') === 'PNG' ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null);
 
-interface Glb { scene?: number; scenes?: { nodes?: number[] }[]; nodes?: { children?: number[]; mesh?: number; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[]; meshes?: { primitives?: { attributes?: { POSITION?: number } }[] }[]; accessors?: { min?: number[]; max?: number[] }[]; buffers?: { uri?: string }[]; images?: { uri?: string }[]; materials?: { name?: string }[] }
+interface Glb { scene?: number; scenes?: { nodes?: number[] }[]; nodes?: { children?: number[]; mesh?: number; matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[]; meshes?: { primitives?: { attributes?: { POSITION?: number } }[] }[]; accessors?: { min?: number[]; max?: number[] }[]; buffers?: { uri?: string }[]; images?: { uri?: string }[]; materials?: { name?: string }[]; extensionsUsed?: string[]; extensionsRequired?: string[] }
 /** What a glb says about itself: it starts with twelve bytes about the file and eight about its first piece, which is the same text as a gltf. */
 function textIn(head: Buffer): number {
   if (head.length < 20 || head.toString('latin1', 0, 4) !== 'glTF' || head.readUInt32LE(4) !== 2) throw Error('This is no glb.');
@@ -34,6 +34,8 @@ function about(bytes: Buffer): Glb {
 }
 /** A scene fetches nothing by itself, so everything of a model has to be in the one file. */
 const hasBeside = (g: Glb) => [...(g.buffers ?? []), ...(g.images ?? [])].some((x) => x.uri !== undefined && !x.uri.startsWith('data:'));
+/** Compressed in a way a scene has no reader for. Draco stops it always; the others only when the file can't be read without. */
+const isPacked = (g: Glb) => Boolean(g.extensionsUsed?.includes('KHR_draco_mesh_compression') || g.extensionsRequired?.some((x) => /^(KHR_draco_mesh_compression|(EXT|KHR)_meshopt_compression|KHR_texture_basisu)$/.test(x)));
 /** Width, height and depth in metres, with every piece where it stands. */
 function sizeOf(g: Glb): Found['size'] {
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -122,7 +124,7 @@ export class Models {
       const bytes = Buffer.alloc(20 + long);
       await file.read(bytes, 0, bytes.length, 0);
       const g = about(bytes);
-      if (hasBeside(g)) throw Error('This has files beside it.');
+      if (hasBeside(g) || isPacked(g)) throw Error('A scene can’t read this.');
       return sizeOf(g);
     } finally { await file.close(); }
   }
@@ -136,6 +138,7 @@ export class Models {
     let g: Glb;
     try { g = about(bytes); } catch { throw no('can’t be read as a glb.'); }
     if (hasBeside(g)) throw no('has files beside it. Export it as one glb.');
+    if (isPacked(g)) throw no('is compressed. Export it again without compression.');
     return bytes;
   }
 

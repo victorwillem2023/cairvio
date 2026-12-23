@@ -164,15 +164,35 @@ test('what you plugged in comes along, without what a plugin keeps for itself', 
   put(join(b.home, '.cairvio/plugins/y/new'), 'new');
   put(join(b.home, '.cairvio/plugins.json'), 'mine');
   put(join(a.home, '.cairvio/models/old-chest.glb'), 'chest'); put(join(a.home, '.cairvio/models/hero.glb'), 'old hero'); put(join(b.home, '.cairvio/models/hero.glb'), 'new hero');
+  put(join(a.home, '.cairvio/plugins/.free/x'), ''); put(join(a.home, '.cairvio/plugins/.free/y'), '');
   await backUp(folder, 'PC a1b2', at(a));
   const says = await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
   expect(says[0]).toContain('1 3D model of your own');
+  // one of Cairvio's own free tools stays that, and a plugin that was here already is the person's
+  expect(readdirSync(join(b.home, '.cairvio/plugins/.free'))).toEqual(['x']);
   expect(['old-chest', 'hero'].map((n) => readFileSync(join(b.home, `.cairvio/models/${n}.glb`), 'utf8'))).toEqual(['chest', 'new hero']);
-  expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['.before', 'x', 'y']);
+  expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['.before', '.free', 'x', 'y']);
   expect(readFileSync(join(b.home, '.cairvio/plugins/x/skills/s/.data/list'), 'utf8')).toBe('its own file');
   // a newer one that is here is not mixed with the older one
   expect(readdirSync(join(b.home, '.cairvio/plugins/y'))).toEqual(['new']);
   expect(readFileSync(join(b.home, '.cairvio/plugins.json'), 'utf8')).toBe('mine');
+});
+
+test('your own 3D models are kept once, and one that can’t be copied holds nothing up', async () => {
+  const a = computer(), folder = temp(), at = { ...a.around(), env: { ...a.env, CAIRVIO_HOME: join(a.home, '.cairvio') } }, all = join(folder, 'Cairvio backup/PC a1b2');
+  put(join(a.home, '.cairvio/models/chest.glb'), 'chest'); put(join(a.home, '.cairvio/models/hero.glb'), 'hero');
+  // something is in the way of the first
+  mkdirSync(join(all, 'models/chest.glb.next'), { recursive: true });
+  expect((await backUp(folder, 'PC a1b2', at, 1e12)).missed).toContain('one or more of your own 3D models');
+  expect(readdirSync(join(all, 'models')).filter((f) => f.endsWith('.glb'))).toEqual(['hero.glb']);
+  rmSync(join(all, 'models/chest.glb.next'), { recursive: true });
+  expect((await backUp(folder, 'PC a1b2', at, 1e12 + 5000)).missed).toEqual([]);
+  expect(readdirSync(join(all, 'models'))).toEqual(['chest.glb', 'hero.glb']);
+  // their folder is lost: the backup may be all that is left of them
+  rmSync(join(a.home, '.cairvio/models'), { recursive: true });
+  await backUp(folder, 'PC a1b2', at, 1e12 + 9000);
+  expect(readdirSync(join(all, 'models'))).toEqual(['chest.glb', 'hero.glb']);
+  expect(readdirSync(all).filter((n) => /^2001/.test(n) && existsSync(join(all, n, 'home/models')))).toEqual([]);
 });
 
 test('the parts on the shelf come back one by one, also beside those that are here', async () => {

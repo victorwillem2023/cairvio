@@ -12,8 +12,14 @@ const PLACE = { top: '12%', middle: '50%', bottom: '88%' } as const, SIZE = { sm
 const between = (x: number) => Math.min(1, Math.max(0, x));
 const soft = (x: number) => x * x * (3 - 2 * x);
 
+function drawing(text: string): SVGSVGElement | null {
+  const read = new DOMParser().parseFromString(text, 'image/svg+xml'), svg = read.documentElement;
+  if (read.querySelector('parsererror') || !(svg instanceof SVGSVGElement) || [...svg.querySelectorAll('*')].some((x) => x.namespaceURI !== svg.namespaceURI)) return null;
+  return document.importNode(svg, true);
+}
+
 /** The picture of a reel: the same moment always looks the same, so it can be shown, and saved picture by picture. */
-function screen(into: HTMLElement) {
+function screen(into: HTMLElement, broken: (file: string) => void = () => {}) {
   const made = new Map<number, { key: string; box: HTMLElement; to: (seconds: number, hold?: boolean) => void; ready: () => Promise<void> }>();
   const media = new Map<string, Promise<string>>();
   const film = (file: string) => { let m = media.get(file); if (!m) { m = fetch(new URL(`/${file}`, location.href)).then(async (r) => { if (!r.ok) throw Error(file); return URL.createObjectURL(await r.blob()); }); media.set(file, m); } return m; };
@@ -31,11 +37,11 @@ function screen(into: HTMLElement) {
       if (!isFilm(c.file)) { const img = document.createElement('img'); img.src = new URL(`/${c.file}`, location.href).href; box.append(img); return { box, to: () => {}, ready: () => img.decode().catch(() => {}) }; }
       const v = document.createElement('video');
       v.muted = true; v.playsInline = true; v.preload = 'auto';
-      const there = film(c.file).then((src) => new Promise<void>((done) => { v.onloadeddata = () => done(); v.onerror = () => done(); v.src = src; })).catch(() => {});
+      const there = film(c.file).then((src) => new Promise<void>((done, stop) => { v.onloadeddata = () => done(); v.onerror = stop; v.src = src; })).then(() => { v.onerror = () => broken(c.file!); return true; }, () => { broken(c.file!); return false; });
       let want = 0;
       box.append(v);
       return {
-        box, ready: () => there.then(() => new Promise<void>((done) => { if (!v.duration || (!v.seeking && Math.abs(v.currentTime - Math.min(want, v.duration)) < 0.01)) { done(); return; } v.onseeked = () => done(); v.currentTime = Math.min(want, v.duration); })),
+        box, ready: () => there.then((well) => new Promise<void>((done) => { if (!well || v.error || !v.duration || (!v.seeking && Math.abs(v.currentTime - Math.min(want, v.duration)) < 0.01)) { done(); return; } v.addEventListener('seeked', () => done(), { once: true }); v.addEventListener('error', () => done(), { once: true }); v.currentTime = Math.min(want, v.duration); })),
         to: (s: number, hold = false) => {
           want = s;
           // while it plays the film runs by itself, and is only put right when it is off
@@ -45,8 +51,10 @@ function screen(into: HTMLElement) {
     }
     // in a room of its own, so its style can't reach anything else
     const root = box.attachShadow({ mode: 'open' });
-    root.innerHTML = `<style>:host{display:block}svg{display:block;width:100%;height:100%}</style>${r.shots[c.shot!] ?? ''}`;
-    const svg = root.querySelector('svg');
+    root.innerHTML = '<style>:host{display:block}svg{display:block;width:100%;height:100%}</style>';
+    // read as a picture and not as a page: in a page a tag like <link> could reach the web
+    const svg = drawing(r.shots[c.shot!] ?? '');
+    if (svg) root.append(svg); else { const p = document.createElement('p'); p.className = 'wrong'; p.textContent = `The shot "${c.shot}" isn’t whole XML, so it can’t be shown.`; box.append(p); root.append(document.createElement('slot')); }
     svg?.setAttribute('preserveAspectRatio', 'xMidYMid slice');
     svg?.pauseAnimations?.();
     let moves: Animation[] | null = null;
@@ -90,6 +98,8 @@ function screen(into: HTMLElement) {
       for (const [id, m] of made) if (!on.has(id)) { m.box.style.visibility = 'hidden'; m.box.querySelector('video')?.pause(); }
       await Promise.all(waits);
     },
+    /** Whether every film in it can be shown. */
+    async whole(r: Reel) { for (const k of r.tracks) if (k.kind === 'picture') for (const c of k.clips) if (c.file && isFilm(c.file)) { const m = get(c, r); m.to(c.skip); await m.ready(); } },
     /** Makes the clips that come soon, so nothing waits when they are there. */
     soon(r: Reel, t: number) { for (const k of r.tracks) if (k.kind === 'picture') for (const c of k.clips) if (c.from > t && c.from < t + 2) get(c, r).to(c.skip, true); },
     tidy(r: Reel) { const ids = new Set(r.tracks.flatMap((k) => k.clips.map((c) => c.id))); for (const [id, m] of made) if (!ids.has(id)) { m.box.remove(); made.delete(id); } },
@@ -164,10 +174,12 @@ async function start() {
 
   document.body.append(stage);
   fit(stage);
-  const picture = screen(stage);
+  const bad = new Set<string>(), picture = screen(stage, (file) => { if (!bad.has(file)) { bad.add(file); tell({ cairvio: 'broken', file }); } });
   if (asked.has('film')) {
     // for saving: the program asks for each moment, and takes its picture when it is there
-    Object.assign(window, { reelAt: async (t: number) => { await picture.show(reel, t, false); return true; } });
+    Object.assign(window, { reelAt: async (t: number) => { await picture.show(reel, t, false); return bad.size === 0; } });
+    await picture.whole(reel);
+    if (bad.size) { say('film'); return; }
     await picture.show(reel, 0, false);
     say('ready');
     return;

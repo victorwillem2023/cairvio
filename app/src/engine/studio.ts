@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
 import type { Style } from '../shared/scene';
+import { filesIn, readReel } from '../shared/reel';
 import type { Like } from '../shared/types';
 import { keepLast, TIDY } from '../shared/kinds';
 import { clean, MOST_OF_APP, type Drawer, type Sheet, type Shot } from './draw';
@@ -167,6 +168,7 @@ export class Studio {
     const byHand = old && this.before.get(old.id);
     if (byHand?.length) { this.before.set(v.id, [...byHand, readFileSync(this.file(id, v.id), 'utf8')].slice(-MOST_UNDO)); v.back = this.before.get(v.id)!.length; } else this.before.delete(v.id);
     const next = TIDY[d.shape]?.(s.html) ?? s.html;
+    if (d.shape === 'video' || d.shape === 'music') for (const f of filesIn(readReel(next))) if (!existsSync(join(this.folder, id, f))) throw Error(`There is no file ${f}. Only the person can add one; leave the ones that are in it as they are.`);
     this.write(id, this.named(id, v.id), old ? keepLast(d.shape, next, readFileSync(this.file(id, v.id), 'utf8')) : next);
     this.set({ ...d, rounds: d.rounds.map((r) => (r.id === round ? { ...r, versions: old ? r.versions.map((x) => (x.id === v.id ? v : x)) : [...r.versions, v] } : r)) });
     return v;

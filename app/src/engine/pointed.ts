@@ -4,8 +4,8 @@
  */
 /** The folder those files are in, with a folder in it for each session: an agent may read only what was pointed at in its own. */
 export const POINTED_FOLDER = 'cairvio-pointed';
-/** A 3D scene or a sprite is more files that belong together, so it has a folder of its own in there. */
-const OWN_FOLDER = /^(scene|sprite)-\d+$/;
+/** A 3D scene, a sprite, a video or music is more files that belong together, so it has a folder of its own in there. */
+const OWN_FOLDER = /^(scene|sprite|video|music)-\d+$/;
 export const madeIn = (path: string) => {
   // the models of a scene have folders of their own in there
   const at = path.split(/[\\/]/), i = at.lastIndexOf(POINTED_FOLDER);

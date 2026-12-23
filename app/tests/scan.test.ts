@@ -214,6 +214,7 @@ it('knows the files of a scene the person picked as theirs', () => {
   expect([isPointed(at), isScene(at)]).toEqual([true, true]);
   const model = join(at, '..', 'm', 'polyhaven', 'sofa', 'textures', 'sofa.jpg');
   expect([isPointed(model), isScene(model)]).toEqual([true, true]);
+  for (const kind of ['video', 'music']) { const own = `/tmp/${POINTED_FOLDER}/s1/${kind}-1766500000000/tracks.json`; expect([isPointed(own), isScene(own)]).toEqual([true, false]); }
   expect(isPointed(`/tmp/${POINTED_FOLDER}/s1/part/menu/Menu.tsx`)).toBe(false);
   expect(stepFor('', 'Read', { file_path: at }).label).toContain('The scene you picked');
 });

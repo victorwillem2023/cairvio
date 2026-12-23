@@ -53,6 +53,27 @@ describe('a video or music as a file', () => {
     expect(shot('<style>.a>.b{fill:url(#g)}</style><g class="a"><animate attributeName="x"/><use href="#a"/></g>')).not.toThrow();
   });
 
+  it('takes only what a picture is made of, whole and between quotes', () => {
+    const shot = (inside: string, on = '') => broken((r) => { r.shots.cave = `<svg viewBox="0 0 9 9"${on}>${inside}</svg>`; });
+    for (const bad of ['<p><link rel="dns-prefetch" href="https://secret.x/"/></p>', '<p/>', '<link/>', '<h:link xmlns:h="http://www.w3.org/1999/xhtml"/>', '<g xmlns="http://www.w3.org/1999/xhtml"/>', '<style><link rel="x"/></style>', '<![CDATA[<p>]]>', '<feImage href="#a"/>', '<rect width=5/>', '<text>A & B</text>', '<use href="#a"><animate attributeName="href" to="https://x"/></use>', '<!-- <g>']) expect(shot(bad), bad).toThrow(/shots\.cave/);
+    expect(shot('', ' xmlns="http://www.w3.org/1999/xhtml"')).toThrow(/shots\.cave/);
+    expect(shot('<text x="1">A &amp; B</text><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><use xlink:href="#a"/>')).not.toThrow();
+  });
+  it('counts every copy in a shot, so a few words can’t stand for a million shapes', () => {
+    const levels = (one: (to: number) => string, wrap: (i: number, inside: string) => string) => `<svg viewBox="0 0 9 9"><defs>${wrap(0, '<rect width="1" height="1"/>')}${[1, 2, 3, 4, 5, 6].map((i) => wrap(i, one(i - 1).repeat(8))).join('')}</defs>${one(6)}</svg>`;
+    const g = (i: number, inside: string) => `<g id="a${i}">${inside}</g>`, p = (i: number, inside: string) => `<pattern id="a${i}" width="9" height="9">${inside}</pattern>`;
+    expect(broken((r) => { r.shots.cave = levels((i) => `<use href="#a${i}"/>`, g); })).toThrow(/counting every copy/);
+    expect(broken((r) => { r.shots.cave = levels((i) => `<rect fill="url(#a${i})"/>`, p); })).toThrow(/counting every copy/);
+    expect(broken((r) => { r.shots.cave = '<svg viewBox="0 0 9 9"><g id="a"><use href="#a"/></g></svg>'; })).not.toThrow();
+  });
+  it('can read back every shot it kept', () => {
+    for (const long of [39_900, 39_950, 39_990]) { let kept = ''; try { kept = writeReel(readReel(JSON.stringify({ ...REEL, shots: { ...REEL.shots, cave: `<svg viewBox="0 0 9 9"><path d="M0 0${' '.repeat(long - 55)}"/></svg>` } }))); } catch (e) { expect(String(e)).toMatch(/bigger/); } if (kept) expect(() => readReel(kept)).not.toThrow(); }
+  });
+  it('can’t use up the memory with long notes', () => {
+    const notes = (n: number, long: number) => broken((r) => { r.long = 180; r.tempo = 40; r.tracks[2] = { ...r.tracks[2], instrument: 'pad', clips: [{ ...r.tracks[2].clips[0], to: 180, every: 0, notes: Array.from({ length: n }, (_, i) => `${i} ${'CDEFGAB'[i % 7]}${2 + Math.floor(i / 7) % 5} ${long}`).join(', ') }] }; });
+    expect(notes(35, 64)).toThrow(/different notes/);
+    expect(notes(35, 2)).not.toThrow();
+  });
   it('can’t be made so heavy that the window stands still', () => {
     expect(broken((r) => { r.long = 1e9; })).toThrow(/long/);
     expect(broken((r) => { r.long = 180; r.tracks[2].clips[0] = { ...r.tracks[2].clips[0], to: 180, every: 0.25, notes: Array(500).fill('0 kick').join(',') }; })).toThrow(/notes together/);
@@ -222,6 +243,14 @@ describe('the studio with a video', () => {
     expect(now.tracks.find((t) => t.id === drums.id)!.clips.find((c) => c.from === 10)).toMatchObject({ to: 12, loud: 0.25 });
     expect(now.tracks.filter((t) => t.id !== drums.id)).toEqual(was.tracks.filter((t) => t.id !== drums.id));
     expect(studio.get(id).notes).toEqual([]);
+  });
+  it('takes no file from an agent that isn’t there', async () => {
+    const html = JSON.stringify({ long: 5, tracks: [{ id: 1, kind: 'sound', name: 'S', clips: [{ id: 2, from: 0, to: 2, file: 'a/0123456789abcdef.mp3' }] }] });
+    let why = '';
+    const { studio } = studioWith(async (w) => { await w.show({ letter: 'A', name: 'n', idea: 'i', html }).catch((e: Error) => { why = e.message; }); }), id = studio.make('/p', 'music', 'Calm');
+    await quiet(studio, id);
+    expect(why).toMatch(/no file a\/0123456789abcdef\.mp3/);
+    expect(studio.get(id).rounds).toEqual([]);
   });
   it('keeps no change that would break it', async () => {
     const { studio } = studioWith(practiceDrawer(0)), id = studio.make('/p', 'music', 'Calm');

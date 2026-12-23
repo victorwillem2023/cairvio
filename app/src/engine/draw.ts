@@ -238,6 +238,7 @@ export function drawer(ask: Ask, env?: Record<string, string | undefined>, shelf
     const checked = async (text: string) => {
       if (!tidy) return clean(text);
       tidy(text);
+      if (reel && readReel(text).last > 1e6) throw Error('Give a new track or clip the number after "last", and none that is much higher.');
       const read = scene ? readScene(text) : null;
       if (read && takenIn(read).length) { w.doing('Getting the models'); await shelf?.ready(read); }
       return text;

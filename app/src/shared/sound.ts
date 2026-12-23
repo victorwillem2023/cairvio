@@ -114,7 +114,7 @@ function put(out: Float32Array, sound: Float32Array, at: number, loud: number, r
 function music(c: MusicClip, instrument: Instrument, tempo: number, rate: number, made: Map<string, Float32Array>): Float32Array {
   const out = new Float32Array(Math.ceil((c.to - c.from) * rate)), beat = 60 / tempo, all = readNotes(c.notes, instrument === 'drums'), end = c.skip + c.to - c.from;
   const sound = (what: string, long: number) => {
-    const key = `${what} ${long}`;
+    const key = instrument === 'drums' ? what : `${what} ${long}`;
     let s = made.get(key);
     if (!s) { s = instrument === 'drums' ? DRUM[what as (typeof DRUMS)[number]](rate) : VOICES[instrument](pitchOf(what), long * beat, rate); made.set(key, s); }
     return s;

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -314,4 +314,19 @@ test('nothing is put back while something is going on, also when it began after 
   vi.spyOn(await import('electron').then((e) => e.dialog), 'showMessageBox').mockResolvedValueOnce({ response: 0 } as never);
   await expect(on.get('backup-back')!()).rejects.toThrow('Something is still being drawn in the Studio. Let it finish first.');
   expect(electron.again).toBe(0);
+});
+
+test('the pictures and films beside a drawing are kept once, come back, and go when no backup has their drawing', async () => {
+  const a = computer(), folder = temp(), day = 86_400_000, at = Date.now();
+  put(join(a.data, 'studio/d1/drawing.json'), '{}'); put(join(a.data, 'studio/d1/a/0123456789abcdef.mp4'), 'a long film');
+  put(join(a.data, 'studio/d2/drawing.json'), '{}'); put(join(a.data, 'studio/d2/a/0123456789abcdef.png'), 'a picture');
+  for (const n of [0, 1, 2]) await a.on(() => backUp(folder, 'PC a1b2', a.around(), at + n * day));
+  const all = join(folder, 'Cairvio backup/PC a1b2'), films = () => (readdirSync(all, { recursive: true }) as string[]).filter((f) => /\.(mp4|png)$/.test(f));
+  expect(films()).toHaveLength(2);
+  const from = (await backupsIn(folder))[0]!.from, b = computer();
+  await b.on(() => putBack(from, b.around(), (k) => b.store.takeBack(k)));
+  expect(readFileSync(join(b.data, 'studio/d1/a/0123456789abcdef.mp4'), 'utf8')).toBe('a long film');
+  rmSync(join(a.data, 'studio/d2'), { recursive: true });
+  for (let n = 3; n < 13; n++) await a.on(() => backUp(folder, 'PC a1b2', a.around(), at + n * day));
+  expect(films().map((f) => f.slice(-4))).toEqual(['.mp4']);
 });

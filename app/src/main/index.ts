@@ -87,7 +87,7 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
-import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, reelFrames } from './easel';
+import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
 import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
@@ -456,7 +456,7 @@ const sh = (word: string) => `'${word.replaceAll("'", "'\\''")}'`.replace(/["\\]
 
 /** What a start again would cut off, as a sentence for the person. */
 const underWay = (): string | null => ([...open.values()].some((s) => s.info.state === 'working') ? 'An agent is still working.'
-  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : null);
+  : apk.working ? 'An app for Android is still being made.' : studio.working ? 'Something is still being drawn in the Studio.' : isFilming() ? 'A video is still being made.' : null);
 const backup = handleBackup(handle, { store: () => store, win: () => win, busy: underWay, demo,
   cairvio: (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out) => (e ? fail(e) : done(out)))) });
 

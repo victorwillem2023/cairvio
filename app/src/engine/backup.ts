@@ -15,7 +15,7 @@ import { renamed } from './rename';
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
 export interface Kept { projects: string[]; sessions: SessionInfo[] }
-interface Made { cairvio: 1; at: number; projects: { path: string; dir: string; history: boolean; board: boolean }[]; missed: string[] }
+interface Made { cairvio: 1; at: number; /** Drawings with files beside them, which are kept once (FILES). */ files?: number; projects: { path: string; dir: string; history: boolean; board: boolean }[]; missed: string[] }
 export interface Around { /** The program's own folder. */ data: string; kept: Kept; cairvio: Cairvio; env?: NodeJS.ProcessEnv }
 
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
@@ -65,6 +65,22 @@ async function addProof(from: string, project: string): Promise<{ pages: number;
   return { pages, failed };
 }
 
+/** The pictures, films and sounds beside a drawing. They can be big and never change under their name, so there is one copy of each and not one a day. */
+const FILES = 'files';
+const besideOf = async (studio: string) => (await readdir(studio, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory() && existsSync(join(studio, d.name, 'a'))).map((d) => d.name);
+/** Copies what isn't there yet, and says of how many drawings something is there. */
+async function keepFiles(studio: string, to: string): Promise<{ drawings: number; failed: boolean }> {
+  const ids = await besideOf(studio);
+  let failed = false;
+  for (const id of ids) for (const f of await pagesIn(join(studio, id, 'a'))) {
+    const from = join(studio, id, 'a', f), at = join(to, id, 'a', f);
+    const [a, b] = await Promise.all([stat(from).catch(() => null), stat(at).catch(() => null)]);
+    if (!a || b?.size === a.size) continue;
+    await whole(at, (next) => copyFile(from, next)).catch(() => { failed = true; });
+  }
+  return { drawings: ids.length, failed };
+}
+
 /** What the person plugged in, in Cairvio's own folder, and the older versions of the parts they keep. Not what they switched on (plugins.json): that yes is for one computer. */
 const PLUGINS = ['plugins', 'parts-before'];
 /** The person's shelf is a plugin too, but it grows by a part at a time. */
@@ -111,7 +127,10 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   const last = (await datedIn(all)).at(-1), before = last ? (await listOf(join(all, last)))?.projects ?? [] : [];
   const made: Made = { cairvio: 1, at, projects: [], missed: [] };
   await mkdir(join(next, 'app'), { recursive: true });
-  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true, filter: (f) => name !== 'apk' || !f.endsWith('.next') });
+  const studio = join(data, 'studio'), beside = await keepFiles(studio, join(all, FILES)), besides = new Set((await besideOf(studio)).map((id) => join(studio, id, 'a')));
+  if (beside.drawings) made.files = beside.drawings;
+  if (beside.failed) made.missed.push('some pictures or films in your drawings');
+  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true, filter: (f) => (name === 'studio' ? !besides.has(f) : name !== 'apk' || !f.endsWith('.next')) });
   if (last) await carryKeys(join(all, last, 'app', 'apk'), join(next, 'app', 'apk'));
   for (const name of PLUGINS) if (existsSync(join(cairvioHome(env), name))) await cp(join(cairvioHome(env), name), join(next, 'home', name), { recursive: true, filter: (f) => f !== join(cairvioHome(env), 'plugins', '.data') });
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
@@ -145,6 +164,9 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   // the oldest go, and what an earlier try left halfway
   const there = (await readdir(all)).sort();
   for (const old of [...there.filter((n) => DATED.test(n)).slice(0, -KEEP), ...there.filter((n) => n.endsWith('.next') && DATED.test(n.slice(0, -5)))]) await rm(join(all, old), { recursive: true, force: true });
+  // files of a drawing that is in none of the backups anymore go too
+  const kepts = await datedIn(all);
+  for (const id of await readdir(join(all, FILES)).catch(() => [])) if (!kepts.some((n) => existsSync(join(all, n, 'app', 'studio', id)))) await rm(join(all, FILES, id), { recursive: true, force: true });
   return { missed: made.missed };
 }
 
@@ -241,6 +263,12 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const yes = await readFile(join(mine, 'plugins.json'), 'utf8').then((t) => (JSON.parse(t) as { plugins?: Record<string, { yes?: string }> }).plugins, () => undefined).catch(() => undefined);
   const off = came.filter((n) => !yes?.[n]?.yes).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
+  const files = join(dirname(from), FILES);
+  if (made.files && !existsSync(files)) says.push('The pictures, films and sounds in your drawings aren’t in this folder. They are in the folder “files”, beside this backup. Pick the folder that holds both.');
+  for (const id of made.files ? await besideOf(files) : []) if (existsSync(join(from, 'app', 'studio', id))) for (const f of await pagesIn(join(files, id, 'a'))) {
+    const at = join(data, 'studio', id, 'a', f);
+    if (!existsSync(at)) await whole(at, (next) => copyFile(join(files, id, 'a', f), next));
+  }
   // these say themselves what came back, because an app without its key can't go over the one on the phone
   const keys = await bringKeys(join(from, 'app', 'apk'), join(data, 'apk'), (p) => { const was = [...now.keys()].filter((w) => plainly(p) === plainly(w) || /^[\\/]/.test(p.slice(w.length)) && plainly(p).startsWith(plainly(w))).sort((a, b) => b.length - a.length)[0]; return was === undefined ? p : p.length === was.length ? now.get(was)! : join(now.get(was)!, ...p.slice(was.length).split(/[\\/]/)); });
   const sessions = (saved.sessions ?? []).filter((s) => now.has(s.project));

@@ -55,7 +55,7 @@ export const DRUMS = ['kick', 'snare', 'clap', 'hat', 'open', 'tom', 'shaker', '
 export const MOTIONS: Motion[] = ['still', 'closer', 'away', 'left', 'right'];
 export const FRAMES: Record<Frame, { width: number; height: number }> = { wide: { width: 1920, height: 1080 }, tall: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } };
 export const LONGEST = 180;
-const MOST = { tracks: 14, clips: 200, shots: 24, notes: 600, played: 6000, drawn: 1500, shot: 40_000, text: 400_000 };
+const MOST = { tracks: 14, clips: 200, shots: 24, notes: 600, played: 6000, drawn: 1500, shot: 40_000, /** Shapes in one shot, with each copy counted. */ shapes: 8000, /** Seconds of different notes on one track, and on all. */ sung: [400, 2500], /** Seconds of notes one after the other. */ laid: 30_000, text: 400_000 };
 /** The shortest a clip can be. */
 export const SHORTEST = 0.1;
 
@@ -104,23 +104,54 @@ export function readNotes(text: string, drums: boolean, where = 'notes'): Played
   });
 }
 
-/** A drawn shot: one SVG where nothing runs. What else could do something is refused by the page it stands in. */
+/** What a shot can be made of. Anything else could be a page in disguise, and a page can reach the web. */
+const TAGS = new Set(['svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textPath', 'title', 'desc', 'style', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'marker', 'filter', 'animate', 'animateTransform', 'animateMotion', 'mpath', 'set']);
+const TAG = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[\w:-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/g;
+const SPACES = ['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink'];
+interface Drawn { tag: string; uses: string[]; holds: Drawn[]; all?: number }
+
+/** A drawn shot: one SVG where nothing runs and nothing is fetched. The page that shows it reads it as XML, so it has to be whole. */
 function shot(v: unknown, where: string): string {
   if (typeof v !== 'string') return wrong(where, 'should be the text of one SVG');
-  if (v.length > MOST.shot) wrong(where, `is bigger than ${MOST.shot} characters`);
-  const still = v.trim().replace(/^<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (v.length > 2 * MOST.shot) wrong(where, `is bigger than ${MOST.shot} characters`);
+  let still = v.trim().replace(/^<\?xml[^>]*>\s*/, '').replace(/<!--[\s\S]*?-->/g, '');
   if (!/^<svg[\s>]/.test(still) || !/<\/svg>$/.test(still)) wrong(where, 'should start with <svg and end with </svg>');
-  const bad = /<(script|foreignObject|iframe|object|embed|a|image|use(?=[^>]*href\s*=\s*["'](?!#)))[\s/>]/i.exec(still);
-  if (bad) wrong(where, `can’t hold <${bad[1]}>`);
-  if (/\son\w+\s*=/i.test(still) || /url\(\s*["']?(?!#|["']?#)/i.test(still) || /@import/i.test(still)) wrong(where, 'can’t start something or fetch something');
+  if (/url\(\s*["']?(?!#|["']?#)/i.test(still) || /@import/i.test(still)) wrong(where, 'can’t start something or fetch something');
+  const and = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);).{0,12}/i.exec(still);
+  if (and) wrong(where, `"${and[0]}" should be written with &amp;`);
+  const root: Drawn = { tag: '', uses: [], holds: [] }, open = [root], named = new Map<string, Drawn>();
+  const rest = still.replace(TAG, (_, close: string, tag: string, given: string, self: string) => {
+    if (!TAGS.has(tag) && !/^fe[A-Z][A-Za-z]*$/.test(tag) || tag === 'feImage') wrong(where, `can’t hold <${tag}>`);
+    if (close) { const was = open.length > 1 ? open.pop()!.tag : 'nothing'; if (was !== tag) wrong(where, `</${tag}> closes <${was}>`); return ''; }
+    const made: Drawn = { tag, uses: [...given.matchAll(/url\(\s*["']?#([^"')\s]+)/gi)].map((m) => m[1]!), holds: [] };
+    for (const [, name, a, b] of given.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+      const value = (a ?? b ?? '').trim(), plain = name!.toLowerCase();
+      if (plain.startsWith('on') || (plain === 'attributename' && /href|^on/i.test(value)) || (plain.startsWith('xmlns') && !SPACES.includes(value))) wrong(where, 'can’t start something or fetch something');
+      if (plain === 'href' || plain === 'xlink:href') { if (!value.startsWith('#')) wrong(where, 'can’t start something or fetch something'); made.uses.push(value.slice(1)); }
+      if (plain === 'id') named.set(value, made);
+    }
+    open.at(-1)!.holds.push(made);
+    if (!self) open.push(made);
+    return '';
+  });
+  if (open.length > 1) wrong(where, `<${open.at(-1)!.tag}> is never closed`);
+  const odd = /<.{0,30}/s.exec(rest);
+  if (odd) wrong(where, `has a tag that isn’t written right, at "${odd[0]}": each value stands between quotes`);
+  // a few words can stand for thousands of shapes when a copy holds copies
+  const styled = [...rest.matchAll(/url\(\s*["']?#([^"')\s]+)/gi)].map((m) => m[1]!);
+  const count = (d: Drawn): number => {
+    if (d.all !== undefined) return d.all;
+    d.all = 0;
+    let all = 1;
+    for (const x of d.holds) all += count(x);
+    for (const id of d.tag ? [...d.uses, ...styled] : []) { const to = named.get(id); if (to && !/Gradient$/.test(to.tag)) all += count(to); }
+    return (d.all = Math.min(all, 1e9));
+  };
+  if (count(root) > MOST.shapes) wrong(where, `draws more than ${MOST.shapes} shapes, counting every copy`);
   if (!/^<svg[^>]*\sviewBox\s*=/.test(still)) wrong(where, 'needs a viewBox');
-  // a tag that is never closed takes the rest of the picture with it
-  const open: string[] = [];
-  for (const [, close, name, self] of still.replace(/<style[\s\S]*?<\/style>/g, '').matchAll(/<(\/?)([a-zA-Z][\w:-]*)(?:"[^"]*"|'[^']*'|[^'">])*?(\/?)>/g)) {
-    if (close) { const was = open.pop(); if (was !== name) wrong(where, `</${name}> closes <${was ?? 'nothing'}>`); } else if (!self) open.push(name!);
-  }
-  if (open.length) wrong(where, `<${open.at(-1)}> is never closed`);
-  return /^<svg[^>]*\sxmlns\s*=/.test(still) ? still : still.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  if (!/^<svg[^>]*\sxmlns\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns="${SPACES[0]}"`);
+  if (/\sxlink:/.test(still) && !/^<svg[^>]*\sxmlns:xlink\s*=/.test(still)) still = still.replace('<svg', `<svg xmlns:xlink="${SPACES[1]}"`);
+  return still.length > MOST.shot ? wrong(where, `is bigger than ${MOST.shot} characters`) : still;
 }
 
 const KEY = /^[a-z0-9][a-z0-9-]{0,39}$/i;
@@ -143,12 +174,13 @@ export function readReel(text: string): Reel {
   const shots = Object.fromEntries(drawn.map(([k, v]) => [KEY.test(k) ? k : wrong('shots', `the name "${k.slice(0, 40)}" should be letters, digits and hyphens`), shot(v, `shots.${k}`)]));
   const ids = new Set<number>();
   const id = (v: unknown, where: string) => { const n = number(v, where, 1, 2e6); if (!Number.isInteger(n) || ids.has(n)) wrong(where, 'should be a whole number that nothing else in it has'); ids.add(n); return n; };
-  let played = 0, seconds = 0;
+  let played = 0, seconds = 0, laid = 0, sung = 0;
   const tracks = list(r.tracks, 'tracks', MOST.tracks).map((t, i): Track => {
     const at = `tracks[${i}]`, kind = one(t.kind, `${at}.kind`, ['picture', 'title', 'music', 'sound'] as const);
     if (!frame && (kind === 'picture' || kind === 'title')) wrong(`${at}.kind`, 'needs a frame, because it can be seen');
     const same = { id: id(t.id, `${at}.id`), name: words(t.name, `${at}.name`, 40), on: t.on !== false, loud: number(t.loud, `${at}.loud`, 0, 2, 1), side: number(t.side, `${at}.side`, -1, 1, 0), room: number(t.room, `${at}.room`, 0, 1, kind === 'music' ? 0.2 : 0) };
-    const drawn = new Set<string>();
+    const drawn = new Set<string>(), notes = new Set<string>();
+    let own = 0;
     const instrument = kind === 'music' ? one(t.instrument, `${at}.instrument`, INSTRUMENTS, 'piano') : 'piano';
     const clips = list(t.clips, `${at}.clips`, MOST.clips).map((c, j) => {
       const w = `${at}.clips[${j}]`, from = number(c.from, `${w}.from`, 0, long), to = Math.min(long, number(c.to, `${w}.to`, 0, LONGEST));
@@ -164,13 +196,16 @@ export function readReel(text: string): Reel {
         return { ...base(said.slice(0, 60)), text: said, place: one(c.place, `${w}.place`, ['top', 'middle', 'bottom'] as const, 'middle'), size: one(c.size, `${w}.size`, ['small', 'medium', 'big'] as const, 'medium'), colour: typeof c.colour === 'string' && /^#[\da-f]{6}$/i.test(c.colour) ? c.colour.toLowerCase() : c.colour === undefined ? '#ffffff' : wrong(`${w}.colour`, 'should be a colour like #ffffff') } satisfies TitleClip;
       }
       if (kind === 'music') {
-        const file = fileOf(c.file, `${w}.file`, HEARD), notes = typeof c.notes === 'string' ? c.notes.replace(/\s+/g, ' ').trim() : '';
-        const all = readNotes(notes, instrument === 'drums', `${w}.notes`);
+        const file = fileOf(c.file, `${w}.file`, HEARD), text = typeof c.notes === 'string' ? c.notes.replace(/\s+/g, ' ').trim() : '';
+        const all = readNotes(text, instrument === 'drums', `${w}.notes`);
         if (!file && !all.length) wrong(`${w}.notes`, 'should hold notes, like "0 A2 1, 1 C3 1"');
         const every = number(c.every, `${w}.every`, 0, 2000, 0);
         if (every && every < 0.25) wrong(`${w}.every`, 'should be 0 or at least 0.25 beats');
-        played += all.reduce((n, x) => n + x.what.length, 0) * (every ? Math.ceil(((to - from) * tempo) / 60 / every) : 1);
-        return { ...base('Music'), notes, every, file } satisfies MusicClip;
+        const times = every ? Math.ceil(((to - from) * tempo) / 60 / every) : 1, lasts = (x: (typeof all)[number]) => (instrument === 'drums' ? 2 : (x.long * 60) / tempo + 1);
+        played += all.reduce((n, x) => n + x.what.length, 0) * times;
+        laid += all.reduce((n, x) => n + x.what.length * Math.min(lasts(x), to - from), 0) * times;
+        for (const x of all) for (const what of x.what) { const key = instrument === 'drums' ? what : `${what} ${x.long}`; if (!notes.has(key)) { notes.add(key); own += lasts(x); } }
+        return { ...base('Music'), notes: text, every, file } satisfies MusicClip;
       }
       const file = fileOf(c.file, `${w}.file`, HEARD), sound = file ? null : one(c.sound, `${w}.sound`, NOISES);
       const pitch = number(c.pitch, `${w}.pitch`, 0.25, 4, 1), whole = file ? 0 : number(c.whole, `${w}.whole`, 0, 2 * LONGEST, 0), same = base(sound ? sound[0]!.toUpperCase() + sound.slice(1) : 'Sound');
@@ -182,11 +217,14 @@ export function readReel(text: string): Reel {
       }
       return { ...same, sound, pitch, file, ...(whole ? { whole } : {}) } satisfies SoundClip;
     });
+    if (own > MOST.sung[0]!) wrong(`${at}.clips`, `hold more than ${MOST.sung[0]} s of different notes: make long notes shorter, or use fewer lengths`);
+    sung += own;
     return { ...same, kind, ...(kind === 'music' ? { instrument } : {}), clips: clips.sort((a, b) => a.from - b.from) } as Track;
   });
   if (!tracks.length) wrong('tracks', 'needs at least one track');
   if (tracks.reduce((n, t) => n + t.clips.length, 0) > MOST.clips) wrong('tracks', `hold more than ${MOST.clips} clips together`);
   if (played > MOST.played) wrong('tracks', `play more than ${MOST.played} notes together`);
+  if (sung > MOST.sung[1]! || laid > MOST.laid) wrong('tracks', 'hold too many long notes together: make them shorter');
   if (seconds > MOST.drawn) wrong('tracks', `make more than ${MOST.drawn} s of sounds together`);
   const letters = typeof r.letters === 'string' ? r.letters.replace(/[^\p{L}\p{N} -]/gu, '').trim().slice(0, 60) : '';
   return { long, tempo, frame, letters, shots, tracks, last: Math.max(number(r.last, 'last', 0, 2e6, 0), ...ids) };
@@ -218,6 +256,9 @@ export type ReelAct =
 
 export const clipOf = (r: Reel, id: number | undefined): { track: Track; clip: Clip } | null => { for (const track of r.tracks) for (const clip of track.clips) if (clip.id === id) return { track, clip }; return null; };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** The files of the person's own that are in it. */
+export const filesIn = (r: Reel) => [...new Set(r.tracks.flatMap((t) => t.clips.flatMap((c) => ('file' in c && c.file ? [c.file] : []))))];
 
 /** The reel after one change by hand. The one it was stays as it is. `chosen`: what the person points at afterwards. */
 export function changeReel(r: Reel, a: ReelAct): { reel: Reel; chosen: Place | null } {
@@ -320,6 +361,7 @@ export const POINTS = 480;
 export type ReelTold =
   | { cairvio: 'reel'; reel: Reel }
   | { cairvio: 'waves'; waves: Waves; missing: string[] }
+  | { cairvio: 'broken'; file: string }
   | { cairvio: 'time'; at: number; playing: boolean }
   | { cairvio: 'sound'; left: Float32Array; right: Float32Array; rate: number }
   | { cairvio: 'trouble'; why: string };

@@ -88,6 +88,7 @@ b { position: absolute; z-index: 9999; left: 6px; top: 6px; padding: 2px 7px; bo
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; media-src blob:; connect-src ${DRAWING}:; script-src 'nonce-${nonce}'; form-action 'none'; base-uri 'none'; sandbox allow-scripts` },
   });
 }
+const CANT_PLAY = 'One of your own films can’t be played here, or not to its end. Take it out, or save it as an MP4 first.';
 /** A page of a reel out of sight, as big as asked, when what it shows is there. */
 async function reelWindow(address: string, { width, height }: { width: number; height: number }) {
   const win = new BrowserWindow({ width, height, useContentSize: true, show: false, frame: false, webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true, nodeIntegration: false } });
@@ -102,6 +103,7 @@ async function reelWindow(address: string, { width, height }: { width: number; h
     const run = async (expression: string) => (await page.sendCommand('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }) as { result: { value?: unknown } }).result.value;
     const late = Date.now() + 60_000;
     for (let state: unknown; (state = await run('document.documentElement.dataset.state')) !== 'ready';) {
+      if (state === 'film') throw Error(CANT_PLAY);
       if (state === 'broken' || Date.now() > late) throw Error('This can’t be shown here.');
       await new Promise((r) => setTimeout(r, 60));
     }
@@ -114,6 +116,9 @@ export async function photographReel(id: string, version: string, how: { sheet?:
   const w = await reelWindow(`${DRAWING}://${id}/${version}?still${how.sheet ? `&sheet=${how.sheet}` : ''}${how.at === undefined ? '' : `&at=${how.at}`}`, size);
   try { return nativeImage.createFromBuffer(await w.picture({ format: 'png' })); } finally { w.win.destroy(); }
 }
+/** How long one picture of a video may take. */
+const PATIENCE = 20_000;
+export const isFilming = () => filming !== null;
 let filming: { key: string; on: ReturnType<typeof reelWindow>; gone?: ReturnType<typeof setTimeout> } | null = null;
 /** The pictures `from` up to `to` of a video. The page stays open between two calls, and goes when nothing is asked for a while. */
 export async function reelFrames(id: string, version: string, size: { width: number; height: number }, from: number, to: number, perSecond: number): Promise<Uint8Array[]> {
@@ -127,8 +132,10 @@ export async function reelFrames(id: string, version: string, size: { width: num
   try {
     const w = await mine.on;
     for (let i = from; i < to; i++) {
-      await w.run(`reelAt(${i / perSecond})`);
-      out.push(new Uint8Array(await w.picture({ format: 'jpeg', quality: 92 })));
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const one = w.run(`reelAt(${i / perSecond})`).then((well) => { if (well === false) throw Error(CANT_PLAY); return w.picture({ format: 'jpeg', quality: 92 }); });
+      one.catch(() => {});
+      try { out.push(new Uint8Array(await Promise.race([one, new Promise<never>((_, stop) => { late = setTimeout(() => stop(Error('The video stopped halfway. Try again.')), PATIENCE); })]))); } finally { clearTimeout(late); }
     }
   } catch (e) { if (filming === mine) close(); throw e; }
   if (filming === mine) mine.gone = setTimeout(close, 60_000);
@@ -185,7 +192,7 @@ export const stillOf = async (id: string, version: string, dark: boolean): Promi
 
 /** What the agent sees of its drawing: each size by day, and the first one by night when it has a night look. */
 export const shotsOf = async (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind): Promise<Shot[]> =>
-  shape === 'music' ? [] : [...shape === 'video' ? [await photographReel(id, version, { sheet: 9 }, { width: 1280, height: 744 })] : await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) })), ...(night ? await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) }).slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
+  shape === 'music' ? [] : [...shape === 'video' ? [await photographReel(id, version, { sheet: 9 }, { width: 1280, height: 744 })] : await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) })), ...(night && shape !== 'video' ? await photograph(id, version, shape, sizesOf({ shape, ...(own ? { own } : {}) }).slice(0, 1), true) : [])].map((p) => ({ data: (p.getSize().width > 1100 ? p.resize({ width: 1100 }) : p).toJPEG(80).toString('base64'), mimeType: 'image/jpeg' }));
 
 const PER_SECOND = 30, SHORTEST = 2, LONGEST = 12;
 

@@ -45,6 +45,9 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   const [only, setOnly] = useState<number | null>(null);
   /** What is being made to save or to use, and how far it is. */
   const [making, setMaking] = useState<string | null>(null);
+  const stopping = useRef<AbortController | null>(null), left = useRef(false);
+  // who goes away halfway doesn't get it anymore
+  useEffect(() => { left.current = false; return () => { left.current = true; stopping.current?.abort(); }; }, []);
   const waiting = useRef<{ done: (s: Sound) => void; stop: (why: Error) => void } | null>(null);
   const notes = d.notes.filter((n) => n.version === v.id);
   const send = (m: ReelDo) => frame.current?.contentWindow?.postMessage(m, '*');
@@ -64,6 +67,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
         if (now.current.only !== null) send({ do: 'only', tracks: [now.current.only] });
         if (was) send(was.playing ? { do: 'play', from: was.at } : { do: 'seek', at: was.at });
       } else if (m.cairvio === 'waves') { setWaves(m.waves); if (m.missing.length) onTrouble('One of your own files has no sound in it, or can’t be played here.'); }
+      else if (m.cairvio === 'broken') onTrouble('One of your own films can’t be played here, or not to its end. Take it out, or save it as an MP4 first.');
       else if (m.cairvio === 'time') { setAt(m.at); setPlaying(m.playing); moments.set(d.id, { at: m.at, playing: m.playing }); }
       else if (m.cairvio === 'sound') { waiting.current?.done(m); waiting.current = null; }
       else if (m.cairvio === 'trouble') { if (waiting.current) waiting.current.stop(Error(m.why)); else onTrouble(m.why); waiting.current = null; }
@@ -86,18 +90,22 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
   const play = () => send(playing ? { do: 'pause' } : { do: 'play' });
   const hearOnly = (id: number) => { const next = only === id ? null : id; setOnly(next); send({ do: 'only', tracks: next === null ? null : [next] }); };
   const soundOf = (tracks: number[] | null) => new Promise<Sound>((done, stop) => { const late = setTimeout(() => { waiting.current = null; stop(Error('The sound could not be made.')); }, 60_000); waiting.current = { done: (s) => { clearTimeout(late); done(s); }, stop: (why) => { clearTimeout(late); stop(why); } }; send({ do: 'sound', tracks }); });
-  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`));
-  const make = async (what: string, run: () => Promise<unknown>) => { send({ do: 'pause' }); setMaking(what); try { await run(); } catch (e) { onTrouble(said(e)); } finally { setMaking(null); } };
+  const film = async () => (await import('./reelFile')).filmWithSound(d.id, v.id, reel!, await soundOf(null), (n) => setMaking(`Making the video, ${Math.round(n * 100)}%`), stopping.current!.signal);
+  const make = async (what: string, run: () => Promise<unknown>) => { const mine = stopping.current = new AbortController(); send({ do: 'pause' }); setMaking(what); try { await run(); } catch (e) { if (!mine.signal.aborted) onTrouble(said(e)); } finally { stopping.current = null; if (!left.current) setMaking(null); } };
+  /** After each wait: whether the person stopped it. */
+  const still = () => stopping.current?.signal.throwIfAborted();
   const save = () => make('Making it', async () => {
-    if (reel!.frame) { const f = await film(); await cairvio.studio.keepFilm(d.id, f.bytes, f.kind); return; }
+    if (reel!.frame) { const f = await film(); still(); await cairvio.studio.keepFilm(d.id, f.bytes, f.kind); return; }
     const s = await soundOf(null);
+    still();
     await cairvio.studio.keepFilm(d.id, wav(s.left, s.right, s.rate), 'wav');
   });
   const use = () => make('Making it', async () => {
     const files: { name: string; bytes: Uint8Array }[] = [], whole = await soundOf(null);
     files.push({ name: 'sound.wav', bytes: wav(whole.left, whole.right, whole.rate) });
-    for (const t of reel!.tracks) if (t.on && (t.kind === 'music' || t.kind === 'sound')) { const s = await soundOf([t.id]); files.push({ name: `track-${t.id}-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.wav`, bytes: wav(s.left, s.right, s.rate) }); }
+    for (const t of reel!.tracks) if (t.on && (t.kind === 'music' || t.kind === 'sound')) { const s = await soundOf([t.id]); still(); files.push({ name: `track-${t.id}-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.wav`, bytes: wav(s.left, s.right, s.rate) }); }
     if (reel!.frame) { const f = await film(); files.push({ name: `video.${f.kind}`, bytes: f.bytes }); }
+    still();
     onSession(await cairvio.studio.build(d.id, v.id, files));
   });
 
@@ -126,7 +134,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
         </>, slot)}
       <div className="reel-main">
         <div className={`reel-seen ${reel && !reel.frame ? 'only-sound' : ''}`}><iframe ref={frame} key={v.stamp} src={src} sandbox="allow-scripts" allow="autoplay" title={v.name} tabIndex={-1} /></div>
-        {making && <p className="reel-making" role="status"><span className="spin" />{making}</p>}
+        {making && <p className="reel-making" role="status"><span className="spin" />{making}<button className="more" onClick={() => stopping.current?.abort()}>Stop</button></p>}
         <div className="reel-play">
           <button className="button" onClick={play} disabled={!waves}><Icon name={playing ? 'pause' : 'run'} size={14} />{playing ? 'Pause' : waves ? 'Play' : 'Making the sound'}</button>
           <span className="reel-clock">{clock(at)} of {clock(reel?.long ?? 0)}</span>
@@ -221,6 +229,7 @@ function Add({ d, reel, at, act, onTrouble }: { d: Drawing; reel: Reel; at: numb
   const bring = async (f: File) => {
     setBusy(true);
     try {
+      if (f.size > 300 << 20) throw Error('This file is too big. Take one under 300 MB.');
       const film = f.type.startsWith('video/'), heard = f.type.startsWith('audio/');
       if (film && !reel.frame) throw Error('This is only music. A picture or film goes in a video.');
       const long = film || heard ? await lengthOf(f) : 4;
@@ -235,14 +244,14 @@ function Add({ d, reel, at, act, onTrouble }: { d: Drawing; reel: Reel; at: numb
         {reel.frame && <button className="button" onClick={() => act({ do: 'title', at, text: 'Your words' })}>Words</button>}
         <button className="button" disabled={busy} onClick={() => file.current?.click()}>{busy ? <span className="spin" /> : null}My own file</button>
       </div>
+      {reel.frame && <p className="soft">The agent sees your own pictures and films when it changes the video.</p>}
       <input ref={file} type="file" hidden accept={`audio/*${reel.frame ? ',video/mp4,video/webm,video/quicktime,image/png,image/jpeg,image/webp,image/gif' : ''}`} onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) void bring(f); }} />
       <label className="wait"><span>A sound</span><select value="" onChange={(e) => act({ do: 'noise', at, sound: e.target.value as (typeof NOISES)[number] })}><option value="" disabled>Choose one</option>{NOISES.map((n) => <option key={n} value={n}>{upper(n)}</option>)}</select></label>
     </div>
   );
 }
-/** How many seconds a film or sound lasts. The window may not play a file itself, so this counts its samples. */
+/** How many seconds a film or sound lasts. The window may not play a file itself, so this reads what the file says. */
 async function lengthOf(f: File): Promise<number> {
-  try { return Math.min(LONGEST, (await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await f.arrayBuffer())).duration); } catch { /* a film without sound */ }
   const { ALL_FORMATS, BlobSource, Input } = await import('mediabunny');
   const long = await new Input({ formats: ALL_FORMATS, source: new BlobSource(f) }).computeDuration().catch(() => 0);
   if (!long) throw Error('This file can’t be played here. Try an MP4, MP3 or WAV.');

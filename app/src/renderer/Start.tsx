@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CodePlace as Where, Drawing, Project, Start as Started, Taste } from '../shared/types';
+import type { CodePlace as Where, Drawing, Project, Start as Started, Taste, Version } from '../shared/types';
 import { chosen, firstOf, folderFor, madeFrom, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { BriefLines } from './Brief';
 import { complete, placeFrom, START } from '../shared/places';
@@ -80,6 +80,9 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
     return () => { here = false; off(); };
   }, [s.path, s.drawing]);
   const [closer, setCloser] = useState<string | null>(null);
+  /** The looks stand here by day or by night, as they were last seen up close: a colour changed by night shows only then. */
+  const [night, setNight] = useState(() => localStorage.getItem(`night:${s.id}`) === 'yes');
+  const see = (to: boolean) => { setNight(to); localStorage.setItem(`night:${s.id}`, to ? 'yes' : 'no'); };
   const [why, setWhy] = useState('');
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
 
@@ -104,8 +107,9 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
     return () => clearTimeout(t);
   }, [at, closer]);
 
+  const pick = (v: Version, mine = v === look) => <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>;
   if (d && closer) {
-    return <Easel key={closer} d={d} first={closer} onBack={() => setCloser(null)} onSession={onSession} anytime onUse={(v) => { run(cairvio.starting.pick(s.id, v)); setCloser(null); }} />;
+    return <Easel key={closer} d={d} first={closer} night={night} onNight={see} onBack={() => setCloser(null)} onSession={onSession} anytime onUse={(v) => { run(cairvio.starting.pick(s.id, v)); setCloser(null); }} />;
   }
   return (
     <main className="main">
@@ -131,24 +135,24 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
                 const made = madeFrom(d, drawn.id), changed = made.filter((r) => !r.three), of = look && made.find((r) => r.versions.includes(look)), mine = !!look && (look.id === drawn.id || !!of), v = mine ? look : drawn;
                 return (
                   <li key={letter} className={mine ? 'mine' : ''}>
-                    <button onClick={() => open(v.id)} disabled={!!s.taste} aria-label={`Look at ${v.name} up close`}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong>{v !== drawn ? <span className="blue">{of?.three ? `Made from ${drawn.name}` : `Changed: ${of?.asked}`}</span> : changed.length > 0 && <span className="blue">{changed.length === 1 ? '1 change' : `${changed.length} changes, the last one`}: {changed.at(-1)!.asked}</span>}<span className="soft">{v.idea}</span></span></button>
-                    {!s.taste && <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>}
+                    <button onClick={() => open(v.id)} disabled={!!s.taste} aria-label={`Look at ${v.name} up close`}><Sheet d={d} v={v} dark={night} /><span className="words"><strong>{v.name}</strong>{v !== drawn ? <span className="blue">{of?.three ? `Made from ${drawn.name}` : `Changed: ${of?.asked}`}</span> : changed.length > 0 && <span className="blue">{changed.length === 1 ? '1 change' : `${changed.length} changes, the last one`}: {changed.at(-1)!.asked}</span>}<span className="soft">{v.idea}</span></span></button>
+                    {!s.taste && pick(v, mine)}
                   </li>
                 );
               })}</ul>
             </Moment>
           )}
           {d && changes.length > 0 && (
-            <Moment icon="talk" title="What you asked to change" side="Click one to see it or to use it">
+            <Moment icon="talk" title="What you asked to change" side="Click one to see it up close">
               <ul className="said-so">{changes.map((r) => {
                 const v = r.versions[0], from = d.rounds.flatMap((x) => x.versions).find((x) => x.id === r.from);
-                return <li key={r.id}><button disabled={!v || !!s.taste} onClick={() => v && open(v.id)}><span className="face">{v ? <Sheet d={d} v={v} /> : <Sketching />}</span><span className="words"><strong>{r.asked}</strong><span className="soft">{v ? (v === look ? `${v.name}, the one you picked` : v.name) : `${d.doing ?? 'Starting'}${from ? `, on ${from.name}` : ''}`}</span></span></button></li>;
+                return <li key={r.id}><button disabled={!v || !!s.taste} onClick={() => v && open(v.id)}><span className="face">{v ? <Sheet d={d} v={v} dark={night} /> : <Sketching />}</span><span className="words"><strong>{r.asked}</strong><span className="soft">{v ? (v === look ? `${v.name}, the one you picked` : v.name) : `${d.doing ?? 'Starting'}${from ? `, on ${from.name}` : ''}`}</span></span></button>{v && !s.taste && pick(v)}</li>;
               })}</ul>
             </Moment>
           )}
-          {d && look && !s.taste && <Moment icon="app" title="Your first screen" side={look.name}><button className="look-of" onClick={() => open(look.id)} aria-label="Look at it up close"><Sheet d={d} v={look} /></button></Moment>}
+          {d && look && !s.taste && <Moment icon="app" title="Your first screen" side={look.name}><button className="look-of" onClick={() => open(look.id)} aria-label="Look at it up close"><Sheet d={d} v={look} dark={night} /></button></Moment>}
           {s.taste && <Moment icon="light" title="Your taste" side="Every new screen starts from this"><div className="frame"><TasteCard taste={s.taste} /></div></Moment>}
-          {s.taste && d && look && <Moment icon="app" title="Your first screen" side={look.name}><div className="look-of"><Sheet d={d} v={look} /></div></Moment>}
+          {s.taste && d && look && <Moment icon="app" title="Your first screen" side={look.name}><div className="look-of"><Sheet d={d} v={look} dark={night} /></div></Moment>}
           {s.taste && s.cards && (
             <Moment icon="board" title="The first cards" side="In order. Each one gives you something to try">
               <ol className="firsts">{s.cards.map((c, i) => <li key={c.title}><button className={`card ${i ? '' : 'start'}`} onClick={() => { cairvio.starting.build(s.id, i).then(onSession, (e) => setWhy(said(e))); }}>{!i && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span><span className="meta"><span className="tag">{c.size}</span><span className={i ? 'go dim' : 'go'}>Start</span></span></button></li>)}</ol>

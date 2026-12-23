@@ -124,11 +124,11 @@ function Still({ src, name }: { src: string; name: string }) {
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */
-export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anytime = false, first }: { use?: string; /** It can be used while something else is still being drawn. */ anytime?: boolean; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
+export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anytime = false, first, night = false, onNight }: { /** Opens by night, and says when that changes, so the page it was opened from shows the same. */ night?: boolean; onNight?: (night: boolean) => void; use?: string; /** It can be used while something else is still being drawn. */ anytime?: boolean; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
   const last = d.rounds.at(-1);
   const [picked, setPicked] = useState<string | null>(first ?? (last && !last.three ? last.versions[0]?.id ?? null : null));
   const [round, setRound] = useState(first ? roundWith(d, first) : last?.id);
-  const [light, setLight] = useState<'day' | 'night' | 'sun'>('day');
+  const [light, setLight] = useState<'day' | 'night' | 'sun'>(night ? 'night' : 'day');
   const dark = light === 'night';
   const [on, setOn] = useState<'both' | 'browser' | 'phone'>('both');
   const [why, setWhy] = useState('');
@@ -188,7 +188,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anyti
           </div>
         )}
         <span className="reel-slot" ref={setSlot} />
-        {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => setLight(x)}>{label}</button>)}</div>}
+        {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => { setLight(x); onNight?.(x === 'night'); }}>{label}</button>)}</div>}
         {v && !plays && <button className={`button ${buildable ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
         {v && onUse ? <button className="button main" disabled={(drawing && !anytime) || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
@@ -281,12 +281,13 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
       if (i < 0) return;
       const m = e.data as Told;
       if (m.cairvio === 'ready') {
-        setColours(m.colours);
         setWhole({ corners: m.corners, spaces: m.spaces });
         send(i, { do: 'theme', dark: now.current.dark });
         send(i, { do: 'notes', list: pins() });
         send(i, { do: 'pick', at: now.current.part?.at ?? null });
-      } else if (m.cairvio === 'moves') setMoving(m.any);
+      // each page says them once it knows whether it is day or night, and after each change
+      } else if (m.cairvio === 'colours') setColours(m.list);
+      else if (m.cairvio === 'moves') setMoving(m.any);
       else if (m.cairvio === 'pick') {
         at.current = i;
         setPart(m.part);
@@ -340,7 +341,7 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
         {!part && (colours.length > 0 || whole.corners || whole.spaces) && (
           <div className="part-of">
             <h3>The whole look</h3>
-            <div className="paints">{colours.map((c) => <label key={c.name} style={{ background: c.value }} title={plain(c.name)}><input type="color" aria-label={plain(c.name)} defaultValue={hex(c.value)} onBlur={(e) => { if (e.currentTarget.value !== hex(c.value)) act({ do: 'paint', name: c.name, value: e.currentTarget.value }); }} /></label>)}</div>
+            <div className="paints">{colours.map((c) => <Paint key={`${c.name} ${c.value}`} c={c} onPick={(value) => act({ do: 'paint', name: c.name, value })} />)}</div>
             <div className="hand">
               {whole.corners && <><button className="button" onClick={() => act({ do: 'all', what: 'corners', by: 1 / 1.4 })}>Sharper</button><button className="button" onClick={() => act({ do: 'all', what: 'corners', by: 1.4 })}>Rounder</button></>}
               {whole.spaces && <><button className="button" onClick={() => act({ do: 'all', what: 'spaces', by: 1 / 1.15 })}>Closer</button><button className="button" onClick={() => act({ do: 'all', what: 'spaces', by: 1.15 })}>Airier</button></>}
@@ -362,6 +363,19 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
 }
 
 const plain = (name: string) => name.replace(/^--/, '').replace(/-/g, ' ');
+/** One colour of the whole page. It follows the hand, and the page follows once the colour box closes. */
+function Paint({ c, onPick }: { c: { name: string; value: string }; onPick: (value: string) => void }) {
+  const input = useRef<HTMLInputElement>(null), pick = useRef(onPick);
+  pick.current = onPick;
+  const [now, setNow] = useState(c.value);
+  // React's onChange is the browser's 'input', which comes with every move of the hand
+  useEffect(() => {
+    const el = input.current!, done = () => { if (el.value !== hex(c.value)) pick.current(el.value); else setNow(c.value); };
+    el.addEventListener('change', done);
+    return () => el.removeEventListener('change', done);
+  }, []);
+  return <label style={{ background: now }} title={plain(c.name)}><input ref={input} type="color" aria-label={plain(c.name)} defaultValue={hex(c.value)} onInput={(e) => setNow(e.currentTarget.value)} /></label>;
+}
 /** A colour the way a colour box wants it. */
 function hex(value: string): string {
   const pen = document.createElement('canvas').getContext('2d')!;

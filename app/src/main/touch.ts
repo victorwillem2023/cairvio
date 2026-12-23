@@ -5,7 +5,9 @@ export type Piece = 'title' | 'text' | 'button' | 'choices' | 'slider' | 'number
 /** What the person clicked in a drawing. `text`: its words, when it holds nothing else. `move`: how it comes in, and after how many seconds, and in how many. `lines`: it holds lines a pen can draw. */
 export interface Touched { at: number[]; name: string; text: string | null; outer: boolean; move: { how: Move; wait: number; long: number } | null; lines: boolean }
 export type Told =
-  | { cairvio: 'ready'; colours: { name: string; value: string }[]; dark: boolean; corners: boolean; spaces: boolean }
+  | { cairvio: 'ready'; dark: boolean; corners: boolean; spaces: boolean }
+  /** The colours of the whole page as they are on the screen now, by day or by night. */
+  | { cairvio: 'colours'; list: { name: string; value: string }[] }
   | { cairvio: 'pick'; part: Touched | null }
   /** Whether anything in it moves. */
   | { cairvio: 'moves'; any: boolean }
@@ -116,12 +118,15 @@ export function touch() {
   const values = getComputedStyle(root);
   const named = new Set<string>();
   for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSStyleRule && /:root|^html/.test(rule.selectorText)) for (const p of rule.style) if (p.startsWith('--')) named.add(p);
-  const all = [...named].map((n) => ({ name: n, value: values.getPropertyValue(n).trim() })).filter((c) => /^(#|rgb|hsl|oklch|color\()/i.test(c.value) && CSS.supports('color', c.value));
-  const colours = all.filter((c, i) => all.findIndex((x) => x.value === c.value) === i).slice(0, 14);
+  const colours = () => {
+    const all = [...named].map((n) => ({ name: n, value: values.getPropertyValue(n).trim() })).filter((c) => /^(#|rgb|hsl|oklch|color\()/i.test(c.value) && CSS.supports('color', c.value));
+    return all.filter((c, i) => all.findIndex((x) => x.value === c.value) === i).slice(0, 14);
+  };
+  const tellColours = () => tell({ cairvio: 'colours', list: colours() });
   const sized = (kind: RegExp) => [...named].filter((n) => kind.test(n) && /^[\d.]+px$/.test(values.getPropertyValue(n).trim()));
   const kinds = { corners: sized(/radius|corner|round/i), spaces: sized(/space|gap|pad/i) };
 
-  const colour = (...names: RegExp[]) => { for (const n of names) { const c = colours.find((x) => n.test(x.name)); if (c) return `var(${c.name})`; } return null; };
+  const colour = (...names: RegExp[]) => { for (const n of names) { const c = colours().find((x) => n.test(x.name)); if (c) return `var(${c.name})`; } return null; };
   const piece = (what: Piece, src?: string): HTMLElement => {
     const like = (css: string, words?: string) => {
       const old = [...document.body.querySelectorAll<HTMLElement>(css)].find((e) => e.getBoundingClientRect().width > 0 && (words === undefined || !e.children.length));
@@ -197,7 +202,7 @@ export function touch() {
     if (m.do === 'pick') { pick(m.at && find(m.at), false); return; }
     if (m.do === 'play') { play(); return; }
     if (m.do === 'outer') { pick(on?.parentElement ?? null); return; }
-    if (m.do === 'theme') { root.setAttribute('data-theme', m.dark ? 'dark' : 'light'); return; }
+    if (m.do === 'theme') { root.setAttribute('data-theme', m.dark ? 'dark' : 'light'); tellColours(); return; }
     if (m.do === 'notes') {
       for (const n of notes) n.pin.remove();
       notes = m.list.map((n) => { const pin = frame('place-items:center;width:28px;height:28px;border-radius:50%;background:#e5ae52;color:#1a160d;font:600 15px sans-serif;box-shadow:0 2px 8px rgb(0 0 0 / 40%)'); pin.textContent = String(n.n); return { ...n, pin }; });
@@ -223,6 +228,7 @@ export function touch() {
         own.textContent = `${night ? ':root[data-theme="dark"]' : ':root'}{${m.name}:${m.value}}`;
         if (night) document.head.append(own); else document.head.prepend(own);
       }
+      tellColours();
       keep();
       return;
     }
@@ -264,5 +270,5 @@ export function touch() {
     keep();
   });
 
-  tell({ cairvio: 'ready', colours, corners: kinds.corners.length > 0, spaces: kinds.spaces.length > 0, dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('data-theme'))) });
+  tell({ cairvio: 'ready', corners: kinds.corners.length > 0, spaces: kinds.spaces.length > 0, dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('data-theme'))) });
 }

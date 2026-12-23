@@ -459,13 +459,20 @@ For a part another app could use (an engine split off its first app), in this or
    imports point at the package and the folder goes, in one card. Later versions: `npm run release` there.
 
 ## Board
-The backlog (ideas, known bugs, what waits for the owner's check) is a GitHub Projects board over the repo's issues,
-one card per item. `workflow/tools/lib/board.mjs` is the only code that talks to it: it runs `gh` with an argument list,
-never through a shell, and takes the runner as an argument (`workflow/tests/board.test.ts` fakes it).
+The backlog (ideas, known bugs, what waits for the owner's check), one card per item, is Cairvio's own board on this computer
+(no account, no network: `lib/board-own.mjs`) or a GitHub Projects board over the repo's issues. Every command works on both;
+`lib/board.mjs` is the only code that talks to either. A project that names no `repo` uses its own board.
 
 | Command | What it does |
 |---|---|
 | `npm run board -- --init` | makes what the config describes and GitHub lacks: the labels (types, areas, effort, feasibility), the project itself when `board.project` is `0` (titled after the config's `name`, linked to the repo, its number written into the config) and the columns. Safe to run again: it only adds. Column colours come out grey; recolour them on GitHub if you like |
+| `npm run board -- --where` | which board this project uses |
+| `npm run board -- --copy-from github`, `--compare github` | copies every GitHub card to the own board with its number, column, labels and comments (GitHub is only read), and says card by card what differs; it switches nothing |
+| `npm run board -- --use cairvio` or `github` | the board from now on, in every session folder: only on the owner's yes. From GitHub it asks for a copy that is up to date (`--empty`: start without the cards; `--anyway`: switch as it is) |
+| `npm run board -- --export <file>`, `--restore <file>` | the own board to a checked file and back |
+| `npm run board -- --tag <n> "<label>"`, `--untag` | puts a label on card #n (a type takes the old type's place), or takes it off |
+| `npm run board -- --comment <n> "<text>"` or `--body-file <file>` | a comment on card #n |
+| `npm run board -- --list ["<label>"]` | the open cards, all or with one label; `--json` for a program |
 | `npm run board -- --labels` | the labels the config allows, grouped: what `/idea` may use |
 | `npm run board -- --check` | says which columns from the config the project lacks, lists the open cards with no type label, and the labels the config names that the repo does not have (for example after a rename on GitHub) |
 | `npm run board -- --add "<title>" --label <type> [--label <name>]... [--body-file <file>] [--column "<column>"]` | a new card, in the first column (Backlog) unless told; refused without exactly one type label; names a missing area or effort label, and how to set it |
@@ -544,7 +551,7 @@ names, spelled as on the board; `Blocked` must be one for `--block`), `types` (t
 type rule) and `labels` (`areas`, `effort`, `feasibility`: the lists `/idea` picks from and `--init` makes). Field and option ids are read from the project, never stored in the repo; a script
 that makes many cards passes one `boardCache()` so the ids and the label list are read once (GitHub rate-limits bulk work).
 
-**When it cannot be reached** it prints one sentence and exits 1: gh missing (install it from https://cli.github.com;
+**When GitHub cannot be reached** it prints one sentence and exits 1: gh missing (install it from https://cli.github.com;
 on Windows the tool also tries `C:\Program Files\GitHub CLI\gh.exe`), not signed in (`gh auth login`, then
 `gh auth refresh -s project`), no network, or GitHub's rate limit (wait, then run it again). Nothing that needs the board should block on it: carry on and move the
 card by hand on the board later.

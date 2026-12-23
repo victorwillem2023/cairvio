@@ -54,7 +54,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderTriage, triage, triageLine } from './lib/triage.mjs';
-import { commentCard, missingLabels, unlabelCard, adoptCard, closeCard, createCard, dependCard, touchCard, savePlan, readPlan, moveCard, rateCard, blockCard, readCard, writeBody, searchCards, checkBoard, initBoard, labelGroups, listCards, BoardError } from './lib/board.mjs';
+import { changeBody, relabelCard, commentCard, missingLabels, unlabelCard, adoptCard, closeCard, createCard, dependCard, touchCard, savePlan, readPlan, moveCard, rateCard, blockCard, readCard, searchCards, cardsSaying, checkBoard, initBoard, labelGroups, listCards, BoardError } from './lib/board.mjs';
 import { inbox, rankCards, STARTABLE, TO_SORT, TOOL_ISSUES, topTie, waitingCards } from './lib/rank.mjs';
 import { cardGraph, cardTag, dependsElsewhere, dependsOn, freshlyUnlocked, isDone, needsLine, renderTree } from './lib/cardgraph.mjs';
 import { ghRun } from './lib/gh.mjs';
@@ -88,7 +88,7 @@ const FOCUS_STEP = standalone || existsSync(join(root, '.claude', 'skills', 'tid
 const mapLib = (file) => (standalone
   ? (standalone.modules?.includes('map') ? join(standalone.runtimeRoot, 'modules/map/payload/workflow/tools/lib', file) : '')
   : join(root, 'workflow', 'tools', 'lib', file));
-const run = (args, input) => ghRun(args, input); // lib/gh.mjs
+const run = (args, input, o) => ghRun(args, input, o); // lib/gh.mjs
 
 // The cards each session folder carries (branch.<topic>.card, kept by workflow/scripts/session.mjs), for the limit on work in
 // progress (lib/focus.mjs roomToStart): [{ topic, cards, finished }]. Read once per run; no git, no sessions: every card counts.
@@ -116,7 +116,7 @@ const sessionCards = (repos = sessionsRepos) => (sessionsNow ??= (() => {
 const argv = process.argv.slice(2);
 const value = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const values = (name) => argv.flatMap((a, i) => (a === name && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
-const usage = 'Use --init, --labels, --map, --gaps, --check, --add "<title>" --label <type>, --move <number> "<column>", --block <number> "<reason>", --show <number>, --search "<words>", --next [n], --focus ["<theme>" [n,m] | --add <number> | --clear], --sweep ["<theme>"], --graph, --depends <number> <n,m>, --undepend <number> <n,m>, --rate <number> value|effort <word>, --triage, --close <number> "<reason>", --inbox or --adopt <number> --label <type>.';
+const usage = 'Use --init, --labels, --map, --gaps, --check, --add "<title>" --label <type>, --move <number> "<column>", --block <number> "<reason>", --show <number>, --search "<words>", --next [n], --focus ["<theme>" [n,m] | --add <number> | --clear], --sweep ["<theme>"], --graph, --depends <number> <n,m>, --undepend <number> <n,m>, --rate <number> value|effort <word>, --triage, --close <number> "<reason>", --inbox or --adopt <number> --label <type>, --tag or --untag <number> "<label>", --comment <number> "<text>", --list ["<label>"], --where, --copy-from github, --compare github, --use cairvio|github [--empty|--anyway], --export <file>, --restore <file>.';
 
 function cardNumber(s) {
   const n = Number(String(s ?? '').replace(/^#/, ''));
@@ -605,8 +605,7 @@ function parkCommand(all) {
 
 /** The "maybe later: ..." comments builders left on the goal's cards (one search; none when the board cannot be read). */
 function notedLater(board, cards, since) {
-  const r = run(['issue', 'list', '--repo', board.repo, '--state', 'all', '--search', '"maybe later" in:comments', '--json', 'number,comments', '--limit', '200']);
-  try { return r.status === 0 ? laterNotes(JSON.parse(r.stdout), cards, since) : []; } catch { return []; }
+  try { return laterNotes(cardsSaying(board, run, 'maybe later'), cards, since); } catch { return []; }
 }
 
 /**
@@ -705,6 +704,7 @@ async function main() {
   if (standalone && !board.repo && !['--labels', '--gaps', '--map', '--stopped'].some((f) => argv.includes(f))) {
     throw new BoardError('Set repo to owner/name in cairvio.json before using the GitHub board.');
   }
+  if (await placesCommand(board)) return;
   // board.wip: how many cards may be in progress at once (2 for one person); board.backlogMax: when the backlog needs pruning
   // the issues tools keep open (Renovate's dashboard, under the title renovate.json gives it) are never inbox items
   let renovateTitle;
@@ -714,13 +714,19 @@ async function main() {
   const sameRepo = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
   const repos = linkedRepos(config, mainOf(root));
   sessionsRepos = repos;
+  if (repos.length) board.linked = repos;
+  // another project's board as this one's settings with its own place: its cards may be here while this project's are on GitHub, or the other way round
+  const boardOf = (repo) => {
+    const r = repos.find((x) => sameRepo(x.repo, repo));
+    return { ...board, repo, use: r?.use ?? 'github', ...(r ? { at: r.absPath } : {}) };
+  };
   const workspaceCards = () => {
     const own = listCards(board, run).map((c) => ({ ...c, repo: board.repo, alias: null, rawNumber: c.number }));
     const children = [];
     for (const r of repos) {
       if (!r.repo || sameRepo(r.repo, board.repo)) continue;
       try {
-        for (const c of listCards({ ...board, repo: r.repo }, run)) {
+        for (const c of listCards(boardOf(r.repo), run)) {
           children.push({ ...c, number: `${r.alias}#${c.number}`, rawNumber: c.number, repo: r.repo, alias: r.alias });
         }
       } catch { /* sibling unreadable: carry on */ }
@@ -730,16 +736,18 @@ async function main() {
   const cardRef = (s) => {
     const r = parseCardRef(s, board.repo, repos);
     if (!r) throw new BoardError(`"${s ?? ''}" is not a card number${repos.length ? ` (or alias#n: ${repos.map((x) => x.alias).join(', ')})` : ''}. ${usage}`);
-    return { ...r, board: sameRepo(r.repo, board.repo) ? board : { ...board, repo: r.repo } };
+    return { ...r, board: sameRepo(r.repo, board.repo) ? board : boardOf(r.repo) };
   };
   const targetBoardFor = (rawRepo) => {
     if (!rawRepo || rawRepo.startsWith('--')) return board;
     const byAlias = repos.find((r) => r.alias.toLowerCase() === rawRepo.toLowerCase());
-    if (byAlias?.repo) return sameRepo(byAlias.repo, board.repo) ? board : { ...board, repo: byAlias.repo };
-    if (/^[\w.-]+\/[\w.-]+$/.test(rawRepo)) return sameRepo(rawRepo, board.repo) ? board : { ...board, repo: rawRepo };
+    if (byAlias?.repo) return sameRepo(byAlias.repo, board.repo) ? board : boardOf(byAlias.repo);
+    if (/^[\w.-]+\/[\w.-]+$/.test(rawRepo)) return sameRepo(rawRepo, board.repo) ? board : boardOf(rawRepo);
     throw new BoardError(`Unknown repo "${rawRepo}"${repos.length ? ` (linked: ${repos.map((r) => r.alias).join(', ')})` : ''}.`);
   };
-  if (argv.includes('--init')) {
+  if (argv.includes('--init') && board.use === 'cairvio') {
+    console.log('board: the cards are on this computer, nothing to set up');
+  } else if (argv.includes('--init')) {
     const r = initBoard(board, run, undefined, { title: config.name });
     if (r.created) {
       updateConfig(root, (c) => ({ ...c, board: { ...c.board, project: r.project } }));
@@ -778,7 +786,7 @@ async function main() {
     }
     if (unknownLabels.length) problems.push(`The config names labels the repo does not have (${cmd('board --init')} makes them): ${unknownLabels.join(', ')}.`);
     if (problems.length) throw new BoardError(problems.join('\n'));
-    console.log(`board: project ${board.project} of ${board.owner} has all ${board.columns.length} columns` +
+    console.log(`board: ${board.use === 'cairvio' ? "Cairvio's own board" : `project ${board.project} of ${board.owner}`} has all ${board.columns.length} columns` +
       (board.types?.length ? ', and every open card has a type label' : '') + '; every label the config names exists');
   } else if (argv.includes('--focus')) {
     // before --add: --focus --add <n> puts a card in the focus, it does not make a new card
@@ -802,7 +810,7 @@ async function main() {
     // a missing label is said with the command that sets it, never refused: cards are added by hand too
     const prefix = localTarget ? '' : `${repos.find((r) => sameRepo(r.repo, targetBoard.repo))?.alias ?? targetBoard.repo}`;
     const cardLabel = `${prefix}#${card.number}`;
-    const lacks = missingLabels(targetBoard, card.number, labels).map((l) => (prefix ? l.replace(`--rate ${card.number} `, `--rate ${cardLabel} `) : l));
+    const lacks = missingLabels(targetBoard, card.number, labels).map((l) => (prefix ? l.replace(new RegExp(`--(rate|tag) ${card.number} `), `--$1 ${cardLabel} `) : l));
     console.log(`board: ${cardLabel} made in ${value('--column') ?? targetBoard.columns[0]}${unsorted ? `, waiting for the owner's yes before it is offered (${cmd(`board --accept ${cardLabel}`)})` : ''}: ${card.url}${sizing.say}${lacks.length ? `; ${lacks.join(', ')}` : ''}`);
   } else if (argv.includes('--move')) {
     const ref = cardRef(value('--move'));
@@ -1223,8 +1231,7 @@ async function main() {
       const sizing = sizedEffort(ref.board, `effort: ${argv[at + 3] ?? ''}`, card.labels);
       const set = rateCard(ref.board, run, ref.number, 'effort', sizing.sized ? sizing.sized.effort : argv[at + 3]);
       // the sizing line written, replaced, or taken off when the area no longer runs off its label
-      const body = withSized(card.body, sizing.sized);
-      if (body !== String(card.body ?? '').trimEnd()) writeBody(ref.board, run, ref.number, body);
+      if (withSized(card.body, sizing.sized) !== String(card.body ?? '').trimEnd()) changeBody(ref.board, run, ref.number, (text) => withSized(text, sizing.sized));
       console.log(`board: ${ref.label} is ${set} now${sizing.say}`);
     }
   } else if (argv.includes('--triage')) {
@@ -1263,6 +1270,29 @@ async function main() {
     const number = cardNumber(value('--adopt'));
     adoptCard(board, run, number, { labels: values('--label'), column: value('--column') ?? board.columns[0] });
     console.log(`board: #${number} put on the board in ${value('--column') ?? board.columns[0]}`);
+  } else if (argv.includes('--tag') || argv.includes('--untag')) {
+    const flag = argv.includes('--tag') ? '--tag' : '--untag';
+    const ref = cardRef(value(flag));
+    const label = String(argv[argv.indexOf(flag) + 2] ?? '').trim();
+    if (!label || label.startsWith('--')) throw new BoardError(`${flag} needs a label: ${flag} <number> "<label>".`);
+    // a card has one type: a new one takes the old one's place
+    const types = board.types ?? [];
+    const off = relabelCard(ref.board, run, ref.number, flag === '--tag' ? { add: [label], oneOf: types.includes(label) ? types : [] } : { remove: [label] });
+    const old = flag === '--tag' ? off : [];
+    console.log(`board: ${ref.label} ${flag === '--tag' ? 'has' : 'no longer has'} "${label}"${old.length ? ` in place of "${old.join('", "')}"` : ''}`);
+  } else if (argv.includes('--comment')) {
+    const ref = cardRef(value('--comment'));
+    const file = value('--body-file'), said = argv[argv.indexOf('--comment') + 2];
+    const text = file ? readFileSync(file, 'utf8') : said && !said.startsWith('--') ? said : '';
+    if (!text.trim()) throw new BoardError('--comment needs its text: --comment <number> "<text>", or --body-file <file>.');
+    commentCard(ref.board, run, ref.number, text);
+    console.log(`board: comment added to ${ref.label}`);
+  } else if (argv.includes('--list')) {
+    // open cards, all or with one label; --json gives everything a window needs in one read
+    const label = value('--list');
+    const cards = listCards(board, run, { wholeText: argv.includes('--json') }).filter((c) => c.state === 'open' && (!label || label.startsWith('--') || c.labels.includes(label)));
+    if (argv.includes('--json')) console.log(JSON.stringify({ use: board.use ?? 'github', cards: cards.map(({ number, title, body, labels, column }) => ({ number, title, body, labels, column })) }));
+    else console.log(cards.map((c) => `#${c.number} ${c.title} | ${c.column ?? 'not on the board'}`).join('\n') || 'board: no open cards');
   } else if (argv.includes('--search')) {
     const found = searchCards(board, run, value('--search'));
     if (!found.length) console.log('board: no card matches those words');
@@ -1272,8 +1302,72 @@ async function main() {
   }
 }
 
+/** Where the cards are: --where, --copy-from github, --compare github, --use, --export and --restore (lib/board-copy.mjs). True when it was one of them. */
+async function placesCommand(board) {
+  const flag = ['--where', '--copy-from', '--compare', '--use', '--export', '--restore'].find((f) => argv.includes(f));
+  if (!flag) return false;
+  const { allRows, hasOwnBoard } = await import('./lib/board-own.mjs');
+  const { chooseBoard } = await import('./lib/boarduse.mjs');
+  const { copyFromGithub, counts, differences, exportBoard, fromGithub, restoreBoard } = await import('./lib/board-copy.mjs');
+  const here = { ...board, use: 'cairvio', at: root };
+  const what = value(flag);
+  const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const say = (c) => `${many(c.cards, 'card')} (${c.open} open), ${many(c.comments, 'comment')}`;
+  const sayDifferent = (list) => {
+    if (!list.length) { console.log('board: both sides are the same, card by card'); return; }
+    console.log(`board: ${many(list.length, 'card')} differ${list.length === 1 ? 's' : ''}:`);
+    for (const d of list.slice(0, 20)) console.log(`  #${d.number}: ${d.what.join(', ')}`);
+    if (list.length > 20) console.log(`  and ${list.length - 20} more`);
+    process.exitCode = 3;
+  };
+  const github = () => {
+    const repo = board.github ?? board.repo;
+    if (!repo || repo.startsWith('local/')) throw new BoardError('This project names no repo on GitHub, so there are no cards to read there.');
+    return { ...board, use: 'github', repo, ...(board.owner === 'local' ? { owner: repo.split('/')[0] } : {}) };
+  };
+  if (flag === '--where') {
+    const kept = hasOwnBoard(root) ? counts(allRows(here)) : null;
+    if (argv.includes('--json')) console.log(JSON.stringify({ use: board.use ?? 'github', repo: board.repo ?? null, here: kept }));
+    else console.log(`board: the cards of this project are ${board.use === 'cairvio' ? 'on this computer' : `on GitHub (${board.repo})`}${kept ? `; Cairvio's own board has ${say(kept)}` : ''}`);
+  } else if (flag === '--copy-from') {
+    if (what !== 'github') throw new BoardError('Cards can be copied from GitHub: --copy-from github.');
+    const { there, different } = copyFromGithub({ ...github(), at: root }, run);
+    const c = counts(there);
+    console.log(`board: copied ${say(c)} from GitHub, with their own numbers; the next new card is #${there.last + 1}`);
+    console.log(`board: the open ones: ${c.columns.map(([name, n]) => `${name} ${n}`).join(', ')}`);
+    sayDifferent(different);
+    if (board.use !== 'cairvio') console.log(`board: this project still uses GitHub. On the owner's yes: ${cmd('board --use cairvio')}`);
+  } else if (flag === '--compare') {
+    if (what !== 'github') throw new BoardError('Cards can be compared with GitHub: --compare github.');
+    sayDifferent(differences(fromGithub(github(), run), allRows(here)));
+  } else if (flag === '--use') {
+    if (!['cairvio', 'github'].includes(what)) throw new BoardError('A project uses one of two boards: --use cairvio, or --use github.');
+    if (what === 'github') github();
+    else if (board.use !== 'cairvio' && !argv.includes('--anyway') && !(argv.includes('--empty') && !hasOwnBoard(root))) {
+      // from GitHub: only with a copy that has everything, or the next cards would take numbers GitHub gave away already
+      if (!hasOwnBoard(root)) throw new BoardError(`This project's cards are on GitHub: copy them first (${cmd('board --copy-from github')}), or start with an empty board (${cmd('board --use cairvio --empty')}).`);
+      const different = differences(fromGithub(github(), run), allRows(here));
+      if (different.length) {
+        sayDifferent(different);
+        throw new BoardError(`GitHub and the board on this computer are not the same, so nothing was switched. ${allRows(here).changed ? 'Cards were changed here too, so a new copy is refused' : `Copy them again: ${cmd('board --copy-from github')}`}; to switch as it is: ${cmd('board --use cairvio --anyway')}.`);
+      }
+    }
+    chooseBoard(root, what, what === 'cairvio' ? board.repo : null);
+    console.log(`board: this project uses ${what === 'cairvio' ? "Cairvio's own board on this computer" : 'its GitHub board'} now, in every session folder. Cards made on the other board stay there.`);
+  } else if (flag === '--export') {
+    if (!what || what.startsWith('--')) throw new BoardError('--export needs a file: --export <file>.');
+    const out = exportBoard(here, what, { inUse: board.use === 'cairvio' });
+    console.log(`board: ${say(out)} written to ${out.file}`);
+  } else {
+    if (!what || what.startsWith('--')) throw new BoardError('--restore needs a file: --restore <file>.');
+    const back = restoreBoard(here, what, { force: argv.includes('--force'), using: board.use === 'cairvio' });
+    console.log(`board: ${say(back)} put back on Cairvio's own board${back.inUse ? '' : `. This project still uses GitHub; to work on these cards: ${cmd('board --use cairvio')}`}`);
+  }
+  return true;
+}
+
 // the commands that only read: when GitHub cannot be reached they warn in one line and let the flow around them go on
-const READS = ['--labels', '--check', '--map', '--gaps', '--show', '--search', '--next', '--triage', '--inbox', '--graph', '--focus', '--sweep', '--unsorted', '--room', '--together', '--today', '--plan', '--plan-show'];
+const READS = ['--labels', '--check', '--map', '--gaps', '--show', '--search', '--next', '--triage', '--inbox', '--graph', '--focus', '--sweep', '--unsorted', '--room', '--together', '--today', '--plan', '--plan-show', '--list'];
 try { await main(); } catch (e) {
   if (e instanceof BoardError && e.gh && READS.some((r) => argv.includes(r))) {
     console.log(`board (warning): ${e.message} Carrying on without the board.`);

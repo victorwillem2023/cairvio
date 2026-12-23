@@ -14,6 +14,7 @@ const GROUPS: [title: string, states: SessionState[]][] = [
 const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
 
 function note(s: SessionInfo): string {
+  if (s.spike && s.state !== 'waiting') return s.spike.end === 'built' ? 'Being built' : s.spike.end === 'dropped' ? 'Tried, not built' : s.spike.end ? 'Tried' : s.spike.note ? 'You decide' : 'Trying an idea';
   if (s.state === 'waiting') return 'Waits for your plan';
   const at = s.stages.at(-1);
   return at ? STAGE[at] : s.state === 'working' ? 'Making a plan' : '';
@@ -27,16 +28,16 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'architecture' | 'collection' | 'goes' | 'studio' | 'settings' | 'project';
+export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'architecture' | 'collection' | 'goes' | 'studio' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
 
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
- * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started. */
-export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later'][] = [
-  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['project', 'collection', 'Project', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
-  ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['settings', 'settings', 'Settings', 'made'],
+ * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search. */
+export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found'][] = [
+  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['project', 'collection', 'Project', 'made'], ['ideas', 'light', 'How it works', 'later'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
-export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path)).map(([to]) => to);
+export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path && from !== 'found')).map(([to]) => to);
 
 const whereIn = (s: Start) => {
   const q = nextQuestion(s);
@@ -63,9 +64,11 @@ interface Props {
   place: Where;
   onPlace: (place: Where) => void;
   onFind: () => void;
+  /** Change Cairvio itself while it is open. */
+  onOwn: () => void;
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, sessions, openId, onProject, onAdd, onOpen, place, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const list: Item[] = [
     ...projects.filter((p) => p.path === project.path || !linked.some((l) => l.path === p.path)).map((p) => ({ value: p.path, label: p.name, hint: p.path, mark: letter(p.name) })),
@@ -76,7 +79,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
   ];
   // menus appear once there is something in them
   const places = placesIn(project, start);
-  const at = openId !== null ? null : (BEHIND as readonly Where[]).includes(place) ? 'project' : place;
+  const at = openId !== null ? null : place === 'storm' ? 'board' : (BEHIND as readonly Where[]).includes(place) ? 'project' : place;
   return (
     <nav className="sidebar" aria-label="Sessions">
       <div className="brand"><img src={logo} alt="" width="22" height="24" /><span className="wordmark">CAIRVIO</span></div>
@@ -106,6 +109,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
           </section>
         );
       })}
+      <button className="row own" title="Change this program while it is open" onClick={onOwn}><Icon name="change" /><span className="name">Change Cairvio</span></button>
     </nav>
   );
 }

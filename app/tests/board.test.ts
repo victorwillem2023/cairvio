@@ -1,9 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { chooseBoard } from '../../payload/workflow/tools/lib/boarduse.mjs';
 import { readAdvice, reasons } from '../src/engine/advice';
-import { boardRepo, toCards } from '../src/engine/cards';
+import { addCard, boardRepo, cardsHere, listCards, toCards } from '../src/engine/cards';
 import { noticeFor } from '../src/engine/notice';
 import { layBoard } from '../src/renderer/board';
 import type { Card, SessionInfo } from '../src/shared/types';
@@ -91,6 +93,57 @@ describe('the board', () => {
   it('shows ready cards while the order is not known yet', () => {
     const b = layBoard([card(1, 'Ready'), card(2, 'Backlog'), card(3, 'Ready')], null, [session(3, 'working')]);
     expect([b.next, b.doing, b.later].map((l) => l.map((s) => s.card.number))).toEqual([[1], [3], [2]]);
+  });
+});
+
+describe('the board on this computer', () => {
+  const program = resolve(import.meta.dirname, '../../bin/cairvio.mjs');
+  const about = (more: object) => JSON.stringify({ schemaVersion: 1, version: readFileSync(resolve(import.meta.dirname, '../../VERSION'), 'utf8').trim(), profile: 'solo', language: 'typescript', modules: [], ...more });
+  it('adds a card in the person’s own words and reads it back, without GitHub', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio own '));
+    process.env.CAIRVIO_HOME = mkdtempSync(join(tmpdir(), 'cairvio-home-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(join(dir, 'cairvio.json'), about({}));
+    expect(cardsHere(dir)).toBe(true);
+    expect(await listCards(dir, program)).toEqual({ ok: true, here: true, cards: [] });
+    await addCard(dir, program, { title: '--init "Send" to\n my watch & $HOME', kind: 'bug' });
+    const list = await listCards(dir, program);
+    expect(list).toMatchObject({ ok: true, here: true, cards: [{ number: 1, title: 'init "Send" to my watch & $HOME', labels: ['bug'], column: 'Backlog' }] });
+    const long = `${'Every word I say about it counts. '.repeat(12)}Also the last one.`;
+    await addCard(dir, program, { title: long, kind: 'feature' });
+    const [, second] = JSON.parse(execFileSync('node', [program, 'board', '--list', '--json'], { cwd: dir, encoding: 'utf8' })).cards.sort((a: Card, b: Card) => a.number - b.number);
+    expect(second.title.length).toBeLessThanOrEqual(120);
+    expect(second.body).toContain('Also the last one.');
+    await expect(addCard(dir, program, { title: ' -- ', kind: 'feature' })).rejects.toThrow('Say what');
+    writeFileSync(join(dir, 'cairvio.json'), about({ repo: 'someone/app' }));
+    expect(cardsHere(dir)).toBe(true); // it stays here once it has cards, also when the project gets a repo
+  }, 60_000);
+  it('says it can’t read the cards when the choice of board is damaged, and never asks the other board', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(join(dir, 'cairvio.json'), about({ repo: 'someone/app' }));
+    chooseBoard(dir, 'cairvio');
+    const file = readdirSync(join(dir, '.git')).find((f) => f.startsWith('cairvio-board-'))!;
+    writeFileSync(join(dir, '.git', file), '{ "use"');
+    expect(() => cardsHere(dir)).toThrow();
+    expect(await listCards(dir, program)).toMatchObject({ ok: false });
+    await expect(addCard(dir, program, { title: 'A', kind: 'feature' })).rejects.toThrow();
+  });
+  it('keeps reading GitHub for a project that is there, until someone chooses', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/someone/app.git'], { cwd: dir });
+    writeFileSync(join(dir, 'cairvio.json'), about({}));
+    expect(cardsHere(dir)).toBe(false);
+    chooseBoard(dir, 'cairvio');
+    expect(cardsHere(dir)).toBe(true);
+  });
+  it('leaves the cards of a GitHub project where they are', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(join(dir, 'cairvio.json'), about({ repo: 'someone/app' }));
+    expect(cardsHere(dir)).toBe(false);
+    await expect(addCard(dir, program, { title: 'A', kind: 'feature' })).rejects.toThrow('on GitHub');
   });
 });
 

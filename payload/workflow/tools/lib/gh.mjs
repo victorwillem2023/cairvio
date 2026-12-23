@@ -19,6 +19,6 @@ export function ghRun(args, input, { timeout } = {}) {
 /** The cards of `repo` touched since `since` (a Date) with when each was opened and closed: [{ createdAt, closedAt }]; null when the board cannot be read. */
 export function cardDates(repo, since) {
   if (!repo) return null;
-  const r = ghRun(['issue', 'list', '--repo', repo, '--state', 'all', '--limit', '1000', '--search', `updated:>=${since.toISOString().slice(0, 10)}`, '--json', 'createdAt,closedAt'], undefined, { timeout: 60_000 });
+  const r = ghRun(['issue', 'list', '--repo', repo, '--state', 'all', '--limit', '100000', '--search', `updated:>=${since.toISOString().slice(0, 10)}`, '--json', 'createdAt,closedAt'], undefined, { timeout: 60_000 });
   try { return r.status === 0 ? JSON.parse(r.stdout) : null; } catch { return null; }
 }

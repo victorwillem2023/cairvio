@@ -80,10 +80,12 @@ function Page({ project, doc, docs, onBack, onPage, onOpen }: PageProps) {
     setState('reading');
     cairvio.docs.compare(project.path, doc.path).then((c) => { setCheck(c); setState('idle'); }, () => setState('failed'));
   };
-  const link = useCallback((to: string) => {
+  const pageAt = useCallback((to: string) => {
     const at = decodeURIComponent(new URL(to, `file:///${doc.path.split('/').map(encodeURIComponent).join('/')}`).pathname.slice(1));
-    if (docs.some((d) => d.path === at)) onPage(at);
-  }, [doc.path, docs, onPage]);
+    return docs.find((d) => d.path === at);
+  }, [doc.path, docs]);
+  const link = useCallback((to: string) => { const at = pageAt(to); if (at) onPage(at.path); }, [pageAt, onPage]);
+  const peek = useCallback(async (to: string) => { const at = pageAt(to); return at ? { title: at.title, text: (await cairvio.docs.read(project.path, at.path)).text } : null; }, [pageAt, project.path]);
   const points = check?.points ?? [];
   const off = points.filter((p) => p.state !== 'same');
   const chosen = off.filter((p) => p.right).length;
@@ -115,7 +117,7 @@ function Page({ project, doc, docs, onBack, onPage, onOpen }: PageProps) {
             </ul>
           </details>
         )}
-        {text === null ? null : text ? <Markdown text={text} onPage={link} /> : <p className="soft">This page couldn’t be opened.</p>}
+        {text === null ? null : text ? <Markdown text={text} onPage={link} onPeek={peek} /> : <p className="soft">This page couldn’t be opened.</p>}
       </div></div>
     </main>
   );

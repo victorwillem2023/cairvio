@@ -80,6 +80,13 @@ export class Studio {
     void this.round(d.id, asked, true);
     return d.id;
   }
+  /** One quick drawing of a thought, instead of three versions of something that will be built. */
+  sketch(project: string, words: string): string {
+    const d: Drawing = { id: randomUUID(), project, name: words.split(/[\n:]/)[0]!.trim().slice(0, 70), shape: 'screen', at: Date.now(), state: 'drawing', rounds: [], notes: [] };
+    this.all.set(d.id, d);
+    void this.round(d.id, words, false);
+    return d.id;
+  }
   /** Three other looks for the same screen. */
   others(id: string, words: string) {
     if (this.busy.has(id)) throw Error('It is still drawing.');

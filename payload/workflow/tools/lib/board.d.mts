@@ -1,8 +1,9 @@
 /** `types`: the type labels (ui, feature, bug, refactor, workflow, spike); when set, a card needs exactly one. */
 /** `labels`: the area, effort and feasibility labels /idea may use; `--init` makes them and `--check` reports the ones the repo lacks. */
-export interface Board { owner: string; repo: string; project: number; field?: string; columns: string[]; types?: string[]; labelColor?: string; labels?: { areas?: string[]; value?: string[]; effort?: string[]; feasibility?: string[]; milestone?: string[] } }
+/** `use`: "cairvio" keeps the cards on this computer (lib/board-own.mjs), else GitHub; `at`: the project's folder when it is not the bound one; `home`: Cairvio's folder (tests); `linked`: the linked projects. */
+export interface Board { use?: 'cairvio' | 'github'; at?: string; home?: string; linked?: { repo: string | null; use?: string; absPath: string }[]; owner: string; repo: string; project: number; field?: string; columns: string[]; types?: string[]; labelColor?: string; labels?: { areas?: string[]; value?: string[]; effort?: string[]; feasibility?: string[]; milestone?: string[] } }
 export interface GhResult { status: number | null; stdout: string; stderr: string; error?: Error & { code?: string } }
-export type GhRunner = (args: string[], input?: string) => GhResult;
+export type GhRunner = (args: string[], input?: string, opts?: { timeout?: number }) => GhResult;
 export interface Card { number: number; title: string; body: string; state: string; url: string; labels: string[]; column: string | null }
 /** Board and label facts read once and reused across calls. */
 export interface BoardCache { field?: unknown; projectId?: string; labels?: Set<string>; itemIds?: Map<number, string> }
@@ -18,7 +19,14 @@ export function commentCard(board: Board, run: GhRunner, number: number, text: s
 export function blockCard(board: Board, run: GhRunner, number: number, reason: string, cache?: BoardCache): void;
 export function readCard(board: Board, run: GhRunner, number: number): Card;
 export function unlabelCard(board: Board, run: Run, number: number, label: string): void;
-export function writeBody(board: Board, run: GhRunner, number: number, body: string): void;
+export function writeBody(board: Board, run: GhRunner, number: number, body: string, what?: string): void;
+export interface CardComment { id: string; body: string; createdAt: string; url: string | null }
+export function relabelCard(board: Board, run: GhRunner, number: number, labels: { add?: string[]; remove?: string[]; oneOf?: string[] }): string[];
+export function changeBody(board: Board, run: GhRunner, number: number, make: (body: string) => string, what?: string): string;
+export function readComments(board: Board, run: GhRunner, number: number): CardComment[];
+export function cardsSaying(board: Board, run: GhRunner, words: string): { number: number; title: string; comments: CardComment[] }[];
+export function datesOfCards(board: Board, since: Date): { createdAt: string; closedAt: string | null }[] | null;
+export function ghJson(run: GhRunner, what: string, args: string[], opts?: { timeout?: number }): any;
 export function rateCard(board: Board, run: GhRunner, number: number, group: string, word: string): string;
 export function searchCards(board: Board, run: GhRunner, words: string): { number: number; title: string; state: string; column: string | null }[];
 /** `unknownLabels`: labels the config names (types and `labels`) that the repo does not have. */

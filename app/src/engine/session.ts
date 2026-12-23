@@ -1,18 +1,27 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Effect, Item, Model, Point, Pointed, Question, Remark, SessionInfo, SessionView, Spot, Trouble, Story } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
 import { NAMES } from '../shared/agents';
+import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
-import { accepted, askedFor, choices, CHOSE, differs, open } from './intent';
-import { withChoices, withoutPointed, withHanded, withDrawing, withPointed, withRemarks, withSwap } from './pointed';
+import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
+import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
 import { cameIn } from './legs';
+import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
 import { FIX } from './second';
+import { FIX_TRY, triedAgain } from './trying';
+import { again, FIX_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
+import type { Pair } from './replay';
+import { CLEAR, KEEP, madeHere, type Found } from './reuse';
+import { headOf, isSpike, spikeIn, threwAway } from './spike';
 import { find, madeOf, together } from './made';
-import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withoutChanges, withoutReading, withSecond, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { stepFor, WORDS } from './steps';
 import { nameOf } from './changes';
+import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
+import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & AsyncIterable<SDKMessage>;
 
@@ -28,21 +37,41 @@ export interface Tools {
   shelve?: (session: string, id: string, src: string) => void;
   /** What a session's folder changed since it left main; null when there is nothing to see. */
   look?: (project: string, topic: string, touches: string[]) => Promise<Changes | null>;
+  /** The note of a spike, and whether its try-out code is still there. */
+  spike?: (project: string, topic: string, was?: SpikePlace) => Promise<{ note?: SpikeNote; folder: boolean; place?: SpikePlace }>;
   /** Reads the change back and lays it beside what was asked. */
-  compare?: (project: string, changes: Changes, asked: string) => Promise<Point[]>;
+  compare?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<Point[]>;
+  /** What this work promises the person, out of its plan or its spec. */
+  promises?: { read: (project: string, plan: string, asked: string, card?: number) => Promise<Promised[]>; spec: (project: string, topic: string) => Promise<string> };
   /** The other agent with what it needs to take the work over; null when it isn't on this computer. */
   other?: () => { agent: Agent; tools: Tools; /** The model the person picked for it. */ wants?: string | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** The agent that didn't build it, when it is on this computer, and its look at the change. */
   second?: { by: () => Agent | null; look: (project: string, changes: Changes, asked: string) => Promise<Remark[]> };
+  /** What a person could do in the app to see that the change works. */
+  tries?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<TryTest[]>;
+  /** Picks input for the changed code, and runs it on the old and the new version. */
+  examples?: { pick: (project: string, changes: Changes, asked: string, plan: string, promises: Promised[]) => Promise<Example[]>; run: (project: string, changes: Changes, list: Example[]) => Promise<Pair[]> };
+  /** The project's own scripts: a line about them for the agent, which ones a session used, and what it made that can be of use again. */
+  scripts?: {
+    hint: (project: string) => string; used: (project: string, commands: string[]) => void;
+    sort: (project: string, topic: string, session: string, found: Found[]) => Promise<{ list: Reuse['list']; read: boolean }>;
+    refuse: (project: string, list: Reuse['list']) => void; kept: (project: string, topic: string) => Promise<NonNullable<Reuse['kept']>>;
+  };
   /** Measures what the change did to the shape of the code; null when it touched none of the app. */
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
+  /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
+  pace?: (project: string, changes: Changes, due: Proof['timed'], on: () => boolean) => Promise<Pace | null>;
   /** What the person set aside about the project's code, over all its sessions. Without it no warning is brought up. */
   quiet?: { has: (project: string, spot: Spot) => boolean; keep: (project: string, spot: Spot) => void };
   around?: (project: string, path: string) => Promise<Around | null>;
+  /** What a change reaches that main doesn't, the looser rules that still wait for a yes, a terminal to type it in, and a yes to a service that is kept. */
+  reach?: { of: (project: string, changes: Changes) => Promise<Omit<Reach, 'key'>>; loose: (project: string, topic: string) => Promise<LooseRule[] | null>; /** Whether what is only for building is in the last release build. */ left?: (project: string, changes: Changes) => Promise<Reach['left']>; type: (project: string, topic: string) => Promise<void>; yes: (project: string, host: string) => void };
   /** The folder with what the person pointed at in their app. The agent may read the part of its own session. */
   notes?: string;
+  /** What the agent gets extra in this session: its eyes on the app that is open beside it. */
+  extra?: (info: SessionInfo) => Partial<Options>;
   env?: Record<string, string | undefined>;
   /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
   asks?: () => boolean;
@@ -58,6 +87,7 @@ const NEW_STYLE = 'These new values belong in my style. Add them to my style fil
 
 /** The other session is called by the name of its folder: its title can hold anyone's words. */
 const WAIT = (topic: string) => `The session "${topic}" changes the same place as this one, and goes first. Leave the files you share alone until its work is on main. Then bring main in and build on top of it. Go on with the rest meanwhile.`;
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const CAUSE = '/debug Find out first why this keeps failing. Change nothing until you know the cause, and tell me what it is.';
 /** Said when the person lets the other agent go on. Where the work stands is in a file, because the first agent's words are in it. */
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
@@ -123,6 +153,24 @@ export class Session {
   private account: 'plan' | 'key' | undefined;
   private asked = 0;
   private looking = false;
+  /** The changes that couldn't be read the last time. */
+  private blind = new Set<string>();
+  private proposing = '';
+  /** The code no tests could be written for, and the code that couldn't be timed. */
+  private unproposed = '';
+  private untimed = '';
+  /** The promises are being taken from the plan. */
+  private finding: Promise<void> | null = null;
+  private derives = false;
+  /** What it made is being looked at, and the steps whose scripts were counted. */
+  private sorting = false;
+  private counted = 0;
+  /** The code that examples are being run on. */
+  private replaying = '';
+  private tryNow: { test: number; step: number } | null = null;
+  private weighing = false;
+  /** The code whose pages are being timed. */
+  private timing = '';
   /** The items that were last searched for things it made. */
   private kept: Item[] | null = null;
   private lookOnce = false;
@@ -134,7 +182,7 @@ export class Session {
   private lookAgain: ReturnType<typeof setTimeout> | null = null;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
-    this.t = empty(info.card);
+    this.t = this.fresh();
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
@@ -143,20 +191,35 @@ export class Session {
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? { ...this.closing, choices: this.closing.choices.filter((c) => c.key !== 'done' && c.key !== 'push') } as Question : this.style() ?? this.closing)));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? { ...this.closing, choices: this.closing.choices.filter((c) => c.key !== 'done' && c.key !== 'push') } as Question : this.reached() ?? this.style() ?? this.closing)));
   }
 
   /** Something about it changed from outside. */
   show() { this.touch(); }
 
   view(): SessionView {
+    const { spike, ...info } = this.info;
     return {
-      ...this.info, stages: this.t.stages, items: this.t.items, live: this.t.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.t.live, question: this.question,
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: true } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
-      ...(this.other ? { other: this.other } : {}),
+      ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
+      ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), ...(this.handy ? { handy: this.handy } : {}),
     };
+  }
+
+  /** The timeline as the person reads it: what a button said to the agent stands there in everyday words, and what they typed stays theirs. */
+  private inWords(): Item[] {
+    const { pressed } = this.info;
+    const first = this.t.items.findIndex((it) => it.kind === 'you');
+    return this.t.items.map((it, i) => {
+      if (it.kind !== 'you' || !(pressed?.includes(oneLine(it.text)) || it.text === CAUSE || (!pressed && i === first && it.text.startsWith('/')))) return it;
+      return { ...it, shown: buttonSaid(it.text) };
+    });
+  }
+  private press(words: string) {
+    if (buttonSaid(words) !== words && !this.info.pressed?.includes(oneLine(words))) this.info.pressed = [...(this.info.pressed ?? []), oneLine(words)];
   }
 
   async load() {
@@ -168,11 +231,11 @@ export class Session {
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
     const other = this.tools.other?.();
-    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools : other?.tools)?.history(p.agentId, this.info.project).catch(() => []) ?? []));
+    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools : other?.tools)?.history(p.agentId, this.cwd).catch(() => []) ?? []));
     if (this.run || this.t.items.length) return;
     // the program closed while the work was being read back, so it is read again
     if (this.info.reading) this.handed = true;
-    let t = empty(this.info.card);
+    let t = this.fresh();
     const running: Running = new Map();
     read.forEach((part, i) => {
       if (i) t = add(cut(t), { id: this.nextId(), kind: 'hands', from: parts[i - 1]!.agent, to: parts[i]!.agent });
@@ -191,9 +254,10 @@ export class Session {
     if (this.info.intent) this.t = withIntent(this.t, 'read', this.info.intent.points);
     // "nothing wrong" was about the code as it was then
     if (this.info.second && (this.info.second.remarks.length || this.info.second.key === this.lookedKey())) this.t = withSecond(this.t, 'read', this.info.second);
-    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); this.closing = askFrom(this.lastSaid, this.nextId()); void this.placed(); }
+    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); this.closing = askFrom(this.lastSaid, this.nextId()); void this.placed(); void this.promise(); }
     // Closed while a question was open inside a turn: that turn never finished.
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
+    this.counted = this.ran.length;
     this.unsaid();
     this.touch();
     void this.look();
@@ -211,12 +275,18 @@ export class Session {
     this.touch();
   }
 
-  /** What the person typed, or the words on the button they pressed. */
-  say(text: string, pointed: (Pointed & { files: string[] })[] = []) {
+  /** Where the agent works. A talk beside the open app has a folder of its own from the start, until the work is finished; otherwise the agent makes one. */
+  get cwd() { const own = this.info.beside?.folder; return own && existsSync(own) ? own : this.info.project; }
+  private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
+
+  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. */
+  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = []) {
     const words = text.trim();
     if (!words) return;
+    if (!this.t.items.length) this.info.pressed ??= [];
+    if (button) this.press(withoutPointed(words));
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
-    this.send(withPointed(words, pointed.flatMap((p) => p.files)), true);
+    this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
   async answer(id: string, keys: string[]) {
@@ -241,6 +311,7 @@ export class Session {
       this.touch();
       return;
     }
+    if (q.kind === 'reach') return this.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
     const p = this.pending[0];
@@ -279,13 +350,19 @@ export class Session {
 
   /** Looks at what changed, at most once every few seconds, until the work is committed. */
   private async look(again = 3000) {
+    if (this.spiking) { if (this.info.state !== 'working') await this.learn(); return; }
     const { look } = this.tools;
     if (this.looking) { this.lookOnce = true; return; }
     if (!look || this.lookAgain || !this.t.topics.length || this.t.stages.includes('commit')) return;
     this.looking = true;
     try {
-      for (const topic of this.t.topics) {
-        const c = await look(this.info.project, topic, this.t.touches).catch(() => null);
+      for (const topic of this.t.topics.filter((x) => !isSpike(x))) {
+        const c = await look(this.info.project, topic, this.t.touches).then((x) => { this.blind.delete(topic); return x; }, (e) => {
+          // said out loud: what is known then is about older code, or about nothing at all
+          this.blind.add(topic);
+          console.error('Cairvio could not read what changed:', e instanceof Error ? e.message : e);
+          return null;
+        });
         if (!c || this.t.stages.includes('commit')) continue;
         const others = (this.info.changes ?? []).filter((x) => x.topic !== topic);
         if (!c.areas.length) {
@@ -305,12 +382,49 @@ export class Session {
     this.touch();
     if (this.info.state !== 'working') {
       // The agent stopped while this look was busy, so it may have missed the last edit.
-      if (this.lookOnce) { this.lookOnce = false; void this.look(); } else { void this.compare(); void this.weigh(); void this.meet(); }
+      if (this.lookOnce) { this.lookOnce = false; void this.look(); } else void this.judge();
       return;
     }
     this.lookOnce = false;
     this.lookAgain = setTimeout(() => { this.lookAgain = null; void this.look(); }, again);
     this.lookAgain.unref?.();
+  }
+
+  /** It only tries an idea out. Its code is thrown away, so nothing about it is measured, read back or offered for a yes. */
+  private get spiking() { return this.topic ? isSpike(this.topic) : this.info.spike !== undefined; }
+
+  /** Reads what the spike taught so far. */
+  private async learn() {
+    const { topic } = this;
+    if (!topic || !this.tools.spike) return;
+    const { spike: old } = this.info;
+    const asked = this.t.items.flatMap((it) => (it.kind === 'you' ? [spikeIn(it.text)] : [])).findLast((x) => x !== null);
+    const question = headOf(asked?.question ?? '');
+    // another question in the same chat is another try-out: nothing of the first one counts for it
+    const other = old !== undefined && ((old.topic ?? topic) !== topic || (old.end !== undefined && question !== '' && question !== old.question));
+    const { folder: _folder, ...was } = !old || other ? { question: question || this.info.title, ...(asked?.card ? { card: asked.card } : {}) } as Spike : old;
+    const found = await this.tools.spike(this.info.project, topic, was.place).catch(() => null);
+    if (!found || topic !== this.topic || this.info.spike !== old) return;
+    const { place = was.place } = found;
+    const note = was.end && was.note ? was.note : found.note ?? was.note;
+    // the agent can have cleared it away itself, after words the person typed: what they chose isn't known then
+    const end = was.end ?? (was.place && !found.folder ? 'gone' as const : undefined);
+    this.info.spike = { ...was, topic, ...(place ? { place } : {}), ...(note ? { note } : {}), ...(end ? { end } : {}), ...(found.folder ? { folder: true as const } : {}) };
+    // the choice is the person's, also when the agent asked nothing
+    if (note && !end && this.info.state === 'quiet') this.info.state = 'needs-you';
+    this.touch();
+  }
+
+  /** The person chose to build it, in a session of its own. */
+  builds(into: string) { if (this.info.spike) this.info.spike = { ...this.info.spike, end: 'built', into }; this.closing = null; if (this.info.state === 'needs-you') this.info.state = 'quiet'; this.touch(); }
+
+  /** Its try-out code is gone, because the person said so. The agent hears it unless the idea is being built. */
+  cleared() {
+    const { spike } = this.info;
+    if (!spike || !this.topic) return;
+    const { folder: _folder, ...rest } = spike;
+    this.info.spike = { ...rest, end: spike.end ?? 'dropped' };
+    if (spike.end) this.touch(); else this.say(threwAway(this.topic));
   }
 
   /** The first difference without an answer. It comes before the hand-over's own question: a "done" would accept it unseen. */
@@ -384,6 +498,123 @@ export class Session {
     };
   }
 
+  /** The looser rules wait for a yes in the terminal, or that yes wasn't there when Cairvio looked. */
+  private typing: '' | 'typing' | 'unseen' = '';
+  /** Nothing read from older code counts. */
+  private nowReach() { return this.info.reach?.key === this.lookedKey() ? this.info.reach : undefined; }
+  private reached() { return this.tools.reach && this.t.topics.length && !this.t.stages.includes('commit') ? reachQuestion(this.nowReach(), this.info.heeded ?? [], this.typing) : null; }
+  private async reaches() {
+    const { reach } = this.tools;
+    const key = this.lookedKey();
+    if (!reach || !key) return;
+    if (this.info.reach?.key === key && !this.info.reach.unread) {
+      // a release build can come after the code was read, without a change to the code
+      if (!reach.left) return;
+      const all = await Promise.all((this.info.changes ?? []).map((c) => reach.left!(this.info.project, c))).catch(() => null);
+      if (!all || key !== this.lookedKey() || this.info.reach?.key !== key) return;
+      const { left: _left, ...rest } = this.info.reach, left = all.find((l) => l === 'in') ?? all.find(Boolean);
+      this.info.reach = { ...rest, ...(left ? { left } : {}) };
+      return;
+    }
+    const all = await Promise.all((this.info.changes ?? []).map((c) => reach.of(this.info.project, c))).catch(() => null);
+    if (key !== this.lookedKey()) return;
+    // no answer is said, and asked again the next time the same code is looked at
+    this.info.reach = all ? { key, hosts: all.flatMap((r) => r.hosts), data: all.flatMap((r) => r.data), rules: all.flatMap((r) => r.rules), ...(all.some((r) => r.unread) ? { unread: 'rules' as const } : {}), ...((left) => (left ? { left } : {}))(all.some((r) => r.left === 'in') ? 'in' as const : all.find((r) => r.left)?.left) } : { key, hosts: [], data: [], rules: [], unread: 'all' };
+    this.typing = '';
+  }
+  private async allow(ask: ReachAsk, key: string) {
+    const { reach } = this.tools;
+    if (!reach) return;
+    if (ask.what === 'rules' && key !== 'out') {
+      const here = this.reached()?.id;
+      const topics = (this.info.changes ?? []).map((c) => c.topic);
+      if (key === 'type') { this.typing = 'typing'; await Promise.all(topics.map((t) => reach.type(this.info.project, t))); this.touch(); return; }
+      if (key !== 'done') return;
+      const left = await Promise.all(topics.map((t) => reach.loose(this.info.project, t).catch(() => null)));
+      // looking takes a while, and the person can have answered it another way
+      if (this.reached()?.id !== here) return;
+      if (left.some((l) => l === null || l.length)) { this.typing = 'unseen'; this.touch(); return; }
+    }
+    this.typing = '';
+    answeredKeys(ask, key === 'out' || key === 'look' ? key : 'yes').forEach((k) => this.heeded(k));
+    if (ask.what === 'host' && key === 'yes') reach.yes(this.info.project, ask.host);
+    const words = reachWords(ask, key);
+    if (words) this.say(words, [], true); else this.touch();
+  }
+
+  /** Handed-over work is measured first: that costs nothing of the plan. Only code that stayed good is worth reading back. */
+  private async judge() {
+    this.weighing = true;
+    // closing the program before that is done means doing it again after opening it
+    if (this.tools.compare && this.handed && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
+    try { await Promise.all([this.weigh(), this.reaches()]); } finally { this.weighing = false; }
+    if (this.tidy()) return;
+    const first = this.promise();
+    if (first) await first;
+    void this.compare();
+    void this.propose();
+    void this.replay();
+    void this.reuse();
+    void this.meet();
+    void this.time();
+    this.touch();
+  }
+
+  /** How fast the pages are, beside the rest: the person can say yes before it is known. */
+  private async time() {
+    const { pace } = this.tools;
+    const key = this.changeKey();
+    const still = () => this.changeKey() === key && this.info.state !== 'working' && !this.t.stages.includes('commit');
+    const last = this.t.items.findLast((it) => it.kind === 'checks');
+    const off = new Set(last?.kind === 'checks' ? last.checks.filter((c) => c.state === 'off').map((c) => c.name) : []);
+    const due = this.nowEffects().flatMap((e) => { const timed = e.proof?.timed.filter((t) => !off.has(t)) ?? []; return timed.length && !e.pace ? [{ ...e, timed }] : []; });
+    if (!pace || !due.length || !this.handed || this.timing === key || this.untimed === key || !still()) return;
+    this.timing = key;
+    this.touch();
+    for (const e of due) {
+      const c = this.info.changes?.find((x) => x.topic === e.topic);
+      const found = c && still() ? await pace(this.info.project, c, e.timed, still).catch(() => null) : null;
+      if (!found && still()) this.untimed = key;
+      // it is about this code, also when the work went on meanwhile
+      if (found) this.info.effects = this.info.effects?.map((x) => (x.topic === e.topic && x.code === e.code ? { ...x, pace: found } : x));
+    }
+    if (this.timing !== key) return;
+    this.timing = '';
+    // a person who is already deciding about it isn't interrupted: then it is one more thing to look at
+    if (!still() || this.info.intent?.points.some((p) => p.right) || !this.tidy()) this.touch();
+  }
+
+  /** The change left the code worse, so the agent solves that before the person has to look. Once: a second time it is theirs to judge. */
+  private tidy(): boolean {
+    const effects = this.nowEffects();
+    const facts = worseIn(effects);
+    if (!facts.length || this.info.tidied || !this.handed || !this.planned || !this.closing || this.tools.asks?.() || this.t.stages.includes('commit') || this.info.state === 'working' || this.pending.length || this.trouble || this.info.wakeAt) return false;
+    this.info.tidied = true;
+    this.t = sentBack(this.t, facts);
+    this.send(tidyFirst(effects), false);
+    return true;
+  }
+
+  /** What was measured on the change as it is now. */
+  private nowEffects(): Effect[] {
+    return (this.info.changes ?? []).flatMap((c) => this.info.effects?.filter((e) => e.topic === c.topic && e.code === (c.code ?? c.tree)) ?? []);
+  }
+
+  private get verdict(): Verdict | null {
+    if ((!this.info.changes?.length && !this.blind.size) || !this.planned || this.info.state === 'working' || this.t.stages.includes('commit') || this.pending.length || this.trouble) return null;
+    const last = <K extends Item['kind']>(kind: K) => this.t.items.findLast((it) => it.kind === kind) as Extract<Item, { kind: K }> | undefined;
+    const [checks, review, read, second] = [last('checks'), last('review'), last('intent'), last('second')];
+    const { proven } = this.info, compared = this.compared ? this.info.intent : undefined;
+    return withRan(verdict({
+      ...intentOf(this.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.spiking ? undefined : 'none', compared),
+      ...(this.blind.size ? { intent: 'blind' as const } : {}),
+      ...(checks ? { checks: checks.checks } : {}), passed: this.t.stages.includes('check'), fresh: this.checkedNow,
+      tries: this.tests, reach: reachLine(this.nowReach(), this.info.heeded ?? []), effects: this.nowEffects(), unseen: unseen(this.promised), measuring: this.weighing, timing: this.timing !== '' && this.timing === this.changeKey(), tidied: this.info.tidied === true,
+      ...(review ? { rounds: review.rounds, outdated: proven?.review ? proven.review !== this.changeKey() : !this.t.reviewed } : {}),
+      ...(second && (second.state === 'reading' || this.info.second?.key === this.lookedKey()) ? { second } : {}),
+    }), this.replayed);
+  }
+
   /** What each change did to the shape of the code. It costs nothing of the plan, so it runs at every stop. */
   private async weigh() {
     const { weigh } = this.tools;
@@ -399,20 +630,47 @@ export class Session {
     }
   }
 
-  /** What a reading was about: the code, and what the person changed in the plan since. */
-  private readKey() { const key = this.changeKey(); return key && this.info.swaps ? `${key} ${this.info.swaps.map((x) => `${x.point}\n${x.to}`).join('\n')}` : key; }
+  /** What a reading was about: the code, what was promised, and what the person changed in the plan since. */
+  private readKey() {
+    const key = this.changeKey();
+    const { swaps, promises } = this.info;
+    return key && [key, ...(promises ? [promises.from] : []), ...(swaps ? [swaps.map((x) => `${x.point}\n${x.to}`).join('\n')] : [])].join(' ');
+  }
 
-  private changeKey() { return (this.info.changes ?? []).map((c) => c.code ?? c.tree).filter(Boolean).sort().join(' '); }
+  private changeKey(changes = this.info.changes ?? []) { return changes.map((c) => c.code ?? c.tree).filter(Boolean).sort().join(' '); }
 
   /** What another agent looked at: also the tests and the docs, because it reads those too. */
-  private lookedKey() { return (this.info.changes ?? []).map((c) => c.tree).sort().join(' '); }
+  private lookedKey(changes = this.info.changes ?? []) { return changes.map((c) => c.tree).sort().join(' '); }
+
+  /** Whether the last checks were about the code as it is now. A command can change code too, and only its tree tells. */
+  private get checkedNow() { const { proven } = this.info; return proven?.checks ? proven.checks === this.lookedKey() : this.t.fresh; }
+
+  /** Checks or a review just ended: remembers which code they were about, because a command can change code without the timeline seeing an edit. */
+  private async prove(before: Timeline) {
+    const last = (t: Timeline, kind: 'checks' | 'review') => t.items.findLast((it) => it.kind === kind);
+    const ended = (['checks', 'review'] as const).flatMap((kind) => { const card = last(this.t, kind); return card && card !== last(before, kind) ? [{ kind, card }] : []; });
+    const { look } = this.tools;
+    if (!ended.length || !look) return;
+    const { edits } = this.t;
+    this.info.proven = Object.fromEntries(Object.entries(this.info.proven ?? {}).filter(([k]) => !ended.some((e) => e.kind === k)));
+    const seen = await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
+    if (!seen.length || seen.some((c) => !c)) return;
+    const now = seen.filter((c) => c !== null && c.areas.length > 0) as Changes[];
+    // an edit that came in while the folder was looked at isn't what they were about
+    if (this.t.edits !== edits) return;
+    for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: kind === 'checks' ? this.lookedKey(now) : this.changeKey(now) };
+    this.touch();
+  }
 
   private get planned() { return this.t.stages.includes('plan') || this.t.stages.includes('build') || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
 
   /** The reading of handed-over work is still busy, or about to start: no button says "done" yet. Typing it still works. */
   private get unread() {
-    return Boolean(this.tools.compare) && this.handed && this.planned && !this.t.stages.includes('commit') && (this.looking || this.reading !== '');
+    return Boolean(this.tools.compare) && this.handed && this.planned && !this.t.stages.includes('commit') && (this.looking || this.weighing || this.finding !== null || this.reading !== '');
   }
+
+  /** The code as it is now was laid beside the request. */
+  private get compared() { return this.info.intent !== undefined && this.info.intent.key === this.readKey(); }
 
   /** Once per change, after a hand-over of planned work: a fresh agent reads the code back, and what it finds stands beside the request. */
   private async compare() {
@@ -421,17 +679,18 @@ export class Session {
     if (!compare || !key || !this.planned || !this.handed || !this.closing || this.t.stages.includes('commit') || this.reading === key || this.info.intent?.key === key) return;
     this.reading = key;
     this.info.reading = true;
-    const kept = this.info.intent?.kept ?? [];
-    const asked = askedFor(this.info.title, this.t.items, kept, this.info.swaps);
+    const { settled } = this;
+    const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps);
     this.t = withIntent(this.t, 'reading');
     this.touch();
-    const found = await Promise.all((this.info.changes ?? []).map((c) => compare(this.info.project, c, asked))).catch(() => null);
+    const found = await Promise.all((this.info.changes ?? []).map((c) => compare(this.info.project, c, asked, this.unsettled))).catch(() => null);
     if (this.reading !== key) return; // the work changed meanwhile, and a newer reading is busy
     this.reading = '';
     delete this.info.reading;
     if (key !== this.readKey()) { this.t = withoutReading(this.t); this.touch(); return; }
-    if (found) this.info.intent = { key, points: found.flat(), kept };
-    this.t = withIntent(this.t, found ? 'read' : 'failed', found?.flat() ?? []);
+    const points = found && perPromise(found.flat());
+    if (points) this.info.intent = { key, points, kept: this.info.intent?.kept ?? [], ...(settled.length ? { settled } : {}) };
+    this.t = withIntent(this.t, points ? 'read' : 'failed', points ?? []);
     this.touch();
   }
 
@@ -483,6 +742,207 @@ export class Session {
       this.t = withSecond(this.t, found ? 'read' : 'failed', { by, remarks: found ?? [] });
     }
     this.touch();
+  }
+
+  /** Handed-over work with an app to open gets a few tests to watch. They are only read here: the person starts them. */
+  private async propose() {
+    const { tries } = this.tools;
+    const key = this.changeKey();
+    if (!tries || !key || !this.t.app.url || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key || this.info.tries?.key === key) return;
+    const again = triedAgain(this.info.tries?.tests ?? []);
+    if (again) { this.info.tries = { key, tests: again }; this.touch(); return; }
+    this.proposing = key;
+    const found = await Promise.all((this.info.changes ?? []).map((c) => tries(this.info.project, c, this.request, this.unsettled))).then((all) => all.flat().slice(0, 4), () => null);
+    if (this.proposing !== key) return; // the work changed meanwhile, and newer tests are on their way
+    this.proposing = '';
+    if (key !== this.changeKey()) return;
+    // it costs some of the plan, so what gave nothing isn't asked again about the same code
+    if (!found) { this.unproposed = key; return; }
+    this.info.tries = { key, tests: found };
+    this.touch();
+  }
+
+  /** Both sides of what is run: the code the work started from, and the code as it is now. */
+  private replayKey() { const now = this.changeKey(); return now && `${(this.info.changes ?? []).map((c) => c.base).sort().join(' ')} ${now}`; }
+
+  /** Once per change, after a hand-over with changed logic: the same input through the old and the new code. */
+  private async replay() {
+    const { examples } = this.tools;
+    const key = this.replayKey(), changes = this.info.changes ?? [], was = this.info.examples;
+    const can = runnable(changes);
+    if (!examples || !key || !can || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.replaying === key || was?.key === key) return;
+    const plan = `${this.info.promises?.from ?? ''} ${(this.info.swaps ?? []).map((s) => s.to).join(' ')}`;
+    if (can !== 'yes') { this.info.examples = { key, plan, list: [], cannot: can }; this.touch(); return; }
+    this.replaying = key;
+    this.touch();
+    const known = was?.plan === plan ? again(was) : null;
+    const found = await Promise.all(changes.filter((c) => runnable([c]) === 'yes').map(async (c) => {
+      const list = known?.filter((e) => e.topic === c.topic) ?? (await examples.pick(this.info.project, c, this.request, this.plan, this.promises)).map((e) => ({ ...e, topic: c.topic }));
+      return settled(list, await examples.run(this.info.project, c, list), was?.list);
+    })).then((all) => all.flat().slice(0, 6), () => null);
+    if (this.replaying !== key) return; // the work changed meanwhile, and newer examples are on their way
+    this.replaying = '';
+    // it costs some of the plan, so what failed isn't tried again on the same code
+    if (key === this.replayKey()) this.info.examples = { key, plan, list: found ?? [], ...(found ? {} : { cannot: 'failed' as const }) };
+    this.touch();
+  }
+
+  /** The examples for the code as it is now. */
+  private get replayed(): Examples | 'busy' | undefined {
+    const key = this.replayKey(), { examples } = this.info;
+    if (!key || this.info.state === 'working' || this.t.stages.includes('commit')) return undefined;
+    return this.replaying === key ? 'busy' : examples?.key === key ? examples : undefined;
+  }
+
+  /** The person keeps what changed, or sends it back with what came out before and now. */
+  decide(n: number, choice: NonNullable<Example['choice']>) {
+    const now = this.replayed;
+    const e = now && now !== 'busy' ? now.list[n] : undefined;
+    if (!e || !now || now === 'busy' || (e.choice && e.choice !== 'keep') || (choice === 'fix' ? e.ran?.is !== 'else' : e.ran?.is !== 'also') || (choice !== 'keep' && !this.tools.notes)) return;
+    this.info.examples = { ...now, list: now.list.map((x, i) => (i === n ? { ...x, choice } : x)) };
+    if (choice === 'keep') { this.touch(); return; }
+    this.tell(choice === 'undo' ? UNDO_RAN : FIX_RAN, `example-${this.now()}.json`, { example: e.input, file: e.file, function: e.fn, arguments: e.args, ...(e.look ? { partOfTheResult: e.look } : {}), before: e.ran?.before?.say, now: e.ran?.after?.say, ...(e.expect ? { shouldBe: e.expect.value, agreed: e.expect.agreed } : {}) }, withRanFile);
+  }
+
+  private get ran() { return this.t.items.flatMap((it) => (it.kind === 'work' ? it.steps : [])); }
+
+  /** After a hand-over: what the agent made to do this job, and can be of use again. One card for a session, and at most two small readings. */
+  private async reuse() {
+    const { scripts } = this.tools;
+    const { topic, ran } = this, { project } = this.info;
+    if (!scripts || !topic || !this.handed || this.info.state === 'working') return;
+    const commands = ran.slice(this.counted).flatMap((s) => (s.kind === 'run' && s.detail ? [s.detail] : []));
+    this.counted = ran.length;
+    scripts.used(project, commands);
+    const was = this.info.reuse;
+    if (this.sorting || !this.info.changes?.length || !this.closing || this.t.stages.includes('commit')) return;
+    this.sorting = true;
+    try {
+      if (was?.list.some((h) => h.choice === 'keep')) { this.info.reuse = { ...was, kept: await scripts.kept(project, topic) }; return; }
+      const found = madeHere(ran).filter((f) => !was?.seen.includes(f.id));
+      if (!found.length || was?.list.length || (was?.readings ?? 0) >= 2) return;
+      // what failed isn't tried again: it costs some of the plan
+      const { list, read } = await scripts.sort(project, topic, this.info.id, found).catch(() => ({ list: [], read: true }));
+      this.info.reuse = { seen: [...(was?.seen ?? []), ...found.map((f) => f.id)], readings: (was?.readings ?? 0) + Number(read), list };
+    } catch { /* it comes back at the next hand-over */ } finally { this.sorting = false; this.touch(); }
+  }
+
+  private get handy(): SessionView['handy'] {
+    const { reuse } = this.info;
+    if (!reuse || this.info.state === 'working' || this.t.stages.includes('commit')) return undefined;
+    const list = reuse.list.filter((h) => !h.choice);
+    return list.length || reuse.kept ? { list, ...(reuse.kept ? { kept: reuse.kept } : {}) } : undefined;
+  }
+
+  /** Has the agent put them in the project, as part of this change, or remembers that the person doesn't need them. */
+  keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') {
+    const { reuse } = this.info;
+    const { scripts, notes } = this.tools;
+    const now = this.handy;
+    if (!reuse || !now || !scripts || !notes) return;
+    if (choice === 'clear') { if (now.kept?.some((k) => k.spills)) this.say(CLEAR); return; }
+    const picked = now.list.filter((h) => ids.includes(h.id));
+    if (!picked.length) return;
+    this.info.reuse = { ...reuse, list: reuse.list.map((h) => (picked.includes(h) ? { ...h, choice } : h)) };
+    if (choice === 'no') { scripts.refuse(this.info.project, picked); this.touch(); return; }
+    this.tell(KEEP, `keep-${this.now()}.json`, picked.map((h) => ({ name: h.name, does: h.does, ...(h.fills.length ? { differsEachTime: h.fills } : {}), ...(h.risks.length ? { careful: h.risks } : {}), whatItDidHere: join(notes, this.info.id, h.file) })), withKept);
+  }
+
+  /** The tests for the change as it is now. */
+  private get tests(): TryTest[] {
+    const { tries } = this.info;
+    return tries && tries.key === this.changeKey() && this.info.state !== 'working' && !this.t.stages.includes('commit') ? tries.tests : [];
+  }
+
+  /** The test to do now, with the change it is for: work that goes on meanwhile makes what came of it worthless. */
+  test(n: number): { key: string; test: TryTest } | null { const test = this.tests[n]; return test ? { key: this.info.tries!.key, test } : null; }
+
+  /** The step a running test is at; null when nothing runs. */
+  tryingAt(now: { test: number; step: number } | null) { this.tryNow = now; this.touch(); }
+
+  /** Whether this outcome is worth keeping: a test that was stopped halfway takes back nothing that was known. */
+  keeps(key: string, n: number, run: TryRun): boolean {
+    const was = this.info.tries?.key === key ? this.info.tries.tests[n] : undefined;
+    return was !== undefined && (run.state !== 'stuck' || !was.run || was.run.state === 'stuck');
+  }
+
+  tried(key: string, n: number, run: TryRun) {
+    this.tryNow = null;
+    if (this.keeps(key, n, run)) this.info.tries = { key, tests: this.info.tries!.tests.map((t, i) => (i === n ? { ...t, run } : t)) };
+    this.touch();
+  }
+
+  /** Sends a test that went wrong to the agent, with what it did and where it stopped. */
+  fixTry(n: number) {
+    const found = this.test(n);
+    if (found?.test.run?.state !== 'bad' || found.test.sent || !this.tools.notes) return;
+    const { name, page, steps, run } = found.test;
+    this.info.tries = { key: found.key, tests: this.info.tries!.tests.map((t, i) => (i === n ? { ...t, sent: true as const } : t)) };
+    this.tell(FIX_TRY, `tried-${this.now()}.json`, { name, startsAt: page, steps: steps.map((s) => s.say), wentWrongAt: steps[run.steps - 1]?.say, why: run.why }, withWrong);
+  }
+
+  /** The film of a test, also once its work is committed. */
+  filmed(n: number): { key: string; test: TryTest } | null { const { tries } = this.info; const test = tries?.key === this.changeKey() ? tries.tests[n] : undefined; return test ? { key: tries!.key, test } : null; }
+
+  /** What this work promises, with what the person changed since. */
+  private get promises(): Promised[] { return inForce(this.info.promises ?? { list: [] }, this.info.swaps); }
+
+  /** The promises the person let the code decide about. They stay settled, also when the code changes and is read again. */
+  private get settled(): Point[] {
+    const { points = [], settled = [] } = this.info.intent ?? {};
+    return [...settled, ...points.filter((p) => p.right === 'code')].filter((p) => this.promises.some((x) => x.id === p.promise));
+  }
+  private get unsettled(): Promised[] { const { settled } = this; return this.promises.filter((p) => !settled.some((x) => x.promise === p.id)); }
+
+  /** Takes the promises from the plan as soon as it is there, so the person sees before their yes what it misses. Null when there is nothing to do. */
+  private promise(): Promise<void> | null {
+    const { promises } = this.tools;
+    if (this.finding) return this.finding;
+    const waits = this.waits;
+    if (!promises || this.spiking || this.t.stages.includes('commit') || !(waits || (this.handed && this.planned && this.changeKey()))) return null;
+    const { plan } = this;
+    const find = async () => {
+      const spec = this.topic ? await promises.spec(this.info.project, this.topic).catch(() => '') : '';
+      const from = sourceOf(spec, plan);
+      // without a plan or a spec, what was promised before still stands
+      if (this.info.promises?.from === from || (this.info.promises && !plan && !inSpec(spec).length)) return;
+      this.derives = true;
+      this.touch();
+      const list = inSpec(spec).length ? inSpec(spec) : await promises.read(this.info.project, plan, this.request, this.info.card).catch(() => asWritten(plan));
+      // a newer plan came meanwhile, and that one gets its own; the mark in each id keeps proof of an older promise from counting here
+      if (plan === this.plan) this.info.promises = { from, list: list.map((p) => ({ ...p, id: `${from.slice(0, 6)}-${p.id}` })), ...(inSpec(spec).length ? { spec: true as const } : {}) };
+    };
+    this.finding = find().finally(() => {
+      this.finding = null;
+      this.derives = false;
+      this.touch();
+      if (plan !== this.plan) void this.promise();
+    });
+    return this.finding;
+  }
+
+  private get waits() { return this.t.items.some((it) => it.kind === 'plan' && it.state === 'open'); }
+
+  private get promised(): PromiseView | null {
+    if (this.spiking) return null;
+    const { intent, changes = [], tries } = this.info;
+    const now = this.changeKey();
+    const read = this.t.items.findLast((it) => it.kind === 'intent');
+    const last = this.t.items.findLast((it) => it.kind === 'checks');
+    return withRuns(promised({
+      promises: this.promises, reading: this.reading !== '', finding: this.derives, waits: this.waits,
+      failed: read?.kind === 'intent' && read.state === 'failed',
+      built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
+      ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.readKey() } } : {}),
+      passed: this.checkedNow && last?.kind === 'checks' && last.checks.some((c) => c.name === 'tests' && c.state === 'ok'),
+      tests: tries && tries.key === now ? tries.tests : [], asking: this.question?.kind === 'differs' ? this.question.point : undefined,
+    }), this.info.examples?.key === this.replayKey() ? this.info.examples.list : []);
+  }
+
+  /** The person wants something in the plan that they asked for and it doesn't have. */
+  missed(id: string) {
+    const gap = this.promises.find((p) => p.id === id && p.asked);
+    if (gap && this.waits && this.tools.notes) this.tell(MISSED, `missed-${this.now()}.json`, { iAskedFor: gap.say }, withMissed);
   }
 
   get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps); }
@@ -541,7 +1001,7 @@ export class Session {
     const { intent } = this.info;
     if (!intent || (key !== 'asked' && key !== 'code')) return;
     const points = intent.points.map((p) => (p === point ? { ...p, right: key } as Point : p));
-    this.info.intent = { ...intent, points, ...(open(points).length ? {} : { kept: [...intent.kept, ...accepted(points)] }) };
+    this.info.intent = { ...intent, points, kept: [...intent.kept, ...accepted([{ ...point, right: key }])] };
     this.t = withIntent(this.t, 'read', points);
     if (open(points).length || !this.tools.notes) { this.touch(); return; }
     const folder = join(this.tools.notes, this.info.id);
@@ -558,6 +1018,7 @@ export class Session {
   private send(text: string, person: boolean) {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     delete this.info.wakeAt;
+    delete this.info.reading;
     this.trouble = null;
     this.closing = null;
     this.failure = null;
@@ -604,13 +1065,14 @@ export class Session {
     let stderr = '';
     try {
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
+      const hint = this.tools.scripts?.hint(this.info.project);
       if (notes) mkdirSync(notes, { recursive: true });
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
-          cwd: this.info.project,
+          cwd: this.cwd,
           abortController: run.abort,
-          systemPrompt: { type: 'preset', preset: 'claude_code' },
+          systemPrompt: { type: 'preset', preset: 'claude_code', ...(hint ? { append: hint } : {}) },
           settingSources: ['user', 'project', 'local'],
           includePartialMessages: true,
           canUseTool: (tool, input, o) => this.mayUse(tool, input, o),
@@ -621,6 +1083,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           ...(notes ? { additionalDirectories: [notes] } : {}),
           ...(this.tools.env ? { env: this.tools.env } : {}),
+          ...this.tools.extra?.(this.info),
         },
       });
       for await (const m of run.query) {
@@ -693,7 +1156,9 @@ export class Session {
         // The words the person sent are in the timeline already; only results of tools come from here.
         if (Array.isArray(m.message.content)) {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
-          this.t = applyLine(this.t, { ...m, message: { content: results } }, this.running);
+          const before = this.t;
+          this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
+          void this.prove(before);
           this.enough();
           void this.look();
         }
@@ -728,6 +1193,7 @@ export class Session {
     this.info.state = this.closing ? 'needs-you' : 'quiet';
     this.handed = true;
     void this.placed();
+    void this.promise();
     this.takeLegs();
     // One last look, so the card shows what is there now that the agent stopped.
     if (this.lookAgain) { clearTimeout(this.lookAgain); this.lookAgain = null; }
@@ -780,6 +1246,7 @@ export class Session {
       ...(missed ? { notHeardYet: missed.text } : {}),
     }, null, 2));
     const words = `${this.info.card ? `/work ${this.info.card} ` : ''}${TAKE(NAMES[from].short)}${trouble?.kind === 'stuck' ? ' Find out first why it keeps failing.' : ''}${missed?.person ? `\n\nWhat ${NAMES[from].short} didn’t hear anymore: ${withoutPointed(missed.text)}` : ''}`;
+    this.press(words);
     this.t = youSaid(this.t, words);
     this.send(withHanded(words, file), true);
   }
@@ -792,7 +1259,7 @@ export class Session {
 
   private async recover(key: string) {
     if (key === 'hand') { this.handOver(); return; }
-    if (key === 'cause') { this.say(CAUSE); return; }
+    if (key === 'cause') { this.say(CAUSE, [], true); return; }
     if (key === 'terminal') { this.tools.terminal?.(this.info); return; }
     if (key === 'go-on' && this.trouble?.kind === 'hooks') {
       // a fresh start of the agent reads what the person approved meanwhile, and gets the same words again
@@ -871,7 +1338,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.file_path === 'string' ? input.file_path : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {
@@ -921,7 +1388,7 @@ export class Session {
       case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
-        detail: `Until you approve them, a commit would not wait for your yes. Open ${full}, type /hooks and approve them there. Then check again. Nothing to approve there? Then one is missing, and “cairvio doctor” says which.`,
+        detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
         choices: [{ key: 'go-on', label: 'Check again' }, ...hand, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: 'Everything so far is saved.', choices: [{ ...go, label: 'Try again' }] };

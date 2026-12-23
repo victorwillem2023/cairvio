@@ -55,12 +55,12 @@ Nothing fits: say nothing.
 ## 4. Write it down, on the owner's yes
 
 - **A card**:
-  - A comment that starts with **Pitch**, holding the answers (`/spec` looks for it before a large card). `npm run board` has
-    no edit, so use `gh issue comment <n> --repo <board.repo> --body-file <file>`.
+  - A comment that starts with **Pitch**, holding the answers (`/spec` looks for it before a large card). Add it with
+    `npm run board -- --comment <n> --body-file <file>`.
   - The labels: one `value: ...` (the owner's, from the answers), and one `effort: ...` that you estimate from the smallest
     version and the code it touches (`npm run map -- --find <word>`). `npm run board -- --rate <n> value <word>` and
     `--rate <n> effort <word>` replace any old one.
-  - `first version`, when it belongs in the smallest useful version: `gh issue edit <n> --repo <board.repo> --add-label "first version"`.
+  - `first version`, when it belongs in the smallest useful version: `npm run board -- --tag <n> "first version"`.
 - **A new product** (from `/setup`): the answers become `docs/PRODUCT.md`, and the smallest version becomes the first cards.
   Each gets its `Depends on: #n` line where it needs another first: the rules before the screen that shows them, the store and
   sign-in before anything is saved. Then show the owner `npm run board -- --graph`: the order of work is that tree. Before the first card, `/arch design` chooses the shape it plugs into.

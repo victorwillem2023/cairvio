@@ -3,6 +3,7 @@ export interface LinkedRepo {
   path: string;
   absPath: string;
   repo: string | null;
+  use: 'cairvio' | 'github';
   pkgName: string | null;
 }
 export interface CardRef {

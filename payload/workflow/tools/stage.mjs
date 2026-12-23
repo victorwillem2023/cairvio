@@ -54,7 +54,7 @@ if (enterAt >= 0) {
 
 const run = (args, input) => ghRun(args, input); // lib/gh.mjs
 let cards = null;
-try { if (board?.project) cards = listCards(board, run, { wholeText: true }).filter((c) => c.column); } catch { cards = null; }
+try { if (board?.project || board?.use === 'cairvio') cards = listCards(board, run, { wholeText: true }).filter((c) => c.column); } catch { cards = null; }
 
 const milestone = board?.labels?.milestone?.[0];
 const done = (c) => c.state !== 'open' || c.column === 'Done';

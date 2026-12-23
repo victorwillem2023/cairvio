@@ -7,7 +7,7 @@ import { qualityLines } from './lib/qualitytrends.mjs';
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { healthMoves, shipping, signsDue, signsDueInProduct, testGrowth } from './lib/retro.mjs'; import { testAndSource } from './lib/testadvice.mjs'; import { lineCount } from './lib/size.mjs'; import { tookLines, trendLines } from './lib/shipped.mjs'; import { shippedRecords } from './lib/codestate.mjs'; import { cardDates, ghRun } from './lib/gh.mjs'; import { MAIN, ORIGIN_MAIN } from './lib/branch.mjs';
+import { healthMoves, shipping, signsDue, signsDueInProduct, testGrowth } from './lib/retro.mjs'; import { testAndSource } from './lib/testadvice.mjs'; import { lineCount } from './lib/size.mjs'; import { tookLines, trendLines } from './lib/shipped.mjs'; import { shippedRecords } from './lib/codestate.mjs'; import { ghRun } from './lib/gh.mjs'; import { cardsSaying, datesOfCards } from './lib/board.mjs'; import { MAIN, ORIGIN_MAIN } from './lib/branch.mjs';
 import { readConfig } from './lib/config.mjs';
 import { standalone } from './lib/standalone.mjs';
 
@@ -41,7 +41,7 @@ if (grew) console.log(grew);
 console.log(tookLines(shippedRecords(process.cwd()), { since: new Date(now.getTime() - 7 * 86_400_000) }).join('\n'));
 // the five numbers the kit's changes are judged by, two weeks against the two before; /retro passes on the ones marked (moved)
 for (const line of qualityLines(shippedRecords(process.cwd()))) console.log(line);
-console.log(trendLines(shippedRecords(process.cwd()), { now, cards: cardDates(config.board?.repo, new Date(now.getTime() - 28 * 86_400_000)) }).join('\n'));
+console.log(trendLines(shippedRecords(process.cwd()), { now, cards: datesOfCards(config.board, new Date(now.getTime() - 28 * 86_400_000)) }).join('\n'));
 
 // the board: what can be started, and what waits off it (the board script does the reading; nothing here asks a model)
 const boardCmd = standalone?.cliBin ? [standalone.cliBin, 'board', '--next', '3'] : ['workflow/tools/board.mjs', '--next', '3'];
@@ -55,8 +55,7 @@ const product = existsSync('docs/PRODUCT.md') ? signsDueInProduct(readFileSync('
 let cards = [];
 const repo = config.board?.repo;
 if (repo) {
-  const found = ghRun(['issue', 'list', '--repo', repo, '--state', 'all', '--search', '"How we will know it worked" in:comments', '--json', 'number,title,comments', '--limit', '100'], undefined, { timeout: 60_000 });
-  try { cards = found.status === 0 ? signsDue(JSON.parse(found.stdout), now) : null; } catch { cards = null; }
+  try { cards = signsDue(cardsSaying(config.board, (args, input) => ghRun(args, input, { timeout: 60_000 }), 'How we will know it worked'), now); } catch { cards = null; }
 }
 const lines = [
   ...product.map((d) => `  ${d.what || 'shipped'}: ${d.sign} (look on ${d.on}; docs/PRODUCT.md)`),

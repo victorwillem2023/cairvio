@@ -1,20 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Linked, Project, SessionInfo, SessionView, Start as Started } from '../shared/types';
 import logo from './brand/logo.svg';
+import { Allow } from './Allow';
+import { Boundary } from './Boundary';
 import { Architecture } from './Architecture';
 import { Cards } from './Cards';
 import { Collection } from './Collection';
 import { Docs } from './Docs';
 import { Find } from './Find';
 import { Goes } from './Goes';
+import { Icon } from './Icon';
+import { Ideas } from './Ideas';
 import { ProjectPage } from './ProjectPage';
+import { Scripts } from './Scripts';
 import { Session } from './Session';
 import { Settings } from './Settings';
 import { placesIn, Sidebar, type Where } from './Sidebar';
 import { Begin, Start } from './Start';
+import { Storm } from './Storm';
 import { Studio } from './Studio';
 
 const { cairvio } = window;
+
+const placeBefore = (): Where => { try { const at = sessionStorage.getItem('place') as Where | null; return at && at !== 'start' ? at : 'board'; } catch { return 'board'; } };
 
 export function App() {
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -22,7 +30,9 @@ export function App() {
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   /** Pressing “What’s next” again reads the board again. */
   const [visit, setVisit] = useState(0);
-  const [place, setPlace] = useState<Where>('board');
+  const [place, setPlace] = useState<Where>(placeBefore);
+  // a live copy loads its page again after a change to the program, and comes back where the person was
+  useEffect(() => { try { sessionStorage.setItem('place', place); } catch { /* then it opens on the board */ } }, [place]);
   /** The page to open the docs on. */
   const [page, setPage] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -113,6 +123,21 @@ export function App() {
     return () => window.removeEventListener('keydown', key);
   }, []);
 
+  const [ownWhy, setOwnWhy] = useState('');
+  /** Cairvio changes Cairvio: a live copy of it opens beside a talk, and this window stays as it is. */
+  const own = async () => {
+    setOwnWhy('');
+    try {
+      const id = await cairvio.live.own();
+      if (!id) return;
+      const [p, all] = await Promise.all([cairvio.projects(), cairvio.sessions()]);
+      setProjects(p); setSessions(all); setUnmade(null);
+      const to = all.find((s) => s.id === id)?.project;
+      if (to) setPath(to);
+      setOpenId(id);
+    } catch (e) { setOwnWhy(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); }
+  };
+
   const here = useMemo(() => sessions.filter((s) => s.project === path), [sessions, path]);
 
   if (!projects) return null;
@@ -141,20 +166,27 @@ export function App() {
       <Sidebar
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={unmade ? [] : linked} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={addProject} onOpen={(id) => { if (id) show(id); else { setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        place={place} onPlace={visitPlace} onFind={() => setFinding(true)}
+        place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
+      {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       {finding && <Find project={project} projects={projects.map(named)} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
-      {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={linked} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />)
-        : unmade && !begun ? <Begin onBegun={setUnmade} />
-        : open && (unmade || place === 'start') ? <Start key={open.id} s={open} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
-        : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} onSession={setOpenId} />
-        : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
-        : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={project} start={start} places={placesIn(project, open)} onPlace={visitPlace} />
-        : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onBack={toProject} />
-        : place === 'goes' ? <Goes key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} onBack={toProject} />
-        : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
-        : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
-        : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />}
+      <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
+        {openId ? (view && <Session key={view.id} view={view} sessions={sessions} linked={linked} onSession={show} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />)
+          : unmade && !begun ? <Begin onBegun={setUnmade} />
+          : open && (unmade || place === 'start') ? <Start key={open.id} s={open} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
+          : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} onSession={setOpenId} />
+          : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
+          : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={linked} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
+          : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={project} start={start} places={placesIn(project, open)} onPlace={visitPlace} />
+          : place === 'collection' ? <Collection key={`${project.path} ${visit}`} project={project} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} onArchitecture={() => visitPlace('architecture')} onIdeas={() => visitPlace('storm')} onBack={toProject} />
+          : place === 'goes' ? <Goes key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} onBack={toProject} />
+          : place === 'storm' ? <Storm key={project.path} project={project} sessions={here} onBack={() => visitPlace('board')} onSession={show} onPage={(p) => { setPage(p); setPlace('docs'); }} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />
+          : place === 'allow' ? <Allow key={`${project.path} ${visit}`} project={project} onSession={setOpenId} onBack={toProject} />
+          : place === 'scripts' ? <Scripts key={`${project.path} ${visit}`} project={project} onBack={toProject} />
+          : place === 'settings' ? <Settings key={`${project.path} ${visit}`} project={project} onSwitched={switched} onSession={setOpenId} />
+          : place === 'docs' ? <Docs key={`${project.path} ${visit}`} project={project} first={page} onOpen={setOpenId} onBack={toProject} />
+          : <Cards key={`${project.path} ${visit}`} project={project} start={start} sessions={here} onSwitched={switched} onOpen={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} onIdeas={() => visitPlace('storm')} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />}
+      </Boundary>
     </div>
   );
 }

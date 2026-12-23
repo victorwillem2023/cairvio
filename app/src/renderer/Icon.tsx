@@ -1,5 +1,6 @@
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
+  less: 'M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l4 4',
   board: 'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z',
   ok: 'M5 12.5l4.500 4.500L19 7.500',
@@ -31,13 +32,20 @@ const PATHS = {
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3',
   talk: 'M4 5h16v11H9l-5 4z',
   start: 'M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z',
+  grow: 'M4 18l5-6 4 3 7-9M15 6h5v5',
   more: 'M6 12v.1M12 12v.1M18 12v.1',
   folder: 'M4 6h6l2 2h8v11H4z',
   goes: 'M4 13h4l2.500-7 3.500 12 2.500-5H20',
   other: 'M12 5v3M12 16v3M5 12h3M16 12h3M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
+  data: 'M5 7a7 3 0 1 0 14 0a7 3 0 1 0-14 0M5 7v10a7 3 0 0 0 14 0V7M5 12a7 3 0 0 0 14 0',
+  person: 'M12 4a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7M5 20c0-8 14-8 14 0',
+  fork: 'M12 20v-6M12 14C12 9 6 11 6 5M12 14C12 9 18 11 18 5M3.500 7.500L6 5l2.500 2.500M15.500 7.500L18 5l2.500 2.500',
 } as const;
 
 export type IconName = keyof typeof PATHS;
+
+/** The same picture inside text that is made as html. */
+export const iconHtml = (name: IconName, size = 13) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[name]}"/></svg>`;
 
 export const Icon = ({ name, size = 16 }: { name: IconName; size?: number }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -31,7 +31,7 @@
     "payload/.claude/skills/market/SKILL.md": 5195,
     "payload/.claude/skills/models/SKILL.md": 6546,
     "payload/.claude/skills/next/SKILL.md": 6326,
-    "payload/.claude/skills/retro/SKILL.md": 5015,
+    "payload/.claude/skills/retro/SKILL.md": 4998,
     "payload/.claude/skills/review/SKILL.md": 8975,
     "payload/.claude/skills/secops/SKILL.md": 3101,
     "payload/.claude/skills/setup/SKILL.md": 3708,
@@ -43,7 +43,7 @@
     "payload/.claude/skills/spec/when.md": 3685,
     "payload/.claude/skills/spike/SKILL.md": 3023,
     "payload/.claude/skills/tidy/SKILL.md": 9323,
-    "payload/.claude/skills/work/SKILL.md": 8959,
+    "payload/.claude/skills/work/SKILL.md": 8914,
     "payload/.claude/skills/work/together.md": 3920,
     "payload/workflow/guides/A2A.md": 1248,
     "payload/workflow/guides/AI-AGENTS.md": 7318,
@@ -69,7 +69,7 @@
     "payload/workflow/guides/TOOLS.md": 10725,
     "payload/workflow/guides/WORDS.md": 5227,
     "payload/workflow/guides/WORKFLOW.md": 2545,
-    "payload/workflow/tools/README.md": 94313,
+    "payload/workflow/tools/README.md": 96316,
     "starter/CLAUDE.md": 11095,
     "starter/src/core/CLAUDE.md": 625
   },
@@ -115,7 +115,7 @@
     "payload/workflow/guides/TOKENS.md": "4.103.0: add Antigravity model and subagent column to Which model for which job",
     "payload/workflow/guides/WORDS.md": "6.2.3: Add decision-review and offline history terminology (6.2.x)",
     "payload/workflow/guides/WORKFLOW.md": "5.4.0: a symptom-to-command overview: what the owner notices and which existing command already covers it",
-    "payload/workflow/tools/README.md": "5.4.0: Document review outcomes, evidence reuse and the local 25-card evaluation.",
+    "payload/workflow/tools/README.md": "6.3.0: the board commands of Cairvio's own board: copy, compare, use, export, restore, tag, comment, list",
     "starter/CLAUDE.md": "6.2.5: Add Opus 5.6 testing cap and independent agent verification rule"
   }
 }

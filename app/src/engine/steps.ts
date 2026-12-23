@@ -1,5 +1,6 @@
+import { agentSaid, kitSaid, skillName } from '../shared/plain';
 import type { Stage, Step, StepKind } from '../shared/types';
-import { CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, MEASURED_FILE, REMARKS_FILE, SWAP_FILE } from './pointed';
+import { CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, RAN_FILE, REMARKS_FILE, SWAP_FILE, WRONG_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -22,7 +23,7 @@ function patchOf(input: Input): { patch?: string } {
 
 const ownFile = (path: string) => {
   const name = path.split(/[\\/]/).at(-1)!;
-  return CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : DRAWN_FILE.test(name) ? 'The drawing you picked' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : 'What you pointed at';
+  return CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : 'What you pointed at';
 };
 
 /** One tool call in plain words. */
@@ -39,12 +40,12 @@ export function stepFor(id: string, tool: string, input: Input): Step {
     case 'Write': return { ...step('change', tail(str(input.file_path))), ...patchOf(input) };
     case 'NotebookEdit': return step('change', tail(str(input.notebook_path)));
     case 'Bash':
-    case 'PowerShell': return step('run', short(str(input.description) || str(input.command)), str(input.command));
+    case 'PowerShell': return step('run', short(str(input.description) ? agentSaid(str(input.description)) : kitSaid(str(input.command)).replace(/^“(.*)”$/, '$1')), str(input.command));
     case 'WebFetch': return step('web', short(str(input.url)));
     case 'WebSearch': return step('web', short(str(input.query)));
     case 'Agent':
     case 'Task': return step('helper', short(str(input.description) || 'A helper'));
-    case 'Skill': return step('other', `/${str(input.skill)}`);
+    case 'Skill': return step('other', skillName(str(input.skill).replace(/^\//, '')));
     default: return step('other', tool.replace(/^mcp__/, '').replaceAll('_', ' '));
   }
 }

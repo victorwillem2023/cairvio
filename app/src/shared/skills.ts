@@ -16,7 +16,7 @@ export const SKILLS: Skill[] = [
   { name: 'spec', about: 'Write a plan without building it', needs: 'A card number', card: 'Plan it without building' },
   { name: 'estimate', about: 'What would this really take?', needs: 'A card number or an idea', card: 'What would it really take?' },
   { name: 'shape', about: 'Is this idea worth building?', needs: 'The idea', card: 'Is it worth building?' },
-  { name: 'spike', about: 'Try something out and throw it away', needs: 'The question', card: 'Try it out first' },
+  { name: 'spike', about: 'Try something out and throw it away', needs: 'What do you want to find out?', card: 'Try it out first', box: 'Try it out first' },
   { name: 'ui', about: 'Design a screen, or look for a style', needs: 'A card number, or “look”' },
   { name: 'debug', about: 'Find out why something goes wrong', needs: 'What you saw', box: 'Find out why it goes wrong' },
   { name: 'check', about: 'Run the checks and say what failed' },
@@ -33,6 +33,19 @@ export const SKILLS: Skill[] = [
   { name: 'market', about: 'Find your first users' },
   { name: 'models', about: 'Choose which model does what' },
   { name: 'setup', about: 'A tour of Cairvio in this project' },
+];
+
+/** What Cairvio can do that hardly ever comes up, so it has no button of its own: only Search finds it. Nothing changes before the person's yes. */
+const errand = (about: string, what: string, first = 'Tell me in plain words what will change, and wait for my yes before you change anything.') => ({ about, text: `${what} ${first}` });
+export const ERRANDS = [
+  errand('Make a new version of the app', 'Make a new version of this project with `cairvio release`.'),
+  errand('Tell my users what is new', 'Write what is new for the people who use my app with `cairvio changelog`.', 'Show me the text first, and wait for my yes before you put it anywhere.'),
+  errand('Prove that a backup can be put back', 'Put a backup back in a place of its own with `cairvio drill`, to prove that it works. Never touch the real data.'),
+  errand('Try it with many visitors at once', 'Find out how many visitors at once my app can take with `cairvio load`. Never do that to the app people use now.'),
+  errand('Let something run by itself on set days', 'Look with me at the jobs that run by themselves with `cairvio schedule`, and ask me what should run and when.'),
+  errand('Move this project to a newer Cairvio', 'Move this project to a newer version of Cairvio with `cairvio update`.'),
+  errand('Bring back files from a Cairvio backup', 'Bring back what Cairvio replaced from its backup with `cairvio restore`.'),
+  errand('Take Cairvio out of this project', 'Take Cairvio out of this project with `cairvio eject`.'),
 ];
 
 const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59)}…` : s);

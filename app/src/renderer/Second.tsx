@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Agent, Item } from '../shared/types';
+import { agentSaid } from '../shared/plain';
 import { NAMES } from '../shared/agents';
 import { Icon } from './Icon';
 
@@ -27,7 +28,7 @@ export function SecondCard({ session, item, agent, busy }: { session: string; it
           {remarks.map((r, i) => (
             <div className="remark" key={r.what}>
               <input type="checkbox" aria-label={`Fix this: ${r.what}`} checked={sent ? sent.includes(i) : on.has(i)} disabled={Boolean(sent)} onChange={() => flip(i)} />
-              <details><summary><span className="name">{r.what}</span>{r.weight === 'advice' && <span className="dim">Can wait</span>}<Icon name="down" size={14} /></summary><p>{r.why}</p>{r.where && <p className="path">{r.where}</p>}</details>
+              <details><summary><span className="name">{r.what}</span>{r.weight === 'advice' && <span className="dim">Can wait</span>}<Icon name="down" size={14} /></summary><p>{agentSaid(r.why)}</p>{r.where && <p className="path">{r.where}</p>}</details>
             </div>
           ))}
         </div>

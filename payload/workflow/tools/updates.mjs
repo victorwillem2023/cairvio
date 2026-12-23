@@ -15,7 +15,7 @@ import { cmd, standalone } from './lib/standalone.mjs';
 const short = process.argv.includes('--short');
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
 const config = readConfig();
-const repo = String(config.board?.repo ?? '').includes('/') ? config.board.repo : `${config.board?.owner}/${config.board?.repo}`;
+const repo = config.board?.github ?? (String(config.board?.repo ?? '').includes('/') ? config.board.repo : `${config.board?.owner}/${config.board?.repo}`);
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : undefined);
 
 const gh = (args) => ghRun(args, undefined, { timeout: 30_000 }); // lib/gh.mjs

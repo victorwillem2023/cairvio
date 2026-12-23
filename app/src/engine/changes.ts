@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, readFile, rm, stat, utimes } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Area, ChangedFile, Changes } from '../shared/types';
 
@@ -31,8 +31,15 @@ export async function folderOf(project: string, topic: string): Promise<string |
   return null;
 }
 
+/** What the person told Git to ignore in every project. */
+async function ownRules(folder: string): Promise<string> {
+  const set = (await git(folder, ['config', '--type=path', '--get', 'core.excludesFile']).catch(() => '')).trim();
+  const file = set ? resolve(folder, set) : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore');
+  return readFile(file, 'utf8').catch(() => '');
+}
+
 /** The files as they are now, uncommitted ones too, as a git tree. It uses a copy of the index, so the session's own stays as it is. */
-async function treeOf(folder: string): Promise<string> {
+export async function treeOf(folder: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };
@@ -41,7 +48,11 @@ async function treeOf(folder: string): Promise<string> {
     // Git looks again at files as new as its list. A copy that seems newer would hide a change made in that same second.
     const at = Math.floor((await stat(index)).mtimeMs / 1000);
     await utimes(env.GIT_INDEX_FILE, at, at);
-    await git(folder, ['add', '-A', '--', '.', ':(exclude,top)node_modules'], env);
+    // Packages stay out, also where a project forgot to ignore them. It is a rule to ignore, beside the person's own ones: leaving a
+    // folder out by name makes Git stop with an error as soon as the project ignores that folder too.
+    const rules = join(dir, 'ignore');
+    await writeFile(rules, `${await ownRules(folder)}\nnode_modules\n`);
+    await git(folder, ['-c', `core.excludesFile=${rules}`, 'add', '-A', '--', '.'], env);
     return (await git(folder, ['write-tree'], env)).trim();
   } finally {
     await rm(dir, { recursive: true, force: true });

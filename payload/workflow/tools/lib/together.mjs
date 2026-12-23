@@ -101,6 +101,6 @@ export function togetherAnswer(cards, options = {}) {
   return [
     ...(groups.length ? togetherLines(groups) : ['together: nothing says any of these go together: one card at a time, best first']),
     ...(alone.length ? [`one at a time, after these: ${tag(alone).join(', ')}`] : []),
-    ...(lost.length ? [inMode`could not place ${tag(lost).join(', ')}: no area, no file on a "Touches" line and no place on the app map (npm run board -- --touches <n> "<files>", or gh issue edit <n> --repo ${repo} --add-label "<${areas.join('|') || 'area: ...'}>")`] : []),
+    ...(lost.length ? [inMode`could not place ${tag(lost).join(', ')}: no area, no file on a "Touches" line and no place on the app map (npm run board -- --touches <n> "<files>", or npm run board -- --tag <n> "<${areas.join('|') || 'area: ...'}>")`] : []),
   ];
 }

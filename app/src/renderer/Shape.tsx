@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Drifted, Effect, Neighbour } from '../shared/types';
 import { Icon } from './Icon';
 
@@ -57,10 +58,13 @@ const SAYS = {
 export function EffectCard({ effect }: { effect: Effect }) {
   const [tone, icon, says] = SAYS[effect.result];
   const { usedBy, parts, links, moved } = effect;
+  const worse = effect.result === 'tangled' || effect.result === 'mixed';
+  const [all, setAll] = useState(worse);
   const fresh = [...new Map(links.map((l) => [l.to, { name: l.to, files: [], fresh: true }])).values()].filter((l) => !parts.includes(l.name));
   return (
-    <li className={`report ${effect.result === 'tangled' || effect.result === 'mixed' ? 'open' : ''}`}>
-      <div className="head"><span className="name">The shape of the code</span><span className={`${tone} mark`}><Icon name={icon} size={14} />{says}</span></div>
+    <li className={`report ${worse ? 'open' : ''}`}>
+      <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">How your code hangs together</span><span className={`${tone} mark`}><Icon name={icon} size={14} />{says}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+      {all && <>
       {moved.length > 0 && (
         <ul className="moves">{moved.map((m) => (
           <li key={m.what} title={m.where.join('\n')}>
@@ -71,6 +75,7 @@ export function EffectCard({ effect }: { effect: Effect }) {
       )}
       {links.length > 0 && <ul className="moves">{links.slice(0, 6).map((l) => <li key={`${l.from} ${l.to}`}><span>New link</span>{l.from}<Icon name="right" size={14} />{l.to}</li>)}{links.length > 6 && <li className="dim">and {links.length - 6} more new links</li>}</ul>}
       {(usedBy.length > 0 || fresh.length > 0) && <div className="weave"><Web left={usedBy} middle={parts} right={fresh} labels={['Uses what changed', 'What changed', 'New link']} /></div>}
+      </>}
     </li>
   );
 }

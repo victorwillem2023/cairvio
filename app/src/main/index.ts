@@ -1,6 +1,6 @@
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative } from 'node:path';
@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
-import { ask, askings, before, commands, drawn, extras, who } from '../engine/asking';
+import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
+import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
-import { boardRepo, listCards } from '../engine/cards';
+import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, SIZES } from '../engine/draw';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
@@ -26,30 +27,62 @@ import { reopen, Shelf } from '../engine/made';
 import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
-import { POINTED_FOLDER, withChoices, withDrawing, withMeasured } from '../engine/pointed';
-import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceProject, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceWays } from '../engine/practice';
+import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
+import { practice, practiceApp, practiceAnswers, practiceBoard, practiceDrawer, practiceHealth, practiceKit, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
+import { promiser, specIn } from '../engine/promises';
+import { practiceMinds } from '../engine/practice-ideas';
+import { practiceDreamer } from '../engine/practice-storm';
+import { aboutApp, dreamer, StormShelf } from '../engine/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { reader, type ReadWork } from '../engine/reader';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
-import { around, effectOf, momentsOf, tryRule, wholeOf } from '../engine/shape';
+import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
+import { practiceDrop } from '../engine/practice-spike';
+import { startOf, tester } from '../engine/trying';
+import { caser } from '../engine/behave';
+import { replay, sweep } from '../engine/replay';
+import { practiceCaser } from '../engine/practice-behave';
+import { keeper } from '../engine/reuse';
+import { practiceKeeper } from '../engine/practice-scripts';
+import { screensOf } from '../engine/alike';
+import { splitOf } from '../engine/split';
+import { begunBy, practiceSuggested, toDraw } from '../engine/suggested';
+import { AllowShelf } from '../engine/allow';
+import { looseIn, reachOf } from '../engine/reach';
+import { practiceAllow } from '../engine/practice-allow';
+import { twinOf, weighed, type Asked } from '../engine/grow';
+import { MENU_TITLES, menusOf } from '../engine/menus';
+import { practiceMenus } from '../engine/practice-menus';
+import { leftIn } from '../engine/shipout';
+import { paceOf } from '../engine/pace';
+import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { readSettings, saveRules } from '../engine/settings';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { projectAt, Store } from '../engine/store';
 import { Studio } from '../engine/studio';
 import { ways } from '../engine/ways';
+import { besideOf, isCairvio, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, shotsOf } from './easel';
+import { handleAllow } from './allow';
+import { handleIdeas } from './ideas';
+import { handleStorm } from './storm';
+import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { handleBeside, soon, UNNAMED } from './beside';
+import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
-import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, Opened, PageCheck, Place, Phase, Point, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note } from '../shared/types';
+import { peekAt } from './peek';
+import type { Advice, Advised, Agent, Agents, Begin, Card, Changes, Learned, Made, MadeBy, NewCard, Opened, PageCheck, Place, Phase, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, TryRun, Note } from '../shared/types';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
 // a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
 if (!demo) app.setPath('userData', join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
-if (demo) app.setPath('userData', mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
+if (demo) app.setPath('userData', process.env.CAIRVIO_PRACTICE || mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
 
 // `npm start` runs this program in production mode and puts its own tools in front in the path. The agents and the projects are not part of
 // that: their tests would fail, and npm would leave out half of what a project needs.
@@ -57,6 +90,8 @@ for (const k of Object.keys(process.env)) if (/^(?:NODE_ENV|NODE_ENV_ELECTRON_VI
 process.env.PATH = (process.env.PATH ?? '').split(delimiter).filter((p) => !/[\\/]node_modules[\\/](?:\.bin|.*node-gyp-bin)[\\/]?$/.test(p)).join(delimiter);
 
 declareDrawings();
+/** In a live copy the page stands in another Cairvio (beside/run.mjs). Only practice has this door. */
+const door = demo && process.connected ? new Door() : null;
 
 let win: BrowserWindow | null = null;
 let live: LiveApp | null = null;
@@ -103,19 +138,28 @@ const signIn = () => new Promise<boolean>((done) => {
 });
 
 /** The reader is started from the same program, but shares nothing with the session it checks. */
+const testsFor = demo ? practiceTester() : tester(query, cleanEnv());
+const examplesFor = demo ? practiceCaser() : caser(query, cleanEnv());
 const eyes = demo ? practiceReader() : reader(query, cleanEnv());
-async function workOf(project: string, c: Changes, asked: string): Promise<ReadWork> {
+async function workOf(project: string, c: Changes, asked: string, promises: Promised[] = []): Promise<ReadWork> {
   const [folder, patch] = await Promise.all([folderOf(project, c.topic), readWhole(project, c)]);
   if (!folder) throw Error('The session has no folder anymore.');
-  return { folder, patch, files: c.areas.flatMap((a) => a.files.map((f) => f.path)), asked };
+  return { folder, patch, files: c.areas.flatMap((a) => a.files.map((f) => f.path)), asked, promises };
 }
-const compare = async (project: string, c: Changes, asked: string): Promise<Point[]> => eyes.work(await workOf(project, c, asked));
+const compare: Tools['compare'] = async (project, c, asked, promises) => eyes.work(await workOf(project, c, asked, promises));
+const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
+/** One command of Cairvio in a folder, with what it printed also when it ended with a fault: a page that got slower is one. */
+const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
+  execFile('node', [program, ...args], { cwd: folder, windowsHide: true, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
+});
 /** The look of one agent at what the other one built. */
 const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
   by: () => (agents().here.includes(by) ? by : null),
   look: async (project, c, asked) => look(await workOf(project, c, asked)),
 });
 
+const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
+const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const tools: Tools = {
   query: demo ? practice() : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
@@ -125,7 +169,22 @@ const tools: Tools = {
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes,
   look: readChanges,
+  spike: lookAtSpike,
   compare,
+  promises: {
+    read: async (project, plan, asked, card) => {
+      // the card says more than its title, and a plan can miss that too
+      const about = card && !demo ? await listCards(project, program).then((all) => (all.ok ? all.cards.find((c) => c.number === card)?.summary : ''), () => '') : '';
+      return promisesOf(project, plan, about ? `${asked}\n\nThe card says: ${about}` : asked);
+    },
+    spec: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? specIn(folder, topic) : ''; },
+  },
+  tries: async (project, c, asked, promises) => testsFor(await workOf(project, c, asked, promises)),
+  examples: {
+    pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
+    run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
+  },
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv())),
   second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -133,7 +192,20 @@ const tools: Tools = {
     // its earlier conversation is read back first: once new words are in, it can't be put above them anymore
     tell: (id, words) => { const s = sessionOf(id); void s.load().then(() => s.say(words)); },
   },
-  weigh: effectOf,
+  weigh: async (project, c) => weighed(project, c, await folderOf(project, c.topic).catch(() => null), askCairvio),
+  pace: async (project, c, due, on) => { const folder = await folderOf(project, c.topic); return folder ? paceOf(folder, due, askCairvio, on) : null; },
+  reach: {
+    of: async (project, c) => {
+      const folder = await folderOf(project, c.topic).catch(() => null);
+      const [reach, left] = await Promise.all([reachOf(project, c, folder, askCairvio), leftIn(project, c, folder).catch(() => undefined)]);
+      return left ? { ...reach, left } : reach;
+    },
+    left: async (project, c) => leftIn(project, c, await folderOf(project, c.topic).catch(() => null)),
+    loose: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? looseIn(folder, askCairvio) : null; },
+    // Cairvio takes a yes to looser rules only from someone who types it, so that no agent can give it
+    type: async (project, topic) => { const folder = await folderOf(project, topic); if (!folder) return; if (demo) void askCairvio(folder, ['practice-yes'], 1); else terminalWith(folder, ['node', program, 'gate', '--ok-loosened']); },
+    yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
+  },
   shelve: (session, id, src) => shelf.keep(session, id, src),
   around,
   quiet: {
@@ -225,20 +297,40 @@ function sessionOf(id: string): Session {
 function begin(what: Begin): string {
   const card = 'card' in what ? what.card : null;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
-  return start(what.project, text, card, 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined);
+  const idea = spikeIn(text);
+  if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text);
+  // only a button gives a title or a card along
+  const title = 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined;
+  return start(what.project, text, card, title, undefined, Boolean(card || title));
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? text.split('\n')[0]!.slice(0, 80), send = (_id: string) => text): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? buttonSaid(text.split('\n')[0]!).slice(0, 80), send = (_id: string) => text, button = true): string {
   if (!text) throw Error('Say what you want to make first.');
+  const info = add(project, title, card);
+  sessionOf(info.id).say(send(info.id), [], button);
+  return info.id;
+}
+
+function add(project: string, title: string, card: Card | null, id: string = randomUUID(), beside?: SessionInfo['beside']): SessionInfo {
   const info: SessionInfo = {
-    id: randomUUID(), project: known(project), title,
-    ...(agents().pick === 'codex' ? { agent: 'codex' } : {}), ...(card ? { card: card.number } : {}), state: 'quiet', stages: [], updated: Date.now(),
+    id, project: known(project), title,
+    ...(agents().pick === 'codex' ? { agent: 'codex' } : {}), ...(card ? { card: card.number } : {}), ...(beside ? { beside } : {}), state: 'quiet', stages: [], updated: Date.now(),
   };
   const wants = store.wants(info.agent ?? 'claude');
   if (wants) info.wants = wants;
   store.addSession(info);
-  sessionOf(info.id).say(send(info.id));
-  return info.id;
+  return info;
+}
+
+/** An idea is tried in a session of its own, and says so from the start. */
+function beginSpike(project: string, question: string, card?: number, title = card ? `Try card #${card} first` : '', typed?: string): string {
+  const asked = headOf(question) || title;
+  if (!asked) throw Error('Say first what you want to find out.');
+  const words = trySomething(question, card, typed);
+  return start(project, words, null, asked.slice(0, 80), (id) => {
+    sessionOf(id).info.spike = { question: asked, ...(card ? { card } : {}) };
+    return words;
+  });
 }
 
 /** Work starts only in a folder the person added themselves. */
@@ -252,7 +344,7 @@ function openTerminal(id: string) {
   const agent = s.info.agentId;
   if (!agent || !/^[\w-]+$/.test(agent)) return;
   s.close();
-  terminalWith(s.info.project, s.info.agent === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
+  terminalWith(s.cwd, s.info.agent === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
 }
 
 /** A terminal of the person's own, in the project, with a command running in it. */
@@ -276,6 +368,7 @@ function mayChange(project: string): string {
 
 /** Only our own window may ask for anything. The program opens no port an agent could press a button through. */
 function handle<A extends unknown[], R>(name: string, run: (...args: A) => R) {
+  door?.on(name, run as (...args: never[]) => unknown);
   ipcMain.handle(name, (e: IpcMainInvokeEvent, ...args) => {
     if (e.sender !== win?.webContents || e.senderFrame !== win.webContents.mainFrame) throw Error('Not allowed.');
     return run(...(args as A));
@@ -300,15 +393,19 @@ handle('want-model', (which: Agent, model: string | null) => {
   store.save();
   return agents();
 });
-handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project))));
+handle('cards', (project: string) => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: practiceBoard(store.sessions).cards } : listCards(known(project), program)));
+handle('add-card', async (project: string, card: NewCard) => { await addCard(mayChange(project), program, { title: String(card.title), kind: card.kind }); advising.delete(project); return listCards(project, program); });
 /** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
+/** A choice of board that can't be read is no reason to stop: the list of cards says so. */
+const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
 const advising = new Map<string, Promise<Advice | null>>();
 handle('advice', async (project: string) => {
-  if (starts.list().some((s) => s.path === project) && !boardRepo(project)) return null;
+  if (starts.list().some((s) => s.path === project) && !boardRepo(project) && (demo || !ownBoard(project))) return null;
   if (demo) return practiceBoard(store.sessions).advice;
-  const asked = advising.get(project) ?? askAdvice(known(project), program).finally(() => advising.delete(project));
+  const asked = advising.get(project) ?? askAdvice(known(project), program);
   advising.set(project, asked);
-  return asked;
+  // a card that was added meanwhile starts a question of its own
+  return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
 });
 /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
 const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
@@ -318,7 +415,11 @@ async function reviews(project: string): Promise<Advised[]> {
   const head = [await git(project, ['rev-parse', 'HEAD']).catch(() => ''), ...written].join('\n');
   const last = measured.get(project);
   if (last?.head === head) return last.found;
-  const found = demo ? (starts.list().some((s) => s.path === project) ? Promise.resolve([]) : practiceHealth()) : askHealth(project, program);
+  const found = demo ? (starts.list().some((s) => s.path === project) ? Promise.resolve([]) : practiceHealth().then((all) => [...all, ...practiceSuggested(), ...practiceMenus])) : Promise.all([
+    askHealth(project, program), twinOf(project).catch(() => []),
+    splitOf(project, store.projects.filter((p) => p.path !== project)).catch(() => []),
+    screensOf(project).catch(() => []), menusOf(project).catch(() => []),
+  ]).then((all) => all.flat());
   measured.set(project, { head, found });
   found.catch(() => measured.delete(project));
   return found;
@@ -342,19 +443,25 @@ handle('review-later', async (project: string, id: string) => {
   if (a) store.setAside(project, id, a);
   return nextReview(project);
 });
-handle('review-start', async (project: string, id: string): Promise<string | null> => {
+handle('review-draw', async (project: string, id: string) => {
+  const words = toDraw((await reviews(project)).find((r) => r.id === id) ?? ({} as Advised));
+  if (!words) throw Error('This is not up to date anymore. Open “What’s next” again.');
+  return studio.make(known(project), 'screen', words);
+});
+handle('review-start', async (project: string, id: string, other?: boolean): Promise<string | null> => {
   const a = (await reviews(project)).find((r) => r.id === id);
   if (!a) throw Error('This is not up to date anymore. Open “What’s next” again.');
   // Only the person can change the map, by typing yes in a terminal of their own. The window only opens it.
   if (a.do === 'decide') { terminalWith(mayChange(project), ['node', program, 'arch', '--approve', String(a.proposal)]); measured.delete(project); return null; }
-  const words = STARTS[a.do];
+  const own = begunBy(a, other === true);
+  const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
-  const started = start(project, words, null, a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : 'Bring the map back', (session) => {
-    if (a.do !== 'review-part') return words;
+  const started = start(project, words, null, own ? own.title : MENU_TITLES[a.do] ?? (a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : a.do === 'one-home' ? 'Make two pieces one' : 'Bring the map back'), (session) => {
+    if (!own && a.do !== 'review-part' && a.do !== 'one-home' && !a.spots) return words;
     const folder = join(notes, session);
     mkdirSync(folder, { recursive: true });
     const file = join(folder, `measured-${Date.now()}.json`);
-    writeFileSync(file, JSON.stringify({ part: a.id, measured: a.facts }, null, 2));
+    writeFileSync(file, JSON.stringify(a.spots ? { places: a.spots, measured: a.facts } : { part: a.id, measured: a.facts }, null, 2));
     return withMeasured(words, file);
   });
   store.setAside(project, id, a);
@@ -391,6 +498,29 @@ handle('shipped-back', async (project: string, id: string, later: boolean) => {
   if (!one) throw Error('This change isn’t in the list anymore.');
   return start(project, takeBack(one.id, later === true && one.onTop.length > 0), null, `Take back: ${one.name}`);
 });
+const ideaShelf = new IdeaShelf(join(app.getPath('userData'), 'ideas'));
+const minds = demo ? practiceMinds() : ideaReader(query, cleanEnv());
+handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
+  const folder = join(notes, id);
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `instead-${Date.now()}.json`);
+  writeFileSync(file, JSON.stringify(about, null, 2));
+  return withSwap(words, file);
+}));
+handleStorm(handle, {
+  shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
+  app: async (project) => {
+    const [about, cards] = await Promise.all([aboutApp(project), demo ? [] : listCards(project, program).then((l) => (l.ok ? l.cards.slice(0, 40).map((c) => c.title) : []), () => [])]);
+    return { about, does: (ideaShelf.get(project)?.ideas ?? []).map(({ name, idea }) => ({ name, idea })), cards };
+  },
+});
+handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sessions: () => store.sessions, start: (project, words, title, about) => start(project, words, null, title, (id) => {
+  const folder = join(notes, id);
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `measured-${Date.now()}.json`);
+  writeFileSync(file, JSON.stringify(about, null, 2));
+  return withMeasured(words, file);
+}) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -442,7 +572,7 @@ handle('made-open', async (id: string, thing: string) => {
   const live = open.get(id)?.thing(thing);
   const kept = live || await shelf.get(id, thing);
   if (kept || !info.agentId) return kept;
-  const lines = saved.get(id) ?? (info.agent === 'codex' ? codexTools : tools).history(info.agentId, info.project);
+  const lines = saved.get(id) ?? (info.agent === 'codex' ? codexTools : tools).history(info.agentId, info.beside?.folder ?? info.project);
   saved.delete(id);
   saved.set(id, lines);
   lines.catch(() => saved.delete(id));
@@ -560,6 +690,12 @@ handle('ways', async (id: string, point: string) => {
   return otherWays((s.topic && await folderOf(s.info.project, s.topic)) || s.info.project, s.plan, String(point));
 });
 handle('instead', (id: string, point: string, to: string) => sessionOf(id).instead(String(point), String(to)));
+handle('promise-code', async (id: string, where: string) => {
+  const s = sessionOf(id);
+  // new files count too, and once the work is on main its folder can be gone
+  return codeAt((s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project, String(where), ['--cached', '--others', '--exclude-standard']);
+});
+handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
 handle('starting', () => starts.list());
 handle('starting-begin', (words: string) => starts.begin(words));
 handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
@@ -579,7 +715,7 @@ handle('starting-build', (id: string, card: number) => {
   const c = s.cards?.[card];
   if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
   if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  const session = start(s.path, `/work Build card ${card + 1} of this new project. It is under “First cards” in docs/PRODUCT.md. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
+  const session = start(s.path, `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, so no other versions of it first. The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
   starts.started(id, card, session);
   return session;
 });
@@ -601,12 +737,74 @@ handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(kn
 handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
-handle('commands', commands);
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { const s = sessionOf(id); await s.load(); return s.view(); });
 handle('begin', (what: Begin) => begin(what));
-handle('say', (id: string, text: string, ids: string[]) => {
-  sessionOf(id).say(text, ids.flatMap((p) => pointed.get(p) ?? []));
+const shop = new Workshop(cleanEnv);
+/** The Cairvio from before the last one that was made here. */
+const EARLIER = join(app.getPath('userData'), 'earlier');
+const beside = handleBeside(handle, {
+  shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
+  add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
+  folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
+  live: (id) => (wanted === id ? live : null),
+  source: async () => {
+    const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find(isCairvio);
+    const picked = here ?? (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where is Cairvio’s own code?' })).filePaths[0]);
+    if (!picked) return null;
+    if (!isCairvio(picked)) throw Error('This folder doesn’t hold Cairvio’s code, or an older one that can’t be changed live yet.');
+    if (!store.projects.some((p) => p.path === picked)) store.addProject(picked, true);
+    return picked;
+  },
+  self: async () => (win ? soon(win.webContents.capturePage()) : null),
+  forWindow: (p) => forWindow(p)!,
+  install: async (file) => {
+    // the way back, when the new one doesn't start
+    if (app.isPackaged) {
+      await rm(EARLIER, { recursive: true, force: true });
+      // the archive with the program's own code goes along as one file, not as the folder it looks like
+      process.noAsar = true;
+      try { await cp(dirname(process.execPath), EARLIER, { recursive: true }); } finally { process.noAsar = false; }
+      if (process.platform === 'win32') shell.writeShortcutLink(join(app.getPath('desktop'), 'Cairvio (earlier).lnk'), { target: join(EARLIER, basename(process.execPath)), description: 'The Cairvio from before the last one you made' });
+    }
+    const why = await shell.openPath(file);
+    if (why) throw Error(why);
+    setTimeout(() => win?.close(), 800);
+  },
+});
+tools.extra = beside.eyes;
+handle('spikes', (project: string) => spikesOf(known(project), store.sessions.filter((s) => s.project === project)));
+handle('spike-begin', (project: string, question: string, card?: Card) => beginSpike(project, String(question), card?.number, card?.title));
+/** The session of a spike that is written down. */
+async function learnedIn(id: string) {
+  const s = sessionOf(id);
+  await s.load();
+  const { spike } = s.info;
+  if (!spike?.note || !isSpike(s.topic) || (spike.topic ?? s.topic) !== s.topic) throw Error('It isn’t written down yet what this taught.');
+  return { s, spike, topic: s.topic };
+}
+handle('spike-build', async (id: string) => {
+  const { s, spike, topic } = await learnedIn(id);
+  if (spike.into && store.sessions.some((x) => x.id === spike.into)) return spike.into;
+  const words = buildIt(topic, spike.card);
+  const session = start(s.info.project, words, null, `Build: ${spike.question.slice(0, 73)}`, (at) => { if (spike.card) sessionOf(at).info.card = spike.card; return words; });
+  s.builds(session);
+  return session;
+});
+handle('spike-drop', async (id: string) => {
+  const { s, spike, topic } = await learnedIn(id);
+  if (s.info.state === 'working') return 'It is still working. Wait until it stops.';
+  // the page of the try-out is served from the folder that goes
+  if (wanted === id) { wanted = null; live?.close(); }
+  const why = await (demo ? practiceDrop : (project: string, x: string) => dropSpike(program, project, x, spike.place))(mayChange(s.info.project), topic);
+  if (why === null) s.cleared();
+  return why;
+});
+handle('say', async (id: string, text: string, ids: string[]) => {
+  const s = sessionOf(id);
+  const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
+  if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
+  s.say(text, ids.flatMap((p) => pointed.get(p) ?? []), false, files);
   for (const p of ids) pointed.delete(p);
 });
 handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
@@ -647,7 +845,7 @@ let asks = 0;
 async function openApp(id: string, nth: number, page: string | null, started?: string): Promise<Opened> {
   const s = sessionOf(id);
   const { project } = s.info;
-  for (const at of [page, s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)]) {
+  for (const at of [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)]) {
     if (!at || !(await answers(at))) continue;
     // an answer can take a while, and the person may have gone to another session by then
     if (!live || wanted !== id || nth !== asks) break;
@@ -678,10 +876,53 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   if (!s.topic) return { ok: false, start: false };
   mayChange(s.info.project);
   const nth = ++asks;
-  const started = await serve(s.info.project, s.topic, program);
+  const way = s.info.beside && wayOf(s.info.beside.folder);
+  const started = way ? await shop.start(id, s.info.beside!.folder, way) : await serve(s.info.project, s.topic, program);
   return 'url' in started ? openApp(id, nth, pageAt(at), started.url) : { ok: false, start: true, why: started.why };
 });
-handle('app-close', () => { wanted = null; live?.close(); });
+const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
+handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));
+/** The session whose tests run, and what stops them; null when none do. */
+let testing: { id: string; stop: AbortController } | null = null;
+const filmOf = (id: string, key: string, n: number) => join(notes, id, `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`);
+handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
+  const s = sessionOf(id);
+  if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
+  const stop = new AbortController();
+  testing = { id, stop };
+  try {
+    for (const n of tests) {
+      const now = s.test(n);
+      if (!now || stop.signal.aborted) break;
+      s.tryingAt({ test: n, step: 0 });
+      // the window is making room for the app
+      for (let i = 0; i < 100 && !stop.signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
+      const at = wanted === id && live?.shown ? live.opened : null;
+      // the new film takes the place of the old one only when it has something to say
+      const film = filmOf(id, now.key, n), next = `${film}-next`;
+      await rm(next, { recursive: true, force: true });
+      await mkdir(next, { recursive: true });
+      const run: TryRun = at && live && !stop.signal.aborted ? await live.try(now.test, {
+        start: startOf(at, now.test.page), signal: stop.signal,
+        at: (step) => s.tryingAt({ test: n, step }),
+        shot: async (step, picture) => writeFile(join(next, `${step}.jpg`), (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
+      }) : { state: 'stuck', steps: 0, why: stop.signal.aborted ? String(stop.signal.reason) : 'Your app isn’t running.' };
+      if (s.keeps(now.key, n, run)) { await rm(film, { recursive: true, force: true }); await rename(next, film).catch(() => undefined); } else await rm(next, { recursive: true, force: true });
+      s.tried(now.key, n, run);
+    }
+  } finally { testing = null; s.tryingAt(null); }
+  return null;
+});
+handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
+handle('app-film', async (id: string, n: number): Promise<string[]> => {
+  const now = sessionOf(id).filmed(n);
+  if (!now?.test.run) return [];
+  const pictures = await Promise.all(Array.from({ length: now.test.run.steps }, (_, i) => readFile(join(filmOf(id, now.key, n), `${i}.jpg`)).catch(() => null)));
+  return pictures.map((p) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : ''));
+});
+handle('app-try-fix', (id: string, n: number) => sessionOf(id).fixTry(n));
+handle('app-example', (id: string, n: number, choice: unknown) => { if (choice === 'keep' || choice === 'undo' || choice === 'fix') sessionOf(id).decide(Number(n), choice); });
+handle('app-close', () => { wanted = null; testing?.stop.abort('Your app was closed halfway.'); live?.close(); });
 handle('app-put', (place: Place | null) => live?.put(place));
 handle('app-cover', (on: boolean) => live?.cover(on));
 handle('app-back', () => live?.back());
@@ -694,6 +935,9 @@ const forWindow = (p: PointedAt | null | undefined) => {
 };
 handle('app-point', async () => forWindow(await live?.point()));
 handle('app-faults', async () => forWindow(await live?.faults()));
+handle('app-inside', () => live?.inside() ?? null);
+handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);
+handle('app-moment', async () => forWindow(await live?.moment()));
 
 function createWindow() {
   win = new BrowserWindow({
@@ -703,7 +947,7 @@ function createWindow() {
     ...(process.platform === 'darwin' ? {} : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#00000000', symbolColor: '#b0b0b8', height: 51 } }),
     webPreferences: { preload: join(here, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
-  live = new LiveApp(win, (s) => win?.webContents.send('app', s));
+  live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => win?.flashFrame(false));
   win.on('closed', () => { win = null; live = null; });
@@ -715,6 +959,7 @@ function createWindow() {
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
+  if (door) { door.join(win); return; }
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(here, '../renderer/index.html'));
 }
@@ -725,6 +970,7 @@ else {
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
     // Windows shows notices only from a program with a name of its own.
+    void sweep();
     if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.cairvio.window' : process.execPath);
     mkdirSync(notes, { recursive: true });
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
@@ -737,12 +983,16 @@ else {
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
     for (const s of store.sessions) states.set(s.id, s.state);
+    // packages that were being fetched when the program closed
+    for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     serveDrawings({ html: (id, version) => studio.html(id, version), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     setInterval(legsSoon, 60_000).unref();
   });
-  app.on('window-all-closed', () => { for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  // what runs for this window ends with it, whichever way the program closes
+  app.on('will-quit', () => { stopScripts(); shop.stopAll(); stopRuns(); });
+  app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
 }
 

@@ -167,7 +167,7 @@ export function orcaCards(dir, cards) {
   if (!isActive() || !cards) return;
   let board;
   try { board = readConfig(main).board; } catch { return; }
-  if (!board?.owner || !board?.repo) return;
+  if (!board?.owner || !board?.repo || board.use === 'cairvio') return;
   for (const n of String(cards).split(',').filter(Boolean)) orca(['reference', 'add', `https://github.com/${board.owner}/${board.repo}/issues/${n}`, '--worktree', `path:${dir}`], {}, { extra: true });
 }
 

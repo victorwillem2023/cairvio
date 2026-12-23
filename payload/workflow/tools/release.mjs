@@ -24,7 +24,8 @@ if (!existsSync('package.json')) stop('no package.json here: raise the version i
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 // owner/name: the board's (its repo may be the bare name beside its owner), else the remote's
 const b = config.board ?? {};
-let repo = String(b.repo ?? '').includes('/') ? b.repo : b.owner && b.repo && !/[{}]/.test(`${b.owner}${b.repo}`) ? `${b.owner}/${b.repo}` : null;
+// the own board's cards can go by another name than the repo (lib/boarduse.mjs)
+let repo = b.github ? b.github : b.use === 'cairvio' && String(b.repo).startsWith('local/') ? null : String(b.repo ?? '').includes('/') ? b.repo : b.owner && b.repo && !/[{}]/.test(`${b.owner}${b.repo}`) ? `${b.owner}/${b.repo}` : null;
 try { repo ??= /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(git('remote', 'get-url', 'origin'))?.[1] ?? null; } catch { /* no remote */ }
 
 let version = pkg.version;

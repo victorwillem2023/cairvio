@@ -23,6 +23,7 @@ export function ruleset(flow = 'direct', team = false) {
 /** The repository as GitHub's API names it, "owner/name". `board.repo` is that already (the installer writes it so); a bare
  *  name is put after `board.owner`. */
 export function repoName(board) {
+  if (board.github) return board.github; // the own board can go by another name (lib/boarduse.mjs)
   return String(board.repo).includes('/') ? board.repo : `${board.owner}/${board.repo}`;
 }
 

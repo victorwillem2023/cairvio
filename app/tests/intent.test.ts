@@ -166,11 +166,13 @@ describe('the code read back', () => {
       seen.push(p);
       yield { type: 'result', subtype: 'success', is_error: false, structured_output: { points: seen.length === 1 ? [{ does: 'Shows five', where: 'a.ts:1' }] : [{ asked: 'Five', does: 'Shows five', state: 'same', where: 'a.ts:1' }] } } as unknown as SDKMessage;
     };
-    const points = await reader(query).work({ folder: '/f', patch: '+five', files: ['a.ts'], asked: 'THE REQUEST' });
+    const folder = temp();
+    writeFileSync(join(folder, 'a.ts'), 'five');
+    const points = await reader(query).work({ folder, patch: '+five', files: ['a.ts'], asked: 'THE REQUEST' });
     expect(points).toEqual([{ asked: 'Five', does: 'Shows five', state: 'same', where: 'a.ts:1' }]);
     expect(seen[0]!.prompt).not.toContain('THE REQUEST');
     expect(seen[1]!.prompt).toContain('THE REQUEST');
-    for (const s of seen) expect(s.options).toMatchObject({ cwd: '/f', tools: ['Read', 'Grep', 'Glob'], permissionMode: 'dontAsk', settingSources: [], persistSession: false });
+    for (const s of seen) expect(s.options).toMatchObject({ cwd: folder, tools: ['Read', 'Grep', 'Glob'], permissionMode: 'dontAsk', settingSources: [], persistSession: false });
   });
 
   it('fails when the reading fails, instead of saying all is well', async () => {

@@ -17,6 +17,13 @@ with one question at a time. The `cairvio` commands stay underneath: the agent r
 It uses the Claude sign-in you already have on this computer. With Codex installed too, you choose in Settings which of the two
 new work goes to. Cards come from GitHub through `gh`.
 
+## Change it while it is open
+
+- **Your app:** "Open your app" on What's next opens it with a talk beside it. What the agent saves shows at once, and it sees the same screen you do. Any project with a `dev`
+  script can; another way to start goes under `"cairvio": { "live": "…" }` in its `package.json`.
+- **Cairvio itself:** "Change Cairvio" at the bottom of the menu. A live copy runs beside the talk, with made-up projects. "Make it my Cairvio" builds the exe from that copy and installs it.
+- `node beside/run.mjs` starts such a copy by hand, as a page.
+
 ## The look
 
 The logo and the altitude lines in `src/renderer/brand` come from Cairvio's banner. The lines hold on to the window, so they run on under the
@@ -42,6 +49,12 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   file the approved plan didn't name. Names come from the project's `names.json`.
 - **Your app opens beside the timeline.** Each time the agent hands over something to try, the link in its "Open:" line opens in
   the window. It is a page of its own that can't reach the program, and only addresses on this computer open in it.
+- **A talk beside your app has its own folder.** `src/engine/workshop.ts` makes it (Cairvio does, where it is on) and runs the app there, so your own folder stays as it is. The talk
+  lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own (`src/main/beside.ts`): at your
+  screen, or through a window you don't see. A button that deletes, pays or sends stays yours.
+- **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
+  the program that started it, not a port, and the exe itself has none.
+- **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
@@ -103,10 +116,27 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Settings are Cairvio's own.** Its pages General, Steps and Checks read and write the project's `.cairvio/levels.json` and hold it against Cairvio's own list of
   checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
   one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
-  draws the answer. What it doesn't recognise stays in Cairvio's own words.
+  draws the answer. What it doesn't recognise is shown whole, with everyday names in place of the commands.
 - **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
-  under the board, in Search and in Help. A press starts a session with it. Switching an extra on or off goes the same way, so you see the change before it is committed.
+  under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
+  shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 
 `npm test` runs the engine against the made-up agent. `npm run typecheck` checks the types.
+
+## What an app can tell Cairvio
+
+While it is being built, an app may put one thing on its window. The preview then shows its switches, jumps and state beside it, and what
+you point at or say there goes to the agent with that state. All of it counts as data from the app, never as your words, and it has to
+stay out of the release build: Cairvio looks for it there. How it is read stands in `src/engine/inside.ts`.
+
+```js
+window.__cairvio = {
+  state: () => ({ level: 3, player: { health: 80 }, paused: false }),
+  actions: [
+    { name: 'No internet', on: () => offline, run: () => setOffline(!offline) }, // a switch
+    { name: 'Go to level 3', run: () => goTo(3) }, // a jump
+  ],
+};
+```

@@ -82,7 +82,7 @@ test('local labels match installed full output and the preview follows a changed
   const changes = () => git(main, 'status', '--porcelain', '-uall');
   const before = changes();
   assert.equal(ok(main, 'gate', '--list'), 'tests/value.test.ts');
-  for (const args of [['gate'], ['gate', '--list', '--ship'], ['board', '--init']]) {
+  for (const args of [['gate'], ['gate', '--list', '--ship']]) {
     assert.notEqual(cli(main, ...args).status, 0);
   }
   assert.equal(changes(), before);
@@ -323,7 +323,7 @@ test('standalone gate starts ratchets at zero and protects a tracked unused base
 test('external commands handle board search, offline warning and affected test preview', t => {
   const { temp, main, env, cli, ok, commit } = scratch(t);
   write(main, doc);
-  assert.match(cli(main, 'board', '--search', 'shipping fees').stderr, /owner\/name/);
+  assert.match(ok(main, 'board', '--search', 'shipping fees'), /no card matches/); // no repo named: Cairvio's own board, still empty
   write(main, { ...doc, repo: 'example/fixture' });
   env.WORKFLOW_GH = join(temp, 'mock gh.mjs');
   writeFileSync(env.WORKFLOW_GH, `

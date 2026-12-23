@@ -36,7 +36,7 @@ A **skill** is a set of instructions your agent follows in chat. A **CLI command
 
 Run `cairvio skill list` to see what's available in this repo. Ask “Read `cairvio skill show debug` and help me reproduce why clearing the search leaves a blank page.” With [personal shortcuts](CAIRVIO-GUIDE.md#agent-shortcuts), you may be able to type `/debug` or `$debug` directly.
 
-These tables describe the intended tasks. Some skills rely on a GitHub board, a reviewer, or project scripts. If an instruction names a missing script, ask the agent to check `cairvio help` and your project's scripts before proceeding.
+These tables describe the intended tasks. Some skills rely on a board, a reviewer, or project scripts. If an instruction names a missing script, ask the agent to check `cairvio help` and your project's scripts before proceeding.
 
 ### Decide what to build
 
@@ -80,15 +80,15 @@ These tables describe the intended tasks. Some skills rely on a GitHub board, a 
 
 For background reading, run `cairvio skill guides` and open a listed guide with `cairvio skill guide WORKFLOW`. Guides explain a topic. Skills direct an agent through a task.
 
-## Find work on GitHub
+## Find work on the board
 
-`cairvio board --labels` lists label groups locally. To search issues, sign in with GitHub CLI and check `cairvio config get project.repo`. If needed, set it to the correct repository with `cairvio config set project.repo owner/name`, replacing both parts.
+The cards are on this computer or on GitHub; `cairvio board --where` says which. A project that names no repository starts with Cairvio's own board on this computer, which needs no account or network. To move from GitHub, run `cairvio board --copy-from github`, then `cairvio board --use cairvio`; `cairvio board --use github` goes back. `cairvio board --labels` lists label groups. For cards on GitHub, sign in with GitHub CLI and check `cairvio config get project.repo`.
 
 ```sh
 cairvio board --search "empty state"
 ```
 
-Results include issue numbers, titles, board positions when available and open or closed state. Searching leaves the board unchanged. To work without a board, describe a task directly and choose a short branch name.
+Results include card numbers, titles, board positions when available and open or closed state. Searching leaves the board unchanged. To work without a board, describe a task directly and choose a short branch name.
 
 ## Task folders
 

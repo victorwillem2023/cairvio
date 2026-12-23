@@ -19,7 +19,7 @@ Run `node workflow/scripts/session.mjs --sync; npm run updates -- --short`.
 ## 1. Read and group the card(s)
 
 - Run `npm run board -- --show <n> --spots` for each card (never read the whole board). With `project.repos` configured, qualified refs (`route#12`, `place#7`) target linked repos on the shared board; you may read sibling repos' `docs/MAP.md` and source read-only, while code edits always happen in the owning repo's worktree (`session.mjs --link <topic> <alias>` temporarily links a sibling package for local testing, and must be `--unlink`ed before `--finish`).
-- For **multiple cards** (`/work 12 14 15` or `/work bugs` from `gh issue list --repo <board.repo> --label bug --state open --json number`), run `npm run board -- --together <n,m,...>` and sort them using `.claude/skills/work/together.md`: **combine** (small/coupled cards on the same part → 1 worktree), **stack** (`--on <topic>` if a base card is built and waiting), or **side by side** (independent cards on separate files → up to `board.wip` parallel worktrees).
+- For **multiple cards** (`/work 12 14 15` or `/work bugs` from `npm run board -- --list bug`), run `npm run board -- --together <n,m,...>` and sort them using `.claude/skills/work/together.md`: **combine** (small/coupled cards on the same part → 1 worktree), **stack** (`--on <topic>` if a base card is built and waiting), or **side by side** (independent cards on separate files → up to `board.wip` parallel worktrees).
 - Check each card in order:
   - **Closed / Done / someone else's**: say so and stop for that card.
   - **Already started locally**: check `node workflow/scripts/session.mjs --resume --card <n>`. Reuse matching worktrees (read the saved plan with `npm run board -- --plan-show <n>`); never reset local work.

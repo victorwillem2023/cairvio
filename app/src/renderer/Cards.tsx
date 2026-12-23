@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { Advice, Agents, Card, CardList, Project, SessionInfo, Start } from '../shared/types';
+import type { Advice, Agents, Card, CardList, NewCard, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
 import { layBoard, type Spot } from './board';
@@ -11,12 +11,13 @@ import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { Menu, type Item } from './Menu';
 import { Mark } from './Sidebar';
+import { TryCard } from './Spike';
 
 const { cairvio } = window;
 
 interface Known { list: CardList | null; advice: Advice | null }
 
-/** The board as it was last time, so it stands there at once while GitHub and Cairvio are asked again.
+/** The board as it was last time, so it stands there at once while the cards are read again.
  *  Raise the number when Card or Advice changes shape, so an older copy is never read. */
 const memory = (project: string) => `board 1:${project}`;
 function remembered(project: string): Known {
@@ -74,7 +75,26 @@ function Column({ title, tone, spots, empty, ...on }: { title: string; tone: str
   );
 }
 
-/** The cards a project started with, as long as it has no board of its own. */
+const KINDS: Item[] = [{ value: 'feature', label: 'Something new' }, { value: 'bug', label: 'Something broken' }];
+
+/** A card in the person's own words, for later. Nothing starts. */
+function AddCard({ onAdd, onClose }: { onAdd: (card: NewCard) => Promise<void>; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  const [kind, setKind] = useState('feature');
+  const [failed, setFailed] = useState<{ said: string; nth: number } | null>(null);
+  useEffect(() => { box.current?.showModal(); }, []);
+  const add = (title: string) => void onAdd({ title, kind: kind === 'bug' ? 'bug' : 'feature' }).then(onClose, () => setFailed((f) => ({ said: title, nth: (f?.nth ?? 0) + 1 })));
+  return (
+    <dialog className="trycard" ref={box} aria-label="New card" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}>
+      <h2>New card</h2>
+      <p className="soft">It waits on your board until you start it.</p>
+      <Composer key={failed?.nth} first={failed?.said ?? ''} placeholder="What should it say?" before={<Menu label="Kind of card" items={KINDS} value={kind} onPick={setKind} className="quiet" />} onSend={add} />
+      {failed && <p className="notice">The card couldn’t be saved. Your words are still here, so you can try again.</p>}
+    </dialog>
+  );
+}
+
+/** The cards a project started with, until they are built. */
 function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: SessionInfo[]; onOpen: (id: string) => void }) {
   const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') }; });
   const next = cards.find((c) => !c.session);
@@ -98,27 +118,37 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
         {lane('Working on it', 'blue', cards.filter((c) => c.session && !c.done), 'Nothing is running')}
         {lane('Committed', 'dim', cards.filter((c) => c.done), 'Nothing yet')}
       </div>
-      <p className="soft kept">These cards are on this computer. Once the project is on GitHub, its board takes over.</p>
+      <p className="soft kept">These cards are on this computer.</p>
     </>
   );
 }
 
-export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: { project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+export function Cards({ project, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const [{ list, advice }, setKnown] = useState(() => remembered(project.path));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
   useEffect(() => { void cairvio.agents().then(setAgents); }, []);
+  const [first, setFirst] = useState<Card | null>(null);
+  /** Its app can be opened here, with a talk beside it. */
+  const [can, setCan] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [whyNot, setWhyNot] = useState('');
+  useEffect(() => { let here = true; void cairvio.live.can(project.path).then((c) => { if (here) setCan(c.open); }, () => undefined); return () => { here = false; }; }, [project.path]);
+  const [adding, setAdding] = useState(false);
   const [find, setFind] = useState('');
   /** The skill the words in the box are for; empty builds it. */
   const [box, setBox] = useState('');
   const [showLater, setShowLater] = useState(false);
   const [shown, setShown] = useState(24);
 
+  /** Counts the questions about the order, so an answer from before a new card never wins. */
+  const order = useRef(0);
   useEffect(() => {
     let here = true;
     const learn = (more: Partial<Known>) => { if (here) slide(() => setKnown((k) => ({ ...k, ...more }))); };
     void cairvio.cards(project.path).then((l) => learn({ list: l }));
-    if (project.cairvio) void cairvio.advice(project.path).then((a) => { if (here) setAsking(false); learn({ advice: a }); });
+    const nth = ++order.current;
+    if (project.cairvio) void cairvio.advice(project.path).then((a) => { if (here) setAsking(false); if (order.current === nth) learn({ advice: a }); });
     return () => { here = false; };
   }, [project.path, project.cairvio]);
   useEffect(() => {
@@ -130,34 +160,39 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
   const seen = (spots: Spot[]) => (words ? spots.filter((s) => `#${s.card.number} ${s.card.title}`.toLowerCase().includes(words)) : spots);
   const press = async ({ card, session }: { card: Card; session?: SessionInfo }) => onOpen(session ? session.id : await cairvio.begin({ project: project.path, card }));
   const skill = async (name: string, said?: string, title?: string) => onOpen(await cairvio.begin({ project: project.path, ...ask(name, said, title) }));
-  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => void skill(name, String(card.number), card.title) } : {}) };
+  const on: Press = { press, ...(project.cairvio ? { onSkill: (name, card) => (name === 'spike' ? setFirst(card) : void skill(name, String(card.number), card.title)) } : {}) };
   const later = seen(board.later);
+  const planned = !!start?.cards && (!list?.ok || (!!list.here && start.cards.some((c) => !sessions.find((s) => s.id === c.session)?.stages.includes('commit'))));
   const { goal, places } = advice ?? {};
 
   return (
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
+        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={async () => { setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); } finally { setOpening(false); } }}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
+        <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
+        {list?.ok && list.here && <button className="button quiet" onClick={() => setAdding(true)}>New card</button>}
         {list?.ok && list.cards.length > 0 && (
           <label className="find"><Icon name="search" size={15} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a card" aria-label="Find a card" /></label>
         )}
       </header>
       <div className="scroll">
         <div className="column wide">
+          {whyNot && <p className="notice" role="alert">{whyNot}</p>}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {project.without && project.without === agents?.pick && <p className="notice">{NAMES[project.without].short} has no stop points in this project yet, so its commits won’t wait for your yes. {NAMES[project.without === 'claude' ? 'codex' : 'claude'].short} has them.</p>}
-          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} />}
+          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} />}
           {!list && <p className="soft">Reading your cards…</p>}
-          {list && !list.ok && start?.cards && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
-          {list && !list.ok && !start?.cards && <p className="notice">{list.why} You can still say below what you want.</p>}
-          {list?.ok && !list.cards.length && <p className="soft">No open cards. Say below what you want to make.</p>}
+          {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
+          {list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}
+          {list?.ok && !list.cards.length && !planned && <p className="soft">No open cards. Say below what you want to make.</p>}
           {list?.ok && list.cards.length > 0 && (
             <>
               <div className="state">
                 {goal && <span className="goal"><span>{goal.name}</span><progress value={goal.done} max={goal.total} aria-label="How far your goal is" /><span className="dim">{goal.done} of {goal.total} done</span></span>}
-                {places && <span className="places" role="img" aria-label={`${places.taken} of ${places.of} places in use`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
-                {places && <span className="dim" aria-hidden="true">{places.taken} of {places.of} places in use</span>}
+                {places && <span className="places" role="img" title={`${places.taken} of ${places.of} at the same time`} aria-label={`${places.taken} of ${places.of} at the same time`}>{Array.from({ length: places.of }, (_, i) => <i key={i} className={i < places.taken ? 'on' : ''} />)}</span>}
+                {list.here && <span className="dim">On this computer</span>}
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
@@ -181,6 +216,13 @@ export function Cards({ project, start, sessions, onOpen, onPage, onSwitched }: 
           {!words && <Shipped project={project} onOpen={onOpen} />}
         </div>
       </div>
+      {adding && <AddCard onClose={() => setAdding(false)} onAdd={async (card) => {
+        const l = await cairvio.addCard(project.path, card);
+        slide(() => setKnown((k) => ({ ...k, list: l })));
+        const nth = ++order.current;
+        void cairvio.advice(project.path).then((a) => { if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: a }))); });
+      }} />}
+      {first && <TryCard project={project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
         <Composer placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Or say what you want to make'} {...(project.cairvio ? { before: <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" /> } : {})}
           onSend={async (text) => { setBox(''); if (box) await skill(box, text); else onOpen(await cairvio.begin({ project: project.path, text })); }} />

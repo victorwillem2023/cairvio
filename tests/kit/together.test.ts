@@ -46,7 +46,7 @@ describe('the whole answer to "which cards go together?"', () => {
     const lines = togetherAnswer(cards, { areas, repo: 'o/r' });
     assert.equal(lines[0], 'together, one session: #1 + #2 (both small and on UI: one change, one check, one commit) (/work 1 2)');
     assert.equal(lines[1], 'one at a time, after these: #3');
-    assert.match(lines[2], /^could not place #4: no area, no file on a "Touches" line and no place on the app map \(npm run board -- --touches <n> "<files>", or gh issue edit <n> --repo o\/r --add-label "<area: UI\|area: Backend\|area: Trips>"\)$/);
+    assert.match(lines[2], /^could not place #4: no area, no file on a "Touches" line and no place on the app map \(npm run board -- --touches <n> "<files>", or npm run board -- --tag <n> "<area: UI\|area: Backend\|area: Trips>"\)$/);
     const after = card(5, ['bug'], 'Depends on: #3');
     assert.ok(!togetherAnswer([cards[2]], { all: [cards[2], after], areas }).some((l) => /could not place/.test(l)), 'a card its dependency places is not "could not place"');
     assert.deepEqual(togetherAnswer([cards[2]], { areas }), ['together: nothing says any of these go together: one card at a time, best first', 'one at a time, after these: #3']);

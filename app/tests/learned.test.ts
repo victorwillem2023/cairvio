@@ -71,7 +71,7 @@ describe('what it learned', () => {
     }, 2);
     expect(await learnedOf(dir)).toMatchObject({
       taste: [{ teaches: 'quiet colours' }], weeks: null, busy: [],
-      rules: expect.arrayContaining([{ text: 'Always kilometres, never miles.', when: null, own: true }, { text: 'After step 3, tell the group.', when: 'With /ship', own: true }, { text: 'Big buttons.', when: 'Work on Web', own: false }]),
+      rules: expect.arrayContaining([{ text: 'Always kilometres, never miles.', when: null, own: true }, { text: 'After step 3, tell the group.', when: 'Put finished work on main', own: true }, { text: 'Big buttons.', when: 'Work on Web', own: false }]),
     });
     expect((await learnedOf(dir)).rules).toHaveLength(3);
     expect(linesUnder('', 'Rules here')).toEqual([]);

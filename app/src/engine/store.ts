@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { buttonSaid } from '../shared/plain';
 import type { Agent, Model, PageCheck, Project, SessionInfo } from '../shared/types';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string }
@@ -16,7 +17,7 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: read.sessions ?? [], pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: read.agent === 'codex' ? 'codex' : 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -72,6 +73,9 @@ export class Store {
     renameSync(next, this.file);
   }
 }
+
+/** A session from before this was kept, that was called by the command it began with. Only the box for a lesson did that for the person: every other one they typed. */
+const named = (s: SessionInfo): SessionInfo => (s.title?.startsWith('/') ? { ...s, title: buttonSaid(s.title).slice(0, 80), ...(s.pressed || s.title.startsWith('/lesson ') ? {} : { pressed: [] }) } : s);
 
 /** Where each agent reads which stop points it has to follow. */
 const STOPS: Record<Agent, string[]> = { claude: ['.claude', 'settings.json'], codex: ['.codex', 'hooks.json'] };

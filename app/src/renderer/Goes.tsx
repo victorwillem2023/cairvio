@@ -72,7 +72,7 @@ function Told({ project, tab, next }: { project: Project; tab: Asking['tab']; ne
             : answer === 'failed' ? <p className="notice">Cairvio couldn’t answer this time. Try it again.</p>
             : answer && <>
               {answer.blocks.map((b, i) => <Drawn key={i} block={b} />)}
-              <details className="own-words" open={!answer.blocks.length}><summary>In Cairvio’s own words</summary><p className="dim"><code>{now.command}</code></p><pre>{answer.raw || 'It had nothing to say.'}</pre></details>
+              <details className="own-words" open={!answer.blocks.length}><summary>The whole answer</summary><pre>{answer.raw || 'It had nothing to say.'}</pre></details>
             </>}
         </article>
       )}

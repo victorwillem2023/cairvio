@@ -13,7 +13,7 @@ import { readConfig } from './lib/config.mjs';
 
 process.chdir(execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim());
 const config = readConfig();
-const repo = String(config.board?.repo ?? '').includes('/') ? config.board.repo : `${config.board?.owner}/${config.board?.repo}`;
+const repo = config.board?.github ?? (String(config.board?.repo ?? '').includes('/') ? config.board.repo : `${config.board?.owner}/${config.board?.repo}`);
 const args = process.argv.slice(2);
 const FILE = 'docs/company/ACCESS.md';
 const today = new Date().toISOString().slice(0, 10);

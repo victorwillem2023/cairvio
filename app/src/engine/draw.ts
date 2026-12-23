@@ -100,7 +100,8 @@ ${looksPrompt(w.looks)}` : `First look at the app in this folder. What you read 
 Read only what you need for this. Without a style, choose one that comes from the subject.
 
 ${w.three ? `Then draw three versions, A, B and C, with "show", one at a time. They differ in their idea (a list, the map first, one step at a time), not in spacing or colour. "name" is two or three plain words for the idea, "idea" one short sentence on what it does better than the others.${w.from ? ' All three keep what is good about the version they go on from.' : ''}`
-    : `Then change it with "fix", under letter ${w.from?.letter ?? 'A'}. Use "show" only when almost everything changes. Everything they didn't mention stays exactly as it is.`}`}
+    : !w.from ? `This is a quick sketch of a thought, to see at a glance what it could be. Draw it once, with "show", under letter A. Only the one thing that makes the idea what it is, big and clear; leave out menus and everything around it. "name" is two or three plain words for the idea, "idea" one short sentence on what you see. Repair only what can't be read.`
+    : `Then change it with "fix", under letter ${w.from.letter}. Use "show" only when almost everything changes. Everything they didn't mention stays exactly as it is.`}`}
 
 How to draw:
 - One whole HTML page with its own <style>. No scripts, no links to other files, no web fonts, no pictures from elsewhere: draw maps, pictures and icons as inline SVG.${w.fonts?.length ? ` These letters of the app work here by their name alone: ${w.fonts.join(', ')}.` : ''}${w.from && /url\(a\/|src="a\//.test(w.from.html) ? ' Pictures and letters that start with a/ belong to this version: leave them as they are.' : ''}

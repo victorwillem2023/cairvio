@@ -204,7 +204,8 @@ export function commandOf(id: string, words: string[], platform: NodeJS.Platform
   const shell = (all: string[]): Command => {
     if (all.some((w) => /["%^&|<>!\r\n]/.test(w))) throw Error('Leave these signs out: " % ^ & | < > !');
     // a \ right before the last quote would take that quote along
-    return { file: 'cmd.exe', args: ['/d', '/s', '/c', `"${all.map((w) => `"${w.replace(/\\+$/, '$&$&')}"`).join(' ')}"`], verbatim: true };
+    // npm between quotes looks for itself in the folder it is started from, so a plain name goes without them
+    return { file: 'cmd.exe', args: ['/d', '/s', '/c', `"${all.map((w, i) => (i === 0 && /^[\w-]+$/.test(w) ? w : `"${w.replace(/\\+$/, '$&$&')}"`)).join(' ')}"`], verbatim: true };
   };
   if (kind === 'npm') { const all = ['npm', 'run', '--silent', name, ...(words.length ? ['--', ...words] : [])]; return win ? shell(all) : { file: all[0]!, args: all.slice(1) }; }
   const path = win ? name.replaceAll('/', '\\') : name;

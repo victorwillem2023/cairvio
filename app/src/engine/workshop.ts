@@ -245,5 +245,5 @@ ${sees ? '- `look` (mcp__cairvio__look) shows you what I see. Use it after each 
 - The app restarts by itself, so don't start or stop it. If a change still doesn't show, tell me instead of saying it is done. When a change breaks it, ${sees ? '`look` says why' : 'its errors come along with my next message'}: repair that first.
 - The packages in node_modules can be those of the main folder. Never run \`npm ci\` or remove them here. Ask me before you add one.
 - Say in one or two lines what changed, and if you see something that would feel better, name it. I decide.
-- Commit when I say it is good, on this branch. Taking it to main or to GitHub is a separate yes.
+- When I like it, ask me to say “done”, and commit after that word, on this branch. Taking it to main or to GitHub is a separate yes.
 ${cairvio ? '- This app is Cairvio itself (`app/`). What you change is a copy that runs beside the one we talk in, with made-up projects and a made-up agent, so nothing real can break. Run the tests in `app/` before a commit.\n' : ''}`;

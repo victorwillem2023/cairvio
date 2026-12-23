@@ -1,7 +1,7 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Stage, Step } from '../shared/types';
-import { askFrom, withoutAsk } from './ask';
+import { asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
@@ -75,7 +75,13 @@ export function add(t: Timeline, item: Item): Timeline {
   return { ...t, live: '', items: [...t.items, item] };
 }
 
-export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...t, fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
+const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
+  const at = t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open');
+  return at < 0 ? t : { ...t, items: t.items.with(at, { ...(t.items[at] as Extract<Item, { kind: 'plan' }>), state }) };
+};
+
+/** A plain yes right after the plan is the yes to that plan. */
+export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 /** Cairvio sent it back by itself. */
 export const sentBack = (t: Timeline, facts: string[]) => add(t, { id: newId('b'), kind: 'back', facts });
@@ -162,10 +168,12 @@ function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
 
 function reach(t: Timeline, stage: Stage): Timeline {
   if (t.stages.includes(stage)) return t;
-  const next = { ...t, stages: [...t.stages, stage] };
+  let next: Timeline = { ...t, stages: [...t.stages, stage] };
   // The plan and the checks have a card of their own that says it.
-  const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open');
-  if (stage === 'plan' && plan >= 0) return { ...next, items: t.items.with(plan, { ...(t.items[plan] as Extract<Item, { kind: 'plan' }>), state: 'approved' }) };
+  const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state !== 'older');
+  if (stage === 'plan' && plan >= 0) return answered(next, 'approved');
+  // Without a card nothing saves the plan, and the work just starts. A plan the person never answered isn't one they said yes to.
+  if (plan >= 0) next = answered(next, t.items.slice(plan).some((it) => it.kind === 'you') ? 'approved' : 'older');
   if (stage === 'check' && t.items.some((it) => it.kind === 'checks')) return next;
   return add(next, { id: newId('s'), kind: 'stage', stage });
 }
@@ -173,8 +181,7 @@ function reach(t: Timeline, stage: Stage): Timeline {
 function said(t: Timeline, text: string): Timeline {
   const url = openLine(text);
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
-  const asks = !t.stages.length && askFrom(text, '')?.choices.some((c) => c.key === 'yes');
-  if (!asks) return add(t, { id: newId('a'), kind: 'say', text });
+  if (t.stages.length || !asksToBuild(text)) return add(t, { id: newId('a'), kind: 'say', text });
   const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
   return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
 }

@@ -14,7 +14,7 @@ import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/sessi
 import { readCommand, stepFor, summary } from '../src/engine/steps';
 import { shippedLately, takeBack } from '../src/engine/shipped';
 import { projectAt, Store } from '../src/engine/store';
-import { applyLine, empty, stuckOn, typed, youSaid } from '../src/engine/timeline';
+import { applyLine, empty, stuckOn, typed, youSaid, type Running, type Timeline } from '../src/engine/timeline';
 import type { Changes, Model, SessionInfo } from '../src/shared/types';
 
 const info = (more: Partial<SessionInfo> = {}): SessionInfo => ({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
@@ -427,9 +427,52 @@ describe('the question at the end of a turn', () => {
   it('sees numbers beside "say done" as questions, not as buttons', () => {
     expect(keys('Needed from you:\n1. Is 5 enough?\n2. Also in towns?\nThen say **done** when it works.')).toEqual(['done']);
   });
-  it('shows a plain closing question without buttons, and nothing when nothing is asked', () => {
-    expect(askFrom('All good. Shall I go on?', 'q')).toMatchObject({ title: 'Shall I go on?', choices: [] });
+  it('offers a yes for a yes-or-no question in ordinary words', () => {
+    expect(askFrom('All good. Shall I go on?', 'q')).toMatchObject({ title: 'Shall I go on?', choices: [{ key: 'yes' }] });
+    for (const ask of ['Shall I go ahead and make this change?', 'Would you like me to build it?', 'Does this look right?', 'try the map files (#985) first?', 'I’ll keep the old one, is that okay?']) expect(keys(`Needed from you: ${ask}`)).toEqual(['yes']);
+    expect(keys('Reply "yes" to go ahead.')).toEqual(['yes']);
+  });
+  it('offers no yes where a yes says nothing', () => {
+    for (const ask of ['Shall I build it, or draw it first?', 'Want me to use red? Or is blue better?', 'Which colour do you want?', 'Which one shall I build?']) expect(keys(ask)).toEqual([]);
+    expect(askFrom('Needed from you:\n1. Shall I keep the old page?\n2. Tell me the colour', 'q')).toMatchObject({ title: '2 things need your answer', choices: [] });
+    expect(keys('Needed from you:\n1. Lines look better\n2. Pictures look better')).toEqual(['1', '2']);
+  });
+  it('sends the word a commit or a push waits for, never a bare yes', () => {
+    expect(keys('It works. Shall I commit it?')).toEqual(['done']);
+    expect(keys('Reply "commit" to go ahead.')).toEqual(['done']);
+    expect(keys('Shall I push it to GitHub?')).toEqual(['push']);
+    expect(keys('Shall I commit and push it?')).toEqual(['done', 'push']);
+    expect(keys('Shall I make this change and commit it?')).toEqual(['yes']);
+  });
+  it('shows a closing question that needs words without buttons, and nothing when nothing is asked', () => {
+    expect(askFrom('All good. Which city do you want?', 'q')).toMatchObject({ title: 'Which city do you want?', choices: [] });
     expect(askFrom('All done.', 'q')).toBeNull();
+  });
+});
+
+describe('a plan without a card', () => {
+  const says = (t: Timeline, text: string) => applyLine(t, { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } }, new Map());
+  const PLAN = 'I’ll show the minutes beside the seconds, on the list and on the page of a run.\n\nNeeded from you: shall I go ahead and make this change?';
+  const plan = (t: Timeline) => t.items.find((it) => it.kind === 'plan');
+  it('is a plan when the agent asks in ordinary words, and approved by a plain yes', () => {
+    const t = says(empty(), PLAN);
+    expect(plan(t)).toMatchObject({ state: 'open' });
+    expect(plan(youSaid(t, 'Yes, go ahead'))).toMatchObject({ state: 'approved' });
+    expect(plan(youSaid(t, 'yes, but only on the list'))).toMatchObject({ state: 'open' });
+    expect(plan(youSaid(says(t, 'One more thing. Shall I look at the tests as well?'), 'yes'))).toMatchObject({ state: 'open' });
+  });
+  const starts = (t: Timeline) => {
+    const running: Running = new Map();
+    const asked = applyLine(t, { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'cairvio session minutes --approved' } }] } }, running);
+    return applyLine(asked, { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'b', content: 'ok' }] } }, running);
+  };
+  it('waits for nobody anymore once the work started, and never claims a yes the person didn’t give', () => {
+    const t = says(empty(), PLAN);
+    expect(plan(starts(youSaid(t, 'yes, but only on the list')))).toMatchObject({ state: 'approved' });
+    expect(plan(starts(t))).toMatchObject({ state: 'older' });
+  });
+  it('is no plan when a small question on the way asks for a yes', () => {
+    expect(plan(says(empty(), 'I read the list. Shall I look at the tests as well?'))).toBeUndefined();
   });
 });
 

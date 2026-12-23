@@ -40,6 +40,17 @@ async function ownRules(folder: string): Promise<string> {
 
 /** The files as they are now, uncommitted ones too, as a git tree. It uses a copy of the index, so the session's own stays as it is. */
 export async function treeOf(folder: string): Promise<string> {
+  // Windows refuses when several of these write into one repo at once, and all folders of a project share theirs
+  const repo = resolve(folder, (await git(folder, ['rev-parse', '--git-common-dir'])).trim());
+  const mine = (writing.get(repo) ?? Promise.resolve()).then(() => writeTree(folder)).catch(() => writeTree(folder)); // the agent can be writing too: once more
+  const done = mine.then(() => undefined, () => undefined);
+  writing.set(repo, done);
+  void done.then(() => { if (writing.get(repo) === done) writing.delete(repo); });
+  return mine;
+}
+const writing = new Map<string, Promise<void>>();
+
+async function writeTree(folder: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };

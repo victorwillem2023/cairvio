@@ -118,7 +118,7 @@ describe('running one', () => {
     expect(wordsOf(`Bruges "two words" 'x y' --a=1`)).toEqual(['Bruges', 'two words', 'x y', '--a=1']);
     expect(wordsOf(`--city="Den Haag" --to='a b' it's Bob's ""`)).toEqual(['--city=Den Haag', '--to=a b', "it's", "Bob's", '']);
     expect(commandOf('npm a:b', ['x; rm'], 'linux')).toEqual({ file: 'npm', args: ['run', '--silent', 'a:b', '--', 'x; rm'] });
-    expect(commandOf('npm a', ['two words', 'c\\'], 'win32')).toEqual({ file: 'cmd.exe', args: ['/d', '/s', '/c', '""npm" "run" "--silent" "a" "--" "two words" "c\\\\""'], verbatim: true });
+    expect(commandOf('npm a', ['two words', 'c\\'], 'win32')).toEqual({ file: 'cmd.exe', args: ['/d', '/s', '/c', '"npm "run" "--silent" "a" "--" "two words" "c\\\\""'], verbatim: true });
     expect(commandOf('file scripts/a b.mjs', ['x'], 'win32')).toEqual({ file: 'node', args: ['scripts\\a b.mjs', 'x'] });
     for (const bad of ['a&b', '%PATH%', 'a"b', 'a|b']) expect(() => commandOf('npm a', [bad], 'win32')).toThrow('Leave these signs out');
   });

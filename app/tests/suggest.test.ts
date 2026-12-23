@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-// @ts-expect-error a plain script of Cairvio itself, without types
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { drawIt, rulesIn, screensOf } from '../src/engine/alike';
 import { splitOf } from '../src/engine/split';

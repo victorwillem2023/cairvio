@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { packRelease, stageRelease } from '../scripts/pack-cairvio.mjs';
 import { canonicalRulesFile, diffBlock, mergeMarkedBlock, SUPPORT_MATRIX, thinSkillStub } from '../src/integrations/index.mjs';
+import { expectedHooks as antigravityHooks } from '../src/integrations/antigravity.mjs';
 import { runtimeRoot, version } from '../src/project.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
@@ -83,14 +84,14 @@ test('two projects pinned to different versions resolve their own skill text fro
   assert.equal(bad.status, 1);
 });
 
-test('all four agent adapters sync, preserve unrelated JSON keys, check fail-closed, and publish support matrix', t => {
+test('all five agent adapters sync, preserve unrelated JSON keys, check fail-closed, and publish support matrix', t => {
   const tmp = makeTemp(t);
   const home = join(tmp, 'home');
   const env = makeEnv(home, join(tmp, 'empty.gitconfig'));
   const repo = join(tmp, 'multi-agent');
   initProject(repo, env, {
     schemaVersion: 1, version, profile: 'solo', language: 'typescript', modules: [],
-    agents: ['claude', 'codex', 'opencode', 'antigravity'],
+    agents: ['claude', 'codex', 'opencode', 'antigravity', 'pi'],
     commands: { test: 'node -e "process.exit(0)"', typecheck: 'node -e "process.exit(0)"' },
   });
 
@@ -100,14 +101,14 @@ test('all four agent adapters sync, preserve unrelated JSON keys, check fail-clo
 
   const cli = (...args) => spawnSync(process.execPath, [bin, '--project', repo, ...args], { cwd: tmp, env, encoding: 'utf8', windowsHide: true });
 
-  // Support matrix lists all 4 adapters
+  // Support matrix lists all 5 adapters
   const mx = cli('harness', '--matrix', '--json');
   assert.equal(mx.status, 0, mx.stderr);
   const matrix = JSON.parse(mx.stdout);
-  assert.deepEqual(matrix.map(m => m.agent), ['claude', 'codex', 'opencode', 'antigravity']);
-  assert.equal(SUPPORT_MATRIX.length, 4);
+  assert.deepEqual(matrix.map(m => m.agent), ['claude', 'codex', 'opencode', 'antigravity', 'pi']);
+  assert.equal(SUPPORT_MATRIX.length, 5);
 
-  // Sync generates all 4 integrations and preserves existing JSON keys
+  // Sync generates all 5 integrations and preserves existing JSON keys
   const synced = cli('harness', '--sync');
   assert.equal(synced.status, 0, synced.stderr + synced.stdout);
   assert.deepEqual(JSON.parse(readFileSync(join(repo, '.claude/settings.json'), 'utf8')).permissions, { allow: ['Read'] });
@@ -165,9 +166,30 @@ test('marked Markdown blocks, diff preview, canonical rules file and adapter sto
   assert.equal(agyLevels.status, 0);
   assert.equal(JSON.parse(agyLevels.stdout).decision, 'deny');
 
-  // Malformed Antigravity payload fails closed (exit 2) instead of silently allowing
+  // Antigravity lets a step through on any exit but 0, so a payload that can't be read is answered with a "deny"
   const agyBad = runHook('--agy-edit', { conversationId: 'c1', wrongKey: {} });
-  assert.equal(agyBad.status, 2);
+  assert.equal(agyBad.status, 0);
+  assert.equal(JSON.parse(agyBad.stdout).decision, 'deny');
+
+  // The hook's own command line says "deny" when cairvio isn't there at all
+  const [held] = antigravityHooks()['stop-points'].PreToolUse[0].hooks;
+  const gone = spawnSync(held.command.replace('cairvio ', 'cairvio-that-is-not-there '), { cwd: tmp, env, shell: true, input: '{}', encoding: 'utf8', windowsHide: true });
+  assert.equal(gone.status, 0, gone.stderr);
+  assert.equal(JSON.parse(gone.stdout).decision, 'deny');
+
+  // Typing into a command that runs already is a command too; looking at one is not
+  const task = args => JSON.parse(runHook('--agy-tool', { conversationId: 'c1', toolCall: { name: 'manage_task', args } }).stdout).decision;
+  assert.equal(task({ Action: 'send_input', TaskId: '1', Input: 'git commit -m "sneaky"' }), 'deny');
+  assert.equal(task({ Action: 'status', TaskId: '1' }), 'allow');
+
+  // What an agent tells its helper is not the person's word, and the person's word reaches the helper
+  const commit = ids => JSON.parse(runHook('--agy-tool', { ...ids, toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m x' } } }).stdout).decision;
+  const helper = { conversationId: 'child', rootConversationId: 'root' };
+  runHook('--agy-prompt', { ...helper, invocationNum: 0, lastUserInput: 'done' });
+  assert.equal(commit(helper), 'deny');
+  assert.equal(commit({ conversationId: 'root', rootConversationId: 'root' }), 'deny');
+  runHook('--agy-prompt', { conversationId: 'root', rootConversationId: 'root', invocationNum: 0, lastUserInput: 'done' });
+  assert.equal(commit(helper), 'allow');
 
   const codexLevels = runHook('--codex', {
     session_id: 's1', cwd: repo,

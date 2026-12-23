@@ -574,12 +574,14 @@ describe('cards and memory', () => {
     mkdirSync(join(dir, '.codex'));
     writeFileSync(join(dir, '.codex/hooks.json'), '{"hooks":{"PreToolUse":[{"hooks":[{"command":"cairvio stop-points --codex"}]}]}}');
     const claude = join(dir, '.claude/settings.json');
-    expect(projectAt(dir)).toMatchObject({ cairvio: true, without: 'claude' });
+    expect(projectAt(dir)).toMatchObject({ cairvio: true, without: expect.arrayContaining(['claude']) });
     mkdirSync(join(dir, '.claude'));
     // the words alone are no stop point: they can stand in a note, or in a file that can't be read
-    for (const text of ['cairvio stop-points --tool', '{"note":"cairvio stop-points"}', '{"hooks":{"PreToolUse":[]}}']) { writeFileSync(claude, text); expect(projectAt(dir)).toMatchObject({ without: 'claude' }); }
+    for (const text of ['cairvio stop-points --tool', '{"note":"cairvio stop-points"}', '{"hooks":{"PreToolUse":[]}}']) { writeFileSync(claude, text); expect(projectAt(dir)).toMatchObject({ without: expect.arrayContaining(['claude']) }); }
     writeFileSync(claude, '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"cairvio stop-points --tool"}]}]}}');
-    expect(projectAt(dir)).toEqual({ path: dir, name: basename(dir), cairvio: true });
+    expect(projectAt(dir)).toMatchObject({ cairvio: true });
+    expect(projectAt(dir).without).not.toEqual(expect.arrayContaining(['claude']));
+    expect(projectAt(dir).without).not.toEqual(expect.arrayContaining(['codex']));
   });
   it('keeps projects and sessions, and puts an unreadable file aside', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));

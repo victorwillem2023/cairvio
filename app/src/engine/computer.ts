@@ -14,7 +14,7 @@ const NODE = 24;
 
 /** The folders of the path, however Windows spells its name. */
 const foldersOf = (env: NodeJS.ProcessEnv) => (Object.entries(env).find(([k]) => k.toUpperCase() === 'PATH')?.[1] ?? '').split(delimiter).filter(Boolean);
-export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows() ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
+export const onPath = (name: string, env = process.env) => foldersOf(env).map((dir) => join(dir, windows() && !name.includes('.') ? `${name}.exe` : name)).find((f) => existsSync(f)) ?? null;
 
 let asked: { at: string; good: string | null } | null = null;
 /** The person's own Node.js, when there is one that is new enough. */
@@ -107,8 +107,10 @@ export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>
 export async function leave(program: string, env = process.env): Promise<void> {
   // one by one: a file of one agent that can't be read keeps only that one's stop points
   const stayed: string[] = [];
-  for (const agent of ['claude', 'codex', 'opencode']) {
-    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, (e) => done(!e)))) stayed.push(agent);
+  for (const agent of ['claude', 'codex', 'opencode', 'antigravity', 'pi']) {
+    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, 
+      // a Cairvio that doesn't know this agent put nothing there
+      (e, _out, err) => done(!e || err.includes("can't have its stop points"))))) stayed.push(agent);
   }
   if (stayed.length) {
     // a stop point without its command would hold that agent in every folder, so a command that lets everything pass stays behind

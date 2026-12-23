@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { online, arrived, cameIn } from '../src/engine/legs';
-// @ts-expect-error a plain script of Cairvio itself, without types
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { linkedRepos, needsOf, newer } from '../src/engine/linked';
 import { practice } from '../src/engine/practice';

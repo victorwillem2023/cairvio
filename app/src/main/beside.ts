@@ -129,7 +129,7 @@ export function handleBeside(handle: Handle, w: With) {
     if (!told.has(id)) {
       told.add(id);
       const file = join(folder, 'how-we-work.md');
-      await writeFile(file, houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees: info.agent !== 'codex' }));
+      await writeFile(file, houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees: (info.agent ?? 'claude') === 'claude' }));
       files.push(file);
     }
     const now = await w.live(id)?.now().catch(() => null);
@@ -168,9 +168,9 @@ export function handleBeside(handle: Handle, w: With) {
     } finally { clearTimeout(late); win.destroy(); }
   }
 
-  /** The agent's eyes, in a talk with an open app. Codex has no way in for these yet; it gets the picture with each message. */
+  /** The agent's eyes, in a talk with an open app. The others have no way in for these yet; they get the picture with each message. */
   function eyes(info: SessionInfo): Partial<Options> {
-    if (!info.beside || info.agent === 'codex') return {};
+    if (!info.beside || (info.agent ?? 'claude') !== 'claude') return {};
     const look = tool('look', 'Shows the app as it is now. Without anything else: what the person sees at this moment. With a page, a press or a size: the same app in a window of your own, from its start, so theirs stays where it is.', {
       page: z.string().optional().describe('A page of the app, like /plan'),
       press: z.array(z.string()).max(12).optional().describe('What to press on the way, in order, by the words on it'),

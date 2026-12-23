@@ -230,11 +230,14 @@ export function runHook(mode, input, strict = false, asked = null) {
   }
   // Antigravity PreInvocation fires on every model call in a turn; only invocation 0 carries a new user turn
   if (mode === '--agy-prompt' && input.invocationNum != null && input.invocationNum !== 0) agyReply({});
+  // a helper has a chat of its own under the person's: its "user" is the agent that started it, so nothing said there is the person's word
+  const helper = agy && Boolean(input.rootConversationId) && input.rootConversationId !== input.conversationId;
+  if (mode === '--agy-prompt' && helper) agyReply({});
   const file = (known ? join(known.gitDir, 'workflow-said.json') : noteFile(cwd)) ?? noteFile(process.cwd());
   if (strict && !file) throw Error('Cannot locate Git approval records.');
   if (!file) { if (agy) agyReply(mode === '--agy-tool' ? AGY_ALLOW : {}); process.exit(0); } // not in a git repository: nothing to hold
   const all = existsSync(file) ? readNote(file) : {};
-  const key = noteKey(agy ? { session_id: input.conversationId } : input, cwd);
+  const key = noteKey(agy ? { session_id: input.rootConversationId || input.conversationId } : input, cwd);
   if (mode === '--prompt' || mode === '--agy-prompt') {
     const prompt = agy ? input.lastUserInput : input.prompt;
     if (!agy || (typeof prompt === 'string' && prompt.trim())) {
@@ -246,10 +249,17 @@ export function runHook(mode, input, strict = false, asked = null) {
   }
   if (mode === '--tool' || mode === '--agy-tool') {
     // Claude Code & Antigravity: the owner's words from the chat's transcript; another agent (no transcript): the note its hook/plugin wrote
-    const tpath = agy ? input.transcriptPath : input.transcript_path;
+    const tpath = helper ? null : agy ? input.transcriptPath : input.transcript_path;
     const transcript = tpath && existsSync(tpath) ? readFileSync(tpath, 'utf8') : null;
     const typed = new Set((all[key]?.typed ?? []).map((t) => t.h));
-    const command = agy ? (input.toolCall?.args?.CommandLine ?? input.toolCall?.args?.command) : input.tool_input?.command;
+    // manage_task types into a command that runs already, such as a shell
+    const args = input.toolCall?.args ?? {};
+    let command = agy ? (args.CommandLine ?? args.command ?? args.Input ?? '') : input.tool_input?.command;
+    // where Antigravity runs it counts too, as if the agent had typed the cd itself
+    if (agy && command && typeof args.Cwd === 'string' && resolve(cwd, args.Cwd) !== resolve(cwd)) {
+      const cd = `cd "${resolve(cwd, args.Cwd)}" && `;
+      if (!command.startsWith(cd)) command = cd + command;
+    }
     const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
     const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';

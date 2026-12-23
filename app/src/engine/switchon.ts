@@ -27,9 +27,6 @@ function answers(uses: Uses | undefined, agents: string[], picks?: Picks): strin
   return ['--agents', uses.agents.choices.map((c) => c.value).filter((v) => wanted.includes(v)).join(','), '--cards', one(uses.cards, picks?.cards), '--checks', one(uses.checks, picks?.checks)];
 }
 
-/** Where the stop points of these agents go: once on the computer, unless one of them reads its own from the project only. */
-const placeFor = (words: string[]) => (words[1]?.split(',').includes('antigravity') ? [] : ON_COMPUTER);
-
 /** What Cairvio would add to a project that doesn't use it yet, and why it can't be switched on right now. Nothing changes. */
 export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: string[], picks?: Picks, where?: string[]): Promise<SwitchOn> {
   let uses: Uses | undefined;
@@ -44,7 +41,7 @@ export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: st
   const words = answers(uses, agents, picks);
   let files: string[], open: string[];
   try {
-    const { corePaths = [], optInPaths = [], missing = [] } = JSON.parse(await cairvio(project, ['init', ...words, ...(where ?? placeFor(words)), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[]; missing?: string[] };
+    const { corePaths = [], optInPaths = [], missing = [] } = JSON.parse(await cairvio(project, ['init', ...words, ...(where ?? ON_COMPUTER), '--dry-run', '--json'])) as { corePaths?: string[]; optInPaths?: string[]; missing?: string[] };
     open = missing.flatMap((m) => MISSING[m] ?? []);
     files = [...new Set([...corePaths, ...optInPaths, LEVELS])];
   } catch (e) {
@@ -63,9 +60,9 @@ export async function switchOn(cairvio: Cairvio, project: string, agents: string
   const first = await lookAtSwitch(cairvio, project, agents, picks), { uses } = first;
   if (first.why) throw Error(first.why);
   if (picks && !uses) throw Error('Cairvio couldn’t look at this project just now, so your answers can’t be used. Try again.');
-  const words = answers(uses, agents, picks), wanted = placeFor(words);
-  const where = wanted.length ? await putStopPoints(cairvio, words[1]!.split(',')) : wanted;
-  const { files, why } = where.length === wanted.length ? first : await lookAtSwitch(cairvio, project, agents, picks, where);
+  const words = answers(uses, agents, picks);
+  const where = await putStopPoints(cairvio, words[1]!.split(','));
+  const { files, why } = where.length === ON_COMPUTER.length ? first : await lookAtSwitch(cairvio, project, agents, picks, where);
   if (why) throw Error(why);
   try { await cairvio(project, ['init', ...words, ...where]); } catch (e) { throw Error(`Cairvio couldn’t be switched on: ${lastLine(e)}`); }
   const levels = join(project, LEVELS);

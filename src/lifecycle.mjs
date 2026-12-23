@@ -127,7 +127,6 @@ export async function runInitCli(args, context, answered = null) {
   }
   const uses = answered?.uses ?? await answerUses(opts, root, atTerminal());
   if (opts.agentFiles === 'computer') {
-    if (opts.agents.includes('antigravity')) throw Error('antigravity reads its stop points from the project only. Use --agent-files project.');
     // the project would be made without any stop points otherwise
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }

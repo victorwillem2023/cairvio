@@ -135,11 +135,11 @@ describe('harness: opencode.jsonc and AGENTS.md', () => {
     const hooks = JSON.parse(AGY_HOOKS);
     const sp = hooks['stop-points'];
     assert.equal(sp.PreInvocation[0].command, 'node ../workflow/scripts/stop-points.mjs --agy-prompt');
-    assert.equal(sp.PreToolUse[0].matcher, 'run_command');
-    assert.equal(sp.PreToolUse[0].hooks[0].command, 'node ../workflow/scripts/stop-points.mjs --agy-tool');
+    assert.equal(sp.PreToolUse[0].matcher, 'run_command|manage_task');
+    assert.ok(sp.PreToolUse[0].hooks[0].command.startsWith('node ../workflow/scripts/stop-points.mjs --agy-tool || '));
     assert.match(sp.PreToolUse[1].matcher, /edit_file/);
     assert.match(sp.PreToolUse[1].matcher, /write_file/);
-    assert.equal(sp.PreToolUse[1].hooks[0].command, 'node ../workflow/scripts/stop-points.mjs --agy-edit');
+    assert.ok(sp.PreToolUse[1].hooks[0].command.startsWith('node ../workflow/scripts/stop-points.mjs --agy-edit || '));
   });
   it('merges Antigravity skills.json and hooks.json without clobbering project entries or malformed JSON', () => {
     const customSkills = JSON.stringify({ inherits: [{ path: '~/shared/skills.json' }], entries: [{ path: 'tools/skills' }] });

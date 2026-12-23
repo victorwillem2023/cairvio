@@ -17,6 +17,7 @@ const GUARD_FILES = [
   '.codex/hooks.json',
   '.agents/hooks.json',
   '.opencode/plugins/stop-points.js',
+  '.pi/extensions/stop-points.js',
   '.cairvio/glue.json',
 ];
 
@@ -92,8 +93,14 @@ test('taking the stop points off the whole computer is the owner\'s, putting the
 
 test('the hook files of the whole computer are refused from any folder, also where an agent keeps them elsewhere', () => {
   const at = homeGuards({ CLAUDE_CONFIG_DIR: 'D:\\Tools\\claude' }, 'C:\\Users\\v');
-  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.cairvio/plugins.json', 'c:/users/v/.cairvio/bin']);
+  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.pi/agent/extensions/cairvio-stop-points.js',
+    'c:/users/v/.pi/agent/settings.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.gemini/config/hooks.json', 'c:/users/v/.cairvio/plugins.json', 'c:/users/v/.cairvio/bin']);
   for (const file of [...homeGuards(), `${homeGuards().at(-1)}/cairvio.exe`]) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
+});
+
+test('a project can have a settings file in a folder called agent, or a hooks file in config', () => {
+  for (const c of ['echo x > src/agent/settings.json', 'sed -i s/a/b/ src/config/hooks.json']) assert.equal(verdict(c, {}).ok, true, `expected allow for: ${c}`);
+  for (const c of ['echo x > ~/.pi/agent/settings.json', 'sed -i s/a/b/ ~/.gemini/config/hooks.json', 'cd && echo x > .pi/agent/settings.json', 'cd ~/.pi && echo x > agent/settings.json']) assert.equal(verdict(c, {}).ok, false, `expected refusal for: ${c}`);
 });
 
 test('only the owner switches a plugin on or takes one away, and reading one or writing about it is fine', () => {

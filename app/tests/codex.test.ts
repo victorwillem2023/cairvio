@@ -2,9 +2,10 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { callsOf, codex, codexHistory, codexOnce, codexSignIn, findCodex, fromCodex, linesOf, toCodex, troubleOf, unwrapped } from '../src/engine/codex';
 import { second } from '../src/engine/second';
-import { Session, type Tools } from '../src/engine/session';
+import { GO_ON, Session, type Tools } from '../src/engine/session';
 import type { SessionInfo } from '../src/shared/types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -240,6 +241,25 @@ describe('Codex as the agent', () => {
     await vi.waitFor(() => { expect(again.view().items.at(-1)).toMatchObject({ kind: 'say', text: 'Hello.' }); }, { timeout: 10_000 });
     expect(f.heard().filter((h) => h.method === 'turn/start').map((h) => (h.params as unknown as { input: { text: string }[] }).input[0]!.text)).toEqual(['$work 7']);
     expect(again.info.unheard).toBeUndefined();
+    again.close();
+  });
+
+  it('doesn’t take a yes from before a restart for a new one', async () => {
+    const first = session({ turns: [] }, true);
+    first.s.say('push');
+    await first.until('trouble');
+    const kept = JSON.parse(JSON.stringify(first.s.info)) as SessionInfo;
+    first.s.close();
+    const f = fake({ turns: [[{ say: 'Hello.' }]] }), notes = temp();
+    writeFileSync(`${f.log}.trusted`, '');
+    const again = new Session(kept, { query: codex(f.program, () => true), env: f.env, history: async () => [], signIn: async () => true, changed: () => {}, notes });
+    await again.load();
+    await again.answer(again.view().question!.id, ['go-on']);
+    await vi.waitFor(() => { expect(again.view().items.at(-1)).toMatchObject({ kind: 'say', text: 'Hello.' }); }, { timeout: 10_000 });
+    const [heard] = f.heard().filter((h) => h.method === 'turn/start').map((h) => (h.params as unknown as { input: { text: string }[] }).input[0]!.text);
+    expect(heard).toContain(GO_ON);
+    expect(saidInPrompt(heard)).toMatchObject({ commit: false, push: false });
+    expect(JSON.parse(readFileSync(/^- (.*handed-\d+\.json)$/m.exec(heard!)![1]!, 'utf8'))).toEqual({ notHeardYet: 'push' });
     again.close();
   });
 

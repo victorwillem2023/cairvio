@@ -4,7 +4,7 @@ export const COMMANDS = new Map([
   ['help', { summary: 'Show available commands and usage', outsideGit: true, status: 'ready' }],
   ['version', { summary: 'Print the bundled version', outsideGit: true, status: 'ready' }],
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
-  ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
+  ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode,antigravity,pi] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
 

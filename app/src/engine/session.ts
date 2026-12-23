@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
 import { NAMES } from '../shared/agents';
@@ -45,6 +46,10 @@ export interface Tools {
   /** What this work promises the person, out of its plan or its spec. */
   promises?: { read: (project: string, plan: string, asked: string, card?: number) => Promise<Promised[]>; spec: (project: string, topic: string) => Promise<string> };
   /** The other agent with what it needs to take the work over; null when it isn't on this computer. */
+  /** Puts Cairvio's stop points for this agent on the computer; true when they are there. */
+  hold?: () => Promise<boolean>;
+  /** What another agent keeps of its own part of this session. */
+  historyOf?: (agent: Agent) => Tools['history'] | undefined;
   other?: () => { agent: Agent; tools: Tools; /** The model the person picked for it. */ wants?: string | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
@@ -100,8 +105,20 @@ const TAKE = (from: string) => `Go on with this work where ${from} stopped. Chec
 /** Said by the button under a drawing. */
 const LIKE_THIS = 'Yes, build it like the drawing I picked. It is the design to follow, so no other versions of it first.';
 
+/**
+ * After a restart a yes in what was never heard has to be given again. Only Claude is told who said something, so the others would
+ * take these words for a new one: they get them in a file.
+ */
+const oldYes = ({ text, person }: { text: string; person: boolean }, agent: Agent) => {
+  const said = saidInPrompt(withoutPointed(text));
+  return !person && agent !== 'claude' && (said.commit || said.push);
+};
+
 /** Said when a session picks up again. It holds no approval, so it can never count as the owner's yes. */
 export const GO_ON = 'Continue where you stopped. Check first what is already finished, and repeat none of it.';
+
+/** The agents that sign in in a terminal of their own, and get their stop points from a press here. */
+const NEWER: Agent[] = ['opencode', 'antigravity', 'pi'];
 
 class Inbox implements AsyncIterable<SDKUserMessage> {
   private waiting: SDKUserMessage[] = [];
@@ -238,7 +255,7 @@ export class Session {
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
     const other = this.tools.other?.();
-    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools : other?.tools)?.history(p.agentId, this.cwd).catch(() => []) ?? []));
+    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined))?.(p.agentId, this.cwd).catch(() => []) ?? []));
     if (this.run || this.t.items.length) return;
     // the program closed while the work was being read back, so it is read again
     if (this.info.reading) this.handed = true;
@@ -1267,7 +1284,7 @@ export class Session {
     this.t = add(cut(this.t), { id: this.nextId(), kind: 'hands', from, to: next.agent });
     // nothing was done yet, so the other one simply gets the same words
     const missed = unheard && unheard.text !== GO_ON ? unheard : null;
-    if (missed && !this.t.items.some((it) => it.kind === 'work')) { this.send(missed.text, missed.person); return; }
+    if (missed && !oldYes(missed, next.agent) && !this.t.items.some((it) => it.kind === 'work')) { this.send(missed.text, missed.person); return; }
     const folder = join(notes, this.info.id);
     mkdirSync(folder, { recursive: true });
     const file = join(folder, `handed-${this.now()}.json`);
@@ -1288,7 +1305,15 @@ export class Session {
 
   /** Says once more what the agent never heard, or lets it go on. */
   private again() {
-    const { unheard } = this;
+    const { unheard } = this, { notes } = this.tools;
+    if (unheard && oldYes(unheard, this.info.agent ?? 'claude')) {
+      if (!notes) { this.send(GO_ON, false); return; }
+      const folder = join(notes, this.info.id), file = join(folder, `handed-${this.now()}.json`);
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(file, JSON.stringify({ notHeardYet: unheard.text }, null, 2));
+      this.send(withHanded(GO_ON, file), false);
+      return;
+    }
     this.send(unheard?.text ?? GO_ON, unheard?.person ?? false);
   }
 
@@ -1296,7 +1321,14 @@ export class Session {
     if (key === 'hand') { this.handOver(); return; }
     if (key === 'cause') { this.say(CAUSE, [], true); return; }
     if (key === 'terminal') { this.tools.terminal?.(this.info); return; }
-    if (key === 'go-on' && this.trouble?.kind === 'hooks') {
+    if (key === 'hold') {
+      const { trouble } = this;
+      // pressed twice, or gone on meanwhile: then there is nothing to start again
+      const held = await this.tools.hold?.().catch(() => false);
+      if (this.trouble !== trouble) return;
+      if (!held) { this.trouble = { kind: 'hooks', tried: true }; this.touch(); return; }
+    }
+    if (key === 'hold' || (key === 'go-on' && (this.trouble?.kind === 'hooks' || this.trouble?.kind === 'signin'))) {
       // a fresh start of the agent reads what the person approved meanwhile, and gets the same words again
       this.run?.inbox.close();
       this.run = null;
@@ -1329,9 +1361,9 @@ export class Session {
   /** Reads the earlier conversation back before it goes on: once new steps are in, it can't be put above them anymore. */
   private async wakeUp() {
     await this.load();
-    // It says this by itself, so it holds no yes, also when the person's words had one. Codex can't see who said something, so
+    // It says this by itself, so it holds no yes, also when the person's words had one. The others can't see who said something, so
     // there only words without a yes in them go out.
-    if (this.info.state === 'waiting') this.send(this.info.agent === 'codex' ? GO_ON : this.unheard?.text ?? GO_ON, false);
+    if (this.info.state === 'waiting') this.send((this.info.agent ?? 'claude') !== 'claude' ? GO_ON : this.unheard?.text ?? GO_ON, false);
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
@@ -1420,13 +1452,19 @@ export class Session {
         kind: 'trouble', id, title: `Your ${short} plan is used up for now`, detail: 'Everything so far is saved.',
         choices: t.resetsAt ? [{ key: 'go-on', label: 'Try now' }, ...hand, { key: 'later', label: `Go on by itself at ${clock(t.resetsAt, this.now())}`, main: true }] : [...hand, { ...go, label: 'Try again' }],
       };
-      case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
-      case 'hooks': return {
+      case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
+      case 'hooks': return this.info.agent === 'pi' ? {
+        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
+      } : NEWER.includes(this.info.agent ?? 'claude') ? {
+        kind: 'trouble', id, title: `${full} has no stop points here yet`,
+        detail: `Until it does, a commit would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
+        choices: [{ key: 'go-on', label: 'Check again' }, ...hand, { key: 'hold', label: 'Switch them on', main: true }],
+      } : {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
         detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
         choices: [{ key: 'go-on', label: 'Check again' }, ...hand, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
-      case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: 'Everything so far is saved.', choices: [{ ...go, label: 'Try again' }] };
+      case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };
       case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [...hand, go] };
       case 'stuck': return { kind: 'trouble', id, title: 'It keeps hitting the same mistake', detail: `“${t.what}” failed three times in a row, so it stopped. More tries only cost you time.`, choices: [{ key: 'go-on', label: 'Let it try again' }, ...hand, { key: 'cause', label: 'Find the cause first', main: true }] };
     }

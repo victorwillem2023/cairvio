@@ -40,6 +40,10 @@ export function shellSegments(command) {
   return out;
 }
 
+/** What stands in the blocks of a segment: `if ($?) { git push }` is how Windows PowerShell writes &&, and `then git push` is Bash's. A bracket in a message is none. */
+export const blocksOf = (seg) => [...seg.matchAll(/\{\s*|^(?:then|do|else)\s+/g)]
+  .filter((m) => !/["']/.test(seg.slice(0, m.index).replace(/"[^"]*"|'[^']*'/g, ''))).map((m) => seg.slice(m.index + m[0].length));
+
 export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
 
 /** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */

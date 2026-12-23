@@ -137,8 +137,8 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     }
     // which board this project uses, and the name its cards go by (payload/workflow/tools/lib/boarduse.mjs)
     if (cfg.board) {
-      const { use, repo, github } = boardFor(doc, context.projectRoot);
-      cfg.board = { ...cfg.board, use, ...(repo ? { repo } : {}), ...(github && github !== repo ? { github } : {}) };
+      const { use, repo, github, unsure } = boardFor(doc, context.projectRoot);
+      cfg.board = { ...cfg.board, use, ...(repo ? { repo } : {}), ...(github && github !== repo ? { github } : {}), ...(unsure ? { unsure } : {}) };
     }
     if (cfg.board?.repo?.includes('/') && !cfg.board.owner) {
       cfg.board = { ...cfg.board, owner: cfg.board.repo.split('/')[0] };

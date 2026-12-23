@@ -184,6 +184,26 @@ describe('which board a project uses', () => {
     assert.equal(chosenBoard(join(at, 'packages', 'x'))!.use, 'github', 'a project in the same repo has its own choice');
     assert.deepEqual(boardFor({ repo: 'me/app' }, at), { use: 'cairvio', repo: 'local/app', github: 'me/app' }, 'the cards keep their name, so their plans are found');
   });
+  it('asks before the first card of a project on GitHub, also from another project, and only for its own remote', () => {
+    const remote = (url: string) => { const b = project(); git(b.at!, 'remote', 'add', 'origin', url); return b.at!; };
+    for (const url of ['https://GitHub.com/me/app.git', 'git@github.com:me/app', 'ssh://git@ssh.github.com:443/me/app']) {
+      const at = remote(url);
+      assert.equal(boardFor({}, at).unsure, true, url);
+      assert.equal(boardFor({ repo: 'me/app' }, at).unsure, undefined);
+      assert.equal(boardFor({ board: { use: 'cairvio' } }, at).unsure, undefined);
+      writeFileSync(join(at, 'cairvio.json'), '{}');
+      assert.equal(linkedRepos({ project: { repos: { b: at } } }, at)[0]!.unsure, true);
+      assert.throws(() => createCard({ ...project(), at, unsure: true }, noGithub, { title: 'One', labels: ['bug'], column: 'Backlog' }), /nobody chose yet/);
+      assert.equal(chosenBoard(at), null);
+      chooseBoard(at, 'cairvio', 'local/app');
+      assert.equal(boardFor({}, at).unsure, undefined);
+    }
+    for (const url of ['https://gitlab.com/me/app.git', 'git@my-github.com:me/app', '/srv/github.com/me/app.git']) {
+      const at = remote(url);
+      git(at, 'config', 'submodule.lib.url', 'https://github.com/x/lib.git');
+      assert.equal(boardFor({}, at).unsure, undefined, url);
+    }
+  });
   it('stops when the choice cannot be read, and makes no card when it cannot be kept', () => {
     const b = project(), git = join(b.at!, '.git');
     createCard(b, noGithub, { title: 'One', labels: ['bug'], column: 'Backlog' });

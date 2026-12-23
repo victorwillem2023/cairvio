@@ -1,0 +1,6 @@
+{
+  "name": "GitLab",
+  "hosts": [
+    "gitlab.com"
+  ]
+}

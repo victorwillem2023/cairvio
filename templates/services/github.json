@@ -1,0 +1,12 @@
+{
+  "name": "GitHub",
+  "hosts": [
+    "github.com"
+  ],
+  "cards": true,
+  "checks": {
+    "path": ".github/workflows/cairvio-gate.yml",
+    "template": "github-gate.yml",
+    "folder": ".github/workflows"
+  }
+}

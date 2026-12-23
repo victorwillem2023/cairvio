@@ -19,7 +19,7 @@ export const COMMANDS = new Map([
   ['harness', { summary: 'Preview, sync, or verify agent hooks and support matrix', usage: 'harness --print | --check | --sync | --matrix', status: 'ready', requireWorktreeRoot: true }],
 
   // Project lifecycle and settings
-  ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--profile P] [--lang L] [--agents ...] [--ci] [--dry-run]', status: 'ready' }],
+  ['init', { summary: 'Enable Cairvio in an existing Git repository', usage: 'init [--found | --yes] [--cards cairvio|github] [--agents ...] [--checks here|github] [--profile P] [--lang L] [--dry-run]', status: 'ready' }],
   ['sync', { summary: 'Regenerate or verify managed integration files (.cairvio/glue.json)', usage: 'sync [--check] [--dry-run] [--ci | --no-ci]', status: 'ready', requireWorktreeRoot: true }],
   ['eject', { summary: 'Remove unchanged managed Cairvio files and report retained edits', usage: 'eject [--dry-run] [--json]', status: 'ready', requireWorktreeRoot: true }],
   ['restore', { summary: 'Restore files from a Cairvio recovery backup', usage: 'restore [--dry-run | --status] [--json]', status: 'ready' }],

@@ -13,7 +13,7 @@ Start with a tour. If the user only wants an explanation, leave all files alone.
 
 Run `node -v`, `cairvio --version` and `git status --short --branch`. Use the user's project folder. If the CLI is missing, check the active Node version (26+), then ask where the trusted release archive or Cairvio checkout is. Never install a guessed package.
 
-If there is no `cairvio.json` in this folder or its Git parents, check for an older workflow installation. Stop on a legacy layout and explain that automatic migration is unavailable. Otherwise identify the project language and preferred agent, preview `cairvio init --agents codex --dry-run` with their actual agent, and review files together before applying. Never reinitialize an existing project.
+If there is no `cairvio.json` in this folder or its Git parents, check for an older workflow installation. Stop on a legacy layout and explain that automatic migration is unavailable. Otherwise run `cairvio init --found`: it says what the project uses today and suggests an answer for each question. Ask those questions, preview `cairvio init --cards cairvio --agents codex --checks here --dry-run` with their actual answers, and review files together before applying. Never reinitialize an existing project.
 
 In an initialized repo run these separately so one failure does not hide the rest.
 

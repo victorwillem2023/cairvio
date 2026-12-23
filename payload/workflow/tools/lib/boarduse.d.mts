@@ -1,5 +1,5 @@
 export type Use = 'cairvio' | 'github';
-export interface BoardUse { use: Use; repo: string | null; github: string | null }
+export interface BoardUse { use: Use; repo: string | null; github: string | null; unsure?: true }
 export const USES: Use[];
 export function gitPlaces(project: string): { top: string; common: string } | null;
 export function chosenBoard(project: string): { use: Use; name: string | null } | null;

@@ -34,11 +34,11 @@ npm install --global ./dist-cairvio/cairvio-6.3.0.tgz
 cairvio setup
 ```
 
-Now open **your own Git repository**. If it has no `cairvio.json`, preview the files Cairvio will create, then enable it. Replace `codex` with `claude`, `opencode` or `antigravity` as needed.
+Now open **your own Git repository**. If it has no `cairvio.json`, set it up. Cairvio looks at what you use today and asks three things: where your cards live, which agents you work with and where the checks run. Press Enter to take its suggestion.
 
 ```sh
-cairvio init --agents codex --dry-run
-cairvio init --agents codex
+cairvio init --found   # what it finds; changes nothing
+cairvio init
 cairvio doctor
 ```
 

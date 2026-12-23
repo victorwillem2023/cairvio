@@ -1,7 +1,7 @@
 /** `types`: the type labels (ui, feature, bug, refactor, workflow, spike); when set, a card needs exactly one. */
 /** `labels`: the area, effort and feasibility labels /idea may use; `--init` makes them and `--check` reports the ones the repo lacks. */
 /** `use`: "cairvio" keeps the cards on this computer (lib/board-own.mjs), else GitHub; `at`: the project's folder when it is not the bound one; `home`: Cairvio's folder (tests); `linked`: the linked projects. */
-export interface Board { use?: 'cairvio' | 'github'; at?: string; home?: string; linked?: { repo: string | null; use?: string; absPath: string }[]; owner: string; repo: string; project: number; field?: string; columns: string[]; types?: string[]; labelColor?: string; labels?: { areas?: string[]; value?: string[]; effort?: string[]; feasibility?: string[]; milestone?: string[] } }
+export interface Board { use?: 'cairvio' | 'github'; at?: string; unsure?: true; home?: string; linked?: { repo: string | null; use?: string; absPath: string }[]; owner: string; repo: string; project: number; field?: string; columns: string[]; types?: string[]; labelColor?: string; labels?: { areas?: string[]; value?: string[]; effort?: string[]; feasibility?: string[]; milestone?: string[] } }
 export interface GhResult { status: number | null; stdout: string; stderr: string; error?: Error & { code?: string } }
 export type GhRunner = (args: string[], input?: string, opts?: { timeout?: number }) => GhResult;
 export interface Card { number: number; title: string; body: string; state: string; url: string; labels: string[]; column: string | null }

@@ -718,7 +718,7 @@ async function main() {
   // another project's board as this one's settings with its own place: its cards may be here while this project's are on GitHub, or the other way round
   const boardOf = (repo) => {
     const r = repos.find((x) => sameRepo(x.repo, repo));
-    return { ...board, repo, use: r?.use ?? 'github', ...(r ? { at: r.absPath } : {}) };
+    return { ...board, repo, use: r?.use ?? 'github', unsure: r?.unsure, ...(r ? { at: r.absPath } : {}) };
   };
   const workspaceCards = () => {
     const own = listCards(board, run).map((c) => ({ ...c, repo: board.repo, alias: null, rawNumber: c.number }));
@@ -1322,7 +1322,7 @@ async function placesCommand(board) {
   };
   const github = () => {
     const repo = board.github ?? board.repo;
-    if (!repo || repo.startsWith('local/')) throw new BoardError('This project names no repo on GitHub, so there are no cards to read there.');
+    if (!repo || repo.startsWith('local/')) throw new BoardError('This project names no repo on GitHub. Put "repo": "owner/name" in cairvio.json first.');
     return { ...board, use: 'github', repo, ...(board.owner === 'local' ? { owner: repo.split('/')[0] } : {}) };
   };
   if (flag === '--where') {

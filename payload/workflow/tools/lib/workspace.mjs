@@ -24,7 +24,7 @@ export function linkedRepos(config, root = process.cwd(), readJson = readJsonIf)
     const chosen = boardAt(absPath, named);
     const repo = named ?? chosen?.repo ?? null;
     const pkgName = String(spec.package ?? siblingPkg?.name ?? '').trim() || null;
-    out.push({ alias, path: relPath, absPath, repo, use: chosen?.use ?? 'github', pkgName });
+    out.push({ alias, path: relPath, absPath, repo, use: chosen?.use ?? 'github', ...(chosen?.unsure ? { unsure: true } : {}), pkgName });
   }
   return out;
 }

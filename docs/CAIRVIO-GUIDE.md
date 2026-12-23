@@ -39,7 +39,9 @@ cairvio doctor
 
 ## Enable a repository
 
-From the Git root, choose the agent you actually use. The example enables Codex and Claude Code. Omit `--agents` for CLI-only use.
+From the Git root, `cairvio init` asks what you use today and suggests an answer to each question. `cairvio init --found` shows the same without changing anything, and `cairvio init --yes` takes every suggestion.
+
+You can also give the answers yourself, and then nothing is asked. `--cards cairvio` keeps the cards on this computer and `--cards github` as issues of your GitHub repository. `--checks github` also runs the checks after each push. The example enables Codex and Claude Code. Without a terminal and without answers, only the basic files are added.
 
 ```sh
 cairvio init --agents codex,claude --dry-run

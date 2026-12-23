@@ -8,6 +8,8 @@ import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
 import { createContext, version as bundledVersion } from './project.mjs';
+import { isAgentEnvironment } from './config.mjs';
+import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -56,12 +58,15 @@ function detectCommands(root, language) {
 }
 
 function parseInitFlags(args) {
-  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, testCmd: null, typecheckCmd: null, dryRun: false, json: false };
+  const opts = { profile: 'solo', language: null, agents: [], agentFiles: 'project', ci: false, cards: null, checks: null, found: false, yes: false, testCmd: null, typecheckCmd: null, dryRun: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--ci') opts.ci = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--found') opts.found = true;
+    else if (a === '--yes') opts.yes = true;
+    else if (a === '--cards' || a === '--checks') { opts[a.slice(2)] = args[++i]; if (!/^[a-z]+$/.test(args[i] ?? '')) throw Error(`${a} needs one answer. The choices: cairvio init --found`); }
     else if (a === '--profile') { opts.profile = args[++i]; if (!['solo', 'product', 'team', 'minimal'].includes(opts.profile)) throw Error('Invalid --profile: ' + opts.profile); }
     else if (a === '--lang') { opts.language = args[++i]; if (!['typescript', 'python', 'go', 'rust'].includes(opts.language)) throw Error('Invalid --lang: ' + opts.language); }
     else if (a === '--agents') {
@@ -78,7 +83,35 @@ function parseInitFlags(args) {
   return opts;
 }
 
-export function runInitCli(args, context) {
+/**
+ * The answers to "what do you use today?" (src/uses.mjs), in `opts`: as given with the command, else the suggestions with --yes,
+ * else asked when a person types `cairvio init` at a terminal. Without any of these nothing is assumed. Gives what goes in cairvio.json.
+ */
+async function answerUses(opts, root, asking) {
+  const given = opts.agents.length || opts.cards || opts.checks || opts.ci;
+  const ask = asking && !given && !opts.yes && !opts.json && !opts.dryRun;
+  if (!ask && !opts.yes && !opts.cards && !opts.checks) return {};
+  const uses = findUses(root);
+  const said = ask ? await askAtTerminal(uses) : opts.yes ? { cards: uses.cards.suggested, agents: uses.agents.suggested, checks: uses.checks.suggested } : {};
+  const pick = part => {
+    const value = opts[part] ?? said[part];
+    const { choices } = uses[part];
+    if (value && !choices.some(c => c.value === value)) throw Error(`--${part} ${value} cannot be used here. Choose from: ${choices.map(c => c.value).join(', ')}.`);
+    return value;
+  };
+  const [cards, checks] = [pick('cards'), pick('checks')];
+  if (!opts.agents.length) opts.agents = said.agents ?? [];
+  // a suggestion never takes back the --ci that was typed
+  if (opts.checks || (checks && !opts.ci)) opts.ci = checks !== 'here';
+  // the repo is named when the project is on GitHub, wherever its cards are: releases, updates and access read it
+  const repo = uses.cards.choices.find(c => c.value !== 'cairvio') ? uses.code.repo : null;
+  return cards ? { ...(repo ? { repo } : {}), board: { use: cards } } : {};
+}
+
+const atTerminal = () => Boolean(process.stdin.isTTY && process.stdout.isTTY && !process.env.CI && !isAgentEnvironment());
+
+/** `answered`: { opts, uses } when `cairvio new` asked already, before it made anything. */
+export async function runInitCli(args, context, answered = null) {
   if (!context.worktreeRoot) {
     throw Error('Initialize a Git repository first (git init), or use "cairvio new <dir>" to scaffold a new repository.');
   }
@@ -88,8 +121,14 @@ export function runInitCli(args, context) {
   if (context.mode === 'standalone') {
     throw Error(`Cairvio is already initialized at ${context.projectRoot} (cairvio.json exists). Use "cairvio sync" or "cairvio config".`);
   }
-  const opts = parseInitFlags(args);
+  const opts = answered?.opts ?? parseInitFlags(args);
   const root = context.worktreeRoot;
+  if (opts.found) {
+    const uses = findUses(root);
+    console.log(opts.json ? JSON.stringify(uses, null, 2) : formatUses(uses));
+    return;
+  }
+  const uses = answered?.uses ?? await answerUses(opts, root, atTerminal());
   if (opts.agentFiles === 'computer') {
     if (opts.agents.includes('antigravity')) throw Error('antigravity reads its stop points from the project only. Use --agent-files project.');
     // the project would be made without any stop points otherwise
@@ -114,6 +153,7 @@ export function runInitCli(args, context) {
     ...(opts.agents.length ? { agents: opts.agents } : {}),
     ...(opts.agents.length && opts.agentFiles === 'computer' ? { agentFiles: 'computer' } : {}),
     ...(Object.keys(commands).length ? { commands } : {}),
+    ...uses,
   };
 
   const { operations: managedOps, glue } = computeManagedState(context, projectDoc, { includeCi: opts.ci });
@@ -148,12 +188,13 @@ export function runInitCli(args, context) {
   console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
+  if (uses.board) console.log(uses.board.use === 'cairvio' ? '  Cards: on this computer. The first one: cairvio board --add "<title>" --label feature' : `  Cards: on GitHub (${uses.repo}). To make the board there: cairvio board --init`);
 }
 
-export function runNewCli(args, context) {
+export async function runNewCli(args, context) {
   const targetArg = args[0];
   if (!targetArg || targetArg.startsWith('-')) {
-    throw Error('Usage: cairvio new <dir> [--lang typescript|python] [--profile ...] [--agents ...] [--ci] [--dry-run] [--json]');
+    throw Error('Usage: cairvio new <dir> [--lang typescript|python] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
   }
   const initArgs = args.slice(1);
   const opts = parseInitFlags(initArgs);
@@ -168,6 +209,8 @@ export function runNewCli(args, context) {
     if (!destStat.isDirectory()) throw Error('Destination exists and is not a directory: ' + dest);
     if (readdirSync(dest).length > 0) throw Error('Destination directory is not empty: ' + dest);
   }
+  if (opts.found) throw Error('--found looks at a project you have: cairvio init --found.');
+  const uses = await answerUses(opts, null, atTerminal());
   const name = basename(dest).toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'app';
 
   const blockNet = readFileSync(join(context.runtimeRoot, 'templates/block-network.mjs'), 'utf8');
@@ -264,7 +307,7 @@ export function runNewCli(args, context) {
     operations: starterOps,
   });
   applyPlan(scaffoldPlan);
-  runInitCli(initArgs, newCtx);
+  await runInitCli(initArgs, newCtx, { opts, uses });
   if (!opts.json) {
     const installCmd = language === 'python' ? 'uv sync' : 'npm install';
     console.log(`Next: cd ${targetArg} && ${installCmd}`);

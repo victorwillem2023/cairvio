@@ -66,15 +66,24 @@ function localName(project) {
   return `local/${basename(top).replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'project'}`;
 }
 
+/** Whether a remote of the project is on github.com, read from git's own settings: a submodule's address there does not count. */
+function codeOnGithub(project) {
+  const g = gitPlaces(project);
+  const parts = (g && read(join(g.common, 'config')) || '').split(/^(?=\s*\[)/m).filter((p) => /^\s*\[remote\s/i.test(p));
+  return parts.some((p) => /^\s*url\s*=\s*"?(?:[a-z+]+:\/\/)?(?:[^/\s]+@)?(?:www\.|ssh\.)?github\.com(?::|\/)/im.test(p));
+}
+
 /**
  * { use, repo, github } for a project: `doc` is its cairvio.json, `known` a repo named for it elsewhere (a linked project).
  * `repo` is the name its cards go by, on the own board the one they started with; `github` its repo there, or null.
+ * `unsure`: its code is on GitHub and nobody said where its cards are, so no card is made before someone does.
  */
 export function boardFor(doc, project, known = null) {
   const github = known ?? doc?.board?.repo ?? doc?.repo ?? null;
   const chosen = chosenBoard(project);
-  const use = chosen?.use ?? (USES.includes(doc?.board?.use) ? doc.board.use : null) ?? (github ? 'github' : 'cairvio');
-  return { use, repo: use === 'cairvio' ? chosen?.name ?? github ?? localName(project) : github, github };
+  const said = chosen?.use ?? (USES.includes(doc?.board?.use) ? doc.board.use : null) ?? (github ? 'github' : null);
+  const use = said ?? 'cairvio';
+  return { use, repo: use === 'cairvio' ? chosen?.name ?? github ?? localName(project) : github, github, ...(!said && codeOnGithub(project) ? { unsure: true } : {}) };
 }
 
 /** The same for another project on this computer, by its folder; null when it has no cairvio.json. */

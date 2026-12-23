@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { checkComputer } from './computer.mjs';
 import { ADAPTERS, canonicalRulesFile, mergeMarkedBlock, withoutCairvioHooks } from './integrations/index.mjs';
+import { SERVICES } from './services.mjs';
 
 const sha256 = text => createHash('sha256').update(String(text).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 
@@ -16,67 +17,8 @@ export const GITIGNORE_BODY = [
   '.cairvio/cache/',
 ].join('\n');
 
-export const CI_WORKFLOW_PATH = '.github/workflows/cairvio-gate.yml';
-export const CI_WORKFLOW_CONTENT = [
-  'name: Cairvio Gate',
-  'on:',
-  '  push:',
-  '    branches: [main]',
-  '  pull_request:',
-  'permissions:',
-  '  contents: read',
-  'jobs:',
-  '  gate:',
-  '    runs-on: ubuntu-latest',
-  '    steps:',
-  '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
-  '        with:',
-  '          persist-credentials: false',
-  '          fetch-depth: 0',
-  '      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0',
-  '        with:',
-  '          node-version: 26',
-  '      - name: Install Cairvio',
-  '        shell: bash',
-  '        run: |',
-  '          set -euo pipefail',
-  '          VERSION="$(node -p "JSON.parse(require(\'fs\').readFileSync(\'cairvio.json\', \'utf8\')).version")"',
-  '          TMPDIR="$(mktemp -d)"',
-  '          BASE_URL="https://github.com/victorwillem2023/cairvio/releases/download/v${VERSION}"',
-  '          curl -fsSL -o "${TMPDIR}/cairvio-${VERSION}.tgz" "${BASE_URL}/cairvio-${VERSION}.tgz"',
-  '          curl -fsSL -o "${TMPDIR}/cairvio-${VERSION}.tgz.sha256" "${BASE_URL}/cairvio-${VERSION}.tgz.sha256"',
-  '          (cd "${TMPDIR}" && sha256sum -c "cairvio-${VERSION}.tgz.sha256")',
-  '          npm install -g "${TMPDIR}/cairvio-${VERSION}.tgz"',
-  '          rm -rf "${TMPDIR}"',
-  '      - name: Install project packages',
-  '        shell: bash',
-  '        run: |',
-  '          set -euo pipefail',
-  '          if [ -f package-lock.json ]; then',
-  '            npm ci',
-  '          elif [ -f package.json ]; then',
-  '            npm install',
-  '          fi',
-  '          if [ -f pyproject.toml ]; then',
-  '            command -v uv >/dev/null 2>&1 || pipx install uv',
-  '            uv sync',
-  '          fi',
-  '      - name: Verify Cairvio integrations',
-  '        run: cairvio sync --check',
-  '      - name: Run Cairvio gate',
-  '        shell: bash',
-  '        env:',
-  '          EVENT_NAME: ${{ github.event_name }}',
-  '          BEFORE_SHA: ${{ github.event.before }}',
-  '        run: |',
-  '          set -euo pipefail',
-  '          if [ "${EVENT_NAME}" = "push" ] && [ -n "${BEFORE_SHA}" ] && [ "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then',
-  '            cairvio gate --all --base "${BEFORE_SHA}"',
-  '          else',
-  '            cairvio gate --all',
-  '          fi',
-  '',
-].join('\n');
+// the checks on GitHub come from its template (templates/services/)
+export const { path: CI_WORKFLOW_PATH, content: CI_WORKFLOW_CONTENT } = SERVICES.get('github').checks;
 
 /** Merges `# cairvio:begin` .. `# cairvio:end` into .gitignore while preserving all surrounding user lines. */
 export function mergeGitignore(existingText) {

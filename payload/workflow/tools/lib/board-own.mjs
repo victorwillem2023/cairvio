@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { BoardError } from './board-error.mjs';
 import { resolveHistoryTarget } from './history-id.mjs';
 import { chooseBoard, chosenBoard } from './boarduse.mjs';
-import { standalone } from './standalone.mjs';
+import { cmd, standalone } from './standalone.mjs';
 
 const VERSION = 1;
 const DONE = 'Done';
@@ -148,6 +148,7 @@ const place = (r, column) => ({ column_name: column, ...(column === DONE ? { sta
 export function createCard(board, { title, body = '', labels = [], column }) {
   // from here on this is the project's board, also when it gets a repo on GitHub later. Kept first: if it cannot be, no card is made
   const project = projectOf(board);
+  if (board.unsure) throw new BoardError(`The code of ${board.repo.replace(/^local\//, '')} is on GitHub, and nobody chose yet where its cards live. Ask the owner, then in ${project}: ${cmd('board --use cairvio')} (on this computer) or ${cmd('board --use github')}.`);
   if (!chosenBoard(project)) chooseBoard(project, 'cairvio', board.repo);
   const n = writing(board, (db) => {
     const n = Math.max(Number(factOf(db, 'last') ?? 0), db.prepare('SELECT max(number) AS n FROM cards').get().n ?? 0) + 1;

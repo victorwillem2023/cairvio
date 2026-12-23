@@ -80,12 +80,17 @@ test('stop-points refuses removing, moving or filling a folder that holds the ho
 test('taking the stop points off the whole computer is the owner\'s, putting them back is not', () => {
   assert.equal(verdict('cairvio computer --remove', {}).ok, false);
   assert.equal(verdict('cairvio computer', {}).ok, true);
+  for (const command of [
+    '"$LOCALAPPDATA/Programs/cairvio-app/Cairvio.exe" --leave', "Start-Process 'C:\\x\\Cairvio.exe' -ArgumentList '--leave'",
+    '"C:\\x\\Uninstall Cairvio.exe" /S', 'cp /tmp/x ~/.cairvio/bin/cairvio.bat', 'copy x ~/.cairvio/bin', 'echo x > ~/.cairvio/bin/git.cmd', 'rm -rf ~/.cairvio',
+  ]) assert.equal(verdict(command, {}).ok, false, `expected refusal for: ${command}`);
+  for (const command of ['ls ~/.cairvio/bin', 'git checkout -b leave', 'cp x bin/cairvio.mjs']) assert.equal(verdict(command, {}).ok, true, `expected allow for: ${command}`);
 });
 
 test('the hook files of the whole computer are refused from any folder, also where an agent keeps them elsewhere', () => {
   const at = homeGuards({ CLAUDE_CONFIG_DIR: 'D:\\Tools\\claude' }, 'C:\\Users\\v');
-  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.cairvio/bin/cairvio', 'c:/users/v/.cairvio/bin/cairvio.cmd']);
-  for (const file of homeGuards()) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
+  assert.deepEqual(at, ['d:/tools/claude/settings.json', 'c:/users/v/.codex/hooks.json', 'c:/users/v/.config/opencode/plugins/cairvio-stop-points.js', 'c:/users/v/.cairvio/bin']);
+  for (const file of [...homeGuards(), `${homeGuards().at(-1)}/cairvio.exe`]) assert.match(editVerdict('/repo/app', file, { mainEdits: true, standalone: true }) ?? '', /Refused:/);
 });
 
 test('hook CLI refuses guard-rail actions while owner terminal can still run them directly', t => {

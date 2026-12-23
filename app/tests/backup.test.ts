@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { backUp, newestIn, putBack, type Around } from '../src/engine/backup';
+import { backUp, backupsIn, putBack, type Around } from '../src/engine/backup';
 import { Store } from '../src/engine/store';
 import type { SessionInfo } from '../src/shared/types';
 
@@ -35,8 +36,8 @@ test('what is backed up on one computer comes back on another, where the project
   put(join(claude, `${ID}.jsonl`), 'said'); put(join(claude, `${OTHER}.jsonl`), 'not from here');
   put(join(a.env.CODEX_HOME, `sessions/2026/12/01/rollout-2026-12-01T10-00-00-${OLD}.jsonl`), 'codex said');
   put(join(a.data, 'studio/d1.json'), '{}'); put(join(a.data, 'Cache/big'), 'x');
-  expect(await a.on(() => backUp(folder, a.around()))).toEqual({ missed: [] });
-  const from = (await newestIn(folder))!;
+  expect(await a.on(() => backUp(folder, 'PC a1b2', a.around()))).toEqual({ missed: [] });
+  const from = (await backupsIn(folder))[0]!.from;
   expect(existsSync(join(from, 'app/Cache'))).toBe(false);
   expect(JSON.stringify(readdirSync(join(folder, 'Cairvio backup/talks'), { recursive: true }))).not.toContain(OTHER);
 
@@ -57,11 +58,11 @@ test('nothing that is here is written over, and a project that is away is named'
   a.store.addSession(session(a.project));
   await a.on(async () => { await cairvio(a.project, ['init']); await cairvio(a.project, ['board', '--use', 'cairvio']); await cairvio(a.project, ['board', '--add', 'Old', '--label', 'feature']); });
   put(join(a.data, 'studio/d1.json'), 'old');
-  await a.on(() => backUp(folder, a.around()));
+  await a.on(() => backUp(folder, 'PC a1b2', a.around()));
   put(join(a.data, 'studio/d1.json'), 'new');
   await a.on(() => cairvio(a.project, ['board', '--add', 'Newer', '--label', 'feature']));
   a.store.sessions[0]!.title = 'Renamed';
-  const from = (await newestIn(folder))!;
+  const from = (await backupsIn(folder))[0]!.from;
   await a.on(() => putBack(from, a.around(), (k) => a.store.takeBack(k)));
   expect(readFileSync(join(a.data, 'studio/d1.json'), 'utf8')).toBe('new');
   expect(a.store.sessions.map((s) => s.title)).toEqual(['Renamed']);
@@ -79,12 +80,56 @@ test('it keeps the last ten, never the shorter copy of a conversation, and says 
   put(join(a.project, 'cairvio.json'), '{}');
   const broken = { ...a.around(), cairvio: async () => { throw Error('no'); } };
   put(talk, 'a long talk');
-  expect(await backUp(folder, broken, Date.UTC(2026, 0, 1))).toEqual({ missed: ['the plan history of app'] });
+  expect(await backUp(folder, 'PC a1b2', broken, Date.UTC(2026, 0, 1))).toEqual({ missed: ['the plan history of app'] });
   put(talk, 'short');
-  for (let day = 2; day < 14; day++) await backUp(folder, broken, Date.UTC(2026, 0, day));
+  for (let day = 2; day < 14; day++) await backUp(folder, 'PC a1b2', broken, Date.UTC(2026, 0, day));
   const all = join(folder, 'Cairvio backup');
-  expect(readdirSync(all).filter((n) => /^\d{4}/.test(n))).toHaveLength(10);
+  expect(readdirSync(join(all, 'PC a1b2')).filter((n) => /^\d{4}/.test(n))).toHaveLength(10);
   expect(readFileSync(join(all, 'talks/claude/x', `${ID}.jsonl`), 'utf8')).toBe('a long talk');
-  await expect(backUp(join(folder, 'gone'), broken)).rejects.toThrow('connect that first');
-  expect(await newestIn(temp())).toBeNull();
+  await expect(backUp(join(folder, 'gone'), 'PC a1b2', broken)).rejects.toThrow('connect that first');
+  expect(await backupsIn(temp())).toEqual([]);
+});
+
+test('a new computer’s empty backup is not the one to put back, and never pushes out the others', async () => {
+  const a = computer(), b = computer(), folder = temp();
+  a.store.addSession(session(a.project));
+  const none = (c: typeof a): Around => ({ ...c.around(), cairvio: async () => { throw Error('no'); } });
+  await backUp(folder, 'OLD a1b2', none(a), Date.UTC(2026, 0, 1));
+  for (let day = 2; day < 14; day++) await backUp(folder, 'NEW c3d4', { ...none(b), data: join(b.home, 'empty') }, Date.UTC(2026, 0, day));
+  // the folder itself, the one in it, and the one of a computer all lead there
+  for (const at of [folder, join(folder, 'Cairvio backup'), join(folder, 'Cairvio backup/OLD a1b2')]) expect(await backupsIn(at)).toMatchObject([{ computer: 'OLD', projects: 1, sessions: 1 }]);
+  await backUp(join(folder, 'Cairvio backup'), 'OLD a1b2', none(a));
+  expect(readdirSync(join(folder, 'Cairvio backup')).sort()).toEqual(['NEW c3d4', 'OLD a1b2', 'talks'].filter((n) => existsSync(join(folder, 'Cairvio backup', n))));
+});
+
+test('two projects of one name never mix, and a project’s own files and conversations follow it to its new place', async () => {
+  const stamp = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 16), as = (path: string) => path.replace(/[^a-z0-9]/gi, '-');
+  const a = computer('one'), folder = temp(), two = join(a.home, 'one2'), work = join(a.home, 'work/same'), other = join(a.home, 'home/same');
+  for (const p of [two, work, other]) { put(join(p, 'cairvio.json'), '{}'); a.store.addProject(p); }
+  a.store.addSession(session(a.project)); a.store.addSession({ ...session(two), id: 's2', agentId: OTHER, earlier: [] });
+  put(join(a.data, 'storm', `${stamp(two)}.json`), '{"thought":1}');
+  put(join(a.data, 'studio/d1/drawing.json'), JSON.stringify({ project: two }));
+  put(join(a.env.CLAUDE_CONFIG_DIR, 'projects', as(two), `${OTHER}.jsonl`), 'about two');
+  const asked: string[] = [], quiet = async (cwd: string, args: string[]) => { asked.push(`${args[0]} ${cwd}`); return args.includes('--where') ? '{"here":null}' : ''; };
+  await backUp(folder, 'PC a1b2', { ...a.around(), cairvio: quiet });
+  renameSync(a.home, `${a.home}-gone`);
+  const b = computer('one'), there = join(b.home, 'x/one2'), mine = join(b.home, 'same');
+  for (const p of [there, mine]) { mkdirSync(p, { recursive: true }); b.store.addProject(p); }
+  asked.length = 0;
+  const says = await putBack((await backupsIn(folder))[0]!.from, { ...b.around(), cairvio: quiet }, (k) => b.store.takeBack(k));
+  expect(asked).toEqual([`history ${there}`]);
+  expect(says[1]).toContain('Not on this computer: same, same.');
+  expect(readFileSync(join(b.data, 'storm', `${stamp(there)}.json`), 'utf8')).toBe('{"thought":1}');
+  expect(JSON.parse(readFileSync(join(b.data, 'studio/d1/drawing.json'), 'utf8'))).toEqual({ project: there });
+  expect(readFileSync(join(b.env.CLAUDE_CONFIG_DIR, 'projects', as(there), `${OTHER}.jsonl`), 'utf8')).toBe('about two');
+});
+
+test('a project that is away keeps what the last backup had of it', async () => {
+  const a = computer(), folder = temp();
+  put(join(a.project, 'cairvio.json'), '{}');
+  const around = { ...a.around(), cairvio: async (_: string, args: string[]) => { if (args[1] === '--export') put(args[2]!, 'kept'); return args.includes('--where') ? '{"here":{}}' : ''; } };
+  await backUp(folder, 'PC a1b2', around, Date.UTC(2026, 0, 1));
+  renameSync(a.project, `${a.project}-away`);
+  for (let day = 2; day < 14; day++) await backUp(folder, 'PC a1b2', around, Date.UTC(2026, 0, day));
+  expect(readFileSync(join((await backupsIn(folder))[0]!.from, 'projects/1 app/board.json'), 'utf8')).toBe('kept');
 });

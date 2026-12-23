@@ -47,6 +47,8 @@ export class Store {
 
   get backup(): Backup { return this.data.backup ?? {}; }
   set backup(b: Backup) { this.data.backup = b; this.save(); }
+  /** Also the projects whose folder is away right now. */
+  get everyProject(): string[] { return this.data.projects; }
   /** From a backup: only what isn't in the list yet. */
   takeBack({ projects, sessions }: { projects: string[]; sessions: SessionInfo[] }): { sessions: number } {
     const known = new Set(this.data.sessions.map((s) => s.id));

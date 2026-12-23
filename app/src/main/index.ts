@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -14,8 +14,8 @@ import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, localAddress, serve } from '../engine/live';
 import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
+import { fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, ownNode, putCommand, putStopPoints, runNode } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
-import { fetchNeeded, keepOnPath, leave, missing, ownNode, putCommand, putStopPoints, runNode } from '../engine/computer';
 import { drawer, SIZES } from '../engine/draw';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
@@ -101,7 +101,7 @@ let live: LiveApp | null = null;
 const program = join(...(app.isPackaged ? [process.resourcesPath, 'cairvio'] : [app.getAppPath(), '..']), 'bin', 'cairvio.mjs');
 const leaving = process.argv.includes('--leave'); // asked by the uninstaller
 /** The exe brings the `cairvio` command itself. This stands above everything that keeps a copy of the path. */
-const bin = app.isPackaged && !demo && !leaving ? putCommand(program) : null;
+const bin = app.isPackaged && !demo && !leaving ? (() => { try { return putCommand(program); } catch { return null; /* a folder that can't be written doesn't keep the window shut */ } })() : null;
 /** The same Cairvio in a terminal. Without Node.js on the computer that is the command the exe put there. */
 const inTerminal = () => (ownNode() ? ['node', program] : ['cairvio']);
 const notes = join(app.getPath('temp'), POINTED_FOLDER);
@@ -977,6 +977,8 @@ function createWindow() {
 /** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
 async function settleIn() {
   if (bin) void keepOnPath(bin, true);
+  const kit = dirname(dirname(program)), npm = npmKit();
+  void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);
   const without = missing().filter((n) => !store.without.includes(n.name));
   if (without.length && process.platform === 'win32' && win) {
     const names = without.map((n) => n.name).join(' and ');

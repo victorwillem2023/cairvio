@@ -1,7 +1,8 @@
 import { execFile, execFileSync, type ExecFileException } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 
 // What the program puts on the computer, so that installing the exe is all there is to do: the `cairvio` command the agents call, and
 // the stop points and skills in each agent's own folder. Git and Node.js are other people's programs: missing ones are fetched after a yes.
@@ -104,10 +105,41 @@ export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>
 
 /** Takes off this computer what the program put there, before the program itself goes. Your projects and your history stay. */
 export async function leave(program: string, env = process.env): Promise<void> {
-  // a stop point without its command would hold every agent in every folder
-  await new Promise<void>((done) => runNode([program, 'computer', '--remove', '--agents', 'claude,codex,opencode'], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, () => done()));
+  // one by one: a file of one agent that can't be read keeps only that one's stop points
+  const stayed: string[] = [];
+  for (const agent of ['claude', 'codex', 'opencode']) {
+    if (!await new Promise<boolean>((done) => runNode([program, 'computer', '--remove', '--agents', agent], { cwd: homedir(), timeout: 60_000, maxBuffer: 4 << 20 }, (e) => done(!e)))) stayed.push(agent);
+  }
+  if (stayed.length) {
+    // a stop point without its command would hold that agent in every folder, so a command that lets everything pass stays behind
+    const gone = `Cairvio is gone from this computer. Take its lines out of the settings of ${stayed.join(' and ')}.`;
+    writeFileSync(join(binFolder(env), 'cairvio.cmd'), `@echo ${gone} 1>&2\r\n@exit /b 0\r\n`);
+    writeFileSync(join(binFolder(env), 'cairvio'), `#!/bin/sh\necho '${gone}' >&2\nexit 0\n`);
+    return;
+  }
   await keepOnPath(binFolder(env), false);
   rmSync(binFolder(env), { recursive: true, force: true });
+}
+
+/** The folder of a Cairvio that npm put on this computer. One that npm only links to is somebody's own repo. */
+export const npmKit = (env = process.env): string | null => foldersOf(env).map((dir) => join(dir, windows() ? 'node_modules/cairvio' : '../lib/node_modules/cairvio')).find((d) => existsSync(join(d, 'bin/cairvio.mjs')) && !existsSync(join(d, '.git'))) ?? null;
+
+/**
+ * Keeps a copy of this Cairvio where every version can find it. A project names the exact version it works with, and the next exe
+ * brings another one: without the copy the stop points of that project would then hold every agent. `mark` tells two builds of one version
+ * apart; without one a copy that is there already stays.
+ */
+export async function keepVersion(kit: string, mark?: string, env = process.env): Promise<void> {
+  const version = (await readFile(join(kit, 'VERSION'), 'utf8')).trim(), all = join(dirname(binFolder(env)), 'versions'), at = join(all, version), done = join(at, '.complete');
+  const text = `${JSON.stringify({ version, mark })}\n`;
+  if (!/^\d+\.\d+\.\d+$/.test(version) || (mark ? await readFile(done, 'utf8').catch(() => '') === text : existsSync(done))) return;
+  const next = join(all, `.tmp-${version}-${process.pid}`);
+  try {
+    await cp(kit, next, { recursive: true });
+    await writeFile(join(next, '.complete'), text);
+    await rm(at, { recursive: true, force: true, maxRetries: 3 });
+    await rename(next, at);
+  } finally { await rm(next, { recursive: true, force: true }); }
 }
 
 /** Git and Node.js, as Windows' own installer knows them, and where they land: a running program doesn't see a new path. */
@@ -122,6 +154,7 @@ export const missing = (env = process.env): Needed[] => NEEDED.filter((n) => (n.
 /** Fetches one with winget. Windows asks the person itself before it lets a program in. */
 export const fetchNeeded = (n: Needed) => new Promise<boolean>((done) => {
   execFile('winget', ['install', '--id', n.id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: true, timeout: 15 * 60_000 }, () => {
+    asked = null; // a newer Node.js can land where the old one was
     addToPath(process.env, [join(process.env.ProgramFiles ?? 'C:\\Program Files', n.lands)], n.program === 'node');
     done(!missing().includes(n));
   });

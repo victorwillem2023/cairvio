@@ -45,9 +45,8 @@ export function homeGuards(env = process.env, home = homedir()) {
     path(env.CLAUDE_CONFIG_DIR || `${home}/.claude`, 'settings.json'),
     path(env.CODEX_HOME || `${home}/.codex`, 'hooks.json'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
-    // the command those hooks call, where the app puts it
-    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin/cairvio'),
-    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin/cairvio.cmd'),
+    // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd
+    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin'),
   ];
 }
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
@@ -108,6 +107,8 @@ function guardReached(command) {
     for (let dir = posix.dirname(g); dir !== '.'; dir = posix.dirname(dir)) if (same(path, dir)) return true;
     return false;
   });
+  // a full path can be a folder too: all of what is in it counts
+  const reaches = (path, g) => same(path, g) || (/^(?:\/|[a-z]:)/.test(g) && path.startsWith(`${g}/`));
   const found = new Set();
   for (const raw of shellSegments(command)) {
     const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
@@ -123,14 +124,14 @@ function guardReached(command) {
     const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(/\)+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
     const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
-    for (const p of written) for (const g of all) if (same(p, g)) found.add(g);
+    for (const p of written) for (const g of all) if (reaches(p, g)) found.add(g);
     if (TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) || (/^find$/i.test(verb) && /\s-delete\b|\brm\b/.test(seg))) {
       // the last path of a move is where it lands, judged below
       for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) for (const g of holds(p)) found.add(g);
     }
     if (PUTS_IN.test(verb) && paths.length > 1) {
       const into = paths.at(-1);
-      for (const p of paths.slice(0, -1)) for (const g of all) if (same(posix.join(into, posix.basename(p)), g)) found.add(g);
+      for (const p of paths.slice(0, -1)) for (const g of all) if (reaches(posix.join(into, posix.basename(p)), g)) found.add(g);
     }
   }
   return [...found];
@@ -274,6 +275,9 @@ export function deniedShell(command, { standalone = false } = {}) {
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
     const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs)?$/i.test(t));
+    if ((cairvioIdx >= 0 && toks.includes('--leave')) || toks.some((t) => /(?:^|[\\/])uninstall cairvio(?:\.exe)?$/.test(t))) {
+      return 'only the owner takes Cairvio off this computer: it takes the stop points away for every project';
+    }
     if (cairvioIdx >= 0) {
       if (toks.includes('--ok-loosened')) {
         return '`--ok-loosened` runs only in the owner\'s own terminal';

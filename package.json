@@ -18,7 +18,7 @@
   "cairvio": {
     "live": "node app/beside/run.mjs",
     "build": "npm --prefix app run exe",
-    "made": "app/dist/Cairvio.exe"
+    "made": "app/dist/Cairvio-Setup.exe"
   },
   "engines": {
     "node": ">=24"

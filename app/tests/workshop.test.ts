@@ -36,7 +36,7 @@ describe('a talk beside the open app', () => {
     // this repo says so itself
     const own = join(import.meta.dirname, '..', '..');
     expect(isCairvio(own)).toBe(true);
-    expect(wayOf(own)).toMatchObject({ command: 'node app/beside/run.mjs', made: 'app/dist/Cairvio.exe' });
+    expect(wayOf(own)).toMatchObject({ command: 'node app/beside/run.mjs', made: 'app/dist/Cairvio-Setup.exe' });
   });
   it('gets a folder of its own, with the packages and settings of this computer, and leaves the main one alone', async () => {
     const dir = project({ scripts: { dev: 'node server.mjs' } });

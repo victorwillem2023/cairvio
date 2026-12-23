@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { basename, delimiter, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { addToPath, commandFiles, leave, onPath, putCommand, putStopPoints, runNode } from '../src/engine/computer';
+import { addToPath, commandFiles, keepVersion, leave, onPath, putCommand, putStopPoints, runNode } from '../src/engine/computer';
 import { projectAt } from '../src/engine/store';
 
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
@@ -78,3 +78,26 @@ test('a project can count on the stop points of the computer, and they go when t
   expect(projectAt(project).cairvio).toBe(false);
   expect(await putStopPoints(async () => { throw Error('an older Cairvio'); }, ['claude'])).toEqual([]);
 }, 60_000);
+
+test('an agent whose settings can’t be read isn’t held after the program is gone', async () => {
+  const dir = home();
+  execFileSync(process.execPath, [program, 'computer', '--agents', 'claude,codex'], { cwd: dir });
+  const bin = putCommand(program), broken = join(dir, '.claude/settings.json');
+  writeFileSync(broken, `${readFileSync(broken, 'utf8')},`);
+  await leave(program);
+  expect(existsSync(join(dir, '.codex/hooks.json'))).toBe(false);
+  for (const f of ['cairvio', 'cairvio.cmd']) expect(readFileSync(join(bin, f), 'utf8')).toContain('settings of claude');
+  if (process.platform !== 'win32') execFileSync(join(bin, 'cairvio'), ['stop-points', '--everywhere', '--tool'], { stdio: 'ignore' });
+}, 60_000);
+
+test('the version a project names stays on the computer when a newer one comes', async () => {
+  const dir = home(), kit = temp(), at = join(dir, '.cairvio/versions/1.2.3');
+  mkdirSync(join(kit, 'bin'));
+  const make = (text: string) => { writeFileSync(join(kit, 'VERSION'), '1.2.3\n'); writeFileSync(join(kit, 'bin/cairvio.mjs'), text); };
+  make('one'); await keepVersion(kit, 'a');
+  make('two'); await keepVersion(kit); await keepVersion(kit, 'a');
+  expect(readFileSync(join(at, 'bin/cairvio.mjs'), 'utf8')).toBe('one');
+  await keepVersion(kit, 'b');
+  expect(readFileSync(join(at, 'bin/cairvio.mjs'), 'utf8')).toBe('two');
+  expect(existsSync(join(at, '.complete'))).toBe(true);
+});

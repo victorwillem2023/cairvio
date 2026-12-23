@@ -499,7 +499,7 @@ export interface Kept { name: string; /** It still holds a key, or a folder of t
 export interface Reuse { seen: string[]; readings: number; list: Handy[]; kept?: Kept[] }
 
 /** Where the copy of the sessions and plans goes, when the last one was made, and what went wrong with it. */
-export interface Backup { folder?: string; at?: number; why?: string; busy?: boolean }
+export interface Backup { folder?: string; at?: number; why?: string; busy?: boolean; /** This computer's own folder in there. */ as?: string }
 
 export interface SessionInfo {
   id: string;

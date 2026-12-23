@@ -115,6 +115,13 @@ const api: Api = {
     back: () => ipcRenderer.invoke('backup-back'),
     onChange: on('backup'),
   },
+  plugins: {
+    list: (project) => ipcRenderer.invoke('plugins', project),
+    add: (project) => ipcRenderer.invoke('plugin-add', project),
+    on: (project, name, print, everywhere) => ipcRenderer.invoke('plugin-on', project, name, print, everywhere),
+    off: (project, name) => ipcRenderer.invoke('plugin-off', project, name),
+    remove: (project, name) => ipcRenderer.invoke('plugin-remove', project, name),
+  },
   settings: {
     read: (project) => ipcRenderer.invoke('settings', project),
     save: (project, rules, stamp) => ipcRenderer.invoke('settings-save', project, rules, stamp),

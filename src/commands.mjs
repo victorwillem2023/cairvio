@@ -26,6 +26,7 @@ export const COMMANDS = new Map([
   ['update', { summary: 'Switch the project version pin and integrations', usage: 'update --to X.Y.Z [--from PATH] [--dry-run]', status: 'ready' }],
   ['module', { summary: 'List, add, remove or run Cairvio modules', usage: 'module list | add NAME | remove NAME [--scaffold]', status: 'ready' }],
   ['skill', { summary: 'List, show or install thin pointers for skills and guides', usage: 'skill list | show NAME | guides | guide NAME | template NAME | install', status: 'ready' }],
+  ['plugin', { summary: 'Your own skills and tools: make, add, look inside, switch on or off', usage: 'plugin list | look NAME | new NAME | check FOLDER | add FOLDER | on NAME [--everywhere] | off NAME | remove NAME', outsideGit: true, status: 'ready' }],
   ['config', { summary: 'Inspect or edit layered configuration', usage: 'config show | explain | get | set | edit', outsideGit: true, status: 'ready' }],
   ['models', { summary: 'Show configured model routing and profiles', usage: 'models [<skill>|profiles] [stage] [builder=<id>] [--profile <name>] [--json]', status: 'ready' }],
   ['levels', { summary: 'Show active owner check levels and process thresholds', usage: 'levels [--replies | --needs WHAT EFFORT]', status: 'ready' }],

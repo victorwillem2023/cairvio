@@ -50,10 +50,14 @@ export function homeGuards(env = process.env, home = homedir()) {
     path((env.PI_CODING_AGENT_DIR || `${home}/.pi/agent`).replace(/^~(?=[\\/]|$)/, home), 'settings.json'),
     path(env.XDG_CONFIG_HOME || `${home}/.config`, 'opencode/plugins/cairvio-stop-points.js'),
     path(home, '.gemini/config/hooks.json'),
+    // the plugins the owner said yes to
+    path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'plugins.json'),
     // the folder of the command those hooks call, where the app puts it: Windows would take a cairvio.exe there before cairvio.cmd
     path(env.CAIRVIO_HOME || `${home}/.cairvio`, 'bin'),
   ];
 }
+/** Cairvio's copies of the plugins: an agent may read them and copy from them, and only the owner takes one away. */
+export const pluginFolder = (env = process.env, home = homedir()) => posix.normalize(`${env.CAIRVIO_HOME || `${home}/.cairvio`}/plugins`.replace(/\\/g, '/')).toLowerCase();
 // a command that writes files it names (a redirect is judged by where it points: reading the record into /tmp is fine)
 const WRITES = /(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\bperl\s+-\w*i|\b(?:cp|mv|rm|truncate|dd|install|ln)\b|\b(?:write|append)File(?:Sync)?\b|\bcreateWriteStream\b|\bopen\s*\([^)]*['"][wa]|\b(?:(?:Set|Add|Clear)-Content|Out-File|(?:Remove|Move|Copy|Rename|Set|New|Clear)-Item)\b|\bgit\s+(?:checkout|restore|apply|am)\b)/i;
 // one path segment of a glob as a pattern (`**` any number of segments, `*` and `?` within one; everything else literal)
@@ -80,18 +84,22 @@ function ownNamed(command) {
     : basename(w).toLowerCase() === name.toLowerCase())));
 }
 
+// the same files on the whole computer, however the path to them is written ($HOME, ~, in a script's own words)
+const homeNamed = (word) => homeGuards().filter((g) => word.toLowerCase() === g || word.toLowerCase().endsWith(`/${g.split('/').slice(-2).join('/')}`));
 function guardNamed(command) {
   const words = String(command ?? '').split(/[\s"'`;&|<>()=,]+/).filter(Boolean).map((w) => w.replace(/\\/g, '/').replace(/^\.\//, ''));
-  return GUARD_PATHS.filter((gp) => words.some((w) => (/[*?]/.test(w)
+  return [...new Set([...GUARD_PATHS.filter((gp) => words.some((w) => (/[*?]/.test(w)
     ? globNames(w, gp)
-    : w.toLowerCase() === gp || w.toLowerCase().endsWith('/' + gp))));
+    : w.toLowerCase() === gp || w.toLowerCase().endsWith('/' + gp)))), ...words.flatMap(homeNamed)])];
 }
 
 // a segment that takes its paths away or puts others in their place, by its first word (git's by its subcommand)
 const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
 // what only looks at a file, for the folder where nothing but the app writes
-const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi)$/i;
-const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|cpi|mi|(?:Copy|Move)-Item)$/i;
+const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi|jq)$/i;
+// a program that can write what its text says
+const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|py|perl|ruby|php|osascript)$/i;
+const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|rsync|scp|cpi|mi|(?:Copy|Move)-Item)$/i;
 const GIT_TAKES_AWAY = new Set(['rm', 'mv', 'checkout', 'restore']);
 const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
 
@@ -103,7 +111,8 @@ function guardReached(command) {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
-  const bin = homeGuards().at(-1);
+  // nothing but the app and the owner's own commands write these: the yes for each plugin, and the command itself
+  const [record, bin] = homeGuards().slice(-2), plugins = pluginFolder();
   // Git Bash writes C:\\ as /c/
   const drive = (p) => (all.some((g) => /^[a-z]:/.test(g)) ? p.replace(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?=\/|$)/i, '$1:') : p);
   const from = (t) => {
@@ -121,29 +130,38 @@ function guardReached(command) {
   // a full path can be a folder too: all of what is in it counts
   const reaches = (path, g) => same(path, g) || (/^(?:\/|[a-z]:)/.test(g) && path.startsWith(`${g}/`));
   const found = new Set();
-  for (const raw of shellSegments(command)) {
+  const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
+  for (const raw of shellSegments(joined(command))) {
     const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
     const toks = shellTokens(seg);
     while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
     const verb = basename((toks.shift() ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
     if (/^(?:cd|chdir|pushd|Set-Location|sl)$/i.test(verb)) {
       const to = toks.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t));
-      if (to) at = from(to);
+      at = to ? from(to) : toks.length ? at : from('~');
       continue;
     }
     const redirects = [...seg.matchAll(/>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
     const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(/\)+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
-    if (!LOOKS.test(verb)) for (const p of paths) if (reaches(p, bin)) found.add(bin);
+    if (!LOOKS.test(verb)) for (const p of paths) for (const g of [record, bin]) if (reaches(p, g)) found.add(g);
+    if (code && RUNS_CODE.test(verb)) found.add(record);
     const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
     for (const p of written) for (const g of all) if (reaches(p, g)) found.add(g);
+    // copying out of a plugin is fine, and so is a skill's own script
+    for (const p of PUTS_IN.test(verb) ? redirects : written) if (reaches(p, plugins)) found.add(plugins);
     if (TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) || (/^find$/i.test(verb) && /\s-delete\b|\brm\b/.test(seg))) {
       // the last path of a move is where it lands, judged below
-      for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) for (const g of holds(p)) found.add(g);
+      for (const p of paths.length > 1 && PUTS_IN.test(verb) ? paths.slice(0, -1) : paths) { for (const g of holds(p)) found.add(g); if (reaches(p, plugins)) found.add(plugins); }
     }
     if (PUTS_IN.test(verb) && paths.length > 1) {
-      const into = paths.at(-1);
-      for (const p of paths.slice(0, -1)) for (const g of all) if (reaches(posix.join(into, posix.basename(p)), g)) found.add(g);
+      // cp -t FOLDER FILE names the folder first
+      const t = toks.findIndex((x) => /^(?:-\w*t|--target-directory)$/.test(x)), named = /^--target-directory=(.+)$/.exec(toks.find((x) => x.startsWith('--target-directory=')) ?? '')?.[1];
+      const into = named ? from(named) : t >= 0 && toks[t + 1] ? from(toks[t + 1]) : paths.at(-1);
+      for (const p of paths) if (p !== into) for (const g of all) if (reaches(posix.join(into, posix.basename(p)), g)) found.add(g);
+      // everything in a folder (x/. or x/*) can bring any name along
+      if (toks.some((x) => /(?:^|[\\/])(?:\.|[^\\/]*[*?][^\\/]*)$/.test(x) || (/^rsync$/i.test(verb) && /\/$/.test(x) && from(x) !== into))) for (const g of homeGuards()) if (g.startsWith(`${into}/`)) found.add(g);
+      if (reaches(into, plugins)) found.add(plugins);
     }
   }
   return [...found];
@@ -160,6 +178,8 @@ export function ownersOnly(command, { standalone = false } = {}) {
   const intoGuard = guardNamed(redirected.join(' '));
   const byName = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
   const guards = byName.length ? byName : guardReached(c);
+  const ofPlugins = [homeGuards().at(-2), pluginFolder()];
+  if (guards.length && guards.every((g) => ofPlugins.includes(g))) return `${guards.join(' and ')} ${guards.length === 1 ? 'is' : 'are'} the owner's: only they switch a plugin on or take one away, in the app under Settings, Plugins, or in their own terminal`;
   if (guards.length) {
     return `${guards.join(' and ')} ${guards.length === 1 ? 'keeps' : 'keep'} Cairvio's stop-point hooks working and cannot be modified, moved or removed by an agent (ask the owner or run cairvio sync)`;
   }
@@ -177,6 +197,25 @@ export function ownersOnly(command, { standalone = false } = {}) {
   if (named.includes('loosened-ok.json')) return `this command looks like it writes ${at('loosened-ok.json')} (it has ${seen}). That file is the owner's: the rule loosenings they accepted, written by ${okCmd} in their own terminal`;
   return named.includes('workflow-said.json') ? 'the stop points\' note is written only by the hook, from what the owner types'
     : `${named.join(' and ')} ${named.length === 1 ? 'is' : 'are'} written only by \`${signCmd}\`, in the owner's own terminal`;
+}
+
+/** A line that goes on under itself, as one line. */
+const joined = (command) => String(command ?? '').replace(/(?:\\|\s`)\r?\n/g, ' ');
+
+/** What runs inside another command: (...), and $(...) or `...` also between double quotes. A bracket in a message runs nothing. */
+function insides(command) {
+  const out = [], s = String(command ?? '');
+  let quote = '', tick = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    if (ch === '\\') { i++; continue; }
+    if (ch === '"') quote = quote ? '' : '"';
+    else if (ch === "'" && !quote) quote = "'";
+    else if (ch === '`') { tick = !tick; if (tick) out.push(s.slice(i + 1)); }
+    else if (ch === '(' && (!quote || s[i - 1] === '$')) out.push(s.slice(i + 1));
+  }
+  return out;
 }
 
 /** Splits a shell command into segments on ;, &, | and newlines outside single/double quotes. */
@@ -247,8 +286,16 @@ function shellTokens(seg) {
  * settings.json permission enforcement, such as Antigravity): skipping the push guard, force-pushing, sign-offs, --ok-loosened,
  * waiver PR labels, and applying or destroying infrastructure. Returns the reason, or null.
  */
-export function deniedShell(command, { standalone = false } = {}) {
-  for (const raw of shellSegments(command)) {
+export function deniedShell(command, { standalone = false } = {}, depth = 0) {
+  command = joined(command);
+  const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*cairvio/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
+  for (const raw of [...shellSegments(command), ...inside]) {
+    // a command given to another shell as text: bash -c "...", eval "..."
+    const words = shellTokens(raw.replace(ENV_PRE, ''));
+    if (/^(?:eval|iex|invoke-expression)$/i.test(words[0] ?? '') && depth < 4) { const why = deniedShell(words.slice(1).join(' '), { standalone }, depth + 1); if (why) return why; }
+    const shell = words.findIndex((t) => /(?:^|[\\/])(?:ba|z|da|k)?sh(?:\.exe)?$|(?:^|[\\/])(?:cmd|pwsh|powershell)(?:\.exe)?$/i.test(t));
+    const given = shell < 0 ? -1 : words.findIndex((t, i) => i > shell && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
+    if (given > 0 && depth < 4) { const why = deniedShell(words.slice(given + 1).join(' '), { standalone }, depth + 1); if (why) return why; }
     const seg = raw.replace(ENV_PRE, '');
     if (!seg) continue;
     if (GIT_CMD.test(seg)) {
@@ -297,7 +344,7 @@ export function deniedShell(command, { standalone = false } = {}) {
       return 'applying or destroying infrastructure runs only in the owner\'s own terminal';
     }
     const toks = shellTokens(seg).map((t) => t.toLowerCase());
-    const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs)?$/i.test(t));
+    const cairvioIdx = toks.findIndex((t) => /(?:^|[\\/])cairvio(?:\.cmd|\.exe|\.ps1|\.mjs|@[\w.^~-]+)?$/i.test(t));
     if (takesCairvioOff(seg)) {
       return 'only the owner takes Cairvio off this computer: it takes the stop points away for every project';
     }
@@ -310,6 +357,10 @@ export function deniedShell(command, { standalone = false } = {}) {
       const sub = toks[subIdx];
       if (sub === 'signoff') {
         return '`cairvio signoff` runs only in the owner\'s own terminal';
+      }
+      const what = sub === 'plugin' && /^(on|remove)(?=[<>]|$)/.exec(toks[subIdx + 1] ?? '')?.[1];
+      if (what) {
+        return `\`cairvio plugin ${what}\` is the owner's: in the app under Settings, Plugins, or in their own terminal`;
       }
       if (sub === 'computer' && toks.includes('--remove')) {
         return '`cairvio computer --remove` runs only in the owner\'s own terminal: it takes the stop points away for every project';

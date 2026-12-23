@@ -31,9 +31,9 @@ export function ownNode(): string | null {
  * Runs a script the way `node` does. Without Node.js on the computer this program does it itself. It is the second choice, because everything
  * that script starts would inherit the switch for it, and a project that is an Electron app would then not open.
  */
-export function runNode(args: string[], options: { cwd: string; timeout: number; maxBuffer: number }, done: (error: ExecFileException | null, out: string, err: string) => void) {
+export function runNode(args: string[], options: { cwd: string; timeout: number; maxBuffer: number; env?: NodeJS.ProcessEnv }, done: (error: ExecFileException | null, out: string, err: string) => void) {
   const node = ownNode();
-  execFile(node ?? process.execPath, args, { ...options, windowsHide: true, encoding: 'utf8', ...(node ? {} : { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } }) }, done);
+  execFile(node ?? process.execPath, args, { ...options, windowsHide: true, encoding: 'utf8', ...(node ? {} : { env: { ...(options.env ?? process.env), ELECTRON_RUN_AS_NODE: '1' } }) }, done);
 }
 
 export const binFolder = (env = process.env) => join(resolve(env.CAIRVIO_HOME || join(homedir(), '.cairvio')), 'bin');

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { forCodex } from './plugins';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
@@ -265,7 +266,11 @@ class Run {
       return;
     }
     const wants = this.options.model ?? (resume ? await this.own() : undefined);
-    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
+    const tools = forCodex(this.options.mcpServers);
+    // Codex takes these words instead of the ones in the person's own settings, so theirs go first
+    const more = typeof this.options.systemPrompt === 'object' && 'append' in this.options.systemPrompt ? this.options.systemPrompt.append : undefined;
+    const theirs = more ? (await server.ask<{ config?: { developer_instructions?: string | null } }>('config/read', { cwd: cwd ?? null, excludeOrigins: true }).catch(() => undefined))?.config?.developer_instructions : undefined;
+    const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(Object.keys(tools).length ? { config: tools } : {}), ...(more ? { developerInstructions: [theirs, more].filter(Boolean).join('\n\n') } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
     this.thread = thread.id;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
     for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)));
@@ -396,6 +401,13 @@ class Run {
         const r = await may('AskUserQuestion', { questions: questions.map((q) => ({ question: q.question, options: q.options ?? [] })) }, false);
         const answers = r.behavior === 'allow' ? ((r.updatedInput?.answers as Record<string, string> | undefined) ?? {}) : {};
         server.answer(id, { answers: Object.fromEntries(questions.map((q) => [q.id, { answers: answers[q.question] ? [answers[q.question]] : [] }])) });
+        return;
+      }
+      case 'mcpServer/elicitation/request': {
+        // Codex asks this way whether a tool of a plugin may be used. A form of the tool itself has fields, which this window can't show
+        const fields = (p.requestedSchema as { properties?: Json } | undefined)?.properties ?? {};
+        const yes = p.mode === 'form' && !Object.keys(fields).length && (await may(`mcp__${str(p.serverName)}`, { why: str(p.message) }, false)).behavior === 'allow';
+        server.answer(id, { action: yes ? 'accept' : 'decline', content: yes ? {} : null, _meta: null });
         return;
       }
       default: server.refuse(id);

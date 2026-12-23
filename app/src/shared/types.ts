@@ -670,6 +670,16 @@ export interface Uses { /** The agents this window runs itself: always switched 
 /** What the person picked. */
 export interface Picks { cards: string; agents: string[]; checks: string }
 
+/** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
+export interface Plugin {
+  name: string; version: string; description: string; state: 'on' | 'off' | 'changed'; everywhere: boolean; print: string; why?: string;
+  /** Whether it can be switched on for this project alone: not in a folder without git. */
+  project: boolean;
+  skills: { name: string; description: string }[]; tools: { name: string }[]; parts: { id: string; title: string; description: string }[];
+  /** What it can do, in plain lines; what is in it and never started; what is wrong in it. */
+  reach: string[]; unused: string[]; problems: string[];
+}
+
 /** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet. */
 export interface SwitchOn { files: { path: string; there: boolean }[]; why?: string; uses?: Uses }
 
@@ -868,6 +878,15 @@ export interface Api {
     /** Asks which one, adds what is missing here and opens the program again. */
     back(): Promise<void>;
     onChange(run: (b: Backup) => void): () => void;
+  },
+  /** Each gives the plugins as they are after it. */
+  plugins: {
+    list(project: string): Promise<Plugin[]>;
+    /** The person picks a folder. Null: they picked none. */
+    add(project: string): Promise<Plugin[] | null>;
+    on(project: string, name: string, print: string, everywhere: boolean): Promise<Plugin[]>;
+    off(project: string, name: string): Promise<Plugin[]>;
+    remove(project: string, name: string): Promise<Plugin[]>;
   };
   settings: {
     /** Null: the project doesn't use Cairvio. */

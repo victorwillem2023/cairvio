@@ -142,9 +142,14 @@ test('a project that is away keeps what the last backup had of it', async () => 
 test('what you plugged in comes along, without what a plugin keeps for itself', async () => {
   const a = computer(), b = computer(), folder = temp(), at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, CAIRVIO_HOME: join(c.home, '.cairvio') } });
   put(join(a.home, '.cairvio/plugins/x/plugin.json'), 'x'); put(join(a.home, '.cairvio/plugins/.data/x'), 'own'); put(join(a.home, '.cairvio/plugins.json'), 'theirs');
+  put(join(a.home, '.cairvio/plugins/x/skills/s/.data/list'), 'its own file'); put(join(a.home, '.cairvio/plugins/y/old'), 'old'); put(join(a.home, '.cairvio/plugins/.before/x/plugin.json'), 'before');
+  put(join(b.home, '.cairvio/plugins/y/new'), 'new');
   put(join(b.home, '.cairvio/plugins.json'), 'mine');
   await backUp(folder, 'PC a1b2', at(a));
   await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
-  expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['x']);
+  expect(readdirSync(join(b.home, '.cairvio/plugins'))).toEqual(['.before', 'x', 'y']);
+  expect(readFileSync(join(b.home, '.cairvio/plugins/x/skills/s/.data/list'), 'utf8')).toBe('its own file');
+  // a newer one that is here is not mixed with the older one
+  expect(readdirSync(join(b.home, '.cairvio/plugins/y'))).toEqual(['new']);
   expect(readFileSync(join(b.home, '.cairvio/plugins.json'), 'utf8')).toBe('mine');
 });

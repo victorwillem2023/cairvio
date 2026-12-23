@@ -76,6 +76,8 @@ export interface Tools {
   notes?: string;
   /** What the agent gets extra in this session: its eyes on the app that is open beside it. */
   extra?: (info: SessionInfo) => Partial<Options>;
+  /** The person's own plugins that are on in a folder: their tools, and a line that names their skills. */
+  plugins?: (folder: string) => Promise<{ servers: NonNullable<Options['mcpServers']>; hint: string }>;
   env?: Record<string, string | undefined>;
   /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
   asks?: () => boolean;
@@ -151,6 +153,8 @@ export class Session {
   private trouble: Trouble | null = null;
   /** Said, but not heard by the agent yet, because it had to ask the person something first. */
   private unheard: { text: string; person: boolean } | null = null;
+  /** What the person said before a stop that came first: the agent never got it, so it goes along with their next words. */
+  private untold: string | null = null;
   private limitAt: number | undefined;
   private lastSaid = '';
   private failure: Trouble | null = null;
@@ -328,7 +332,18 @@ export class Session {
   async stop() {
     this.dropPending('The person stopped the session.');
     this.trouble = null;
-    await this.run?.query?.interrupt().catch(() => undefined);
+    const run = this.run;
+    if (run && !run.query) {
+      // it hasn't started yet: what the person said is in the chat, and nothing was done with it
+      this.run = null;
+      run.inbox.close();
+      run.abort.abort();
+      this.untold = this.unheard?.person ? this.unheard.text : null;
+      this.halt({ kind: 'stopped' });
+      this.touch();
+      return;
+    }
+    await run?.query?.interrupt().catch(() => undefined);
   }
 
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
@@ -1023,6 +1038,8 @@ export class Session {
   private now() { return (this.tools.now ?? Date.now)(); }
 
   private send(text: string, person: boolean) {
+    if (this.untold && person && text !== this.untold && !text.startsWith('/')) text = `${this.untold}\n\n${text}`;
+    this.untold = null;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     delete this.info.wakeAt;
     delete this.info.reading;
@@ -1072,7 +1089,11 @@ export class Session {
     let stderr = '';
     try {
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
-      const hint = this.tools.scripts?.hint(this.info.project);
+      // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
+      const own = await this.tools.plugins?.(this.cwd).catch(() => undefined);
+      if (this.run !== run) return;
+      const hint = [this.tools.scripts?.hint(this.info.project), own?.hint].filter(Boolean).join('\n\n');
+      const extra = this.tools.extra?.(this.info);
       if (notes) mkdirSync(notes, { recursive: true });
       run.query = this.tools.query({
         prompt: run.inbox,
@@ -1090,7 +1111,8 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           ...(notes ? { additionalDirectories: [notes] } : {}),
           ...(this.tools.env ? { env: this.tools.env } : {}),
-          ...this.tools.extra?.(this.info),
+          ...extra,
+          ...(own && Object.keys(own.servers).length ? { mcpServers: { ...own.servers, ...extra?.mcpServers } } : {}),
         },
       });
       for await (const m of run.query) {

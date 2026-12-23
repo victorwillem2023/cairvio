@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { constants, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { NAMES } from '../shared/agents';
 import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
 import { readKnown, withKnown } from './wanted';
@@ -21,6 +22,16 @@ const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 1
 const KNOWN = 'kinds.json';
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
 const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN, 'kept'];
+
+/** Something comes to stand there whole or not at all: half of it under its own name would count as here, and never be made whole. */
+async function whole(to: string, fill: (next: string) => Promise<unknown>, next = `${to}.next`) {
+  try {
+    for (const at of [to, next]) await mkdir(dirname(at), { recursive: true });
+    await rm(next, { recursive: true, force: true });
+    await fill(next);
+    await renamed(next, to);
+  } catch (e) { await rm(next, { recursive: true, force: true }).catch(() => undefined); throw e; }
+}
 
 /** Where a project keeps the proof pages of its changes: in git's own folder, so git doesn't take them along. */
 const proofOf = async (project: string) => resolve(project, (await git(project, ['rev-parse', '--git-common-dir'])).trim(), 'cairvio-proof');
@@ -49,29 +60,31 @@ async function addProof(from: string, project: string): Promise<{ pages: number;
   for (const f of names) {
     if (!to) return { pages, failed: true };
     if (existsSync(join(to, f))) continue;
-    try { await mkdir(to, { recursive: true }); await copyFile(join(from, f), join(to, f), constants.COPYFILE_EXCL); if (f.endsWith('.html')) pages++; } catch { failed = true; }
+    try { await whole(join(to, f), (next) => copyFile(join(from, f), next)); if (f.endsWith('.html')) pages++; } catch { failed = true; }
   }
   return { pages, failed };
 }
 
-/** What the person plugged in, in Cairvio's own folder, and the older versions of the parts they keep. */
-const PLUGINS = ['plugins', 'plugins.json', 'parts-before'];
+/** What the person plugged in, in Cairvio's own folder, and the older versions of the parts they keep. Not what they switched on (plugins.json): that yes is for one computer. */
+const PLUGINS = ['plugins', 'parts-before'];
 /** The person's shelf is a plugin too, but it grows by a part at a time. */
 const SHELF = join('plugins', 'my-parts', 'com.cairvio', 'parts');
 const cairvioHome = (env: NodeJS.ProcessEnv) => env.CAIRVIO_HOME || join(homedir(), '.cairvio');
 const placesOf = (env: NodeJS.ProcessEnv): Partial<Record<Agent, string>> => ({
-  // OpenCode and Antigravity keep all theirs in one store of their own, which can't be taken apart per session
+  // OpenCode and Antigravity keep all theirs in one store of their own, which can't be taken apart per session: the backup says so
   pi: join((env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent')).replace(/^~(?=[\\/]|$)/, homedir()), 'sessions'),
   claude: join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects'), codex: join(env.CODEX_HOME || join(homedir(), '.codex'), 'sessions'),
 });
 const filesIn = async (dir: string) => (await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
 
+/** The conversations of these sessions: one can have gone from one agent to another. */
+const heldIn = (sessions: SessionInfo[]) => sessions.flatMap((s) => [...(s.agentId ? [{ agent: s.agent ?? 'claude' as const, agentId: s.agentId }] : []), ...(s.earlier ?? [])]);
 /** The files the agents keep of these sessions. They name them after the session. */
 async function talksOf(sessions: SessionInfo[], place: string, agent: Agent): Promise<string[]> {
-  const ids = new Set(sessions.flatMap((s) => [...(s.agentId ? [{ agent: s.agent ?? 'claude', agentId: s.agentId }] : []), ...(s.earlier ?? [])]).filter((x) => x.agent === agent).map((x) => x.agentId.toLowerCase()));
+  const ids = new Set(heldIn(sessions).filter((x) => x.agent === agent).map((x) => x.agentId.toLowerCase()));
   if (!ids.size) return [];
   const found = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
-  return (await filesIn(place)).map((f) => f.slice(place.length + 1)).filter((f) => f.match(found)?.some((id) => ids.has(id.toLowerCase())));
+  return (await filesIn(place)).map((f) => f.slice(place.length + 1)).filter((f) => !f.endsWith('.next') && f.match(found)?.some((id) => ids.has(id.toLowerCase())));
 }
 
 /** A conversation only grows, so one place holds the longest copy of each, and a day without news costs nothing. */
@@ -104,6 +117,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const f of await talksOf(kept.sessions, place, agent)) await grow(join(place, f), join(root, TALKS, agent, f)).catch(() => { made.missed.push(`the conversation ${basename(f)}`); });
   }
+  for (const agent of new Set(heldIn(kept.sessions).map((x) => x.agent))) if (!(agent in placesOf(env))) made.missed.push(`what was said with ${NAMES[agent].full}`);
   for (const [i, path] of kept.projects.entries()) {
     const dir = `${i + 1} ${basename(path)}`, to = join(next, 'projects', dir);
     // a folder without git has no pages
@@ -165,8 +179,12 @@ function placesHere(there: string[], here: string[]): Map<string, string> {
   return at;
 }
 
-/** Claude Code names a folder of conversations after the folder they were held in. */
-const asFolder = (path: string) => path.replace(/[^a-z0-9]/gi, '-');
+/** Claude Code and Pi name a folder of conversations after the folder they were held in, and look for them only there. */
+const FOLDERS: Partial<Record<Agent, (path: string) => string>> = {
+  claude: (path) => path.replace(/[^a-z0-9]/gi, '-'),
+  // Pi puts two more dashes behind it: a folder in the project has its own name before those
+  pi: (path) => `--${path.replace(/^[\\/]/, '').replace(/[\\/:]/g, '-')}`,
+};
 /** The program names a file about a project after its path (storm.ts, ideas.ts, allow.ts, scripts.ts). */
 const stampOf = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 16);
 
@@ -180,14 +198,13 @@ async function addOwn(from: string, data: string, moved: [string, string][]) {
       // one file for all projects, so what is missing in it is added
       const here = name === KNOWN && existsSync(to) ? await readFile(to, 'utf8') : null;
       if (here === null && existsSync(to)) continue;
-      await mkdir(dirname(to), { recursive: true });
-      if (here === null && (!moved.length || !/\.json$/.test(f || name))) { await copyFile(join(from, name, f), to); continue; }
+      if (here === null && (!moved.length || !/\.json$/.test(f || name))) { await whole(to, (next) => copyFile(join(from, name, f), next)); continue; }
       let text = await readFile(join(from, name, f), 'utf8');
       for (const [was, now] of moved) text = text.replaceAll(JSON.stringify(was), () => JSON.stringify(now));
-      if (here === null) { await writeFile(to, text); continue; }
+      if (here === null) { await whole(to, (next) => writeFile(next, text)); continue; }
       // a damaged one, here or there, changes nothing
       try { text = JSON.stringify(withKnown(readKnown(here), readKnown(text)), null, 2); } catch { continue; }
-      await writeFile(to, text);
+      await whole(to, (next) => writeFile(next, text));
     }
   }
 }
@@ -215,10 +232,14 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const theirs = join(from, 'home'), mine = cairvioHome(env);
   const namesIn = async (at: string) => (await readdir(at).catch(() => [])).filter((n) => !n.startsWith('.'));
   const partsWere = new Set(await namesIn(join(mine, SHELF))), pluginsWere = new Set(await namesIn(join(mine, 'plugins')));
-  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', SHELF].map(async (at) => (await readdir(join(theirs, at)).catch(() => [])).filter((n) => n !== '.before').map((n) => join(at, n))))).flat();
-  for (const at of [...plugged, 'plugins.json']) if (existsSync(join(theirs, at)) && !existsSync(join(mine, at))) await cp(join(theirs, at), join(mine, at), { recursive: true });
+  const plugged = (await Promise.all(['plugins', 'plugins/.before', 'parts-before', SHELF].map(async (at) => (await namesIn(join(theirs, at))).map((n) => join(at, n))))).flat();
+  // half a part may not lie on the shelf either: all that lies there belongs to one plugin
+  for (const at of plugged) if (!existsSync(join(mine, at))) await whole(join(mine, at), (next) => cp(join(theirs, at), next, { recursive: true }), join(mine, 'plugins', `.${basename(at)}.next`));
   const parts = (await namesIn(join(mine, SHELF))).filter((n) => !partsWere.has(n)).length;
-  const plugins = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)).length;
+  const came = (await namesIn(join(mine, 'plugins'))).filter((n) => n !== 'my-parts' && !pluginsWere.has(n)), plugins = came.length;
+  // a plugin that was only gone here keeps the yes it had on this computer
+  const yes = await readFile(join(mine, 'plugins.json'), 'utf8').then((t) => (JSON.parse(t) as { plugins?: Record<string, { yes?: string }> }).plugins, () => undefined).catch(() => undefined);
+  const off = came.filter((n) => !yes?.[n]?.yes).length;
   await addOwn(join(from, 'app'), data, [...now].filter(([was, to]) => was !== to));
   // these say themselves what came back, because an app without its key can't go over the one on the phone
   const keys = await bringKeys(join(from, 'app', 'apk'), join(data, 'apk'), (p) => { const was = [...now.keys()].filter((w) => plainly(p) === plainly(w) || /^[\\/]/.test(p.slice(w.length)) && plainly(p).startsWith(plainly(w))).sort((a, b) => b.length - a.length)[0]; return was === undefined ? p : p.length === was.length ? now.get(was)! : join(now.get(was)!, ...p.slice(was.length).split(/[\\/]/)); });
@@ -226,12 +247,11 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   const talks = join(dirname(dirname(from)), TALKS);
   for (const [agent, place] of Object.entries(placesOf(env)) as [Agent, string][]) {
     for (const s of sessions) {
-      const was = asFolder(s.project), to = asFolder(now.get(s.project)!);
+      const was = FOLDERS[agent]?.(s.project), to = FOLDERS[agent]?.(now.get(s.project)!);
       for (const f of await talksOf([s], join(talks, agent), agent)) {
-        const at = join(place, agent === 'claude' && f.startsWith(was) ? to + f.slice(was.length) : f);
+        const at = join(place, was && f.startsWith(was) ? to + f.slice(was.length) : f);
         if (existsSync(at)) continue;
-        await mkdir(dirname(at), { recursive: true });
-        await copyFile(join(talks, agent, f), at);
+        await whole(at, (next) => copyFile(join(talks, agent, f), next));
       }
     }
   }
@@ -240,6 +260,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
   says.unshift(back || histories || boards || proofs || parts || plugins || keys.back
     ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins'), keys.back && `the ${keys.back === 1 ? 'key' : 'keys'} of ${count(keys.back, 'Android app', 'Android apps')}`].filter(Boolean).join(', ')}.`
     : 'Nothing was missing here, so nothing changed.');
+  if (off) says.push(`${off === 1 ? 'One plugin' : `${off} plugins`} came back switched off, because you haven’t said yes to ${off === 1 ? 'it' : 'them'} on this computer. You switch ${off === 1 ? 'it' : 'them'} on in Settings, under Plugins.`);
   if (back && !existsSync(talks)) says.push('What was said in the sessions isn’t in this folder. It is in the folder “talks”, beside the one of your computer. Pick the folder that holds both.');
   if (keys.waits.length) says.push(`${keys.waits.join(', ')}: the backup has a key for an Android app, but Cairvio isn’t sure that it belongs to this one. It kept the key. Press “Make an app for Android” in that project, and it asks.`);
   if (keys.two.length) says.push(`${keys.two.join(', ')}: here is another key for the Android app than in the backup. Cairvio keeps both, and nothing changed yet. Press “Make an app for Android” in that project, and it asks which one to use.`);

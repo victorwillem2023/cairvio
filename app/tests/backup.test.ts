@@ -8,9 +8,19 @@ import { backUp, backupsIn, putBack, type Around } from '../src/engine/backup';
 import { Store } from '../src/engine/store';
 import type { SessionInfo } from '../src/shared/types';
 
+/** The file that can't be read to its end: what copies it leaves half of it, and fails. */
+const bad = vi.hoisted(() => ({ file: null as string | null }));
+vi.mock('node:fs/promises', async (real) => {
+  const fs = await real<typeof import('node:fs/promises')>();
+  const fail = () => { throw Object.assign(Error('EIO: i/o error, read'), { code: 'EIO' }); };
+  return { ...fs,
+    copyFile: async (from: string, to: string) => { if (bad.file && from.endsWith(bad.file)) { await fs.writeFile(to, 'ha'); fail(); } await fs.copyFile(from, to); },
+    cp: async (from: string, to: string, o: object) => { await fs.cp(from, to, o); if (bad.file && (await fs.readdir(from, { recursive: true }).catch(() => [] as string[])).some((f) => f.endsWith(bad.file!))) fail(); } };
+});
+
 const program = resolve(__dirname, '../../bin/cairvio.mjs');
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); bad.file = null; });
 const put = (file: string, text: string) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e', OLD = '7c9e6679-7425-40de-944b-e07fc1f90ae7', OTHER = '11111111-1111-4111-8111-111111111111';
 const cairvio = async (cwd: string, args: string[]) => execFileSync(process.execPath, [program, ...args], { cwd, encoding: 'utf8' });
@@ -215,3 +225,75 @@ test('own kinds and what was refused are added to the ones that are here, under 
   expect(now.kinds.map((k: { id: string }) => k.id)).toEqual(['9', '2']);
   expect(now.quiet).toEqual({ [b.project]: { at: 9, names: ['Maps', 'radio'] } });
 }, 60_000);
+
+test('what breaks off halfway leaves nothing behind that counts, so the next time brings it back', async () => {
+  const a = computer(), b = computer(), folder = temp(), at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, CAIRVIO_HOME: join(c.home, '.cairvio') } });
+  const parts = '.cairvio/plugins/my-parts/com.cairvio/parts', talk = `.claude/projects/${a.project.replace(/[^a-z0-9]/gi, '-')}/${ID}.jsonl`;
+  a.store.addSession(session(a.project));
+  put(join(a.home, '.cairvio/plugins/x/plugin.json'), 'x'); put(join(a.home, '.cairvio/plugins/x/skills/bad1'), 'skill');
+  put(join(a.home, parts, 'menu/part.json'), 'part'); put(join(a.home, parts, 'menu/bad2'), 'part');
+  put(join(a.data, 'studio/d1/bad3'), 'drawing'); put(join(a.home, talk), 'said');
+  put(join(b.home, parts, 'card/part.json'), 'mine');
+  await backUp(folder, 'PC a1b2', at(a));
+  const { from } = (await backupsIn(folder))[0]!, back = () => putBack(from, at(b), (k) => b.store.takeBack(k));
+  const files = () => (readdirSync(b.home, { recursive: true }) as string[]).filter((f) => !f.includes('.git')).map((f) => f.replaceAll('\\', '/'));
+  for (const [file, name] of [['bad1', 'plugins/x'], ['bad2', 'parts/menu'], ['bad3', 'studio/d1/bad3'], [`${ID}.jsonl`, `${ID}.jsonl`]] as const) {
+    bad.file = file;
+    await expect(back()).rejects.toThrow('EIO');
+    expect(files().filter((f) => f.endsWith(name) || f.endsWith('.next'))).toEqual([]);
+  }
+  bad.file = null;
+  expect((await back())[0]).toContain('Back: 1 session');
+  expect(readFileSync(join(b.home, parts, 'menu/bad2'), 'utf8')).toBe('part');
+  expect(readFileSync(join(b.data, 'studio/d1/bad3'), 'utf8')).toBe('drawing');
+});
+
+test('a proof page that breaks off halfway is not there', async () => {
+  const a = computer(), folder = temp();
+  put(join(a.project, '.git/cairvio-proof/route.html'), 'whole');
+  await backUp(folder, 'PC a1b2', a.around());
+  renameSync(a.home, `${a.home}-gone`);
+  const b = computer(), { from } = (await backupsIn(folder))[0]!;
+  bad.file = 'route.html';
+  expect(await putBack(from, b.around(), () => ({ sessions: 0 }))).toContain('Not all proof pages of app could be put back.');
+  bad.file = null;
+  expect((await putBack(from, b.around(), () => ({ sessions: 0 })))[0]).toBe('Back: 1 proof page.');
+  expect(readFileSync(join(b.project, '.git/cairvio-proof/route.html'), 'utf8')).toBe('whole');
+});
+
+test('a plugin comes back switched off, until the person says yes on this computer', async () => {
+  const a = computer(), b = computer(), folder = temp(), at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, CAIRVIO_HOME: join(c.home, '.cairvio') } });
+  for (const name of ['x', 'y']) { const p = join(a.home, 'made', name); put(join(p, 'plugin.json'), JSON.stringify({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name, version: '1.0.0', description: 'A test.' })); put(join(p, 'skills/s/SKILL.md'), '---\nname: s\ndescription: A test.\n---\nHi\n'); }
+  const ask = (c: typeof a, ...args: string[]) => c.on(() => cairvio(c.project, ['plugin', ...args]));
+  const list = async (c: typeof a) => JSON.parse(await ask(c, 'list', '--json')) as { name: string; state: string; print: string }[];
+  for (const name of ['x', 'y']) await ask(a, 'add', join(a.home, 'made', name));
+  const [x, y] = await list(a);
+  // the marks of an agent are taken away, as the window does
+  for (const k of ['CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_THREAD_ID', 'CODEX_CI', 'OPENCODE', 'ANTIGRAVITY_AGENT', 'CAIRVIO_AGENT']) vi.stubEnv(k, undefined);
+  await ask(a, 'on', 'x', '--everywhere', '--as', x!.print); await ask(a, 'on', 'y', '--everywhere', '--as', y!.print);
+  expect((await list(a)).map((p) => p.state)).toEqual(['on', 'on']);
+  await backUp(folder, 'PC a1b2', at(a));
+  const { from } = (await backupsIn(folder))[0]!;
+  // a backup of an older Cairvio has the yes in it
+  put(join(from, 'home/plugins.json'), readFileSync(join(a.home, '.cairvio/plugins.json'), 'utf8'));
+  expect(await putBack(from, at(b), () => ({ sessions: 0 }))).toEqual(['Back: 2 plugins.', '2 plugins came back switched off, because you haven’t said yes to them on this computer. You switch them on in Settings, under Plugins.']);
+  expect((await list(b)).map((p) => p.state)).toEqual(['off', 'off']);
+  // the computer it was said on keeps it
+  renameSync(join(a.home, '.cairvio/plugins/x'), join(a.home, 'x-gone'));
+  expect(await putBack(from, at(a), () => ({ sessions: 0 }))).toEqual(['Back: 1 plugin.']);
+  expect((await list(a)).map((p) => p.state)).toEqual(['on', 'on']);
+}, 60_000);
+
+test('it says which conversations can’t come along, and Pi’s follow their project', async () => {
+  const a = computer(), folder = temp(), as = (path: string) => `--${path.replace(/^[\\/]/, '').replace(/[\\/:]/g, '-')}`;
+  const at = (c: typeof a) => ({ ...c.around(), env: { ...c.env, PI_CODING_AGENT_DIR: join(c.home, 'pi') } });
+  const told = (c: typeof a, more: string, id: string) => join(c.home, 'pi/sessions', `${as(c.project)}${more}--`, `2026-12-01T10-00-00-000Z_${id}.jsonl`);
+  a.store.addSession({ ...session(a.project), agent: 'pi', earlier: [{ agent: 'opencode', agentId: 'ses_1' }, { agent: 'pi', agentId: OLD }] });
+  a.store.addSession({ ...session(a.project), id: 's2', agent: 'antigravity', agentId: OTHER, earlier: [{ agent: 'opencode', agentId: 'ses_2' }] });
+  put(told(a, '', ID), 'pi said'); put(told(a, '-in-it', OLD), 'pi said there');
+  expect((await backUp(folder, 'PC a1b2', at(a))).missed.sort()).toEqual(['what was said with Antigravity', 'what was said with OpenCode']);
+  renameSync(a.home, `${a.home}-gone`);
+  const b = computer();
+  await putBack((await backupsIn(folder))[0]!.from, at(b), (k) => b.store.takeBack(k));
+  expect([readFileSync(told(b, '', ID), 'utf8'), readFileSync(told(b, '-in-it', OLD), 'utf8')]).toEqual(['pi said', 'pi said there']);
+});

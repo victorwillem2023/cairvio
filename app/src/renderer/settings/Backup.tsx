@@ -15,7 +15,7 @@ export function Backup() {
   const go = (run: Promise<State | void>) => { setWhy(''); run.then((s) => { if (s) setB(s); }, (e: Error) => setWhy(e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, ''))); };
   return (
     <>
-      <p className="soft">Your code is safe in git. This keeps the rest: your sessions and what was said in them, your drawings, each project’s plans and cards, and the keys of the Android apps you made. Keep the folder to yourself: who has such a key can make an app that passes for yours.</p>
+      <p className="soft">Your code is safe in git. This keeps the rest: your sessions and what was said in them, your drawings, each project’s plans and cards, and the keys of the Android apps you made. Keep the folder to yourself: who has such a key can make an app that passes for yours. What you said with OpenCode or Antigravity isn’t in it: those programs keep that in a store of their own.</p>
       <ul className="lines">
         <Line name="Where it goes" about={b.folder ?? 'Pick a folder on another drive, or one that OneDrive or Dropbox keeps.'}>
           {b.folder && <button className="button quiet" onClick={() => go(cairvio.backup.off())}>Stop</button>}

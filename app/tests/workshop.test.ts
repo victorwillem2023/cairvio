@@ -160,7 +160,7 @@ describe('a talk beside the open app', () => {
     const s = new Session({ id: 'a', project: '/p', title: 't', state: 'quiet', stages: [], updated: 0, beside: { folder: own, topic: 'live-a' } }, tools);
     s.say('rounder', [], false, ['/n/done.json']);
     await vi.waitFor(() => expect(seen).not.toBeNull());
-    expect(seen).toMatchObject({ cwd: own, extra: ['mcp__cairvio__look'] });
+    expect(seen).toMatchObject({ cwd: own, extra: expect.arrayContaining(['mcp__cairvio__look']) });
     expect(seen!.words).toContain('/n/done.json');
     expect(s.topic).toBe('live-a');
     // once the work is on main its folder is gone, and the talk goes on in the project

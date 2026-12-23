@@ -150,7 +150,7 @@ export class Studio {
   private async round(id: string, asked: string, three: boolean, from?: Sheet, notes: Note[] = [], version?: string, stop = new AbortController(), more?: { called: string; request: string; said: Asked[] }) {
     this.busy.set(id, stop);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
-    const round: Round = { id: randomUUID(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more ? { request: more.request } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
+    const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more ? { request: more.request } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' }, cant = '';
@@ -239,7 +239,7 @@ export class Studio {
     const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);
     this.before.set(version, stack);
     this.write(id, this.named(id, version), next);
-    this.change(id, version, (v) => ({ ...v, back: stack.length }));
+    this.change(id, version, (v) => ({ ...v, back: stack.length, hand: { at: Date.now(), times: (v.hand?.times ?? 0) + 1 } }));
   }
   undo(id: string, version: string) {
     this.version(id, version);
@@ -247,7 +247,7 @@ export class Studio {
     const was = stack.pop();
     if (was === undefined) return;
     this.write(id, this.named(id, version), keepLast(this.get(id).shape, was, readFileSync(this.file(id, version), 'utf8')));
-    this.change(id, version, (v) => ({ ...v, back: stack.length, stamp: v.stamp + 1 }));
+    this.change(id, version, ({ hand, ...v }) => ({ ...v, back: stack.length, stamp: v.stamp + 1, ...(hand && hand.times > 1 ? { hand: { ...hand, times: hand.times - 1 } } : {}) }));
   }
   private change(id: string, version: string, how: (v: Version) => Version) {
     const d = this.get(id);

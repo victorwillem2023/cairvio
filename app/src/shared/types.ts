@@ -18,6 +18,8 @@ export interface Step {
   label: string;
   detail?: string;
   state: 'busy' | 'ok' | 'failed';
+  /** What the person said when it asked for this step. */
+  said?: 'yes' | 'always' | 'no';
   output?: string;
   /** A changed file, as lines that start with + or -. */
   patch?: string;
@@ -368,7 +370,7 @@ export interface OwnKind { id: string; name: string; gives: string; holds: strin
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
 export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
-export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number }
+export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number; /** When the person last changed it by hand, and how often. */ hand?: { at: number; times: number } }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels; in video and music the track, from and to in seconds, and the clip when it is a whole one. */
 export interface Note { id: string; version: string; part: string; at: number[]; text: string; like?: Like }
 /**
@@ -379,7 +381,7 @@ export interface Like { file: string; name: string; take: string[]; measured: st
 /** Something from a scene that is kept, to use again in any scene. The scene holds only that one thing, or a ball that wears the material. */
 export interface KeptPiece { id: string; name: string; what: 'thing' | 'material'; at: number; scene: Scene }
 /** `from`: the version it goes on from. */
-export interface Round { id: string; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
+export interface Round { id: string; /** When it was asked for. */ at?: number; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
 /** `part`: what they pointed at. `shown`: what to take over from the example they showed, and what was measured in it. */
 export interface Asked { text: string; part?: string; shown?: string }
 /** What the person likes, over all their projects. It stays on this computer. */
@@ -427,6 +429,22 @@ export interface Service { value: string; name: string; newPage: string; address
 export interface CodePlace { address?: string; cards: 'cairvio' | 'github' }
 /** The same as it is now. `cards`: null when nobody chose yet. */
 export interface PlaceNow { code: { value: string; name: string; address?: string }; cards: CodePlace['cards'] | null }
+/** Something the person said or did in the start of a project. `round`: what was drawn for it. */
+export interface Did {
+  id: string;
+  at: number;
+  kind: 'words' | 'answer' | 'brief' | 'asked' | 'others' | 'picked' | 'yes';
+  text: string;
+  /** The question or the line of the brief it changed, and what stood there. */
+  about?: string;
+  was?: string;
+  round?: string;
+  version?: string;
+  /** It is about the looks, so every later three hear it too. */
+  look?: true;
+  /** It was asked again together with what came next. */
+  joined?: true;
+}
 export interface Start {
   id: string;
   at: number;
@@ -444,6 +462,8 @@ export interface Start {
   drawing?: string;
   /** What the person said about the looks. */
   look?: string;
+  /** What they said and did so far, oldest first. */
+  past?: Did[];
   /** The look the person picked. `asked`: the rounds with what they then asked to change, on the page of the project. */
   picked?: { version: string; asked?: string[] };
   taste?: Taste;
@@ -576,6 +596,8 @@ export interface SessionInfo {
   title: string;
   /** What buttons sent that is written for the agent, so it is shown in everyday words. Left out: made before this was kept. */
   pressed?: string[];
+  /** What the person answered when it asked for a step, by that step. */
+  answered?: Record<string, 'yes' | 'always' | 'no'>;
   /** Marks of what the person typed themselves, so only that can count as something they like. */
   typed?: string[];
   card?: number;

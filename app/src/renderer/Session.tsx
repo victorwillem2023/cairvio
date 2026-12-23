@@ -194,12 +194,15 @@ function Row({ session, item, last, busy, agent, other, view }: { view?: Session
 function Work({ steps, open }: { steps: Step[]; open: boolean }) {
   const [shown, setShown] = useState(false);
   const busy = steps.find((s) => s.state === 'busy');
-  const failed = steps.filter((s) => s.state === 'failed').length;
+  // a step that got a no didn't fail: the person decided that
+  const failed = steps.filter((s) => s.state === 'failed' && s.said !== 'no').length;
+  const yes = steps.filter((s) => s.said === 'yes' || s.said === 'always').length, no = steps.filter((s) => s.said === 'no').length;
   return (
     <li className="work">
       <button aria-expanded={shown} onClick={() => setShown(!shown)}>
         <span className="tiles" aria-hidden="true">{[...new Set(steps.map((s) => s.kind))].slice(0, 5).map((k) => <Icon key={k} name={k} size={14} />)}</span>
         <span className="name">{open && busy ? busy.label : summary(steps)}</span>
+        {(yes > 0 || no > 0) && <span className="soft">{[yes && `you allowed ${yes}`, no && `you said no to ${no}`].filter(Boolean).join(', ')}</span>}
         {failed > 0 && <span className="red">{failed} didn’t work</span>}
         <span className={shown ? 'flip' : ''}><Icon name="down" size={14} /></span>
       </button>
@@ -208,11 +211,12 @@ function Work({ steps, open }: { steps: Step[]; open: boolean }) {
   );
 }
 
+const SAID = { yes: 'you said yes', always: 'you said yes, and don’t ask again', no: 'you said no' };
 function StepRow({ step }: { step: Step }) {
   const more = step.detail || step.output || step.patch;
   const line = (
-    <><Icon name={step.kind} size={14} /><span className="name">{step.label}{step.inner ? <span className="soft"> · {step.inner} steps</span> : null}</span>
-      {step.state === 'busy' ? <span className="spin" /> : step.state === 'failed' ? <span className="red">Didn’t work</span> : <span className="green"><Icon name="ok" size={13} /></span>}</>
+    <><Icon name={step.kind} size={14} /><span className="name">{step.label}{step.inner ? <span className="soft"> · {step.inner} steps</span> : null}{step.said && <span className="soft"> · {SAID[step.said]}</span>}</span>
+      {step.state === 'busy' ? <span className="spin" /> : step.said === 'no' ? null : step.state === 'failed' ? <span className="red">Didn’t work</span> : <span className="green"><Icon name="ok" size={13} /></span>}</>
   );
   return <li>{more ? <details><summary>{line}</summary>{step.patch ? <Diff patch={step.patch} /> : <pre>{[step.detail, step.output].filter(Boolean).join('\n\n')}</pre>}</details> : <div>{line}</div>}</li>;
 }

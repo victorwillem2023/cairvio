@@ -75,7 +75,7 @@ export function ProjectPage({ project, start, places, onPlace }: { project: Proj
   const seen = BEHIND.filter((p) => places.includes(p) && tiles[p] !== null);
   return (
     <main className="main">
-      <header className="top"><h1>Project</h1></header>
+      <header className="top"><h1>Project</h1>{start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}</header>
       <div className="scroll"><div className="column wide">
         {seen.length ? (
           <ul className="glance">{seen.map((p) => (

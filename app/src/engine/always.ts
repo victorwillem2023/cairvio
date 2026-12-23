@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { rewriteJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 
 /**
- * What the person allowed for good with "Yes, and don't ask again". Claude keeps it in the project, in a file that only counts on
- * this computer, and reads it again as soon as it changes: what is taken back here asks again in the same session.
+ * What the person allowed for good with "Yes, and don't ask again". Claude keeps it in the project itself, also for a session that
+ * works in a folder of its own, in a file that only counts on this computer, and reads it again as soon as it changes: what is taken back here asks again in the same session.
  */
 const file = (folder: string) => join(folder, '.claude', 'settings.local.json');
 type Kept = { permissions?: { allow?: unknown } & Record<string, unknown> } & Record<string, unknown>;

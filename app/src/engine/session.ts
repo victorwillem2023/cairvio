@@ -158,7 +158,9 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 }
 
 interface Run { inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null }
-interface Pending {
+/** So many answers about steps stay with a session. */
+const MOST_ANSWERED = 300;
+interface Pending { /** The step it is for. */ step?: string;
   tool: string;
   input: Record<string, unknown>;
   suggestions?: Parameters<CanUseTool>[2]['suggestions'];
@@ -280,9 +282,10 @@ export class Session {
 
   /** The timeline as the person reads it: what a button said to the agent stands there in everyday words, and what they typed stays theirs. */
   private inWords(): Item[] {
-    const { pressed } = this.info;
+    const { pressed, answered } = this.info;
     const first = this.t.items.findIndex((it) => it.kind === 'you');
     return this.t.items.map((it, i) => {
+      if (it.kind === 'work' && answered && it.steps.some((s) => answered[s.id])) return { ...it, steps: it.steps.map((s) => (answered[s.id] ? { ...s, said: answered[s.id]! } : s)) };
       if (it.kind !== 'you' || !(pressed?.includes(oneLine(it.text)) || it.text === CAUSE || (!pressed && i === first && it.text.startsWith('/')))) return it;
       return { ...it, shown: buttonSaid(it.text) };
     });
@@ -1594,7 +1597,7 @@ export class Session {
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     return new Promise((settle) => {
-      const p: Pending = { tool, input, settle, answers: {}, question: this.questionFor(tool, input, Boolean(always?.length), 0, this.tools.asks?.() ? undefined : o.decisionReason), ...(always ? { suggestions: always } : {}) };
+      const p: Pending = { tool, input, step: o.toolUseID, settle, answers: {}, question: this.questionFor(tool, input, Boolean(always?.length), 0, this.tools.asks?.() ? undefined : o.decisionReason), ...(always ? { suggestions: always } : {}) };
       this.pending.push(p);
       o.signal.addEventListener('abort', () => {
         if (!this.pending.includes(p)) return;
@@ -1643,6 +1646,7 @@ export class Session {
       return;
     }
     const key = keys[0];
+    if (q.kind === 'allow' && p.step && (key === 'yes' || key === 'always' || key === 'no')) this.info.answered = Object.fromEntries([...Object.entries(this.info.answered ?? {}), [p.step, key]].slice(-MOST_ANSWERED));
     if (key === 'no') this.finish(p, { behavior: 'deny', message: q.kind === 'plan' ? 'Not yet. Ask what should change in the plan.' : 'The person said no. Ask what they want instead, and do not try another way to do the same.' });
     else if (key === 'always') this.finish(p, { behavior: 'allow', updatedInput: p.input, ...(p.suggestions ? { updatedPermissions: p.suggestions } : {}) });
     else if (key === 'yes') this.finish(p, { behavior: 'allow', updatedInput: p.input });

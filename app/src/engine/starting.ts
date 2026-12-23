@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { saidBefore } from '../shared/story';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { Brief, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
+import type { Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { git } from './changes';
 import { putStopPoints } from './computer';
@@ -230,6 +231,9 @@ interface Tools {
 
 const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
+/** So many things the person said and did stay with a start. */
+const MOST_KEPT = 500;
+
 /** The projects that are being started. Until the person says yes to how it fits together, nothing of one is anywhere but here. */
 export class Starts {
   private all: Start[] = [];
@@ -271,7 +275,9 @@ export class Starts {
     const s = this.get(id);
     if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
     const b = corrected(s.brief, to);
-    if (b) this.set(id, { brief: b });
+    if (!b) return;
+    for (const k of ['for', 'good', 'not'] as const) if (s.brief && s.brief[k] !== b[k]) this.did(id, { kind: 'brief', about: k, text: b[k], was: s.brief[k] });
+    this.set(id, { brief: b });
   }
   private once(key: string, run: () => Promise<void>): Promise<void> {
     const asked = this.thinking.get(key) ?? run().finally(() => this.thinking.delete(key));
@@ -284,22 +290,53 @@ export class Starts {
     if (s.path) throw Error('The project is made already. Say in a session what should be different.');
     const known = QUESTIONS.find((x) => x.id === q);
     if (!known) throw Error('This isn’t one of the questions.');
-    const { [q]: _old, ...others } = s.answers;
+    const { [q]: old, ...others } = s.answers;
     const said = typeof answer === 'string' ? answer.trim().slice(0, 120) : '';
     if (said && known.choices.length && said !== UNSURE && !known.choices.some(([k]) => k === said)) throw Error('This isn’t one of the choices.');
+    // an answer is taken away first and then given again: together that is one change
+    const key = `${id} ${q}`, was = old ?? this.taken.get(key);
+    if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
     this.set(id, { answers: said ? { ...others, [q]: said } : others });
   }
 
+  /** Notes something with what was said earlier. */
+  private mark(id: string, which: (p: Did) => boolean, more: Partial<Did>) { this.set(id, { past: (this.get(id).past ?? []).map((p) => (which(p) ? { ...p, ...more } : p)) }); }
+  private readonly taken = new Map<string, string>();
+  /** Words from before this history stand in one text: they get their place above the looks that were drawn last then. */
+  private old(id: string) {
+    const s = this.get(id), before = saidBefore(s);
+    if (!before) return;
+    const round = s.drawing ? this.tools.draw.get(s.drawing).rounds.findLast((r) => r.three && !r.from)?.id : undefined;
+    this.set(id, { past: [{ id: randomUUID(), at: 0, kind: 'asked', text: before, look: true, ...(round ? { round } : {}) }] });
+  }
+  /** Keeps what the person said or did, under what was there. */
+  private did(id: string, what: Omit<Did, 'id' | 'at'>): string {
+    this.old(id);
+    const one: Did = { id: randomUUID(), at: Date.now(), ...what };
+    this.set(id, { past: [...(this.get(id).past ?? []), one].slice(-MOST_KEPT) });
+    return one.id;
+  }
+  /** What is being drawn now is for this. */
+  private for(id: string, did: string) {
+    const { drawing, past } = this.get(id), round = drawing && this.tools.draw.get(drawing).rounds.at(-1)?.id;
+    if (round) this.set(id, { past: (past ?? []).map((p) => (p.id === did ? { ...p, round } : p)) });
+  }
   private readonly saying = new Map<string, Promise<void>>();
   /** Words along the way. Before it is made they belong to the idea; after that they are about the look that was picked, or about all three. */
   say(id: string, text: string): Promise<void> {
     // one after the other, so the second hears what became of the first
-    const mine = (this.saying.get(id) ?? Promise.resolve()).then(() => this.hear(id, text));
+    // it stands on the page the moment it is sent, also behind another one that is still being heard
+    const s = this.all.find((x) => x.id === id), more = String(text).trim();
+    const did = s?.path && !s.taste && !s.doing && more && more.length <= 4000 ? this.did(id, { kind: 'asked', text: more }) : undefined;
+    const mine = (this.saying.get(id) ?? Promise.resolve()).then(() => this.hear(id, text, did)).catch((e: unknown) => {
+      if (did && this.all.some((x) => x.id === id)) this.set(id, { past: (this.get(id).past ?? []).filter((p) => p.id !== did) });
+      throw e;
+    });
     const over = mine.catch(() => undefined).then(() => { if (this.saying.get(id) === over) this.saying.delete(id); });
     this.saying.set(id, over);
     return mine;
   }
-  private async hear(id: string, text: string) {
+  private async hear(id: string, text: string, kept?: string) {
     const more = String(text).trim();
     if (!more) throw Error('Say something first.');
     const free = () => {
@@ -311,12 +348,15 @@ export class Starts {
     const longer = (was: string | undefined) => { const all = was ? `${was}\n${more}` : more; if (all.length > 4000) throw Error('That is more than fits here. Say it shorter.'); return all; };
     const s = free();
     if (!s.path) {
-      this.set(id, { words: longer(s.words) });
+      const words = longer(s.words);
+      this.did(id, { kind: 'words', text: more });
+      this.set(id, { words });
       // ideas for what it does first came from the old words
       if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
       return;
     }
     longer(s.look);
+    const did = kept ?? this.did(id, { kind: 'asked', text: more });
     const going = s.drawing ? this.tools.draw.get(s.drawing) : undefined;
     const change = going?.state === 'drawing' ? going.rounds.at(-1) : undefined;
     if (s.drawing) await this.tools.draw.halt(s.drawing);
@@ -326,13 +366,16 @@ export class Starts {
       // a change that was stopped before anything of it was drawn is asked for again, with the new words
       const lost = change && !change.three && change.from === picked.id && !this.tools.draw.get(now.drawing).rounds.some((r) => r.id === change.id);
       await this.tools.draw.change(now.drawing, picked.id, lost ? `${change.asked}\n${more}` : more);
+      if (lost) this.mark(id, (p) => p.round === change.id, { joined: true });
+      this.for(id, did);
       const round = this.tools.draw.get(now.drawing).rounds.at(-1), since = this.all.find((x) => x.id === id)?.picked;
       // unless another look was picked just now
       if (round?.from === picked.id && since && since.version === now.picked!.version) this.set(id, { picked: { ...since, asked: [...(since.asked ?? []), round.id] } });
       return;
     }
+    this.mark(id, (p) => p.id === did, { look: true });
     this.set(id, { look: longer(now.look) });
-    this.looks(id);
+    this.looks(id, '', did);
   }
 
   async make(id: string, name: string, parent: string, place?: CodePlace) {
@@ -356,17 +399,26 @@ export class Starts {
     });
   }
 
-  looks(id: string, why = '') {
-    const s = this.get(id);
+  /** `did`: the words these are for, when they were typed on the page. */
+  looks(id: string, why = '', did?: string) {
+    let s = this.get(id);
     if (!s.path || s.taste) throw Error('The look is chosen already.');
-    const { picked: _picked, ...rest } = s;
     const wrong = why.trim().slice(0, 1000);
+    let more = false;
+    this.old(id);
+    s = this.get(id);
     if (s.drawing) {
       const before = this.tools.draw.get(s.drawing);
+      more = before.rounds.some((r) => r.three && r.versions.length > 0);
       this.tools.draw.others(s.drawing, `${drawWords(s)}${wrong ? `\n\nWhat was wrong with the looks so far: ${wrong}` : ''}`);
       this.tools.likes?.turnedDown(before, wrong);
     }
-    this.put(id, { ...rest, ...(s.drawing ? {} : { drawing: this.tools.draw.make(s.path, drawWords(s)) }) });
+    // before anything was drawn there is nothing they want others of
+    const mine = did ?? (wrong || more ? this.did(id, { kind: 'others', text: wrong }) : undefined);
+    s = this.get(id);
+    const { picked: _picked, ...rest } = s;
+    this.put(id, { ...rest, ...(s.drawing ? {} : { drawing: this.tools.draw.make(s.path!, drawWords(s)) }) });
+    if (mine) this.for(id, mine);
   }
   pick(id: string, version: string) {
     const s = this.get(id);
@@ -375,6 +427,7 @@ export class Starts {
     if (!d.rounds.some((r) => r.versions.some((v) => v.id === version))) return;
     // picking it again takes away what was changed in it; a change that is still being drawn stays asked for
     const asked = d.rounds.filter((r) => r.from === version && !r.versions.length && s.picked?.asked?.includes(r.id)).map((r) => r.id);
+    if (chosen(s, d)?.id !== version) this.did(id, { kind: 'picked', text: '', version });
     this.set(id, { picked: { version, ...(asked.length ? { asked } : {}) } });
   }
 
@@ -400,6 +453,7 @@ export class Starts {
       const taste = tasteOf(html, v);
       await this.tools.maker.keep(now, { 'docs/STYLE.md': stylePage(now, taste, new Date().toISOString().slice(0, 10)), 'docs/design/first-screen.html': html, 'docs/PRODUCT.md': productPage(now) }, `The look: ${v.name}`);
       this.tools.likes?.picked(this.tools.draw.get(s.drawing!), v.id);
+      this.did(id, { kind: 'yes', text: '', version: v.id });
       this.set(id, { taste });
     });
   }

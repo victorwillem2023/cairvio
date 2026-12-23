@@ -9,6 +9,7 @@ import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-st
 import { maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
+import { answersChanged, storyOf, wordsOf } from '../src/shared/story';
 import { answerOf, changesOf, chosen, folderFor, isGodotIdea, nextQuestion, piecesOf } from '../src/shared/starting';
 import type { CodePlace, Drawing, Start } from '../src/shared/types';
 
@@ -319,3 +320,74 @@ test('words said quickly after each other are all heard, and a pick in between c
   await vi.waitFor(() => expect(d().state).toBe('ready'));
   expect(chosen(all.get(id), d())!.id).toBe(d().rounds.at(-1)!.versions[0]!.id);
 });
+
+test('a new request comes under what was there, with its looks under it, and nothing goes away', async () => {
+  const { all, dir, studio } = starts();
+  const id = all.begin('An app for dinners');
+  await vi.waitFor(() => expect(all.get(id).wishes).not.toBeNull());
+  await all.say(id, 'for the whole week');
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  all.answer(id, 'where', null);
+  all.answer(id, 'where', 'both');
+  expect(wordsOf(all.get(id))).toEqual(['An app for dinners', 'for the whole week']);
+  expect(answersChanged(all.get(id)).map((x) => x.text)).toEqual(['Where do you use it most? You changed “On a phone” to “Both”']);
+  await all.make(id, 'Dinners', dir);
+  const d = () => studio.get(all.get(id).drawing!), ready = () => vi.waitFor(() => expect(d().state).toBe('ready'));
+  await ready();
+  const first = d().rounds[0]!;
+  const beats = () => storyOf(all.get(id), d()).map((b) => (b.kind === 'said' || b.kind === 'did' ? `${b.kind}: ${b.text}${b.kind === 'said' && b.lost ? ` (${b.lost})` : ''}` : `${b.kind} ${d().rounds.indexOf(b.round)}`));
+  const asked = all.say(id, 'with the sockets on it');
+  // it stands there the moment it is sent
+  expect(beats()).toEqual(['looks 0', 'said: with the sockets on it']);
+  await asked;
+  await ready();
+  expect(beats()).toEqual(['looks 0', 'said: with the sockets on it', 'looks 1']);
+  // one of the first three can still be picked, and changed
+  all.pick(id, first.versions[0]!.id);
+  await all.say(id, 'make the floor lava');
+  await ready();
+  all.looks(id, 'too dark');
+  await ready();
+  const name = first.versions[0]!.name;
+  expect(beats()).toEqual(['looks 0', 'said: with the sockets on it', 'looks 1', `did: You picked ${name}`, 'said: make the floor lava', 'change 2', 'said: too dark', 'looks 3']);
+  expect(d().rounds[0]).toEqual(first);
+  // two quick ones both stand there at once, and one that was stopped before anything was drawn says what became of it
+  const one = all.say(id, 'more blue'), two = all.say(id, 'and rounder');
+  expect(beats().slice(-2)).toEqual(['said: more blue', 'said: and rounder']);
+  await Promise.all([one, two]);
+  await ready();
+  expect(beats().slice(-3)).toEqual(['said: more blue (Taken along with what you said next)', 'said: and rounder', 'looks 4']);
+  // a word that can't be sent now goes back to the box, and doesn't stand here twice
+  const had = all.get(id).past!.length;
+  await expect(all.say(id, 'x'.repeat(4001))).rejects.toThrow('more than fits');
+  expect(all.get(id).past).toHaveLength(had);
+});
+
+test('a start from before the history shows what was said, and a request without a drawing says so', () => {
+  const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
+  const d = { id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'ready' as const, notes: [], rounds: [{ id: '1', asked: 'Three looks', three: true, versions: [v('a')] }, { id: '2', asked: 'lava', three: false, from: 'a', versions: [{ ...v('b'), hand: { at: 50, times: 2 } }] }, { id: '3', asked: 'Three other looks', three: true, versions: [v('c')] }] };
+  const says = (s: Start) => storyOf(s, d).map((b) => (b.kind === 'said' || b.kind === 'did' ? b.text + (b.kind === 'said' && b.lost ? ` / ${b.lost}` : '') : `${b.kind} ${b.round.id}`));
+  expect(says(about(ALL, { look: 'my sockets' }))).toEqual(['looks 1', 'lava', 'change 2', 'my sockets', 'looks 3', 'You changed b, with “lava” by hand, 2 times']);
+  const past = [{ id: 'x', at: 60, kind: 'asked' as const, text: 'blue', round: 'gone' }, { id: 'y', at: 70, kind: 'asked' as const, text: 'green', round: 'gone too' }];
+  expect(says(about(ALL, { past })).slice(-2)).toEqual(['blue / Nothing was drawn for this', 'green / Nothing was drawn for this']);
+  expect(says(about(ALL, { past: [{ ...past[0]!, joined: true }, past[1]!] })).slice(-2)[0]).toBe('blue / Taken along with what you said next');
+  // typed while the first three were on their way: it stands above them
+  expect(storyOf(about(ALL, { look: 'my sockets' }), { ...d, rounds: d.rounds.slice(0, 1) }).map((b) => b.kind)).toEqual(['said', 'looks']);
+});
+
+test('what was said before the history keeps its place when they ask for others', async () => {
+  const { all, dir, studio, file, tools } = starts();
+  const id = all.begin('An app for dinners');
+  await vi.waitFor(() => expect(all.get(id).wishes).not.toBeNull());
+  for (const [q, a] of Object.entries(ALL)) all.answer(id, q as 'who', a);
+  await all.make(id, 'Dinners', dir);
+  const d = () => studio.get(all.get(id).drawing!), ready = () => vi.waitFor(() => expect(d().state).toBe('ready'));
+  await ready();
+  await all.say(id, 'my sockets');
+  await ready();
+  // as the version before this one kept it
+  writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ past: _past, ...s }) => s)));
+  const again = new Starts(file, tools);
+  again.looks(id);
+  await ready();
+  expect(storyOf(again.get(id), d()).map((b) => ('text' in b ? b.text : b.kind))).toEqual(['looks', 'my sockets', 'looks', 'You asked for three other looks', 'looks']);});

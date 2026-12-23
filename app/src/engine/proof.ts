@@ -5,6 +5,7 @@ import { PICTURES, proofFiles } from '../../../payload/workflow/tools/lib/proof.
 import { secretsIn } from '../../../payload/workflow/tools/lib/secrets.mjs';
 import type { Changes, Check, Example, PromiseRow, SessionView, Shown, TryTest, VerdictLine } from '../shared/types';
 import { git } from './changes';
+import { guardWords } from './guards';
 
 /** What stands on the proof page of a change. Everything in it was found by Cairvio; what nobody could check says so. */
 export interface Proof {
@@ -21,12 +22,14 @@ export interface Proof {
 
 /** The proof of work that is handed over. Null while the agent works, or while its promises, examples or films are being made. What is still being measured says so. */
 export function proofOf(v: SessionView): Proof | null {
-  if (!v.verdict || v.verdict.state === 'busy' || !v.changes?.length || v.promised?.now || v.replayed === 'busy' || v.trying?.now) return null;
+  // whether the tests notice broken code comes later, and a quick yes doesn't wait for it
+  const lines = v.verdict?.lines.filter((l) => !(l.id === 'guards' && l.tone === 'busy')) ?? [];
+  if (!v.verdict || (v.verdict.state === 'busy' && (lines.length === v.verdict.lines.length || lines.some((l) => l.tone === 'busy'))) || !v.changes?.length || v.promised?.now || v.replayed === 'busy' || v.trying?.now) return null;
   const checks = v.items.findLast((it) => it.kind === 'checks');
   return {
     title: v.title, changes: v.changes.map(({ topic, tree, code, tests }) => ({ topic, tree, ...(code === undefined ? {} : { code }), ...(tests === undefined ? {} : { tests }) })),
     promises: v.promised?.rows ?? [], examples: v.replayed?.list ?? [], checks: checks?.kind === 'checks' ? checks.checks : [],
-    stale: v.verdict.stale === true, lines: v.verdict.lines, tests: v.trying?.tests ?? [],
+    stale: v.verdict.stale === true, lines, tests: v.trying?.tests ?? [],
   };
 }
 
@@ -52,7 +55,7 @@ const RUN = { good: ['good', 'It worked'], bad: ['look', 'It went wrong'], stuck
 const RAN = { agreed: ['good', 'As agreed'], same: ['good', 'The same as before'], else: ['look', 'Not what was agreed'], also: ['look', 'Changed, and nobody asked for it'], unknown: ['open', 'Couldn’t be checked'] } as const;
 
 const mark = ([tone, say]: readonly [string, string]) => `<b class="${tone}">${say}</b>`;
-const shown = (p: Shown) => (p.by === 'code' ? `Read in the code: ${safe(p.where)}` : p.by === 'test' ? `Test: “${safe(p.name)}”` : p.by === 'film' ? `Tried in the app: ${safe(p.of.name)}` : `Ran it: ${safe(p.input)} gives ${safe(p.after)}`);
+const shown = (p: Shown) => (p.by === 'code' ? `Read in the code: ${safe(p.where)}` : p.by === 'test' ? `Test: “${safe(p.name)}”${p.guard ? `. ${safe(guardWords(p))}` : ''}` : p.by === 'film' ? `Tried in the app: ${safe(p.of.name)}` : `Ran it: ${safe(p.input)} gives ${safe(p.after)}`);
 const part = (name: string, body: string) => (body ? `<section><h2>${name}</h2>${body}</section>` : '');
 
 function ranRow({ input, ran, choice }: Example): string {

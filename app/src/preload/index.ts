@@ -196,6 +196,7 @@ const api: Api = {
     stopTry: () => ipcRenderer.invoke('app-try-stop'),
     film: (id, test) => ipcRenderer.invoke('app-film', id, test),
     fixTry: (id, test) => ipcRenderer.invoke('app-try-fix', id, test),
+    stronger: (id, promise) => ipcRenderer.invoke('app-stronger', id, promise),
     example: (id, n, choice) => ipcRenderer.invoke('app-example', id, n, choice),
     onState: on('app'),
   },

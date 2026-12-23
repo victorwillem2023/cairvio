@@ -1,5 +1,6 @@
 import { NAMES } from '../shared/agents';
-import type { Agent, Effect, Intent, Item, Point, Remark, TryTest, Verdict, VerdictLine } from '../shared/types';
+import { guardLine } from './guards';
+import type { Agent, Effect, Guarded, Intent, Item, Point, Remark, TryTest, Verdict, VerdictLine } from '../shared/types';
 
 /** What is known about the change as it is now. What nobody measured is left out, so the verdict never claims more than there is proof of. */
 export interface Known {
@@ -19,6 +20,8 @@ export interface Known {
   /** The code changed after that review. */
   outdated?: boolean;
   second?: { by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] };
+  /** What came of breaking the promises in a copy. */
+  guards?: Guarded | 'busy' | undefined;
   /** What was tried in the running app. */
   tries?: TryTest[];
   /** What it reaches that main doesn't, and whether the person allowed it. */
@@ -125,7 +128,7 @@ function eyes(k: Known): VerdictLine[] {
 
 /** Everything that is known about a change, as one answer: can I say yes to this? */
 export function verdict(k: Known): Verdict {
-  const lines = [...asked(k), ...checked(k), ...shape(k), ...grow(k), ...fast(k), ...tests(k), ...tried(k), ...(k.reach ?? []), ...eyes(k)];
+  const lines = [...asked(k), ...checked(k), ...shape(k), ...grow(k), ...fast(k), ...tests(k), ...guardLine(k.guards), ...tried(k), ...(k.reach ?? []), ...eyes(k)];
   const look = lines.filter((l) => l.tone === 'look').length;
   return { state: look ? 'look' : lines.some((l) => l.tone === 'busy') ? 'busy' : 'good', look, lines, ...(k.checks && !k.fresh ? { stale: true as const } : {}) };
 }

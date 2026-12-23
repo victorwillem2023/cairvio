@@ -1,16 +1,17 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Effect, Guarded, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong } from './pointed';
+import { withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWeak, withWrong } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen } from './promises';
 import { CHANGED, pointsOf } from './ways';
 import { FIX } from './second';
+import { ofChange, STRONGER, watchedIn, type Watched } from './guards';
 import { FIX_TRY, triedAgain } from './trying';
 import { again, FIX_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
 import type { Pair } from './replay';
@@ -63,6 +64,8 @@ export interface Tools {
     sort: (project: string, topic: string, session: string, found: Found[]) => Promise<{ list: Reuse['list']; read: boolean }>;
     refuse: (project: string, list: Reuse['list']) => void; kept: (project: string, topic: string) => Promise<NonNullable<Reuse['kept']>>;
   };
+  /** Breaks each promise in a copy, and looks whether its test notices. */
+  guard?: (project: string, changes: Changes, list: Watched[]) => Promise<Guarded>;
   /** Measures what the change did to the shape of the code; null when it touched none of the app. */
   weigh?: (project: string, changes: Changes) => Promise<Effect | null>;
   /** Builds the app and times its pages, when Cairvio says that is due. It can take minutes. */
@@ -178,6 +181,8 @@ export class Session {
   private counted = 0;
   /** The code that examples are being run on. */
   private replaying = '';
+  /** The code that is being broken in a copy. */
+  private guarding = '';
   private tryNow: { test: number; step: number } | null = null;
   private weighing = false;
   /** The code whose pages are being timed. */
@@ -574,6 +579,7 @@ export class Session {
     const first = this.promise();
     if (first) await first;
     void this.compare();
+    void this.guard();
     void this.propose();
     void this.replay();
     void this.reuse();
@@ -631,7 +637,7 @@ export class Session {
       ...intentOf(this.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.spiking ? undefined : 'none', compared),
       ...(this.blind.size ? { intent: 'blind' as const } : {}),
       ...(checks ? { checks: checks.checks } : {}), passed: this.t.stages.includes('check'), fresh: this.checkedNow,
-      tries: this.tests, reach: reachLine(this.nowReach(), this.info.heeded ?? []), effects: this.nowEffects(), unseen: unseen(this.promised), measuring: this.weighing, timing: this.timing !== '' && this.timing === this.changeKey(), tidied: this.info.tidied === true,
+      guards: this.guarded, tries: this.tests, reach: reachLine(this.nowReach(), this.info.heeded ?? []), effects: this.nowEffects(), unseen: unseen(this.promised), measuring: this.weighing, timing: this.timing !== '' && this.timing === this.changeKey(), tidied: this.info.tidied === true,
       ...(review ? { rounds: review.rounds, outdated: proven?.review ? proven.review !== this.changeKey() : !this.t.reviewed } : {}),
       ...(second && (second.state === 'reading' || this.info.second?.key === this.lookedKey()) ? { second } : {}),
     }), this.replayed);
@@ -667,6 +673,9 @@ export class Session {
   /** Whether the last checks were about the code as it is now. A command can change code too, and only its tree tells. */
   private get checkedNow() { const { proven } = this.info; return proven?.checks ? proven.checks === this.lookedKey() : this.t.fresh; }
 
+  /** The project's tests ran on the code as it is now, and passed. */
+  private get testsPassed() { const last = this.t.items.findLast((it) => it.kind === 'checks'); return this.checkedNow && last?.kind === 'checks' && last.checks.some((c) => c.name === 'tests' && c.state === 'ok'); }
+
   /** Checks or a review just ended: remembers which code they were about, because a command can change code without the timeline seeing an edit. */
   private async prove(before: Timeline) {
     const last = (t: Timeline, kind: 'checks' | 'review') => t.items.findLast((it) => it.kind === kind);
@@ -682,6 +691,7 @@ export class Session {
     if (this.t.edits !== edits) return;
     for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: kind === 'checks' ? this.lookedKey(now) : this.changeKey(now) };
     this.touch();
+    void this.guard();
   }
 
   private get planned() { return this.t.stages.includes('plan') || this.t.stages.includes('build') || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
@@ -714,6 +724,7 @@ export class Session {
     if (points) this.info.intent = { key, points, kept: this.info.intent?.kept ?? [], ...(settled.length ? { settled } : {}) };
     this.t = withIntent(this.t, points ? 'read' : 'failed', points ?? []);
     this.touch();
+    void this.guard();
   }
 
   /** An engine this work waited for is ready. It goes on by itself, unless something else is open here first. */
@@ -782,6 +793,45 @@ export class Session {
     if (!found) { this.unproposed = key; return; }
     this.info.tries = { key, tests: found };
     this.touch();
+  }
+
+  /** The code with its tests, and the reading that says what to break. */
+  private guardKey() { return this.compared && this.testsPassed ? `${this.lookedKey()} ${this.info.intent!.key}` : ''; }
+
+  /** Once per hand-over whose tests pass. The person can say yes before it is known: it only warns. */
+  private async guard() {
+    const { guard } = this.tools;
+    const key = this.guardKey(), { intent, changes = [] } = this.info;
+    if (!guard || !key || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.guarding === key || this.info.guards?.key === key) return;
+    const all = watchedIn(intent!.points);
+    if (!all.length) return;
+    const work = changes.map((c) => ({ c, list: ofChange(all, c) })).filter((w) => w.list.length);
+    this.guarding = key;
+    // closing the program before this is done means doing it again after opening it
+    this.info.reading = true;
+    this.touch();
+    const failed = (list: Watched[], why: string): Guarded => Object.fromEntries(list.map((w) => [w.promise, { state: 'unknown' as const, why }]));
+    const found = await Promise.all(work.map(({ c, list }) => guard(this.info.project, c, list).catch(() => failed(list, 'The copy couldn’t be made'))));
+    if (this.guarding !== key) return; // the work changed meanwhile, and that is being looked at
+    this.guarding = '';
+    if (!this.reading && !this.weighing) delete this.info.reading;
+    if (key === this.guardKey()) this.info.guards = { key, list: { ...failed(all, 'Nobody could say what to break in this change'), ...(Object.assign({}, ...found) as Guarded) } };
+    this.touch();
+  }
+
+  private get guarded(): Guarded | 'busy' | undefined {
+    const key = this.guardKey();
+    return !key ? undefined : this.guarding === key ? 'busy' : this.info.guards?.key === key ? this.info.guards.list : undefined;
+  }
+
+  /** Sends a test that guards nothing to the agent, with what was broken. */
+  stronger(id: string) {
+    const now = this.guarded, point = this.info.intent?.points.find((p) => p.promise === id), promise = this.promises.find((p) => p.id === id);
+    const was = now && now !== 'busy' ? now[id] : undefined;
+    if (was?.state !== 'missed' || was.sent || !point?.test?.off || !this.tools.notes || this.info.state === 'working' || this.t.stages.includes('commit')) return;
+    const { name, at, off } = point.test;
+    this.info.guards = { ...this.info.guards!, list: { ...this.info.guards!.list, [id]: { ...was, sent: true } } };
+    this.tell(STRONGER, `guard-${this.now()}.json`, { promise: promise?.say ?? point.asked, test: name, testFile: at, stillPassesWhen: { file: off.file, thisCode: off.find, becomes: { never: 'false', always: 'true', nothing: 'undefined', out: 'left out', number: String(off.number) }[off.how] } }, withWeak);
   }
 
   /** Both sides of what is run: the code the work started from, and the code as it is now. */
@@ -950,13 +1000,12 @@ export class Session {
     const { intent, changes = [], tries } = this.info;
     const now = this.changeKey();
     const read = this.t.items.findLast((it) => it.kind === 'intent');
-    const last = this.t.items.findLast((it) => it.kind === 'checks');
     return withRuns(promised({
       promises: this.promises, reading: this.reading !== '', finding: this.derives, waits: this.waits,
       failed: read?.kind === 'intent' && read.state === 'failed',
       built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
       ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.readKey() } } : {}),
-      passed: this.checkedNow && last?.kind === 'checks' && last.checks.some((c) => c.name === 'tests' && c.state === 'ok'),
+      passed: this.testsPassed, guards: typeof this.guarded === 'object' ? this.guarded : undefined,
       tests: tries && tries.key === now ? tries.tests : [], asking: this.question?.kind === 'differs' ? this.question.point : undefined,
     }), this.info.examples?.key === this.replayKey() ? this.info.examples.list : []);
   }

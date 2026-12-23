@@ -13,7 +13,7 @@ export interface Pair { before: Gave; after: Gave }
 
 const SECONDS = 8;
 const LARGE = 5_000_000;
-const NAME = 'cairvio-replay-';
+export const NAME = 'cairvio-replay-';
 /** What a practice run kept, also of a live copy of this program. */
 const PRACTICE = 'cairvio-practice-';
 const HOUR = 3_600_000;

@@ -44,6 +44,12 @@ describe('the proof page', () => {
     expect(page).toContain('<b class="open">Passed on older code</b> Tests');
   });
 
+  it('doesn’t wait for whether the tests notice broken code', () => {
+    const busy = { id: 'guards' as const, tone: 'busy' as const, say: 'Breaking' }, checks = { id: 'checks' as const, tone: 'good' as const, say: 'ok' };
+    expect(proofOf(view({ verdict: { state: 'busy', look: 0, lines: [checks, busy] } }))?.lines).toEqual([checks]);
+    expect(proofOf(view({ verdict: { state: 'busy', look: 0, lines: [{ ...checks, tone: 'busy' }, busy] } }))).toBeNull();
+  });
+
   it('can go without its pictures', () => {
     const page = proofPage(proof(), [[JPG, JPG]], new Date(0));
     expect(page.split('<img').length).toBe(3);

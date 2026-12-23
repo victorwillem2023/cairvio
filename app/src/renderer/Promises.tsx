@@ -15,10 +15,11 @@ function dots(r: PromiseRow): [Node, Node, Node] {
 }
 const STEPS = ['Planned', 'Built', 'Proven'] as const;
 const SAID: Record<PromiseRow['stage'], string> = { planned: 'Planned', built: 'Built, not proven', proven: 'Proven', look: 'Needs your eye', settled: 'You decided' };
+const weak = (p: Shown) => p.by === 'test' && p.guard?.state === 'missed';
 const lines = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
 /** What this work gives the person, and how far each part is. It stays in place while the conversation goes on under it. */
-export function Promises({ session, view, trying, busy, open, onOpen, onWatch }: { session: string; view: PromiseView; trying: SessionView['trying']; busy: boolean; open: boolean; onOpen: (open: boolean) => void; onWatch: () => void }) {
+export function Promises({ session, view, trying, busy, done, open, onOpen, onWatch }: { session: string; view: PromiseView; trying: SessionView['trying']; busy: boolean; /** It is committed: nothing goes to the agent anymore. */ done: boolean; open: boolean; onOpen: (open: boolean) => void; onWatch: () => void }) {
   const [shown, setShown] = useState<{ id: string; by: Shown['by'] } | null>(null);
   const [held, setHeld] = useState<{ id: string; why: string } | null>(null);
   const watch = (id: string, test: number) => { onWatch(); setHeld(null); void cairvio.app.try(session, [test]).then((why) => setHeld(why ? { id, why } : null)); };
@@ -50,13 +51,13 @@ export function Promises({ session, view, trying, busy, open, onOpen, onWatch }:
                   <p>{r.say}{r.says && !r.asking && <small className={r.stage === 'look' || r.gap ? 'amber' : 'dim'}>{r.says}</small>}</p>
                   <span className="track" role="img" aria-label={SAID[r.stage]}>{dots(r).map((d, i) => <i key={i} className={`${d}${i === 2 && r.stage === 'proven' ? ' shown' : ''}`}>{d === 'done' && i === 2 && <Icon name="ok" size={12} />}{d === 'bad' && '!'}</i>)}</span>
                   <span className="shows">
-                    {r.proof.map((p) => <button key={p.by} className="chip" aria-expanded={now === p} title={PROOF[p.by][1]} onClick={() => setShown(now === p ? null : { id: r.id, by: p.by })}><Icon name={PROOF[p.by][0]} size={13} /><span>{PROOF[p.by][1]}</span></button>)}
+                    {r.proof.map((p) => <button key={p.by} className={`chip${weak(p) ? ' amber' : ''}`} aria-expanded={now === p} title={weak(p) ? 'This test also passes when the code is broken' : PROOF[p.by][1]} onClick={() => setShown(now === p ? null : { id: r.id, by: p.by })}><Icon name={weak(p) ? 'alert' : PROOF[p.by][0]} size={13} /><span>{PROOF[p.by][1]}</span></button>)}
                     {watching(r) ? <span className="spin" /> : r.watch !== undefined && !busy && r.stage !== 'proven' && <button className="chip main" title="Watch it" onClick={() => watch(r.id, r.watch!)}><Icon name="run" size={13} /><span>Watch it</span></button>}
                     {r.gap && !busy && <button className="chip main" title="Put it in the plan" onClick={() => void cairvio.promiseMissed(session, r.id)}><Icon name="plus" size={13} /><span>Put it in</span></button>}
                   </span>
                 </div>
                 {held?.id === r.id && !trying?.now && <p className="by soft" role="status">{held.why}</p>}
-                {now && <Proof key={now.by} session={session} proof={now} fixable={Boolean(trying)} />}
+                {now && <Proof key={now.by} session={session} promise={r.id} proof={now} busy={busy || done} fixable={Boolean(trying)} />}
               </li>
             );
           })}
@@ -67,7 +68,7 @@ export function Promises({ session, view, trying, busy, open, onOpen, onWatch }:
 }
 
 /** The thing itself: the lines of code, the test, or the film. */
-function Proof({ session, proof, fixable }: { session: string; proof: Shown; fixable: boolean }) {
+function Proof(p: { session: string; promise: string; proof: Shown; busy: boolean; fixable: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   // the code and the pictures come in a moment later, and make it longer
   useEffect(() => {
@@ -75,15 +76,29 @@ function Proof({ session, proof, fixable }: { session: string; proof: Shown; fix
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, []);
-  return <div ref={box}><Shows session={session} proof={proof} fixable={fixable} /></div>;
+  return <div ref={box}><Shows {...p} /></div>;
 }
 
 /** `fixable`: the agent can still take on what went wrong. The film itself stays, also while it works and once the work is committed. */
-function Shows({ session, proof, fixable }: { session: string; proof: Shown; fixable: boolean }) {
+function Shows({ session, promise, proof, busy, fixable }: { session: string; promise: string; proof: Shown; busy: boolean; fixable: boolean }) {
   if (proof.by === 'code') return <Lines session={session} where={proof.where} />;
-  if (proof.by === 'test') return <p className="by"><span className="green"><Icon name="ok" size={15} /></span>The test “{proof.name}” checks this, and all tests passed.<span className="dim">{proof.at}</span></p>;
+  if (proof.by === 'test') return <Tested session={session} promise={promise} proof={proof} busy={busy} />;
   if (proof.by === 'ran') return <p className="by"><span className="green"><Icon name="ok" size={15} /></span>Cairvio ran it. {proof.input} gives: <strong>{proof.after}</strong></p>;
   return proof.of.run ? <Film session={session} n={proof.test} test={proof.of} run={proof.of.run} fixable={fixable} /> : <p className="by soft">The film isn’t here anymore.</p>;
+}
+
+/** What a test is worth: it passed, and whether it notices when the code is broken. */
+function Tested({ session, promise, proof: { name, at, guard }, busy }: { session: string; promise: string; proof: Extract<Shown, { by: 'test' }>; busy: boolean }) {
+  if (guard?.state === 'missed') return (
+    <p className="by"><span className="amber"><Icon name="alert" size={15} /></span><span className="says">The test “{name}” also passes when the code is broken, and so do all other tests: nothing guards this.</span><span className="dim">{at}</span>
+      {guard.sent ? <span className="soft">Sent to the agent</span> : !busy && <button className="button" onClick={() => void cairvio.app.stronger(session, promise)}>Make the test stronger</button>}
+    </p>
+  );
+  return (
+    <p className="by"><span className="green"><Icon name="ok" size={15} /></span><span className="says">The test “{name}” checks this, and all tests passed.{guard?.state === 'caught' && (guard.other ? ' Another test fails when the code is broken.' : ' It fails when the code is broken.')}</span><span className="dim">{at}</span>
+      {guard?.state === 'unknown' && <span className="soft">Whether it notices broken code couldn’t be checked: {guard.why}</span>}
+    </p>
+  );
 }
 
 function Lines({ session, where }: { session: string; where: string }) {

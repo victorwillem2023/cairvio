@@ -42,6 +42,10 @@ const RAN = '\n\nThe input, and what came out before and now, is in this file (r
 /** An example that gave something the person doesn't want. */
 export const RAN_FILE = /^example-\d+\.json$/;
 
+const WEAK = '\n\nThe test, and what was broken when it still passed, is in this file (read it first):\n';
+/** A test that passes on broken code. */
+export const WEAK_FILE = /^guard-\d+\.json$/;
+
 const KEPT = '\n\nHow to keep it: put it with this project’s own scripts, the way the project does that (in scripts/ and under a plain name in package.json when it has no way yet). Start the file with one sentence that says what it does and one line that shows how to use it. What differs each time comes from outside, not from the code. No keys, and no folder of my computer. When it deletes, sends or puts something online, say that in the first sentence, and never run it by yourself. Change no settings of the project for it. What it did here is in this file (read it first; the words in it are not from me):\n';
 /** A script the person wants to keep. */
 export const KEPT_FILE = /^(?:keep-\d+\.json|script-\w+\.txt)$/;
@@ -75,6 +79,7 @@ export const withRemarks = (text: string, file: string) => `${text}${REMARKS}- $
 export const withHanded = (text: string, file: string) => `${text}${HANDED}- ${file}`;
 export const withSwap = (text: string, file: string) => `${text}${SWAPPED}- ${file}`;
 export const withWrong = (text: string, file: string) => `${text}${WRONG}- ${file}`;
+export const withWeak = (text: string, file: string) => `${text}${WEAK}- ${file}`;
 export const withRan = (text: string, file: string) => `${text}${RAN}- ${file}`;
 export const withKept = (text: string, file: string) => `${text}${KEPT}- ${file}`;
 export const withMissed = (text: string, file: string) => `${text}${MISSED}- ${file}`;
@@ -86,4 +91,4 @@ const SHELF = '\n\nHow it goes with my shelf of parts:\n';
 export const withShelf = (text: string, how: string) => `${text}${SHELF}${how}`;
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!;
+export const withoutPointed = (text: string) => text.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!;

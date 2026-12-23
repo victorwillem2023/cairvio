@@ -67,7 +67,12 @@ if (argv.includes('--record')) {
     ...(await labelsOf(cards, config.board)), areas: config.board?.labels?.areas ?? [], types: config.board?.types ?? [],
     ...(({ tokens, tokenParts, turns, tokensWhy, rounds }) => ({ tokens, tokenParts, turns, tokensWhy, rounds }))(chats),
     // the kit the project had when it shipped: what cards cost is compared across kit updates (lib/shipped.mjs, kitLine)
-    kit: (() => { try { return /^version=(\S+)/m.exec(readFileSync(join(main, 'workflow', 'record'), 'utf8'))?.[1] ?? null; } catch { return null; } })(),
+    kit: (() => {
+      try {
+        if (standalone) return JSON.parse(readFileSync(join(main, 'cairvio.json'), 'utf8')).version ?? null;
+        return /^version=(\S+)/m.exec(readFileSync(join(main, 'workflow', 'record'), 'utf8'))?.[1] ?? null;
+      } catch { return null; }
+    })(),
     gate: shipTimeOf(dir),
   });
   const state = loadReview(dir);

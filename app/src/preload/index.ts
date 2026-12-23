@@ -196,6 +196,7 @@ const api: Api = {
     example: (id, n, choice) => ipcRenderer.invoke('app-example', id, n, choice),
     onState: on('app'),
   },
+  proof: (session) => ipcRenderer.invoke('proof', session),
   peek: (link) => ipcRenderer.invoke('peek', link),
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),

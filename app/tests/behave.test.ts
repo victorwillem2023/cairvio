@@ -168,6 +168,7 @@ describe('what it means for the rest', () => {
     expect(ranLine([ran('also')])!.tone).toBe('look');
     expect(ranLine([ran('also', { choice: 'keep' })])!.tone).toBe('good');
     expect(withRan({ state: 'good', look: 0, lines: [] }, 'busy').state).toBe('busy');
+    expect(withRan({ state: 'good', look: 0, lines: [], stale: true }, 'busy').stale).toBe(true);
     expect(withRan({ state: 'good', look: 0, lines: [] }, { key: '', plan: '', list: [], cannot: 'language' }).lines).toEqual([]);
   });
   it('says in calm words what the person still has to look at, also when they asked for it', () => {

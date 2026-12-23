@@ -13,6 +13,7 @@ import { MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
 import { heldMessage, removeFolder } from './session-stop.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
+import { shareProof } from '../tools/lib/proof.mjs';
 
 /** The pull-request flow's finish: the checked branch goes to origin (its own branch, so rewriting it is fine) and becomes a pull request. */
 export async function openPullRequest(topic, dir, card, subject, o) {
@@ -35,6 +36,7 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   else if (card) await moveAndSay(card, 'Waiting for your check', `Pull request: ${url} (${subject})`);
   orcaNote(dir, 'in-review', `pull request: ${url}`);
   console.log(inMode`Pull request: ${url}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).\nAfter checks and required reviews pass, on the owner’s word: node workflow/scripts/session.mjs --merge ${topic}`);
+  console.log(shareProof({ topic, url, base: git(dir, 'merge-base', MAIN, 'HEAD'), head: git(dir, 'rev-parse', 'HEAD'), git: (...args) => git(dir, ...args), gh: ghRun }));
 }
 
 function pullRequest(ref, topic, head) {

@@ -249,5 +249,5 @@ export function withRan(v: Verdict, now: Examples | 'busy' | undefined): Verdict
   const line: VerdictLine | null = now === 'busy' ? { id: 'ran', tone: 'busy', say: 'Running the old and the new code beside each other' } : now ? ranLine(now.list) : null;
   if (!line) return v;
   const lines = [...v.lines, line], look = lines.filter((l) => l.tone === 'look').length;
-  return { state: look ? 'look' : lines.some((l) => l.tone === 'busy') ? 'busy' : 'good', look, lines };
+  return { ...v, state: look ? 'look' : lines.some((l) => l.tone === 'busy') ? 'busy' : 'good', look, lines };
 }

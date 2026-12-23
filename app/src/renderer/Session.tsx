@@ -142,7 +142,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         <Composer before={<ScanButton into={{ session: view.id }} got={pointed.filter((p) => p.scan).length} />} draft={draft} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
-          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed.current), was = mixed.current; mixed.current = false; going.catch(() => { mixed.current = was; }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
+          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed.current), was = mixed.current; mixed.current = false; going.catch(() => { mixed.current ||= was; }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>

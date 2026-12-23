@@ -110,6 +110,12 @@ describe('what an agent heard', () => {
     symlinkSync(other, join(dir, 'link.json'));
     expect([shelf.heard(join(dir, 'link.json'), [], 'x'), existsSync(other)]).toEqual([0, true]);
   });
+
+  it('doesn’t hold the program up on a long paste', () => {
+    const { shelf } = shelfAt(), file = join(fresh(), HEARD_FILE), started = performance.now();
+    for (const t of ['\n'.repeat(100_000), " 'a".repeat(30_000), '\n '.repeat(4900), " 'a".repeat(3300)]) { writeFileSync(file, '{ "said": "I hate pop-ups" }'); expect(shelf.heard(file, [t], 'x')).toBe(0); }
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
   it('keeps no key', () => { expect(() => shelfAt().shelf.add('ghp_abcdefghijklmnopqrstuvwxyz')).toThrow('key'); });
 });
 

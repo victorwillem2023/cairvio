@@ -178,7 +178,8 @@ export class LikesShelf {
     } catch { done(); return 0; }
     // while the list can't be read or written, the agent's file stays for the next look
     try { k = this.get(); } catch { return 0; }
-    const talk = typed.map((t) => same0(theirs(t)));
+    // a very long message is mostly pasted, and reading it for quotes would hold the program up
+    const talk = typed.filter((t) => t.length <= 10_000).map((t) => same0(theirs(t)));
     const fresh = read.slice(0, 5).flatMap((r): LikedLine[] => {
       const raw = typeof r.said === 'string' ? r.said.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim() : '';
       if (raw.length < 6 || raw.length > LONGEST || holdsKey(raw) || !talk.some((t) => standsIn(t, same0(raw)))) return [];
@@ -231,7 +232,7 @@ const reasons = (p: LikedPick) => [...new Set([...p.picked.flatMap((n) => (n.why
  * Their text without what they quote from someone else: between any kind of quotes, in a block of code, or under a line that ends with a colon.
  * Too much left out only means that a wish isn't picked up. A line that doesn't end a sentence goes on in the next one, like a list under "never:".
  */
-const theirs = (t: string) => t.replace(/^\s*(```|~~~)[\s\S]*?(?:^\s*\1.*$|$(?![\s\S]))/gm, '¤').replace(/`[^`]*`/g, '¤').replace(/:[ \t]*\r?\n[\s\S]*$/, ':¤').replace(/^\s*>.*$/gm, '¤').replace(/"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»/g, '¤').replace(/["“”„«»][\s\S]*$/, '¤')
+const theirs = (t: string) => t.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^\s*\1.*$|$(?![\s\S]))/gm, '¤').replace(/`[^`]*`/g, '¤').replace(/:[ \t]*\r?\n[\s\S]*$/, ':¤').replace(/^[ \t]*>.*$/gm, '¤').replace(/"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»/g, '¤').replace(/["“”„«»][\s\S]*$/, '¤')
   .replace(/(?<![\p{L}\p{N}])['‘’‚‹][\s\S]*?['’‘›](?![\p{L}\p{N}])/gu, '¤').replace(/(?<![\p{L}\p{N}])['‘’‚‹](?!(?:s|t|n|k|m|tis|twas|\d0s)(?![\p{L}\p{N}]))[\s\S]*$/iu, '¤');
 const same0 = (t: string) => t.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().toLowerCase();
 /** A whole sentence of it: a piece of "I don't want it round" would say the opposite. A question says nothing about what they like. */

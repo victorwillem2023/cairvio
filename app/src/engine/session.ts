@@ -3,14 +3,14 @@ import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Plugin, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Plugin, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded, ChatCard } from '../shared/types';
 import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
 import { isPromise } from '../shared/flow';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { askFrom } from './ask';
+import { answersTo, askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
 import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
@@ -35,6 +35,7 @@ import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief'
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
+import { CARDS_FILE, cardsHint, takeCards } from './chatcards';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
@@ -90,6 +91,8 @@ export interface Tools {
   /** Breaks each promise in a copy, and looks whether its test notices. */
   guard?: (project: string, changes: Changes, list: Watched[]) => Promise<Guarded>;
   /** What an agent may suggest to add to Cairvio: a few lines about it, and what it wrote. */
+  /** Whether a card can go on a board of this project. */
+  cards?: (project: string) => boolean;
   wanted?: { hint: (project: string, file: string) => string; take: (project: string, file: string) => Wanted | null };
   /** What the person likes: lays what matters for this work in the folder of the session and gives a line about it, and keeps what they said about it there. */
   likes?: { hint: (info: SessionInfo, words: string, folder: string) => string; heard: (info: SessionInfo, typed: string[], folder: string) => void };
@@ -207,6 +210,11 @@ interface Pending { /** The step it is for. */ step?: string;
 interface Met { key: string; id: string; title: string; topic: string; files: string[] }
 interface Ask { question: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
 
+/** The question without the buttons that agree to something the person hasn't seen yet. */
+function unanswered(q: Question): Question {
+  const open = (all: Choice[]) => all.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes');
+  return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
+}
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
 const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|fetch failed|Connection error|Unable to connect/i;
 /** "02:00", with the day in front when it is not within the next day. */
@@ -217,6 +225,7 @@ export function clock(at: number, now: number): string {
 
 /** How often the agent gets a picture of its work before the person speaks again. After that it only stands on the timeline. */
 const MOST_LOOKS = 3;
+const MOST_KEPT_CARDS = 30;
 const KEPT_LOOKS = 20;
 /** So many words from the middle of the work stay with a session. */
 const MOST_MIDWAY = 60;
@@ -340,7 +349,7 @@ export class Session {
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? { ...this.closing, choices: this.closing.choices.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes') } as Question : this.reached() ?? this.style() ?? this.mending(this.unreviewed(this.closing)))));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? unanswered(this.closing) : this.reached() ?? this.style() ?? this.mending(this.unreviewed(this.closing)))));
   }
   /** The checks that failed on the code as it is now. */
   private get failing() { const last = this.t.items.findLast((it) => it.kind === 'checks'); return last?.kind === 'checks' && this.checkedNow ? last.checks.filter((c) => c.state === 'failed') : []; }
@@ -392,7 +401,7 @@ export class Session {
       ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
       ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
       ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
-      ...(this.wanted ? { wanted: this.wanted } : {}), ...(this.handy && (!this.wanted || this.wanted.choice) ? { handy: this.handy } : {}),
+      ...(this.chatCards.length ? { chatCards: this.chatCards } : {}), ...(this.wanted && !this.showing ? { wanted: this.wanted } : {}), ...(this.handy && !this.showing && (!this.wanted || this.wanted.choice) ? { handy: this.handy } : {}),
     };
   }
 
@@ -491,6 +500,7 @@ export class Session {
   say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false) {
     const words = text.trim();
     if (!words) return;
+    this.passCards();
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
     if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
@@ -532,6 +542,7 @@ export class Session {
     if (q.kind === 'reach') return this.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.failing.map((c) => c.label)), [], true); return; }
+    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) this.say(said); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
@@ -1304,6 +1315,27 @@ export class Session {
     this.touch();
   }
 
+  private get cardsFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, CARDS_FILE) : ''; }
+  private takeCards() {
+    const all = this.info.cards ?? [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project)) : [];
+    if (more.length) this.info.cards = [...all, ...more].slice(-MOST_KEPT_CARDS);
+  }
+  private get showing() { return this.chatCards.some((c) => !c.choice); }
+  private get asksOnCard() { return this.chatCards.some((c) => c.button === 'answer' && !c.choice); }
+  /** The ones without an answer. One that went to the board says so until the person goes on, and comes back when this work is committed. */
+  private get chatCards(): ChatCard[] {
+    const free = this.t.stages.includes('commit') && this.info.state !== 'working';
+    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && !c.into && (free || c.fresh)));
+  }
+  /** The person went on: a question on a card had its turn, and what went to the board is known. */
+  private passCards() {
+    if (this.info.cards) this.info.cards = this.info.cards.map(({ fresh: _fresh, ...c }) => (c.button === 'answer' && !c.choice ? { ...c, choice: 'no' } : c));
+  }
+  settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
+    this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
+    this.touch();
+  }
+
   /** A list that can't be written now never keeps the agent from working. */
   private liked(folder: string) { try { return this.tools.likes?.hint(this.info, `${this.info.title} ${this.t.items.find((it) => it.kind === 'you')?.text ?? ''}`, folder); } catch { return undefined; } }
   /** What the person typed themselves. Only what the boxes for their own words sent counts: a button can carry an idea of an agent. */
@@ -1636,7 +1668,7 @@ export class Session {
       if (this.run !== run) return;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.briefs;
-      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.cardsFile && this.tools.cards && cardsHint(this.cardsFile, this.tools.cards(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal)) } : {}) };
       run.query = this.tools.query({
@@ -1920,8 +1952,9 @@ export class Session {
     if (this.planned && offers.includes('done')) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
+    this.takeCards();
     // a helper that ends doesn't change that it goes on later
-    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.becomes(this.closing ? 'needs-you' : 'quiet');
+    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.becomes(this.closing || this.asksOnCard ? 'needs-you' : 'quiet');
     this.handed = true;
     this.takeWanted();
     this.takeBrief();

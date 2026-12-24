@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { BRIEF_FILE } from './brief';
+import { CARDS_FILE } from './chatcards';
 import { WANTED_FILE } from './wanted';
 
 const POSTER = { make: 'kind', name: 'Route poster', why: 'You wanted Bruges on the wall of the club, and a post was too small to print.', gives: 'A poster of one route, to print on A4.', holds: ['Map', 'Distance', 'Start point'], size: [1240, 1754] };
@@ -14,6 +16,39 @@ export function suggestInPractice(options: Options, what: 'poster' | 'closed') {
   const file = join(folder, WANTED_FILE);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(what === 'poster' ? POSTER : CLOSED));
+}
+
+const TRIP = { title: 'Plan a trip of several days', show: [{ text: 'You pick a few routes, and each day starts where the last one stopped.' }, { points: ['See the whole trip on one map', 'Move a route to another day'] }], button: 'board', kind: 'feature' };
+
+/** The practice agent hears about a bigger idea in the middle of a card. */
+export function offerInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([TRIP]));
+}
+
+const chunk = (kind: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(kind), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
+/** A small drawing of a list, with a map in each row or without. */
+const sheet = (map: boolean) => png(Buffer.from(Array.from({ length: 321 * 200 }, (_, at) => {
+  // each line of a png starts with how it is packed: 0, as it is
+  if (at % 321 === 0) return [0];
+  const x = at % 321 - 1, y = Math.floor(at / 321), row = y % 50, on = x > 16 && x < 304 && row > 8 && row < 42;
+  const [r, g, b] = !on ? [24, 24, 27] : map && x < 90 ? (Math.abs(row - 25 - 9 * Math.sin(x / 9)) < 2.5 ? [90, 200, 140] : [38, 54, 48]) : row > 16 && row < 21 && x < 230 ? [225, 225, 230] : row > 28 && row < 32 && x < 180 ? [130, 130, 140] : [38, 38, 44];
+  return [r!, g!, b!];
+}).flat()));
+function png(lines: Buffer): Buffer {
+  const head = Buffer.from([0, 0, 1, 64, 0, 0, 0, 200, 8, 2, 0, 0, 0]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(lines)), chunk('IEND', Buffer.alloc(0))]);
+}
+/** The practice agent lets the person choose between two ways, on a card. */
+export function choiceInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'map.png'), sheet(true));
+  writeFileSync(join(folder, 'words.png'), sheet(false));
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'How should the list look?', show: [{ text: 'Both hold the same routes.' }, { choose: 'The list', from: [{ name: 'With a small map', says: 'You see the shape of a route at once.', picture: 'map.png' }, { name: 'Only words', says: 'More routes fit on a phone.', picture: 'words.png' }], advise: 'With a small map' }, { choose: 'What stands under each name', many: true, from: ['Distance', 'Time', 'How quiet it is'] }, { choose: 'May a fresh reviewer look at it?', says: 'The other one keeps failing, so I’d use this one.', from: ['Yes', 'No'], advise: 'Yes' }, { ask: 'Anything else you miss?' }], button: 'answer' }]));
 }
 
 /** The practice agent says what new work is for, before it begins. */

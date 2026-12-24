@@ -30,6 +30,7 @@ import { HandyCard } from './Scripts';
 import { TryIt } from './TryIt';
 import { VerdictCard } from './Verdict';
 import { BriefCard } from './Brief';
+import { ChatCardRow } from './ChatCard';
 import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
@@ -176,6 +177,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
           {!flow && view.verdict && <VerdictCard verdict={view.verdict} waits={Boolean(q) || busy} behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
+          {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}

@@ -90,6 +90,18 @@ export async function addCard(project: string, program: string, { title, kind, b
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+/** Puts something the person pressed for on the board the project uses, also when that is on GitHub, and gives its number. */
+export async function offerCard(project: string, program: string, { title, kind, body }: NewCard & { body: string }): Promise<number> {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-card-'));
+  try {
+    writeFileSync(join(dir, 'card.md'), body);
+    const out = await board(project, program, ['--add', title, '--label', kind, '--body-file', join(dir, 'card.md')]);
+    const number = Number(/#(\d+) made in/.exec(out)?.[1]);
+    if (!number) throw Error('The board didn’t say whether the card is there. Look at it before you try again.');
+    return number;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
 /** The project's open cards and their column: from the board on this computer, or from GitHub with the person's own `gh`. */
 export async function listCards(project: string, program: string): Promise<CardList> {
   try {

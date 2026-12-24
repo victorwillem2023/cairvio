@@ -20,7 +20,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { briefInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
@@ -56,6 +56,13 @@ export const practiceEngineCards: Card[] = [
   { number: 1, title: 'Loops that avoid busy roads', labels: ['feature'], column: 'Ready', summary: 'A quiet road counts more than a short one.' },
   { number: 2, title: 'A loop starts on the wrong side of a river', labels: ['bug'], column: 'Backlog', summary: 'It picks the nearest road, also across the water.' },
 ];
+/** The practice board takes a card too, until the program closes. */
+export function practiceCard({ title, body }: { title: string; body: string }): number {
+  const number = 1 + Math.max(...PRACTICE_CARDS.map((c) => c.number));
+  PRACTICE_CARDS.push({ number, title, labels: ['feature'], summary: body.replace(/^\*\*.*?\*\* /, '').split('\n')[0]!, column: 'Ready' });
+  return number;
+}
+
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));
@@ -405,6 +412,18 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
     } else if (MISSES.test(text)) {
       yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
+      yield done();
+    } else if (/more than one (?:day|route)|whole trip/i.test(text)) {
+      yield* use('Bash', { command: 'npm run board -- --search "days"', description: 'Look for it on the board' }, 'no cards');
+      offerInPractice(options);
+      yield* talk(`Not yet. Each route stands on its own, so a trip of a few days is something new, and bigger than this card.\n\nThe start and the end of each route are known already, so the next day can begin where the last one stopped. Places to sleep would be harder, and I’d leave those out of the first version.\n\nNeeded from you:\n1. Does this card work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names of the routes?\n3. Which city do you want to see first?`);
+      yield done();
+    } else if (/which ways|how could the list look/i.test(text)) {
+      choiceInPractice(options);
+      yield* talk('I drew two ways for the list, with the same routes in them.');
+      yield done();
+    } else if (/^On your card/.test(text)) {
+      yield* talk('Clear. I’ll make the list that way.');
       yield done();
     } else if (/^\/debug/.test(text)) {
       yield* use('Read', { file_path: 'src/map/load.ts' });

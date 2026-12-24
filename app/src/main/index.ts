@@ -21,7 +21,7 @@ import { addressOf, answers, listens, localAddress, serve } from '../engine/live
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
-import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
+import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
@@ -40,7 +40,7 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
@@ -122,6 +122,7 @@ import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { handleChatCards } from './chatcards';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
@@ -291,6 +292,8 @@ const tools: Tools = {
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
+  // where nobody said yet which board it uses, there is nothing to add to
+  cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: wantedTools(wantedShelf, home),
   likes: likesTools(likes),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
@@ -795,6 +798,10 @@ handleAllow(handle, { shelf: allowShelf, ask: askCairvio, known, mayChange, sess
 handlePackages(handle, {
   store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project && (demo || Date.now() - s.at < 3 * 864e5)) && !store.sessions.some((s) => s.project === project && s.stages.includes('commit')), known, start: startAbout,
   here: async (project) => Object.fromEntries((await family(project)).flatMap((l) => (l.latest ? [[l.repo, l.latest]] : []))),
+});
+handleChatCards(handle, {
+  notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
+  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); return n; },
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });

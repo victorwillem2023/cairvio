@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { OwnKind, Wanted } from '../shared/types';
+import { folderNameOf } from '../shared/wanted';
 import { words } from './reader';
 import { holdsHome, holdsKey } from './scripts';
 
@@ -75,7 +76,7 @@ export function takeWanted(file: string): Wanted | null {
 
 /** Whether something with this name is there already. */
 export const isThere = (w: Wanted, there: { kinds: string[]; plugins: string[]; parts: string[] }) =>
-  (w.make === 'kind' ? [...BUILT_IN, ...there.kinds] : w.make === 'plugin' ? there.plugins : there.parts).some((n) => alikeName(n, w.name));
+  (w.make === 'kind' ? [...BUILT_IN, ...there.kinds] : w.make === 'plugin' ? there.plugins : there.parts).some((n) => alikeName(n, w.name) || (w.make === 'plugin' && n === folderNameOf(w)));
 
 export const kindOf = (w: Wanted): OwnKind => ({ id: w.id, name: w.name, gives: w.gives, holds: w.holds, width: w.width!, height: w.height! });
 

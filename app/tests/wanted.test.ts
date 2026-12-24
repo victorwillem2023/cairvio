@@ -8,6 +8,7 @@ import { Session, type Tools } from '../src/engine/session';
 import { Studio } from '../src/engine/studio';
 import { applyLine, empty, type Timeline } from '../src/engine/timeline';
 import { isPlain, kindOf, QUIET, readKnown, takeWanted, toWanted, WANTED_FILE } from '../src/engine/wanted';
+import { folderNameOf } from '../src/shared/wanted';
 import { handleWanted, WantedShelf, wantedTools } from '../src/main/wanted';
 import type { SessionInfo } from '../src/shared/types';
 
@@ -172,3 +173,5 @@ describe('a kind of the person’s own in the studio', () => {
     expect(new Studio(folder, draw as never, (async () => []) as never, () => {}).get(id).own).toEqual(kind);
   });
 });
+
+it('gives a plugin the name they said yes to, as a folder can have it', () => expect(['Smooth game check', 'Café’s list', 'Ça & là 2', 'Straßen Karte', 'Карта 3D'].map((name) => folderNameOf({ id: 'a1', name }))).toEqual(['smooth-game-check', 'cafes-list', 'ca-la-2', 'strassen-karte', 'plugin-a1']));

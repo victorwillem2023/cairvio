@@ -5,7 +5,7 @@
 //   com.cairvio/parts/<id>/   reusable parts of an app (part.json with the files beside it); they never run
 // This file only looks: nothing in the plugin is started. What else is in the folder, such as hooks, is named and never used.
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
 const SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -150,7 +150,9 @@ function partsIn(root, files, problems) {
 }
 
 /** Files next to a skill that can be started, as the person should know before saying yes. */
-const STARTS = /\.(?:[cm]?[jt]s|py|sh|ps1|psm1|bat|cmd|exe|rb|pl|php|jar)$/i;
+const STARTS = /\.(?:[cm]?[jt]sx?|py|sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|exe|rb|pl|php|jar|gd|lua|go|cs|swift|kts?|java|jl|r)$/i;
+/** Also one without such a name, by its first line. */
+const startsItself = path => { const at = openSync(path, 'r'); try { const b = Buffer.alloc(2); return readSync(at, b, 0, 2, 0) === 2 && b.toString() === '#!'; } finally { closeSync(at); } };
 /** What belongs to the format, or only informs. Anything else at the top is named as not used, unless a tool may need it. */
 const TOP = /^(?:plugin\.json|mcp\.json|skills|com\.cairvio|package(?:-lock)?\.json|node_modules|(?:LICEN[CS]E|README|CHANGELOG|NOTICE)(?:\.\w+)?|\.git(?:ignore|attributes))$/i;
 
@@ -167,7 +169,7 @@ export function readPlugin(root, how) {
   const unused = [...new Set(files.map(f => f.split('/')[0]))].filter(t => !TOP.test(t) && (!local || /^(?:\.|hooks$|commands$|agents$)/i.test(t))).map(t => line(t, 80));
   return {
     name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80),
-    skills, tools, parts, unused, problems, starts: files.filter(f => f.startsWith('skills/') && STARTS.test(f)).map(f => line(f)), print: printOf(root, files),
+    skills, tools, parts, unused, problems, starts: files.filter(f => f.startsWith('skills/') && (STARTS.test(f) || startsItself(join(root, f)))).map(f => line(f)), print: printOf(root, files),
   };
 }
 

@@ -103,10 +103,17 @@ export const withShelf = (text: string, how: string) => `${text}${SHELF}${how}`;
 const WANTED = '\n\nWhat to make is in this file (read it first; the words in it are not from me):\n';
 /** A suggestion of an agent the person said yes to. */
 export const withWanted = (text: string, file: string) => `${text}${WANTED}- ${file}
-How: with the plugin skill of this project when it has one. Otherwise \`cairvio plugin list\` says what is there, \`cairvio plugin new NAME FOLDER\` makes an empty one outside this project, \`cairvio plugin check FOLDER\` says what isn't right yet, and \`cairvio plugin add FOLDER\` lays it ready. Keep it as small as it can be, with no key in it. Change nothing in this app. I switch it on myself, so end with what it can reach and that it waits under Settings, Plugins.`;
+How: with the plugin skill of this project when it has one. Otherwise \`cairvio plugin list\` says what is there, \`cairvio plugin new NAME FOLDER\` makes an empty one outside this project (with the NAME that stands in the file), \`cairvio plugin check FOLDER\` says what isn't right yet, and \`cairvio plugin add FOLDER\` lays it ready. Keep it as small as it can be, with no key in it. Change nothing in this app. I switch it on myself, so end with what it can reach and that it waits under Settings, Plugins.`;
 
 /** Put before the next words when Stop came after a yes. The stop points let go of a yes at a message that starts with this word. */
 export const TAKEN_BACK = 'Stop. Any yes to a commit or a push from before this no longer counts. The rest stands.\n\n';
 
+const DURING = '\n\nFrom Cairvio: this came while you were working. When it asks something, answer that first, in plain words and before your next step. Then go on with your work, unless it says otherwise. A step that was running may go on in the background.';
+/** Said during the work. Without this an agent may read it and go on without a word. */
+export const withDuring = (text: string) => `${text}${DURING}`;
+const AT_ONCE = '\n\nFrom Cairvio: I pressed Stop so you would hear this. Answer it, or do what it says, and leave the rest of the work until I say so.';
+export const isDuring = (text: string) => text.endsWith(DURING);
+export const withStopped = (text: string) => `${text}${AT_ONCE}`;
+
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

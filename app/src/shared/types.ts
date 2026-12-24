@@ -23,8 +23,9 @@ export interface Step {
   output?: string;
   /** A changed file, as lines that start with + or -. */
   patch?: string;
-  /** How many steps a helper took itself. */
+  /** How many steps a helper took itself, and the last one. */
   inner?: number;
+  doing?: string;
 }
 
 export type Trouble =
@@ -349,7 +350,9 @@ export interface Settings {
   why?: string;
 }
 /** Who does a step of the work, from the person's own choice of models. */
-export interface Who { step: 'plan' | 'design' | 'build' | 'review'; model: string; agent?: string; effort?: string }
+export interface Who { step: 'plan' | 'design' | 'build' | 'review'; model: string; /** The name the agent knows it by. */ id?: string; agent?: string; effort?: string }
+/** Who looks at a change. `full`: the one that should do it, but its plan is used up until then. */
+export interface Reviewer { agent: Agent; model?: string; id?: string; full?: { agent: Agent; until: number } }
 
 export type Tone = 'good' | 'warn' | 'bad' | 'plain';
 /** An answer of Cairvio, drawn. */
@@ -526,8 +529,11 @@ export interface Inside { state: InsideFact[]; actions: { nth: number; id: strin
 export type Opened = { ok: true } | { ok: false; start: boolean; why?: string };
 
 export type Item =
-  | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[] }
+  | { id: string; kind: 'you'; text: string; /** What stands there instead, when a button sent words that are for the agent. */ shown?: string; pointed?: Pointed[];
+    /** Said while the agent worked: it waits for the end of a step, was read, or was taken back by Stop before the agent had it. */ heard?: 'waits' | 'read' | 'back' }
   | { id: string; kind: 'say'; text: string }
+  /** Cairvio's own answer to "still busy?". */
+  | { id: string; kind: 'busy'; text: string }
   | { id: string; kind: 'work'; steps: Step[] }
   | { id: string; kind: 'plan'; text: string; state: 'open' | 'approved' | 'older' }
   | { id: string; kind: 'changes'; changes: Changes }
@@ -638,6 +644,10 @@ export interface SessionInfo {
   reading?: true;
   /** Said, and never heard by the agent, with why: it couldn't start yet. Kept because the agent saves only what it heard. */
   unheard?: { text: string; why: Trouble };
+  /** A hand-over that still stands though the talk went on, and the code it was about. */
+  stands?: { said: string; key: string };
+  /** What was said while the agent worked. Its own saved talk doesn't give those words back. `after`: the line they came after; `reply`: what Cairvio said to them itself. */
+  midway?: { text: string; after: string; reply?: string }[];
   /** The warnings about a place or the style that the person answered here. */
   heeded?: string[];
   /** The code the last checks and the last review were about. */
@@ -728,7 +738,11 @@ export interface SpikeRow { topic: string; question: string; answer?: string; at
 export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
 /** Can the person say yes to this change? `look`: how many lines need their eye. */
 export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[]; /** The checks ran on older code. */ stale?: true }
+/** What the agent does now. `since`: when that began; `moved`: when something last came in. */
+export interface Doing { what: string; since: number; moved: number; helpers?: { name: string; steps: number; what?: string }[] }
+
 export interface SessionView extends SessionInfo {
+  doing?: Doing;
   items: Item[];
   /** Text that is still being written. */
   live: string;
@@ -742,8 +756,8 @@ export interface SessionView extends SessionInfo {
   /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
   asks?: 'chosen' | 'agent';
   models?: Model[];
-  /** The other agent, when it can check this change now. */
-  other?: Agent;
+  /** The one that can check this change now. */
+  other?: Reviewer;
   /** Work that is handed over and not committed yet. */
   verdict?: Verdict;
   /** The tests for the change as it is now. `now`: the one that runs, and the step it is at. */

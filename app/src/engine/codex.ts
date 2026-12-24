@@ -273,7 +273,7 @@ class Run {
     const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(Object.keys(tools).length ? { config: tools } : {}), ...(more ? { developerInstructions: [theirs, more].filter(Boolean).join('\n\n') } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
     this.thread = thread.id;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
-    for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)));
+    for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)), m);
     // no more words are coming, but what it is doing now may still finish
     if (this.turn) await new Promise<void>((done) => { this.rest = done; });
     server.close();
@@ -307,14 +307,18 @@ class Run {
     return own ? [{ type: 'skill', name, path: own.path }] : [];
   }
 
-  private async send(text: string) {
+  /** It has these words now: said the way Claude Code says that. */
+  private read(said: SDKUserMessage) { if (said.uuid) this.give({ ...said, ...this.base(), uuid: said.uuid, isReplay: true }); }
+
+  private async send(text: string, said: SDKUserMessage) {
     const input = [{ type: 'text', text, text_elements: [] }, ...await this.skill(text)];
     if (this.turn) {
       // words typed while it works join the turn that runs; when that just ended, they start the next one
       const joined = await this.server!.ask('turn/steer', { threadId: this.thread, input, expectedTurnId: this.turn }).then(() => true, () => false);
-      if (joined) return;
+      if (joined) { this.read(said); return; }
     }
     const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...this.next, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) });
+    this.read(said);
     // a short turn can be over before this answer is read
     if (this.last !== turn.id) this.turn = turn.id;
   }
@@ -441,6 +445,10 @@ async function once<T>(program: Program, env: NodeJS.ProcessEnv, run: (s: Server
 
 export const codexHistory = (find: () => Program, env: NodeJS.ProcessEnv) => async (id: string) =>
   once(find(), env, async (s) => linesOf((await s.ask<{ thread: { turns: Turn[] } }>('thread/read', { threadId: id, includeTurns: true })).thread.turns));
+
+/** When the plan opens again, if it is used up now. */
+export const codexFull = (find: () => Program, env: NodeJS.ProcessEnv): Promise<number | null> =>
+  once(find(), env, async (s) => { const at = opensAt((await s.ask<{ rateLimits?: Limits }>('account/rateLimits/read')).rateLimits); return at ? at * 1000 : null; });
 
 /** Signing in happens on OpenAI's own page, in the browser. True once Codex says it worked. */
 export const codexSignIn = (find: () => Program, env: NodeJS.ProcessEnv, browse: (url: string) => void) => () =>

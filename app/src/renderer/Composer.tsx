@@ -55,9 +55,8 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, be
         ref={field} autoFocus={focus} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
       />
-      {onStop && !text.trim()
-        ? <button className="round" onClick={onStop} aria-label="Stop"><Icon name="stop" /></button>
-        : <button className="round" onClick={send} disabled={!text.trim()} aria-label="Send"><Icon name="up" /></button>}
+      {onStop && <button className={text.trim() ? 'round halt' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
+      {(!onStop || text.trim()) && <button className="round" onClick={send} disabled={!text.trim()} aria-label="Send" title="Send"><Icon name="up" /></button>}
     </div>
   );
 }

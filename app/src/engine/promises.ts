@@ -98,6 +98,8 @@ export interface Known {
   built: boolean;
   /** The plan waits for a yes. */
   waits: boolean;
+  /** The agent isn't done yet, so what isn't there is no mistake. */
+  still?: boolean;
   /** The project's tests ran on this code, and passed. */
   passed: boolean;
   tests: TryTest[];
@@ -117,6 +119,7 @@ function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefine
   const code: Shown[] = point?.where ? [{ by: 'code', where: point.where }] : [];
   if (point && point.state !== 'same') {
     if (point.right === 'code') return { ...row, stage: 'settled', proof: code, says: point.does && !extra ? `${point.does} ${DECIDED.code}.` : `${labels(point)[1]}, you said.` };
+    if (k.still && point.state === 'missing' && !point.right && !extra) return { ...row, stage: 'planned', proof: [], says: 'Still to build.' };
     return { ...row, stage: 'look', proof: code, says: point.right ? `${DECIDED.asked}.` : extra ? 'You didn’t ask for this.' : point.does ? `The app does this: ${point.does}` : 'This isn’t in the app yet.' };
   }
   const bad = tests.find(({ t }) => t.run?.state === 'bad');

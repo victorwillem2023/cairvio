@@ -189,7 +189,7 @@ describe('an agent over ACP', () => {
     f.s.say('go');
     await vi.waitFor(() => { expect(f.heard().some((h) => h.method === 'session/prompt')).toBe(true); }, { timeout: 10_000 });
     f.s.say('and this');
-    await vi.waitFor(() => { expect(f.heard().find((h) => h.method === '_session/steering')?.params).toMatchObject({ prompt: [{ text: 'and this' }] }); }, { timeout: 10_000 });
+    await vi.waitFor(() => { expect(f.heard().find((h) => h.method === '_session/steering')?.params).toMatchObject({ prompt: [{ text: expect.stringMatching(/^and this\n\nFrom Cairvio: this came while/) }] }); }, { timeout: 10_000 });
     f.s.close();
   });
 

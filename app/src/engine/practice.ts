@@ -1,3 +1,4 @@
+import { isDuring } from './pointed';
 import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { notedReel, SONGS, VIDEOS } from './practice-reel';
 import { execFileSync } from 'node:child_process';
@@ -308,16 +309,25 @@ export const practiceSignIn = async () => { for (const id of said.keys()) signed
 export function practice(pace = 350): AgentQuery {
   return ({ prompt, options }) => {
     const stop = { now: false };
-    const play = run(prompt, options ?? {}, pace, stop);
+    const line: SDKUserMessage[] = [];
+    const play = run(prompt, options ?? {}, pace, stop, line);
     return Object.assign(play, {
       interrupt: async () => { stop.now = true; return undefined; },
+      cancelAsyncMessage: async (id: string) => { const at = line.findIndex((m) => m.uuid === id); if (at >= 0) line.splice(at, 1); return at >= 0; },
       setModel: async () => undefined,
       supportedModels: async () => [{ value: 'default', displayName: 'Practice', description: '', resolvedModel: 'practice' }, { value: 'quick', displayName: 'Practice, quicker', description: '' }],
     });
   };
 }
 
-async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number, stop: { now: boolean }): AsyncGenerator<SDKMessage> {
+/** What came in, one by one. `line` holds what waits. */
+async function* inTurn(prompt: AsyncIterable<SDKUserMessage>, line: SDKUserMessage[]): AsyncGenerator<SDKUserMessage> {
+  let wake = () => {}, over = false;
+  void (async () => { for await (const m of prompt) { line.push(m); wake(); } over = true; wake(); })();
+  while (line.length || !over) { const m = line.shift(); if (m) yield m; else await new Promise<void>((r) => { wake = r; }); }
+}
+
+async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number, stop: { now: boolean }, line: SDKUserMessage[]): AsyncGenerator<SDKMessage> {
   const id = options.resume ?? uuid();
   const base = { session_id: id, parent_tool_use_id: null };
   const rest = (k = 1) => new Promise((r) => setTimeout(r, pace * k));
@@ -335,10 +345,16 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     yield msg([{ type: 'tool_use', id: call, name, input }]);
     await rest();
     yield { type: 'user', uuid: uuid(), ...base, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call, content: out, is_error: bad }] } } as unknown as SDKMessage;
+    // a question during the work gets its answer first
+    while (line[0] && isDuring(String(line[0].message.content))) {
+      yield { ...line.shift()!, session_id: id, isReplay: true } as unknown as SDKMessage;
+      yield* talk('Good question. In practice I only have this short answer. I go on with the work now.');
+    }
   }
   yield { type: 'system', subtype: 'init', uuid: uuid(), session_id: id, model: 'practice', apiKeySource: 'none' } as unknown as SDKMessage;
 
-  for await (const m of prompt) {
+  for await (const m of inTurn(prompt, line)) {
+    if (m.uuid) yield { ...m, session_id: id, isReplay: true } as unknown as SDKMessage;
     const text = String(m.message.content);
     const turn = (said.get(id) ?? 0) + 1;
     said.set(id, turn);

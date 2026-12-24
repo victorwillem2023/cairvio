@@ -189,7 +189,7 @@ describe('the tests to watch', () => {
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as unknown as Changes] }, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0), ...(tries ? { tries } : {}) });
     const inside = s as unknown as { t: Timeline; handed: boolean; closing: unknown; propose: () => Promise<void> };
     inside.t = { ...inside.t, stages: ['plan'], app: { url: 'http://127.0.0.1:1/', turn: 1 } };
-    inside.handed = true; inside.closing = { question: 'Good?', choices: [] };
+    inside.handed = true; inside.closing = { kind: 'reply', title: 'Good?', choices: [{ key: 'done' }] };
     return { s, propose: () => inside.propose() };
   };
 

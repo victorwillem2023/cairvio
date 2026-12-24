@@ -2,7 +2,7 @@ import type { Remark } from '../shared/types';
 import { DATA, fence, list, patchOf, readOnce, rows, words, type OneShot, type ReadWork } from './reader';
 
 /** Another agent than the one that built it looks for mistakes. It only reads; what it finds goes back when the person wants that. */
-export type SecondLook = (w: ReadWork) => Promise<Remark[]>;
+export type SecondLook = (w: ReadWork, model?: string) => Promise<Remark[]>;
 
 /** Said when the person sends remarks back. The remarks stand in a file, because another agent wrote them. */
 export const FIX = 'Another agent checked this change. Fix the points I picked. If one of them is wrong, say why instead.';
@@ -32,5 +32,5 @@ export const toRemarks = (out: unknown): Remark[] => rows(out).flatMap((r): Rema
   return what ? [{ what, why, ...(where ? { where } : {}), weight: r.weight === 'fix' ? 'fix' : 'advice' }] : [];
 }).slice(0, 6);
 
-export const second = (query: OneShot, env?: Record<string, string | undefined>): SecondLook => async (w) =>
-  toRemarks(await readOnce(query, w.folder, secondPrompt(w), REMARKS, { maxTurns: 60, ...(env ? { env } : {}) }, 10));
+export const second = (query: OneShot, env?: Record<string, string | undefined>): SecondLook => async (w, model) =>
+  toRemarks(await readOnce(query, w.folder, secondPrompt(w), REMARKS, { maxTurns: 60, ...(model ? { model } : {}), ...(env ? { env } : {}) }, 10));

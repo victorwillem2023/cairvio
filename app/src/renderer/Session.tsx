@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import type { Agent, Item, Linked, Pointed, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
+import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
 import { Ask } from './Ask';
@@ -7,6 +7,7 @@ import { Composer } from './Composer';
 import { Diff } from './Diff';
 import { HowFree } from './HowFree';
 import { Icon } from './Icon';
+import { Now } from './Now';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
 import { Promises } from './Promises';
@@ -131,11 +132,11 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} waits={Boolean(q) || busy}
             behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
-          {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} onStudio={onStudio} onSession={onSession} />}
+          {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
-          {busy && !view.live && <li className="soft thinking"><span className="spin" />{view.looks ? 'Looking at how it turned out' : 'Working on it'}</li>}
+          {(busy ? !view.live : view.doing) && <Now doing={view.doing} looks={view.looks === true} onStop={busy ? () => void cairvio.stop(view.id) : undefined} />}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.</li>}
         </ol>
         <div ref={end} />
@@ -168,10 +169,13 @@ function Rail({ reached }: { reached: Stage[] }) {
   );
 }
 
+const HEARD = { waits: 'Sent. It reads this in a moment', read: 'It read this', back: 'Not passed on, because you pressed Stop' };
+
 /** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
-function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Agent }) {
+function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
   switch (item.kind) {
-    case 'you': return <li className="you"><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li>;
+    case 'you': return <li className={`you${item.heard ? ` ${item.heard}` : ''}`}><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}{item.heard && (item.heard !== 'read' || busy) && <small className="heard" role="status">{item.heard === 'read' && <Icon name="ok" size={12} />}{HEARD[item.heard]}</small>}</li>;
+    case 'busy': return <li className="soft from-us"><p>{item.text}</p></li>;
     case 'say': return <li className="say"><Markdown text={agentSaid(item.text)} /></li>;
     case 'plan': return view?.spike ? <li className="say"><Markdown text={agentSaid(item.text)} /></li> : <Plan item={item} view={view} />;
     case 'changes': return <ChangesCard session={session} changes={item.changes} {...(other ? { other } : {})} />;
@@ -187,13 +191,12 @@ function Row({ session, item, last, busy, agent, other, view }: { view?: Session
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
     case 'back': return <li className="stage"><Icon name="reload" />Cairvio sent it back once to tidy up<span className="dim">{item.facts.join(', ')}</span></li>;
     case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
-    case 'work': return <Work steps={item.steps} open={last && busy} />;
+    case 'work': return <Work steps={item.steps} />;
   }
 }
 
-function Work({ steps, open }: { steps: Step[]; open: boolean }) {
+function Work({ steps }: { steps: Step[] }) {
   const [shown, setShown] = useState(false);
-  const busy = steps.find((s) => s.state === 'busy');
   // a step that got a no didn't fail: the person decided that
   const failed = steps.filter((s) => s.state === 'failed' && s.said !== 'no').length;
   const yes = steps.filter((s) => s.said === 'yes' || s.said === 'always').length, no = steps.filter((s) => s.said === 'no').length;
@@ -201,7 +204,7 @@ function Work({ steps, open }: { steps: Step[]; open: boolean }) {
     <li className="work">
       <button aria-expanded={shown} onClick={() => setShown(!shown)}>
         <span className="tiles" aria-hidden="true">{[...new Set(steps.map((s) => s.kind))].slice(0, 5).map((k) => <Icon key={k} name={k} size={14} />)}</span>
-        <span className="name">{open && busy ? busy.label : summary(steps)}</span>
+        <span className="name">{summary(steps)}</span>
         {(yes > 0 || no > 0) && <span className="soft">{[yes && `you allowed ${yes}`, no && `you said no to ${no}`].filter(Boolean).join(', ')}</span>}
         {failed > 0 && <span className="red">{failed} didn’t work</span>}
         <span className={shown ? 'flip' : ''}><Icon name="down" size={14} /></span>

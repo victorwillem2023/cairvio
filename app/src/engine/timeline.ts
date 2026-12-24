@@ -7,6 +7,7 @@ import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
+import { doingNow } from './midway';
 import { readCommand, stepFor, type Command } from './steps';
 import { tidiedIn } from './verdict';
 
@@ -116,7 +117,9 @@ const withRound = (t: Timeline, round: ReviewRound) => renew(t, 'review', (old) 
 export function withChanges(t: Timeline, changes: Changes): Timeline {
   const last = t.items.findLast((it) => it.kind === 'changes' && it.changes.topic === changes.topic);
   if (last?.kind === 'changes' && last.changes.tree === changes.tree && last.changes.base === changes.base) return t;
-  const live = t.live;
+  const live = t.live, at = last ? t.items.indexOf(last) : -1, after = t.items.slice(at + 1);
+  // One piece of work has one card. What the person said meanwhile stands above it then, and the card isn't there twice.
+  if (last?.kind === 'changes' && after.some((it) => it.kind === 'you') && !after.some((it) => it.kind === 'stage' && it.stage === 'commit')) return { ...add({ ...t, items: t.items.toSpliced(at, 1) }, { ...last, changes }), live };
   return { ...renew(t, 'changes', () => ({ id: newId('d'), kind: 'changes', changes }), (it) => it.changes.topic === changes.topic), live };
 }
 
@@ -164,7 +167,16 @@ function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
     pictures.push({ id, name: basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Picture' });
   }
   if (!pictures.length) return t;
-  return renew(t, 'pictures', (old) => ({ id: newId('g'), kind: 'pictures', pictures: [...(old?.pictures ?? []), ...pictures] }));
+  // earlier tries of the same picture come along, so they stand together
+  const from = t.items.findLastIndex((it) => it.kind === 'stage' && it.stage === 'commit'), here = t.items.findLastIndex((it) => it.kind === 'you');
+  const tries: Picture[] = [];
+  const items = t.items.flatMap((it, i): Item[] => {
+    if (it.kind !== 'pictures' || i < from || i > here) return [it];
+    const again = it.pictures.filter((p) => p.name !== 'Picture' && pictures.some((x) => x.name === p.name)), rest = it.pictures.filter((p) => !again.includes(p));
+    tries.push(...again);
+    return rest.length ? [again.length ? { ...it, pictures: rest } : it] : [];
+  });
+  return renew({ ...t, items }, 'pictures', (old) => ({ id: newId('g'), kind: 'pictures', pictures: [...tries, ...(old?.pictures ?? []), ...pictures] }));
 }
 
 /**
@@ -284,7 +296,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
         running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), at: Date.now() });
-        if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1 }));
+        if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1, doing: doingNow(stepFor('', String(b.name), input)) }));
         else if (!QUESTIONS.has(String(b.name)) && !isLook(String(input.file_path ?? ''))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }
     } else if (b.type === 'tool_result') {

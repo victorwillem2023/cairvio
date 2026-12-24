@@ -209,6 +209,10 @@ test('what is wrong in a plugin is said, and the rest still works', t => {
   })));
   assert.deepEqual([p.skills.map(s => s.name), p.skills[0].description, p.tools.map(x => x.name), p.parts[0].title, p.problems.length], [['long', 'recipes'], 'One line and one more.', ['fine'], 'Recipe card', 7]);
   assert.match(reach(p)[0], /Runs a program/);
+  // what an agent can start stands there before the yes, whatever it is written in
+  const starts = readPlugin(made(plugin({ 'skills/recipes/check.gd': 'extends SceneTree\n', 'skills/recipes/run': '#!/bin/sh\necho hi\n', 'skills/recipes/notes.md': 'Read me.' })));
+  assert.deepEqual([...starts.starts].sort(), ['skills/recipes/check.gd', 'skills/recipes/run']);
+  assert.match(reach(starts)[0], /can start 2 scripts in it/);
   for (const [bad, why] of [[{ name: 'mine' }, /format Cairvio knows/], [{ $schema: PLUGIN_SCHEMA, name: '../up' }, /needs a "name"/], [{ $schema: PLUGIN_SCHEMA, name: 'a', version: 2 }, /should be text/]]) assert.throws(() => readPlugin(made({ 'plugin.json': bad })), why);
   if (process.platform !== 'win32') {
     const at = made(plugin());

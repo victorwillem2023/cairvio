@@ -371,6 +371,8 @@ class Run {
     }
     this.busy = false;
     this.flush();
+    // a step that Stop cut off never says that it ended
+    if (this.stopped) for (const [id, c] of this.calls) if (!/^(?:completed|failed)$/.test(c.status)) this.calls.delete(id);
     // the last try that failed says more than that the turn was cancelled after it
     why = this.failed || why;
     if (!why && reason === 'refusal') why = 'The model refused to go on.';

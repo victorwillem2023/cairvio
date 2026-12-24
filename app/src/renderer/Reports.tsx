@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Agent, ChangedFile, Changes, Check, Item, Picture, ReviewRound, SessionView } from '../shared/types';
+import type { Agent, ChangedFile, Changes, Check, Item, Picture, Reviewer, ReviewRound, SessionView } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { agentSaid, kitSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
@@ -40,7 +40,7 @@ export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; vi
 
 const KIND = { new: 'New', changed: 'Changed', gone: 'Removed' } as const;
 
-export function ChangesCard({ session, changes, other }: { session: string; changes: Changes; other?: Agent }) {
+export function ChangesCard({ session, changes, other }: { session: string; changes: Changes; other?: Reviewer }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const files = changes.areas.flatMap((a) => a.files);
@@ -69,9 +69,11 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
   );
 }
 
-/** Has the other agent look for mistakes in the change. */
-export const AskOther = ({ session, other }: { session: string; other: Agent }) => (
-  <div className="under"><button className="button" onClick={() => void cairvio.second(session)}><Icon name="search" />Let {NAMES[other].short} check it</button><span className="soft">Fresh eyes, a few minutes of your {NAMES[other].short} plan.</span></div>
+/** "14:30", with the day in front when that isn't today. */
+const opens = (at: number) => new Date(at).toLocaleString([], { hour: '2-digit', minute: '2-digit', ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: 'long' }) });
+/** Has the reviewer look for mistakes in the change. */
+export const AskOther = ({ session, other: { agent, model, full } }: { session: string; other: Reviewer }) => (
+  <div className="under"><button className="button" onClick={() => void cairvio.second(session)}><Icon name="search" />Let {NAMES[agent].short} check it</button><span className="soft">{full && `Your ${NAMES[full.agent].short} plan is used up until ${opens(full.until)}. `}{full?.agent !== agent && `Fresh eyes${model ? ` with ${model}` : ''}, a few minutes of your ${NAMES[agent].short} plan.`}</span></div>
 );
 
 function FileRow({ file, most, open, onToggle, session, tree }: { file: ChangedFile; most: number; open: boolean; onToggle: () => void; session: string; tree: string }) {
@@ -163,21 +165,41 @@ export function Pictures({ session, pictures }: { session: string; pictures: Pic
   const [big, setBig] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const pair = pairOf(pictures);
-  const list = all ? pictures : pictures.slice(-SHOWN);
+  // tries of the same picture stand behind the newest one
+  const stacks = pair ? pair.map((p) => [p]) : stacked(pictures);
+  const list = all ? stacks : stacks.slice(-SHOWN);
+  const tries = stacks.find((s) => s.some((p) => p.id === big)) ?? [], at = tries.findIndex((p) => p.id === big), open = at >= 0;
   useEffect(() => {
     if (!big) return;
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(null); };
-    window.addEventListener('keydown', close);
-    void window.cairvio.app.cover(true);
-    return () => { window.removeEventListener('keydown', close); void window.cairvio.app.cover(false); };
-  }, [big]);
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setBig(null); return; }
+      const to = tries[at + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0)];
+      if (to) setBig(to.id);
+    };
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  });
+  useEffect(() => { if (!open) return; void window.cairvio.app.cover(true); return () => { void window.cairvio.app.cover(false); }; }, [open]);
   return (
     <li className="report">
-      <div className="head"><span className="name">{pair ? 'How it looked, and how it looks now' : many(pictures.length, 'picture')}</span>{list.length < pictures.length && <button className="link" onClick={() => setAll(true)}>Show all {pictures.length}</button>}</div>
-      <div className="pictures">{(pair ?? list).map((p) => <button key={p.id} onClick={() => setBig(p.id)}><Shot session={session} picture={p} /><span>{p.name}</span></button>)}</div>
-      {big && <button className="big" onClick={() => setBig(null)} aria-label="Close the picture" autoFocus><Shot session={session} picture={pictures.find((p) => p.id === big)!} /></button>}
+      <div className="head"><span className="name">{pair ? 'How it looked, and how it looks now' : many(stacks.length, 'picture')}</span>{list.length < stacks.length && <button className="link" onClick={() => setAll(true)}>Show all {stacks.length}</button>}</div>
+      <div className="pictures">{list.map((s) => { const p = s.at(-1)!; return <button key={s[0]!.id} className={s.length > 1 ? 'stack' : undefined} onClick={() => setBig(p.id)}><Shot session={session} picture={p} /><span>{p.name}{s.length > 1 && <span className="dim"> · try {s.length}</span>}</span></button>; })}</div>
+      {open && (
+        <div className="big" role="dialog" aria-modal="true" aria-label={tries[at]!.name} onClick={() => setBig(null)}>
+          <button className="round close" onClick={() => setBig(null)} aria-label="Close the picture" autoFocus><Icon name="close" /></button>
+          <Shot session={session} picture={tries[at]!} />
+          {tries.length > 1 && <div className="tries" onClick={(e) => e.stopPropagation()}>{tries.map((p, i) => <button key={p.id} className="button small" aria-pressed={i === at} onClick={() => setBig(p.id)}>{i === tries.length - 1 ? 'Newest' : `Try ${i + 1}`}</button>)}</div>}
+        </div>
+      )}
     </li>
   );
+}
+
+/** The pictures by name, each with its tries in the order they were made. The one that changed last stands last. */
+function stacked(pictures: Picture[]): Picture[][] {
+  const by = new Map<string, Picture[]>();
+  for (const p of pictures) { const was = (p.name !== 'Picture' && by.get(p.name)) || []; if (p.name === 'Picture') { by.set(p.id, [p]); continue; } by.delete(p.name); by.set(p.name, [...was, p]); }
+  return [...by.values()];
 }
 
 /** Two pictures of the same thing, one from before the change and one from after it. */

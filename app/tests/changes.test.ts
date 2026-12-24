@@ -70,7 +70,7 @@ sleep 0.1; '${real}' "$@"; code=$?; rmdir '${bin}/busy'; exit $code
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0), look: async () => { throw Error('git'); } });
     const inside = s as unknown as { t: ReturnType<typeof empty>; look(): Promise<void> };
-    inside.t = { ...empty(), topics: ['work'], stages: ['plan', 'build'] };
+    inside.t = { ...empty(), topics: ['work'], stages: ['plan', 'build', 'check'] };
     await inside.look();
     await vi.waitFor(() => expect(s.view().verdict).toMatchObject({ state: 'look', lines: [{ say: 'Cairvio couldn’t see what changed' }, { id: 'checks' }] }));
   });

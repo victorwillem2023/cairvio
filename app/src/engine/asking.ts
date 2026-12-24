@@ -152,7 +152,7 @@ export function readWho(out: string): Who[] {
   } catch { return []; }
   return (Object.keys(STEPS) as Who['step'][]).flatMap((step): Who[] => {
     const r = STEPS[step].flatMap((task) => routes.filter((x) => x.task === task && !x.stage && !x.error && x.model))[0];
-    return r ? [{ step, model: model(r.model!), ...(r.agent ? { agent: r.agent } : {}), ...(r.effort && r.effort !== 'providerDefault' ? { effort: r.effort } : {}) }] : [];
+    return r ? [{ step, model: model(r.model!), id: r.model!.split('/').at(-1)!, ...(r.agent ? { agent: r.agent } : {}), ...(r.effort && r.effort !== 'providerDefault' ? { effort: r.effort } : {}) }] : [];
   });
 }
 export const who = async (project: string, program: string) => readWho((await run(project, program, ['models', 'profiles', '--json'])).out);

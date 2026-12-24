@@ -133,7 +133,7 @@ test('answers become a picture, from the real lines', () => {
 
 test('who does what comes from the person’s own models', () => {
   const routes = [{ task: 'work', stage: null, model: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { task: 'build', stage: 'complexBuild', model: 'x' }, { task: 'build', stage: null, model: 'openai/gpt-5.5', agent: 'codex', effort: 'providerDefault' }];
-  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', agent: 'codex' }]);
+  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex' }]);
   expect(readWho('Cairvio: No models configured')).toEqual([]);
   expect(model('claude-haiku-5-5-20261001')).toBe('Claude Haiku 5.5');
 });

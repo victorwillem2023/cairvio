@@ -1,15 +1,15 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { askFrom } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { TAKEN_BACK, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
+import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen, whenSaved } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -31,10 +31,11 @@ import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
 import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
+import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
-export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & AsyncIterable<SDKMessage>;
+export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
 export interface Tools {
   query: AgentQuery;
@@ -62,8 +63,10 @@ export interface Tools {
   other?: () => { agent: Agent; tools: Tools; /** The model the person picked for it. */ wants?: string | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
-  /** The agent that didn't build it, when it is on this computer, and its look at the change. */
-  second?: { by: () => Agent | null; look: (project: string, changes: Changes, asked: string) => Promise<Remark[]> };
+  /** Who looks at a change that `built` made, and that look. */
+  second?: { by: (project: string, built: Agent) => Reviewer | null; look: (project: string, changes: Changes, asked: string, by: Reviewer) => Promise<Remark[]> };
+  /** The plan of the agent is used up. */
+  spent?: (agent: Agent, until?: number) => void;
   /** What a person could do in the app to see that the change works. */
   tries?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<TryTest[]>;
   /** Picks input for the changed code, and runs it on the old and the new version. */
@@ -182,6 +185,8 @@ export function clock(at: number, now: number): string {
 /** How often the agent gets a picture of its work before the person speaks again. After that it only stands on the timeline. */
 const MOST_LOOKS = 3;
 const KEPT_LOOKS = 20;
+/** So many words from the middle of the work stay with a session. */
+const MOST_MIDWAY = 60;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 
@@ -194,10 +199,31 @@ export class Session {
   private trouble: Trouble | null = null;
   /** Said, but not heard by the agent yet, because it had to ask the person something first. */
   private unheard: { text: string; person: boolean } | null = null;
+  /** What the person began this turn with, until the agent says something. */
+  private opening = '';
   /** What the person said before a stop that came first: the agent never got it, so it goes along with their next words. */
   private untold: string | null = null;
-  /** Stop takes back a yes that came before it. The next words the person types tell the agent and its stop points; "Go on" goes on with it. */
+  /** Stop takes back a yes that came before it. The next words the person types tell the agent and its stop points, and "Go on" never says it as theirs. */
   private takenBack = false;
+  private underway = new Underway({
+    back: async (id) => { const q = this.run?.query; return await q?.cancelAsyncMessage?.(id).catch(() => false) ?? false; },
+    now: (w) => this.hand(w, true),
+    held: () => this.pending.length > 0,
+    mark: (items, heard) => {
+      this.t = { ...this.t, items: this.t.items.map((it) => { if (it.kind !== 'you' || !items.includes(it.id)) return it; const { heard: _was, ...rest } = it; return heard ? { ...rest, heard } : rest; }) };
+      this.touch();
+    },
+  });
+  /** What the person sent before they pressed Stop, to say again once it stands still. */
+  private afterStop: Waiting[] | null = null;
+  /** The last line of the agent's own talk, when something last came in, and when the person last saw that. */
+  private lastLine = '';
+  private moved = 0;
+  private shownAt = 0;
+  /** What goes on behind the talk. */
+  private behind = new Map<string, { name: string; steps: number; helper: boolean }>();
+  /** Work of a helper. A command there can be the app itself, which runs for as long as it is open. */
+  private get helped() { return [...this.behind.values()].filter((b) => b.helper); }
   private limitAt: number | undefined;
   private lastSaid = '';
   private failure: Trouble | null = null;
@@ -280,12 +306,21 @@ export class Session {
     return {
       ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
+      ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
       ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
-      ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), ...(this.handy ? { handy: this.handy } : this.wanted ? { wanted: this.wanted } : {}),
+      ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
+      ...(this.wanted ? { wanted: this.wanted } : {}), ...(this.handy && (!this.wanted || this.wanted.choice) ? { handy: this.handy } : {}),
     };
+  }
+
+  private get doing(): Doing {
+    const steps = this.t.items.flatMap((it) => (it.kind === 'work' ? it.steps.filter((s) => s.state === 'busy') : []));
+    const step = steps.findLast((s) => s.kind !== 'helper') ?? steps.at(-1);
+    const helpers = [...steps.filter((s) => s.kind === 'helper' && s !== step || s === step && s.inner).map((s) => ({ name: s.label, steps: s.inner ?? 0, ...(s.doing ? { what: s.doing } : {}) })), ...(this.info.state === 'working' ? [...this.behind.values()] : this.helped).map(({ name, steps }) => ({ name, steps }))];
+    return { what: step ? doingNow(step) : '', since: (step && this.running.get(step.id)?.at) || this.moved, moved: this.moved, ...(helpers.length ? { helpers: helpers.slice(0, 4) } : {}) };
   }
 
   /** The timeline as the person reads it: what a button said to the agent stands there in everyday words, and what they typed stays theirs. */
@@ -319,22 +354,29 @@ export class Session {
     const running: Running = new Map();
     read.forEach((part, i) => {
       if (i) t = add(cut(t), { id: this.nextId(), kind: 'hands', from: parts[i - 1]!.agent, to: parts[i]!.agent });
-      for (const l of part) t = applyLine(t, l, running);
+      // what was said in the middle of a turn isn't in the agent's own talk
+      const own = new Set(part.flatMap((l) => (l.type === 'user' && !l.parent_tool_use_id ? withoutPointed(textIn(l)).split('\n\n').map((x) => x.trim()) : [])));
+      const late = (this.info.midway ?? []).filter((w) => w.reply || !w.text.split('\n\n').every((x) => own.has(x.trim())));
+      for (const l of part) {
+        t = applyLine(t, l, running);
+        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
+      }
     });
     const lines = read.at(-1) ?? [];
     this.t = this.withLooks(cut(t));
-    const last = this.t.items.at(-1);
+    // "still busy?" and its answer come after the agent's words, and change nothing about them
+    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && all[i + 1]?.kind !== 'busy');
     // The cards with changes come from git, not from the saved session: they go where they were, above the agent's last words.
     if (this.info.changes?.length) {
-      const items = last?.kind === 'say' ? this.t.items.slice(0, -1) : this.t.items;
-      this.t = this.info.changes.reduce(withChanges, { ...this.t, items });
-      if (last?.kind === 'say') this.t = { ...this.t, items: [...this.t.items, last] };
+      const at = last?.kind === 'say' ? this.t.items.indexOf(last) : this.t.items.length, end = this.t.items.slice(at);
+      this.t = this.info.changes.reduce(withChanges, { ...this.t, items: this.t.items.slice(0, at) });
+      this.t = { ...this.t, items: [...this.t.items, ...end] };
     }
     for (const e of this.info.effects ?? []) this.t = withEffect(this.t, e, e.topic);
     if (this.info.intent) this.t = withIntent(this.t, 'read', this.info.intent.points);
     // "nothing wrong" was about the code as it was then
     if (this.info.second && (this.info.second.remarks.length || this.info.second.key === this.lookedKey())) this.t = withSecond(this.t, 'read', this.info.second);
-    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); this.closing = askFrom(this.lastSaid, this.nextId()); void this.placed(); void this.promise(); }
+    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.changeKey()) this.lastSaid = this.info.stands.said; this.closing = askFrom(this.lastSaid, this.nextId()); void this.placed(); void this.promise(); }
     // Closed while a question was open inside a turn: that turn never finished.
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.counted = this.ran.length;
@@ -367,6 +409,13 @@ export class Session {
     if (button) this.press(withoutPointed(words));
     if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
+    if (!button && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
+      const reply = busyWords(this.doing, this.now());
+      this.t = { ...add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: reply }), live: this.t.live };
+      this.midway([words], reply);
+      this.touch();
+      return;
+    }
     this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
@@ -412,12 +461,27 @@ export class Session {
       run.inbox.close();
       run.abort.abort();
       this.untold = this.unheard?.person ? this.unheard.text : null;
+      this.oldYes();
       this.halt({ kind: 'stopped' });
       this.touch();
       return;
     }
+    // what it didn't read yet would start it again right after the stop, also a yes from before it
+    // it was sent a moment ago, and can still be on its way
+    if (this.underway.size) await new Promise((r) => setTimeout(r, 60));
+    const waiting = await this.underway.take();
+    this.underway.markBack(waiting.filter((w) => holdsYes(w.text)));
+    this.afterStop = [...(this.afterStop ?? []), ...waiting.filter((w) => !holdsYes(w.text))];
+    // one that never says what it read drops what waits by itself
+    if (!this.underway.tells) this.underway.clear();
+    // and "Go on" may not say it again
+    if (waiting.length) { this.unheard = this.opening ? { text: this.opening, person: true } : null; if (this.unheard) this.info.unheard = { text: this.opening, why: { kind: 'stopped' } }; else delete this.info.unheard; }
+    this.oldYes();
     await run?.query?.interrupt().catch(() => undefined);
   }
+
+  /** A yes from before Stop is no yes of the person anymore, whoever says it again. */
+  private oldYes() { if (this.unheard && holdsYes(this.unheard.text)) this.unheard = { ...this.unheard, person: false }; }
 
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
   close() {
@@ -426,6 +490,7 @@ export class Session {
     // its work was handed over: only the picture is missing
     if (this.glancing) { this.unglance(); this.info.state = 'needs-you'; }
     this.dropPending('The window closed.');
+    this.underway.clear();
     const run = this.run;
     this.run = null;
     run?.inbox.close();
@@ -477,6 +542,8 @@ export class Session {
     } finally {
       this.looking = false;
     }
+    // a command changed something after all: that question was about other code
+    if (this.restored && this.closing?.id === this.restored.id && this.changeKey() !== this.restored.key) { delete this.info.stands; this.closing = null; this.lastSaid = ''; if (this.info.state === 'needs-you') this.info.state = 'quiet'; }
     this.touch();
     if (this.info.state !== 'working') {
       // The agent stopped while this look was busy, so it may have missed the last edit.
@@ -644,7 +711,7 @@ export class Session {
   private async judge() {
     this.weighing = true;
     // closing the program before that is done means doing it again after opening it
-    if (this.tools.compare && this.handed && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
+    if (this.tools.compare && this.delivered && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
     try { await Promise.all([this.weigh(), this.reaches()]); } finally { this.weighing = false; }
     if (this.tidy()) return;
     const first = this.promise();
@@ -687,7 +754,7 @@ export class Session {
   private tidy(): boolean {
     const effects = this.nowEffects();
     const facts = worseIn(effects);
-    if (!facts.length || this.info.tidied || !this.handed || !this.planned || !this.closing || this.tools.asks?.() || this.t.stages.includes('commit') || this.info.state === 'working' || this.pending.length || this.trouble || this.info.wakeAt) return false;
+    if (!facts.length || this.info.tidied || !this.delivered || !this.planned || !this.closing || this.tools.asks?.() || this.t.stages.includes('commit') || this.info.state === 'working' || this.pending.length || this.trouble || this.info.wakeAt) return false;
     this.info.tidied = true;
     this.t = sentBack(this.t, facts);
     this.send(tidyFirst(effects), false);
@@ -700,7 +767,7 @@ export class Session {
   }
 
   private get verdict(): Verdict | null {
-    if ((!this.info.changes?.length && !this.blind.size) || !this.planned || this.info.state === 'working' || this.t.stages.includes('commit') || this.pending.length || this.trouble) return null;
+    if ((!this.info.changes?.length && !this.blind.size) || !this.planned || !this.finished || this.info.state === 'working' || this.t.stages.includes('commit') || this.pending.length || this.trouble) return null;
     const last = <K extends Item['kind']>(kind: K) => this.t.items.findLast((it) => it.kind === kind) as Extract<Item, { kind: K }> | undefined;
     const [checks, review, read, second] = [last('checks'), last('review'), last('intent'), last('second')];
     const { proven } = this.info, compared = this.compared ? this.info.intent : undefined;
@@ -767,9 +834,20 @@ export class Session {
 
   private get planned() { return this.t.stages.includes('plan') || this.t.stages.includes('build') || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
 
+  /**
+   * It says the work is ready to look at. The end of a turn alone says nothing: the agent may have answered a question, or have been
+   * stopped, or a helper may go on behind it.
+   */
+  private get finished(): boolean {
+    const { closing } = this;
+    return !this.helped.length && ((closing?.kind === 'reply' && closing.choices.some((c) => c.key === 'done' || c.key === 'push')) || Boolean(openLine(this.lastSaid)) || this.t.stages.includes('check'));
+  }
+  /** That happened since the program opened. Only then may a reading that costs something start by itself. */
+  private get delivered(): boolean { return this.handed && this.finished; }
+
   /** The reading of handed-over work is still busy, or about to start: no button says "done" yet. Typing it still works. */
   private get unread() {
-    return Boolean(this.tools.compare) && this.handed && this.planned && !this.t.stages.includes('commit') && (this.looking || this.weighing || this.finding !== null || this.reading !== '');
+    return Boolean(this.tools.compare) && this.delivered && this.planned && !this.t.stages.includes('commit') && (this.looking || this.weighing || this.finding !== null || this.reading !== '');
   }
 
   /** The code as it is now was laid beside the request. */
@@ -779,7 +857,7 @@ export class Session {
   private async compare() {
     const { compare } = this.tools;
     const key = this.readKey();
-    if (!compare || !key || !this.planned || !this.handed || !this.closing || this.t.stages.includes('commit') || this.reading === key || this.info.intent?.key === key) return;
+    if (!compare || !key || !this.planned || !this.delivered || !this.closing || this.t.stages.includes('commit') || this.reading === key || this.info.intent?.key === key) return;
     this.reading = key;
     this.info.reading = true;
     const { settled } = this;
@@ -822,22 +900,23 @@ export class Session {
   }
 
   /** Who can check the change now: work that stands still, isn't committed, and wasn't checked as it is. */
-  private get other(): Agent | null {
+  private get other(): Reviewer | null {
     const key = this.lookedKey();
     if (!key || this.checking || this.info.state === 'working' || this.t.stages.includes('commit') || this.info.second?.key === key) return null;
-    return this.tools.second?.by() ?? null;
+    return this.tools.second?.by(this.info.project, this.info.agent ?? 'claude') ?? null;
   }
 
   /** The other agent looks for mistakes, only when the person asks for it: it costs some of that agent's plan. */
   async secondLook() {
-    const by = this.other;
-    if (!by) return;
+    const eyes = this.other;
+    if (!eyes) return;
+    const by = eyes.agent;
     const key = this.lookedKey();
     const asked = this.request;
     this.checking = true;
     this.t = withSecond(this.t, 'reading', { by, remarks: [] });
     this.touch();
-    const found = await Promise.all((this.info.changes ?? []).map((c) => this.tools.second!.look(this.info.project, c, asked))).then((all) => all.flat(), () => null);
+    const found = await Promise.all((this.info.changes ?? []).map((c) => this.tools.second!.look(this.info.project, c, asked, eyes))).then((all) => all.flat(), () => null);
     this.checking = false;
     // the work went on meanwhile, so what it read is not what is there now
     if (key !== this.lookedKey()) this.t = withSecond(this.t, null, { by, remarks: [] });
@@ -852,7 +931,7 @@ export class Session {
   private async propose() {
     const { tries } = this.tools;
     const key = this.changeKey();
-    if (!tries || !key || !this.t.app.url || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key || this.info.tries?.key === key) return;
+    if (!tries || !key || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key || this.info.tries?.key === key) return;
     const again = triedAgain(this.info.tries?.tests ?? []);
     if (again) { this.info.tries = { key, tests: again }; this.touch(); return; }
     this.proposing = key;
@@ -873,7 +952,7 @@ export class Session {
   private async guard() {
     const { guard } = this.tools;
     const key = this.guardKey(), { intent, changes = [] } = this.info;
-    if (!guard || !key || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.guarding === key || this.info.guards?.key === key) return;
+    if (!guard || !key || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.guarding === key || this.info.guards?.key === key) return;
     const all = watchedIn(intent!.points);
     if (!all.length) return;
     const work = changes.map((c) => ({ c, list: ofChange(all, c) })).filter((w) => w.list.length);
@@ -913,7 +992,7 @@ export class Session {
     const { examples } = this.tools;
     const key = this.replayKey(), changes = this.info.changes ?? [], was = this.info.examples;
     const can = runnable(changes);
-    if (!examples || !key || !can || !this.planned || !this.handed || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.replaying === key || was?.key === key) return;
+    if (!examples || !key || !can || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.replaying === key || was?.key === key) return;
     const plan = `${this.info.promises?.from ?? ''} ${(this.info.swaps ?? []).map((s) => s.to).join(' ')}`;
     if (can !== 'yes') { this.info.examples = { key, plan, list: [], cannot: can }; this.touch(); return; }
     this.replaying = key;
@@ -1120,7 +1199,7 @@ export class Session {
       failed: read?.kind === 'intent' && read.state === 'failed',
       built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
       ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.readKey() } } : {}),
-      passed: this.testsPassed, guards: typeof this.guarded === 'object' ? this.guarded : undefined,
+      still: !this.finished && !this.t.stages.includes('commit'), passed: this.testsPassed, guards: typeof this.guarded === 'object' ? this.guarded : undefined,
       tests: tries && tries.key === now ? tries.tests : [], asking: this.question?.kind === 'differs' ? this.question.point : undefined,
     }), this.info.examples?.key === this.replayKey() ? this.info.examples.list : []);
     return this.t.stages.includes('commit') ? whenSaved(view) : view;
@@ -1202,7 +1281,25 @@ export class Session {
   private nextId() { return `q${++this.asked}`; }
   private now() { return (this.tools.now ?? Date.now)(); }
 
+  /** The person's plugins changed. An agent reads them only when it starts, so it starts again with their next words. */
+  renew() { this.dated = this.run; }
+  private dated: Run | null = null;
+  /** A hand-over the person said something else to. When nothing changes by that, it still stands. */
+  private standing: { said: string; edits: number; key: string; stages: number } | null = null;
+  /** A command ran since they said it, and a command can change code too. */
+  private ranSince = false;
+  /** The hand-over that came back, and the code it was about. */
+  private restored: { id: string; key: string } | null = null;
+
   private send(text: string, person: boolean) {
+    const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
+    const midway = person && (this.info.state === 'working' || this.pending.length > 0) && !this.glancing && Boolean(this.run?.query);
+    if (person && holdsYes(text)) this.standing = null;
+    else if (person && this.closing?.kind === 'reply') {
+      const offers = this.closing.choices.some((c) => c.key === 'done' || c.key === 'push');
+      this.standing = offers ? { said: this.lastSaid, edits: this.t.edits, key: this.changeKey(), stages: this.t.stages.length } : null;
+      this.ranSince = false;
+    }
     this.unglance();
     if (person && this.info.state === 'working') this.more = true;
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
@@ -1214,10 +1311,11 @@ export class Session {
       else if (earlier) text = `${earlier}\n\n${text}`;
       this.takenBack = false;
     }
-    this.untold = null;
+    if (person) this.untold = null;
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     delete this.info.wakeAt;
     delete this.info.reading;
+    delete this.info.stands;
     this.trouble = null;
     this.closing = null;
     this.failure = null;
@@ -1225,18 +1323,53 @@ export class Session {
     // Typing instead of choosing: the open question is withdrawn, and the words go to the agent.
     this.dropPending('The person answered in their own words. Read their message.');
     this.info.state = 'working';
+    const said = this.t.items.findLast((it) => it.kind === 'you');
+    if (midway && said?.kind === 'you') {
+      const calm = text.startsWith('/') || holdsYes(text);
+      this.hand({ items: [said.id], words: [said.text], text, calm });
+      this.touch();
+      return;
+    }
     this.unheard = { text, person };
+    this.opening = person ? text : '';
     if (person || text === this.info.unheard?.text) this.info.unheard = { text, why: { kind: 'stopped' } };
+    if (this.run && this.run === this.dated && rests && !this.helped.length && this.info.agentId) { this.run.inbox.close(); this.run = null; }
     this.run ??= this.start();
-    this.run.inbox.push({
+    this.moved = this.now();
+    this.push(text, person);
+    this.touch();
+  }
+
+  private push(text: string, person: boolean, more: Partial<SDKUserMessage> = {}): string {
+    const uuid = randomUUID();
+    this.run?.inbox.push({
       type: 'user',
       message: { role: 'user', content: text },
       parent_tool_use_id: null,
+      uuid,
       // Cairvio lets only a person approve a commit or a push. This mark is set for typed words and pressed buttons, never for
       // a message the program sends on its own.
       ...(person ? { origin: { kind: 'human' as const } } : {}),
+      ...more,
     });
-    this.touch();
+    return uuid;
+  }
+
+  /** Words of the person for an agent that is busy. `now`: they waited long enough behind a step. */
+  private hand(w: Waiting, now = false) {
+    this.underway.put(this.push(w.calm ? w.text : withDuring(w.text), true, now ? { priority: 'now' } : {}), w);
+    this.keepUnheard();
+  }
+  /** What was said and not read yet is said again when the agent stops before that. */
+  private keepUnheard() {
+    if (!this.underway.size) return;
+    const all = [this.opening, this.underway.text].filter(Boolean), text = all.join('\n\n');
+    // a yes with other words around it isn't sure anymore: they may have taken it back in those
+    this.unheard = { text, person: !((this.opening ? 1 : 0) + this.underway.size > 1 && holdsYes(text)) };
+    this.info.unheard = { text, why: { kind: 'stopped' } };
+  }
+  private midway(words: string[], reply?: string) {
+    this.info.midway = [...(this.info.midway ?? []), ...words.map((text) => ({ text, after: this.lastLine, ...(reply ? { reply } : {}) }))].slice(-MOST_MIDWAY);
   }
 
   /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
@@ -1258,6 +1391,7 @@ export class Session {
 
   private start(): Run {
     const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null };
+    this.behind.clear();
     void this.follow(run);
     return run;
   }
@@ -1291,6 +1425,8 @@ export class Session {
           ...(notes ? { additionalDirectories: [notes] } : {}),
           ...(this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
+          // it says when it reads what the person sent, so the page can say so too
+          extraArgs: { ...extra?.extraArgs, 'replay-user-messages': null },
           allowedTools: [...ownLooks(), ...(extra?.allowedTools ?? [])],
           ...(own && Object.keys(own.servers).length ? { mcpServers: { ...own.servers, ...extra?.mcpServers } } : {}),
         },
@@ -1304,6 +1440,7 @@ export class Session {
     }
     if (this.run !== run) return;
     this.run = null;
+    this.behind.clear();
     run.inbox.close();
     if (this.info.state === 'working' || this.pending.length) {
       const why = error || stderr.trim();
@@ -1316,6 +1453,16 @@ export class Session {
     // the agent is busy with what the person said meanwhile: a picture now would be of half a change
     if (this.glancing && (m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) this.unglance();
     if ('session_id' in m && m.session_id) this.info.agentId = m.session_id;
+    // it goes on by itself: something it had running is done, or it had the person's words after all
+    if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !this.pending.length) {
+      this.info.state = 'working';
+      this.closing = null;
+      this.trouble = null;
+    }
+    if (m.type !== 'tool_progress') this.moved = this.now();
+    if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;
+    // a long thought sends nothing to show, but it is a sign of life
+    if (this.moved - this.shownAt > 10_000) { this.shownAt = this.moved; this.touch(); }
     switch (m.type) {
       case 'system':
         if (m.subtype === 'permission_denied') {
@@ -1327,6 +1474,16 @@ export class Session {
             break;
           }
           this.t = add(this.t, { id: `held-${m.uuid}`, kind: 'say', text: `**Held back.** ${NAMES[this.info.agent ?? 'claude'].full}’s own check didn’t let a step go through${why ? `: ${why}` : '.'}\n\nIf you do want it, say so in your own words.` });
+          break;
+        }
+        if (m.subtype === 'background_tasks_changed') {
+          this.behind = new Map(m.tasks.filter((x) => !x.ambient).map((x) => [x.task_id, this.behind.get(x.task_id) ?? { name: x.description, steps: 0, helper: /agent|workflow/.test(x.task_type) }]));
+          break;
+        }
+        if (m.subtype === 'task_progress') {
+          const it = this.behind.get(m.task_id);
+          if (!it) return;
+          it.steps = m.usage.tool_uses;
           break;
         }
         if ((m.subtype === 'init' || m.subtype === 'status') && m.permissionMode) this.unfree = m.permissionMode === 'default' && !this.tools.asks?.();
@@ -1351,10 +1508,14 @@ export class Session {
         if (r.status !== 'rejected' || r.isUsingOverage) return;
         this.limitAt = r.resetsAt === undefined ? undefined : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt;
         this.failure = this.limit();
+        this.tools.spent?.(this.info.agent ?? 'claude', this.limitAt);
         return;
       }
       case 'assistant':
-        if (!('unheard' in m)) { this.unheard = null; delete this.info.unheard; }
+        // this one never says what it read, so it has it once it goes on
+        if (!('unheard' in m) && !m.parent_tool_use_id && !this.underway.tells && this.underway.size) this.underway.clear();
+        if (!('unheard' in m) && this.opening) { this.opening = ''; this.keepUnheard(); }
+        if (!('unheard' in m) && !this.underway.size) { this.unheard = null; delete this.info.unheard; }
         if (m.error) {
           this.failure = m.error === 'rate_limit' ? this.limit()
             : m.error === 'authentication_failed' ? { kind: 'signin' }
@@ -1366,6 +1527,11 @@ export class Session {
         if (!m.parent_tool_use_id) this.lastSaid = saidBy(m) || this.lastSaid;
         break;
       case 'user':
+        if ('isReplay' in m && m.isReplay) {
+          const w = m.uuid && this.underway.read(m.uuid);
+          if (w) { this.midway(w.words); this.keepUnheard(); }
+          return;
+        }
         // The words the person sent are in the timeline already; only results of tools come from here.
         if (Array.isArray(m.message.content)) {
           const results = m.message.content.filter((b) => b.type === 'tool_result');
@@ -1373,7 +1539,7 @@ export class Session {
           const began = results.flatMap((b) => { const call = b.type === 'tool_result' && this.running.get(b.tool_use_id); return call && (call.edits || call.ran) ? [call.at] : []; });
           const paths = new Map([...this.running].flatMap(([id, c]) => (/\.(?:png|jpe?g|webp)$/i.test(c.path) && !isPointed(c.path) ? [[id, resolve(this.cwd, c.path)] as const] : [])));
           this.t = applyLine(before, { ...m, message: { content: results } }, this.running);
-          if (began.length) this.stirred = true;
+          if (began.length) { this.stirred = true; this.ranSince = true; }
           for (const b of results) { const path = b.type === 'tool_result' && !b.is_error && before !== this.t ? paths.get(b.tool_use_id) : ''; if (path) this.ownShot = Math.max(this.ownShot, statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0); }
           if (began.length) this.tools.worked?.(this.info, Math.min(...began));
           this.takeBrief();
@@ -1401,6 +1567,17 @@ export class Session {
 
   private ended(m: Extract<SDKMessage, { type: 'result' }>) {
     this.dropPending('The turn ended.');
+    const { afterStop } = this;
+    this.afterStop = null;
+    if (afterStop?.length) {
+      // Stop was pressed to be heard: what they said goes first, and it waits after that
+      this.failure = null;
+      this.t = cut(this.t);
+      this.underway.mark(afterStop);
+      this.info.state = 'quiet';
+      this.send(withStopped(afterStop.map((w) => w.text).join('\n\n')), true);
+      return;
+    }
     if (m.is_error && this.failure === null && m.subtype !== 'success') {
       const why = m.errors.join('\n');
       this.failure = OFFLINE.test(why) ? { kind: 'offline' } : { kind: 'stopped', ...(why ? { detail: why } : {}) };
@@ -1408,6 +1585,8 @@ export class Session {
     if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { this.halt(this.failure); return; }
     this.failure = null;
     this.t = cut(this.t);
+    // it goes on by itself with what the person said meanwhile
+    if (this.underway.tells && this.underway.size) return;
     if (!this.glance()) this.rest();
   }
 
@@ -1468,11 +1647,18 @@ export class Session {
     // what it says about the picture asks nothing new, so the question of its hand-over still stands
     if (this.offered && !askFrom(this.lastSaid, '')) this.lastSaid = this.offered;
     this.offered = '';
+    const { standing } = this;
+    // without a folder of its own nobody can tell what a command did
+    const back = standing && !askFrom(this.lastSaid, '') && standing.edits === this.t.edits && standing.key === this.changeKey() && (standing.key || !this.ranSince) && standing.stages === this.t.stages.length;
+    if (back) this.lastSaid = standing.said;
+    if (back) this.info.stands = { said: standing.said, key: standing.key }; else delete this.info.stands;
+    this.standing = null;
     this.more = false;
     const left = lookingAt(this.t);
     if (left) this.t = { ...this.t, items: this.t.items.map((it) => (it.kind === 'seen' ? { ...it, looks: it.looks.map((l) => (l.id === left.id ? { ...l, state: 'shown' as const } : l)) } : it)) };
     this.keepLooks();
     this.closing = askFrom(this.lastSaid, this.nextId());
+    this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     this.info.state = this.closing ? 'needs-you' : 'quiet';
     this.handed = true;
     this.takeWanted();
@@ -1490,6 +1676,9 @@ export class Session {
 
   private halt(trouble: Trouble) {
     this.dropPending('The session stopped.');
+    this.underway.clear();
+    this.behind.clear();
+    if (this.afterStop?.length) { this.untold = this.afterStop.map((w) => w.text).join('\n\n'); this.afterStop = null; }
     this.more = false;
     this.t = add(cut(this.t), { id: `t${this.nextId()}`, kind: 'trouble', trouble, by: this.info.agent ?? 'claude' });
     this.trouble = trouble;
@@ -1549,6 +1738,10 @@ export class Session {
       this.send(withHanded(GO_ON, file), false);
       return;
     }
+    // it ended before it got what they said at Stop
+    const { untold } = this;
+    if (!unheard && untold && !byItself && !holdsYes(untold)) { this.send(untold, true); return; }
+    if (unheard) this.untold = null;
     this.send(unheard?.text ?? GO_ON, unheard?.person ?? false);
   }
 

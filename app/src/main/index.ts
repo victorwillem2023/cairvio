@@ -13,7 +13,7 @@ import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
-import { codex, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
+import { codex, codexFull, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
@@ -45,6 +45,7 @@ import { practiceMaker, practiceThinker } from '../engine/practice-start';
 import { findExpo } from '../engine/expo';
 import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
+import { Reviewers } from '../engine/reviewer';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
@@ -228,11 +229,17 @@ const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, s
   runNode([program, ...args], { cwd: folder, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldnâ€™t measure this.')) : done(out)));
 });
 const ownProgram: Ask = (cwd, args) => new Promise((done, fail) => runNode([program, ...args], { cwd, timeout: 120_000, maxBuffer: 4 << 20 }, (e, out, err) => (e ? fail(Object.assign(e, { stderr: err })) : done(out))));
-/** The look of one agent at what the other one built. */
-const lookOf = (by: Agent, look: SecondLook): NonNullable<Tools['second']> => ({
-  by: () => (agents().here.includes(by) ? by : null),
-  look: async (project, c, asked) => look(await workOf(project, c, asked)),
+/** Who looks at a change: the reviewer the person picked for the project, or the agent that didn't build it. */
+const reviewers = new Reviewers({
+  picked: async (project) => (demo ? practiceAnswers.who : await who(project, program)).find((w) => w.step === 'review'),
+  here: () => agents().here,
+  codexFull: async () => (demo ? null : codexFull(ownCodex, cleanEnv())),
+  changed: () => { for (const s of open.values()) if (s.info.state !== 'working') tell(s); },
 });
+const lookers: Partial<Record<Agent, SecondLook>> = demo ? { claude: practiceSecond(), codex: practiceSecond() } : {
+  claude: second(reviewers.watched('claude', query), cleanEnv()),
+  codex: second(reviewers.watched('codex', codexOnce(() => ownCodex())), cleanEnv()),
+};
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
@@ -266,7 +273,8 @@ const tools: Tools = {
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
   wanted: wantedTools(wantedShelf, home),
   likes: likesTools(likes),
-  second: lookOf('codex', demo ? practiceSecond() : second(codexOnce(() => ownCodex()), cleanEnv())),
+  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
+  spent: (agent, until) => reviewers.spent(agent, until),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
     clash: clashing,
@@ -321,7 +329,6 @@ const ownCodex = () => { const p = findCodex(); if (!p) throw Error('Codex isnâ€
 const codexTools: Tools = {
   ...tools,
   models: { list: () => store.models('codex'), keep: (all) => store.keepModels('codex', all) },
-  second: lookOf('claude', demo ? practiceSecond() : second(query, cleanEnv())),
   terminal: ({ project }) => terminalWith(project, ['codex']),
   ...(demo ? {} : {
     query: codex(ownCodex, (project) => projectAt(project).cairvio),
@@ -1062,6 +1069,8 @@ const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
+/** What is on now also counts in talks that are open already. */
+const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); return listPlugins(askPlugin, project); };
 handle('plugin-add', async (project: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose the folder of the plugin' });
   if (!picked || !picked.filePaths[0]) return null;
@@ -1070,9 +1079,9 @@ handle('plugin-add', async (project: string) => {
 });
 handle('plugins-free', (project: string) => listFree(askPlugin, known(project)));
 handle('plugin-free', async (project: string, name: string) => { await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
-handle('plugin-on', async (project: string, name: string, print: string, everywhere: boolean) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), everywhere === true); return listPlugins(askPlugin, project); });
-handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
-handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
+handle('plugin-on', async (project: string, name: string, print: string, everywhere: boolean) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), everywhere === true); return renewed(project, everywhere !== true); });
+handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
+handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return renewed(project); });
 handle('spikes', (project: string) => spikesOf(known(project), store.sessions.filter((s) => s.project === project)));
 handle('spike-begin', (project: string, question: string, card?: Card) => beginSpike(project, String(question), card?.number, card?.title));
 /** The session of a spike that is written down. */

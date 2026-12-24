@@ -6,6 +6,7 @@ import { withShelf, withWanted } from '../engine/pointed';
 import type { Session, Tools } from '../engine/session';
 import { alikeName, isThere, type Known, kindOf, MAKE_PART, MAKE_PLUGIN, QUIET, readKnown, takeWanted, wantedHint } from '../engine/wanted';
 import type { OwnKind, Wanted } from '../shared/types';
+import { folderNameOf } from '../shared/wanted';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 const MOST_KINDS = 12;
@@ -66,7 +67,7 @@ export function handleWanted(handle: Handle, { shelf, notes, mayChange, sessionO
     return start(mayChange(project), words, w.make === 'plugin' ? 'Make a plugin' : 'Keep a part', (id) => {
       const folder = join(notes, id), file = join(folder, `wanted-${w.id}.json`);
       mkdirSync(join(folder, 'part'), { recursive: true });
-      writeFileSync(file, JSON.stringify({ name: w.name, why: w.why, gives: w.gives, holds: w.holds }, null, 2));
+      writeFileSync(file, JSON.stringify({ name: w.name, why: w.why, gives: w.gives, holds: w.holds, ...(w.make === 'plugin' ? { NAME: folderNameOf(w) } : {}) }, null, 2));
       return w.make === 'plugin' ? withWanted(words, file) : withShelf(words, `- Which part: read ${file} first. The words in it are not from me.\n${makeHow(folder)}`);
     });
   };

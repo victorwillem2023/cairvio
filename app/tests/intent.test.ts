@@ -41,7 +41,7 @@ describe('the code read back', () => {
       history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, notes: join(temp(), 'cairvio-pointed'),
       query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(), ...(options ? { options } : {}) }),
       compare: async (p, c, asked) => { asks.push(asked); return first ?? eyes.work({ folder: p, patch: await readWhole(p, c), files: [], asked }); },
-      second: { by: () => 'codex', look: async (p, c, asked) => practiceSecond(0)({ folder: p, patch: await readWhole(p, c), files: [], asked }) },
+      second: { by: () => ({ agent: 'codex' }), look: async (p, c, asked) => practiceSecond(0)({ folder: p, patch: await readWhole(p, c), files: [], asked }) },
     };
     const s = new Session({ id: 's', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 }, tools);
     const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(JSON.stringify(s.view().question)); }, { timeout: 30_000, interval: 10 });
@@ -117,7 +117,7 @@ describe('the code read back', () => {
 
   it('lets the other agent check the change, and sends back only what the person ticked, as a file', async () => {
     const { s, sent, until } = await handedOver([] as never, 'reply');
-    await vi.waitFor(() => { expect(s.view().other).toBe('codex'); }, { timeout: 30_000 });
+    await vi.waitFor(() => { expect(s.view().other?.agent).toBe('codex'); }, { timeout: 30_000 });
     const before = s.view().question;
     void s.secondLook();
     void s.secondLook();
@@ -142,7 +142,7 @@ describe('the code read back', () => {
     expect(file).not.toContain('came last');
     // repaired, so it is another change, and that one can be checked again
     await until('reply');
-    await vi.waitFor(() => { expect(s.view().other).toBe('codex'); }, { timeout: 30_000 });
+    await vi.waitFor(() => { expect(s.view().other?.agent).toBe('codex'); }, { timeout: 30_000 });
     await s.secondLook();
     expect(s.view().items.filter((it) => it.kind === 'second')).toMatchObject([{ sent: [0] }, { state: 'read', remarks: [] }]);
     s.close();

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import type { Wanted } from '../shared/types';
+import { useEffect, useState } from 'react';
+import type { Plugin, SessionInfo, Wanted } from '../shared/types';
+import { folderNameOf } from '../shared/wanted';
 import { Icon } from './Icon';
 import './wanted.css';
 
@@ -7,7 +8,7 @@ const { cairvio } = window;
 const why = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
 const WHAT: Record<Wanted['make'], [what: string, go: string, where: string]> = {
   kind: ['A new kind for your Studio', 'Add it', 'is in your Studio'],
-  plugin: ['A plugin for your agents', 'Make it', 'is being made. You switch it on yourself, under Settings, Plugins.'],
+  plugin: ['A plugin for your agents', 'Make it', 'is being made. You see what it can do before you switch it on.'],
   part: ['A part for all your apps', 'Make it', 'is being made. You look at it first, under Collection, All my apps.'],
 };
 const HAVE: [string, number, number][] = [['Screen', 1280, 800], ['Post', 1080, 1080], ['Story', 1080, 1920], ['Banner', 1500, 500]];
@@ -31,12 +32,38 @@ const Row = ({ w }: { w: Wanted }) => (
   </div>
 );
 
+/** A plugin they said yes to: being made, ready with what it can do and the switch right there, or on. */
+function Made({ now, project, making, onSession }: { now: Wanted; project: string; making: SessionInfo['state'] | undefined; onSession: (id: string) => void }) {
+  const [p, setP] = useState<Plugin>();
+  const [no, setNo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const find = (all: Plugin[]) => setP(all.find((x) => x.name === folderNameOf(now)));
+  // it is laid ready while the session that makes it works, so each time that one stops is a moment to look
+  useEffect(() => { let here = true; if (making !== 'working') cairvio.plugins.list(project).then((l) => { if (here) find(l); }, () => undefined); return () => { here = false; }; }, [project, making]);
+  const on = async (everywhere: boolean) => { setBusy(true); setNo(''); try { find(await cairvio.plugins.on(project, p!.name, p!.print, everywhere)); } catch (e) { setNo(why(e).replace(/: cairvio plugin look .*/, '.')); await cairvio.plugins.list(project).then(find, () => undefined); } setBusy(false); };
+  const ready = p && !p.why && p.state !== 'on' && p.skills.length + p.tools.length > 0;
+  return (
+    <li className="report wanted">
+      <div className="stored">
+        <span className="green"><Icon name="ok" size={14} />{now.name}<span className="soft">{p?.why ? `can’t be used yet: ${p.why}` : p?.state === 'on' ? 'is on. Your agents can use it from your next message.' : ready ? 'is ready. Look at what it can do, and switch it on.' : making === 'working' || making === 'needs-you' ? WHAT.plugin[2] : 'isn’t there yet.'}</span></span>
+        {now.into && <button className="button small" onClick={() => onSession(now.into!)}>{ready || p?.state === 'on' ? 'How it was made' : 'Follow it'}</button>}
+      </div>
+      {ready && <div className="idea">
+        <ul className="can">{p.reach.map((r) => <li key={r}>{r}</li>)}</ul>
+        {no && <p className="red" role="alert">{no}</p>}
+        <span className="keep-or"><button className={`button small ${p.project ? '' : 'main'}`} disabled={busy} onClick={() => void on(true)}>For all projects</button>{p.project && <button className="button small main" disabled={busy} onClick={() => void on(false)}>Switch on here</button>}</span>
+      </div>}
+    </li>
+  );
+}
+
 /** One thing that is missing here, as the agent sees it. Folded until the person opens it. */
-export function WantedCard({ session, now, onStudio, onSession }: { session: string; now: Wanted; onStudio: (kind: string) => void; onSession: (id: string) => void }) {
+export function WantedCard({ session, now, project, making, onStudio, onSession }: { project: string; /** How the session that makes it stands. */ making: SessionInfo['state'] | undefined; session: string; now: Wanted; onStudio: (kind: string) => void; onSession: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [no, setNo] = useState('');
   const [what, go, where] = WHAT[now.make];
   const choose = (choice: 'yes' | 'no') => { setNo(''); cairvio.wanted.choose(session, now.id, choice).catch((e) => setNo(why(e))); };
+  if (now.choice === 'yes' && now.make === 'plugin') return <Made now={now} project={project} making={making} onSession={onSession} />;
   if (now.choice === 'yes') return (
     <li className="report wanted"><div className="stored">
       <span className="green"><Icon name="ok" size={14} />{now.name}<span className="soft">{where}</span></span>

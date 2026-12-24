@@ -29,6 +29,12 @@ function projectOf(folder) {
   return null;
 }
 
+/** The project the agent program says it was opened in. Git Bash can write C:\ as /c/. */
+const opened = (from = process.env.CLAUDE_PROJECT_DIR) => {
+  const folder = process.platform === 'win32' ? from?.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : from;
+  return folder && existsSync(folder) ? projectOf(folder) : null;
+};
+
 /** Folders a shell command goes to: cd and pushd (by their PowerShell names too), git -C, --git-dir and --work-tree. As far as they are written out. */
 function foldersIn(command, cwd) {
   const out = [];
@@ -67,7 +73,7 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   let root = here;
   for (const folder of reaches) root ??= projectOf(folder);
   // the owner's words count for the project the agent program was opened in, also while its shell stands elsewhere
-  if (!root && typeof input.prompt === 'string' && process.env.CLAUDE_PROJECT_DIR && existsSync(process.env.CLAUDE_PROJECT_DIR)) root = projectOf(process.env.CLAUDE_PROJECT_DIR);
+  if (!root && typeof input.prompt === 'string') root = opened();
   if (!root) return null;
   if (!here && command && !patched.length && needsWord(command)) {
     throw Error(`Stop point: a commit or push in ${root} is made from a session in that folder, where the owner's own words are heard. This session stands in ${cwd}.`);
@@ -86,7 +92,7 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
 export function outsideEvent(mode, start, from, text) {
   const input = JSON.parse(text);
   const cwd = resolve(typeof input?.cwd === 'string' && input.cwd ? input.cwd : start);
-  const root = from && existsSync(from) && projectOf(from);
+  const root = opened(from);
   if (!root || !['--prompt', '--tool', '--edit'].includes(mode) || !existsSync(cwd) || projectOf(cwd)) return null;
   const tool = input.tool_input ?? {}, moved = { ...tool };
   if (mode === '--tool') {

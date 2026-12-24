@@ -62,3 +62,5 @@ export const ipcRenderer = {
   off: (name: string, cb: Heard) => { heard.get(name)?.delete(cb); },
 };
 export const contextBridge = { exposeInMainWorld: (name: string, api: unknown) => { (window as unknown as Record<string, unknown>)[name] = api; } };
+/** A page never hears where a file of the person is, so every file here is one without a place. */
+export const webUtils = { getPathForFile: (_file: File) => '' };

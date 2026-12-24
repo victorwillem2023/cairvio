@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { git } from '../src/engine/changes';
+import { git, topicAt } from '../src/engine/changes';
 import { lookAtFirst, makeFirst } from '../src/engine/first';
 import { makeFolder } from '../src/engine/workshop';
 import { NO_COMMIT } from '../src/shared/first';
@@ -31,6 +31,14 @@ describe('a project without a first commit', () => {
     expect(await inIt(dir)).toEqual(GOES);
     expect(existsSync(join((await makeFolder(dir, 'aaaa0000')).folder, 'main.js'))).toBe(true);
   });
+  it('knows the folder of a session by the name that has one, or by where it worked', async () => {
+    const dir = game();
+    await makeFirst(dir);
+    const { folder, topic } = await makeFolder(dir, 'aaaa0000');
+    expect(await topicAt(dir, [topic, 'build'], [])).toBe(topic);
+    expect(await topicAt(dir, ['main'], [dir, folder])).toBe(topic);
+    expect(await topicAt(dir, ['build'], [dir])).toBeUndefined();
+  });
   it('starts git where it was never started', async () => {
     const dir = game(false);
     expect(await lookAtFirst(dir)).toEqual({ files: 4, left: ['.env', 'release.keystore'], apart: [], keys: [] });
@@ -54,11 +62,13 @@ describe('a project without a first commit', () => {
     await expect(makeFirst(dir)).rejects.toThrow(/nothing in this folder/);
   });
   it('keeps every private file out, also one that stood ready already', async () => {
-    const dir = game(), held = ['.npmrc', 'A.PEM', 'prod.env', '.envrc', '.netrc', '.aws/credentials', 'id_ecdsa', 'service-account.json', 'my.secrets.json', 'settings.json'];
+    const dir = game(), held = ['.npmrc', 'A.PEM', 'prod.env', '.envrc', '.netrc', '.aws/credentials', 'id_ecdsa', 'service-account.json', 'my.secrets.json', 'settings.json', 'prod.env.local', '.docker/config.json', 'told.txt'];
+    mkdirSync(join(dir, '.docker'));
     mkdirSync(join(dir, '.aws'));
     for (const f of held) writeFileSync(join(dir, f), 'x');
     const key = `ghp_${'a1'.repeat(12)}`;
     writeFileSync(join(dir, '.npmrc'), `//registry.npmjs.org/:_authToken=${key}\n`);
+    writeFileSync(join(dir, 'told.txt'), Buffer.from(`\ufefftoken = "${key}"`, 'utf16le'));
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ token: key }));
     writeFileSync(join(dir, 'api.js'), `const key = '${key}';`);
     writeFileSync(join(dir, 'secrets.js'), 'export const read = 1;');
@@ -75,6 +85,9 @@ describe('a project without a first commit', () => {
   it('leaves a folder with a history of its own out, and says so', async () => {
     const dir = game();
     mkdirSync(join(dir, 'server')); writeFileSync(join(dir, 'server', 'b.js'), 'x'); run(join(dir, 'server'), 'init', '-q');
+    expect((await lookAtFirst(dir))?.apart).toEqual(['server']);
+    // also when it stood ready as a link to that history
+    run(join(dir, 'server'), 'add', '-A'); run(join(dir, 'server'), 'commit', '-qm', 'x'); run(dir, 'add', 'server');
     expect((await lookAtFirst(dir))?.apart).toEqual(['server']);
     await makeFirst(dir);
     expect(await inIt(dir)).toEqual(GOES);

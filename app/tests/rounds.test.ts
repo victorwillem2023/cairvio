@@ -480,6 +480,14 @@ describe('the look that starts by itself', () => {
     await vi.waitFor(() => { expect(sent).toHaveLength(before + 1); });
     expect(words(sent.at(-1)!)).toContain('Make it blue');
     expect(s.info.halted).toBe(true);
+    // a picture of the app would start the agent again
+    const after = vi.fn(async () => null);
+    Object.assign(s as unknown as object, { stirred: true });
+    (s as unknown as { tools: { see?: unknown } }).tools.see = { after, before: () => {} };
+    inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
+    await pause();
+    expect(after).not.toHaveBeenCalled();
+    expect(s.info.halted).toBe(true);
     s.close();
   });
 

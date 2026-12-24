@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Advised, Drifted, Heed, Spot } from '../shared/types';
 import { git } from './changes';
 import { isApp } from './shape';
@@ -126,6 +128,8 @@ export const STARTS: Record<Exclude<Advised['do'], 'decide' | 'split' | 'product
 };
 
 export async function askHealth(project: string, program: string): Promise<Advised[]> {
+  // without Cairvio there is nothing it measures here
+  if (!existsSync(join(project, 'cairvio.json'))) return [];
   // Cairvio may end with an error and still say what it found. Only no answer, or half of one, means it didn't work.
   const ask = (...args: string[]) => new Promise<string>((done, fail) => {
     runNode([program, ...args], { cwd: project, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure your code.')) : done(out)));

@@ -8,10 +8,10 @@ import { refused } from './starting';
 
 /** Files that hold keys or passwords, by their name. */
 const PRIVATE = [
-  /^\.env(?!\.(?:example|sample|template|defaults)$)(?:rc|[._-].*)?$/i, /.\.env$/i, /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i, /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_\w+)?$/i,
+  /^\.env(?!\.(?:example|sample|template|defaults)$)(?:rc|[._-].*)?$/i, /.\.env(?:\.\w+)?$/i, /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i, /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_\w+)?$/i,
   /^[._](?:netrc|pgpass|git-credentials|htpasswd|pypirc)$/i, /^(?:.*[-_.])?(?:credentials?|secrets?|client[-_]secret|service[-_]?account(?:[-_]?key)?)(?:[-_.][\w-]+)*\.(?:json|ya?ml|toml|ini|cfg|txt)$/i,
 ];
-const isPrivate = (path: string) => PRIVATE.some((r) => r.test(posix.basename(path))) || /(?:^|\/)\.(?:aws|ssh|gnupg)\//i.test(path);
+const isPrivate = (path: string) => PRIVATE.some((r) => r.test(posix.basename(path))) || /(?:^|\/)\.(?:aws|ssh|gnupg|env)\/|(?:^|\/)\.docker\/config\.json$/i.test(path);
 /** Without these the app doesn't run, so a key in one is only told. */
 const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|html?|css|scss|py|rb|php|go|rs|java|kts?|swift|dart|cs|c|cc|cpp|h|hpp|lua|gd|gdshader|tscn|godot|sh|ps1|sql|mdx?|gradle)$|(?:^|\/)(?:package|composer|app|tsconfig[\w.]*)\.json$/i;
 const LOCK = /(?:^|[-.])lock(?:\.|$)|lock\.(?:json|ya?ml)$/i;
@@ -41,8 +41,9 @@ async function tellsKey(file: string): Promise<boolean> {
   try {
     const is = await lstat(file);
     if (!is.isFile() || is.size > 512 * 1024) return false;
-    const text = await readFile(file, 'utf8');
-    return !text.includes('\0') && holdsKey(text);
+    // PowerShell writes a text in two bytes a letter
+    const text = await readFile(file), two = text[0] === 0xff && text[1] === 0xfe, said = text.toString(two ? 'utf16le' : 'utf8');
+    return !said.includes('\0') && (holdsKey(said) || /^\s*(?:\/\/\S+:)?_(?:auth|password)\s*=\s*\S/m.test(said));
   } catch { return false; }
 }
 
@@ -53,10 +54,11 @@ async function sorted(project: string, dir: string, env: Record<string, string> 
   await writeFile(rules, `${await ownRules(project)}\nnode_modules\n`);
   const list = async (...which: string[]) => (await git(project, ['-c', `core.excludesFile=${rules}`, 'ls-files', '-z', ...which, '--exclude-standard'], env, LONG)).split('\0').filter(Boolean);
   const [all, ignored] = [new Set(await list('-c', '-o')), new Set(await list('-c', '-i'))];
+  const linked = new Set((await git(project, ['ls-files', '-s', '-z'], env, LONG)).split('\0').filter((l) => l.startsWith('160000 ')).map((l) => l.slice(l.indexOf('\t') + 1)));
   const to: Sorted = { goes: [], left: [], apart: [], keys: [] };
   for (const f of all) {
     // git gives a folder with a history of its own as one name, and would keep only a link to it
-    if (f.endsWith('/')) { to.apart.push(f.slice(0, -1)); continue; }
+    if (f.endsWith('/') || linked.has(f)) { to.apart.push(f.replace(/\/$/, '')); continue; }
     if (ignored.has(f) || isPrivate(f)) { to.left.push(f); continue; }
     const key = !LOCK.test(posix.basename(f)) && await tellsKey(join(project, f));
     if (key && !CODE.test(f)) { to.left.push(f); continue; }
@@ -86,10 +88,10 @@ export async function makeFirst(project: string): Promise<void> {
     const names = async (name: string, files: string[]) => { const at = join(dir, name); await writeFile(at, files.join('\0')); return [`--pathspec-from-file=${at}`, '--pathspec-file-nul']; };
     const literal = { GIT_LITERAL_PATHSPECS: '1' };
     if (state === 'none') await git(project, ['init', '-b', 'main']);
-    const { goes, left } = await sorted(project, dir);
+    const { goes, left, apart } = await sorted(project, dir), out = [...left, ...apart];
     if (!goes.length) throw Error('There is nothing in this folder to commit yet.');
     // what stood ready and stays out leaves only git's list, never the folder
-    if (left.length) await git(project, ['rm', '-q', '--cached', '-f', '--ignore-unmatch', ...await names('left', left)], literal, LONG);
+    if (out.length) await git(project, ['rm', '-q', '--cached', '-f', '--ignore-unmatch', ...await names('out', out)], literal, LONG);
     await git(project, ['add', '-A', ...await names('goes', goes)], literal, LONG);
     await git(project, ['commit', '-m', 'First version'], {}, LONG);
   }).catch((e: unknown) => { throw (e as { cmd?: string }).cmd ? refused(e) : e; });

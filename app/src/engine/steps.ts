@@ -128,9 +128,11 @@ export function wentTo(command: string, went: string[] = []): { places: string[]
 const ran = (command: string, git: 'push' | 'commit') => new RegExp(String.raw`${START}git(?:\s+(?:-[cC]\s+\S+|--?\S+))*\s+${git}(?![\w-])`).test(command);
 
 /** Cairvio's own commands, by both of their names: `cairvio session` in a project, `session.mjs` in an older one. */
-const SESSION = String.raw`(?:\bcairvio\b[^&|;]*?\bsession\b|\bsession\.mjs\b|\bnpm run session\b)`;
+/** The verb stands right behind the name: `cairvio skill work build` reads a text, and makes nothing called build. */
+const CAIRVIO = String.raw`\bcairvio(?:\.\w+)?(?:\s+--?\S+)*\s+`;
+const SESSION = String.raw`(?:${CAIRVIO}session\b|\bsession\.mjs\b|\bnpm run session\b)`;
 const session = (flag: string) => new RegExp(String.raw`${SESSION}[^&|;]*?--${flag}\b`);
-const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|\bcairvio\b[^&|;]*?\bwork)\s+([a-z0-9][\w-]*)(?=[\s;&|)]|$)`);
+const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|${CAIRVIO}work)\s+([a-z0-9][\w-]*)(?=[\s;&|)]|$)`);
 const isGate = (c: string) => /\b(?:npm run gate|cairvio\b[^&|;]*?\bgate|gate\.mjs)\b/.test(c) && !/--(?:list|update-baseline|unrecorded|stops|ok-loosened)\b/.test(c);
 
 export interface Command { stage: Stage | null; gate: boolean; review: boolean; card: boolean; topic?: string; touches?: string[] }

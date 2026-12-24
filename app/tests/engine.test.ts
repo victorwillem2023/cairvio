@@ -596,6 +596,8 @@ describe('steps and stages', () => {
     expect(stageFor('cd ../app-city && cairvio gate --ship')).toBe('check');
     expect(stageFor('cairvio gate --list')).toBeNull();
     expect(readCommand('cairvio session --resume --card 42').topic).toBeUndefined();
+    // a text about the work names no session
+    expect(['cairvio skill work build', 'cairvio help work phases', 'cairvio skill guides session x'].map((c) => readCommand(c).topic)).toEqual([undefined, undefined, undefined]);
     expect(readCommand('cairvio session --handover city-runs').topic).toBe('city-runs');
     expect(['cairvio session --serve hop; echo done', '(cairvio session hop)', 'cairvio session hop&& ls'].map((c) => readCommand(c).topic)).toEqual(['hop', 'hop', 'hop']);
     expect(readCommand('x --touches "src/a.ts, src/web/**"').touches).toEqual(['src/a.ts', 'src/web/**']);

@@ -764,7 +764,9 @@ export class Session {
   }
 
   /** The session's own name in Cairvio, once it has a folder. */
-  get topic(): string | undefined { return this.t.topics.at(-1); }
+  get topic(): string | undefined { return this.t.topics.findLast((t) => !this.homeless.has(t)) ?? this.t.topics.at(-1); }
+  /** Names that turned out to have no folder: a command can only mention one, or it was finished. */
+  private homeless = new Set<string>();
   get topics(): string[] { return this.t.topics; }
   /** The person goes on with it in a terminal, where nobody sees what changes. */
   elsewhere() { this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
@@ -792,7 +794,7 @@ export class Session {
     this.looking = true;
     try {
       for (const topic of this.t.topics.filter((x) => !isSpike(x))) {
-        const c = await look(this.info.project, topic, this.t.touches).then((x) => { this.blind.delete(topic); return x; }, (e) => {
+        const c = await look(this.info.project, topic, this.t.touches).then((x) => { this.blind.delete(topic); if (x) this.homeless.delete(topic); else this.homeless.add(topic); return x; }, (e) => {
           // said out loud: what is known then is about older code, or about nothing at all
           this.blind.add(topic);
           console.error('Cairvio could not read what changed:', e instanceof Error ? e.message : e);
@@ -2217,7 +2219,7 @@ export class Session {
     this.unglance();
     if (at) this.handedAt = { url: at, topic: this.topic };
     // while it waits for its time nothing is said to it, so the picture comes after that
-    if (!see || !this.stirred || this.info.wakeAt || this.takenBack || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
+    if (!see || !this.stirred || this.info.wakeAt || this.info.halted || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
     this.stirred = false;
     const stop = this.glancing = new AbortController();
     this.info.glancing = true;

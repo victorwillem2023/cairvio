@@ -25,7 +25,7 @@ import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/c
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, workFolders, readSince } from '../engine/changes';
+import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
@@ -1582,7 +1582,9 @@ async function untilGone(id: string) {
 }
 
 /** The session's own folder. Finishing takes that one away, and then its work is in the project itself. */
-const folderOfApp = async (s: Session) => [s.info.beside?.folder, s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project;
+const folderOfApp = async (s: Session) => { const topic = await topicOf(s); return [s.info.beside?.folder, topic ? await folderOf(s.info.project, topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project; };
+/** Its name in Cairvio, as its folder has it. */
+const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics, s.info.places ?? []).catch(() => undefined)) ?? s.topic;
 /**
  * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
  * What answers there can be another project's app: then this one gets a copy of its own. `pressed`: the person asked to start it.
@@ -1590,14 +1592,14 @@ const folderOfApp = async (s: Session) => [s.info.beside?.folder, s.topic ? awai
 async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
-  const { project } = s.info, folder = await folderOfApp(s), way = wayOf(folder);
+  const { project } = s.info, folder = await folderOfApp(s), topic = await topicOf(s), way = wayOf(folder);
   if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
   if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
     const { served } = await seenIn(project, folder, () => isGame(folder)).catch(() => ({ served: 0 }));
     if (served && shop.olderThan(id, served)) await shop.again(id, folder, way);
   }
-  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)], { inside: demo, handed: [page, s.liveUrl] });
+  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (topic ? await addressOf(project, topic) : null)], { inside: demo, handed: [page, s.liveUrl] });
   let { url: at, sure } = found, why: string | undefined;
   // an answer can take a while, and the person may have gone to another session by then
   const still = () => Boolean(live) && wanted === id && nth === asks;
@@ -1617,7 +1619,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || (s.topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || (topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1652,14 +1654,15 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
 });
 handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
-  if (!s.topic && !wayOf(s.info.project)) return { ok: false, start: false };
+  const topic = await topicOf(s);
+  if (!topic && !wayOf(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   napping.delete(id);
   const nth = ++asks;
   const { project } = s.info, folder = await folderOfApp(s), own = folder !== project;
   const way = own && s.info.beside ? wayOf(folder) : null;
-  const started = way ? await shop.start(id, folder, way) : own && s.topic ? await serve(project, s.topic, program) : null;
+  const started = way ? await shop.start(id, folder, way) : own && topic ? await serve(project, topic, program) : null;
   return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };
 });
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
@@ -1734,10 +1737,11 @@ function tryQuietly(s: Session) {
     const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || t.waits || !byItself(t) ? [] : [n])) ?? [];
     // an app that was still starting when the session closed goes again as soon as it is there
     const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); if (s.info.beside && shop.has(s.info.id)) shop.rest(s.info.id); return null; };
-    if (s.info.closed || !tests().length || !await running()) return;
+    const off = () => s.info.closed || s.info.halted || !tests().length;
+    if (off() || !await running()) return;
     // what the person watches goes first
     while (testing) await testing.ended;
-    if (s.info.closed || !tests().length) return;
+    if (off()) return;
     const key = s.test(tests()[0]!)?.key;
     const why = await tryAll(s, tests(), true, async (asked, signal) => {
       // asked for each test, because an app that was started for this stops by itself after a while

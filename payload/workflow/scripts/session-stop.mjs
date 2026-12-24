@@ -210,10 +210,7 @@ function waitUntilStopped(port, look, pids) {
  */
 export function stopSessionServer(dir, deps = {}) {
   const seen = new Set();
-  const recPids = [
-    ...stopRecorded(dir, deps, pidFileOf(dir), seen),
-    ...stopRecorded(dir, deps, uiLoopPidFileOf(dir), seen),
-  ];
+  const recPids = [pidFileOf(dir), uiLoopPidFileOf(dir)].flatMap((file) => stopRecorded(dir, deps, file, seen));
   if (recPids.length && !deps.stop) waitUntilGone(recPids);
   const r = stopByPort(dir, deps, seen);
   const folderPids = stopByFolder(dir, deps, seen);
@@ -332,9 +329,7 @@ const REMOVE_DELAYS_MS = [250, 500, 750, 1000, 1000];
 /** Removes a directory only after verifying its `node_modules` junction/link is gone, so main's modules are never touched. */
 function safeRmDir(dir) {
   unlinkModules(dir);
-  const link = join(dir, 'node_modules');
-  const st = lstatSync(link, { throwIfNoEntry: false });
-  if (st?.isSymbolicLink()) return false;
+  if (lstatSync(join(dir, 'node_modules'), { throwIfNoEntry: false })?.isSymbolicLink()) return false;
   rmSync(dir, { recursive: true, force: true });
   return !existsSync(dir);
 }

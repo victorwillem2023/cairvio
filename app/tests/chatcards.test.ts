@@ -102,7 +102,7 @@ function talk(cards: unknown[], stages: SessionInfo['stages'] = [], game = false
     notes, sessionOf: () => s, mayChange: (p) => p,
     list: async (): Promise<CardList> => (on.down ? { ok: false, why: 'Your cards can’t be read right now.' } : { ok: true, cards: board }),
     put: async (_p, c) => { board.push({ number: board.length + 1, title: c.title, labels: [c.kind], summary: c.body }); return board.length; },
-    start: (_p, c) => { started.push(c.number); return 'two'; }, piece: async (_s, _f, file) => ({ page: file, own: true }),
+    shut: async () => {}, drop: async () => {}, start: async (_p, c) => { started.push(c.number); return 'two'; }, piece: async (_s, _f, file) => ({ page: file, own: true }),
     refuse: (_p, n) => { refused.push(n); }, spike: (_p, q) => { begun.push(q); return 'try'; }, plugin: (_p, w) => { begun.push(`plugin ${w.name}`); return 'make'; }, sessions: () => [s.info], meant: async (_p, w) => { begun.push(`keep ${w.name} ${w.files.join()}`); return on.down ? null : 'find'; }, onMain: async (_p, at) => at === 'main',
   });
   const press = async (name: string, ...a: unknown[]) => calls.get(`chat-card-${name}`)!(...(['one', ...a] as never[]));

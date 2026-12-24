@@ -116,6 +116,9 @@ export class Offers extends Part {
   takeCards() {
     const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why), this.tools.ideas && this.game && this.calm ? this.tools.ideas.refused(this.info.project) : null) : [];
     if (no.length) this.info.cardLost = no[0]!; else if (more.length) delete this.info.cardLost;
+    // only words the person typed can ask for work that starts without a press
+    const last = this.t.items.findLast((it) => it.kind === 'you'), typed = last?.kind === 'you' && this.info.typed?.includes(markOf(last.text));
+    if (!typed) for (const c of more) delete c.asked;
     // the same card again takes the place of the one that still waits
     if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button !== 'answer' || !more.some((m) => m.title === c.title)), ...more].slice(-MOST_KEPT_CARDS);
   }
@@ -125,7 +128,7 @@ export class Offers extends Part {
   /** The ones without an answer. One that went to the board says so until the person goes on, and comes back when this work is committed. */
   get chatCards(): ChatCard[] {
     const free = this.t.stages.includes('commit') && this.info.state !== 'working';
-    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && !c.into && (free || c.fresh)));
+    return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && (c.asked ? c.waits || c.fresh : !c.into && (free || c.fresh))));
   }
   /** The person went on: what went to the board is known. A question on a card stays until they answer it or put it away. */
   passCards() {
@@ -146,7 +149,7 @@ export class Offers extends Part {
   }
   /** A plugin the person said yes to on a card shows how far it is, like one that was suggested as a plugin. */
   addWanted(w: Wanted) { this.info.missing = [...(this.info.missing ?? []), w]; this.touch(); }
-  settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
+  settleCard(id: string, how: Partial<Pick<ChatCard, 'choice' | 'number' | 'into' | 'made' | 'kept' | 'asked' | 'waits'>>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone
     if (how.choice === 'no' && this.info.state === 'needs-you' && !this.asksOnCard && !this.s.closing && !this.s.trouble && !this.s.pending.length) this.s.becomes('quiet');

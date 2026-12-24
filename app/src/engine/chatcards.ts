@@ -1,3 +1,4 @@
+import { OWN_WORK, SAME_WORK } from '../shared/followup';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -36,7 +37,11 @@ export const cardsHint = (file: string, board: boolean): string => `You can show
 [{ "title": "Which list do you like?", "show": [{ "text": "Both hold the same routes." }, { "choose": "The list", "from": [{ "name": "With a map", "says": "You see the shape at once.", "picture": "map.png" }, { "name": "Only words", "says": "More routes fit on a phone." }], "advise": "With a map" }, { "choose": "May a fresh reviewer look at it?", "says": "The other one keeps failing.", "from": ["Yes", "No"], "advise": "Yes" }, { "ask": "What is missing?" }], "button": "answer" }]
 - Blocks: "text"; "points" (at most ${MOST_POINTS} short lines); "picture" with "says"; "choose" with 2 to ${MOST_OPTIONS} different options in "from" ("advise" is the one you would take, picked already; "many": true for more than one); "ask" (they type the answer). A picture is a png, jpg or webp that you put in the folder of that file.${tryPiece && piecesHint()}
 - "button": "answer" sends you what they picked and typed. Use it for two or more questions at once, and for ways that differ. One plain question stays in your text. A yes to a plan, a commit or a push you always ask in your text, after "Needed from you:": an answer on a card never counts for those.${board ? `
-- "button": "board" puts the card on their board. Use it when they bring up something new that isn't part of the work of this talk (another feature, a much bigger version, something broken elsewhere): answer them, don't build it here, and offer it: [{ "title": "Stack the floors into one house", "show": [{ "text": "You see your whole house, and pick a floor to look inside." }], "button": "board", "kind": "feature" }]. "kind" is "feature" or "bug". One card for each separate thing. None for a change to what you are making now, for an idea of your own (in a game there is one way to, and it is told apart), for what is on the board already, or when in doubt. Put it there yourself only when they tell you to.` : ''}
+- "button": "board" is for ${OWN_WORK}: answer in a line, don't plan or build it here, and write it down: [{ "title": "Stack the floors into one house", "show": [{ "text": "You see your whole house, and pick a floor to look inside." }], "button": "board", "kind": "feature", "asked": true, "on": "this" }].
+  - "asked": true when they asked you to make it. It then goes on their board and gets a talk of its own by itself. Leave it out when they only wondered, or when you doubt whether it belongs here: then they choose.
+  - "on": what it can't be built without: "this" for work of this talk that isn't on main yet, or the title of another card you wrote here. It waits for that. Leave it out when it stands on its own.
+  - No card for ${SAME_WORK}: do that here.
+  - When a question of yours was still open, such as a yes to the plan, ask it again at the end. "kind" is "feature" or "bug". One card for each separate thing. None for an idea of your own (in a game there is one way to, and it is told apart), or for what is on the board already. Put it there yourself only when they tell you to.` : ''}
 - They see the card under your text, so don't say the same there or under "Needed from you". Short plain words in their language, without file names.`;
 
 /** Added to that in a game. `refused`: what the person didn't want there. */
@@ -95,7 +100,8 @@ export function toCard(raw: unknown, folder: string, no: (why: string) => void =
   if (!blocks.some((b) => b.is === 'text' || b.is === 'points') || blocks.some(answered)) return not('a card for the board needs words, and no questions');
   const why = line(r.why, 200), lives = (['game', 'shelf', 'skill'] as const).find((l) => l === r.lives);
   if (holdsKey(why) || holdsHome(why) || (r.lives !== undefined && !(why && lives && isName(title)))) return not('an idea needs a name of 1 to 4 plain words, a "why" without private things, and a "lives" that is "game", "shelf" or "skill"');
-  return { ...card, button: 'board', kind: r.kind === 'bug' ? 'bug' : 'feature', ...(why && lives ? { idea: { why, lives } } : {}) };
+  const on = line(r.on, 80).replace(/^[-\s]+/, '');
+  return { ...card, button: 'board', kind: r.kind === 'bug' ? 'bug' : 'feature', ...(r.asked === true && !lives ? { asked: on ? { on } : {} } : {}), ...(why && lives ? { idea: { why, lives } } : {}) };
 }
 
 /** How many ideas of its own an agent may show in one talk. */

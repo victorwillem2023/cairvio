@@ -30,6 +30,19 @@ export function offerInPractice(options: Options) {
   writeFileSync(join(folder, CARDS_FILE), JSON.stringify([TRIP]));
 }
 
+const LATER = [
+  [/save (?:a|my) route/i, { title: 'Save a route for later', show: [{ text: 'You keep a route you like, and find it back in a list.' }], button: 'board', kind: 'feature', asked: true, on: 'this' }],
+  [/share (?:a|my) list/i, { title: 'Share your list of routes', show: [{ text: 'A friend opens your saved routes with a link.' }], button: 'board', kind: 'feature', asked: true, on: 'Save a route for later' }],
+] as const;
+/** The practice agent is asked for something new in the middle of a card, and gives it a card of its own. */
+export function followInPractice(options: Options, text: string): boolean {
+  const folder = options.additionalDirectories?.[0], card = LATER.find(([asks]) => asks.test(text))?.[1];
+  if (!folder || !card) return false;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([card]));
+  return true;
+}
+
 const chunk = (kind: string, data: Buffer) => { const body = Buffer.concat([Buffer.from(kind), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
 /** A small drawing of a list, with a map in each row or without. */
 const sheet = (map: boolean) => png(Buffer.from(Array.from({ length: 321 * 200 }, (_, at) => {

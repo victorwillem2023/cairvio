@@ -1,5 +1,6 @@
 import type { Linked, Project, SessionInfo, SessionState, Start } from '../shared/types';
 import { toChoose } from '../shared/again';
+import { comingUp, waitsNote } from '../shared/followup';
 import { nextBig } from '../shared/choices';
 import { nextQuestion, QUESTIONS } from '../shared/starting';
 import { isSettled, whereQuick } from '../shared/quick';
@@ -151,11 +152,12 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       <Waiting sessions={sessions} near={near} onOpen={onOpen} />
       {GROUPS.map(([title, states]) => {
-        const list = seen.filter((s) => states.includes(s.state));
-        return list.length > 0 && (
+        const list = seen.filter((s) => states.includes(s.state)), coming = states.includes('working') ? comingUp(near) : [];
+        return list.length + coming.length > 0 && (
           <section key={title}>
             <h2>{title}</h2>
             {list.map((s) => <div key={s.id} className="shuts">{row(s)}<button className="tool" aria-label={`Close “${s.title}”`} title="Close this session" onClick={() => onShut(s.id)}><Icon name="close" size={14} /></button></div>)}
+            {coming.map(({ from, card }) => <button key={card.id} className="row session" title={`It starts by itself. Opens “${from.title}”, where you asked for it`} onClick={() => onOpen(from.id)}><Mark state="waiting" /><span className="name">{card.title}<small>{waitsNote(card.waits)}</small></span></button>)}
           </section>
         );
       })}

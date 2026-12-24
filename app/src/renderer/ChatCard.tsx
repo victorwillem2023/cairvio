@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatBlock, ChatCard, ChatOption, FindRow, FindsNow, LivesIn, PieceOpen, SessionInfo, SessionView } from '../shared/types';
+import { startsWhen } from '../shared/followup';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import { useUnsent } from './unsent';
 import './chatcard.css';
+import './followup.css';
 
 const { cairvio } = window;
 
@@ -115,6 +117,18 @@ export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionV
   const [lives, setLives] = useState<LivesIn>(now.idea?.lives ?? 'game');
   const press = async (run: () => Promise<unknown>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const failed = why && <p className="red" role="alert">{why}</p>;
+  if (now.asked) {
+    const child = sessions.find((s) => s.id === now.into), built = Boolean(child && (child.stages.length || child.changes?.length || child.loose)), title = `“${agentSaid(now.title)}”`;
+    if (now.into && !child) return null;
+    const keep = now.choice && !built && !view.stages.includes('commit') && <button className="button quiet" disabled={busy} title="It is made in this chat, and its card goes away" onClick={() => void press(() => cairvio.chatCard.keep(view.id, now.id))}>Keep it here</button>;
+    return (
+      <li className="report followup">
+        {now.choice ? <Icon name={now.into ? 'start' : 'board'} size={18} /> : <span className="spin" />}
+        <p><strong>{now.into ? `${title} has started` : now.choice ? `${title} is a card of its own now` : `${title} gets a card of its own`}</strong><span className="soft">{now.into ? 'It begins in a fresh chat, and knows what was said in this one.' : now.waits ? startsWhen(now.waits, view.title) : 'It goes on your board.'}</span>{failed}</p>
+        <div>{keep}{now.into ? <button className="button main" onClick={() => onSession(now.into!)}>Go there</button> : now.waits && <button className="button quiet" disabled={busy} title="It begins from what is on main now" onClick={() => void press(() => cairvio.chatCard.start(view.id, now.id))}>Start it now</button>}</div>
+      </li>
+    );
+  }
   if (now.choice === 'yes') {
     // it can be started from the board as well
     if (sessions.some((s) => s.project === view.project && s.card === now.number)) return null;

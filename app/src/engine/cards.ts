@@ -102,6 +102,9 @@ export async function offerCard(project: string, program: string, { title, kind,
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+/** Takes a card off the board, with why. */
+export const dropCard = (project: string, program: string, number: number, why: string): Promise<void> => board(project, program, ['--close', String(number), why]).then(() => undefined);
+
 /** The project's open cards and their column: from the board on this computer, or from GitHub with the person's own `gh`. */
 export async function listCards(project: string, program: string): Promise<CardList> {
   try {

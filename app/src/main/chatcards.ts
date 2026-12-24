@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { cardAnswer, cardPicture, cardText, pieceOf } from '../engine/chatcards';
 import type { Session } from '../engine/session';
+import { keepHere } from '../engine/followup';
 import { alikeName } from '../engine/wanted';
 import type { Card, CardList, ChatCard, LivesIn, NewCard, PieceOpen, SessionInfo, Wanted } from '../shared/types';
 
@@ -12,7 +13,12 @@ interface Needs {
   list: (project: string) => Promise<CardList>;
   /** Puts it on the board of the project, and gives its number. */
   put: (project: string, card: NewCard & { body: string }) => Promise<number>;
-  start: (project: string, card: Card) => string;
+  /** `from`: the talk it came from. */
+  start: (project: string, card: Card, from: string) => Promise<string>;
+  /** Closes a session that has made nothing yet. */
+  shut: (id: string) => Promise<void>;
+  /** Takes a card off the board again. */
+  drop: (project: string, number: number, why: string) => Promise<void>;
   /** Puts a working version on a page of its own. */
   piece: (s: Session, folder: string, file: string) => Promise<PieceOpen>;
   /** Notes an idea the person doesn't want in this game. */
@@ -32,7 +38,7 @@ const PLACES: LivesIn[] = ['game', 'shelf', 'skill'];
 const saidOn = (c: ChatCard) => c.blocks.flatMap((b) => (b.is === 'text' ? [b.say] : b.is === 'points' ? b.points : [])).join(' ');
 
 /** The buttons of the cards an agent made. There are no others, and each only does something after a press of the person. */
-export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, list, put, start, piece, refuse, spike, plugin, sessions, meant, onMain }: Needs) {
+export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, list, put, start, shut, drop, piece, refuse, spike, plugin, sessions, meant, onMain }: Needs) {
   const find = (session: string, id: string) => { const s = sessionOf(session), card = s.info.cards?.find((c) => c.id === id); return { s, card }; };
   const busy = new Set<string>();
   const once = async <T>(key: string, run: () => Promise<T>): Promise<T | null> => {
@@ -93,9 +99,20 @@ export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, l
     if (!all.ok) throw Error(all.why);
     const now = all.cards.find((c) => c.number === card.number);
     if (!now) throw Error('This card isn’t open on your board anymore.');
-    const into = start(project, now);
-    s.settleCard(id, { into });
+    const into = await start(project, now, session);
+    s.settleCard(id, { into, waits: undefined });
     return into;
+  }));
+  handle('chat-card-keep', (session: string, id: string) => once(`${session} ${id}`, async () => {
+    const { s, card } = find(session, id);
+    if (!card?.asked || card.choice !== 'yes' || card.kept) return;
+    const child = card.into ? sessions().find((x) => x.id === card.into) : undefined;
+    if (child && (child.stages.length || child.changes?.length || child.loose)) throw Error('It is being built in its own talk already, so go on there.');
+    const project = mayChange(s.info.project);
+    s.sayFromCard(keepHere(card.title));
+    s.settleCard(id, { choice: 'no', kept: true, into: undefined, waits: undefined });
+    if (child) await shut(child.id);
+    if (card.made && card.number) await drop(project, card.number, 'It is made in the talk it came from.').catch(() => { throw Error(`It is made here now, but card #${card.number} still stands on your board.`); });
   }));
   return {
     /** Work was done for a card. When that card is a system for more games and all of it is on main, it can go in the Collection. */

@@ -25,7 +25,7 @@ import { wayTools } from '../engine/pulls';
 import { handlePulls } from './pulls';
 import { handlePlaces } from './places';
 import { practicePulls } from '../engine/practice-pulls';
-import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
+import { addCard, boardRepo, cardsHere, dropCard, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
@@ -44,7 +44,7 @@ import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceUncard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
@@ -168,6 +168,7 @@ import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
 import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { broughtAlong, followUps } from './followup';
 import { handleChatCards } from './chatcards';
 import { pieces } from './pieces';
 import { piecesWith } from '../engine/chatcards';
@@ -331,6 +332,7 @@ let becomes: ReturnType<typeof handleBecomes> | undefined;
 let habits: Habits | undefined;
 const room = new Room();
 let chatCards: ReturnType<typeof handleChatCards> | undefined;
+let follows: ReturnType<typeof followUps> | undefined;
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
@@ -409,7 +411,7 @@ const tools: Tools = {
   worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -762,14 +764,15 @@ handle('add-card', async (project: string, card: NewCard) => {
 /** A choice of board that can't be read is no reason to stop: the list of cards says so. */
 const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
 const advising = new Map<string, Promise<Advice | null>>();
-handle('advice', async (project: string) => {
+const adviceOf = async (project: string): Promise<Advice | null> => {
   if (starts.list().some((s) => s.path === project) && !boardRepo(project) && (demo || !ownBoard(project))) return null;
   if (demo) return practiceBoard(store.sessions).advice;
   const asked = advising.get(project) ?? askAdvice(known(project), program);
   advising.set(project, asked);
   // a card that was added meanwhile starts a question of its own
   return asked.finally(() => { if (advising.get(project) === asked) advising.delete(project); });
-});
+};
+handle('advice', adviceOf);
 /** Measuring a big project takes some seconds, and it only changes with the code, so one commit is measured once. An answer to a proposal is written in its file before it is committed. */
 const measured = new Map<string, { head: string; found: Promise<Advised[]> }>();
 async function reviews(project: string): Promise<Advised[]> {
@@ -931,13 +934,20 @@ handlePackages(handle, {
 const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
 // without it the cards still work, with pictures
 try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
+const onMain = async (project: string, at: string) => at === 'main' || (demo && at === '?') || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false);
+const putCard = async (project: string, card: NewCard & { body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; };
+/** The work on a card that came up in a talk, with what was said there. */
+const startFrom = async (project: string, card: Card, from: string) => {
+  const along = await broughtAlong(notes, sessionOf(from), card.title), has = store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(project)), words = `/work ${card.number}`;
+  return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
+};
+follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, advice: adviceOf, tight: () => room.tight });
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
-  notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
+  notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },
   refuse: (project, name) => wantedShelf.withoutIdea(project, name), spike: (project, question, title) => beginSpike(project, question, undefined, title),
   plugin: (project, w) => wantedMaker.begin(project, w), sessions: () => store.sessions,
-  meant: (project, w) => worth!.meant(project, w), onMain: async (project, at) => at === 'main' || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false),
-  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
+  meant: (project, w) => worth!.meant(project, w), onMain, put: putCard,
 });
 const wantedMaker = handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), along: (project, name) => panes?.along(project, name) ?? '', ...(demo ? { soon: 1500 } : {}) });
@@ -2271,6 +2281,7 @@ function run(): Promise<void> {
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();
     turns.watch();
+    follows?.after();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
     pulls.start();

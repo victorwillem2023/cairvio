@@ -22,7 +22,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, followInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -67,6 +67,7 @@ export function practiceCard({ title, body }: { title: string; body: string }): 
   return number;
 }
 
+export const practiceUncard = (number: number) => { const at = PRACTICE_CARDS.findIndex((c) => c.number === number); if (at >= 0) PRACTICE_CARDS.splice(at, 1); };
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));
@@ -372,6 +373,8 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
   }
   yield { type: 'system', subtype: 'init', uuid: uuid(), session_id: id, model: 'practice', apiKeySource: 'none' } as unknown as SDKMessage;
 
+  /** The plan has its yes. */
+  let going = false;
   for await (const m of inTurn(prompt, line)) {
     if (m.uuid) yield { ...m, session_id: id, isReplay: true } as unknown as SDKMessage;
     const text = String(m.message.content);
@@ -438,6 +441,9 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (MISSES.test(text)) {
       yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
       yield done();
+    } else if (/\b(?:save|share) (?:a|my) (?:route|list)\b/i.test(text) && followInPractice(options, text)) {
+      yield* talk(`That is something new, so it gets a card of its own. This card stays as it is.${going ? '' : '\n\nNeeded from you: a yes to this plan.'}`);
+      yield done();
     } else if (/more than one (?:day|route)|whole trip/i.test(text)) {
       yield* use('Bash', { command: 'npm run board -- --search "days"', description: 'Look for it on the board' }, 'no cards');
       offerInPractice(options);
@@ -485,6 +491,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* talk('**Five routes in a city.** Today you always get three. In Bruges there are five good loops, but two of them stay hidden. I’d show five in a city, and keep three everywhere else.\n\n- The best one stays on top.\n- On a phone you scroll to the last two.\n\nNeeded from you: a yes to this plan.');
       yield done();
     } else if (/^yes/i.test(text)) {
+      going = true;
       decidedInPractice(options);
       yield* use('Bash', { command: 'npm run board -- --plan-save 1 --touches "src/routes,src/web" --approved --text "Five routes in a city"', description: 'Save the plan on the card' });
       yield* use('Bash', { command: 'node workflow/scripts/session.mjs city-options --card 1 --approved', description: 'Open its own folder' });

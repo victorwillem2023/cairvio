@@ -12,6 +12,7 @@ import { Divider, talkWide } from './Divider';
 import { HowFree } from './HowFree';
 import { AtopHint, useAtop } from './Atop';
 import { Icon } from './Icon';
+import { NextCard, useNext } from './Next';
 import { Now } from './Now';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
@@ -59,7 +60,7 @@ const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut, home, onHome }: { /** The name of its project. */ home: string; /** To the page of its project. This session stays as it is. */ onHome: () => void; /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut, home, onHome, onBoard }: { /** To the board of its project. */ onBoard: () => void; /** The name of its project. */ home: string; /** To the page of its project. This session stays as it is. */ onHome: () => void; /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -73,7 +74,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [again, setAgain] = useState(false);
   const q = view.question;
   const [finds, setFinds] = useFinds();
-  const system = keptOf(view, sessions, finds), offer = offerNow(view, { keep: Boolean(system && !system.find.into) });
+  const next = useNext(view, sessions, view.stages.includes('commit') && !busy && !view.first && !view.spike && !view.chatCards?.some((c) => c.asked));
+  const system = keptOf(view, sessions, finds), offer = offerNow(view, { keep: Boolean(system && !system.find.into), next: Boolean(next) });
   const idea = ideaOf(view), ideaCard = idea && <ChatCardRow key={idea.id} view={view} now={idea} sessions={sessions} onSession={onSession} />;
   /** Also after a stop halfway: what is there can be good enough to go on with. */
   const bar = first && (!q || q.kind === 'trouble') ? first : null;
@@ -222,6 +224,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {offer === 'rest' && view.stages.includes('push') && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.pull && !busy && <PullCard session={view.id} pull={view.pull} here={view.landed === 'main'} />}
           {!busy && <Ending view={view} idea={offer !== 'idea' && ideaCard} onAct={onAct} />}
+          {offer === 'next' && next && !view.live && <NextCard project={view.project} card={next} onSession={onSession} onBoard={onBoard} />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {(busy ? !view.live : view.doing) && <Now doing={view.doing} looks={view.looks === true} onStop={busy ? () => void cairvio.stop(view.id) : undefined} />}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. Keep this program open.{!busy && <button className="link" onClick={() => void cairvio.stop(view.id)}>Stop</button>}</li>}

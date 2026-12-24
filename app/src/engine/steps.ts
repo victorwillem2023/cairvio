@@ -1,7 +1,7 @@
 import { agentSaid, kitSaid, skillName } from '../shared/plain';
 import type { Stage, Step, StepKind } from '../shared/types';
 import { appTool, useSays, type UseStep } from '../shared/using';
-import { ADDED_FILE, BRIEFED_FILE, CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, MUSTS_FILE, ONWARD_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, PULL_FILE, SWAP_FILE, WRONG_FILE, madeIn, WEAK_FILE } from './pointed';
+import { ADDED_FILE, BRIEFED_FILE, CAME_FILE, CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, MUSTS_FILE, ONWARD_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, PULL_FILE, SWAP_FILE, WRONG_FILE, madeIn, WEAK_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -25,7 +25,7 @@ function patchOf(input: Input): { patch?: string } {
 const ownFile = (path: string) => {
   const name = path.split(/[\\/]/).at(-1)!;
   const made = madeIn(path);
-  return made ? `The ${made} you picked` : ADDED_FILE.test(name) ? 'What you added' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : MUSTS_FILE.test(name) ? 'What you get' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WEAK_FILE.test(name) ? 'The test that has to get stronger' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) || ONWARD_FILE.test(name) ? 'Where the work stands' : PULL_FILE.test(name) ? 'What GitHub says' : SWAP_FILE.test(name) ? 'What you want instead' : BRIEFED_FILE.test(name) ? 'The brief you corrected' : name === 'likes.txt' ? 'What you like' : 'What you pointed at';
+  return made ? `The ${made} you picked` : ADDED_FILE.test(name) ? 'What you added' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : CAME_FILE.test(name) ? 'The talk it came from' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : MUSTS_FILE.test(name) ? 'What you get' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WEAK_FILE.test(name) ? 'The test that has to get stronger' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) || ONWARD_FILE.test(name) ? 'Where the work stands' : PULL_FILE.test(name) ? 'What GitHub says' : SWAP_FILE.test(name) ? 'What you want instead' : BRIEFED_FILE.test(name) ? 'The brief you corrected' : name === 'likes.txt' ? 'What you like' : 'What you pointed at';
 };
 
 export const LOOKED = 'Looked at your screen in the app';

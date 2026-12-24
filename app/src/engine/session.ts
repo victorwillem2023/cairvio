@@ -7,6 +7,7 @@ import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, 
 import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
+import { isPromise } from '../shared/flow';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { askFrom } from './ask';
@@ -76,6 +77,8 @@ export interface Tools {
   spent?: (agent: Agent, until?: number) => void;
   /** What a person could do in the app to see that the change works. */
   tries?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<TryTest[]>;
+  /** Does those tests out of the person's sight. */
+  watch?: (s: Session) => void;
   /** Picks input for the changed code, and runs it on the old and the new version. */
   examples?: { pick: (project: string, changes: Changes, asked: string, plan: string, promises: Promised[]) => Promise<Example[]>; run: (project: string, changes: Changes, list: Example[]) => Promise<Pair[]> };
   /** The project's own scripts: a line about them for the agent, which ones a session used, and what it made that can be of use again. */
@@ -1097,13 +1100,15 @@ export class Session {
     this.touch();
   }
 
-  /** Handed-over work with an app to open gets a few tests to watch. They are only read here: the person starts them. */
+  /** Handed-over work with an app to open gets a few tests to watch. They are done out of sight, so their films are there when the person looks. */
   private async propose() {
     const { tries } = this.tools;
     const key = this.changeKey();
-    if (!tries || !key || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key || this.info.tries?.key === key) return;
+    if (!tries || !key || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key) return;
+    // what was left, because it was stopped or the program closed
+    if (this.info.tries?.key === key) { if (this.info.tries.tests.some((t) => !t.run)) this.tools.watch?.(this); return; }
     const again = triedAgain(this.info.tries?.tests ?? []);
-    if (again) { this.info.tries = { key, tests: again }; this.touch(); return; }
+    if (again) { this.info.tries = { key, tests: again }; this.touch(); this.tools.watch?.(this); return; }
     this.proposing = key;
     const found = await Promise.all((this.info.changes ?? []).map((c) => tries(this.info.project, c, this.request, this.unsettled))).then((all) => all.flat().slice(0, 4), () => null);
     if (this.proposing !== key) return; // the work changed meanwhile, and newer tests are on their way
@@ -1113,6 +1118,7 @@ export class Session {
     if (!found) { this.unproposed = key; return; }
     this.info.tries = { key, tests: found };
     this.touch();
+    if (found.length) this.tools.watch?.(this);
   }
 
   /** The code with its tests, and the reading that says what to break. */
@@ -1370,7 +1376,7 @@ export class Session {
       built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
       ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.readKey() } } : {}),
       still: !this.finished && !this.t.stages.includes('commit'), passed: this.testsPassed, guards: typeof this.guarded === 'object' ? this.guarded : undefined,
-      tests: tries && tries.key === now ? tries.tests : [], asking: this.question?.kind === 'differs' ? this.question.point : undefined,
+      tests: tries && tries.key === now ? tries.tests : [], ...(this.info.mine?.key === now ? { mine: this.info.mine.ids } : {}), asking: this.question?.kind === 'differs' ? this.question.point : undefined,
     }), this.info.examples?.key === this.replayKey() ? this.info.examples.list : []);
     return this.t.stages.includes('commit') ? whenSaved(view) : view;
   }
@@ -1379,6 +1385,14 @@ export class Session {
   missed(id: string) {
     const gap = this.promises.find((p) => p.id === id && p.asked);
     if (gap && this.waits && this.tools.notes) this.tell(MISSED, `missed-${this.now()}.json`, { iAskedFor: gap.say }, withMissed);
+  }
+
+  /** The person looked at it in the app. It counts for this code only, and pressing again takes it back. */
+  looked(id: string) {
+    const key = this.changeKey(), was = this.info.mine?.key === key ? this.info.mine.ids : [], row = this.promised?.rows.find((r) => r.id === id);
+    if (!key || this.info.state === 'working' || this.t.stages.includes('commit') || !row || !isPromise(row) || !(row.stage === 'built' || row.mine)) return;
+    this.info.mine = { key, ids: was.includes(id) ? was.filter((x) => x !== id) : [...was, id] };
+    this.touch();
   }
 
   get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief); }

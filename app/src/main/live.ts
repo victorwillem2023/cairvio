@@ -21,6 +21,9 @@ const MOST_FILES = 80, MOST_BYTES = 5 << 20;
 /** What Vite lays over a page that doesn't build, for when its error came before this one listened. */
 export const OVERLAY = `(document.querySelector('vite-error-overlay')?.shadowRoot?.querySelector('.message')?.textContent ?? '').trim()`;
 
+/** What an app may have without asking, and nothing else. */
+export const asksFew = (own: Electron.Session) => own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
+
 /** Where an app of this project keeps its sign-in and what it saved. */
 export const placeOf = (project: string) => `persist:app-${createHash('sha256').update(project).digest('hex').slice(0, 16)}`;
 
@@ -68,7 +71,7 @@ export class LiveApp {
     this.notes = notes;
     const partition = fresh ? `play-${randomUUID()}` : placeOf(project);
     const own = session.fromPartition(partition);
-    own.setPermissionRequestHandler((_w, permission, allow) => allow(permission === 'geolocation' || permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
+    asksFew(own);
     const view = new WebContentsView({ webPreferences: { ...(this.door ? { preload: this.door } : {}), partition, sandbox: true, contextIsolation: true, nodeIntegration: false } });
     this.view = view;
     this.url = url;
@@ -306,19 +309,21 @@ export class LiveApp {
   }
 
   /** Opens the app without what it remembers of the person, in the light, for as long as `work` takes. Then their own app is back where it was. */
-  async clean<T>(project: string, work: () => Promise<T>): Promise<T | null> {
+  async clean<T>(project: string, signal: AbortSignal, work: () => Promise<T>): Promise<T | null> {
     const { url, notes, at } = this;
     if (!this.view) return null;
-    await this.open(url, project, notes, true);
-    const page = this.web;
+    // a page that never comes in holds nobody up, and neither does one after a stop
+    const soon = (what: Promise<unknown>) => new Promise<void>((done) => { const t = setTimeout(done, 20_000), end = () => { clearTimeout(t); signal.removeEventListener('abort', end); done(); }; signal.addEventListener('abort', end); if (signal.aborted) end(); void what.then(end, end); });
+    const opening = this.open(url, project, notes, true), page = this.web;
+    await soon(opening);
     try {
-      if (!page) return null;
+      if (!page || this.web !== page || signal.aborted) return null;
       page.debugger.attach('1.3');
       await page.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
       return await work();
     } catch { return null; } finally {
       // the person can have closed it, or gone to another app, meanwhile
-      if (page && this.web === page) { await this.open(url, project, notes); if (at && at !== url) await this.web?.loadURL(at).catch(() => undefined); }
+      if (page && this.web === page) { await soon(this.open(at && localAddress(at) ? at : url, project, notes)); this.url = url; }
     }
   }
 

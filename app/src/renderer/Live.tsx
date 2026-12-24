@@ -14,7 +14,7 @@ const { cairvio } = window;
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
 /** `own`: it runs only for this talk, so it starts by itself. */
-export function Live({ session, turn, page, own = false, busy = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; busy?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
+export function Live({ session, turn, page, own = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
@@ -42,7 +42,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   useEffect(() => { setMissed(false); }, [session, turn, page, app?.url]);
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
-  useRoom(room, opened?.ok === true && !game.back, phone);
+  useRoom(room, opened?.ok === true && !game.back && !away, phone);
   useMenusClear(room);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
@@ -65,7 +65,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
   return (
-    <section className="live" aria-label="Your app">
+    <section className={away ? 'live stepped' : 'live'} aria-label="Your app">
       <header>
         {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>

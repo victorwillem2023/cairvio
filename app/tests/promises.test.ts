@@ -147,6 +147,9 @@ describe('how far a promise is', () => {
     const view = promised(known({ read: { points: [same('p1'), same('p2')], current: true } }))!;
     expect([view.open, unseen(view)]).toEqual([false, 0]);
     expect(unseen(promised(known({ read: { points: [same('p1')], current: true } })))).toBe(1);
+    // the person's own look settles it, and never what is wrong
+    expect(unseen(promised(known({ mine: ['p2'], read: { points: [same('p1')], current: true } })))).toBe(0);
+    expect(promised(known({ mine: ['p1'], read: { points: [{ ...same('p1'), state: 'differs' }], current: true } }))!.rows[0]!.stage).toBe('look');
   });
   it('falls back to built when the code changed', () => {
     const rows = promised(known({ read: { points: [same('p1'), { asked: '', does: 'z', state: 'extra' }], current: false } }))!.rows;

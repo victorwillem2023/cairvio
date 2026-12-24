@@ -1,4 +1,5 @@
 import { NAMES } from '../shared/agents';
+import { OLD_REVIEW } from '../shared/flow';
 import { guardLine } from './guards';
 import type { Agent, Effect, Guarded, Intent, Item, Point, Remark, TryTest, Verdict, VerdictLine } from '../shared/types';
 
@@ -115,7 +116,9 @@ function tried(k: Known): VerdictLine[] {
 function eyes(k: Known): VerdictLine[] {
   const out: VerdictLine[] = [];
   const round = k.rounds?.at(-1);
-  if (round && round.result !== 'skipped') out.push(k.outdated ? { id: 'review', tone: 'look', say: 'It changed after the review' } : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
+  // other eyes that read the code as it is now make up for a review of older code
+  const again = k.outdated === true && k.second !== undefined && k.second.state !== 'failed';
+  if (round && round.result !== 'skipped' && !again) out.push(k.outdated ? { id: 'review', tone: 'look', say: OLD_REVIEW } : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
   const { second } = k;
   if (second && second.state !== 'failed') {
     const name = NAMES[second.by].short;

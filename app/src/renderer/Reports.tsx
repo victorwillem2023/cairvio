@@ -47,7 +47,7 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
   const extra = files.filter((f) => f.unplanned).length;
   const most = Math.max(...files.map((f) => f.added + f.removed), 1);
   return (
-    <li className="report">
+    <li className="report changedcard">
       <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">What changed</span>{extra > 0 && <span className="amber mark"><Icon name="alert" size={14} />{extra} not in the plan</span>}<span className="soft">{many(files.length, 'file')}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
       {changes.map.length > 1 && (
         <ul className="map" aria-label="Parts of your app">

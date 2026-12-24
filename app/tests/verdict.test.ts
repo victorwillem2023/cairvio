@@ -54,6 +54,11 @@ describe('one answer about a change', () => {
     expect(tone({ rounds }, 'review')).toBe('good');
     expect(tone({ rounds, outdated: true }, 'review')).toBe('look');
     expect(verdict(known({ rounds, outdated: true })).state).toBe('look');
+    // other eyes on the code as it is now make up for it, and what they find still counts
+    const second = (remarks: unknown[]) => ({ by: 'codex', state: 'read', remarks }) as unknown as NonNullable<Known['second']>;
+    expect(look({ rounds, outdated: true, second: second([]) })).toEqual([]);
+    expect(look({ rounds, outdated: true, second: second([{ what: 'a', why: 'b', weight: 'fix' }]) })).toEqual(['second']);
+    expect(look({ rounds, outdated: true, second: { ...second([]), state: 'failed' } })).toEqual(['review']);
     expect(tone({}, 'tests')).toBe('good');
     expect(tone({ fresh: false }, 'tests')).toBeUndefined();
   });

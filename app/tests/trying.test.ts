@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askedFor } from '../src/engine/intent';
-import { better, FIX_TRY, fromClean, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
+import { better, byItself, FIX_TRY, fromClean, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
 import { verdict, type Known } from '../src/engine/verdict';
 import { withoutPointed, withWrong } from '../src/engine/pointed';
 import type { TryRun, TryTest } from '../src/shared/types';
@@ -51,6 +51,11 @@ describe('the tests a person can watch', () => {
     expect(fromClean({ state: 'stuck', steps: 1, missed: true })).toBe(true);
     expect(fromClean({ state: 'stuck', steps: 1, why: 'You stopped it.' })).toBe(false);
     expect(fromClean({ state: 'bad', steps: 2 })).toBe(false);
+  });
+  it('leaves what keeps or shares something to the person’s own press', () => {
+    const t = (on: string): TryTest => ({ name: 'a', page: '/', steps: [{ do: 'press', on, say: `Press ${on}` }, { do: 'see', on: 'x', say: 'x' }] });
+    expect(['Night', 'Bruges', 'Show the plan', 'Next'].map((x) => byItself(t(x)))).toEqual([true, true, true, true]);
+    expect(['Submit', 'Save route', 'Share', 'Clear all', 'Opslaan', 'Export'].map((x) => byItself(t(x)))).toEqual(Array(6).fill(false));
   });
   it('counts the clean one only when it went well', () => {
     const own = { run: { state: 'stuck', steps: 1 } as const }, on = (state: 'good' | 'bad' | 'stuck') => ({ run: { state, steps: 2 } });

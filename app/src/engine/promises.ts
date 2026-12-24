@@ -105,6 +105,8 @@ export interface Known {
   tests: TryTest[];
   /** Whether the test of each promise notices broken code. */
   guards?: Guarded | undefined;
+  /** The ones the person looked at in the app by themselves. */
+  mine?: string[];
   /** The one the person is being asked about. */
   asking?: Point | undefined;
 }
@@ -131,10 +133,12 @@ function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefine
   const proof: Shown[] = [...(point ? code : []), ...test, ...(good ? [{ by: 'film' as const, test: good.n, of: good.t }] : [])];
   const next = tests.find(({ t }) => !t.run || t.run.state === 'stuck');
   const watch = !good && next ? { watch: next.n } : {};
+  const stuck = next?.t.run?.why ? `It couldn’t be tried. ${next.t.run.why}` : undefined;
   if (good || (test.length && !weak)) return { ...row, stage: 'proven', proof, ...(weak ? { says: WEAK } : {}), ...watch };
+  if (k.mine?.includes(p.id)) return { ...row, stage: 'settled', mine: true, proof, says: 'You looked at this yourself.' };
   // a test that passes on broken code shows nothing, and stays there to look at; a place in the code is only where somebody read it
-  if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : READ, ...watch };
-  const says = k.reading ? {} : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
+  if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : stuck ?? READ, ...watch };
+  const says = k.reading ? {} : stuck ? { says: stuck } : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
   return { ...row, stage: 'built', proof: [], ...says, ...watch };
 }
 

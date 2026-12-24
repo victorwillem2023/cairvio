@@ -236,6 +236,7 @@ const api: Api = {
   instead: (id, point, to) => ipcRenderer.invoke('instead', id, point, to),
   promiseCode: (id, where) => ipcRenderer.invoke('promise-code', id, where),
   promiseMissed: (id, promise) => ipcRenderer.invoke('promise-missed', id, promise),
+  promiseMine: (id, promise) => ipcRenderer.invoke('promise-mine', id, promise),
   concepts: { draw: (id) => ipcRenderer.invoke('concepts-draw', id), pick: (id, version) => ipcRenderer.invoke('concepts-pick', id, version) },
   patch: (id, tree, path) => ipcRenderer.invoke('patch', id, tree, path),
   picture: (id, picture) => ipcRenderer.invoke('picture', id, picture),

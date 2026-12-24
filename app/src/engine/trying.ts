@@ -91,6 +91,10 @@ export const fromClean = (run: TryRun): boolean => run.state === 'stuck' && run.
 /** Which of the two counts: the clean one only when it went well. An app that asks who you are shows something else there, and that is no fault of the change. */
 export const better = <T extends { run: TryRun }>(own: T, clean: T): T => (clean.run.state === 'good' ? clean : own);
 
+/** Buttons that keep, hand in or share something. Nobody watches a test that goes by itself, so those wait for the person's press. */
+const KEEPS = /\b(submit\w*|confirm\w*|sav(?:e|es|ing)|post|share\w*|invit\w*|book\w*|reserv\w*|transfer\w*|archiv\w*|reset\w*|clear\w*|empty\w*|accept\w*|approv\w*|upload\w*|import\w*|export\w*|download\w*|install\w*|connect\w*|apply|merge\w*|bewaar\w*|opslaan|bevestig\w*|deel|delen|uitnodig\w*|boek\w*|leeg\w*|toepassen|exporteer\w*|importeer\w*)\b/i;
+export const byItself = (test: TryTest): boolean => !test.steps.some((s) => s.do === 'press' && KEEPS.test(`${s.on} ${s.say}`));
+
 /** The tests for a changed piece of work: what went wrong before is tried again, so the person sees it was solved. */
 export const triedAgain = (tests: TryTest[]): TryTest[] | null =>
   (tests.some((t) => t.run?.state === 'bad') ? tests.map(({ run: _run, sent: _sent, ...t }) => t) : null);

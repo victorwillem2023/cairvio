@@ -58,7 +58,7 @@ import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
 import { practiceDrop } from '../engine/practice-spike';
-import { better, fromClean, startOf, tester } from '../engine/trying';
+import { better, byItself, fromClean, startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
@@ -127,13 +127,13 @@ import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
 import { handleSeen } from './seen';
-import { closeUnseen, soon } from './shoot';
+import { closeUnseen, soon, tryUnseen } from './shoot';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -283,6 +283,7 @@ const tools: Tools = {
     },
     spec: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? specIn(folder, topic) : ''; },
   },
+  watch: (s) => tryQuietly(s),
   tries: async (project, c, asked, promises) => testsFor(await workOf(project, c, asked, promises)),
   examples: {
     pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
@@ -1066,6 +1067,7 @@ handle('promise-code', async (id: string, where: string) => {
   return codeAt((s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project, String(where), ['--cached', '--others', '--exclude-standard']);
 });
 handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
+handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
 handle('choices', (project: string) => chosenIn(known(project)));
 handle('choices-look', (project: string, about?: string) => {
   if (about === undefined) return start(project, WRITE_DOWN, null, 'Write down the big choices');
@@ -1571,47 +1573,84 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
 handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));
 /** The session whose tests run, and what stops them; null when none do. */
-let testing: { id: string; stop: AbortController } | null = null;
+let testing: { id: string; stop: AbortController; /** Out of the person's sight: it makes room for anything they start. */ hidden: boolean; ended: Promise<void> } | null = null;
+const MAKES_ROOM = 'Something else goes first.';
 const films = (id: string) => new Films(join(notes, id));
 const filmOf = (key: string, n: number) => `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`;
-handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
-  const s = sessionOf(id);
-  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
-  if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
-  const stop = new AbortController();
-  testing = { id, stop };
+type Doer = (test: TryTest, how: Pick<Parameters<typeof tryUnseen>[4], 'shot' | 'at' | 'signal'>) => Promise<TryRun>;
+/** Does these tests one after the other and keeps their films. `ways`: how each is done, how it is done once more when that says nothing, and which of the two counts then. */
+async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test: TryTest, signal: AbortSignal) => Promise<{ first: Doer; again?: (run: TryRun, go: (how: Doer) => Promise<Took>) => Promise<Took | null>; counts?: (first: Took, again: Took) => Took }>) {
+  const { id } = s.info, stop = new AbortController();
+  let end = () => undefined as void;
+  const ended = new Promise<void>((done) => { end = done; });
+  testing = { id, stop, hidden, ended };
   try {
     for (const n of tests) {
       const now = s.test(n);
       if (!now || stop.signal.aborted) break;
       s.tryingAt({ test: n, step: 0 });
-      // the window is making room for the app
-      for (let i = 0; i < 100 && !stop.signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
-      const at = wanted === id && live?.shown ? live.opened : null;
-      const go = async () => {
+      const go = async (how: Doer): Promise<Took> => {
         const film = await films(id).start(filmOf(now.key, n));
-        return { film, run: film.seen(at && live && !stop.signal.aborted ? await live.try(now.test, {
-          start: startOf(at, now.test.page), signal: stop.signal,
-          at: (step) => s.tryingAt({ test: n, step }),
+        return { film, run: film.seen(stop.signal.aborted ? { state: 'stuck', steps: 0, why: String(stop.signal.reason) } : await how(now.test, {
+          signal: stop.signal,
+          // the work went on, so what the app shows from here on is no answer about this code
+          at: (step) => { if (s.test(n)?.key === now.key) s.tryingAt({ test: n, step }); else stop.abort('The agent went on working.'); },
           shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
-        }) : { state: 'stuck', steps: 0, why: stop.signal.aborted ? String(stop.signal.reason) : 'Your app isn’t running.' }) };
+        })) };
       };
-      let took = await go();
-      const again = fromClean(took.run) && live ? await live.clean(s.info.project, go) : null;
-      if (again) {
-        const kept = better(took, again);
-        await (kept === again ? took : again).film.end(false);
-        took = kept === again ? { ...again, run: { ...again.run, clean: true } } : took;
-      }
-      const { film, run } = took;
+      const way = await ways(now.test, stop.signal);
+      const took = await go(way.first), again = await way.again?.(took.run, go) ?? null;
+      const { film, run } = again ? (way.counts ?? better)(took, again) : took;
+      if (again) await (film === again.film ? took : again).film.end(false);
+      // nobody saw it stop, so it says nothing and is done another time
+      if (hidden && stop.signal.aborted) { await film.end(false); break; }
       // the new film takes the place of the old one only when it has something to say
       const keep = s.keeps(now.key, n, run);
       s.tried(now.key, n, run);
       await film.end(keep);
     }
-  } finally { testing = null; s.tryingAt(null); }
+  } finally { testing = null; s.tryingAt(null); end(); }
+  return String(stop.signal.reason ?? '');
+}
+type Took = { film: Awaited<ReturnType<Films['start']>>; run: TryRun };
+
+handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
+  const s = sessionOf(id);
+  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
+  while (testing?.hidden) { testing.stop.abort(MAKES_ROOM); await testing.ended; }
+  if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
+  await tryAll(s, tests, false, async (_test, signal) => {
+    // the window is making room for the app
+    for (let i = 0; i < 100 && !signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
+    const at = wanted === id && live?.shown ? live.opened : null, app = live;
+    const first: Doer = async (test, how) => (at && app ? app.try(test, { ...how, start: startOf(at, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app isn’t running.' });
+    return { first, again: async (run, go) => {
+      const clean = fromClean(run) && app ? await app.clean(s.info.project, signal, () => go(first)) : null;
+      return clean && { ...clean, run: { ...clean.run, clean: true } };
+    } };
+  });
   return null;
 });
+/** Work that was just handed over is tried out of sight, one session after the other. An app that can't be opened without the person noticing waits for their press. */
+let trials: Promise<unknown> = Promise.resolve();
+function tryQuietly(s: Session) {
+  trials = trials.then(async () => {
+    const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || !byItself(t) ? [] : [n])) ?? [];
+    if (!tests().length || !await seen.fresh(s.info, s.topic, s.appUrl)) return;
+    // what the person watches goes first
+    while (testing) await testing.ended;
+    if (!tests().length) return;
+    const why = await tryAll(s, tests(), true, async () => {
+      // asked for each test, because an app that was started for this stops by itself after a while
+      const url = await seen.fresh(s.info, s.topic, s.appUrl);
+      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.' });
+      // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: only then it is
+      // done as the person. Further on something can have been pressed already, and that isn't done twice.
+      return { first: how(true), again: async (run, go) => (run.state !== 'good' && run.steps <= 1 ? go(how(false)) : null), counts: (_clean, own) => own };
+    });
+    if (why === MAKES_ROOM) tryQuietly(s);
+  }).catch(() => undefined);
+}
 /** The agent finished something while its game was played. */
 let turned: { at: string | undefined } | null = null;
 const game = handleGame(handle, {
@@ -1621,7 +1660,7 @@ const game = handleGame(handle, {
   project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
-  busy: () => testing !== null, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
+  busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
 handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');
@@ -1651,7 +1690,7 @@ handle('app-close', () => {
   wanted = null;
   leaveCopies();
   game.closed();
-  testing?.stop.abort('Your app was closed halfway.');
+  if (!testing?.hidden) testing?.stop.abort('Your app was closed halfway.');
   live?.close();
   return phone.close();
 });

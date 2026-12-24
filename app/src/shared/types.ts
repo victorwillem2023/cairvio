@@ -134,7 +134,7 @@ export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; 
  * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
  * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
  */
-export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true }
+export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true; /** Nothing could show it, and the person looked at it in the app. */ mine?: true }
 /** All promises of a session. `now`: what is being read; `open`: there is something in it for the person to see. */
 export interface PromiseView { rows: PromiseRow[]; now?: 'finding' | 'reading'; failed?: true; open: boolean }
 /** The code read back by an agent that didn't know the request, and laid beside it. */
@@ -700,6 +700,8 @@ export interface SessionInfo {
   proven?: { checks?: string; review?: string };
   /** What to try in the app, and what came of it. */
   tries?: Tries;
+  /** The promises the person looked at by themselves, and the code that was about. */
+  mine?: { key: string; ids: string[] };
   /** The same input on the old and the new code. */
   examples?: Examples;
   /** What came of breaking the promises in a copy. `key`: the code and the reading it was about. */
@@ -1304,6 +1306,8 @@ export interface Api {
   promiseCode(id: string, where: string): Promise<CodeAt>;
   /** Asks for a plan that has this in it too. */
   promiseMissed(id: string, promise: string): Promise<void>;
+  /** The person looked at it in the app; a second time takes that back. */
+  promiseMine(id: string, promise: string): Promise<void>;
   concepts: {
     /** Draws three ways it can look. */
     draw(id: string): Promise<void>;

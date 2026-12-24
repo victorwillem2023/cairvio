@@ -36,7 +36,7 @@ const DANGER = [
 
 /** The browser's own database, in a file that brings in no other code and knows no other way out. It isn't there when a test runs, so a test hands over a stand-in. */
 const SHELF = /\bIDB(?:Factory|Database|ObjectStore)\b/;
-const WAY_OUT = /^\s*import\s+(?!type\b)|\bimport\s*\(|\bexport\s[^;\n]*\bfrom\b|\b(?:require|process|globalThis|fetch|navigator|EventSource)\b|\b(?:window|self)\s*[.[]/m;
+const WAY_OUT = /\bimport\b(?!\s+type\b)|\bexport\s[^;\n]*\bfrom\b|\b(?:require|process|globalThis|fetch|navigator|EventSource|XMLHttpRequest|WebSocket|axios)\b|\b(?:window|self)\s*[.[]/m;
 const inShelf = (code: string) => SHELF.test(code) && !WAY_OUT.test(code);
 
 /** The code with the promise switched off, or why that isn't done. */
@@ -50,7 +50,7 @@ export function broken(code: string, asked: Off): { code: string } | { why: stri
   const next = breakIn(code, off);
   if (next === null) return { why: 'Cairvio couldn’t break it in a safe way' };
   const near = code.split('\n').slice(Math.max(0, from - AROUND), from + find.split('\n').length + AROUND).join('\n');
-  const said = inShelf(code) ? near.replace(/\b(?:put|delete|remove|clear)\(/g, 'keep(') : near;
+  const said = inShelf(code) ? near.replace(/(?<!\b(?:api|client|http|server|remote|cloud)\w*\s*\??\.\s*)\b(?:put|delete|remove|clear)\(/gi, 'keep(') : near;
   if (DANGER.some((d) => d.test(said))) return { why: 'This code may delete, send or write something, so Cairvio never breaks it' };
   return { code: next };
 }

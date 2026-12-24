@@ -207,6 +207,15 @@ export function handleSeen(w: With) {
       void now(info, topic).then((n) => { if (n) { owed.delete(info.id); was.set(info.id, n); } }, () => undefined);
     },
     address: async (info: SessionInfo, topic: string | undefined, handed: string | undefined) => { const folder = await folderFor(info, topic); return folder && address(info, topic, folder, handed, true); },
+    /** Where the app runs with the code as it is now, or null when that can't be without the person noticing. Asking again keeps one of ours open. */
+    fresh: async (info: SessionInfo, topic: string | undefined, handed: string | undefined) => {
+      const n = await now(info, topic), url = n && await address(info, topic, n.folder, handed, true);
+      if (!n || !url) return null;
+      const key = keyOf(info, n.folder), ours = url === w.shop.url(key);
+      if (!(await current(info, n.folder, n.look.served))) return null;
+      // it can have started again, at another address
+      return (ours && w.shop.url(key)) || url;
+    },
     /** What the app it was pictured in said last. */
     said: (id: string) => w.shop.said(used.get(id) ?? id),
     /** The work is being finished: nothing may hold its folder. */

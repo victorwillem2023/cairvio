@@ -1,0 +1,115 @@
+import type { PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
+
+export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes';
+/** `stuck`: it waits for the person; `open`: nothing stands in the way, and it isn't all there either; `later`: not yet its turn. */
+export type StepState = 'done' | 'busy' | 'stuck' | 'open' | 'later';
+export interface FlowStep { id: StepId; name: string; state: StepState; /** How much of it is there, when that can be counted. */ part?: { done: number; of: number } }
+/** What a press on the button does. `answer`: an answer to the question under the talk; `say`: words to the agent. */
+export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
+/** The one line under the steps: where it stands still, and what solves that. */
+export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct } }
+export interface Flow { steps: FlowStep[]; stop: FlowStop | null }
+
+const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes' };
+type Told = 'checks' | 'proof' | 'review';
+/** Where each line of the verdict belongs. */
+export const LINES: Record<Told, VerdictLine['id'][]> = {
+  checks: ['checks', 'shape', 'grow', 'fast', 'tests', 'reach'],
+  proof: ['asked', 'tried', 'guards', 'ran'],
+  review: ['review', 'second'],
+};
+export const linesOf = (view: Pick<SessionView, 'verdict'>, step: Told): VerdictLine[] => view.verdict?.lines.filter((l) => LINES[step].includes(l.id)) ?? [];
+
+/** Said when the code changed after a review, whatever that review said. */
+export const OLD_REVIEW = 'It changed after the review';
+
+const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+const AGAIN = { checks: 'Run the checks again.', review: 'Have a fresh agent review the code as it is now.' };
+
+/** One of the promises, and not a thing the reader found beside them: those only have a place in one reading. */
+export const isPromise = (r: Pick<PromiseRow, 'id'>) => !/^x\d+$/.test(r.id);
+export const isProven = (r: PromiseRow) => r.stage === 'proven' || r.stage === 'settled';
+/** The tests that nobody did yet. One that couldn't be done isn't among them: it would never end. */
+export const untried = (tests: TryTest[], rows: PromiseRow[] = []): number[] =>
+  tests.flatMap((t, n) => (t.run || (t.proves?.length && t.proves.every((id) => rows.some((r) => r.id === id && isProven(r)))) ? [] : [n]));
+
+function checksStop(view: SessionView, look: VerdictLine): FlowStop {
+  const q = view.question, repair = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'repair') : undefined;
+  const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
+  if (repair) return { ...said, button: { label: repair.label, act: { do: 'answer', question: q!.id, key: repair.key } } };
+  const failed = view.items.findLast((it) => it.kind === 'checks')?.checks.some((c) => c.state === 'failed');
+  if (look.id === 'checks' && !failed) return { ...said, button: { label: 'Run the checks', act: { do: 'say', text: AGAIN.checks } } };
+  return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'checks' } } };
+}
+
+function reviewStop(view: SessionView, look: VerdictLine): FlowStop {
+  const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
+  // a remark is something to read; a review of older code is something to do again
+  if (look.say !== OLD_REVIEW) return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'review' } } };
+  return { ...said, more: 'So nobody has read the newest code yet.', button: { label: 'Review again', act: view.other ? { do: 'second' } : { do: 'say', text: AGAIN.review } } };
+}
+
+function proofStop(view: SessionView, look: VerdictLine | undefined): FlowStop | null {
+  const rows = view.promised?.rows ?? [], tests = view.trying?.tests ?? [];
+  const row = rows.find((r) => r.stage === 'look');
+  if (row) return { tone: 'look', say: row.say, ...(row.says ? { more: row.says } : {}), button: { label: 'Show me', act: { do: 'show', step: 'proof', row: row.id } } };
+  return look ? { tone: 'look', say: look.say, ...(look.more ?? look.whys?.[0] ? { more: look.more ?? look.whys![0]! } : {}), button: { label: 'Show me', act: { do: 'show', step: 'proof', row: look.id === 'tried' ? `t${tests.findIndex((t) => t.run?.state === 'bad')}` : look.id } } } : null;
+}
+
+const ASKS = 'Answer it below.';
+const asking = (q: Question): FlowStop => ({ tone: 'look', say: 'It needs an answer from you, below', ...(q.title ? { more: q.title } : {}) });
+
+/** The way of one piece of work, from the plan to the person's yes. Null when there is no such way: a talk, or an idea that is only tried. */
+export function flowOf(view: SessionView): Flow | null {
+  const { stages, verdict, promised, question: q, trying } = view;
+  if (view.spike || !(view.card || promised || verdict)) return null;
+  const working = view.state === 'working', kept = stages.includes('commit');
+  const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
+  const waits = plan?.kind === 'plan' && plan.state === 'open', built = stages.includes('build') || stages.includes('check') || Boolean(view.changes?.length);
+  const rows = promised?.rows ?? [], gap = rows.find((r) => r.gap);
+  const mine = rows.filter((r) => !r.extra), done = mine.filter(isProven).length;
+  const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
+  const count = mine.length ? { done, of: mine.length } : undefined;
+  const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
+  if (kept) return { steps: order.map((id) => step(id, 'done', id === 'proof' ? count : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
+
+  if (!verdict) {
+    const at: StepId = waits || (!built && !stages.includes('plan')) ? 'plan' : 'build';
+    // a question in between holds it up as much as a plan that waits
+    const held = !working && (waits || Boolean(q));
+    const steps = order.map((id) => step(id, order.indexOf(id) < order.indexOf(at) ? 'done' : id === at ? (held ? 'stuck' : working ? 'busy' : 'open') : 'later', id === 'proof' ? count : undefined));
+    const stop: FlowStop | null = working ? null
+      : gap ? { tone: 'look', say: `You also asked: ${gap.say}`, more: 'The plan doesn’t have it yet.', button: { label: 'Put it in', act: { do: 'gap', promise: gap.id } } }
+      : waits ? { tone: 'look', say: 'The plan waits for your yes', more: ASKS }
+      : q ? asking(q) : null;
+    return { steps, stop };
+  }
+
+  const tests = trying?.tests ?? [], left = untried(tests, rows);
+  const lines = { checks: linesOf(view, 'checks'), proof: linesOf(view, 'proof'), review: linesOf(view, 'review') };
+  const looks = { checks: lines.checks.find((l) => l.tone === 'look'), proof: lines.proof.find((l) => l.tone === 'look'), review: lines.review.find((l) => l.tone === 'look') };
+  const stops = { checks: looks.checks ? checksStop(view, looks.checks) : null, proof: proofStop(view, looks.proof), review: looks.review ? reviewStop(view, looks.review) : null };
+  const busy = (id: Told) => lines[id].some((l) => l.tone === 'busy') || (id === 'proof' && Boolean(trying?.now || promised?.now));
+  // without promises only what was laid beside the request, or tried, can stand for them
+  const whole = !left.length && (mine.length ? done === mine.length : lines.proof.some((l) => l.tone === 'good' && (l.id === 'asked' || l.id === 'tried')));
+  const state = (id: Told): StepState => (stops[id] ? 'stuck' : busy(id) ? 'busy' : id === 'proof' ? (whole ? 'done' : 'open') : lines[id].length ? 'done' : 'open');
+  const told = (['checks', 'proof', 'review'] as const).map((id) => step(id, state(id), id === 'proof' ? count : undefined));
+  const held = told.find((s) => s.state === 'stuck');
+  const asks = q && q.kind !== 'reply' ? q : null;
+  const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done') : undefined;
+  const unshown = mine.length - done;
+  const stop = ((): FlowStop => {
+    if (trying?.now) return { tone: 'busy', say: `Trying it in your app: ${tests[trying.now.test]?.name ?? ''}`, button: { label: 'Stop', act: { do: 'stop' } } };
+    if (asks) return asking(asks);
+    if (held) return stops[held.id as Told]!;
+    if (told.some((s) => s.state === 'busy')) return { tone: 'busy', say: 'Still looking at it' };
+    // nothing holds it up, but there is more to see before a yes
+    if (left.length) return { tone: 'open', say: `${many(left.length, 'thing has', 'things have')} not been tried in your app yet`, more: 'Cairvio can do that while you watch.', button: { label: tests.length === left.length ? 'Try everything' : 'Try the rest', act: { do: 'try', tests: left } } };
+    const more = unshown ? `Nothing shows ${many(unshown, 'promise', 'promises')} yet, so look at ${unshown === 1 ? 'that one' : 'those'} yourself.` : mine.some((r) => r.stage === 'settled') ? 'Everything it promised was shown, or settled by you.' : 'Everything it promised was shown.';
+    // what couldn't be tried and shows no promise holds nothing up, and is said
+    const failed = tests.filter((t) => t.run?.state === 'stuck' && !t.proves?.length).length;
+    return { tone: whole && !failed ? 'good' : 'open', say: 'Ready for your yes', ...(mine.length ? { more: failed ? `${more} ${many(failed, 'test', 'tests')} couldn’t be done in your app.` : more } : whole ? {} : { more: 'Nothing shows yet that it does what you asked, so look at it yourself.' }), ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) };
+  })();
+  const ready = !asks && !held && !told.some((s) => s.state === 'busy');
+  return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later')], stop };
+}

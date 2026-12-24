@@ -1,82 +1,67 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CodeAt, PromiseRow, PromiseView, SessionView, Shown } from '../shared/types';
+import { isPromise } from '../shared/flow';
 import { Icon, type IconName } from './Icon';
 import { Film } from './TryIt';
 
 const { cairvio } = window;
-const PROOF: Record<Shown['by'], [icon: IconName, name: string]> = { code: ['read', 'Code'], test: ['point', 'Test'], film: ['run', 'Film'], ran: ['other', 'Example'] };
-type Node = 'done' | 'bad' | 'none' | 'skip';
-
-/** How far a promise is, as three dots on a line. A dot that was skipped is one nobody planned. */
-function dots(r: PromiseRow): [Node, Node, Node] {
-  if (r.stage === 'planned') return [r.gap ? 'bad' : 'done', 'none', 'none'];
-  if (r.stage === 'look') return r.proof[0]?.by === 'film' ? ['done', 'done', 'bad'] : [r.extra ? 'skip' : 'done', 'bad', 'none'];
-  return [r.extra ? 'skip' : 'done', 'done', r.stage === 'built' || r.saved ? 'none' : 'done'];
-}
-const STEPS = ['Planned', 'Built', 'Proven'] as const;
-const SAID: Record<PromiseRow['stage'], string> = { planned: 'Planned', built: 'Built, not proven', proven: 'Proven', look: 'Needs your eye', settled: 'You decided' };
+const PROOF: Record<Shown['by'], [icon: IconName, name: string]> = { code: ['read', 'Code'], test: ['point', 'Test'], film: ['run', 'Replay'], ran: ['other', 'Example'] };
+/** What shows a promise, and how far each is: one line per promise, and a press opens its film, its test and its code. */
 const weak = (p: Shown) => p.by === 'test' && p.guard?.state === 'missed';
-const lines = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+/** A film says the most, and the code the least. */
+const ORDER: Shown['by'][] = ['film', 'test', 'ran', 'code'];
+const FEW: Partial<Record<Shown['by'], string>> = { film: 'replay', test: 'test', ran: 'example', code: 'code' };
 
-/** What this work gives the person, and how far each part is. It stays in place while the conversation goes on under it. */
-export function Promises({ session, view, trying, busy, done, open, onOpen, onWatch }: { session: string; view: PromiseView; trying: SessionView['trying']; busy: boolean; /** It is committed: nothing goes to the agent anymore. */ done: boolean; open: boolean; onOpen: (open: boolean) => void; onWatch: () => void }) {
-  const [shown, setShown] = useState<{ id: string; by: Shown['by'] } | null>(null);
-  const [held, setHeld] = useState<{ id: string; why: string } | null>(null);
-  const watch = (id: string, test: number) => { onWatch(); setHeld(null); void cairvio.app.try(session, [test]).then((why) => setHeld(why ? { id, why } : null)); };
-  const { rows } = view;
-  const proven = rows.filter((r) => r.stage === 'proven').length, look = rows.filter((r) => r.stage === 'look' || r.gap).length;
-  const kept = rows.filter((r) => !r.extra).length;
-  const planned = rows.every((r) => r.stage === 'planned');
-  const watching = (r: PromiseRow) => trying?.now !== undefined && trying.now.test === r.watch;
+function mark(r: PromiseRow, busy: boolean): [tone: string, icon: IconName | null, says: string] {
+  if (busy) return ['', null, 'Being tried now'];
+  if (r.gap || r.stage === 'look') return ['amber', 'alert', 'Needs your eye'];
+  if (r.stage === 'proven') return ['green', 'ok', 'Proven'];
+  if (r.stage === 'settled') return ['mine', 'person', 'You decided'];
+  return ['', 'more', r.stage === 'planned' ? 'Planned' : 'Not shown yet'];
+}
+
+export interface Opened { row: string | null; onRow: (row: string | null) => void }
+
+/** `done`: it is committed, and nothing goes to the agent anymore; `busy`: the agent works; `onWatch`: does these tests while the person watches. */
+export function PromiseList({ session, view: { rows }, trying, busy, done, row: open, onRow, onWatch }: Opened & { session: string; view: PromiseView; trying: SessionView['trying']; busy: boolean; done: boolean; onWatch: (tests: number[]) => void }) {
   return (
-    <section className="vows" aria-label="What you get">
-      <button className="vowhead" aria-expanded={open} onClick={() => onOpen(!open)}>
-        <strong>What you get</strong>
-        <span className="pips" aria-hidden="true">{rows.map((r) => <i key={r.id} className={r.gap ? 'look' : r.stage} />)}</span>
-        {!planned && kept > 0 && (done && !proven ? <span className="soft">You said yes</span> : <span className={proven === kept ? 'green' : 'soft'}>{proven} of {kept} proven</span>)}
-        {planned && rows.length > 0 && <span className="soft">{lines(rows.length, 'promise', 'promises')}</span>}
-        {look > 0 && <span className="amber mark"><Icon name="alert" size={14} />{planned ? `${look} not in the plan` : `${look} to look at`}</span>}
-        {view.now && <span className="soft mark now"><span className="spin" />{view.now === 'finding' ? 'Reading the plan' : 'Reading the code'}</span>}
-        {view.failed && !view.now && <span className="dim">Couldn’t read the code this time</span>}
-        <span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span>
-      </button>
-      {open && rows.length > 0 && (
-        <ul>
-          <li className="steps" aria-hidden="true"><span /><span>{STEPS.map((s) => <b key={s}>{s}</b>)}</span><span /></li>
-          {rows.map((r) => {
-            const now = shown?.id === r.id ? r.proof.find((p) => p.by === shown.by) : undefined;
-            return (
-              <li key={r.id} className={`${r.stage}${r.asking ? ' up' : ''}`}>
-                <div className="vow">
-                  <p>{r.say}{r.says && !r.asking && <small className={r.stage === 'look' || r.gap ? 'amber' : 'dim'}>{r.says}</small>}</p>
-                  <span className="track" role="img" aria-label={SAID[r.stage]}>{dots(r).map((d, i) => <i key={i} className={`${d}${i === 2 && r.stage === 'proven' ? ' shown' : ''}`}>{d === 'done' && i === 2 && <Icon name="ok" size={12} />}{d === 'bad' && '!'}</i>)}</span>
-                  <span className="shows">
-                    {r.proof.map((p) => <button key={p.by} className={`chip${weak(p) ? ' amber' : ''}`} aria-expanded={now === p} title={weak(p) ? 'This test also passes when the code is broken' : PROOF[p.by][1]} onClick={() => setShown(now === p ? null : { id: r.id, by: p.by })}><Icon name={weak(p) ? 'alert' : PROOF[p.by][0]} size={13} /><span>{PROOF[p.by][1]}</span></button>)}
-                    {watching(r) ? <span className="spin" /> : r.watch !== undefined && !busy && r.stage !== 'proven' && <button className="chip main" title="Watch it" onClick={() => watch(r.id, r.watch!)}><Icon name="run" size={13} /><span>Watch it</span></button>}
-                    {r.gap && !busy && <button className="chip main" title="Put it in the plan" onClick={() => void cairvio.promiseMissed(session, r.id)}><Icon name="plus" size={13} /><span>Put it in</span></button>}
-                  </span>
-                </div>
-                {held?.id === r.id && !trying?.now && <p className="by soft" role="status">{held.why}</p>}
-                {now && <Proof key={now.by} session={session} promise={r.id} proof={now} busy={busy || done} fixable={Boolean(trying)} />}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <ul className="vows">{rows.map((r) => {
+      const now = trying?.now !== undefined && trying.now.test === r.watch;
+      const [tone, icon, says] = mark(r, now);
+      const proof = ORDER.flatMap((by) => r.proof.filter((p) => p.by === by));
+      const on = open === r.id;
+      return (
+        <li key={r.id} data-row={r.id} className={on ? 'on' : ''}>
+          <button className="vow" aria-expanded={on} onClick={() => onRow(on ? null : r.id)}>
+            <span className={`spot24 ${tone}`} role="img" aria-label={says}>{icon ? <Icon name={icon} size={14} /> : <span className="spin" />}</span>
+            <span className="say">{r.say}{r.says && <small className={tone === 'amber' ? 'amber' : 'dim'}>{r.says}</small>}</span>
+            <small className="vowhas dim">{proof.map((p) => FEW[p.by]).join(', ')}</small>
+            <span className={on ? 'flip' : ''}><Icon name="down" size={14} /></span>
+          </button>
+          {on && <div className="vowbody">
+            {proof.length > 0 && <Tabs key={proof.map((p) => p.by).join()} session={session} promise={r.id} proof={proof} busy={busy || done} fixable={!done && Boolean(trying)} />}
+            {!proof.length && !r.gap && <p className="by soft">{r.stage === 'planned' ? 'What shows this comes here once it is built.' : 'There is nothing to show for this yet.'}</p>}
+            {!busy && !done && (r.gap || r.watch !== undefined || r.stage === 'built' || r.mine) && <div className="vowdo">
+              {r.gap && <button className="button main" onClick={() => void cairvio.promiseMissed(session, r.id)}><Icon name="plus" size={14} />Put it in the plan</button>}
+              {r.watch !== undefined && !trying?.now && r.stage !== 'proven' && !r.mine && <button className="button main" onClick={() => onWatch([r.watch!])}><Icon name="run" size={14} />Try it in my app</button>}
+              {(r.stage === 'built' || r.mine) && isPromise(r) && <button className="button" title="You looked at it in your app, and it is right" onClick={() => void cairvio.promiseMine(session, r.id)}><Icon name={r.mine ? 'undo' : 'person'} size={14} />{r.mine ? 'I didn’t check it' : 'I checked it myself'}</button>}
+            </div>}
+          </div>}
+        </li>
+      );
+    })}</ul>
   );
 }
 
-/** The thing itself: the lines of code, the test, or the film. */
-function Proof(p: { session: string; promise: string; proof: Shown; busy: boolean; fixable: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  // the code and the pictures come in a moment later, and make it longer
-  useEffect(() => {
-    const watch = new ResizeObserver(() => box.current?.scrollIntoView({ block: 'nearest' }));
-    watch.observe(box.current!);
-    return () => watch.disconnect();
-  }, []);
-  return <div ref={box}><Shows {...p} /></div>;
+function Tabs({ session, promise, proof, busy, fixable }: { session: string; promise: string; proof: Shown[]; busy: boolean; fixable: boolean }) {
+  const [by, setBy] = useState<Shown['by']>(proof[0]!.by);
+  const now = proof.find((p) => p.by === by) ?? proof[0]!;
+  return (
+    <>
+      <div className="vowtabs" role="group" aria-label="What shows it">{proof.map((p) => <button key={p.by} className={`chip${weak(p) ? ' amber' : ''}`} aria-pressed={p === now} title={weak(p) ? 'This test also passes when the code is broken' : undefined} onClick={() => setBy(p.by)}><Icon name={weak(p) ? 'alert' : PROOF[p.by][0]} size={13} />{PROOF[p.by][1]}</button>)}</div>
+      <Shows key={now.by} session={session} promise={promise} proof={now} busy={busy} fixable={fixable} />
+    </>
+  );
 }
 
 /** `fixable`: the agent can still take on what went wrong. The film itself stays, also while it works and once the work is committed. */

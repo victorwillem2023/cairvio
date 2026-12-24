@@ -249,7 +249,7 @@ export function ranLine(list: Example[]): VerdictLine | null {
   if (list.some((e) => e.ran?.is === 'agreed' && e.ran.why)) return { id: 'ran', tone: 'note', say: 'More changed than you agreed' };
   const fresh = n('new');
   if (fresh === list.length) return { id: 'ran', tone: 'note', say: 'The examples are all new, so there is nothing to compare them with' };
-  if (fresh) return { id: 'ran', tone: 'good', say: n('agreed') ? 'What you agreed on comes out' : 'What was there still gives the same', more: `${fresh} of ${list.length} ${fresh === 1 ? 'is' : 'are'} new, with nothing to compare` };
+  if (fresh) return { id: 'ran', tone: 'good', say: n('agreed') ? 'What you agreed on comes out' : list.some((e) => e.choice === 'keep') ? 'What changed is what you kept' : 'What was there still gives the same', more: `${fresh} of ${list.length} ${fresh === 1 ? 'is' : 'are'} new, with nothing to compare` };
   return { id: 'ran', tone: 'good', say: 'Every example gives what it should', more: `${list.length} ${list.length === 1 ? 'example' : 'examples'} run on the old and the new code` };
 }
 export function withRan(v: Verdict, now: Examples | 'busy' | undefined): Verdict {

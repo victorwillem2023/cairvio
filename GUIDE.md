@@ -1,6 +1,6 @@
 <h1><img src="docs/assets/head-settings.webp" alt="Settings"></h1>
 
-[Start](README.md) · [Use the window](docs/WINDOW.md) · [Commands and skills](docs/FEATURES.md) · [Extras](docs/EXTRAS.md) · [Install and fix](docs/CAIRVIO-GUIDE.md)
+[Start](README.md) · [Apps](docs/APPS.md) · [Games](docs/GAMES.md) · [Content](docs/CONTENT.md) · [The window](docs/WINDOW.md) · [Commands and skills](docs/FEATURES.md) · [Extras](docs/EXTRAS.md) · **Settings** · [Install and fix](docs/CAIRVIO-GUIDE.md)
 
 **You can start with the settings as they are.** In the window, most of them are under Settings:
 
@@ -8,8 +8,7 @@
 
 The rest of this page also shows how to do it in the terminal.
 
-> [!TIP]
-> Want help? Ask your agent: "Run `cairvio skill show setup` and follow it with me."
+Want help? Ask your agent: "Run `cairvio skill show setup` and follow it with me."
 
 ## 1. See what you have
 
@@ -57,9 +56,9 @@ cairvio config set owner.phase prototype
 
 | Phase | Choose it when |
 | --- | --- |
-| 🌱 `prototype` | The app is only for you |
-| 👥 `pilot` | A few people use it |
-| 🏛️ `production` | People rely on it. **This is where you start** |
+| `prototype` | The app is only for you |
+| `pilot` | A few people use it |
+| `production` | People rely on it. **This is where you start** |
 
 `cairvio levels` shows each check: `fail` stops the work, `advise` only tells you, `off` skips it. The safety checks under "Always on" can't be changed.
 

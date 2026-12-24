@@ -17,7 +17,7 @@ const path = (name) => { if (!ICONS[name]) throw Error(`The window has no icon "
 const glyph = (name, size, colour = TEAL) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${path(name)}"/></svg>`;
 
 const chip = (name, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44"><rect width="44" height="44" rx="11" fill="#10171e"/><rect x=".5" y=".5" width="43" height="43" rx="10.500" fill="${colour}" fill-opacity=".1" stroke="${colour}" stroke-opacity=".45"/><path transform="translate(10 10)" d="${path(name)}" fill="none" stroke="${colour}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
-const USED = ['board', 'folder', 'run', 'talk', 'start', 'helper', 'light', 'plus', 'see', 'shape', 'clock', 'fork', 'docs', 'studio', 'search', 'ok', 'read', 'up', 'undo', 'collection', 'lock', 'web', 'grow', 'goes', 'settings', 'change', 'data', 'pad', 'terminal', 'person', 'pen', 'phone'];
+const USED = ['board', 'folder', 'run', 'talk', 'start', 'helper', 'light', 'plus', 'see', 'shape', 'clock', 'fork', 'docs', 'studio', 'search', 'ok', 'read', 'up', 'undo', 'collection', 'lock', 'web', 'grow', 'goes', 'settings', 'change', 'data', 'terminal', 'person', 'pen', 'phone'];
 const WARM = ['alert'];
 mkdirSync(join(to, 'icons'), { recursive: true });
 for (const n of USED) writeFileSync(join(to, 'icons', `${n}.svg`), chip(n, TEAL));
@@ -41,6 +41,9 @@ const header = (name, title, icons) => picture(name, `<div style="width:1200px;h
   <img class="lines" src="${lines[0]}" style="right:0;top:0"><img class="lines" src="${lines[1]}" style="left:0;bottom:0">
   <div style="position:relative;font-size:58px;font-weight:650;letter-spacing:-.02em">${title}</div>
   <div style="position:relative;display:flex;gap:18px">${icons.map((i, k) => `<div style="width:76px;height:76px;border-radius:18px;display:grid;place-items:center;background:#141b21;border:1px solid ${k === icons.length - 1 ? '#6b5a3d' : '#2c5650'}">${glyph(i, 38, k === icons.length - 1 ? AMBER : TEAL)}</div>`).join('')}</div></div>`);
+await header('head-apps', 'Apps and software', ['app', 'point', 'ok']);
+await header('head-games', 'Games', ['pad', 'run', 'settings']);
+await header('head-content', 'Content', ['pen', 'run', 'sound']);
 await header('head-window', 'Use the window', ['board', 'studio', 'point', 'phone']);
 await header('head-commands', 'Commands and skills', ['terminal', 'talk', 'run', 'start']);
 await header('head-extras', 'Extras', ['collection', 'plus', 'pad', 'fork']);

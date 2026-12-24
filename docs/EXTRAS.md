@@ -1,15 +1,14 @@
 <h1><img src="assets/head-extras.webp" alt="Extras"></h1>
 
-[Start](../README.md) · [Use the window](WINDOW.md) · [Commands and skills](FEATURES.md) · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
+[Start](../README.md) · [Apps](APPS.md) · [Games](GAMES.md) · [Content](CONTENT.md) · [The window](WINDOW.md) · [Commands and skills](FEATURES.md) · **Extras** · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
 
-You need none of this to start.
+You need none of this to start. Looking for Godot or Blender? Those are on [the games page](GAMES.md#work-with-the-real-programs).
 
 <table>
 <tr>
-<td width="25%" valign="top"><img src="assets/icons/collection.svg" width="36" alt=""><br><a href="#modules"><b>Modules</b></a><br>Tools and examples for one project</td>
-<td width="25%" valign="top"><img src="assets/icons/plus.svg" width="36" alt=""><br><a href="#plugins"><b>Plugins</b></a><br>Your own skills and tools</td>
-<td width="25%" valign="top"><img src="assets/icons/pad.svg" width="36" alt=""><br><a href="#free-tools-for-games"><b>Game tools</b></a><br>Godot, Blender and more, for free</td>
-<td width="25%" valign="top"><img src="assets/icons/undo.svg" width="36" alt=""><br><a href="#parts"><b>Parts</b></a><br>Pieces you use again in other apps</td>
+<td width="33%" valign="top"><img src="assets/icons/collection.svg" width="36" alt=""><br><a href="#modules"><b>Modules</b></a><br>Tools and examples for one project</td>
+<td width="33%" valign="top"><img src="assets/icons/plus.svg" width="36" alt=""><br><a href="#plugins"><b>Plugins</b></a><br>Your own skills and tools</td>
+<td width="33%" valign="top"><img src="assets/icons/undo.svg" width="36" alt=""><br><a href="#parts"><b>Parts</b></a><br>Pieces you use again in other apps</td>
 </tr>
 </table>
 
@@ -76,28 +75,6 @@ cairvio plugin off recipes
 `cairvio plugin new recipes` makes an empty one, and says which folder it is in. Use that folder with `cairvio plugin add`. The format is the open [Agent Plugins](https://agent-plugins.org), which other agents use too. `cairvio plugin on` takes `--everywhere` for all projects.
 
 </details>
-
-## Free tools for games
-
-![Settings, Plugins: the seven free tools, each with an Add button.](assets/app-tools.webp)
-
-Find them under Settings, Plugins, or with `cairvio plugin free`. They are off until you say yes. Cairvio says which programs you still need.
-
-| Tool | For | Tried |
-| --- | --- | --- |
-| `godot` | 2D and 3D games, with [Godot MCP Runtime](https://github.com/Erodenn/godot-mcp-runtime) | ✅ On Linux |
-| `blender` | 3D models, with [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | ✅ On Linux |
-| `unity` | 2D and 3D games, with [MCP for Unity](https://github.com/CoplayDev/unity-mcp) | ⚪ Not yet, only that its server starts |
-| `unreal` | Large 3D games, with [Unreal's own server](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | ⚪ Not yet |
-| `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | ✅ Yes |
-| `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | ✅ Yes |
-| `music` | Music and sounds as WAV files | 🟡 Yes, but nobody has judged the sound |
-
-> [!WARNING]
-> **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.
-
-- **Godot:** your agent can play the game to test it, and make a Windows version. On Windows, Cairvio can install Godot for you.
-- **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.
 
 ## Parts
 

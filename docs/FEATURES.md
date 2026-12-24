@@ -1,6 +1,6 @@
 <h1><img src="assets/head-commands.webp" alt="Commands and skills"></h1>
 
-[Start](../README.md) · [Use the window](WINDOW.md) · [Extras](EXTRAS.md) · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
+[Start](../README.md) · [Apps](APPS.md) · [Games](GAMES.md) · [Content](CONTENT.md) · [The window](WINDOW.md) · **Commands and skills** · [Extras](EXTRAS.md) · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
 
 You type **commands** in a terminal. Your agent follows **skills** in the chat. The window does most of this for you.
 
@@ -17,8 +17,7 @@ You type **commands** in a terminal. Your agent follows **skills** in the chat. 
 </tr>
 </table>
 
-> [!TIP]
-> `cairvio help` lists every command.
+`cairvio help` lists every command.
 
 ## Cards and the board
 
@@ -34,8 +33,7 @@ You type **commands** in a terminal. Your agent follows **skills** in the chat. 
 | `cairvio board --copy-from github`, then `cairvio board --use cairvio` | Moves your cards from GitHub to this computer |
 | `cairvio code` | Says where your code goes. `--to <address>` changes it, `--here` keeps it on this computer |
 
-> [!NOTE]
-> Cards on GitHub need [GitHub's own command](https://cli.github.com), signed in with `gh auth login`.
+Cards on GitHub need [GitHub's own command](https://cli.github.com), signed in with `gh auth login`.
 
 ## Task folders
 
@@ -59,8 +57,7 @@ You type **commands** in a terminal. Your agent follows **skills** in the chat. 
 | `cairvio review --run` | Lets a fresh agent look at the change. This uses your plan with that agent |
 | `cairvio ship --check` | Says whether the change fits on `main`. Changes nothing |
 
-> [!TIP]
-> A check failed? Solve the first one, then run it again. You can also [change how strict the checks are](../GUIDE.md#how-strict-the-checks-are).
+A check failed? Solve the first one, then run it again. You can also [change how strict the checks are](../GUIDE.md#how-strict-the-checks-are).
 
 ## Plans and decisions
 
@@ -169,11 +166,11 @@ Stop points hold back a commit or push until you say yes.
 
 | Agent | Stop points | Good to know |
 | --- | --- | --- |
-| Claude Code | ✅ Yes | |
-| Codex | 🟡 Partly | Trust them once in Codex, under `/hooks`. Codex may ask its own question first |
-| OpenCode | ✅ Yes | Needs version 1.3 or newer |
-| Antigravity | ✅ Yes | Lets a step through if a check takes over 30 seconds, or if Node.js is missing |
-| Pi | ✅ Yes | Skipped in projects you didn't trust in Pi. `cairvio computer --agents pi` covers all projects |
+| Claude Code | Yes | |
+| Codex | Partly | Trust them once in Codex, under `/hooks`. Codex may ask its own question first |
+| OpenCode | Yes | Needs version 1.3 or newer |
+| Antigravity | Yes | Lets a step through if a check takes over 30 seconds, or if Node.js is missing |
+| Pi | Yes | Skipped in projects you didn't trust in Pi. `cairvio computer --agents pi` covers all projects |
 
 > [!WARNING]
 > Stop points don't lock your computer. Keep the agent's own permissions on. `cairvio harness --matrix` shows the exact limits.

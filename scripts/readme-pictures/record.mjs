@@ -1,5 +1,5 @@
 // Plays the practice window for the pictures in the README, and films it. make.sh starts this; it needs the window to be open already.
-// node record.mjs card|studio|stills <folder for the films>
+// node record.mjs card|studio|game|content|stills <folder for the films>
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,13 +36,14 @@ const stop = async (name) => {
 };
 const still = (name) => new Promise((r) => spawn('ffmpeg', ['-y', ...grab, '-i', SCREEN, '-frames:v', '1', join(folder, `${name}.png`)], { stdio: ['ignore', 'ignore', 'inherit'] }).on('close', r));
 
-const go = async (x, y, ms = 550) => {
+/** `own`: over the window itself, also where the app stands. Its buttons under and beside the app need that. */
+const go = async (x, y, ms = 550, own = false) => {
   const from = at, steps = Math.round(ms / 25);
   for (let i = 1; i <= steps; i++) {
     const k = i / steps, e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
     at = { x: from.x + (x - from.x) * e, y: from.y + (y - from.y) * e };
     note(at);
-    if (app && at.x > APP.x && at.y > APP.y) await app.mouse.move((at.x - APP.x) * scale, (at.y - APP.y) * scale); else await p.mouse.move(at.x, at.y);
+    if (app && !own && at.x > APP.x && at.y > APP.y) await app.mouse.move((at.x - APP.x) * scale, (at.y - APP.y) * scale); else await p.mouse.move(at.x, at.y);
     await wait(20);
   }
 };
@@ -51,7 +52,7 @@ const seen = (l, ms = 40000) => l.waitFor({ timeout: ms });
 const press = async (l, pause = 350) => {
   await seen(l);
   const b = await l.boundingBox();
-  await go(b.x + b.width * 0.6, b.y + b.height * 0.6);
+  await go(b.x + b.width * 0.6, b.y + b.height * 0.6, 550, true);
   await wait(pause);
   const now = await l.boundingBox();
   if (now && Math.abs(now.y - b.y) > 4) await p.mouse.move(now.x + now.width / 2, now.y + now.height / 2);
@@ -87,7 +88,7 @@ async function card() {
   }
   await click(app); await wait(1000);
   await type('Make these bigger'); await wait(500); await press(button('Send')); mark('sent');
-  await seen(p.getByText('made the routes bigger')); await wait(3500); mark('bigger'); await wait(1500);
+  await seen(p.getByText('made the routes bigger')); await wait(3500); mark('bigger'); await still('beside'); await wait(1200);
   await press(button('Done, commit it')); mark('done'); await seen(button('Push it')); mark('kept'); await wait(4000); mark('end');
   await stop('card');
 }
@@ -108,6 +109,41 @@ async function studio() {
   await stop('studio');
 }
 
+async function game() {
+  await p.locator('[aria-label^="Project:"]').first().click(); await wait(500); await p.getByText('Moon hopper').first().click(); await wait(1500);
+  await button('Open your app', false).click(); await seen(button('Let AI play')); await p.mouse.move(at.x, at.y); await wait(3000);
+  app = pages().find((x) => x.url().startsWith('http://127.0.0.1')); scale = await app.evaluate(() => innerWidth) / (WIDE - APP.x);
+  const x = () => app.evaluate(() => window.__cairvio.state().player.x);
+  const until = async (to) => { for (let i = 0; i < 150 && await x() < to; i++) await wait(15); };
+  let hopped = false;
+  const hop = async (from, to) => { await app.keyboard.down('ArrowRight'); await until(from); await app.keyboard.down('Space'); await until(from + 60); await app.keyboard.up('Space'); if (!hopped) { hopped = true; void still('hop'); } await until(to); await app.keyboard.up('ArrowRight'); await wait(500); };
+  await start('game');
+  mark('title'); await wait(900); await go(700, 560, 500); await click(app); await app.keyboard.press('Space'); await wait(300); await hop(560, 760); mark('hopped');
+  await press(button('Feel')); await seen(p.getByRole('slider', { name: 'Gravity' })); await wait(900);
+  const b = await p.getByRole('slider', { name: 'Gravity' }).boundingBox(), knob = (v) => b.x + 8 + (b.width - 16) * ((v - 600) / 3400);
+  await go(knob(1900), b.y + b.height / 2, 550, true); await wait(300); note({ c: 1 }); await p.mouse.down(); await go(knob(800), b.y + b.height / 2, 900, true); await p.mouse.up(); mark('light'); await wait(500);
+  await app.keyboard.down('Space'); await wait(200); await app.keyboard.up('Space'); await wait(2200); mark('floated');
+  await press(button('Let AI play')); mark('playing');
+  await seen(button('Have 3 solved')); mark('found'); await wait(4500); mark('end');
+  await stop('game');
+}
+
+async function content() {
+  await button('Studio').click(); await p.mouse.move(at.x, at.y); await wait(1500);
+  await start('content');
+  mark('studio'); await wait(700);
+  await press(button('More', false)); await wait(300); await press(p.getByText('Video', { exact: true }).first()); await wait(300);
+  await press(words(), 150); await type('A short film about a morning ride'); await wait(300); await press(button('Send')); mark('sent');
+  await seen(p.getByText('In big words').first()); await wait(1800); mark('three');
+  const b = await p.getByText('A ride at dawn').first().boundingBox();
+  await go(b.x + 90, b.y - 80); await wait(400); await click(); mark('one'); await wait(2500); mark('loaded');
+  await press(button('Play')); await go(620, 560, 500); mark('play'); await wait(9500); mark('end');
+  await stop('content'); await still('video');
+  await button('Back', false).click(); await wait(800); await button('Studio').click(); await wait(900);
+  await button('More', false).click(); await p.getByText('Music', { exact: true }).first().click(); await words().fill('Calm music for a quiet level'); await button('Send').click();
+  await seen(p.getByText('Like an old game').first()); await p.getByText('A calm morning').first().click(); await p.mouse.move(700, 870); await seen(button('Play')); await wait(1500); await still('music');
+}
+
 async function stills() {
   await button('What’s next').click(); await p.mouse.move(700, 860); await wait(2500); await still('board');
   await button('Project').click(); await wait(700); await button('Architecture', false).click(); await p.mouse.move(700, 860); await wait(2500); await still('architecture');
@@ -123,5 +159,5 @@ async function stills() {
   }
 }
 
-try { await { card, studio, stills }[what](); } catch (e) { console.error(String(e.message).slice(0, 400)); film?.stdin.write('q'); await wait(1000); process.exit(1); }
+try { await { card, studio, game, content, stills }[what](); } catch (e) { console.error(String(e.message).slice(0, 400)); film?.stdin.write('q'); await wait(1000); process.exit(1); }
 process.exit();

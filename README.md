@@ -2,53 +2,68 @@
 
 # Cairvio
 
-**Build apps and games with a coding agent, and stay the one who decides.** Cairvio is a window around the agent you already use, such as Claude Code or Codex. You pick a card, the agent makes a plan and builds it in a folder of its own, and Cairvio shows you what changed, what was checked and what nobody has tried yet. The plan, the commit and the push each wait for your yes.
+**Make apps, games and content with a coding agent, and stay the one who decides.** Cairvio is a window around the agent you already use, such as Claude Code or Codex.
 
-[Try it](#try-it-in-practice-mode) · [Use the window](docs/WINDOW.md) · [Commands and skills](docs/FEATURES.md) · [Extras](docs/EXTRAS.md) · [Settings](GUIDE.md) · [Install and fix](docs/CAIRVIO-GUIDE.md) · [What's new](CHANGELOG.md)
+## What do you want to make?
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="#apps-and-software"><img src="docs/assets/cover-apps.webp" alt="An app that shows routes on a map"></a><br><a href="#apps-and-software"><b>Apps and software</b></a><br>Websites, tools and programs</td>
+<td width="33%" valign="top"><a href="#games"><img src="docs/assets/cover-games.webp" alt="A small game in which you jump over a gap"></a><br><a href="#games"><b>Games</b></a><br>In the browser or in Godot</td>
+<td width="33%" valign="top"><a href="#content"><img src="docs/assets/cover-content.webp" alt="A shot from a short film about a morning ride"></a><br><a href="#content"><b>Content</b></a><br>Pictures, videos and music</td>
+</tr>
+</table>
+
+<sub>All pictures come from the real window of Cairvio 6.7.0 in practice mode. The projects and the agent's answers are made up, and waiting is shortened. With a real agent, a card takes minutes.</sub>
+
+## Apps and software
+
+You pick a card. The agent plans it, builds it and checks it. You see what changed, and you say yes.
 
 ![A card goes from the board to a plan, a build, checks, proof and a yes, with the app open beside the talk.](docs/assets/app-card.webp)
 
-<sub>All pictures here come from the real window of Cairvio 6.7.0 in its practice mode: the project, the agent's answers and its drawings are made up, and the waiting is shortened. With a real agent, a card takes minutes, not seconds.</sub>
+- **Point at what is wrong.** Click a part of your running app and say what should change.
+- **See the proof.** Each promise in the plan shows what backs it up, or that nobody tried it yet.
+- **See it before it is built.** Get three versions of a screen, and pick one.
 
-## What you get
+**[Make an app](docs/APPS.md)**
 
-### You see where the work stands
+## Games
 
-The board shows what to do next and why. Inside a card, one line shows every step from the plan to your yes, where it stands still, and the button that solves it.
+You play your game beside the talk, and change it while you play.
 
-![The board of a project, with the card to start with, what is being worked on, what waits for a check and what is blocked.](docs/assets/app-board.webp)
+![Playing a small game, making it lighter with a slider, and letting an AI play it and say what is too hard.](docs/assets/app-game.webp)
 
-### "It works" comes with proof
+- **Change how it feels.** Pull a slider for speed, jumping or gravity.
+- **Let an AI play it.** It tells you what is broken, unclear or too hard.
+- **Go back to where it went wrong.** Cairvio keeps the last three minutes you played.
 
-Cairvio turns the plan into a list of promises and shows what backs up each one: a replay, a test, an example, or only the code. If nobody has tried something yet, it says so. If something changed that you never asked for, you hear that too, and you keep it or undo it.
+This works for games in the browser and in Godot. For Blender, Unity and Unreal there are free tools, and [the games page](docs/GAMES.md#work-with-the-real-programs) says which were tried.
 
-![A list of promises with what shows each one, and a table of what the app did before and does now.](docs/assets/app-proof.webp)
+**[Make a game](docs/GAMES.md)**
 
-### Point at what is wrong
+## Content
 
-Your app runs beside the talk. Click a part of it, or draw on it, and say what should change. The agent gets a picture and the exact spot, so you don't have to describe where it is.
+You describe what you want in the Studio. You get three versions, pick one, and change any part of it.
 
-![Pointing at a route in the running app, typing "Make these bigger", and the list getting bigger.](docs/assets/app-point.webp)
+![Asking for a short film, picking one of three, and playing it on a timeline with pictures, titles and music.](docs/assets/app-video.webp)
 
-### See it before it is built
+- **Pictures:** posts, stories and banners in the style of your app.
+- **Videos:** drawn shots with titles, music and sound, saved as a video file.
+- **Music:** made from notes, so nothing has to be licensed.
 
-In the Studio you describe a screen and get three versions, on a computer and on a phone. Pick one, click a part and change it yourself or say what should be different. Nothing in your project changes until you press "Build this".
+A plugin for Shorts, trailers and ads is planned. It isn't in 6.7.0.
 
-![Three versions of a screen appear, one is picked, and its button is made orange.](docs/assets/app-studio.webp)
+**[Make content](docs/CONTENT.md)**
 
-The Studio also makes posts, banners, 3D scenes, pixel characters, short videos and music.
+## You decide
 
-![Three versions of a pixel character with a lantern, each with its walking pictures.](docs/assets/app-sprites.webp)
+- **Apps and games:** the plan, the commit and the push each wait for your yes.
+- **Content:** nothing goes into your project until you choose a version and use it.
 
-### Your code stays in shape
+## Try it
 
-The architecture page is measured from your code. It shows the parts, what uses what, and what is new this month, and it keeps the rules you set between them.
-
-![The parts of an app and the lines between them, with the rules the parts keep.](docs/assets/app-architecture.webp)
-
-## Try it in practice mode
-
-Practice mode has a made-up project and a made-up agent. You need no account, it uses nothing of your plan, and it touches none of your projects. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24 or newer.
+Practice mode needs no account and touches none of your projects. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24 or newer.
 
 ```sh
 git clone https://github.com/victorwillem2023/cairvio.git
@@ -57,36 +72,22 @@ npm install
 npm run demo
 ```
 
-Press **Start** on the first card and follow it to the end.
-
 ## Use it for real
 
-You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex), signed in on your computer. The agent's work counts towards your own plan there.
+You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex), signed in. The work counts towards your own plan there. The Studio and the AI that plays your game need Claude Code.
 
-First put the `cairvio` command on your computer, because the window uses it to set up your projects. Run this in the folder of this repository:
+1. Install the `cairvio` command, in the folder of this repository:
 
-```sh
-npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.7.0.tgz
-cairvio setup
-```
+   ```sh
+   npm run pack:cairvio
+   npm install --global ./dist-cairvio/cairvio-6.7.0.tgz
+   cairvio setup
+   ```
 
-Then open the window:
+2. Open the window from the `app` folder. On Windows, double-click `Cairvio.cmd`. On Mac and Linux, run `npm install` and then `npm start`.
+3. Open a project, or start a new one.
 
-- **Windows:** double-click `Cairvio.cmd` in the `app` folder. The first start fetches what it needs and takes a few minutes. There is no installer to download yet, but you can [make one yourself](docs/WINDOW.md#install-it-on-windows).
-- **Mac and Linux:** run `npm install` and then `npm start` in the `app` folder. Cairvio is mostly used and tested on Windows, so expect rough edges here.
-
-Then open a project you have, or start a new one with a few questions. [How to use the window](docs/WINDOW.md) takes you through a first card.
-
-## Only the command line
-
-You can also use Cairvio without the window, from the terminal and in the chat of your own agent. It works with Claude Code, Codex, OpenCode, Antigravity and Pi, [each with its own limits](docs/FEATURES.md#agents). Install the `cairvio` command [as above](#use-it-for-real), and then go to your own project:
-
-```sh
-cairvio init --found   # shows what it finds and changes nothing
-cairvio init           # asks a few questions, such as which agents you use
-cairvio doctor         # says whether everything is in place
-```
+Cairvio is mostly used and tested on Windows, so expect rough edges on Mac and Linux. There is no installer to download yet, but you can [make one yourself](docs/WINDOW.md#install-it-on-windows).
 
 <details>
 <summary>What you see after the first setup</summary>
@@ -115,16 +116,21 @@ cairvio doctor         # says whether everything is in place
 
 </details>
 
-Is there a `cairvio.json` in your project already? Then skip `init`, and ask your agent: **"Run `cairvio skill show setup` and follow it with me."** [Your first change from the terminal](docs/CAIRVIO-GUIDE.md#your-first-change) shows the rest.
+## Find your way
+
+| You want to | Read |
+| --- | --- |
+| Make something | [Apps](docs/APPS.md), [Games](docs/GAMES.md), [Content](docs/CONTENT.md) |
+| Know the window | [The window](docs/WINDOW.md) |
+| Work from the terminal | [Your first change](docs/CAIRVIO-GUIDE.md#your-first-change), [Commands and skills](docs/FEATURES.md) |
+| Change how it works | [Settings](GUIDE.md), [Extras](docs/EXTRAS.md) |
+| Solve a problem | [Install and fix](docs/CAIRVIO-GUIDE.md#when-something-goes-wrong), [open an issue](https://github.com/victorwillem2023/cairvio/issues) |
+| See what is new | [Changelog](CHANGELOG.md) |
 
 ## Good to know
 
-- **It guides an agent, it doesn't lock it in.** The stop points hold back a commit or a push until you say yes, but an agent is still a program on your computer. Keep its own permissions on.
-- **Your work stays where it is.** The code is in your repository and your cards are on this computer or on GitHub, whichever you choose. Your agent sends to its own service what it always sends.
-- **It changes quickly.** One person makes Cairvio, and new versions come often. The [changelog](CHANGELOG.md) says what may stop you after an update.
+- **Cairvio guides an agent, it doesn't lock it in.** An agent is still a program on your computer, so keep its own permissions on.
+- **Your work stays yours.** The code is in your repository. Your agent sends to its own service what it always sends.
+- **It changes quickly.** One person makes Cairvio, and new versions come often.
 
-Something wrong or missing? [Open an issue](https://github.com/victorwillem2023/cairvio/issues).
-
-## Licence
-
-[MIT](LICENSE)
+[MIT licence](LICENSE)

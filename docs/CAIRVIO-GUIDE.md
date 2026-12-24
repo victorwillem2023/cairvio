@@ -1,6 +1,6 @@
 <h1><img src="assets/head-install.webp" alt="Install and fix"></h1>
 
-[Start](../README.md) · [Use the window](WINDOW.md) · [Commands and skills](FEATURES.md) · [Extras](EXTRAS.md) · [Settings](../GUIDE.md)
+[Start](../README.md) · [Apps](APPS.md) · [Games](GAMES.md) · [Content](CONTENT.md) · [The window](WINDOW.md) · [Commands and skills](FEATURES.md) · [Extras](EXTRAS.md) · [Settings](../GUIDE.md) · **Install and fix**
 
 <table>
 <tr>
@@ -79,8 +79,7 @@ The `github` choices need a project that is on GitHub. Cards there also need [Gi
 6. Say yes, and let the agent commit.
 7. Run `cairvio ship --check`. It says whether the change fits on `main`.
 
-> [!NOTE]
-> You decide when to merge and push.
+You decide when to merge and push.
 
 ## Use it in the chat of your agent
 
@@ -111,8 +110,7 @@ cairvio computer --agents claude,codex
 
 ## When something goes wrong
 
-> [!TIP]
-> Run `cairvio doctor` first. It often names the fix.
+Run `cairvio doctor` first. It often names the fix.
 
 | What you see | What to do |
 | --- | --- |

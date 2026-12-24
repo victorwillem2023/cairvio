@@ -6,6 +6,7 @@ import type { Found, From } from './found';
 import type { Scene, Style } from './scene';
 import type { LetIn, LetInTo } from './letin';
 import type { PhoneOpened, PhoneState } from './phone';
+import type { ShareLook } from './share';
 import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
@@ -1584,6 +1585,21 @@ export interface Api {
     solve(session: string, event: string): Promise<Pointed | null>;
     /** Null once it is off again. */
     onState(cb: (s: PhoneState | null) => void): () => void;
+  };
+  /** The app of a session as one page on claude.ai. */
+  share: {
+    look(session: string): Promise<ShareLook>;
+    /** Asks the agent of this session for the page. */
+    make(session: string): Promise<ShareLook>;
+    /** Asks it to repair what stops the page. */
+    repair(session: string): Promise<ShareLook>;
+    /** Opens the page in a window of its own, cut off from the web. */
+    show(session: string): Promise<ShareLook>;
+    /** The person's yes: opens a Claude window that puts it online. `mark`: the page they said it to. `fresh`: on a new address. */
+    put(session: string, mark: string, fresh: boolean): Promise<ShareLook>;
+    /** Waits for that window no longer. */
+    stop(session: string): Promise<ShareLook>;
+    open(session: string): Promise<void>;
   };
   /** An app file for Android of the Expo app in a session. One is made at a time. */
   apk: {

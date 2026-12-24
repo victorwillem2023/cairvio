@@ -1,0 +1,4 @@
+/* The app as a page on claude.ai. It stands in the same column as "On your phone" (phone.css, apk.css). */
+.onphone .said li { display: block; overflow-wrap: anywhere; }
+.onphone .or .soft { max-width: 380px; } .onphone .or .button { margin-top: 8px; }
+.onphone .limit.red { color: var(--red); }

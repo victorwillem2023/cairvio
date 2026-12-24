@@ -160,8 +160,11 @@ import { Proofs } from './proof';
 import { Phone, routesOf } from './phone';
 import { Gate, guardedBy } from '../engine/letin';
 import { lanAddress } from '../engine/phone';
+import { heldBy, Sharing } from '../engine/share';
+import { forCmd } from '../engine/terminal';
 import type { LetInTo } from '../shared/letin';
 import { Apk, handleApk } from './apk';
+import { handleShare } from './share';
 import type { Play } from '../shared/played';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -573,8 +576,8 @@ async function openTerminal(id: string) {
 function terminalWith(cwd: string, command: string[]) {
   // Windows would take a program of that name in the project before the person's own
   const at = { cwd, env: { ...cleanEnv(), NoDefaultCurrentDirectoryInExePath: '1' }, detached: true, stdio: 'ignore' as const };
-  // Node quotes a word only for a space, and cmd also stops at an & in a path. "start" needs its title in quotes.
-  if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', '"Cairvio session"', 'cmd', '/k', ...command.map((w) => (/^[\w:\\/.-]+$/.test(w) ? w : `"${w}"`))], { ...at, windowsVerbatimArguments: true }).unref();
+  // "start" needs its title in quotes
+  if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', '"Cairvio session"', 'cmd', '/k', ...forCmd(command)], { ...at, windowsVerbatimArguments: true }).unref();
   else if (process.platform === 'darwin') spawn('osascript', ['-e', `tell app "Terminal" to do script "cd ${sh(cwd)} && ${command.map(sh).join(' ')}"`], at).unref();
   else spawn('x-terminal-emulator', ['-e', ...command], at).on('error', () => undefined).unref();
 }
@@ -1947,6 +1950,11 @@ async function solve(id: string, found: PointedAt | null, words: string) {
   await say(id, words, [found]);
   return null;
 }
+handleShare(handle, {
+  demo, sharing: new Sharing(join(app.getPath('userData'), 'shared')), window: () => win, notes: (id) => join(notes, id), mayChange, claude: claudeProgram, terminal: terminalWith,
+  of: (id) => { const s = sessionOf(id); return { project: s.info.project, held: heldBy(s.info.state, s.view().question?.kind) }; },
+  say: (id, words) => say(id, words, []),
+});
 handleApk(handle, apk, {
   copy: Boolean(door), notes: (id) => join(notes, id), hand: solve,
   where: async (id) => { const found = await expoOf(id); return found && { project: sessionOf(id).info.project, root: found.root, part: relative(found.root, found.folder) }; },

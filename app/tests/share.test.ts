@@ -1,0 +1,146 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { withoutPointed } from '../src/engine/pointed';
+import { ASK, askFor, checkPage, heldBy, MOST_PAGE, repairFor, Sharing, whileWaiting, wordsFor } from '../src/engine/share';
+import { forCmd } from '../src/engine/terminal';
+
+const page = (inside = '') => `<!doctype html><html><head><title>Loops</title></head><body>${inside}</body></html>`;
+const LINK = 'https://claude.ai/artifact/R32W9HvUnTbdRM7sJH5xHd';
+
+describe('what a page may hold', () => {
+  it('lets a page through that has everything inside', () => {
+    expect(checkPage(page('<img src="data:image/png;base64,AAAA"><script>const at = "<img src=x.png>"; go(at)</script><a href="https://example.com">more</a><link rel="icon" href="/x.ico">'))).toEqual({ stops: [], notes: [] });
+  });
+  it('stops files that don’t come along, and only mentions other sites', () => {
+    const is = checkPage(page('<script type="module" src="./assets/main.js"></script><link rel="stylesheet" href="https://fonts.example.com/a.css"><script>fetch("https://api.example.com/routes")</script>'));
+    expect(is.stops).toEqual([expect.stringContaining('./assets/main.js')]);
+    expect(is.notes).toEqual([expect.stringContaining('fonts.example.com, api.example.com')]);
+  });
+  it('lets the built code of real apps through', () => {
+    const react = readFileSync(createRequire(createRequire(import.meta.url).resolve('react-dom')).resolve('./cjs/react-dom-client.production.js'), 'utf8');
+    const model = randomBytes(60_000).toString('base64');
+    expect(checkPage(page(`<script>${react.replaceAll('</script', '<\\/script')}</script><script>const key=e.key.toLowerCase();const GLB="${model}";const r={path:"/users/:id"}</script><a href="/home/index">home</a>`)).stops).toEqual([]);
+  });
+  it('sees what styles and scripts load, and not what is only a remark', () => {
+    expect(checkPage(page('<style>@font-face{src:url(./font.woff2)} a{fill:url(#x)}</style>')).stops.join()).toContain('./font.woff2');
+    expect(checkPage(page('<script type="importmap">{"imports":{"three":"https://unpkg.com/three"}}</script><script type="module">import * as T from "three"; import "./main.js"</script>')).notes.join()).toMatch(/unpkg\.com, \.\/main\.js/);
+    expect(checkPage(page('<!-- <script src="old.js"></script> -->'))).toEqual({ stops: [], notes: [] });
+  });
+  it('is quick on marks that never close', () => {
+    const from = performance.now();
+    checkPage(page('<script '.repeat(20_000) + '<!-- '.repeat(20_000)));
+    expect(performance.now() - from).toBeLessThan(2000);
+  });
+  it('stops a key, a folder of this computer, a file that is no page, and one that is too large', () => {
+    expect(checkPage(page(`<script>const k = "${'AKIA'}${'IOSFODNN7EXAMPLQ'}"</script>`)).stops.join()).toMatch(/key/);
+    expect(checkPage(page('C:\\Users\\sam\\plans')).stops.join()).toMatch(/folder of your computer/);
+    expect(checkPage('nothing').stops.join()).toMatch(/not a page/);
+    expect(checkPage(page(), MOST_PAGE + 1).stops.join()).toMatch(/16\.0 MB/);
+  });
+});
+
+describe('sharing a page', () => {
+  let root = '', file = '', now = 0, s = new Sharing('');
+  const project = '/work/loops';
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'share-'));
+    file = join(root, 'share.html');
+    now = Date.now();
+    s = new Sharing(join(root, 'shared'), () => now);
+  });
+  const online = (url = LINK) => { mkdirSync(s.folder(project), { recursive: true }); const at = join(s.folder(project), 'link.txt'); writeFileSync(at, `${url}\n`); utimesSync(at, (now + 5000) / 1000, (now + 5000) / 1000); };
+
+  it('goes from asked, to a page, to sent, to online', () => {
+    now -= 5000;
+    s.asked(file);
+    expect(s.look(project, file)).toMatchObject({ page: null, asked: true, sent: false, link: null });
+    now += 5000;
+    writeFileSync(file, page());
+    const { page: is, asked } = s.look(project, file);
+    expect(asked).toBe(false);
+    now = statSync(file).mtimeMs + 10;
+    expect(() => s.ready(project, file, is!.mark)).toThrow(/Look at the page first/);
+    expect(readFileSync(s.show(file), 'utf8')).toBe(page());
+    const { folder, words } = s.ready(project, file, is!.mark);
+    expect(readFileSync(join(folder, 'index.html'), 'utf8')).toBe(page());
+    expect(words).toMatch(/as a new artifact/);
+    expect(s.look(project, file)).toMatchObject({ sent: true, link: null });
+    online();
+    expect(s.look(project, file)).toMatchObject({ sent: false, link: { url: LINK }, newer: false });
+  });
+  it('a yes counts only for the page the person saw', () => {
+    writeFileSync(file, page());
+    const { mark } = s.page(file)!;
+    s.show(file);
+    writeFileSync(file, page('something else'));
+    expect(() => s.ready(project, file, mark)).toThrow(/changed meanwhile/);
+    expect(() => s.ready(project, file, s.page(file)!.mark)).toThrow(/Look at the page first/);
+    expect(s.look(project, file)).toMatchObject({ sent: false, looked: false });
+  });
+  it('waits for the window only with the page it got, and until the person stops that', () => {
+    writeFileSync(file, page());
+    s.show(file);
+    now += 10;
+    const { mark } = s.page(file)!;
+    s.ready(project, file, mark);
+    expect(s.look(project, join(root, 'other-session.html')).sent).toBe(false);
+    expect(new Sharing(join(root, 'shared'), () => now).ready(project, file, mark).words).toMatch(/new artifact/); // its window was closed
+    writeFileSync(file, page('changed'));
+    expect(s.look(project, file)).toMatchObject({ sent: false, newer: true });
+    expect(() => s.ready(project, file, s.page(file)!.mark)).toThrow(/Look at the page first/);
+    writeFileSync(file, page());
+    expect(s.look(project, file).sent).toBe(true);
+    s.stop(project);
+    expect(s.look(project, file).sent).toBe(false);  });
+  it('a page that is stopped never goes', () => {
+    writeFileSync(file, page('<script src="main.js"></script>'));
+    s.show(file);
+    expect(() => s.ready(project, file, s.page(file)!.mark)).toThrow(/main\.js/);
+  });
+  it('updates the page it has, or starts a new one when asked', () => {
+    writeFileSync(file, page());
+    online();
+    s.show(file);
+    const { mark } = s.page(file)!;
+    expect(s.ready(project, file, mark).words).toContain(`Update my artifact ${LINK} `);
+    expect(s.ready(project, file, mark, true).words).toMatch(/as a new artifact/);
+    // the earlier page is still online, so its address isn't lost before the new one is there
+    expect(s.link(project)?.url).toBe(LINK);
+    now += 9000;
+    expect(s.ready(project, file, mark, true).words).toMatch(/as a new artifact/);
+    expect(s.look(project, file).sent).toBe(true);
+    expect(s.ready(project, file, mark).words).toMatch(/as a new artifact/);
+    online(`${LINK}2`);
+    expect(s.look(project, file)).toMatchObject({ sent: false, link: { url: `${LINK}2` } });
+  });
+  it('takes only an address on claude.ai, and follows no link to another file', () => {
+    for (const bad of ['https://claude.ai.example.com/artifact/a', 'http://claude.ai/artifact/a', `${LINK} & calc`, 'file:///etc/passwd']) { online(bad); expect(s.link(project)).toBe(null); }
+    writeFileSync(join(root, 'other.html'), page());
+    symlinkSync(join(root, 'other.html'), file);
+    expect(s.page(file)).toBe(null);
+  });
+});
+
+describe('the words that go out', () => {
+  it('shows the person one sentence of what the agent gets', () => {
+    expect(withoutPointed(askFor('/tmp/a/share.html'))).toBe(ASK);
+    expect(askFor('/tmp/a/share.html')).toContain('Don\'t put it online yourself');
+    expect(repairFor('/tmp/a/share.html', ['It is large.'])).toContain('It is large.');
+  });
+  it('asks for a page only when no step waits for a yes, and never as an answer', () => {
+    expect([heldBy('quiet', undefined), heldBy('working', undefined), heldBy('waiting', undefined), heldBy('needs-you', 'tool'), heldBy('needs-you', 'reply')]).toEqual([null, 'works', 'works', 'asks', 'waits']);
+    expect(whileWaiting('Make it.', 'waits')).toMatch(/no yes and no "done"/);
+    expect(whileWaiting('Make it.', null)).toBe('Make it.');
+  });
+  it('has nothing in it that cmd would read as its own', () => {
+    for (const link of [null, LINK]) expect(wordsFor(link)).not.toMatch(/["%&|<>^!\n]/);
+  });
+  it('keeps a program in a folder with a space in one piece', () => {
+    expect(forCmd(['claude', '--resume', 'a-1'])).toEqual(['claude', '--resume', 'a-1']);
+    expect(forCmd(['C:\\Users\\A B\\claude.exe', 'Publish it.'])).toEqual(['call', '"C:\\Users\\A B\\claude.exe"', '"Publish it."']);
+  });
+});

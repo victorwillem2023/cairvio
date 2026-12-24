@@ -1,0 +1,5 @@
+export type Held = 'works' | 'asks' | 'waits' | null;
+/** A page of the app that can go on claude.ai, as it lies ready on this computer. `mark` is the print of what it holds, so a yes is only for what the person saw. */
+export interface SharePage { at: number; bytes: number; mark: string; /** It can't go online like this. */ stops: string[]; /** It can, but the person should know. */ notes: string[] }
+/** `held`: what the agent does now. While it `works`, or `asks` for a yes to one step, it can't be asked for a page. When it `waits` for what the person thinks of its work it can, and it asks that again after. `asked`: the agent was asked to make one, and it isn't there yet. `looked`: the person opened this very page. `sent`: a Claude window was opened to put it online, and it didn't say yet that it is. `link`: where it stands on claude.ai, with when that was written down. `newer`: the page here is not the one that went there last. */
+export interface ShareLook { page: SharePage | null; asked: boolean; looked: boolean; sent: boolean; link: { url: string; at: number } | null; newer: boolean; held: Held }

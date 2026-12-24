@@ -353,6 +353,15 @@ const api: Api = {
     solve: (id, event) => ipcRenderer.invoke('phone-solve', id, event),
     onState: on('phone'),
   },
+  share: {
+    look: (id) => ipcRenderer.invoke('share-look', id),
+    make: (id) => ipcRenderer.invoke('share-make', id),
+    repair: (id) => ipcRenderer.invoke('share-repair', id),
+    show: (id) => ipcRenderer.invoke('share-show', id),
+    put: (id, mark, fresh) => ipcRenderer.invoke('share-put', id, mark, fresh),
+    stop: (id) => ipcRenderer.invoke('share-stop', id),
+    open: (id) => ipcRenderer.invoke('share-open', id),
+  },
   apk: {
     look: (id) => ipcRenderer.invoke('apk-look', id),
     make: (id, key) => ipcRenderer.invoke('apk-make', id, key),

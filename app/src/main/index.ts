@@ -384,7 +384,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.info.closed && worth && !worth.copying(s.info.id)) starts.copied(s.info.id, null); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -900,7 +900,7 @@ panes = handlePanes(handle, {
   sessions: () => store.sessions, finds: (project) => worthShelf.of(project).finds,
   start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
 });
-handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const needed = starts.copied(session, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const of = worth!.copyOf(session), needed = of !== undefined && starts.copied(`find:${of}`, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -2120,6 +2120,8 @@ function run(): Promise<void> {
     for (const s of store.sessions) states.set(s.id, s.state);
     // packages that were being fetched when the program closed
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
+    // a session can have stopped or gone while the program was closed
+    starts.standing(worth!.copying);
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));

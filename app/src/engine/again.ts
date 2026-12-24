@@ -5,7 +5,7 @@ import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader
 // On the first day of a project: what the person already has in others that this one could build on. Nothing is copied before they pick it.
 
 /** Something that is kept on the shelf, or was found in another project. `key`: `shelf:` with its name, or `find:` with its id. */
-export type Thing = Omit<Again, 'why' | 'use' | 'loose' | 'into'>;
+export type Thing = Omit<Again, 'why' | 'use' | 'loose' | 'into' | 'making'>;
 /** Which of them the idea plainly needs, the most useful first, with what each would do in it. */
 export type Matcher = (idea: string, things: Thing[]) => Promise<{ key: string; why: string }[]>;
 

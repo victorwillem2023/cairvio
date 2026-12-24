@@ -237,8 +237,13 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     /** The licence it is under, for the person before their yes. */
     terms: async (id: string) => { const f = one(id); if (f.pack) return undefined; return (await termsOf(f.project, f.files)).name; },
     save,
-    /** Whether a copy can still come of this session. */
-    copying: (session: string) => { const f = shelf.finds().find((x) => x.into === session); return Boolean(f && copier(f)); },
+    /** How the copy of this session stands. */
+    copying: (session: string): 'working' | 'yours' | 'stopped' => {
+      const f = shelf.finds().find((x) => x.into === session), s = f && copier(f);
+      return !s ? 'stopped' : s.state === 'working' || s.state === 'waiting' || begun.has(s.id) ? 'working' : 'yours';
+    },
+    /** What this session makes a copy of. */
+    copyOf: (session: string) => shelf.finds().find((x) => x.into === session)?.id,
     /** Whether it needs a loose copy before another project can use it. */
     hangs: async (id: string) => await missingOf(one(id)) > 0,
     /** Lays its files beside the work of a session, to build from. The other project stays as it is. */

@@ -16,9 +16,10 @@ const ROUTER: Again = { key: 'find:r', name: 'Router', app: 'Trailsmith', does: 
 const WEATHER: Again = { ...ROUTER, key: 'shelf:weather', name: 'Weather check', why: 'It decides which day card comes up.' };
 const ANSWERS = { who: 'me', where: 'phone', offline: 'no', first: 'Play a card' } as const;
 
-function page(fits: (idea: string) => Promise<Again[]>, more: { unseen?: () => number; look?: () => Promise<void> } = {}) {
+function page(fits: (idea: string) => Promise<Again[]>, more: { unseen?: () => number; look?: () => Promise<void> } = {}, kept?: string) {
   const dir = temp(), weighed: string[] = [], think = practiceThinker(0);
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
+  if (kept) writeFileSync(join(dir, 'starts.json'), kept);
   const all = new Starts(join(dir, 'starts.json'), {
     think: { ...think, weigh: async (about, as, kept) => { weighed.push(about); return { ...await think.weigh(about, as, kept), big: [] }; } }, maker: practiceMaker(), place: async () => undefined, made: () => undefined, changed: () => undefined,
     again: { fits, unseen: more.unseen ?? (() => 0), look: more.look ?? (async () => undefined) },
@@ -112,10 +113,44 @@ describe('a loose copy that is made first', () => {
       expect(againPart(s())).toContain('made first');
       all.copying(id, [{ key: 'find:r', into: 'work' }]);
       expect(s().again!.found[0]!.into).toBe('work');
-      expect([all.copied('another', 'x'), all.copied('work', name)]).toEqual([false, true]);
+      expect([all.copied('find:another', 'x'), all.copied('find:r', name)]).toEqual([false, true]);
       expect(s().again!.found[0]).toMatchObject({ key, use: true });
       expect(s().again!.found[0]!.into).toBeUndefined();
     }
+  });
+});
+
+describe('what goes on when nobody looks', () => {
+  it('keeps no project waiting for a copy that stopped, and says when it goes on after all', async () => {
+    const { all, id, s, answer } = page(async () => [{ ...ROUTER, loose: true }]);
+    await until(() => Boolean(s().again));
+    answer();
+    all.again(id, ['find:r']);
+    all.copying(id, [{ key: 'find:r', into: 'work' }]);
+    const making = () => s().again!.found[0]!.making;
+    all.standing(() => 'stopped', 'another');
+    expect(making()).toBe('working');
+    all.standing(() => 'stopped');
+    expect(making()).toBe('stopped');
+    all.standing(() => 'yours', 'work');
+    expect(making()).toBe('yours');
+    all.copied('find:r', 'way-finder');
+    expect(s().again!.found[0]).not.toHaveProperty('making');
+  });
+  it('moves every new project along that picked the same find', async () => {
+    const { all, id, answer } = page(async () => [{ ...ROUTER, loose: true }]), other = all.begin('A walking diary');
+    await until(() => [id, other].every((x) => all.get(x).again));
+    answer();
+    all.again(id, ['find:r']);
+    all.copying(id, [{ key: 'find:r', into: 'work' }]);
+    all.copied('find:r', 'way-finder');
+    expect([id, other].map((x) => all.get(x).again!.found[0]!.key)).toEqual(['shelf:way-finder', 'shelf:way-finder']);
+  });
+  it('looks again for what fits when the program closed before that was known', async () => {
+    const first = page(() => new Promise<Again[]>(() => undefined)), kept = readFileSync(join(first.dir, 'starts.json'), 'utf8');
+    expect(first.s().again).toBeUndefined();
+    const second = page(async () => [ROUTER], {}, kept);
+    await until(() => second.all.get(first.id).again?.found.length === 1);
   });
 });
 
@@ -139,7 +174,7 @@ describe('what goes along with the first work', () => {
   it('lays the files beside that session, and says the yes was given already', async () => {
     const notes = temp(), home = temp();
     let busy = true;
-    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', hangs: async () => true, save: () => 'copier', copying: () => busy, unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
+    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', hangs: async () => true, save: () => 'copier', copying: () => (busy ? 'working' : 'stopped'), unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
       const folder = join(notes, session, `have-${id}`), file = join(folder, 'router.ts');
       mkdirSync(folder, { recursive: true }); writeFileSync(file, 'x');
       return { files: [file], folder, terms: [] };

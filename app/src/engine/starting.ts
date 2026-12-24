@@ -274,7 +274,7 @@ export class Starts {
 
   constructor(private readonly file: string, private readonly tools: Tools) {
     if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, scout, ...rest }) => { const s: Start = scout ? { ...rest, scout: ended(scout) } : rest; if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { /* unreadable: only unfinished starts are lost */ }
-    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
+    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.again && !s.path) void this.before(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 
   list(): Start[] { return this.all; }
@@ -332,13 +332,21 @@ export class Starts {
   /** The sessions that make loose copies of what it builds on. */
   copying(id: string, all: { key: string; into: string }[]) {
     const s = this.get(id);
-    if (s.again && all.length) this.set(id, { again: { ...s.again, found: s.again.found.map((a) => { const c = all.find((x) => x.key === a.key); return c ? { ...a, into: c.into } : a; }) } });
+    if (s.again && all.length) this.set(id, { again: { ...s.again, found: s.again.found.map((a) => { const c = all.find((x) => x.key === a.key); return c ? { ...a, into: c.into, making: 'working' as const } : a; }) } });
   }
-  /** The person kept that copy under this name on the shelf, or no copy came of it: then it comes as it is. Says whether a project builds on it. */
-  copied(session: string, name: string | null): boolean {
-    const on = this.all.filter((s) => s.again?.found.some((a) => a.into === session));
-    for (const s of on) if (s.again) this.set(s.id, { again: { ...s.again, found: s.again.found.map((a) => { if (a.into !== session) return a; const { into: _into, loose, ...rest } = a; return name ? { ...rest, key: `shelf:${name}` } : { ...rest, ...(loose ? { loose } : {}) }; }) } });
-    return on.length > 0;
+  /** How the sessions stand that make those copies: one that stopped keeps nothing waiting. Without a session, all of them. */
+  standing(how: (session: string) => Again['making'], session?: string) {
+    for (const s of this.all) {
+      const found = s.again?.found.map((a) => { if (!a.into || (session && a.into !== session)) return a; const making = how(a.into); return making === a.making ? a : { ...a, making }; });
+      // it is said while other work goes on, so a list that can't be saved now never stops that
+      if (s.again && found?.some((a, i) => a !== s.again!.found[i])) try { this.set(s.id, { again: { ...s.again, found } }); } catch { /* the next change says it again */ }
+    }
+  }
+  /** The person kept the copy of this find under this name on the shelf, or didn't want it: then it comes as it is. Every project that has it here moves along. Says whether one builds on it. */
+  copied(key: string, name: string | null): boolean {
+    const on = this.all.filter((s) => s.again?.found.some((a) => a.key === key));
+    for (const s of on) if (s.again) this.set(s.id, { again: { ...s.again, found: s.again.found.map((a) => { if (a.key !== key) return a; const { into: _into, making: _making, loose, ...rest } = a; return name ? { ...rest, key: `shelf:${name}` } : { ...rest, ...(loose ? { loose } : {}) }; }) } });
+    return on.some((s) => s.again!.found.some((a) => a.key === key && a.use));
   }
   /** The person wants the projects looked through that nobody looked at yet. */
   async lookBack(id: string) {

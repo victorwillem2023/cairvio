@@ -146,15 +146,17 @@ describe('the list in the Collection', () => {
     const { ask, a, worth, shelf, sessions } = page();
     await ask('finds-scan');
     const id = (await ask('finds')).finds[0]!.id, into = worth.save(id);
-    expect([worth.copying(into), worth.save(id)]).toEqual([true, into]);
+    expect([worth.copying(into), worth.save(id)]).toEqual(['working', into]);
+    expect(worth.copyOf(into)).toBe(id);
     worth.settled(into, false, true);
     expect(shelf.of(a)).toMatchObject({ finds: [{ id }], no: [] });
-    expect(worth.copying(into)).toBe(false);
+    expect(worth.copying(into)).toBe('stopped');
     expect((await worth.lend(id, 's')).files.length).toBeGreaterThan(0);
     // one that is closed without a copy makes nothing anymore
-    const next = worth.save(id);
-    sessions.find((x) => x.id === next)!.closed = 1;
-    expect(worth.copying(next)).toBe(false);
+    const next = worth.save(id), its = sessions.find((x) => x.id === next)!, stands = (state: SessionInfo['state']) => { its.state = state; worth.after(its); return worth.copying(next); };
+    expect([stands('working'), stands('needs-you'), stands('waiting'), stands('quiet'), stands('working')]).toEqual(['working', 'yours', 'working', 'stopped', 'working']);
+    its.closed = 1;
+    expect(worth.copying(next)).toBe('stopped');
     worth.settled(next, false);
     expect(shelf.of(a)).toMatchObject({ finds: [], no: ['Router'] });
   });

@@ -1443,8 +1443,8 @@ tools.toolbox = {
 };
 habits = handleHabits(handle, { shelf: new HabitsShelf(join(app.getPath('userData'), 'habits.json')), notice: demo ? practiceNoticer : noticer(query, cleanEnv()), tight: () => room.tight, tell: () => win?.webContents.send('habits'),
   renew: (project) => { for (const s of open.values()) if (!project || s.info.project === project) s.renew(); } });
-becomes = handleBecomes(handle, { file: join(app.getPath('userData'), 'becomes.json'), notes, awake: async (id) => { await shutting.get(id); unshut(id); return sessionOf(id); }, infoOf: (id) => store.sessions.find((s) => s.id === id), // with a question before each step, the note itself would be one more question
-  ours: (project) => !store.asks && projectAt(project).cairvio, tell: (id) => win?.webContents.send('becomes', id) });
+becomes = handleBecomes(handle, { file: join(app.getPath('userData'), 'becomes.json'), notes, awake: async (id) => { await shutting.get(id); unshut(id); return sessionOf(id); }, infoOf: (id) => store.sessions.find((s) => s.id === id),
+  ours: (project) => projectAt(project).cairvio, tell: (id) => win?.webContents.send('becomes', id) });
 fitting = handleFitting(handle, {
   shelf: new FittingShelf(join(app.getPath('userData'), 'fitting.json')), judge: demo ? practiceJudge : judge(query, cleanEnv()), known, mayChange,
   plugins: (project) => listPlugins(askPlugin, project), free: (project) => listFree(askPlugin, project),

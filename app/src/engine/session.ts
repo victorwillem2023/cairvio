@@ -25,6 +25,7 @@ import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint } from './chatcards';
+import { BECOMES_FILE } from './becomes';
 import { alikeName, isPlain, WANTED_FILE } from './wanted';
 import { alsoSaid, ANEW, ASK_TOOL, askOf, DRAW_TOOL, folderOf, HAD, holding, laid, letGo, MOST_NO, nowDraws, nowHave, nowMake, nowOn, patient, toolboxHint, toolServer, WITHOUT, type Asked, type Draws, type Toolbox } from './toolbox';
 import type { Desk } from './desk';
@@ -1449,9 +1450,9 @@ export class Session {
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
-    // its suggestion, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
+    // its suggestion, what its work becomes, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
-    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE].some((f) => file === this.offers.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE].some((f) => file === this.offers.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });

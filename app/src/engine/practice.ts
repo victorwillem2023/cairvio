@@ -603,7 +603,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       bigger = true;
       yield* talk(`I read what you pointed at and made the routes bigger.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
-    } else if (/^done/i.test(text)) {
+    } else if (/^(?:done|commit the work)/i.test(text)) {
       yield* use('Bash', { command: 'git commit -m "Show five routes in a city"', description: 'Commit the change' }, '1 file changed');
       suggestInPractice(options, 'poster');
       yield* talk('It is committed.\n\nNeeded from you: say "push" when it may go to GitHub.');

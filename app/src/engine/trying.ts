@@ -91,20 +91,36 @@ export const fromClean = (run: TryRun): boolean => run.state === 'stuck' && run.
 /** Which of the two counts: the clean one only when it went well. An app that asks who you are shows something else there, and that is no fault of the change. */
 export const better = <T extends { run: TryRun }>(own: T, clean: T): T => (clean.run.state === 'good' ? clean : own);
 
-/** Buttons that keep, hand in or share something. Nobody watches a test that goes by itself, so those wait for the person's press. */
-const KEEPS = /\b(submit\w*|confirm\w*|sav(?:e|es|ing)|post|share\w*|invit\w*|book\w*|reserv\w*|transfer\w*|archiv\w*|reset\w*|clear\w*|empty\w*|accept\w*|approv\w*|upload\w*|import\w*|export\w*|download\w*|install\w*|connect\w*|apply|merge\w*|bewaar\w*|opslaan|bevestig\w*|deel|delen|uitnodig\w*|boek\w*|leeg\w*|toepassen|exporteer\w*|importeer\w*|ok|join|regist\w*|schedul\w*|generat\w*|duplicat\w*|insert\w*|vote\w*|like|bewerk\w*|aanpassen|plaats\w*|inschrijv\w*|add\w*|creat\w*|new|done|complet\w*|updat\w*|renam\w*|mov(?:e|es|ing)|edit\w*|chang\w*|finish\w*|log|sign|toevoeg\w*|voeg|maak|maken|aanmaken|nieuwe?|klaar|gereed|voltooi\w*|afronden|wijzig\w*|bijwerken|hernoem\w*|verplaats\w*)\b/i;
-const touches = (test: TryTest) => test.steps.some((s) => s.do !== 'see' && s.do !== 'gone');
-/** An Enter after a field hands in what stands there. */
-const handsIn = (test: TryTest) => test.steps.some((s, i) => s.do === 'key' && /enter/i.test(s.on) && test.steps.slice(0, i).some((b) => b.do === 'fill'));
-export const byItself = (test: TryTest): boolean => !handsIn(test) && !test.steps.some((s) => s.do === 'press' && (KEEPS.test(`${s.on} ${s.say}`) || /^\s*[+＋]/.test(s.on)));
+/** Words of something that is kept, handed in or shared. A second guard: a link can do such a thing as well. */
+const KEEPS = /\b(submit\w*|confirm\w*|sav(?:e|es|ing)|post|share\w*|invit\w*|book\w*|reserv\w*|transfer\w*|archiv\w*|reset\w*|clear\w*|empty\w*|accept\w*|approv\w*|upload\w*|import\w*|export\w*|download\w*|install\w*|connect\w*|apply|merge\w*|bewaar\w*|opslaan|bevestig\w*|deel|delen|uitnodig\w*|boek\w*|leeg\w*|toepassen|exporteer\w*|importeer\w*|ok|join|regist\w*|schedul\w*|generat\w*|duplicat\w*|insert\w*|vote\w*|like|bewerk\w*|aanpassen|plaats\w*|inschrijv\w*|add\w*|creat\w*|new|done|complet\w*|updat\w*|renam\w*|mov(?:e|es|ing)|edit\w*|chang\w*|finish\w*|log|sign|toevoeg\w*|voeg|maak|maken|aanmaken|nieuwe?|klaar|gereed|voltooi\w*|afronden|wijzig\w*|bijwerken|hernoem\w*|verplaats\w*|cancel\w*|refund\w*|paid|mark|disabl\w*|enabl\w*|(?:de)?activat\w*|(?:un)?block\w*|(?:un)?follow|toggle\w*|check off|(?:un)?assign\w*|renew\w*|revok\w*|(?:un)?link|redeem\w*|claim\w*|upgrad\w*|downgrad\w*|leave|clos\w* (?:my |your |the )?account|account clos\w*|annule\w*|opzeg\w*|zeg op|(?:af)?vink\w*|terugbeta\w*|blokke\w*|volgen|activeer\w*|wissel\w*|verleng\w*|reject\w*|declin\w*|(?:un)?ban|stop|undo|weiger\w*)\b/i;
+const keeps = (words: string) => KEEPS.test(words) || /^\s*[+＋]/.test(words);
+const said = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase();
+const looks = (s: TryStep) => s.do === 'see' || s.do === 'gone';
+/** "It is gone" shows nothing on a page that never had it, such as one that asks who you are. So the words were there first, and after each press something else shows that it is still the app. */
+const sawFirst = (test: TryTest) => test.steps.every((s, i) => {
+  if (s.do !== 'gone') return true;
+  const press = test.steps.findLastIndex((b, n) => n < i && b.do === 'press');
+  return test.steps.slice(0, i).some((b) => b.do === 'see' && said(b.on).includes(said(s.on))) && (press < 0 || test.steps.slice(press).some((b) => b.do === 'see'));
+});
+/** The words of an address. */
+const inPath = (path: string) => path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[^a-z0-9]+/gi, ' ');
+const acts = (words: string) => keeps(words) || THEIRS.test(words);
+/**
+ * Whether a test may be tried without the person. The app can stand on their real data, so only what looks, or opens something: a press has to be on a link, a tab or
+ * what unfolds a menu, and only the page itself can tell (`mayOpen`). Anything else waits for their press.
+ */
+export const byItself = (test: TryTest): boolean => !acts(inPath(test.page)) && sawFirst(test) && test.steps.every((s) => looks(s) || (s.do === 'press' && !keeps(`${s.on} ${s.say}`)));
+/** `opens`: where the link goes, or empty for a tab or a menu; missing for anything else that can be pressed. */
+export const mayOpen = (at: { names: string[]; opens?: string }): boolean =>
+  at.opens !== undefined && ![...at.names.filter((n) => n.length <= 80), inPath(at.opens)].some(acts);
 /** Whether a test may be done out of sight with what the person's own app remembers: only one that just looks. */
-export const onlyLooks = (test: TryTest): boolean => !touches(test);
-/** An empty app that stops a test at its first step says nothing about the change: it can be asking who you are. So then it waits for the person's press. */
-export const saysNothing = (test: TryTest, run: TryRun): boolean => run.state !== 'good' && run.steps <= 1 && touches(test);
+export const onlyLooks = (test: TryTest): boolean => test.steps.every(looks);
+/** An app that remembers nothing can lack what the test needs: who you are, or what you made. So out of sight such a test only counts when it went well, and waits for the person's press otherwise. */
+export const saysNothing = (test: TryTest, run: TryRun): boolean => run.state !== 'good' && !onlyLooks(test);
 
 /** The tests for a changed piece of work: what went wrong before is tried again, so the person sees it was solved. */
 export const triedAgain = (tests: TryTest[]): TryTest[] | null =>
-  (tests.some((t) => t.run?.state === 'bad') ? tests.map(({ run: _run, sent: _sent, ...t }) => t) : null);
+  (tests.some((t) => t.run?.state === 'bad') ? tests.map(({ run: _run, sent: _sent, waits: _waits, ...t }) => t) : null);
 
 export const tester = (query: OneShot, env?: Record<string, string | undefined>): Tester => async (w) =>
   toTests(await readOnce(query, w.folder, triesPrompt(w), TESTS, { model: 'sonnet', maxTurns: 40, ...(env ? { env } : {}) }), w.promises);

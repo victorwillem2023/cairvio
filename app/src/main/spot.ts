@@ -1,7 +1,7 @@
 import type { TryStep } from '../shared/types';
 
 /** Where a step has to be done, in the page's own measures. `names`: what the page calls the thing that would really be pressed. */
-export interface Spot { x: number; y: number; left: number; top: number; width: number; height: number; names: string[] }
+export interface Spot { x: number; y: number; left: number; top: number; width: number; height: number; names: string[]; /** It only opens something: where a link goes, or empty for a tab or a menu. */ opens?: string }
 
 /**
  * Runs inside the app's page, in a world of its own. Finds what a step is about by the words a person sees on it, and brings it into
@@ -86,6 +86,16 @@ export function spot({ do: does, on }: Pick<TryStep, 'do' | 'on'>): Spot | null 
     const list = [...document.body.querySelectorAll('select')].find((f) => tight(f.selectedOptions[0]?.text ?? '').includes(search) && inSight(f, f.getBoundingClientRect()));
     return list ? { el: list, box: list.getBoundingClientRect() } : null;
   };
+  /** Null for whatever can do something: a plain button, a box to tick, an item in a menu, or a link that hands something in. */
+  const opening = (el: Element): string | null => {
+    if (el instanceof HTMLAnchorElement) {
+      const acts = el.hasAttribute('download') || el.getAttributeNames().some((n) => /^(?:(?:data-)?(?:turbo-|hx-|remote|method|confirm|action|on)|on|@|x-on|v-on|wire:|ng-|\(click)/.test(n)), raw = el.getAttribute('href') ?? '';
+      if (acts || /^(?:#?$|javascript:)/i.test(raw.trim()) || !/^https?:$/.test(el.protocol) || el.origin !== location.origin || /^(?:button|menuitem|checkbox|switch|radio|option)$/.test(el.getAttribute('role') ?? '')) return null;
+      return `${el.pathname}${el.search}${el.hash}`;
+    }
+    if (el.matches('summary, [role=tab]')) return '';
+    return el.matches('button, [role=button]') && !((el as HTMLButtonElement).form && (el as HTMLButtonElement).type === 'submit') && (/^(?:true|menu|listbox|tree|grid|dialog)$/.test(el.getAttribute('aria-haspopup') ?? '') || el.hasAttribute('aria-expanded')) ? '' : null;
+  };
   const FIELDS = 'input:not([type=hidden]):not([type=password]), textarea, select, [contenteditable=""], [contenteditable=true], [role=textbox], [role=combobox]';
   const PRESSED = 'button, a[href], summary, label, select, input, [role=button], [role=link], [role=tab], [role=menuitem], [role=option], [role=checkbox], [role=radio], [role=switch], [role=treeitem], [onclick], [tabindex="0"]';
   const known = does === 'fill' ? best([...document.querySelectorAll(FIELDS)]) : does === 'press' ? best([...document.querySelectorAll(PRESSED)]) : undefined;
@@ -108,7 +118,8 @@ export function spot({ do: does, on }: Pick<TryStep, 'do' | 'on'>): Spot | null 
     const hit = document.elementFromPoint(x, y);
     if (!hit || !(el.contains(hit) || labels.some((l) => l.contains(hit)))) continue;
     const pressed = hit.closest(PRESSED);
-    return { x, y, left, top, width, height, names: [...names(el), ...(pressed && pressed !== el ? names(pressed) : [])] };
+    const opens = opening(pressed ?? el);
+    return { x, y, left, top, width, height, ...(opens === null ? {} : { opens }), names: [...names(el), ...(pressed && pressed !== el ? names(pressed) : [])] };
   }
   return null;
 }

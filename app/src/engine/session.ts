@@ -259,6 +259,8 @@ const MOST_MIDWAY = 60;
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 
 const UNKEPT = 'This work isn’t committed yet';
+/** Words the stop points take as a yes to just that. */
+export const COMMIT_IT = 'Commit the work.', PUSH_IT = 'Push it to GitHub now.';
 export class Session {
   private t: Timeline;
   private run: Run | null = null;
@@ -369,6 +371,7 @@ export class Session {
     // Its work was handed over already, and only a picture of it was still being taken: that is no stop.
     if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
+    if (info.broken) this.trouble ??= { kind: 'stopped' };
     // It goes on as words the program sends: a yes in it has to be given again.
     if (info.unheard) { this.trouble = info.unheard.why; this.unheard = { text: info.unheard.text, person: false }; }
     if (info.wakeAt && info.state === 'waiting' && !info.closed) this.sleepUntil(info.wakeAt);
@@ -385,20 +388,40 @@ export class Session {
    * Finished work keeps its commit, whatever the talk went on about: the agent's last words can be about something else. Finished is what was handed over before, or what
    * the checks ran on as it is now. The same goes for a push the agent offered. `q`: what the agent asks now, which stays the question.
    */
-  private withCommit(q: Question | null): Question | null {
-    if (this.spiking || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes')))) return q;
+  private withCommit(q: Question | null, was?: string): Question | null {
+    this.ownAsk = q;
+    this.added = '';
+    if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes')))) return q;
     const { stages } = this.t, { due } = this.info;
-    const commit = !stages.includes('commit') && this.planned && Boolean(this.info.changes?.length) && (due === 'commit' || (this.checkedNow && this.t.items.some((it) => it.kind === 'checks')));
-    if (!commit && !(due === 'push' && stages.includes('commit') && !stages.includes('push'))) return q;
+    const commit = !stages.includes('commit') && this.planned && Boolean(this.info.changes?.length) && !this.halfway && (due === 'commit' || this.checkedWork);
+    // a push while there is newer work would leave that work behind
+    if (!commit && !(due === 'push' && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
     const choice: Choice = commit ? { key: 'done', label: q ? 'Commit it as it is' : 'Done, commit it' } : { key: 'push', label: 'Push it' };
-    const id = q?.id ?? this.nextId();
+    const id = q?.id ?? was ?? this.nextId();
     this.added = id;
     return q ? { ...q, choices: [...q.choices, choice] } as Question : { kind: 'reply', id, title: commit ? UNKEPT : 'It is committed, and not on GitHub yet', choices: [{ ...choice, main: true }] };
   }
+  /** The checks ran on the code as it is now. */
+  private get checkedWork() { return this.checkedNow && this.t.items.some((it) => it.kind === 'checks'); }
+  /** Stopped halfway, and nothing since says it is finished. */
+  private get halfway() { const { halfway, whole } = this.info; return Boolean(halfway) && !(whole && whole === this.changeKey()) && !this.checkedWork; }
   /** The commit is on offer, by the agent or because it still was. */
   private get stillOn() { return !this.helped.length && this.closing?.kind === 'reply' && this.closing.choices.some((c) => c.key === 'done'); }
-  /** What is known about the work comes in after the agent stopped, so its commit can stand there a moment later. */
+  /** What the agent asked itself, without that button. */
+  private ownAsk: Question | null = null;
+  /** What is known about the work comes in after the agent stopped. So its commit can stand there a moment later, and goes when nothing is left to commit or the checks were about older code. */
   private offerLate() {
+    this.offerNow();
+    // what can be committed now is what a later stop is measured against
+    const key = this.changeKey();
+    if (key && this.stillOn && !this.trouble && this.info.state !== 'working') this.info.whole = key;
+  }
+  private offerNow() {
+    if (this.closing && this.closing.id === this.added && this.info.state !== 'working') {
+      this.closing = this.withCommit(this.ownAsk, this.added);
+      if (!this.closing && this.info.state === 'needs-you' && !this.pending.length && !this.trouble && !this.asksOnCard) this.info.state = 'quiet';
+      return;
+    }
     if (this.closing || this.pending.length || this.trouble || this.info.state !== 'quiet') return;
     this.closing = this.withCommit(null);
     if (this.closing) this.info.state = 'needs-you';
@@ -427,10 +450,18 @@ export class Session {
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
-      ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
+      ...(this.wasShown ? { wasShown: true as const } : {}), ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
       ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
       ...(this.chatCards.length ? { chatCards: this.chatCards } : {}), ...(this.wanted && !this.showing ? { wanted: this.wanted } : {}), ...(this.handy && !this.showing && (!this.wanted || this.wanted.choice) ? { handy: this.handy } : {}),
     };
+  }
+
+  /** Whether something showed the committed work, when nobody wrote down what it promises. */
+  private get wasShown() {
+    const { tries, intent } = this.info;
+    if (!this.t.stages.includes('commit')) return false;
+    const ran = tries?.key === this.changeKey() ? tries.tests.filter((t) => t.run) : [];
+    return !ran.some((t) => t.run!.state === 'bad') && (ran.some((t) => t.run!.state === 'good') || Boolean(this.compared && intent?.points.length && intent.points.every((p) => p.state === 'same')));
   }
 
   private get doing(): Doing {
@@ -459,6 +490,9 @@ export class Session {
     const { loose, ran } = this.info;
     await this.readBack();
     this.keepLoose({ loose, ran });
+    // whether a push leaves newer work behind is known only now
+    this.offerLate();
+    this.touch();
   }
   private async readBack() {
     if (this.loaded) return;
@@ -506,7 +540,7 @@ export class Session {
     if (this.info.intent) this.t = withIntent(this.t, 'read', this.info.intent.points);
     // "nothing wrong" was about the code as it was then
     if (this.info.second && (this.info.second.remarks.length || this.info.second.key === this.lookedKey())) this.t = withSecond(this.t, 'read', this.info.second);
-    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.changeKey()) this.lastSaid = this.info.stands.said; this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.placed(); void this.promise(); }
+    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.changeKey()) this.lastSaid = this.info.stands.said; this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.closing.id === this.added && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.placed(); void this.promise(); }
     // Closed while a question was open inside a turn: that turn never finished.
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.counted = this.ran.length;
@@ -584,6 +618,8 @@ export class Session {
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.failing.map((c) => c.label)), [], true); return; }
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) this.say(said); return; }
+    // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
+    if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
@@ -818,7 +854,7 @@ export class Session {
   }
 
   /** The person chose to build it, in a session of its own. */
-  builds(into: string) { if (this.info.spike) this.info.spike = { ...this.info.spike, end: 'built', into }; this.closing = null; if (this.info.state === 'needs-you') this.info.state = 'quiet'; this.touch(); }
+  builds(into: string) { if (this.info.spike) this.info.spike = { ...this.info.spike, end: 'built', into }; this.closing = null; this.trouble = null; if (this.info.state === 'needs-you') this.info.state = 'quiet'; this.touch(); }
 
   /** Its try-out code is gone, because the person said so. The agent hears it unless the idea is being built. */
   cleared() {
@@ -1274,7 +1310,7 @@ export class Session {
     return !/\?(?=[\s"'”’)*_]|$)/.test(this.lastSaid.trim().split(/\n\s*\n/).at(-1)!);
   }
   /** Handed-over work that stands still, with nothing the person has to answer first. After Stop nothing starts by itself. */
-  private get still() { return this.planned && this.delivered && !this.info.halted && !this.waits && this.asksNothing && !this.spiking && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.pending.length && !this.trouble && !this.info.wakeAt; }
+  private get still() { return this.planned && this.delivered && !this.info.halted && !this.halfway && !this.waits && this.asksNothing && !this.spiking && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.pending.length && !this.trouble && !this.info.wakeAt; }
   private combs() {
     const key = this.combKey();
     return Boolean(this.tools.second && key) && this.still && !this.failing.length && (this.combing || this.due === key || (this.glass?.code !== key && !this.seenNow && this.uncombed !== key));
@@ -1385,7 +1421,7 @@ export class Session {
     const key = this.changeKey();
     if (!tries || !key || this.info.halted || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key) return;
     // what was left, because it was stopped or the program closed
-    if (this.info.tries?.key === key) { if (this.info.tries.tests.some((t) => !t.run)) this.tools.watch?.(this); return; }
+    if (this.info.tries?.key === key) { if (this.info.tries.tests.some((t) => !t.run && !t.waits)) this.tools.watch?.(this); return; }
     const again = triedAgain(this.info.tries?.tests ?? []);
     if (again) { this.info.tries = { key, tests: again }; this.touch(); this.tools.watch?.(this); return; }
     this.proposing = key;
@@ -1622,6 +1658,13 @@ export class Session {
     this.touch();
   }
 
+  /** These wait for the person's press: Cairvio may not do them by itself, or the person stopped it. */
+  leaves(key: string, which: number[]) {
+    if (this.info.tries?.key !== key) return;
+    this.info.tries = { key, tests: this.info.tries.tests.map((t, i) => (which.includes(i) && !t.run ? { ...t, waits: true as const } : t)) };
+    this.touch();
+  }
+
   /** Sends a test that went wrong to the agent, with what it did and where it stopped. */
   fixTry(n: number) {
     const found = this.test(n);
@@ -1827,9 +1870,12 @@ export class Session {
     if (this.left) return;
     const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
     const midway = person && (this.info.state === 'working' || (this.pending.length > 0 && this.under === 'working')) && !this.glancing && this.run !== null;
+    // what was said before a stop is no hand-over of what comes after it
+    if (this.trouble) { this.info.halfway = true; this.standing = null; this.lastSaid = ''; }
+    else if (this.stillOn && !this.looking && this.changeKey()) this.info.whole = this.changeKey();
     if (person && holdsYes(text)) this.standing = null;
     else if (person && this.closing?.kind === 'reply') {
-      this.standing = this.handsOver ? { said: this.lastSaid, edits: this.t.edits, key: this.changeKey(), stages: this.t.stages.length } : null;
+      this.standing = this.handsOver && !this.halfway ? { said: this.lastSaid, edits: this.t.edits, key: this.changeKey(), stages: this.t.stages.length } : null;
       this.ranSince = false;
     }
     this.unglance();
@@ -2234,6 +2280,7 @@ export class Session {
     if (left) this.t = { ...this.t, items: this.t.items.map((it) => (it.kind === 'seen' ? { ...it, looks: it.looks.map((l) => (l.id === left.id ? { ...l, state: 'shown' as const } : l)) } : it)) };
     this.keepLooks();
     const asked = askFrom(this.lastSaid, this.nextId()), offers = asked?.kind === 'reply' ? asked.choices.map((c) => c.key) : [];
+    if (offers.includes('done')) delete this.info.halfway;
     if (this.planned && offers.includes('done')) this.info.due = 'commit'; else if (offers.includes('push')) this.info.due = 'push';
     this.closing = this.withCommit(asked);
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
@@ -2651,6 +2698,7 @@ export class Session {
     if (this.left) return;
     // Before the timeline is read back it knows no stages; after a run of the checks an empty list means they are not green anymore.
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
+    if (this.trouble) { this.info.broken = true; this.info.halfway = true; } else delete this.info.broken;
     if (this.t.landed) this.info.landed = this.t.landed;
     this.keepLoose();
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }

@@ -83,6 +83,8 @@ export async function tryUnseen(project: string, url: string, test: TryTest, cle
   const c = win.webContents, errors: string[] = [], own = c.session, { id } = c;
   // nobody is there to say yes to a camera, or to say where a file goes
   const refuse = (e: { preventDefault: () => void }, _item: unknown, from: { id: number } | undefined) => { if (from?.id === id) e.preventDefault(); };
+  // The app can stand on real data, and no word on a link tells what it does. So nothing that hands something in leaves this window.
+  if (clean) own.webRequest.onBeforeRequest((r, go) => go({ cancel: !/^(?:GET|HEAD|OPTIONS)$/.test(r.method) }));
   if (clean) own.setPermissionRequestHandler((_w, _permission, allow) => allow(false));
   else asksFew(own);
   own.on('will-download', refuse);
@@ -97,8 +99,9 @@ export async function tryUnseen(project: string, url: string, test: TryTest, cle
   try {
     // a window without any page doesn't answer yet
     if (clean) { await c.loadURL('about:blank'); c.debugger.attach('1.3'); await c.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); }
-    return await drive(test, { ...how, signal, page: c, faults: () => errors, run: <T>(code: string) => c.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T> });
-  } catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { clearTimeout(timer); own.off('will-download', refuse); open.delete(win); if (!win.isDestroyed()) win.destroy(); }
+    const run = await drive(test, { ...how, alone: true, signal, page: c, faults: () => errors, run: <T>(code: string) => c.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T> });
+    return late.signal.aborted ? { ...run, silent: true } : run;
+  } catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.', silent: true }; } finally { clearTimeout(timer); own.off('will-download', refuse); open.delete(win); if (!win.isDestroyed()) win.destroy(); }
 }
 
 /** The pictures of a clip in one, three in a row. */

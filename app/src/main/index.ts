@@ -1666,7 +1666,7 @@ const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange
 handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));
 /** The session whose tests run, and what stops them; null when none do. */
 let testing: { id: string; stop: AbortController; /** Out of the person's sight: it makes room for anything they start. */ hidden: boolean; ended: Promise<void> } | null = null;
-const MAKES_ROOM = 'Something else goes first.';
+const MAKES_ROOM = 'Something else goes first.', STOPPED = 'You stopped it.';
 const films = (id: string) => new Films(join(notes, id));
 const filmOf = (key: string, n: number) => `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`;
 type Doer = (test: TryTest, how: Pick<Parameters<typeof tryUnseen>[4], 'shot' | 'at' | 'signal'>) => Promise<TryRun>;
@@ -1697,7 +1697,9 @@ async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test:
       if (again) await (film === again.film ? took : again).film.end(false);
       // nobody saw it stop, so it says nothing and is done another time
       if (hidden && stop.signal.aborted) { await film.end(false); break; }
-      if (way.skip?.(run)) { await film.end(false); continue; }
+      // an app that didn't answer says nothing about the test, so out of sight it is done another time
+      if (hidden && run.silent) { await film.end(false); continue; }
+      if (way.skip?.(run)) { await film.end(false); s.leaves(now.key, [n]); continue; }
       // the new film takes the place of the old one only when it has something to say
       const keep = s.keeps(now.key, n, run);
       s.tried(now.key, n, run);
@@ -1729,24 +1731,27 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
 let trials: Promise<unknown> = Promise.resolve();
 function tryQuietly(s: Session) {
   trials = trials.then(async () => {
-    const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || !byItself(t) ? [] : [n])) ?? [];
+    const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || t.waits || !byItself(t) ? [] : [n])) ?? [];
     // an app that was still starting when the session closed goes again as soon as it is there
-    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); return null; };
+    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); if (s.info.beside && shop.has(s.info.id)) shop.rest(s.info.id); return null; };
     if (s.info.closed || !tests().length || !await running()) return;
     // what the person watches goes first
     while (testing) await testing.ended;
     if (s.info.closed || !tests().length) return;
+    const key = s.test(tests()[0]!)?.key;
     const why = await tryAll(s, tests(), true, async (asked, signal) => {
       // asked for each test, because an app that was started for this stops by itself after a while
       const stopped = new Promise<null>((r) => { if (signal.aborted) r(null); signal.addEventListener('abort', () => r(null), { once: true }); });
       const fresh = () => Promise.race([running(), stopped]);
       const url = await fresh();
-      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.' });
+      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
       // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: a test that only
       // looks is then done as the person, and any other waits for their press.
       return { first: how(true), again: async (run, go) => (run.state !== 'good' && onlyLooks(asked) && await fresh() ? go(how(false)) : null), counts: (_clean, own) => own, skip: (run) => saysNothing(asked, run) };
     });
     if (why === MAKES_ROOM) tryQuietly(s);
+    // the person wants none of it now, and not again after the next answer either
+    if (why === STOPPED && key) s.leaves(key, tests());
   }).catch(() => undefined);
 }
 /** The agent finished something while its game was played. */
@@ -1760,7 +1765,7 @@ const game = handleGame(handle, {
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
-handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
+handle('app-try-stop', () => testing?.stop.abort(STOPPED));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');
 async function filmed(id: string, n: number): Promise<string[]> {
   const now = sessionOf(id).filmed(n);

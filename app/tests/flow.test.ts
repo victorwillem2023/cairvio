@@ -92,7 +92,14 @@ describe('the way from the plan to the yes', () => {
     expect(states(v)).toMatchObject({ plan: 'done', build: 'busy', checks: 'later' });
     expect(stop(v)).toBeNull();
     const kept = view({ stages: ['plan', 'build', 'check', 'commit'], question: null }); delete kept.verdict;
-    expect(new Set(Object.values(states(kept)))).toEqual(new Set(['done']));
+    // only what happened gets its tick
+    expect(states(kept)).toMatchObject({ plan: 'done', build: 'done', checks: 'open', proof: 'done', review: 'open', yes: 'done' });
+    const all = { ...kept, items: [{ ...failed, checks: [{ name: 'tests', label: 'Tests', state: 'ok' }] }, { id: 'r', kind: 'review', rounds: [{ result: 'ready', findings: [] }] }] as unknown as SessionView['items'] };
+    expect(new Set(Object.values(states(all)))).toEqual(new Set(['done']));
+    // without a list of promises, what showed it before the yes still counts
+    expect(states({ ...kept, promised: undefined, wasShown: true } as unknown as SessionView).proof).toBe('done');
+    const saved = { ...kept, promised: { rows: [row('a', 'proven'), row('b', 'settled', { saved: true })], open: false } };
+    expect(flowOf(saved)!.steps.find((s) => s.id === 'proof')).toMatchObject({ state: 'open', part: { done: 1, of: 2 } });
     expect(stop(kept)).toMatchObject({ tone: 'good', more: 'It is kept on this computer.' });
   });
 });

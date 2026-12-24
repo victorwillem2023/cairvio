@@ -715,6 +715,11 @@ export interface SessionInfo {
   stands?: { said: string; key: string };
   /** What the agent offered to do with the finished work. It stays on offer until that is done. */
   due?: 'commit' | 'push';
+  /** It broke off halfway and still stands like that. */
+  broken?: true;
+  /** It was stopped after its last hand-over. That stays so while the talk goes on, until the agent hands over again or the code is as it was then (`whole`) or checked. */
+  halfway?: true;
+  whole?: string;
   /** What was said while the agent worked. Its own saved talk doesn't give those words back. `after`: the line they came after; `reply`: what Cairvio said to them itself. */
   midway?: { text: string; after: string; reply?: string }[];
   /** The warnings about a place or the style that the person answered here. */
@@ -762,9 +767,9 @@ export interface Peek { title: string; picture: string }
 /** One thing Cairvio does in the app to try it. `on`: the words a person sees on it, or the name of a key; `text`: what gets filled in. */
 export interface TryStep { do: 'press' | 'fill' | 'key' | 'see' | 'gone'; on: string; text?: string; say: string }
 /** `bad`: the app didn't do what it should; `stuck`: Cairvio couldn't do a step, which says nothing about the app. */
-export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string; /** What a step works on wasn't on the screen. */ missed?: true; /** Done in an app that remembered nothing. */ clean?: true }
+export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string; /** What a step works on wasn't on the screen. */ missed?: true; /** Done in an app that remembered nothing. */ clean?: true; /** The app gave no answer, which says nothing about the test. */ silent?: true }
 /** Something a person would do in the app to see that the change works. `page`: where it starts. */
-export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true }
+export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true; /** It isn't done without the person: Cairvio may not do it by itself, or they stopped it. */ waits?: true }
 /**
  * What came of running an example on the old and the new code. `agreed`: the plan says so; `else`: the plan says something else; `also`: it
  * changed and should have stayed the same; `changed`: it changed, and nobody said to what, `asked` with the words that asked for it; `unknown`: Cairvio couldn't check it, which is never good news.
@@ -838,6 +843,8 @@ export interface SessionView extends SessionInfo {
   /** Work that is handed over and not committed yet. */
   verdict?: Verdict;
   /** The tests for the change as it is now. `now`: the one that runs, and the step it is at. */
+  /** It is committed, and a try-out or the comparison with the request showed that it works. */
+  wasShown?: true;
   trying?: { tests: TryTest[]; now?: { test: number; step: number; /** Out of the person's sight. */ hidden?: true } };
   promised?: PromiseView;
   /** What the change does with real input, as the code is now. */

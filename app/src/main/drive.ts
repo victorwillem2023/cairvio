@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron';
-import { keyFor, theirs } from '../engine/trying';
+import { keyFor, mayOpen, theirs } from '../engine/trying';
 import type { TryRun, TryStep, TryTest } from '../shared/types';
 import { pointer, ready, spot, type Spot } from './spot';
 
@@ -23,6 +23,8 @@ export interface Drive {
   shot: (step: number, picture: Electron.NativeImage) => Promise<void>;
   /** A step starts. */
   at: (step: number) => void;
+  /** Nobody watches, so it only presses what opens something. */
+  alone?: boolean;
   /** Its reason is the sentence the person reads. */
   signal: AbortSignal;
 }
@@ -31,6 +33,9 @@ export interface Drive {
 export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
   const { page, signal } = d;
   let hand: { x: number; y: number } = { x: 24, y: 24 };
+
+  /** What is for the person to press. */
+  const leaves = (step: TryStep, at: Spot) => theirs(step, at.names) || Boolean(d.alone && step.do === 'press' && !mayOpen(at));
 
   /** A page that hangs never answers: `late` comes back after a while, and at once when it is stopped. */
   const within = <T, L>(what: Promise<T>, ms: number, late: L): Promise<T | L> => new Promise((done, fail) => {
@@ -69,11 +74,12 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
 
   // a page that sends you on to another one ends this load, and that is no failure
   const loaded = await within(page.loadURL(d.start).then(() => true, (e: { code?: string }) => e.code === 'ERR_ABORTED'), ANSWER, false);
-  if (!loaded) { page.stop(); return signal.aborted ? stopped(0) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.' }; }
+  if (!loaded) { page.stop(); return signal.aborted ? stopped(0) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true }; }
   await wait(400);
   const before = new Set(d.faults());
   try {
     for (const [i, step] of test.steps.entries()) {
+      if (d.alone && (step.do === 'fill' || step.do === 'key')) return { state: 'stuck', steps: i, why: `“${step.on}” is yours to do: Cairvio doesn’t do that by itself.` };
       if (signal.aborted) return stopped(i);
       d.at(i);
       if (step.do === 'key') {
@@ -81,7 +87,7 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
         // a button or a field that is still in front would take the key instead of the game
         const free = await call<boolean>(letGo).catch(() => null);
         if (signal.aborted) return stopped(i);
-        if (!free) return { state: 'stuck', steps: i, why: 'Your app stopped answering.' };
+        if (!free) return { state: 'stuck', steps: i, why: 'Your app stopped answering.', silent: true };
         page.sendInputEvent({ type: 'keyDown', keyCode });
         await wait(HELD);
         // also after a stop: a key that stays down keeps the game running on
@@ -92,8 +98,8 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
       }
       const found = await find(step);
       if (signal.aborted) return stopped(i);
-      if (found === 'silent') return { state: 'stuck', steps: i, why: 'Your app stopped answering.' };
-      if (found && theirs(step, found.names)) return { state: 'stuck', steps: i, why: `“${step.on}” is yours to do: Cairvio doesn’t press that.` };
+      if (found === 'silent') return { state: 'stuck', steps: i, why: 'Your app stopped answering.', silent: true };
+      if (found && leaves(step, found)) return { state: 'stuck', steps: i, why: `“${step.on}” is yours to do: Cairvio doesn’t press that.` };
       const proof = step.do === 'see' || step.do === 'gone';
       const right = step.do === 'gone' ? !found : Boolean(found);
       if (found) await show(found, !proof ? 'do' : right ? 'good' : 'bad'); else await call(pointer, null, null).catch(() => undefined);
@@ -102,7 +108,7 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
         // the page went on while the pointer was on its way: what lies there now is what gets pressed
         const now = await find(step);
         if (signal.aborted) return stopped(i);
-        if (!now || now === 'silent' || theirs(step, now.names)) return { state: 'stuck', steps: i + 1, why: `“${step.on}” moved away.` };
+        if (!now || now === 'silent' || leaves(step, now)) return { state: 'stuck', steps: i + 1, why: `“${step.on}” moved away.` };
         press(now);
         await wait(450);
       }

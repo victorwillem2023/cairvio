@@ -83,12 +83,24 @@ it('looks again only when the code is another', async () => {
 
 it.each([
   ['a question halfway, which says nothing about being ready', [PLAN, FOLDER, EDIT, { say: 'The list is half done.\n\nNeeded from you: which colour do the routes get?' }]],
-  ['words that ask nothing, also when the checks passed', [PLAN, FOLDER, EDIT, GATE, { say: 'All checks pass.' }]],
+  ['words that ask nothing, when no checks ran here', [PLAN, FOLDER, EDIT, { say: 'All checks pass.' }]],
   ['work that is committed already', [PLAN, FOLDER, EDIT, GATE, COMMIT, READY]],
 ])('starts nothing after %s', async (_what, turn) => {
   const { s, did, still } = begin([turn]);
   s.say('go'); await still();
   expect(did).toMatchObject(NONE);
+  s.close();
+});
+
+// passed checks give it a commit button, and what can be committed is read back first
+it.each([
+  ['without an app to open', 'All checks pass.', { ...ALL, tries: 0 }],
+  ['with an app to open', 'All checks pass.\n\nOpen: http://127.0.0.1:8788/', ALL],
+])('looks once at work whose checks passed, though its words ask nothing, %s', async (_what, say, looks) => {
+  const { s, did, still } = begin([[PLAN, FOLDER, EDIT, GATE, { say }]]);
+  s.say('go'); await still();
+  expect(did).toMatchObject(looks);
+  expect(s.view().question).toMatchObject({ kind: 'reply' });
   s.close();
 });
 

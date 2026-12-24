@@ -96,7 +96,13 @@ export function flowOf(view: SessionView): Flow | null {
   const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
   const count = mine.length ? { done, of: mine.length } : undefined;
   const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
-  if (kept) return { steps: order.map((id) => step(id, 'done', id === 'proof' ? count : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
+  if (kept) {
+    // what never happened gets no tick, also after the yes
+    const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
+    const was: Record<StepId, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
+      review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
+    return { steps: order.map((id) => step(id, was[id] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
+  }
 
   if (!verdict) {
     const at: StepId = waits || (!built && !stages.includes('plan')) ? 'plan' : 'build';

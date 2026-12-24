@@ -112,8 +112,7 @@ describe('a loose copy that is made first', () => {
       expect(againPart(s())).toContain('made first');
       all.copying(id, [{ key: 'find:r', into: 'work' }]);
       expect(s().again!.found[0]!.into).toBe('work');
-      all.copied('another', 'x');
-      all.copied('work', name);
+      expect([all.copied('another', 'x'), all.copied('work', name)]).toEqual([false, true]);
       expect(s().again!.found[0]).toMatchObject({ key, use: true });
       expect(s().again!.found[0]!.into).toBeUndefined();
     }
@@ -139,7 +138,8 @@ describe('the reading', () => {
 describe('what goes along with the first work', () => {
   it('lays the files beside that session, and says the yes was given already', async () => {
     const notes = temp(), home = temp();
-    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', hangs: async () => true, save: () => 'copier', unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
+    let busy = true;
+    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', hangs: async () => true, save: () => 'copier', copying: () => busy, unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
       const folder = join(notes, session, `have-${id}`), file = join(folder, 'router.ts');
       mkdirSync(folder, { recursive: true }); writeFileSync(file, 'x');
       return { files: [file], folder, terms: [] };
@@ -157,6 +157,12 @@ describe('what goes along with the first work', () => {
     expect(tools.copies(hangs)).toEqual([{ key: 'find:r', into: 'copier' }]);
     hangs.again!.found[0]!.into = 'copier';
     expect(tools.copies(hangs)).toEqual([]);
-    expect((await tools.bring(hangs))!('two')).toContain('`cairvio parts`');
+    const both = (await tools.bring(hangs))!('two');
+    expect(both).toContain('`cairvio parts`');
+    // what is gone from the shelf is said, and never left out in silence
+    expect(both).toContain('“Weather check”: it isn\'t there anymore');
+    // nothing waits for a copy that will not come
+    busy = false;
+    expect((await tools.bring(hangs))!('three')).not.toContain('`cairvio parts`');
   });
 });

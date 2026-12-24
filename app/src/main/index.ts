@@ -378,7 +378,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.info.closed && worth && !worth.copying(s.info.id)) starts.copied(s.info.id, null); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -888,7 +888,7 @@ panes = handlePanes(handle, {
   sessions: () => store.sessions, finds: (project) => worthShelf.of(project).finds,
   start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
 });
-handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { worth!.settled(session, kept); starts.copied(session, kept ? name : null); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { const needed = starts.copied(session, kept ? name : null); worth!.settled(session, kept, needed); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {

@@ -142,6 +142,22 @@ describe('the list in the Collection', () => {
     worth.settled('new0', true);
     expect(shelf.of(a)).toMatchObject({ finds: [], no: [] });
   });
+  it('keeps a find whose copy was refused when a new project builds on it, and can lend it still', async () => {
+    const { ask, a, worth, shelf, sessions } = page();
+    await ask('finds-scan');
+    const id = (await ask('finds')).finds[0]!.id, into = worth.save(id);
+    expect([worth.copying(into), worth.save(id)]).toEqual([true, into]);
+    worth.settled(into, false, true);
+    expect(shelf.of(a)).toMatchObject({ finds: [{ id }], no: [] });
+    expect(worth.copying(into)).toBe(false);
+    expect((await worth.lend(id, 's')).files.length).toBeGreaterThan(0);
+    // one that is closed without a copy makes nothing anymore
+    const next = worth.save(id);
+    sessions.find((x) => x.id === next)!.closed = 1;
+    expect(worth.copying(next)).toBe(false);
+    worth.settled(next, false);
+    expect(shelf.of(a)).toMatchObject({ finds: [], no: ['Router'] });
+  });
   it('never brings back what the person took off, also after new work', async () => {
     const { ask, a } = page();
     await ask('finds-scan');

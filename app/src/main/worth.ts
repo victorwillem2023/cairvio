@@ -220,10 +220,11 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     suggested: (project: string, w: Wanted) => quietly(() => shelf.add(project, [{ id: findId(project, w.name), project, kind: 'part', name: w.name, does: w.gives, files: [], used: [] }])),
     /** The sessions that make a loose copy after Save, also those of another project than the one that is open. */
     making: () => new Set(shelf.finds().flatMap((f) => (f.into ? [f.into] : []))),
-    /** The copy of this session is on the shelf, or the person didn't want it. */
-    settled: (session: string, kept: boolean) => {
+    /** The copy of this session is on the shelf, or the person didn't want it. `needed`: a new project builds on it, so without the copy it stays on the list. */
+    settled: (session: string, kept: boolean, needed = false) => {
       const f = shelf.finds().find((x) => x.into === session);
-      if (f) shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: kept ? k.no : [...k.no, f.name].slice(-100) }));
+      if (f && !kept && needed) set(f, { into: undefined });
+      else if (f) shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: kept ? k.no : [...k.no, f.name].slice(-100) }));
     },
     scan: scanAll,
     /** How many projects nobody ever looked through. */
@@ -236,6 +237,8 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     /** The licence it is under, for the person before their yes. */
     terms: async (id: string) => { const f = one(id); if (f.pack) return undefined; return (await termsOf(f.project, f.files)).name; },
     save,
+    /** Whether a copy can still come of this session. */
+    copying: (session: string) => { const f = shelf.finds().find((x) => x.into === session); return Boolean(f && copier(f)); },
     /** Whether it needs a loose copy before another project can use it. */
     hangs: async (id: string) => await missingOf(one(id)) > 0,
     /** Lays its files beside the work of a session, to build from. The other project stays as it is. */

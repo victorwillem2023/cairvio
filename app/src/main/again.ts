@@ -4,6 +4,7 @@ import { shelfOf } from '../../../src/parts.mjs';
 import type { Matcher, Thing } from '../engine/again';
 import { takeHow, takeLooseHow, takeSystemHow } from '../engine/parts';
 import { nowHave } from '../engine/toolbox';
+import { alikeName } from '../engine/wanted';
 import { buildsOn } from '../shared/again';
 import type { Start } from '../shared/types';
 import type { Worth } from './worth';
@@ -35,24 +36,23 @@ export function againTools({ home, notes, worth, match }: Needs) {
     /** Lays what the project builds on beside a piece of work. Gives what its agent has to know, for the session that starts, or null when there is nothing. */
     async bring(s: Start): Promise<((session: string) => string) | null> {
       const all = buildsOn(s), shelf = shelfOf(home), waiting = `start-${s.id}`;
-      const how = await Promise.all(all.map(async (a): Promise<((session: string) => string) | null> => {
+      const how = await Promise.all(all.map(async (a): Promise<(session: string) => string> => {
         const id = a.key.slice(a.key.indexOf(':') + 1);
-        if (a.key.startsWith('shelf:')) {
-          const p = shelf.find((x) => x.name === id);
-          return p ? () => `“${p.name}”:\n${p.system ? takeSystemHow(p.name, Boolean(p.mine)) : p.kind ? takeLooseHow(p.name, p.kind, Boolean(p.mine)) : takeHow(p.name)}` : null;
-        }
+        const take = (p: (typeof shelf)[number]) => () => `“${p.name}”:\n${p.system ? takeSystemHow(p.name, Boolean(p.mine)) : p.kind ? takeLooseHow(p.name, p.kind, Boolean(p.mine)) : takeHow(p.name)}`;
+        const gone = () => `“${a.name}”: it isn't there anymore. Say so in one sentence, and build here what this work needs of it.`;
+        if (a.key.startsWith('shelf:')) { const p = shelf.find((x) => x.name === id); return p ? take(p) : gone; }
         const lent = await worth().lend(id, waiting).catch(() => null);
-        if (!lent?.files.length) return null;
+        // it can have come on the shelf in another way meanwhile
+        if (!lent?.files.length) { const p = shelf.find((x) => alikeName(x.name, a.name) || alikeName(x.title, a.name)); return p ? take(p) : gone; }
         return (session) => {
           const there = (f: string) => join(notes, session, relative(join(notes, waiting), f));
-          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there))}${a.into ? '\nA loose copy of it is being made in the other project, and goes on the shelf when I keep it. Look with `cairvio parts` whether it is there when you need it, and take that one instead. Build no large replacement for it meanwhile: say in the plan what waits for it.' : ''}`;
+          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there))}${a.into && worth().copying(a.into) ? '\nA loose copy of it is being made in the other project, and goes on the shelf when I keep it. Look with `cairvio parts` whether it is there when you need it, and take that one instead. Build no large replacement for it meanwhile: say in the plan what waits for it.' : ''}`;
         };
       }));
-      const ready = how.filter((h) => h !== null);
-      if (!ready.length) return null;
+      if (!how.length) return null;
       return (session) => {
         if (existsSync(join(notes, waiting))) { cpSync(join(notes, waiting), join(notes, session), { recursive: true }); rmSync(join(notes, waiting), { recursive: true, force: true }); }
-        return `- I picked these for this project when I started it, so I said yes to them already. Take only what this work needs, name it in the plan, and leave one that stands in this project already as it is.\n- When one doesn't fit after all, say so in one sentence and build it here.\n\n${ready.map((h) => h(session)).join('\n\n')}`;
+        return `- I picked these for this project when I started it, so I said yes to them already. Take only what this work needs, name it in the plan, and leave one that stands in this project already as it is.\n- When one doesn't fit after all, say so in one sentence and build it here.\n\n${how.map((h) => h(session)).join('\n\n')}`;
       };
     },
   };

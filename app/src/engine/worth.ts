@@ -125,7 +125,8 @@ export async function termsOf(project: string, files: string[]): Promise<{ name?
   found.delete('package.json');
   // the one closest to the files counts
   const near = [...found].filter(([f]) => !/^notice/i.test(posix.basename(f))).sort(([a], [b]) => b.split('/').length - a.split('/').length)[0];
-  if (near) return { name: NAMED.find(([r]) => r.test(near[1]))?.[1] ?? null, files: found };
+  // some name others further on, so its title goes first
+  if (near) return { name: [near[1].trim().slice(0, 200), near[1]].flatMap((t) => NAMED.find(([r]) => r.test(t))?.[1] ?? [])[0] ?? null, files: found };
   return { ...(typeof said === 'string' && /^[\w.+() -]{2,40}$/.test(said) && !/^(?:unlicensed|see licen)/i.test(said) ? { name: said } : {}), files: found };
 }
 

@@ -26,14 +26,15 @@ describe('a project without a first commit', () => {
   it('says so in plain words, and opens once it is there', async () => {
     const dir = game();
     await expect(makeFolder(dir, 'aaaa0000')).rejects.toThrow(NO_COMMIT);
-    expect(await lookAtFirst(dir)).toEqual({ files: 4, left: ['.env', 'release.keystore'] });
+    expect(await lookAtFirst(dir)).toEqual({ files: 4, left: ['.env', 'release.keystore'], apart: [], keys: [] });
     await makeFirst(dir);
     expect(await inIt(dir)).toEqual(GOES);
     expect(existsSync(join((await makeFolder(dir, 'aaaa0000')).folder, 'main.js'))).toBe(true);
   });
   it('starts git where it was never started', async () => {
     const dir = game(false);
-    expect(await lookAtFirst(dir)).toEqual({ files: 0, left: [] });
+    expect(await lookAtFirst(dir)).toEqual({ files: 4, left: ['.env', 'release.keystore'], apart: [], keys: [] });
+    expect(existsSync(join(dir, '.git'))).toBe(false);
     await makeFirst(dir);
     expect(await inIt(dir)).toEqual(GOES);
   });
@@ -51,5 +52,38 @@ describe('a project without a first commit', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
     run(dir, 'init', '-q');
     await expect(makeFirst(dir)).rejects.toThrow(/nothing in this folder/);
+  });
+  it('keeps every private file out, also one that stood ready already', async () => {
+    const dir = game(), held = ['.npmrc', 'A.PEM', 'prod.env', '.envrc', '.netrc', '.aws/credentials', 'id_ecdsa', 'service-account.json', 'my.secrets.json', 'settings.json'];
+    mkdirSync(join(dir, '.aws'));
+    for (const f of held) writeFileSync(join(dir, f), 'x');
+    const key = `ghp_${'a1'.repeat(12)}`;
+    writeFileSync(join(dir, '.npmrc'), `//registry.npmjs.org/:_authToken=${key}\n`);
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ token: key }));
+    writeFileSync(join(dir, 'api.js'), `const key = '${key}';`);
+    writeFileSync(join(dir, 'secrets.js'), 'export const read = 1;');
+    writeFileSync(join(dir, 'later.txt'), 'x');
+    run(dir, 'add', '-A', '-f', '--', ...held, '.env', 'later.txt');
+    // a file they ignored after it stood ready
+    writeFileSync(join(dir, '.gitignore'), 'made/\nlater.txt\n');
+    const look = await lookAtFirst(dir);
+    expect([look?.left.sort(), look?.keys]).toEqual([[...held, '.env', 'later.txt', 'release.keystore'].sort(), ['api.js']]);
+    await makeFirst(dir);
+    expect(await inIt(dir)).toEqual([...GOES, 'api.js', 'secrets.js'].sort());
+    expect(existsSync(join(dir, '.env')) && existsSync(join(dir, 'later.txt'))).toBe(true);
+  });
+  it('leaves a folder with a history of its own out, and says so', async () => {
+    const dir = game();
+    mkdirSync(join(dir, 'server')); writeFileSync(join(dir, 'server', 'b.js'), 'x'); run(join(dir, 'server'), 'init', '-q');
+    expect((await lookAtFirst(dir))?.apart).toEqual(['server']);
+    await makeFirst(dir);
+    expect(await inIt(dir)).toEqual(GOES);
+  });
+  it('commits nothing from a folder inside a project', async () => {
+    const dir = game();
+    run(dir, 'add', '-A');
+    await expect(makeFirst(join(dir, 'made'))).rejects.toThrow(/Open the top folder/);
+    await expect(makeFolder(join(dir, 'made'), 'aaaa0000')).rejects.toThrow(/Open the top folder/);
+    expect(await lookAtFirst(dir)).not.toBeNull();
   });
 });

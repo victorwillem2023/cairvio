@@ -36,7 +36,7 @@ import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief'
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
-import { CARDS_FILE, cardsHint, takeCards } from './chatcards';
+import { CARDS_FILE, cardsHint, LOST, takeCards } from './chatcards';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { alsoSaid, ANEW, ASK_TOOL, askOf, type Asked, DRAW_TOOL, type Draws, folderOf, HAD, holding, laid, letGo, MOST_NO, nowDraws, nowHave, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
@@ -1562,9 +1562,11 @@ export class Session {
     this.say(said, [], true);
   }
   /** A card that can't be shown can hold questions, so the person can have them asked in words. */
-  askInWords() { const why = this.info.cardLost; if (why) this.sayFromCard(`Your card couldn't be shown: ${why}. Ask it in your text now, or write the card again.`); }
+  askInWords() { const why = this.info.cardLost; if (why) this.sayFromCard(`${LOST}${why}. Ask it in your text now, or write the card again.`); }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
+    // it waited for this card alone
+    if (how.choice === 'no' && this.info.state === 'needs-you' && !this.asksOnCard && !this.closing && !this.trouble && !this.pending.length) this.becomes('quiet');
     this.touch();
   }
 

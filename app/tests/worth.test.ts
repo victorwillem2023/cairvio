@@ -212,6 +212,9 @@ describe('whose it is', () => {
     const dir = repo({ 'LICENSE': 'Apache License', 'packages/way/LICENSE.md': mit, 'packages/way/src/a.ts': 'x', 'src/b.ts': 'x' });
     expect((await termsOf(dir, ['packages/way/src/a.ts'])).name).toBe('MIT');
     expect(await termsOf(dir, ['src/b.ts'])).toMatchObject({ name: 'Apache 2.0' });
+    // the text of the GPL names the other two further on
+    const gpl = 'GNU GENERAL PUBLIC LICENSE\nVersion 3\n\n'.padEnd(900, 'terms ') + 'GNU Affero General Public License, GNU Lesser General Public License';
+    expect((await termsOf(repo({ 'LICENSE': gpl, 'a.ts': 'x' }), ['a.ts'])).name).toBe('GPL');
     expect((await termsOf(repo({ 'COPYING': 'Ask Jan.', 'a.ts': 'x' }), ['a.ts'])).name).toBeNull();
     expect((await termsOf(repo({ 'package.json': '{ "license": "ISC" }', 'a.ts': 'x' }), ['a.ts'])).name).toBe('ISC');
     expect((await termsOf(repo({ 'package.json': '{ "license": "UNLICENSED" }', 'a.ts': 'x' }), ['a.ts'])).name).toBeUndefined();

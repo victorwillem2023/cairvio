@@ -129,5 +129,7 @@ export function cardAnswer({ title, blocks }: ChatCard, given: unknown): string 
   });
   return lines.length ? `On your card “${title}” I answered:\n${lines.join('\n')}` : '';
 }
+/** How the words begin that ask for a card in words instead. */
+export const LOST = "Your card couldn't be shown: ";
 /** Whether these words came from a card. They answer its questions, and nothing that stands above it. */
-export const onCard = (text: string) => text.startsWith('On your card “');
+export const onCard = (text: string) => text.startsWith('On your card “') || text.startsWith(LOST);

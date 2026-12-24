@@ -158,6 +158,14 @@ describe('its buttons', () => {
     expect(shown(s)).toEqual([]);
     s.close();
   });
+  it('needs the person no longer once the only question is put away', async () => {
+    const { s, press } = talk([PICK]);
+    s.say('go');
+    await vi.waitFor(() => expect(s.info.state).toBe('needs-you'));
+    await press('later', shown(s)[0]!.id);
+    expect(s.info.state).toBe('quiet');
+    s.close();
+  });
   it('keeps a second card when the first is answered, and waits behind a question for one step', async () => {
     const { s, sent, press } = talk([[PICK, { ...PICK, title: 'Which colour?' }]]);
     s.say('go');

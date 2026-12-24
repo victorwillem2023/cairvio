@@ -1,56 +1,96 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import type { FirstCommit } from '../shared/first';
 import { git, ownRules } from './changes';
+import { holdsKey } from './scripts';
 import { refused } from './starting';
 
-/** Files that hold keys or passwords by their name. A project that wants one of them in says so in its own .gitignore. */
-const PRIVATE = ['.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', '*.pem', '*.key', '*.p12', '*.pfx', '*.jks', '*.keystore', 'id_rsa*', 'id_ed25519*', 'export_credentials.cfg'];
+/** Files that hold keys or passwords, by their name. */
+const PRIVATE = [
+  /^\.env(?!\.(?:example|sample|template|defaults)$)(?:rc|[._-].*)?$/i, /.\.env$/i, /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i, /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_\w+)?$/i,
+  /^[._](?:netrc|pgpass|git-credentials|htpasswd|pypirc)$/i, /^(?:.*[-_.])?(?:credentials?|secrets?|client[-_]secret|service[-_]?account(?:[-_]?key)?)(?:[-_.][\w-]+)*\.(?:json|ya?ml|toml|ini|cfg|txt)$/i,
+];
+const isPrivate = (path: string) => PRIVATE.some((r) => r.test(posix.basename(path))) || /(?:^|\/)\.(?:aws|ssh|gnupg)\//i.test(path);
+/** Without these the app doesn't run, so a key in one is only told. */
+const CODE = /\.(?:[cm]?[jt]sx?|vue|svelte|astro|html?|css|scss|py|rb|php|go|rs|java|kts?|swift|dart|cs|c|cc|cpp|h|hpp|lua|gd|gdshader|tscn|godot|sh|ps1|sql|mdx?|gradle)$|(?:^|\/)(?:package|composer|app|tsconfig[\w.]*)\.json$/i;
+const LOCK = /(?:^|[-.])lock(?:\.|$)|lock\.(?:json|ya?ml)$/i;
+const LONG = 600_000; // a big project, or a check of its own before a commit
 
 /** Why nothing can be copied here: git was never started, or it was and nothing is committed. Null: there is a commit. */
 export async function unborn(project: string): Promise<'none' | 'empty' | null> {
   if (await git(project, ['rev-parse', '--verify', '-q', 'HEAD']).then(() => true, () => false)) return null;
-  try { await git(project, ['rev-parse', '--git-dir'], { LC_ALL: 'C' }); } catch (e) {
+  let inside: string;
+  try { inside = await git(project, ['rev-parse', '--show-prefix'], { LC_ALL: 'C' }); } catch (e) {
     if (/not a git repository/i.test((e as Error).message)) return 'none';
     throw refused(e);
   }
+  if (inside.trim()) throw Error('This is a folder inside a project that has no commit yet. Open the top folder instead.');
   // a new branch without commits, in a project that has them elsewhere
   if ((await git(project, ['rev-list', '--all', '-n1'])).trim()) throw Error('This folder stands on a branch without commits. Switch to your main branch first.');
   return 'empty';
 }
 
-/** Runs it with a list of what stays out, beside the person's own list. */
-async function without<T>(project: string, rules: string[], run: (words: string[]) => Promise<T>): Promise<T> {
+const aside = async <T>(run: (dir: string) => Promise<T>): Promise<T> => {
   const dir = await mkdtemp(join(tmpdir(), 'cairvio-'));
+  try { return await run(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+};
+
+/** Whether its text holds a key. A picture or something very long isn't read. */
+async function tellsKey(file: string): Promise<boolean> {
   try {
-    const file = join(dir, 'ignore');
-    await writeFile(file, `${await ownRules(project)}\n${rules.join('\n')}\n`);
-    return await run(['-c', `core.excludesFile=${file}`]);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+    const is = await lstat(file);
+    if (!is.isFile() || is.size > 512 * 1024) return false;
+    const text = await readFile(file, 'utf8');
+    return !text.includes('\0') && holdsKey(text);
+  } catch { return false; }
 }
 
-const listed = async (project: string, words: string[], ...which: string[]) => (await git(project, [...words, 'ls-files', '-z', ...which, '--exclude-standard'])).split('\0').filter(Boolean);
+interface Sorted { goes: string[]; left: string[]; apart: string[]; keys: string[] }
+/** Every file of the project, by whether it goes in. What stands ready already is looked at just the same. */
+async function sorted(project: string, dir: string, env: Record<string, string> = {}): Promise<Sorted> {
+  const rules = join(dir, 'ignore');
+  await writeFile(rules, `${await ownRules(project)}\nnode_modules\n`);
+  const list = async (...which: string[]) => (await git(project, ['-c', `core.excludesFile=${rules}`, 'ls-files', '-z', ...which, '--exclude-standard'], env, LONG)).split('\0').filter(Boolean);
+  const [all, ignored] = [new Set(await list('-c', '-o')), new Set(await list('-c', '-i'))];
+  const to: Sorted = { goes: [], left: [], apart: [], keys: [] };
+  for (const f of all) {
+    // git gives a folder with a history of its own as one name, and would keep only a link to it
+    if (f.endsWith('/')) { to.apart.push(f.slice(0, -1)); continue; }
+    if (ignored.has(f) || isPrivate(f)) { to.left.push(f); continue; }
+    const key = !LOCK.test(posix.basename(f)) && await tellsKey(join(project, f));
+    if (key && !CODE.test(f)) { to.left.push(f); continue; }
+    if (key) to.keys.push(f);
+    to.goes.push(f);
+  }
+  return to;
+}
 
-/** What would go in. Nothing changes, so in a folder without git there is no count yet. */
+/** What would go in. Nothing changes in the project, also where git was never started. */
 export async function lookAtFirst(project: string): Promise<FirstCommit | null> {
   const state = await unborn(project);
-  if (state !== 'empty') return state && { files: 0, left: [] };
-  const all = await without(project, ['node_modules'], (w) => listed(project, w, '-o'));
-  const files = await without(project, ['node_modules', ...PRIVATE], (w) => listed(project, w, '-c', '-o'));
-  const inside = new Set(files);
-  return { files: files.length, left: all.filter((f) => !inside.has(f)) };
+  if (!state) return null;
+  return aside(async (dir) => {
+    const env: Record<string, string> = {};
+    if (state === 'none') { await git(dir, ['init', '-q', join(dir, 'look')]); Object.assign(env, { GIT_DIR: join(dir, 'look', '.git'), GIT_WORK_TREE: project }); }
+    const { goes, ...rest } = await sorted(project, dir, env);
+    return { files: goes.length, ...rest };
+  });
 }
 
 /** Commits everything that is there, only in a project without any commit. Private files stay where they are, outside of it. */
 export async function makeFirst(project: string): Promise<void> {
   const state = await unborn(project);
   if (!state) return;
-  try {
+  await aside(async (dir) => {
+    const names = async (name: string, files: string[]) => { const at = join(dir, name); await writeFile(at, files.join('\0')); return [`--pathspec-from-file=${at}`, '--pathspec-file-nul']; };
+    const literal = { GIT_LITERAL_PATHSPECS: '1' };
     if (state === 'none') await git(project, ['init', '-b', 'main']);
-    await without(project, ['node_modules', ...PRIVATE], (w) => git(project, [...w, 'add', '-A', '--', '.'], {}, 120_000));
-  } catch (e) { throw refused(e); }
-  if (!(await git(project, ['ls-files', '-z'])).length) throw Error('There is nothing in this folder to commit yet.');
-  // the project's own hooks may take a while
-  await git(project, ['commit', '-m', 'First version'], {}, 300_000).catch((e: unknown) => { throw refused(e); });
+    const { goes, left } = await sorted(project, dir);
+    if (!goes.length) throw Error('There is nothing in this folder to commit yet.');
+    // what stood ready and stays out leaves only git's list, never the folder
+    if (left.length) await git(project, ['rm', '-q', '--cached', '-f', '--ignore-unmatch', ...await names('left', left)], literal, LONG);
+    await git(project, ['add', '-A', ...await names('goes', goes)], literal, LONG);
+    await git(project, ['commit', '-m', 'First version'], {}, LONG);
+  }).catch((e: unknown) => { throw (e as { cmd?: string }).cmd ? refused(e) : e; });
 }

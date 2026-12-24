@@ -60,6 +60,12 @@ export class WorthShelf {
     for (const f of was.finds) if (f.from && !now.finds.some((x) => x.from === f.from)) rmSync(f.from, { force: true });
   }
   /** Adds what isn't there under that name yet. */
+  /** What a script did, with its line. Where the list has something like it already, nothing stays behind. */
+  addScript(project: string, find: Find, file: string) {
+    const from = this.keepScript(find.id, file);
+    this.add(project, [{ ...find, from }]);
+    if (!this.finds().some((f) => f.from === from)) rmSync(from, { force: true });
+  }
   add(project: string, finds: Find[], at?: string) {
     this.change(project, (k) => ({ ...k, ...(at ? { at } : {}), finds: [...k.finds, ...finds.filter((f) => ![...k.finds.map((x) => x.name), ...k.no].some((n) => alikeName(n, f.name)))].slice(-40) }));
   }
@@ -197,7 +203,7 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       if (waits.has(info.project) && info.state !== 'working') later(info.project);
     },
     /** A script an agent made for its own work, that wasn't used often enough to ask about. */
-    script: (project: string, h: Handy, file: string) => { if (isName(h.name)) quietly(() => { const id = findId(project, h.name); shelf.add(project, [{ id, project, kind: 'script', name: h.name, does: h.does, files: [], used: [], from: shelf.keepScript(id, file) }]); }); },
+    script: (project: string, h: Handy, file: string) => { if (isName(h.name)) quietly(() => { shelf.addScript(project, { id: findId(project, h.name), project, kind: 'script', name: h.name, does: h.does, files: [], used: [] }, file); }); },
     /** A part an agent suggested itself. */
     suggested: (project: string, w: Wanted) => quietly(() => shelf.add(project, [{ id: findId(project, w.name), project, kind: 'part', name: w.name, does: w.gives, files: [], used: [] }])),
     /** The sessions that make a loose copy after Save, also those of another project than the one that is open. */

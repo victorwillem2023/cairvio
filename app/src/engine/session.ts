@@ -11,6 +11,7 @@ import { isPromise } from '../shared/flow';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { answersTo, askFrom, agreed, plainYes } from './ask';
+import { confirming } from './confirming';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
 import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withMusts, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
@@ -2010,6 +2011,7 @@ export class Session {
           settingSources: ['user', 'project', 'local'],
           includePartialMessages: true,
           canUseTool: (tool, input, o) => this.mayUse(tool, input, o),
+          onElicitation: confirming((tool, input, signal) => this.mayUse(tool, input, { signal, toolUseID: '' } as Parameters<CanUseTool>[2])),
           permissionMode: this.tools.asks?.() ? this.agreed.mode : 'auto',
           askWhenAutoModeCannotCheck: true,
           ...(this.info.wants ? { model: this.info.wants } : {}),
@@ -2584,7 +2586,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.asks === 'string' ? input.asks.slice(0, 600) : typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {

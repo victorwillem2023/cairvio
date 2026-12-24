@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { asksFor, yesTo } from './confirming';
 import { forCodex } from './plugins';
 import type { Model } from '../shared/types';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -438,10 +439,10 @@ class Run {
         return;
       }
       case 'mcpServer/elicitation/request': {
-        // Codex asks this way whether a tool of a plugin may be used. A form of the tool itself has fields, which this window can't show
-        const fields = (p.requestedSchema as { properties?: Json } | undefined)?.properties ?? {};
-        const yes = p.mode === 'form' && !Object.keys(fields).length && (await may(`mcp__${str(p.serverName)}`, { why: str(p.message) }, false)).behavior === 'allow';
-        server.answer(id, { action: yes ? 'accept' : 'decline', content: yes ? {} : null, _meta: null });
+        // Codex asks this way whether a tool of a plugin may be used. A form with more than one tick box can't be shown in this window
+        const content = yesTo(p.mode, p.requestedSchema);
+        const yes = p.mode === 'form' && content && (await may(`mcp__${str(p.serverName)}`, asksFor(str(p.message), p.requestedSchema), false)).behavior === 'allow';
+        server.answer(id, { action: yes ? 'accept' : 'decline', content: yes ? content : null, _meta: null });
         return;
       }
       default: server.refuse(id);

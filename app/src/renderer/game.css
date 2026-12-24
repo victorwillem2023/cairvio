@@ -10,7 +10,7 @@
 /* how it feels: one slider for each number, with a mark where the game's code has it */
 .knobs { display: grid; gap: 14px; } .knobs label { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; } .knobs .name { padding: 0; } .knobs output { color: var(--soft); font-variant-numeric: tabular-nums; } .knobs .other output { color: var(--blue); font-weight: 600; }
 .knobs .pulls { position: relative; grid-column: 1 / -1; } .knobs .pulls i { position: absolute; top: 2px; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: var(--dim); } .knobs .pulls input { position: relative; width: 100%; }
-.keeps { flex: none; display: flex; align-items: center; gap: 8px; min-height: 55px; padding: 8px 14px; border-top: 1px solid var(--line); } .keeps span { display: flex; align-items: center; gap: 7px; } .inside .none { display: grid; gap: 12px; justify-items: start; } .inside .none h2 { margin: 0; }
+div.keeps { flex: none; display: flex; align-items: center; gap: 8px; min-height: 55px; padding: 8px 14px; border-top: 1px solid var(--line); } div.keeps span { display: flex; align-items: center; gap: 7px; } .inside .none { display: grid; gap: 12px; justify-items: start; } .inside .none h2 { margin: 0; }
 
 .inside.tester { flex-basis: 320px; } .tester section { display: grid; gap: 12px; } .tester h2 { margin: 0; } .tester ol { list-style: none; display: grid; gap: 4px; margin: 0 -6px; }
 .inside.tester li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px; min-height: 0; align-items: start; animation: come 200ms ease-out; } .tester li > :is(input, .tick) { margin: 11px 0 0 2px; width: 15px; height: 15px; accent-color: var(--blue); } .tester .tick { color: var(--green); }

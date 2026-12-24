@@ -146,6 +146,8 @@ describe('the board on this computer', () => {
     const [, second] = JSON.parse(execFileSync('node', [program, 'board', '--list', '--json'], { cwd: dir, encoding: 'utf8' })).cards.sort((a: Card, b: Card) => a.number - b.number);
     expect(second.title.length).toBeLessThanOrEqual(120);
     expect(second.body).toContain('Also the last one.');
+    await addCard(dir, program, { title: 'Rebuild the walls', kind: 'feature', body: 'Pin what it does now first.' });
+    expect((await listCards(dir, program) as { cards: { title: string }[] }).cards.map((c) => c.title)).toContain('Rebuild the walls');
     await expect(addCard(dir, program, { title: ' -- ', kind: 'feature' })).rejects.toThrow('Say what');
     writeFileSync(join(dir, 'cairvio.json'), about({ repo: 'someone/app' }));
     expect(cardsHere(dir)).toBe(true); // it stays here once it has cards, also when the project gets a repo

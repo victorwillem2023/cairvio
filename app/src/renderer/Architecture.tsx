@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Level, Linked, Moment, Part, Project, Start, Tried, Whole } from '../shared/types';
+import { BigChoices } from './Choices';
 import { Icon } from './Icon';
 import { Rules } from './Rules';
 import { Fits } from './Start';
@@ -137,6 +138,7 @@ export function Architecture({ project, start, linked, onLinked, onSession, onBa
           {at === null && whole.rules && whole.rules.length > 0 && <Rules project={project.path} rules={whole.rules} onTry={(t) => { setTried(t); if (t) { pick(null); document.querySelector('.plan-of')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }} />}
           {at === null && linked.find((l) => l.root)?.path === project.path && <Engines whole={whole} deep={deep} linked={linked.filter((l) => !l.root)} onOpen={onLinked} onUpdate={async (repo) => onSession(await cairvio.linked.update(project.path, repo))} />}
         </>}
+        {whole && at === null && <BigChoices project={project} code={whole.small.parts.length > 0} onSession={onSession} />}
       </div></div>
     </main>
   );

@@ -7,6 +7,7 @@
 //   npm run arch -- --notes                              each module folder's CLAUDE.md gets the map's part (what it may use, owns)
 //   npm run arch -- --propose "<title>" [--from-draft]   a new proposal with the map to edit in it (the first map: --from-draft)
 //   npm run arch -- --proposals               every proposal and its state
+//   npm run arch -- --choices                the big choices the owner made (docs/ARCHITECTURE.md), and how to write one down
 //   npm run arch -- --fit                     whether the app is outgrowing its map
 //   npm run arch -- --approve <n>   |   --decline <n> "<why>"      the owner only, in their own terminal
 import './lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
@@ -21,6 +22,7 @@ import { changeBase } from './lib/branch.mjs';
 import { globToRegExp } from './lib/glob.mjs';
 import { draftMap, mapProblems, moduleOf, shapeLine, shapeProblems, staleNotes, whereLines, withModuleNote } from './lib/modules.mjs';
 import { PROPOSALS_DIR, fitLines, listProposals, proposalText, setState } from './lib/proposals.mjs';
+import { CHOICES_PAGE, choiceLines } from './lib/choices.mjs';
 import { OK_FILE, acceptText, looserRules } from './lib/loosened.mjs';
 
 const DIR = PROPOSALS_DIR;
@@ -85,6 +87,8 @@ if (flag('--where')) {
 } else if (flag('--proposals')) {
   const all = proposals();
   console.log(all.length ? all.map((p) => `${String(p.number).padStart(3, '0')} ${p.state.padEnd(9)} ${p.title}`).join('\n') : `no proposals yet (${DIR})`);
+} else if (flag('--choices')) {
+  console.log(choiceLines(read(CHOICES_PAGE)).join('\n'));
 } else if (flag('--fit')) {
   const base = read(config.baseline);
   console.log(fitLines({ map, proposals: proposals(), baseline: base ? JSON.parse(base) : {}, today }).join('\n'));

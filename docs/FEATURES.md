@@ -33,6 +33,8 @@ To explore on your own, try these in a terminal.
 | `cairvio help` | Commands supported by this CLI. Use `cairvio --project /path/to/app status` to select a different project. |
 | `cairvio --version` | The version bundled with the executable. A project can pin another version. |
 
+`cairvio arch --choices` prints the big choices of the project: what is hard to undo, what was chosen and why, and when to look at it again. They live in `docs/ARCHITECTURE.md`, and your agent reads them before it plans.
+
 ## Agent skills
 
 A **skill** is a set of instructions your agent follows in chat. A **CLI command** runs in your terminal. For example, the `work` skill helps plan and carry out a board card. The command `cairvio work fix-search` just creates a branch and working folder.

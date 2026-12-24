@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { readChanges } from '../src/engine/changes';
-import { advise, askHealth, readDrift, readHeed, readSpots, worse } from '../src/engine/health';
+import { advise, askHealth, readDrift, readHeed, readSpots, worse, rebuildCard, rebuildOf } from '../src/engine/health';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks } from '../src/engine/report';
 import { Session, type Tools } from '../src/engine/session';
@@ -56,6 +56,29 @@ describe('what Cairvio measures', () => {
     expect(advise({ ...quiet, proposals: 'no proposals yet (docs/architecture/proposals)', fit: 'no module map yet: /arch design' })).toEqual([]);
     const bent = advise({ ...quiet, proposals: `${PROPOSALS}007 waiting   Sources may use the map\n`, fit: '18 modules; 5 changes to the map approved in 90 days (sources 3)\n1 proposal waiting for the owner: 7\n330 imports in the code still depart from the map (the baseline\'s modules), to go card by card\nthe map keeps being bent, most on sources: time for a re-architecture round (/arch design, starting from this map)' });
     expect(bent).toMatchObject([{ do: 'decide', proposal: 7 }, { do: 'review-map', facts: ['The map changed 5 times in 90 days', 'Most around sources', '330 links don’t follow it'] }]);
+  });
+
+  it('advises a shape once an app without one is big enough, and never beside one that was approved or waits', () => {
+    const none = { ...quiet, proposals: 'no proposals yet', fit: 'no module map yet: /arch design' };
+    expect(advise({ ...none, files: 29 })).toEqual([]);
+    expect(advise({ ...none, files: 30 })).toMatchObject([{ do: 'first-map', kind: 'grown', weight: 30, facts: ['30 files of code', 'No agreed shape yet'] }]);
+    expect(advise({ ...none, files: 90, proposals: '001 waiting   The first map\n' }).map((a) => a.do)).toEqual(['decide']);
+    expect(advise({ ...none, files: 90, proposals: '001 approved  The first map\n' }).map((a) => a.do)).toEqual(['find-map']);
+    expect(advise({ ...quiet, files: 90 })).toEqual([]);
+  });
+
+  it('says what leaving a part costs and what building it again takes, only for one that keeps breaking', () => {
+    const a = { id: 'src/walls.ts', do: 'review-part' as const, kind: 'again' as const, weight: 5, facts: ['5 fixes in 90 days', 'One long function'] };
+    const r = rebuildOf(a, 640, 1);
+    expect(r).toEqual({ leave: 'If it goes on like this, about 5 more repairs in the next 90 days', takes: 'A large card: 640 lines, used by 1 other part' });
+    expect(rebuildOf({ ...a, facts: ['Came back in 3 repairs'] }, 90, 0)!.leave).toContain('keeps coming back');
+    expect([rebuildOf({ ...a, weight: 2 }, 640, 1), rebuildOf({ ...a, kind: 'busy' }, 640, 1), rebuildOf({ ...a, facts: ['Came back in 5 repairs'] }, 0, 1)]).toEqual([null, null, null]);
+    // fixes are counted for an area, which has no size
+    expect(rebuildOf(a, 0, 0)!.takes).toContain('Not measured yet');
+    expect(rebuildOf({ ...a, facts: ['Got in the way of 3 earlier cards'] }, 90, 1)!.leave).toContain('in the way of new work');
+    const card = rebuildCard('Wall finder', { ...a, rebuild: r! });
+    expect(card.title).toBe('Rebuild Wall finder, and keep what it does the same');
+    expect(card.body).toContain('Why: 5 fixes in 90 days. One long function.');
   });
 
   it('stays quiet about what was set aside until it is clearly worse', () => {

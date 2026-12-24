@@ -40,6 +40,7 @@ const api: Api = {
   review: {
     next: (project) => ipcRenderer.invoke('review-next', project),
     start: (project, id, other) => ipcRenderer.invoke('review-start', project, id, other),
+    card: (project, id) => ipcRenderer.invoke('review-card', project, id),
     draw: (project, id) => ipcRenderer.invoke('review-draw', project, id),
     later: (project, id) => ipcRenderer.invoke('review-later', project, id),
   },
@@ -131,10 +132,16 @@ const api: Api = {
     taste: (id, version) => ipcRenderer.invoke('studio-taste', id, version),
     onChange: on('drawing'),
   },
+  choices: {
+    of: (project) => ipcRenderer.invoke('choices', project),
+    look: (project, about) => ipcRenderer.invoke('choices-look', project, about),
+  },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
     begin: (words) => ipcRenderer.invoke('starting-begin', words),
     answer: (id, q, answer) => ipcRenderer.invoke('starting-answer', id, q, answer),
+    choose: (id, choice, answer) => ipcRenderer.invoke('starting-choose', id, choice, answer),
+    unweighed: (id) => ipcRenderer.invoke('starting-unweighed', id),
     where: (pick) => ipcRenderer.invoke('starting-where', pick),
     say: (id, text) => ipcRenderer.invoke('starting-say', id, text),
     looks: (id, why) => ipcRenderer.invoke('starting-looks', id, why),

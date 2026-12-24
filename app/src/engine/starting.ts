@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { choseOf, nextBig } from '../shared/choices';
 import { saidBefore } from '../shared/story';
+import { choicesPart, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
+import type { BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
 import { git } from './changes';
@@ -16,6 +18,8 @@ import { saveFile } from './save';
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
   wishes(words: string): Promise<{ name: string; wishes: Wish[]; brief?: Brief }>;
+  /** The choices that are hard to undo. `madeAs`: what the project is made with; `settled`: what was chosen before something changed. */
+  weigh(about: string, madeAs: string, settled: BigChoice[]): Promise<ReturnType<typeof toFound>>;
   cards(about: string): Promise<FirstCard[]>;
 }
 
@@ -74,6 +78,7 @@ export function thinker(query: OneShot, cwd: string, env?: Record<string, string
       const brief = toBrief(out.brief);
       return { name: words(out.name, 40), ...(brief ? { brief } : {}), wishes: rows(out.wishes).map((r) => ({ label: words(r.label, 60), part: words(r.part, 24), does: words(r.does, 40) })).filter((w) => w.label && w.part).slice(0, 3) };
     },
+    async weigh(about, madeAs, settled) { return toFound(await think(weighPrompt(about, madeAs, settled), WEIGHED)); },
     async cards(about) {
       return rows((await think(cardsPrompt(about), CARDS)).cards).map((r): FirstCard => ({ title: words(r.title, 80), what: words(r.what, 240), size: r.size === 'Medium' || r.size === 'Large' ? r.size : 'Small' })).filter((c) => c.title).slice(0, 3);
     },
@@ -131,8 +136,14 @@ How the parts fit. This is what was agreed before there was any code; a change t
 ${pieces.map((p) => `| ${cell(p.name)} | ${cell(p.does)} | ${p.uses.map((u) => cell(pieces.find((x) => x.id === u)!.name)).join(', ') || 'nothing'} |`).join('\n')}
 
 Each rule of the app has one home, in ${cell(pieces.find((p) => p.id === 'rules')?.name ?? 'the rules')}. The screens show what it says and decide nothing themselves.
-`;
+${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
+
+/** What the big choices are looked for in: what the app is, and the parts its answers already gave it. */
+export const weighedOn = (s: Start) => `${productPage(s)}
+## How it fits together, settled by those answers
+${piecesOf(s).map((p) => `- ${p.name}: ${p.does}`).join('\n')}
+`;
 
 /** The colours of a drawing, by day and by night, from the variables it was asked to use. */
 export const tasteOf = (html: string, look: Pick<Version, 'name' | 'idea'>): Taste => ({ name: look.name, idea: look.idea, colours: coloursOf(html) });
@@ -245,7 +256,7 @@ export class Starts {
 
   constructor(private readonly file: string, private readonly tools: Tools) {
     if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, ...s }) => s); } catch { /* unreadable: only unfinished starts are lost */ }
-    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); }
+    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && (!s.weighed || s.weighed.busy)) void this.weigh(s.id); }
   }
 
   list(): Start[] { return this.all; }
@@ -301,6 +312,52 @@ export class Starts {
     const key = `${id} ${q}`, was = old ?? this.taken.get(key);
     if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
     this.set(id, { answers: said ? { ...others, [q]: said } : others });
+    this.reweigh(id);
+  }
+
+  /** What a start was when its choices were looked for. An answer for an older one is thrown away. */
+  private readonly weighing = new Map<string, string>();
+  /** Something it depends on changed. What the person chose stays, unless it no longer fits. */
+  private reweigh(id: string) {
+    const s = this.get(id), big = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [];
+    this.weighing.delete(id);
+    if (!nextQuestion(s)) void this.weigh(id);
+    else if (s.weighed) this.set(id, { weighed: { big, small: [] } });
+  }
+  private async weigh(id: string) {
+    const s = this.get(id), kept = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [], mine = randomUUID();
+    this.weighing.set(id, mine);
+    this.set(id, { weighed: { big: kept, small: [], busy: true } });
+    const madeAs = isGodotIdea(s.words) ? 'a game in Godot' : 'an app with web technology, in TypeScript';
+    const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
+    const now = this.all.find((x) => x.id === id);
+    if (!now || now.path || now.doing || this.weighing.get(id) !== mine) return;
+    this.weighing.delete(id);
+    const old = now.weighed?.big ?? [];
+    if (!found) { this.set(id, { weighed: { big: old, small: [], failed: true } }); return; }
+    const gone = kept.filter((_, i) => found.gone.includes(i + 1));
+    for (const b of gone) this.did(id, { kind: 'unfit', about: b.about, text: '', was: choseOf(b) });
+    const left = old.filter((b) => !gone.some((g) => g.id === b.id)), names = new Set(left.map((b) => b.about.toLowerCase()));
+    this.set(id, { weighed: { big: [...left, ...found.big.filter((b) => !names.has(b.about.toLowerCase()))], small: found.small } });
+  }
+  /** The person doesn't want to wait for it. */
+  unweighed(id: string) {
+    const s = this.get(id);
+    if (!s.weighed?.busy) return;
+    this.weighing.delete(id);
+    this.set(id, { weighed: { big: s.weighed.big, small: [], failed: true } });
+  }
+  choose(id: string, choice: string, answer: string | null) {
+    const s = this.get(id), b = s.weighed?.big.find((x) => x.id === choice);
+    if (s.path || s.doing) throw Error('The project is made already. You can look at this choice again under Architecture.');
+    if (!b) throw Error('This choice isn’t there anymore.');
+    const picked = typeof answer === 'string' ? answer.replace(/\s+/g, ' ').trim() : '';
+    if (picked.length > 1000) throw Error('That is more than fits here. Say it shorter.');
+    const { picked: old, ...open } = b, key = `${id} ${choice}`, next: BigChoice = picked ? { ...open, picked } : open;
+    // taken back and given again is one change
+    const was = old === undefined ? this.taken.get(key) : choseOf(b);
+    if (picked) { this.taken.delete(key); if (was !== undefined && was !== choseOf(next)) this.did(id, { kind: 'choice', about: b.about, text: choseOf(next), was }); } else if (was !== undefined) this.taken.set(key, was);
+    this.set(id, { weighed: { ...s.weighed!, big: s.weighed!.big.map((x) => (x.id === choice ? next : x)) } });
   }
 
   /** Notes something with what was said earlier. */
@@ -355,6 +412,7 @@ export class Starts {
       const words = longer(s.words);
       this.did(id, { kind: 'words', text: more });
       this.set(id, { words });
+      this.reweigh(id);
       // ideas for what it does first came from the old words
       if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
       return;
@@ -386,6 +444,8 @@ export class Starts {
     const s = this.get(id);
     if (s.path) return;
     if (nextQuestion(s)) throw Error('Answer the questions first.');
+    if (nextBig(s)) throw Error('Answer the big choice first.');
+    this.unweighed(id);
     await this.busy(id, 'Making the project', async () => {
       this.set(id, { name: String(name).replace(/\s+/g, ' ').trim().slice(0, 40) });
       const path = await this.tools.maker.make(this.get(id), parent);
@@ -439,7 +499,7 @@ export class Starts {
     return this.once(`cards ${id}`, async () => {
       const s = this.get(id);
       if (s.cards?.length) return;
-      const found = await this.tools.think.cards(productPage(s)).catch(() => []);
+      const found = await this.tools.think.cards(productPage(s) + choicesPart(s, '')).catch(() => []);
       if (this.all.some((x) => x.id === id)) this.set(id, { cards: found.length ? found : plainCards(s) });
     });
   }

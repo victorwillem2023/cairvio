@@ -28,7 +28,7 @@ Run `/shape <n>` first when the card has no *Pitch* comment and either `npm run 
   - Launch two read-only subagents in parallel (**smallest change** vs **end state**, ≤ 30 lines each), compare them on touched files, rules moved, code deleted vs added, reversibility, and rework risk, then pick or combine and note the rejected option.
 - **Only when applicable:**
   - Phone surfaces (`npm run surfaces`): state what the phone shows alongside desktop (`views` in `workflow/config/rules.json`).
-  - Hard-to-undo platform/boundary choices: suggest `/arch` first.
+  - A choice that is hard to undo, or one the card goes against (`npm run arch -- --choices`): ask it before the plan; `/arch` for a big one.
   - AI features: ask plain code vs AI (`workflow/guides/AI-AGENTS.md`, `workflow/guides/AI-SECURITY.md`).
   - Sensitive files (`sensitive.paths`): cite authoritative sources (`workflow/guides/SENSITIVE.md`).
   - Prerequisite refactor too large for this card: propose a separate refactor card linked with `--depends`.

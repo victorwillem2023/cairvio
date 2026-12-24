@@ -22,7 +22,7 @@ import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
-import { askHealth, STARTS, worse } from '../engine/health';
+import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
 import { AGENTS } from '../shared/agents';
 import { isNewer, Locals, newerAgents, seeker } from './agents';
@@ -80,6 +80,7 @@ import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
+import { choicesHint, chosenIn, lookAgain, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
@@ -282,7 +283,7 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
   wanted: wantedTools(wantedShelf, home),
   likes: likesTools(likes),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
@@ -642,6 +643,7 @@ async function reviews(project: string): Promise<Advised[]> {
   found.catch(() => measured.delete(project));
   return found;
 }
+const linesOf = (project: string, path: string) => git(project, ['show', `HEAD:${path}`]).then((t) => t.split('\n').filter((l) => l.trim()).length, () => 0);
 /** One at a time, and never one that was set aside and isn't clearly worse since. */
 async function nextReview(project: string): Promise<Advised | null> {
   const a = (await reviews(project)).find((r) => worse(r, store.aside(project, r.id)));
@@ -653,13 +655,29 @@ async function nextReview(project: string): Promise<Advised | null> {
   if (a.do !== 'review-part') return a;
   const near = await around(project, a.id).catch(() => null);
   const name = near?.name ?? (a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id);
-  return { ...a, title: a.kind === 'busy' ? `${name} is outgrowing its design` : `${name} keeps causing extra work`, ...(near ? { around: near } : {}) };
+  const rebuild = rebuildOf(a, near ? await linesOf(project, a.id) : 0, (near?.usedBy ?? []).reduce((n, u) => n + u.files.length, 0));
+  return { ...a, title: a.kind === 'busy' ? `${name} is outgrowing its design` : `${name} keeps causing extra work`, ...(near ? { around: near } : {}), ...(rebuild ? { rebuild } : {}) };
 }
 handle('review-next', nextReview);
 handle('review-later', async (project: string, id: string) => {
   const a = (await reviews(project)).find((r) => r.id === id);
   if (a) store.setAside(project, id, a);
   return nextReview(project);
+});
+handle('review-card', async (project: string, id: string) => {
+  const a = await nextReview(project);
+  if (a?.id !== id || !a.rebuild) throw Error('This is not up to date anymore. Open “What’s next” again.');
+  const card = rebuildCard(a.around?.name ?? a.id, a);
+  // on GitHub others see it, so an agent adds it where the person can follow that
+  if (boardRepo(project) || !ownBoard(project)) {
+    const session = start(project, `/idea ${card.body}`, null, `Add a card: ${card.title}`);
+    store.setAside(project, id, a);
+    return { session };
+  }
+  await addCard(mayChange(project), program, { ...card, kind: 'feature' });
+  advising.clear();
+  store.setAside(project, id, a);
+  return { next: await nextReview(project), cards: await listCards(project, program) };
 });
 handle('review-draw', async (project: string, id: string) => {
   const words = toDraw((await reviews(project)).find((r) => r.id === id) ?? ({} as Advised));
@@ -674,7 +692,7 @@ handle('review-start', async (project: string, id: string, other?: boolean): Pro
   const own = begunBy(a, other === true);
   const words = own?.words ?? STARTS[a.do as keyof typeof STARTS];
   const name = a.do === 'review-part' && a.id.includes('/') ? nameOf(a.id, await namesIn(project)) : a.id;
-  const started = start(project, words, null, own ? own.title : MENU_TITLES[a.do] ?? (a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : a.do === 'one-home' ? 'Make two pieces one' : 'Bring the map back'), (session) => {
+  const started = start(project, words, null, own ? own.title : MENU_TITLES[a.do] ?? (a.do === 'review-part' ? `Review the design: ${name}` : a.do === 'review-map' ? 'Review the architecture' : a.do === 'first-map' ? 'Agree on the shape of the app' : a.do === 'one-home' ? 'Make two pieces one' : 'Bring the map back'), (session) => {
     if (!own && a.do !== 'review-part' && a.do !== 'one-home' && !a.spots) return words;
     const folder = join(notes, session);
     mkdirSync(folder, { recursive: true });
@@ -1026,8 +1044,17 @@ handle('promise-code', async (id: string, where: string) => {
   return codeAt((s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project, String(where), ['--cached', '--others', '--exclude-standard']);
 });
 handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
+handle('choices', (project: string) => chosenIn(known(project)));
+handle('choices-look', (project: string, about?: string) => {
+  if (about === undefined) return start(project, WRITE_DOWN, null, 'Write down the big choices');
+  const one = chosenIn(known(project)).big.find((c) => c.about === about);
+  if (!one) throw Error('This choice isn’t on the page anymore.');
+  return start(project, lookAgain(one.about), null, `Look again: ${one.about}`);
+});
 handle('starting', () => starts.list());
 handle('starting-begin', (words: string) => starts.begin(words));
+handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
+handle('starting-unweighed', (id: string) => starts.unweighed(id));
 handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
 /** Beside the project the person worked on last, unless they choose another folder. */
 const newIn = () => store.newIn ?? (store.projects[0] ? dirname(store.projects[0].path) : app.getPath('documents'));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { Advised, Project } from '../shared/types';
+import type { Advised, CardList, Project } from '../shared/types';
 import { Icon } from './Icon';
+import './choices.css';
 import { MenuPicture } from './Inside';
 import { said } from './Studio';
 import { Facts, Web } from './Shape';
@@ -9,7 +10,7 @@ import { Picture, wordsOf } from './Suggested';
 const { cairvio } = window;
 
 /** One review at a time, on top of the board: only when Cairvio's own numbers ask for it, and quiet once you said "not now". */
-export function ReviewAdvice({ project, onOpen, onPage, onDrawing }: { project: Project; onOpen: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void }) {
+export function ReviewAdvice({ project, onOpen, onPage, onDrawing, onCards }: { project: Project; onOpen: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onCards: (cards: CardList) => void }) {
   const [a, setA] = useState<Advised | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -31,9 +32,11 @@ export function ReviewAdvice({ project, onOpen, onPage, onDrawing }: { project: 
       {open && <><div className="words">
         <Facts facts={a.facts} />
         <p className="soft">{a.why}</p>
+        {a.rebuild && <dl className="again-or-not"><div><dt>Leave it</dt><dd>{a.rebuild.leave}</dd></div><div><dt>Build it again</dt><dd>{a.rebuild.takes}. What it does stays the same, and that is checked.</dd></div></dl>}
         <div className="choices">
-          <button className="button main" disabled={busy} onClick={() => begin()}>{own?.go ?? { 'find-map': 'Bring it back', 'review-map': 'Review the architecture', 'review-part': 'Review its design', 'one-home': 'Make them one', decide: 'Decide in a terminal', split: '', product: '', screens: '', 'debug-menu': 'Show me a plan', 'agent-menu': 'Show me a plan' }[a.do]}</button>
+          <button className="button main" disabled={busy} onClick={() => begin()}>{own?.go ?? { 'find-map': 'Bring it back', 'review-map': 'Review the architecture', 'first-map': 'Choose a shape with me', 'review-part': 'Review its design', 'one-home': 'Make them one', decide: 'Decide in a terminal', split: '', product: '', screens: '', 'debug-menu': 'Show me a plan', 'agent-menu': 'Show me a plan' }[a.do]}</button>
           {own?.also && <button className="button" disabled={busy} onClick={() => (own.draws ? act(async () => onDrawing(await cairvio.review.draw(project.path, a.id))) : begin(true))}>{own.also}</button>}
+          {a.rebuild && <button className="button" disabled={busy} title="A normal card. Nothing is built before you start it" onClick={() => act(async () => { const r = await cairvio.review.card(project.path, a.id); if ('session' in r) { onOpen(r.session); return; } onCards(r.cards); setA(r.next); setOpen(false); })}>Make rebuilding it a card</button>}
           {page && <button className="button" onClick={() => onPage(page)}>Read it first</button>}
           <button className="button quiet" disabled={busy} title={a.do === 'decide' ? 'It comes back tomorrow' : a.kind === 'menu' ? 'It stays away' : 'It comes back when it gets clearly worse'} onClick={() => act(async () => { setA(await cairvio.review.later(project.path, a.id)); setOpen(false); })}>Not now</button>
         </div>

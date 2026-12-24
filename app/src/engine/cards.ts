@@ -76,17 +76,17 @@ export function ownCards(said: string): Card[] {
 
 const TITLE = 120;
 /** Puts a card on the board on this computer. What the person typed is one argument, and never one that starts an option. */
-export async function addCard(project: string, program: string, { title, kind }: NewCard): Promise<void> {
+export async function addCard(project: string, program: string, { title, kind, body }: NewCard & { body?: string }): Promise<void> {
   const words = title.replace(/\s+/g, ' ').trim().replace(/^-+\s*/, '');
   if (!words) throw Error('Say what the card is about.');
   if (!cardsHere(project)) throw Error('The cards of this project are on GitHub.');
   const labelled = ['--label', kind === 'bug' ? 'bug' : 'feature'];
-  if (words.length <= TITLE) { await board(project, program, ['--add', words, ...labelled]); return; }
+  if (words.length <= TITLE && !body) { await board(project, program, ['--add', words, ...labelled]); return; }
   // a long one gets a short title, and all of it stands in the card
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-card-'));
   try {
-    writeFileSync(join(dir, 'card.md'), title.trim());
-    await board(project, program, ['--add', `${words.slice(0, TITLE - 1).replace(/\s+\S*$/, '')}…`, ...labelled, '--body-file', join(dir, 'card.md')]);
+    writeFileSync(join(dir, 'card.md'), body ?? title.trim());
+    await board(project, program, ['--add', words.length <= TITLE ? words : `${words.slice(0, TITLE - 1).replace(/\s+\S*$/, '')}…`, ...labelled, '--body-file', join(dir, 'card.md')]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

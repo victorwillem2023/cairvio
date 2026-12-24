@@ -1,4 +1,6 @@
 import type { Advised, Drifted, Heed, Spot } from '../shared/types';
+import { git } from './changes';
+import { isApp } from './shape';
 import { MENU_STARTS } from './menus';
 import { runNode } from './computer';
 
@@ -70,8 +72,10 @@ export const worse = (now: { kind: string; weight: number }, then: { kind: strin
   !then || then.kind !== now.kind || now.weight >= Math.max(then.weight * 1.5, then.weight + 2) || (now.kind === 'waiting' && time - (then.at ?? 0) >= DAY);
 
 const BUSY = 20;
+/** From so many code files an app without an agreed shape gets the advice to make one, the same as in Cairvio's own list. */
+const GROWN = 30;
 /** What deserves a review of its design now, most important first. */
-export function advise(said: { health: string; fit: string; proposals: string; drift: string }): Advised[] {
+export function advise(said: { health: string; fit: string; proposals: string; drift: string; files?: number }): Advised[] {
   const out: Advised[] = [];
   const own = [...said.proposals.matchAll(/^(\d+) (approved|waiting|declined)\s+(.+)$/gm)];
   const approved = own.filter((p) => p[2] === 'approved').length;
@@ -81,6 +85,14 @@ export function advise(said: { health: string; fit: string; proposals: string; d
       id: 'map', do: 'find-map', kind: 'lost', weight: approved, title: 'Cairvio lost the map of your app',
       facts: [`You approved ${approved === 1 ? 'a change' : `${approved} changes`} to it`, 'New code isn’t checked against it', ...(blind ? ['It can’t find your style either'] : [])],
       why: 'Until it is back, code can end up in the wrong place without a warning. It looks for where the map went and shows you a plan first.',
+    });
+  }
+  // a small app needs no agreed shape, and one that waits for an answer is asked about below
+  if (/no module map yet/.test(said.fit) && !own.some((p) => p[2] !== 'declined') && (said.files ?? 0) >= GROWN) {
+    out.push({
+      id: 'first-map', do: 'first-map', kind: 'grown', weight: said.files!, title: 'Your app is big enough to agree on its shape',
+      facts: [`${said.files} files of code`, 'No agreed shape yet'],
+      why: 'Without one, nothing warns when new code lands in the wrong place, and moving it gets harder with every card. You see two or three shapes in plain words with an advice, you choose, and nothing moves before that.',
     });
   }
   for (const [, n, state, title] of own) {
@@ -108,6 +120,7 @@ export const STARTS: Record<Exclude<Advised['do'], 'decide' | 'split' | 'product
   ...MENU_STARTS,
   'find-map': '/work Cairvio can’t find the map of my app’s modules anymore. Find out where it went, and show me a plan to put it back.',
   'review-map': '/arch design',
+  'first-map': '/arch design My app has no agreed shape yet. Draw the shapes you propose in everyday words, with your advice, and let me choose. Follow the big choices in docs/ARCHITECTURE.md, and tell me when one of them no longer fits.',
   'one-home': '/work Two pieces of my code do the same job. Look at both, and show me a plan to make them one that keeps everything working the same.',
   'review-part': '/anatomy This part keeps asking for work. Draw me how it is built now and how it could be, and let me choose.',
 };
@@ -118,6 +131,38 @@ export async function askHealth(project: string, program: string): Promise<Advis
     runNode([program, ...args], { cwd: project, maxBuffer: 16 << 20, timeout: 120_000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure your code.')) : done(out)));
   });
   // A project without a map or a style has nothing to say about those, so only the measuring itself has to work.
+  const files = await git(project, ['ls-files', '-z']).then((s) => s.split('\0').filter((f) => f && isApp(f)).length, () => 0);
   const [health, fit, proposals, drift] = await Promise.all([ask('health', '--hotspots', '--offline'), ...[['arch', '--fit'], ['arch', '--proposals'], ['drift']].map((a) => ask(...a).catch(() => ''))]) as [string, string, string, string];
-  return advise({ health, fit, proposals, drift });
+  return advise({ health, fit, proposals, drift, files });
+}
+
+/** What it costs to leave a part that keeps causing work, and what building it again takes. Only from what was counted: `lines` of it, and how many parts use it. */
+export function rebuildOf(a: Pick<Advised, 'do' | 'kind' | 'weight' | 'facts'>, lines: number, users: number): NonNullable<Advised['rebuild']> | null {
+  if (a.do !== 'review-part' || a.kind !== 'again' || a.weight < 3) return null;
+  const counted = (test: RegExp) => a.facts.map((f) => test.exec(f)).find(Boolean);
+  const often = counted(/^(\d+) fixes in (\d+) days$/);
+  // fixes are counted for a whole area, and that is no file with a size
+  if (!lines && !often) return null;
+  const size = lines > 600 || users > 8 ? 'A large card' : lines > 200 || users > 3 ? 'A medium card' : 'A small card';
+  return {
+    leave: often ? `If it goes on like this, about ${often[1]} more repairs in the next ${often[2]} days` : counted(/^Came back in /) ? 'If it goes on like this, new work here keeps coming back for repairs' : 'If it goes on like this, it keeps getting in the way of new work',
+    takes: !lines ? 'Not measured yet, so the card starts with finding that out' : `${size}: ${lines} lines, used by ${users === 1 ? '1 other part' : `${users} other parts`}`,
+  };
+}
+/** The card a yes makes. It changes how the part is built and nothing it does. */
+export function rebuildCard(part: string, a: Pick<Advised, 'id' | 'facts' | 'rebuild'>) {
+  const name = part.replace(/^The /, 'the ');
+  return {
+    title: `Rebuild ${name}, and keep what it does the same`,
+    body: `Rebuild ${name}, and keep what it does the same.
+
+Why: ${a.facts.join('. ')}. ${a.rebuild!.leave}.
+What it takes: ${a.rebuild!.takes}.
+Where: \`${a.id}\`
+
+- First pin what it does now: tests with real input that pass on the old code. They stay the same during the rebuild.
+- Then look at how it is built now and how it could be, and show the owner that plan before building. When it turns out to need no rebuild, say so and stop.
+- Build it again in small steps, and remove the old one at the end.
+- At the hand-over, show the same input through the old and the new, side by side. Every difference is a fault, unless the owner asked for it.`,
+  };
 }

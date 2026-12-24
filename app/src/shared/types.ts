@@ -280,8 +280,8 @@ export interface Leg { session: string; repo: string; name: string; before?: str
 /** A review Cairvio's numbers ask for. */
 export interface Advised {
   id: string;
-  do: 'find-map' | 'review-map' | 'review-part' | 'one-home' | 'decide' | 'split' | 'product' | 'screens' | 'debug-menu' | 'agent-menu';
-  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent' | 'twin' | 'part' | 'alike' | 'full' | 'menu';
+  do: 'find-map' | 'review-map' | 'review-part' | 'one-home' | 'decide' | 'split' | 'product' | 'screens' | 'debug-menu' | 'agent-menu' | 'first-map';
+  kind: Spot['kind'] | 'lost' | 'waiting' | 'bent' | 'twin' | 'part' | 'alike' | 'full' | 'menu' | 'grown';
   weight: number;
   title: string;
   facts: string[];
@@ -290,6 +290,8 @@ export interface Advised {
   /** The page to read before deciding. */
   page?: string;
   around?: Around;
+  /** What it costs to leave this part as it is, and what building it again takes. */
+  rebuild?: { leave: string; takes: string };
   /** The places it is about, for the agent. */
   spots?: string[];
   /** A part that could leave the app. `other`: the project of the person that holds it too; `door`: the app has to reach it one way first. */
@@ -432,13 +434,24 @@ export interface Service { value: string; name: string; newPage: string; address
 export interface CodePlace { address?: string; cards: 'cairvio' | 'github' }
 /** The same as it is now. `cards`: null when nobody chose yet. */
 export interface PlaceNow { code: { value: string; name: string; address?: string }; cards: CodePlace['cards'] | null }
+/** A choice about how the app is built that is hard to undo. `ways`: the advice stands first; `parts`: a small drawing, as names in a row. `picked`: the label of a way, the person's own words, or `unsure`. */
+export interface BigChoice {
+  id: string; about: string; ask: string; why: string;
+  ways: { label: string; means: string; parts: string[] }[];
+  because: string; again: string; undo: string;
+  picked?: string;
+}
+/** The choices Cairvio looked for in a new project. `small`: what it chose itself. `failed`: it couldn't look. */
+export interface Weighed { big: BigChoice[]; small: { about: string; chose: string }[]; busy?: true; failed?: true }
+/** The choices on the page of a project. */
+export interface Chosen { big: { about: string; chose: string; why: string; instead: string[]; again: string; undo: string; by: string }[]; small: { about: string; chose: string }[] }
 /** Something the person said or did in the start of a project. `round`: what was drawn for it. */
 export interface Did {
   id: string;
   at: number;
-  kind: 'words' | 'answer' | 'brief' | 'asked' | 'others' | 'picked' | 'yes';
+  kind: 'words' | 'answer' | 'brief' | 'choice' | 'unfit' | 'asked' | 'others' | 'picked' | 'yes';
   text: string;
-  /** The question or the line of the brief it changed, and what stood there. */
+  /** The question, the big choice or the line of the brief it changed, and what stood there. */
   about?: string;
   was?: string;
   round?: string;
@@ -459,6 +472,8 @@ export interface Start {
   brief?: Brief;
   /** The key of a choice, `unsure`, or for the last question the words of the choice itself. */
   answers: Partial<Record<About, string>>;
+  /** The choices that are hard to undo, looked for once the questions are answered. */
+  weighed?: Weighed;
   /** Where the project is, once it is made. */
   path?: string;
   /** The drawing with the looks in it. */
@@ -964,6 +979,8 @@ export interface Api {
     next(project: string): Promise<Advised | null>;
     /** Starts it: a new session, or a terminal when only the person may decide. `other`: the second thing a card about a part offers. */
     start(project: string, id: string, other?: boolean): Promise<string | null>;
+    /** Puts building that part again with the cards. Gives the next review, if any, and the cards as they are now. With cards on GitHub an agent adds it, in the session it gives. */
+    card(project: string, id: string): Promise<{ next: Advised | null; cards: CardList } | { session: string }>;
     /** Has the Studio draw other ways for it, and gives the drawing. */
     draw(project: string, id: string): Promise<string>;
     /** Quiet until it gets clearly worse. */
@@ -1098,11 +1115,21 @@ export interface Api {
     taste(id: string, version: string): Promise<string>;
     onChange(cb: (d: Drawing) => void): () => void;
   };
+  choices: {
+    /** The big and small choices on the page of a project. */
+    of(project: string): Promise<Chosen>;
+    /** Starts a session that writes them down, or with a name one that looks at that choice again. */
+    look(project: string, about?: string): Promise<string>;
+  };
   starting: {
     list(): Promise<Start[]>;
     begin(words: string): Promise<string>;
     /** `null` takes the answer back. */
     answer(id: string, q: About, answer: string | null): Promise<void>;
+    /** Answers a big choice: a way, own words or `unsure`. `null` takes it back. */
+    choose(id: string, choice: string, answer: string | null): Promise<void>;
+    /** Goes on without looking for big choices. */
+    unweighed(id: string): Promise<void>;
     /** The folder new projects go in. `pick`: the person chooses another one. */
     where(pick: boolean): Promise<string>;
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */

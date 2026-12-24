@@ -181,6 +181,12 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
   const planned = !!start?.cards && (!list?.ok || (!!list.here && start.cards.some((c) => !sessions.find((s) => s.id === c.session)?.stages.includes('commit'))));
   const { goal, places } = advice ?? {};
 
+  /** The cards of one part are different now, and with that maybe what comes first. */
+  const take = (l: CardList, to: string) => {
+    slide(() => setKnown((k) => { const now = group ? k.parts?.map((p) => (p.part.path === to ? { ...p, list: l } : p)) : undefined; return { ...k, list: now ? sum(now) : l, parts: now }; }));
+    const nth = ++order.current;
+    void cairvio.advice(top).then((a) => { if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: a }))); });
+  };
   return (
     <main className="main">
       <header className="top">
@@ -198,7 +204,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
           {whyNot && <p className="notice" role="alert">{whyNot}</p>}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
-          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} />}
+          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
           {!words && <PackageNews project={project.path} onOpen={onOpen} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
@@ -238,9 +244,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
         const part = parts?.find((p) => p.part.path === to)?.part;
         if (group && part && to !== project.path) await cairvio.linked.open(project.path, part.repo, top);
         const l = await cairvio.addCard(to, card);
-        slide(() => setKnown((k) => { const now = group ? k.parts?.map((p) => (p.part.path === to ? { ...p, list: l } : p)) : undefined; return { ...k, list: now ? sum(now) : l, parts: now }; }));
-        const nth = ++order.current;
-        void cairvio.advice(top).then((a) => { if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: a }))); });
+        take(l, to);
       }} />}
       {first && <TryCard project={first.part?.path ?? project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">

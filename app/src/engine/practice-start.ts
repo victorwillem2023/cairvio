@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { folderFor } from '../shared/starting';
+import { toFound } from './choices';
 import { architecturePage, productPage, type Maker, type Thinker } from './starting';
 
 /** Settings of an agent with Cairvio's stop points in them. */
@@ -18,6 +19,21 @@ export function practiceThinker(pace = 1500): Thinker {
         { label: 'Make a shopping list', part: 'List maker', does: 'what to buy, and how much' },
         { label: 'Show who cooks tonight', part: 'Cooking turns', does: 'everyone gets a turn' },
       ] };
+    },
+    async weigh(_about, _madeAs, settled) {
+      await rest();
+      return toFound({ gone: [], small: [
+        { about: 'Which day a week starts', chose: 'Monday, because the plan is about school and work days.' },
+        { about: 'Old weeks', chose: 'They stay, so you can pick a meal again.' },
+      ], big: settled.length ? [] : [{
+        about: 'How a meal is kept', ask: 'Is a meal just a name, or a recipe with its ingredients?', why: 'Every week and every list is built on it, so changing it later means going through all your meals again.',
+        ways: [
+          { label: 'A recipe with ingredients', means: 'The shopping list can write itself. Adding a new meal takes a minute longer.', parts: ['Recipe', 'Week', 'Shopping list'] },
+          { label: 'Only a name', means: 'You fill a week in seconds. You write the shopping list yourself.', parts: ['Name', 'Week'] },
+          { label: 'A link to a recipe site', means: 'Nothing to type over. A meal is gone when that site removes it.', parts: ['Recipe site', 'Link', 'Week'] },
+        ],
+        because: 'You also want a shopping list, and that needs to know what is in a meal.', again: 'Most meals in the plan have no ingredients.', undo: 'Going through every meal you saved, one by one.',
+      }] });
     },
     async cards() {
       await rest();

@@ -152,7 +152,7 @@ test('ideas that come in after the project is made change nothing in it', async 
 });
 
 test('without Claude the person says it in their own words, and still gets cards', async () => {
-  const { all, dir } = starts({ think: { wishes: async () => { throw Error('offline'); }, cards: async () => { throw Error('offline'); } } });
+  const { all, dir } = starts({ think: { wishes: async () => { throw Error('offline'); }, weigh: async () => { throw Error('offline'); }, cards: async () => { throw Error('offline'); } } });
   const id = all.begin('An app for dinners');
   await vi.waitFor(() => expect(all.get(id).wishes).toEqual([]));
   for (const [q, a] of Object.entries({ who: 'me', where: 'unsure', offline: 'unsure', first: 'Write down what we eat' })) all.answer(id, q as 'who', a);

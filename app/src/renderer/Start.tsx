@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Project, Start as Started, Taste, Version } from '../shared/types';
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
+import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
 import { BriefLines } from './Brief';
 import { complete, placeFrom, START } from '../shared/places';
+import { AskBig, BigGiven } from './Choices';
 import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
@@ -23,7 +25,7 @@ export function Begin({ onBegun }: { onBegun: (id: string) => void }) {
       <div className="scroll"><div className="column"><section className="begin">
         <h2>What do you want to make?</h2>
         <Composer focus placeholder="I want an app that plans our dinners for the week" onSend={(t) => { cairvio.starting.begin(t).then(onBegun, (e) => setWhy(said(e))); }} />
-        <p className="soft">{why || 'One sentence is enough. Four short questions follow, and nothing is made until you say yes.'}</p>
+        <p className="soft">{why || 'One sentence is enough. Four short questions follow, and a choice that is hard to undo when there is one. Nothing is made until you say yes.'}</p>
       </section></div></div>
     </main>
   );
@@ -84,6 +86,10 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
     const off = cairvio.studio.onChange((x) => { if (x.id === s.drawing) setDrawing(x); });
     return () => { here = false; off(); };
   }, [s.path, s.drawing]);
+  // the last step goes away for a moment when something is added to the idea, and what was filled in there stays
+  const [place, setPlace] = useState(START);
+  const [name, setName] = useState(s.name);
+  useEffect(() => { if (s.name) setName((n) => n || s.name); }, [s.name]);
   const [closer, setCloser] = useState<string | null>(null);
   /** The looks stand here by day or by night, as they were last seen up close: a colour changed by night shows only then. */
   const [night, setNight] = useState(() => localStorage.getItem(`night:${s.id}`) === 'yes');
@@ -92,6 +98,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
 
   const asked = nextQuestion(s);
+  const big = nextBig(s), weighing = isWeighing(s);
   const pieces = piecesOf(s);
   const look = d ? chosen(s, d) : undefined;
   // three others of one look stay with that look, up close
@@ -100,7 +107,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const story = storyOf(s, d);
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
-  const at = [Object.keys(s.answers).length, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
+  const at = [Object.keys(s.answers).length, weighing, big?.id, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
   const open = (version: string) => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; setCloser(version); };
   useEffect(() => {
     if (closer) return;
@@ -122,7 +129,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
       <div className="scroll" ref={scroller}><div className="column birth">
         {wordsOf(s).map((w, i) => <div key={i} className="you"><p>{w}</p></div>)}
         <ol>
-          <Moment icon="talk" title="A few questions first" side="About you and the app, never about technology">
+          <Moment icon="talk" title="A few questions first" side="About you and the app">
             {Object.keys(s.answers).length > 0 && (
               <ul className="given">{QUESTIONS.filter((q) => s.answers[q.id] !== undefined).map((q) => (
                 <li key={q.id}><span className="soft">{q.ask}</span><strong>{q.id === 'first' && s.answers.first === UNSURE ? `Not sure yet, so: ${firstOf(s)}` : saidTo(s, q.id)}</strong>{!s.path && <button className="link" disabled={!!s.doing} aria-label={`Change: ${q.ask}`} onClick={() => run(cairvio.starting.answer(s.id, q.id, null))}>Change</button>}</li>
@@ -132,6 +139,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
           </Moment>
           {s.brief && <Moment icon="light" title="In short" side={s.path ? 'Kept in your docs' : 'Press a line that isn’t right'}><div className="frame"><BriefLines brief={s.brief} onChange={s.path || s.doing ? undefined : (to) => cairvio.starting.brief(s.id, to)} /></div><Changed list={briefChanged(s)} /></Moment>}
           {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
+          {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
           {s.path && story.map((b) => {
             if (b.kind === 'said') return <li key={b.id} className="asked-for"><div className="you"><p>{b.text}</p></div>{b.lost && <span className="soft">{b.lost}</span>}</li>;
             if (b.kind === 'did') return <Quiet key={b.id} text={b.text} onOpen={b.open && !s.taste ? () => open(b.open!) : undefined} />;
@@ -174,12 +182,14 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
         {(why || s.why || (d?.state === 'stopped' && d.why)) && <p className="notice" role="status">{why || s.why || d?.why}</p>}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
-          : !s.path ? <Make s={s} onMake={(name, place) => run(cairvio.starting.make(s.id, name, place))} />
+          : weighing ? <p className="thinking soft"><span className="spin" /><span className="grow">Looking for choices that are hard to undo later</span><button className="button" onClick={() => run(cairvio.starting.unweighed(s.id))}>Skip this</button></p>
+          : big && !s.path ? <AskBig key={big.id} s={s} b={big} onAnswer={(a) => run(cairvio.starting.choose(s.id, big.id, a))} />
+          : !s.path ? <Make s={s} place={place} setPlace={setPlace} name={name} setName={setName} onMake={(as, at) => run(cairvio.starting.make(s.id, as, at))} />
           : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes a few minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Draw three looks</button>}</div>}
-        {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && <Along s={s} />}
+        {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && !(big && !s.path) && <Along s={s} />}
       </div></footer>
     </main>
   );
@@ -198,11 +208,8 @@ function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; on
   );
 }
 
-function Make({ s, onMake }: { s: Started; onMake: (name: string, place: Where) => void }) {
+function Make({ s, place, setPlace, name, setName, onMake }: { s: Started; place: typeof START; setPlace: (p: typeof START) => void; name: string; setName: (n: string) => void; onMake: (name: string, place: Where) => void }) {
   const services = useServices();
-  const [place, setPlace] = useState(START);
-  const [name, setName] = useState(s.name);
-  useEffect(() => { if (s.name) setName((n) => n || s.name); }, [s.name]);
   const [parent, setParent] = useState('');
   useEffect(() => { void cairvio.starting.where(false).then(setParent); }, []);
   const folder = folderFor(name);

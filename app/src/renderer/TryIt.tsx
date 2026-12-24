@@ -36,7 +36,7 @@ export function TryIt({ session, trying: { tests, now }, promises = [], first, o
             <State test={t} busy={now?.test === i} /><span>{t.name}{shows(t, promises)}</span>{t.run && <Icon name="down" size={14} />}
           </button>
           {now?.test === i && <Steps test={t} at={now.step} />}
-          {!now && shown === i && t.run && <Film session={session} n={i} test={t} run={t.run} />}
+          {!now && shown === i && t.run && <Film session={session} n={i} test={t} run={t.run} onAgain={() => watch([i])} />}
         </li>
       ))}</ul>}
     </div>
@@ -60,7 +60,7 @@ const Steps = ({ test, at }: { test: TryTest; at: number }) => (
 );
 
 /** The pictures of a test, one per step, with a slider through them. */
-export function Film({ session, n, test, run, fixable = true }: { session: string; n: number; test: TryTest; run: TryRun; fixable?: boolean }) {
+export function Film({ session, n, test, run, fixable = true, onAgain }: { session: string; n: number; test: TryTest; run: TryRun; fixable?: boolean; onAgain?: (() => void) | undefined }) {
   const last = Math.max(0, run.steps - 1);
   const [pictures, setPictures] = useState<string[] | null>(null);
   const [at, setAt] = useState(run.state === 'good' ? 0 : last);
@@ -73,16 +73,19 @@ export function Film({ session, n, test, run, fixable = true }: { session: strin
   }, [playing, at, last]);
   const step = test.steps[at];
   const failed = run.state !== 'good' && at === last;
-  if (!run.steps || !step) return <p className="ended soft">{run.why ?? 'It didn’t start.'}</p>;
+  const again = run.state === 'stuck' && onAgain && <div className="ended"><button className="button" onClick={onAgain}><Icon name="reload" size={14} />Try again</button></div>;
+  if (!run.steps || !step) return <><p className="ended soft">{run.why ?? 'It didn’t start.'}</p>{again}</>;
   return (
     <div className="film">
       {pictures?.[at] ? <img src={pictures[at]} alt={step.say} /> : <div className="none">{pictures && <span className="dim">There is no picture of this step.</span>}</div>}
       <p className={failed ? 'amber' : ''}><strong>{step.say}</strong>{failed && run.why && <span> {run.why}</span>}</p>
-      <div className="slide">
+      {last > 0 ? <div className="slide">
         <button className="tool" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && at === last) setAt(0); setPlaying(!playing); }}><Icon name={playing ? 'stop' : 'run'} /></button>
-        <input type="range" min={0} max={last} value={at} disabled={!last} aria-label="Step of the test" aria-valuetext={step.say} style={{ '--at': last ? at / last : 1 } as React.CSSProperties} onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }} />
+        <input type="range" min={0} max={last} value={at} aria-label="Step of the test" aria-valuetext={step.say} style={{ '--at': at / last } as React.CSSProperties} onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }} />
         <span className="dim">{at + 1} of {test.steps.length}</span>
-      </div>
+      </div> : run.state !== 'good' && test.steps.length > 1 && <p className="ended soft">It stopped at the first of {test.steps.length} steps, so there is only this picture.</p>}
+      {run.clean && <p className="ended soft">Your app remembered something from before that was in the way, so this was done in a fresh one.</p>}
+      {again}
       {run.state === 'bad' && (test.sent ? <p className="ended soft">Sent to the agent</p> : fixable && <div className="ended"><button className="button main" onClick={() => void cairvio.app.fixTry(session, n)}>Have it solved</button></div>)}
     </div>
   );

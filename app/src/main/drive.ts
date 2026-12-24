@@ -114,7 +114,7 @@ export async function drive(test: TryTest, d: Drive): Promise<TryRun> {
       }
       if (step.do !== 'press' || !found) await picture(i);
       if (signal.aborted) return stopped(i);
-      if (!right) return { state: proof ? 'bad' : 'stuck', steps: i + 1, why: step.do === 'gone' ? `“${step.on}” is still there.` : proof ? `“${step.on}” isn’t on the screen.` : `Cairvio couldn’t find “${step.on}”, or something lies over it.` };
+      if (!right) return { state: proof ? 'bad' : 'stuck', steps: i + 1, ...(proof ? {} : { missed: true as const }), why: step.do === 'gone' ? `“${step.on}” is still there.` : proof ? `“${step.on}” isn’t on the screen.` : `Cairvio couldn’t find “${step.on}”, or something lies over it.` };
     }
     const fault = d.faults().find((f) => !before.has(f));
     return fault ? { state: 'bad', steps: test.steps.length, why: `The page itself reported an error: ${fault.slice(0, 200)}` } : { state: 'good', steps: test.steps.length };

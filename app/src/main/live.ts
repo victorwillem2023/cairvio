@@ -305,6 +305,23 @@ export class LiveApp {
     catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; }
   }
 
+  /** Opens the app without what it remembers of the person, in the light, for as long as `work` takes. Then their own app is back where it was. */
+  async clean<T>(project: string, work: () => Promise<T>): Promise<T | null> {
+    const { url, notes, at } = this;
+    if (!this.view) return null;
+    await this.open(url, project, notes, true);
+    const page = this.web;
+    try {
+      if (!page) return null;
+      page.debugger.attach('1.3');
+      await page.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      return await work();
+    } catch { return null; } finally {
+      // the person can have closed it, or gone to another app, meanwhile
+      if (page && this.web === page) { await this.open(url, project, notes); if (at && at !== url) await this.web?.loadURL(at).catch(() => undefined); }
+    }
+  }
+
   /** What the person has in front of them, for the agent that works on it. `settled`: once a change that just came in is drawn. */
   async now(settled = false): Promise<{ url: string; title: string; errors: string[]; shot: Electron.NativeImage | null } | null> {
     const page = this.view?.webContents;

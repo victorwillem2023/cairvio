@@ -1,5 +1,5 @@
 import { keyOf } from '../shared/keys';
-import type { Promised, TryStep, TryTest } from '../shared/types';
+import type { Promised, TryRun, TryStep, TryTest } from '../shared/types';
 import { localAddress } from './live';
 import { DATA, fence, list, numbered, patchOf, readOnce, rows, words, type OneShot, type ReadWork } from './reader';
 
@@ -81,6 +81,15 @@ export function startOf(app: string, page: string): string {
   const at = localAddress(new URL(page, app).href);
   return at && new URL(at).origin === new URL(app).origin ? at : app;
 }
+
+/**
+ * A button that isn't there can be the app's memory: it was left in the dark, or a filter is still on. So such a test gets a second go
+ * in an app that remembers nothing. What went wrong (`bad`) stays wrong: there the app showed something else than it should.
+ */
+export const fromClean = (run: TryRun): boolean => run.state === 'stuck' && run.missed === true;
+
+/** Which of the two counts: the clean one only when it went well. An app that asks who you are shows something else there, and that is no fault of the change. */
+export const better = <T extends { run: TryRun }>(own: T, clean: T): T => (clean.run.state === 'good' ? clean : own);
 
 /** The tests for a changed piece of work: what went wrong before is tried again, so the person sees it was solved. */
 export const triedAgain = (tests: TryTest[]): TryTest[] | null =>

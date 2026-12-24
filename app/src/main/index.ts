@@ -58,7 +58,7 @@ import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
 import { practiceDrop } from '../engine/practice-spike';
-import { startOf, tester } from '../engine/trying';
+import { better, fromClean, startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
@@ -1588,12 +1588,22 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
       // the window is making room for the app
       for (let i = 0; i < 100 && !stop.signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
       const at = wanted === id && live?.shown ? live.opened : null;
-      const film = await films(id).start(filmOf(now.key, n));
-      const run = film.seen(at && live && !stop.signal.aborted ? await live.try(now.test, {
-        start: startOf(at, now.test.page), signal: stop.signal,
-        at: (step) => s.tryingAt({ test: n, step }),
-        shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
-      }) : { state: 'stuck', steps: 0, why: stop.signal.aborted ? String(stop.signal.reason) : 'Your app isn’t running.' });
+      const go = async () => {
+        const film = await films(id).start(filmOf(now.key, n));
+        return { film, run: film.seen(at && live && !stop.signal.aborted ? await live.try(now.test, {
+          start: startOf(at, now.test.page), signal: stop.signal,
+          at: (step) => s.tryingAt({ test: n, step }),
+          shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
+        }) : { state: 'stuck', steps: 0, why: stop.signal.aborted ? String(stop.signal.reason) : 'Your app isn’t running.' }) };
+      };
+      let took = await go();
+      const again = fromClean(took.run) && live ? await live.clean(s.info.project, go) : null;
+      if (again) {
+        const kept = better(took, again);
+        await (kept === again ? took : again).film.end(false);
+        took = kept === again ? { ...again, run: { ...again.run, clean: true } } : took;
+      }
+      const { film, run } = took;
       // the new film takes the place of the old one only when it has something to say
       const keep = s.keeps(now.key, n, run);
       s.tried(now.key, n, run);

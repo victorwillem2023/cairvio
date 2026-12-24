@@ -733,7 +733,7 @@ export interface Peek { title: string; picture: string }
 /** One thing Cairvio does in the app to try it. `on`: the words a person sees on it, or the name of a key; `text`: what gets filled in. */
 export interface TryStep { do: 'press' | 'fill' | 'key' | 'see' | 'gone'; on: string; text?: string; say: string }
 /** `bad`: the app didn't do what it should; `stuck`: Cairvio couldn't do a step, which says nothing about the app. */
-export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string }
+export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string; /** What a step works on wasn't on the screen. */ missed?: true; /** Done in an app that remembered nothing. */ clean?: true }
 /** Something a person would do in the app to see that the change works. `page`: where it starts. */
 export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true }
 /**

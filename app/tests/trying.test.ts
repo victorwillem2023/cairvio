@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { askedFor } from '../src/engine/intent';
-import { FIX_TRY, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
+import { better, FIX_TRY, fromClean, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
 import { verdict, type Known } from '../src/engine/verdict';
 import { withoutPointed, withWrong } from '../src/engine/pointed';
-import type { TryTest } from '../src/shared/types';
+import type { TryRun, TryTest } from '../src/shared/types';
 
 const see = { do: 'see', on: 'Five routes', text: '', say: 'There are five' };
 const one = (steps: unknown[], more = {}) => toTests({ points: [{ name: 'It works', page: '/', steps, ...more }] });
@@ -46,6 +46,18 @@ describe('the tests a person can watch', () => {
     const t: TryTest = { name: 'a', page: '/', steps: [{ do: 'see', on: 'x', say: 'x' }] };
     expect(triedAgain([{ ...t, run: { state: 'bad', steps: 1 }, sent: true }])).toEqual([t]);
     expect(triedAgain([{ ...t, run: { state: 'good', steps: 1 } }])).toBeNull();
+  });
+  it('gets a second go in a clean app only when something wasn’t there to press', () => {
+    expect(fromClean({ state: 'stuck', steps: 1, missed: true })).toBe(true);
+    expect(fromClean({ state: 'stuck', steps: 1, why: 'You stopped it.' })).toBe(false);
+    expect(fromClean({ state: 'bad', steps: 2 })).toBe(false);
+  });
+  it('counts the clean one only when it went well', () => {
+    const own = { run: { state: 'stuck', steps: 1 } as const }, on = (state: 'good' | 'bad' | 'stuck') => ({ run: { state, steps: 2 } });
+    const good = on('good');
+    expect(better<{ run: TryRun }>(own, good)).toBe(good);
+    expect(better<{ run: TryRun }>(own, on('bad'))).toBe(own);
+    expect(better<{ run: TryRun }>(own, on('stuck'))).toBe(own);
   });
   it('keeps the file out of the words the person said', () => { expect(withoutPointed(withWrong('Solve it', '/x/tried-1.json'))).toBe('Solve it'); });
 });

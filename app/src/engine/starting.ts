@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
-import { againPart } from './again';
+import { againPart, ownFits } from './again';
 import { ideaOf } from '../shared/scout';
 import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
@@ -501,7 +501,7 @@ export class Starts {
     await this.busy(id, 'Making a place for it', async () => {
       if (!this.get(id).path) {
         const { words, name } = this.get(id);
-        const [known, found] = await Promise.all([name || this.tools.think.wishes(words).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), this.ownFits(words)]);
+        const [known, found] = await Promise.all([name || this.tools.think.wishes(words).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), ownFits(this.tools.again?.fits, words)]);
         this.set(id, { wishes: [], name: freeName(known || nameFrom(words), quick.parent, id), ...(found.length ? { again: { settled: true, found } } : {}) });
         const path = await this.tools.maker.make(this.get(id), quick.parent);
         await this.tools.made(path);
@@ -511,17 +511,6 @@ export class Starts {
       const one = await this.tools.first.make(this.get(id), 1);
       this.setQuick(id, { versions: [one] });
     });
-  }
-  /**
-   * What their other projects have for a first version. Nobody is asked, so only what is plainly theirs and can be used as it is comes along:
-   * nothing with a licence of someone else, and nothing that hangs on much of its own project. When it takes long, the version starts without it.
-   */
-  private async ownFits(words: string): Promise<Again[]> {
-    const { again } = this.tools;
-    if (!again) return [];
-    let late: ReturnType<typeof setTimeout> | undefined;
-    const found = await Promise.race([again.fits(words).catch(() => []), new Promise<Again[]>((r) => { late = setTimeout(() => r([]), 45_000); })]).finally(() => clearTimeout(late));
-    return found.filter((a) => !a.licence && !a.loose).map((a) => ({ ...a, use: true }));
   }
   /** Another version from the same wish. The ones that are there stay as they are. */
   async another(id: string, asked: string): Promise<string> {
@@ -551,11 +540,19 @@ export class Starts {
     const one = this.versionOf(id, session), before = this.get(id).quick!.look;
     if (before?.busy && before.open && before.session === session) return;
     if (this.tools.first.busy(session)) throw Error(BUSY);
-    const { key, talked } = await this.keyOf(id, one);
+    const blank = { session, open: true, busy: true as const, keeps: [], extras: [], weak: [], advice: 'repair' as const, because: '' };
+    // right after a stop the code can take a while to read, so the page says at once that it is at it
+    const on = before?.busy && before.session === session; // that look goes on
+    if (on) this.setLook(id, { open: true }); else this.setQuick(id, { look: { ...blank, key: '' } });
+    const look = () => this.all.find((s) => s.id === id)?.quick?.look, mine = () => look()?.session === session && (on || look()?.key === '');
+    const back = (open: boolean) => { const { look: _look, ...quick } = this.get(id).quick!; this.setQuick(id, { ...quick, look: before && !before.busy ? { ...before, open } : undefined }); };
+    const read = await this.keyOf(id, one).catch((e: Error) => { if (!on && mine()) back(before?.open ?? false); throw e; });
+    if (!mine()) return;
+    const { key, talked } = read, { open } = look()!;
+    if (on && look()!.key === key) return;
     // nothing changed since: what was found and chosen still counts
-    if (before?.session === session && before.key === key && !before.why && !before.unread) { this.setLook(id, { open: true }); if (!before.busy) return; }
-    if (before?.busy && before.session === session && before.key === key) return;
-    this.setQuick(id, { look: { session, key, open: true, busy: true, keeps: [], extras: [], weak: [], advice: 'repair', because: '' } });
+    if (!on && before?.session === session && before.key === key && !before.why && !before.unread) { back(open); return; }
+    this.setQuick(id, { look: { ...blank, key, open } });
     const found = await this.tools.first.judge(one.folder, talked).catch(() => null);
     const now = this.all.find((s) => s.id === id)?.quick?.look;
     if (now?.session !== session || now.key !== key || !now.busy) return;

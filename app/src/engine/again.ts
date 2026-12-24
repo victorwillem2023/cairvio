@@ -51,3 +51,14 @@ The owner made these before and picked them for this project. A plan that needs 
 ${all.map((a) => `- **${cell(a.name)}**, from ${cell(a.app)}. ${cell(a.why)}${a.key.startsWith('shelf:') ? ` Bring it in with \`cairvio parts take ${a.key.slice(6)}\`.` : a.loose ? ' A loose copy of it is made first: `cairvio parts` says when it is there. Until then, ask for it by this name.' : ' It still stands in that project; ask for it by this name.'}`).join('\n')}
 ` : '';
 }
+
+/**
+ * What their other projects have for a first version. Nobody is asked, so only what is plainly theirs and can be used as it is comes along:
+ * nothing with a licence of someone else, and nothing that hangs on much of its own project. When it takes long, the version starts without it.
+ */
+export async function ownFits(fits: ((idea: string) => Promise<Again[]>) | undefined, idea: string): Promise<Again[]> {
+  if (!fits) return [];
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const found = await Promise.race([fits(idea).catch(() => []), new Promise<Again[]>((r) => { late = setTimeout(() => r([]), 45_000); })]).finally(() => clearTimeout(late));
+  return found.filter((a) => !a.licence && !a.loose).map((a) => ({ ...a, use: true }));
+}

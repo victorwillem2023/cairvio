@@ -307,3 +307,21 @@ test('a version nobody read says so, and is read when they ask again', async () 
   expect(q.all.get(id).quick!.look!.unread).toBeUndefined();
   expect(q.all.get(id).quick!.look!.keeps).toHaveLength(1);
 });
+
+test('says at once that it is at it, also when the code takes long to read', async () => {
+  const q = quick(), id = await begun(q), { session } = q.all.get(id).quick!.versions[0]!, talked = q.first.talked;
+  let go = () => undefined as void;
+  q.first.talked = async (of) => { await new Promise<void>((r) => { go = () => r(); }); return talked(of); };
+  const looks = q.all.buildOn(id, session);
+  expect(q.all.get(id).quick!.look).toMatchObject({ session, open: true, busy: true });
+  // they can go back meanwhile, and nothing they say is refused
+  q.all.playOn(id);
+  expect(q.all.saving(id)).toBe(false);
+  go(); await looks;
+  expect(q.all.get(id).quick!.look).toMatchObject({ open: false, keeps: [{ say: 'There is a shopping list' }] });
+  // what couldn't be read says why, and what was found before stays
+  q.first.talked = async () => { throw Error('disk'); };
+  await expect(q.all.buildOn(id, session)).rejects.toThrow('disk');
+  expect(q.all.get(id).quick!.look).toMatchObject({ open: false, keeps: [{ say: 'There is a shopping list' }] });
+  expect(q.all.get(id).quick!.look!.busy).toBeUndefined();
+});

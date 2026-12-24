@@ -36,8 +36,11 @@ func _enter_tree() -> void:
 		return
 	_hands = preload("hands.gd").new()
 	# not in every Godot 4
-	if has_signal("scene_saved"): connect("scene_saved", _saved)
+	# what goes along with it is written right after that
+	if has_signal("scene_saved"): connect("scene_saved", func(path: String) -> void: _saved(path); _hands.along.call_deferred())
 	resource_saved.connect(func(r: Resource) -> void: _saved(r.resource_path))
+	EditorInterface.get_resource_filesystem().filesystem_changed.connect(_hands.files)
+	_hands.files()
 	var beat := Timer.new()
 	beat.wait_time = 0.05
 	beat.autostart = true
@@ -99,6 +102,7 @@ func _write(name: String, what: Variant) -> bool:
 
 func _beat() -> void:
 	_hands.seen()
+	if _beats % 10 == 0: _hands.used()
 	var w := EditorInterface.get_base_control().get_window()
 	var top := EditorInterface.get_edited_scene_root()
 	var now := {

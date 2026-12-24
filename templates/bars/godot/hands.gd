@@ -14,6 +14,11 @@ var _files := false
 var _last := []
 ## The levels that are open: which node it is, what its file held as Godot knows it, and whether something changed since. The history it listens to comes last.
 var _open := {}
+## Files that Godot writes along with a level when they were changed in it, like a style or a material: all there are, and what the ones in use held as Godot knows it.
+var _others := PackedStringArray()
+var _held := {}
+## What they said yes to saving over, as those files were then.
+var _yes := {}
 
 func do(asked: Dictionary, at: String) -> Dictionary:
 	match asked.get("what"):
@@ -59,60 +64,141 @@ func seen() -> void:
 		# counting its steps isn't enough: another change after a Ctrl+Z gives the same number
 		past.version_changed.connect(func() -> void: its[2] = true)
 
+## Finds the files that go along with a level. Levels and scripts aren't among them, and what Godot imports it never writes.
+func files() -> void:
+	_others.clear()
+	var left := [EditorInterface.get_resource_filesystem().get_filesystem()]
+	while left:
+		var d: EditorFileSystemDirectory = left.pop_back()
+		if d == null: continue
+		for i: int in d.get_subdir_count(): left.append(d.get_subdir(i))
+		for i: int in d.get_file_count():
+			var path := d.get_file_path(i)
+			if path.get_extension() not in ["tscn", "scn", "gd", "cs", "gdextension"] and not FileAccess.file_exists(path + ".import"): _others.append(path)
+	# one that was thrown away or got another name
+	for path: String in _held.keys():
+		if not _others.has(path): _held.erase(path)
+
+## Looks which of them came in use. Godot gives no sign of that, so this is done now and then.
+func used() -> void:
+	for path: String in _others:
+		if not ResourceLoader.has_cached(path): _held.erase(path)
+		elif not _held.has(path): _held[path] = _print(path)
+
+## The ones that a save writes too. Before Godot 4.7 that can't be told, so there it is every one in use.
+func _edited() -> Array:
+	used()
+	return _held.keys().filter(func(p: String) -> bool: return not EditorInterface.has_method("is_object_edited") or _touched(load(p)))
+
+## Also when only a part inside it was changed, like the colours of a picture that Godot draws.
+func _touched(v: Variant, deep := 0) -> bool:
+	if v is Array: return v.any(func(x: Variant) -> bool: return _touched(x, deep))
+	if v is Dictionary: return _touched(v.values(), deep)
+	if v is not Resource or deep > 12 or (deep and not v.is_built_in()): return false
+	return EditorInterface.call("is_object_edited", v) or v.get_property_list().any(func(p: Dictionary) -> bool: return p.usage & PROPERTY_USAGE_STORAGE and p.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY] and _touched(v.get(p.name), deep + 1))
+
+## Whether two values would be the same in a file.
+func _same(a: Variant, b: Variant, deep := 0) -> bool:
+	if deep > 12 or typeof(a) != typeof(b): return false
+	if a is Array: return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return _same(a[i], b[i], deep + 1))
+	if a is Dictionary: return a.size() == b.size() and a.keys().all(func(k: Variant) -> bool: return b.has(k) and _same(a[k], b[k], deep + 1))
+	if a is not Object: return var_to_str(a) == var_to_str(b)
+	if a == null or b == null: return a == b
+	if a is not Resource or b is not Resource or a.get_class() != b.get_class(): return false
+	# one with a file of its own is only named here
+	if deep and (not a.is_built_in() or not b.is_built_in()): return a.resource_path == b.resource_path
+	# a list can be longer in the file, like the colours in a theme
+	var kept := func(r: Resource) -> int: return r.get_property_list().filter(func(p: Dictionary) -> bool: return p.usage & PROPERTY_USAGE_STORAGE).size()
+	return kept.call(a) == kept.call(b) and a.get_meta_list() == b.get_meta_list() and a.get_property_list().all(func(p: Dictionary) -> bool: return not p.usage & PROPERTY_USAGE_STORAGE or p.name in ["resource_path", "resource_scene_unique_id"] or _same(a.get(p.name), b.get(p.name), deep + 1))
+
+## Whether this file holds something else than Godot knows. What Godot wrote itself, with Ctrl+S, is the same as what it has open.
+func _elsewhere(path: String) -> bool:
+	var at := _print(path)
+	if at == _held[path]: return false
+	var there := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) if at else null
+	if there == null or not _same(load(path), there): return true
+	_held[path] = at
+	return false
+
 ## Godot saved this one.
 func saved(path: String) -> void:
+	_yes.erase(path)
+	if _held.has(path): _held[path] = _print(path)
 	if not _open.has(path): return
 	_open[path][1] = _print(path)
 	_open[path][2] = false
 
-## Why this one can't be saved by itself, or nothing. `sure`: the one they want saved over what changed outside.
-func _stops(path: String, sure: String) -> Dictionary:
+## A level was saved, and Godot wrote what goes along with it, without a word about that.
+func along() -> void:
+	for path: String in _held: _elsewhere(path)
+
+## Why this one can't be saved by itself, or nothing.
+func _stops(path: String) -> Dictionary:
 	# without a file yet Godot has to ask where it goes
 	if path.is_empty():
 		return _fail("This level has no file yet. Save it once in Godot with Ctrl+S. After that Cairvio does it.")
-	if path != sure and _open.has(path) and _print(path) != _open[path][1]:
+	if _yes.get(path, "-") != _print(path) and (_elsewhere(path) if _held.has(path) else _open.has(path) and _print(path) != _open[path][1]):
 		return { "wrong": "%s was changed outside Godot too, so Cairvio didn’t save over that." % path.get_file(), "beside": path }
 	# Godot says it went well too when it couldn't write
-	if FileAccess.file_exists(path) and FileAccess.open(path, FileAccess.READ_WRITE) == null:
+	if (not _held.has(path) or EditorInterface.has_method("is_object_edited")) and FileAccess.file_exists(path) and FileAccess.open(path, FileAccess.READ_WRITE) == null:
 		return _fail("%s can’t be written now, so it isn’t saved yet." % path.get_file())
 	return {}
 
-## Keeps the file as it is, before Godot writes over it.
-func _before(path: String, into: String) -> void:
-	if into and FileAccess.file_exists(path):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(path), into.path_join("%d-%s" % [int(Time.get_unix_time_from_system() * 1000), path.get_file()]))
+## Keeps these files as they are, before Godot writes over them. Gives where each one went.
+func _before(paths: Array, into: String) -> Dictionary:
+	var kept := {}
+	var now := int(Time.get_unix_time_from_system() * 1000)
+	var room := 50 << 20
+	for path: String in paths if into else []:
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null: continue
+		# before Godot 4.7 it can be a lot that isn't even written
+		if _held.has(path) and not EditorInterface.has_method("is_object_edited"):
+			if f.get_length() > room: continue
+			room -= f.get_length()
+		f.close()
+		var to := into.path_join("%d-%s" % [now, path.trim_prefix("res://").replace("/", "__")])
+		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path), to) == OK: kept[path] = to
+	return kept
 
-## Saves the open level when there is something to save. `all`: the other open levels too.
+## Saves the open level when there is something to save, with what goes along. `all`: the other open levels too.
 func save(asked: Dictionary) -> Dictionary:
 	seen()
-	var into := str(asked.get("into", ""))
-	var sure := str(asked.get("sure", ""))
+	# the one they want saved over what changed outside. With two of those it is asked twice
+	if asked.get("sure"): _yes[asked["sure"]] = _print(asked["sure"])
 	var knows := EditorInterface.has_method("get_unsaved_scenes")
-	var left := Array(EditorInterface.call("get_unsaved_scenes")) if knows else []
+	var left: Array = Array(EditorInterface.call("get_unsaved_scenes")) if knows else Array(EditorInterface.get_open_scenes()).filter(func(p: String) -> bool: return _open.has(p) and _open[p][2])
 	var top := EditorInterface.get_edited_scene_root()
 	var path := top.scene_file_path if top else ""
-	var done := 0
-	var wrong := {}
+	var with := _edited()
 	# Godot itself misses what the bar took back after a save
-	if top and (left.has(path) or (_open[path][2] if path else not knows)):
-		wrong = _stops(path, sure)
-		if not wrong:
-			_before(path, into)
-			if EditorInterface.save_scene() != OK: return _fail("Godot couldn’t save the level.")
-			saved(path)
-			done = 1
+	var here: bool = top != null and (left.has(path) or (_open[path][2] if path else not knows))
 	left.erase(path)
 	# Godot saves the others only all at once, and not beside a game that plays
-	if asked.get("all") and left and not wrong and not EditorInterface.is_playing_scene():
-		for p: String in left:
-			wrong = _stops(p, sure)
-			if wrong: break
-		if not wrong:
-			for p: String in left: _before(p, into)
-			EditorInterface.save_all_scenes()
-			for p: String in left: saved(p)
-			done += left.size()
-	return wrong if wrong else { "done": done }
+	if not asked.get("all") or EditorInterface.is_playing_scene(): left = []
+	# a style that was changed on its own goes along with the level that is open
+	if asked.get("all") and with and path and EditorInterface.has_method("is_object_edited"): here = true
+	if not here and not left: return { "done": 0 }
+	for p: String in with:
+		var no := _stops(p)
+		if no: return no
+	var wrong := {}
+	if here:
+		wrong = _stops(path)
+		if wrong: return wrong
+	for p: String in left:
+		wrong = _stops(p)
+		if wrong: break
+	if wrong: left = []
+	if not here and not left: return wrong
+	var kept := _before(([path] if here else []) + left + with, str(asked.get("into", "")))
+	if here and EditorInterface.save_scene() != OK: return _fail("Godot couldn’t save the level.")
+	if left: EditorInterface.save_all_scenes()
+	# what wasn't written after all needs no copy
+	for p: String in kept:
+		if _held.has(p) and _print(p) == FileAccess.get_md5(kept[p]): DirAccess.remove_absolute(kept[p])
+	for p: String in ([path] if here else []) + left + with: saved(p)
+	return wrong if wrong else { "done": (1 if here else 0) + left.size() }
 
 ## Takes back the last change of the bar, only when nothing happened after it. What the person did is theirs to undo.
 func undo() -> Dictionary:

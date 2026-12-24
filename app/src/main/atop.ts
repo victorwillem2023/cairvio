@@ -88,7 +88,7 @@ export function handleAtop(handle: Handle, w: With) {
   }
 
   const beforeIn = (session: string) => join(w.notes(session), 'godot-before');
-  /** Saves the level that is open, so nobody has to. How each file was before that stays in the notes, the last twenty. `all`: also what they changed in other levels. `sure`: this one also over a change from outside. */
+  /** Saves the level that is open, so nobody has to. How each file was before that stays in the notes, of the last twenty saves. `all`: also what they changed in other levels. `sure`: this one also over a change from outside. */
   async function keep(o: Open, how: { all?: true; sure?: string } = {}): Promise<{ saved?: true; note?: string }> {
     if (o.shut || !o.line.now) return {};
     const into = beforeIn(o.session);
@@ -96,7 +96,8 @@ export function handleAtop(handle: Handle, w: With) {
     try {
       mkdirSync(into, { recursive: true });
       did = await o.line.ask<typeof did>('save', { ...how, into });
-      for (const f of readdirSync(into).sort().slice(0, -20)) drop(join(into, f));
+      const all = readdirSync(into), when = (f: string) => f.split('-', 1)[0]!, last = [...new Set(all.map(when))].sort().slice(-20);
+      for (const f of all) if (!last.includes(when(f))) drop(join(into, f));
     } catch (e) { if (how.sure) throw e; return {}; } // it is busy: the next change, or the way back, saves it
     if (o.shut) return {};
     o.stays = did.wrong ? { why: did.wrong, ...(did.beside ? { beside: did.beside } : {}) } : null;

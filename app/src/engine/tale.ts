@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { END, fixed, lay, MOODS, MOVED, namesIn, QUESTIONS, scenesIn, waysOf, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
+import { constants, copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
+import { isUtf8 } from 'node:buffer';
+import { END, fixed, lay, MOODS, MOVED, namesIn, twiceIn, QUESTIONS, scenesIn, waysOf, withScenes, type Book, type Direction, type Line, type Loose, type Person, type Placed, type Tale } from '../shared/tale';
 import { git } from './changes';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 import { saveFile } from './save';
@@ -11,18 +12,39 @@ import { commit } from './starting';
 // The files of a story, in the project itself: the game and every other tool read the same ones
 
 const INK = 'story/story.ink', BOARD = 'story/board.json', BOOK = 'story/book.md', PEOPLE = 'characters', PICTURES = 'story/pictures';
-const KEY = /^[a-z][a-z0-9_]{0,59}$/, KNOT = /^\w{1,80}$/;
+const KEY = /^[a-z][a-z0-9_]{0,59}$/, KNOT = /^[\p{L}\p{N}_]+$/u;
 const MOST_PICTURE = 200_000;
 
-const read = (project: string, path: string) => { try { return readFileSync(join(project, path), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
+/** The whole path of a file of the story. One that a link leads out of the project is not the story's to read, write or throw away. */
+function at(project: string, path: string): string {
+  const file = join(project, path);
+  let near = file;
+  while (near !== project && !lstatSync(near, { throwIfNoEntry: false })) near = dirname(near);
+  const home = realpathSync.native(project);
+  let real = '';
+  try { real = realpathSync.native(near); } catch { /* a link to something that isn't there: writing would make it, wherever that is */ }
+  if (real !== home && !real.startsWith(home.endsWith(sep) ? home : home + sep)) throw Error(`“${path.split('/')[0]!}” leads to a place outside this project, so Cairvio leaves it alone. Put the folder itself in the project.`);
+  return file;
+}
+const read = (project: string, path: string) => {
+  const file = at(project, path);
+  let is: Buffer;
+  try { is = readFileSync(file); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  // in another encoding the accents would be broken for good at the next save
+  if (/\.(?:ink|md)$/.test(path) && !isUtf8(is)) throw Error(`${path} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`);
+  return is.toString('utf8');
+};
 const lf = (t: string | null) => (t ?? '').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
 /** Writes only what is different, with the line ends the file had. */
+/** Saving goes by way of this file. A link that lies there would send it to another place. */
+const unlink = (project: string, path: string) => { const file = join(project, path); if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(file); };
 function write(project: string, path: string, text: string) {
   const was = read(project, path);
   if (was !== null && lf(was) === text) return;
-  saveFile(join(project, path), was?.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
+  unlink(project, `${path}.next`);
+  saveFile(at(project, path), was?.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
 }
-const peopleIn = (project: string) => { try { return readdirSync(join(project, PEOPLE)).filter((f) => f.endsWith('.md') && KEY.test(f.slice(0, -3))).sort(); } catch { return []; } };
+const peopleIn = (project: string) => { const folder = at(project, PEOPLE); try { return readdirSync(folder).filter((f) => f.endsWith('.md') && KEY.test(f.slice(0, -3))).sort(); } catch { return []; } };
 
 /** A page in parts, by its headings. What Cairvio doesn't know stays where it is. */
 interface Part { head: string; body: string }
@@ -91,37 +113,52 @@ function bookPage(b: Book, was: string): string {
   return pageOf(parts);
 }
 const num = (v: unknown, low: number, high: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(high, Math.max(low, v))) : undefined);
-function boardOf(text: string): Record<string, Partial<Placed>> {
-  let all: unknown;
-  try { all = (JSON.parse(text || '{}') as { scenes?: unknown }).scenes; } catch { return {}; }
-  return Object.fromEntries(Object.entries((all ?? {}) as Record<string, Record<string, unknown>>).map(([key, v]) => {
-    const x = num(v?.x, 0, 50_000), y = num(v?.y, 0, 50_000), mood = num(v?.mood, 1, 5), card = num(v?.card, 1, 1e9);
-    return [key, { ...(x !== undefined && y !== undefined ? { x, y } : {}), ...(mood ? { mood } : {}), ...(card ? { card } : {}) }];
-  }));
+type Kept = Record<string, unknown>;
+const isObject = (v: unknown): v is Kept => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** What stands in the file, or null when it is damaged. */
+function kept(text: string): (Kept & { scenes: Kept }) | null {
+  if (!text.trim()) return { scenes: {} };
+  try { const all: unknown = JSON.parse(text); return isObject(all) && (all.scenes === undefined || isObject(all.scenes)) ? { ...all, scenes: all.scenes ?? {} } : null; } catch { return null; }
 }
+const boardOf = (text: string): Record<string, Partial<Placed>> => Object.fromEntries(Object.entries(kept(text)?.scenes ?? {}).map(([key, it]) => {
+  const v = isObject(it) ? it : {}, x = num(v.x, 0, 50_000), y = num(v.y, 0, 50_000), mood = num(v.mood, 1, 5), card = num(v.card, 1, 1e9);
+  return [key, { ...(x !== undefined && y !== undefined ? { x, y } : {}), ...(mood ? { mood } : {}), ...(card ? { card } : {}) }];
+}));
+/** Writes where the cards lie. What another tool put there stays, and a damaged file is set aside, never written over. */
+function saveBoard(project: string, scenes: Placed[]) {
+  const was = kept(lf(read(project, BOARD)));
+  if (!was) { let n = 1; while (existsSync(at(project, asideOf(n)))) n++; copyFileSync(at(project, BOARD), at(project, asideOf(n)), constants.COPYFILE_EXCL); }
+  const now = Object.fromEntries(scenes.map(({ key, x, y, mood, card }) => { const { card: _, ...had } = isObject(was?.scenes[key]) ? was.scenes[key] : {}; return [key, { ...had, x, y, mood, ...(card ? { card } : {}) }]; }));
+  write(project, BOARD, `${JSON.stringify({ ...was, scenes: now }, null, 2)}\n`);
+}
+const asideOf = (n: number) => `story/board-damaged${n > 1 ? `-${n}` : ''}.json`;
 
 export function readTale(project: string): Tale {
   const files = peopleIn(project).map((f) => [f.slice(0, -3), read(project, `${PEOPLE}/${f}`)] as const);
   const [ink, board, book] = [INK, BOARD, BOOK].map((f) => read(project, f));
   const people = files.map(([key, page]) => personOf(key, lf(page)));
-  const at = boardOf(lf(board!));
+  const places = boardOf(lf(board!));
   const scenes = lay(scenesIn(lf(ink!), people.map((p) => p.key)).map((s) => {
-    const file = join(project, PICTURES, `${s.key}.svg`), drawn = existsSync(file) ? readFileSync(file, 'utf8') : '';
-    return { ...s, ...at[s.key], ...(drawn && drawn.length < MOST_PICTURE ? { pic: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn)}` } : {}) };
+    const file = at(project, `${PICTURES}/${s.key}.svg`), drawn = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    return { ...s, ...places[s.key], ...(drawn && drawn.length < MOST_PICTURE ? { pic: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn)}` } : {}) };
   }));
   const taken = new Set(namesIn(lf(ink!)));
   for (const [, file] of lf(ink!).matchAll(/^\s*INCLUDE\s+(.+?)\s*$/gm)) if (!/\.\.|^[/\\]|:/.test(file!)) try { for (const n of namesIn(lf(read(project, `story/${file}`)))) taken.add(n); } catch { /* it can't be read, and then the game can't either */ }
+  const odd = [
+    ...(kept(lf(board!)) ? [] : ['The file with the places of your cards is damaged, so they lie in a new order and have no moods or card numbers. Your next change keeps the damaged file beside it, as story/board-damaged.json.']),
+    ...twiceIn(lf(ink!)).map((k) => `Two scenes are called “${k}” in story/story.ink, and a game can’t read that. You see the first one. Give the other one another name in the file, or ask your agent.`),
+  ];
   const mark = createHash('sha256').update(JSON.stringify([lf(ink!), lf(board!), lf(book!), files.map(([k, p]) => [k, lf(p)])])).digest('hex');
-  return { scenes, people, ...bookOf(lf(book!)), mark, taken: [...taken].filter((n) => !scenes.some((s) => s.key === n)), ...(ink === null && book === null ? { fresh: true as const } : {}) };
+  return { scenes, people, ...bookOf(lf(book!)), mark, taken: [...taken].filter((n) => !scenes.some((s) => s.key === n)), ...(odd.length ? { odd } : {}), ...(ink === null && book === null ? { fresh: true as const } : {}) };
 }
 
 const str = (v: unknown) => String(v ?? '');
 /** What comes from the window, in the shape it should have. Nothing is cut: what is too long here was long in the file already. */
 function sound(t: Tale): Tale {
   const keys = new Set<string>(), name = (v: unknown) => (KEY.test(str(v)) ? str(v) : '');
-  for (const { key } of t.scenes) { if (!KNOT.test(key) || keys.has(key)) throw Error('Two scenes have the same name.'); keys.add(key); }
+  for (const { key } of t.scenes) { if (!KNOT.test(key)) throw Error(`A scene can’t have the name “${key}”.`); if (keys.has(key)) throw Error(`Two scenes have the name “${key}”.`); keys.add(key); }
   const folk = new Set<string>();
-  for (const { key } of t.people) { if (!KEY.test(key) || folk.has(key)) throw Error('Two characters have the same name.'); folk.add(key); }
+  for (const { key } of t.people) { if (!KEY.test(key)) throw Error(`A character can’t have the name “${key}”.`); if (folk.has(key)) throw Error(`Two characters have the name “${key}”.`); folk.add(key); }
   return {
     mark: str(t.mark), taken: [], told: QUESTIONS.map((_, i) => str(t.told[i])), rules: t.rules.map(str),
     people: t.people.map((p) => ({ key: p.key, name: str(p.name), who: str(p.who), talk: str(p.talk), like: str(p.like) })),
@@ -141,16 +178,19 @@ export function saveTale(project: string, given: Tale): Tale {
   if (was.mark !== t.mark) throw Error(MOVED);
   const gone = was.people.filter((p) => !t.people.some((x) => x.key === p.key)), kept = gone.find((p) => p.looks);
   if (kept) throw Error(`The page of ${kept.name} holds more than the story, such as how they look, so it stays.`);
-  const ink = lf(read(project, INK)), next = withScenes(ink, t.scenes, was.people.map((p) => p.key));
+  const ink = lf(read(project, INK)), two = twiceIn(ink).find((k) => !t.scenes.some((s) => s.key === k));
+  // the second one would come up in its place, and go with the next change
+  if (two) throw Error(`Two scenes are called “${two}” in story/story.ink, so Cairvio can’t remove one for you. Press Undo, and give one of them another name in the file first.`);
+  const next = withScenes(ink, t.scenes, was.people.map((p) => p.key));
   if (next !== ink) write(project, INK, next);
-  if (t.scenes.length || existsSync(join(project, BOARD))) write(project, BOARD, `${JSON.stringify({ scenes: Object.fromEntries(t.scenes.map(({ key, x, y, mood, card }) => [key, { x, y, mood, ...(card ? { card } : {}) }])) }, null, 2)}\n`);
+  if (t.scenes.length || read(project, BOARD) !== null) saveBoard(project, t.scenes);
   if (JSON.stringify([t.rules.map(flatly).filter(Boolean), t.told.map(flatly)]) !== JSON.stringify([was.rules, was.told])) write(project, BOOK, bookPage(t, lf(read(project, BOOK))));
   for (const s of was.scenes) if (s.pic && !t.scenes.some((x) => x.key === s.key)) without.set(project, (without.get(project) ?? new Set()).add(s.key));
   for (const p of t.people) {
     const before = was.people.find((x) => x.key === p.key);
     if (!before || before.name !== p.name || before.who !== p.who || before.talk !== p.talk || before.like !== p.like) write(project, `${PEOPLE}/${p.key}.md`, personPage(p, lf(read(project, `${PEOPLE}/${p.key}.md`))));
   }
-  for (const p of gone) rmSync(join(project, PEOPLE, `${p.key}.md`), { force: true });
+  for (const p of gone) rmSync(at(project, `${PEOPLE}/${p.key}.md`), { force: true });
   return readTale(project);
 }
 export function putPicture(project: string, key: string, svg: string) {
@@ -163,10 +203,10 @@ export function putPicture(project: string, key: string, svg: string) {
 export async function keepTale(project: string): Promise<void> {
   if (!(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) || await blocked(project)) return;
   const { scenes } = readTale(project), gone = [...without.get(project) ?? []].filter((k) => !scenes.some((s) => s.key === k));
-  for (const k of gone) rmSync(join(project, PICTURES, `${k}.svg`), { force: true });
+  for (const k of gone) rmSync(at(project, `${PICTURES}/${k}.svg`), { force: true });
   without.delete(project);
   const mine = [INK, BOARD, BOOK, `${PICTURES}/.gdignore`, ...[...scenes.map((s) => s.key), ...gone].map((k) => `${PICTURES}/${k}.svg`)].map((f) => `:(literal)${f}`);
-  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`])).split('\0').filter(Boolean)
+  const changed = (await git(project, ['status', '--porcelain', '--no-renames', '-z', '--untracked-files=all', '--', ...mine, `:(glob)${PEOPLE}/*.md`, ':(glob)story/board-damaged*.json'])).split('\0').filter(Boolean)
     // one that is staged as removed is known to git already, and can't be added
     .flatMap((l) => (l.startsWith('D ') ? [] : [l.slice(3)]));
   if (changed.length) await commit(project, changed, `Story: ${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'}`);

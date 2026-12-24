@@ -20,7 +20,7 @@ export interface Scene {
 export interface Placed extends Scene { x: number; y: number; mood: number; card?: number; pic?: string }
 export interface Person { key: string; name: string; who: string; talk: string; like: string; /** The art studio keeps something in its file too. */ looks?: true }
 export interface Book { people: Person[]; rules: string[]; /** The answers to QUESTIONS. */ told: string[] }
-export interface Tale extends Book { scenes: Placed[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** Nobody began it yet. */ fresh?: true }
+export interface Tale extends Book { scenes: Placed[]; /** What it was read from. A change counts only on top of the same. */ mark: string; /** Names that something in the file has, so a new scene can't. */ taken: string[]; /** What is wrong with the files, in words for the person. */ odd?: string[]; /** Nobody began it yet. */ fresh?: true }
 export const MOVED = 'The story changed somewhere else meanwhile. Here is how it is now. Undo puts yours back.';
 export interface Direction { title: string; text: string; say: Line[]; feel: string }
 export interface Loose { kind: 'lost' | 'stop' | 'open' | 'round' | 'knows' | 'stranger' | 'tags' | 'read'; at: string; title: string; text: string; who?: string }
@@ -83,7 +83,7 @@ export function inkOf(s: Scene): string {
 /** One scene as it stands in the file. `people`: the fixed names of the characters, to know who speaks. */
 function sceneOf(raw: string, key: string, simple: boolean, people: string[]): Scene {
   const s: Scene = { key, title: '', place: '', hear: '', sound: '', under: '', text: '', say: [], go: [], end: false }, more: string[] = [], text: string[] = [];
-  const had = new Set<string>(), parts = new Set([...raw.matchAll(/^\s*=\s*(\w+)/gm)].map((m) => m[1]!));
+  const had = new Set<string>(), parts = new Set([...raw.matchAll(/^\s*=\s*([\p{L}\p{N}_]+)/gmu)].map((m) => m[1]!));
   let own = !simple, at: 'tags' | 'words' | 'ways' = 'tags';
   for (const line of raw.split('\n').slice(1).map((l) => l.trim()).filter(Boolean)) {
     const tag = at === 'tags' ? /^#\s*(.*)$/.exec(line)?.[1] : undefined;
@@ -94,7 +94,7 @@ function sceneOf(raw: string, key: string, simple: boolean, people: string[]): S
       if (known) s[known === 'scene' ? 'title' : known] = value === 'none' && known !== 'scene' && known !== 'under' || (known === 'under' && value === 'same') ? '' : plain(value!); else more.push(tag);
       continue;
     }
-    const [, label, to = ''] = /^\+\s*\[((?:[^\]\\]|\\.)*)\]\s*(?:->\s*(\w+))?$/.exec(line) ?? [], on = /^->\s*(\w+)$/.exec(line)?.[1];
+    const [, label, to = ''] = /^\+\s*\[((?:[^\]\\]|\\.)*)\]\s*(?:->\s*([\p{L}\p{N}_]+))?$/u.exec(line) ?? [], on = /^->\s*([\p{L}\p{N}_]+)$/u.exec(line)?.[1];
     if (label !== undefined || on) {
       // a line that goes on after the choices, or a second one, is more than the storyboard can say
       if (s.end || s.go.some((g) => !g.label) || (on && s.go.length) || clever(label ?? '')) own = true;
@@ -103,10 +103,10 @@ function sceneOf(raw: string, key: string, simple: boolean, people: string[]): S
       if (to === 'DONE') own = true;
       continue;
     }
-    if (at === 'ways' || /^(?:[-*+=~]|INCLUDE|(?:VAR|CONST|LIST|EXTERNAL|TODO)\b)/.test(line)) { own = true; for (const [, k] of line.matchAll(/->\s*(\w+)/g)) if (!/^(?:END|DONE)$/.test(k!)) s.go.push({ label: '', to: k! }); continue; }
+    if (at === 'ways' || /^(?:[-*+=~]|INCLUDE|(?:VAR|CONST|LIST|EXTERNAL|TODO)\b)/.test(line)) { own = true; for (const [, k] of line.matchAll(/->\s*([\p{L}\p{N}_]+)/gu)) if (!/^(?:END|DONE)$/.test(k!)) s.go.push({ label: '', to: k! }); continue; }
     at = 'words';
     const [, words = line, as] = /^((?:[^#\\]|\\.)*?)\s*#\s*as:\s*(.*)$/.exec(line) ?? [];
-    if (clever(words) || clever(as ?? '')) { own = true; for (const [, k] of line.matchAll(/->\s*(\w+)/g)) if (!/^(?:END|DONE)$/.test(k!)) s.go.push({ label: '', to: k! }); }
+    if (clever(words) || clever(as ?? '')) { own = true; for (const [, k] of line.matchAll(/->\s*([\p{L}\p{N}_]+)/gu)) if (!/^(?:END|DONE)$/.test(k!)) s.go.push({ label: '', to: k! }); }
     const [, name = '', said = ''] = SPEAKS.exec(words) ?? [], who = /^[a-z][a-z0-9_]*$/.test(name) ? name : people.find((p) => p === fixed(name)) ?? '';
     if (who) s.say.push({ who, line: plain(said), ...(as ? { as: plain(as) } : {}) });
     else if (as) own = true;
@@ -119,16 +119,20 @@ function sceneOf(raw: string, key: string, simple: boolean, people: string[]): S
   return { ...s, ...(more.length ? { tags: more } : {}), ...(own ? { own: true as const } : {}) };
 }
 
-interface Piece { raw: string; key?: string; scene?: Scene }
+interface Piece { raw: string; /** The name of a scene that is in the file already. */ twice?: string; key?: string; scene?: Scene }
 /** Where the story begins, when that is said in one plain line. */
-const BEGINS = /^([ \t]*->[ \t]*)(\w+)(?:\.\w+)?([ \t]*(?:\/\/.*)?)$/m;
+const BEGINS = /^([ \t]*->[ \t]*)([\p{L}\p{N}_]+)(?:\.[\p{L}\p{N}_]+)?([ \t]*(?:\/\/.*)?)$/mu;
 /** The file in pieces: what stands above the first scene, the scenes, and whatever else is in it. Put together again they are the same file, letter for letter. */
 function piecesOf(ink: string, people: string[]): { head: string | null; pieces: Piece[]; first: string } {
-  const lines = ink.split('\n'), starts = lines.flatMap((l, i) => (/^\s*={2,}\s*\w/.test(l) ? [i] : []));
+  const lines = ink.split('\n'), starts = lines.flatMap((l, i) => (/^\s*={2,}\s*[\p{L}\p{N}_]/u.test(l) ? [i] : []));
   const head = starts[0] === 0 ? null : lines.slice(0, starts[0] ?? lines.length).join('\n');
+  const seen = new Set<string>();
   const pieces = starts.map((from, i): Piece => {
-    const raw = lines.slice(from, starts[i + 1] ?? lines.length).join('\n'), [, fn, key, rest = ''] = /^\s*={2,}\s*(function\s+)?(\w+)\s*(.*)$/.exec(lines[from]!)!;
-    return fn || !key ? { raw } : { raw, key, scene: sceneOf(raw, key, /^=*\s*$/.test(rest), people) };
+    const raw = lines.slice(from, starts[i + 1] ?? lines.length).join('\n'), [, fn, key, rest = ''] = /^\s*={2,}\s*(function\s+)?([\p{L}\p{N}_]+)\s*(.*)$/u.exec(lines[from]!)!;
+    // a second one with the same name stays in the file as it stands: a card for it would be the first one's
+    if (fn || !key || seen.has(key)) return { raw, ...(fn || !key ? {} : { twice: key }) };
+    seen.add(key);
+    return { raw, key, scene: sceneOf(raw, key, /^=*\s*$/.test(rest), people) };
   });
   return { head, pieces, first: BEGINS.exec(head ?? '')?.[2] ?? '' };
 }
@@ -138,10 +142,12 @@ const ordered = (pieces: Piece[], first: string): Scene[] => {
 };
 /** The scenes of a file, the one it begins with first. */
 export function scenesIn(ink: string, people: string[] = []): Scene[] { const { pieces, first } = piecesOf(ink, people); return ordered(pieces, first); }
+/** The names that more than one scene in the file has. */
+export const twiceIn = (ink: string): string[] => [...new Set(piecesOf(ink, []).pieces.flatMap((p) => p.twice ?? []))];
 /** Every name that something in this file has already: a new scene can't have it too. */
 export const namesIn = (ink: string): string[] => [...new Set(ink.split('\n').flatMap((l) => {
   const list = /^\s*LIST\s+(.*)$/.exec(l)?.[1];
-  return list !== undefined ? list.match(/[A-Za-z_]\w*/g) ?? [] : /^\s*(?:(?:VAR|CONST|EXTERNAL)\s+|={2,}\s*(?:function\s+)?|=\s*)(\w+)/.exec(l)?.[1] ?? [];
+  return list !== undefined ? list.match(/[\p{L}_][\p{L}\p{N}_]*/gu) ?? [] : /^\s*(?:(?:VAR|CONST|EXTERNAL)\s+|={2,}\s*(?:function\s+)?|=\s*)([\p{L}\p{N}_]+)/u.exec(l)?.[1] ?? [];
 }))];
 const bare = ({ key, title, place, hear, sound, under, text, say, go, end, tags }: Scene) => JSON.stringify([key, title, place, hear, sound, under, text, say.map((l) => [l.who, l.line, l.as ?? '']), go.map((g) => [g.label, g.to]), end, tags ?? []]);
 /** The file with these scenes in it. What didn't change keeps every letter, and so does everything that isn't a scene. `people`: the ones the scenes were read with. */

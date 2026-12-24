@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -139,4 +139,106 @@ test('two lines that sound right both stay, in their order', () => {
   expect(t.people[0]).toMatchObject({ talk: 'Short.\n\n> One', like: 'Two' });
   const u = saveTale(dir, { ...t, people: [{ ...t.people[0]!, who: 'A keeper.' }] });
   expect(saveTale(dir, { ...u, people: [{ ...u.people[0]!, who: 'x' }] }).people[0]).toMatchObject({ talk: 'Short.\n\n> One', like: 'Two' });
+});
+
+test('a damaged file with the places of the cards is set aside, never written over', () => {
+  saveTale(dir, full(readTale(dir)));
+  const bad = `<<<<<<< HEAD\n${text('story/board.json')}`;
+  for (const [n, name] of [[1, 'board-damaged.json'], [2, 'board-damaged-2.json']] as const) {
+    put('story/board.json', `${bad}${n}`);
+    const t = readTale(dir);
+    expect(t.odd?.[0]).toMatch(/places of your cards is damaged/);
+    expect(t.scenes).toHaveLength(2);
+    expect(existsSync(at(`story/${name}`))).toBe(false); // looking changes nothing
+    expect(saveTale(dir, t).odd).toBeUndefined();
+    expect(text(`story/${name}`)).toBe(`${bad}${n}`);
+  }
+  expect(text('story/board-damaged.json')).toBe(`${bad}1`);
+  for (const wrong of ['[]', '{"scenes": []}', 'null']) { put('story/board.json', wrong); expect(readTale(dir).odd).toHaveLength(1); }
+});
+
+test('what another tool wrote beside the places of the cards stays', () => {
+  const t = saveTale(dir, full(readTale(dir))), board = JSON.parse(text('story/board.json'));
+  board.zoom = 2; board.scenes.home.color = 'red'; board.scenes.home.card = 7;
+  put('story/board.json', JSON.stringify(board));
+  const now = readTale(dir);
+  saveTale(dir, { ...now, scenes: now.scenes.map(({ card: _, ...s }) => (s.key === 'home' ? { ...s, x: 90 } : s)) });
+  expect(JSON.parse(text('story/board.json'))).toMatchObject({ zoom: 2, scenes: { home: { x: 90, color: 'red' } } });
+  expect(JSON.parse(text('story/board.json')).scenes.home.card).toBeUndefined();
+  expect(t.odd).toBeUndefined();
+});
+
+test('accents, long names and a double name in the story don’t stop it from being saved', () => {
+  const long = 'a'.repeat(120), second = '=== début ===\nThe second one.\n-> END\n';
+  put('story/story.ink', `-> dépôt\n\n=== dépôt ===\nA shed.\n-> début\n\n=== début ===\nThe first one.\n-> ${long}\n\n${second}\n=== ${long} ===\nFar.\n-> END\n`);
+  const t = readTale(dir);
+  expect(t.scenes.map((s) => s.key)).toEqual(['dépôt', 'début', long]);
+  expect(t.scenes[0]!.go).toEqual([{ label: '', to: 'début' }]);
+  expect(t.odd).toEqual([expect.stringContaining('“début”')]);
+  const now = saveTale(dir, { ...t, scenes: t.scenes.map((s) => (s.key === 'début' ? { ...s, text: 'Changed.' } : s)) });
+  expect(text('story/story.ink')).toContain('Changed.');
+  expect(text('story/story.ink')).toContain(second);
+  expect(text('story/story.ink')).not.toContain('The first one.');
+  expect(now.scenes).toHaveLength(3);
+  expect(() => saveTale(dir, { ...now, scenes: [...now.scenes, scene('début')] })).toThrow(/“début”/);
+  // removing the first one would bring up the second, and lose it at the change after that
+  expect(() => saveTale(dir, { ...now, scenes: now.scenes.filter((s) => s.key !== 'début') })).toThrow(/Press Undo/);
+  expect(text('story/story.ink')).toContain(second);
+});
+
+test('a folder that leads out of the project is left alone', () => {
+  const away = mkdtempSync(join(tmpdir(), 'cairvio away '));
+  try {
+    const none = readTale(dir);
+    for (const name of ['story', 'characters']) {
+      symlinkSync(away, at(name), 'junction');
+      expect(() => readTale(dir)).toThrow(/outside this project/);
+      expect(() => saveTale(dir, full(none))).toThrow(/outside this project/);
+      rmSync(at(name));
+    }
+    mkdirSync(at('story'));
+    symlinkSync(away, at('story/pictures'), 'junction');
+    expect(() => putPicture(dir, 'start', '<svg xmlns="http://www.w3.org/2000/svg"/>')).toThrow(/outside this project/);
+    expect(readdirSync(away)).toEqual([]);
+    rmSync(at('story'), { recursive: true });
+    symlinkSync(join(away, 'new'), at('story'), 'junction');
+    expect(() => saveTale(dir, full(none))).toThrow(/outside this project/);
+    expect(readdirSync(away)).toEqual([]);
+    rmSync(at('story'));
+    // one linked file, for reading, saving and removing
+    const out = join(away, 'secret.md');
+    writeFileSync(out, '# Secret');
+    for (const name of ['story/story.ink', 'story/board.json', 'characters/bram.md', 'story/pictures/start.svg']) {
+      const t = saveTale(dir, full(readTale(dir)));
+      rmSync(at(name), { force: true });
+      mkdirSync(join(at(name), '..'), { recursive: true });
+      symlinkSync(out, at(name));
+      expect(() => readTale(dir), name).toThrow(/outside this project/);
+      expect(() => saveTale(dir, { ...t, people: [] }), name).toThrow(/outside this project/);
+      for (const f of ['story', 'characters']) rmSync(at(f), { recursive: true, force: true });
+    }
+    // saving goes by way of a second file, and a link there is no way out either
+    mkdirSync(at('story'));
+    for (const f of ['story.ink', 'board.json']) symlinkSync(out, at(`story/${f}.next`));
+    saveTale(dir, full(readTale(dir)));
+    expect(readTale(dir).scenes).toHaveLength(2);
+    expect([readdirSync(away), readFileSync(out, 'utf8')]).toEqual([['secret.md'], '# Secret']);
+    for (const f of ['story', 'characters']) rmSync(at(f), { recursive: true });
+    // a link to another place in the same project is fine
+    mkdirSync(at('text'));
+    symlinkSync(at('text'), at('story'), 'junction');
+    saveTale(dir, full(readTale(dir)));
+    expect(existsSync(at('text/story.ink'))).toBe(true);
+  } finally { rmSync(away, { recursive: true, force: true }); }
+});
+
+test('a file in another encoding is not broken: the story is refused, and the places are set aside byte for byte', () => {
+  const t = saveTale(dir, full(readTale(dir))), old = Buffer.from('=== a ===\nCafé.\n-> END\n', 'latin1'), places = Buffer.from('\ufeff{"scenes": {}}', 'utf16le');
+  writeFileSync(at('story/board.json'), places);
+  saveTale(dir, { ...readTale(dir), rules: [] });
+  expect(readFileSync(at('story/board-damaged.json')).equals(places)).toBe(true);
+  writeFileSync(at('story/story.ink'), old);
+  expect(() => readTale(dir)).toThrow(/story\/story\.ink isn’t saved as UTF-8/);
+  expect(() => saveTale(dir, t)).toThrow(/UTF-8/);
+  expect(readFileSync(at('story/story.ink')).equals(old)).toBe(true);
 });

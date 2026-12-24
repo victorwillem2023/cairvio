@@ -12,8 +12,10 @@ type View = (typeof TABS)[number][0];
 /** What stands beside the storyboard. `go`: which choice of the scene the directions are for. */
 type Beside = { what: 'scene' | 'new'; key: string } | { what: 'check' } | { what: 'three'; key: string; after: boolean; go?: number };
 const REST = 700, STEPS = 60;
-/** What couldn't be kept when the person left the page, said when they come back. */
-const unkept = new Map<string, string>();
+/** What couldn't be kept when the person left the page, with their own version of it. They get both when they come back. */
+const unkept = new Map<string, { why: string; mine?: All }>();
+/** The last saving of a page that was left. Whoever comes back waits for it, and doesn't read what stood there before. */
+const leaving = new Map<string, Promise<void>>();
 
 export const speaker = (people: Person[], key: string) => people.find((p) => p.key === key)?.name || key;
 /** A scene as a picture: its drawing, or as long as it has none a plain one in the colours of its mood. */
@@ -49,14 +51,16 @@ function useTale(project: string) {
       people.current = t.people.length;
       // someone new can turn out to speak in lines that stood there already
       if (folk !== t.people.length && !dirty.current) take(t);
+      else if (now.current) { const { odd: _, ...is } = now.current; show({ ...is, ...(t.odd ? { odd: t.odd } : {}) }); }
     }, async (e: unknown) => {
       failed = true;
-      const why = said(e);
-      if (!here.current) unkept.set(project, why);
-      setWhy(why);
-      if (why !== MOVED) { dirty.current = true; return; } // what was typed stays, and is tried again
+      const why = said(e), theirs = why === MOVED ? await cairvio.tale.get(project).catch(() => null) : null;
+      // read only now: the person can have typed on, or left, while the story was read again
       const mine = now.current!;
-      take(await cairvio.tale.get(project));
+      if (!here.current) unkept.set(project, { why, mine });
+      setWhy(why);
+      if (!theirs) { dirty.current = true; return; } // what was typed stays, and is tried again
+      take(theirs);
       setUndos([mine]);
     }).catch((e: unknown) => setWhy(said(e))).finally(() => { saving.current = null; });
     await saving.current;
@@ -86,16 +90,28 @@ function useTale(project: string) {
   const undo = () => { const to = undos.at(-1); if (!to) return; setUndos(undos.slice(0, -1)); last.current = { at: 0, tag: '' }; dirty.current = true; show(to); void flush(); };
   useEffect(() => {
     here.current = true;
-    const look = () => { if (dirty.current || saving.current) return; void cairvio.tale.get(project).then((t) => { if (!dirty.current && !saving.current && t.mark !== mark.current) { setUndos([]); take(t); } }, (e) => { if (here.current) setWhy(said(e)); }); };
-    look();
-    const left = unkept.get(project);
-    if (left) { setWhy(`The last time you left, not everything could be saved: ${left}`); unkept.delete(project); }
+    const ready = () => (leaving.get(project) ?? Promise.resolve()).then(() => cairvio.tale.get(project));
+    const look = () => { if (dirty.current || saving.current) return; void ready().then((t) => { if (!dirty.current && !saving.current && t.mark !== mark.current) { setUndos([]); take(t); } }, (e) => { if (here.current) setWhy(said(e)); }); };
+    void ready().then((t) => {
+      if (!here.current) return;
+      if (!dirty.current && !saving.current) take(t);
+      const left = unkept.get(project);
+      unkept.delete(project);
+      if (!left) return;
+      setWhy(left.why === MOVED ? MOVED : `The last time you left, not everything could be saved: ${left.why}${left.mine ? ' Undo puts yours back.' : ''}`);
+      const { mine } = left;
+      if (mine) setUndos((u) => [mine, ...u]);
+    }).catch((e: unknown) => { if (here.current) setWhy(said(e)); });
     // the window closes: what was typed in the last moment still goes out
     const closing = () => { if (dirty.current && now.current) void cairvio.tale.save(project, { ...now.current, mark: mark.current }).catch(() => undefined); };
     window.addEventListener('pagehide', closing);
     // an agent or an editor can have changed the files meanwhile
     window.addEventListener('focus', look);
-    return () => { here.current = false; window.removeEventListener('focus', look); window.removeEventListener('pagehide', closing); void flush().then(() => cairvio.tale.leave(project)).catch((e: unknown) => { unkept.set(project, said(e)); }); };
+    return () => {
+      here.current = false;
+      window.removeEventListener('focus', look); window.removeEventListener('pagehide', closing); const last = flush().then(() => cairvio.tale.leave(project)).catch((e: unknown) => { if (!unkept.has(project)) unkept.set(project, { why: said(e) }); }).finally(() => { if (leaving.get(project) === last) leaving.delete(project); });
+      leaving.set(project, last);
+    };
   }, [project, flush, take]);
   return { tale, why, setWhy, change, undo: undos.length ? undo : null, flush, merge, waits: () => dirty.current };
 }
@@ -139,6 +155,7 @@ export function Tale({ project, onBack, onBoard }: { project: Project; onBack: (
         </span>}
       </header>
       {why && <p className="notice" role="alert">{why}</p>}
+      {tale.odd?.map((t) => <p key={t} className="notice">{t}</p>)}
       {first ? <Ask project={project} onDone={(told) => { setAsking(false); if (told.some(Boolean)) change((t) => ({ ...t, told })); }} />
         : view === 'book' ? <TaleBook tale={tale} change={change} />
         : view === 'read' ? <Read tale={tale} way={way} onWay={setWay} onOpen={open} onThree={(key) => { setView('board'); setBeside({ what: 'three', key, after: true }); }} />

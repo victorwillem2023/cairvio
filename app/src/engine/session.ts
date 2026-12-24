@@ -35,7 +35,7 @@ import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
-import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
+import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
@@ -324,7 +324,8 @@ export class Session {
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
     if (info.unheard) { this.trouble = info.unheard.why; this.unheard = { text: info.unheard.text, person: false }; }
-    if (info.wakeAt) this.sleepUntil(info.wakeAt);
+    // it can have closed with the question of a helper over that
+    if (info.wakeAt) { info.state = 'waiting'; this.sleepUntil(info.wakeAt); }
   }
 
   get question(): Question | null {
@@ -401,13 +402,13 @@ export class Session {
       const late = (this.info.midway ?? []).filter((w) => w.reply || !w.text.split('\n\n').every((x) => own.has(x.trim())));
       for (const l of part) {
         t = applyLine(t, l, running);
-        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
+        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
       }
     });
     const lines = read.at(-1) ?? [];
     this.t = this.withLooks(cut(t));
     // "still busy?" and its answer come after the agent's words, and change nothing about them
-    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && all[i + 1]?.kind !== 'busy');
+    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && !(it.kind === 'you' && all[i + 1]?.kind === 'busy'));
     // The cards with changes come from git, not from the saved session: they go where they were, above the agent's last words.
     if (this.info.changes?.length) {
       const at = last?.kind === 'say' ? this.t.items.indexOf(last) : this.t.items.length, end = this.t.items.slice(at);
@@ -496,9 +497,13 @@ export class Session {
   async stop() {
     // stopped already: what it offers then stays
     if (this.trouble?.kind === 'stopped' && !this.busy) return;
+    // only a helper is stopped then: why the talk itself stands still goes on, with its way out
+    const { trouble } = this, helper = this.pending.length > 0 && this.under !== 'working';
     this.uncover();
     this.dropPending('The person stopped the session.');
-    this.trouble = null;
+    this.trouble = helper ? trouble : null;
+    // it doesn't go on by itself after a Stop, and the person can still have it go on
+    if (this.info.wakeAt) { this.awake(); this.trouble = { kind: 'stopped' }; this.becomes('needs-you'); }
     this.takenBack = true;
     if (this.glancing) { const { more } = this; this.unglance(); this.rest(); this.touch(); if (more) await this.run?.query?.interrupt().catch(() => undefined); return; }
     const run = this.run;
@@ -548,6 +553,7 @@ export class Session {
   close() {
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
+    const lost = this.under === 'working' || this.left ? [] : this.pending.flatMap((p) => (p.question.kind === 'tool' ? [p.question.ask.name] : []));
     this.uncover();
     // its work was handed over: only the picture is missing
     if (this.glancing) { this.unglance(); this.info.state = 'needs-you'; }
@@ -558,6 +564,13 @@ export class Session {
     run?.inbox.close();
     run?.abort.abort();
     this.leaving?.run.abort.abort();
+    // the talk stands still and its helper is gone, so nothing else would say that a question was open
+    for (const name of lost) {
+      const reply = `The question about “${name}” closed before you answered it, so nothing was added. Say so if you still want it.`;
+      this.t = add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: reply });
+      this.midway([''], reply);
+    }
+    if (lost.length) this.touch();
   }
 
   /** Its agent is in the middle of something, or waits for an answer in the middle of it. */
@@ -1438,8 +1451,7 @@ export class Session {
       this.takenBack = false;
     }
     if (person) this.untold = null;
-    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
-    delete this.info.wakeAt;
+    this.awake();
     delete this.info.reading;
     delete this.info.stands;
     this.trouble = null;
@@ -1558,7 +1570,7 @@ export class Session {
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
           hooks: { Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
-          ...(this.tools.env ? { env: this.tools.env } : {}),
+          ...(run.mine.toolbox ? { env: patient(this.tools.env ?? process.env) } : this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
           extraArgs: { ...extra?.extraArgs, 'replay-user-messages': null },
@@ -1608,6 +1620,7 @@ export class Session {
     // it goes on by itself: something it had running is done, or it had the person's words after all
     if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !(this.pending.length && this.under === 'working')) {
       this.becomes('working');
+      this.awake();
       this.closing = null;
       this.trouble = null;
       this.touch();
@@ -1734,11 +1747,13 @@ export class Session {
       this.send(withStopped(afterStop.map((w) => w.text).join('\n\n')), true);
       return;
     }
+    // the talk had stopped already, and this is only a helper that ends: why it stopped, and the way out, stay
+    if (this.trouble && !this.failure) return;
     if (m.is_error && this.failure === null && m.subtype !== 'success') {
       const why = m.errors.join('\n');
       this.failure = OFFLINE.test(why) ? { kind: 'offline' } : { kind: 'stopped', ...(why ? { detail: why } : {}) };
     }
-    if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { this.halt(this.failure); return; }
+    if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { const { failure } = this; this.failure = null; this.halt(failure); return; }
     this.failure = null;
     this.t = cut(this.t);
     // it goes on by itself with what the person said meanwhile
@@ -1815,7 +1830,8 @@ export class Session {
     this.keepLooks();
     this.closing = askFrom(this.lastSaid, this.nextId());
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
-    this.becomes(this.closing ? 'needs-you' : 'quiet');
+    // a helper that ends doesn't change that it goes on later
+    this.becomes(this.info.wakeAt ? 'waiting' : this.closing ? 'needs-you' : 'quiet');
     this.handed = true;
     this.takeWanted();
     this.takeBrief();
@@ -1838,8 +1854,9 @@ export class Session {
     this.more = false;
     this.t = add(cut(this.t), { id: `t${this.nextId()}`, kind: 'trouble', trouble, by: this.info.agent ?? 'claude' });
     this.trouble = trouble;
+    this.awake();
     if (this.info.unheard) this.info.unheard = { ...this.info.unheard, why: trouble };
-    this.info.state = 'needs-you';
+    this.becomes('needs-you');
   }
 
   /** The other agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
@@ -1920,7 +1937,7 @@ export class Session {
     } else if (key === 'go-on') this.again();
     if (key === 'later' && this.trouble?.kind === 'limit' && this.trouble.resetsAt) {
       this.info.wakeAt = this.trouble.resetsAt;
-      this.info.state = 'waiting';
+      this.becomes('waiting');
       this.trouble = null;
       this.sleepUntil(this.info.wakeAt);
       this.touch();
@@ -1942,10 +1959,17 @@ export class Session {
     this.timer.unref?.();
   }
 
+  /** The time it would go on by itself counts no more. */
+  private awake() {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    delete this.info.wakeAt;
+  }
+
   /** Reads the earlier conversation back before it goes on: once new steps are in, it can't be put above them anymore. */
   private async wakeUp() {
     await this.load();
-    if (this.info.state === 'waiting') this.again(true);
+    // the question of a helper stays open meanwhile, and one about a step goes first (afterPending)
+    if (this.info.state === 'waiting' || (this.under === 'waiting' && this.pending.length && this.pending.every((p) => p.tool === ASK_TOOL))) this.again(true);
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
@@ -2092,6 +2116,7 @@ export class Session {
 
   private afterPending() {
     if (!this.pending.length && this.info.state === 'needs-you') this.info.state = this.under;
+    if (this.under === 'waiting' && (this.info.wakeAt ?? Infinity) <= this.now()) void this.wakeUp();
     // an engine that came in meanwhile waited for the answer
     if (!this.pending.length && this.under !== 'working') this.takeLegs();
     this.touch();

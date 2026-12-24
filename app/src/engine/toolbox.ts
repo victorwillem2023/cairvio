@@ -70,6 +70,8 @@ export interface Asked { why: string; use?: string; make?: { name: string; as: '
 const answers = new WeakMap<object, (a: Asked, signal: AbortSignal) => Promise<string>>();
 /** The longest a timer can take, about 24 days. Without it MCP_TOOL_TIMEOUT on the person's computer ends the question while they think. */
 const NO_END = 2 ** 31 - 1;
+/** Another limit that can be set on the computer: it ends a tool that says nothing for a while, and this one says nothing while the person thinks. */
+export const patient = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== 'CLAUDE_CODE_SDK_MCP_TOOL_IDLE_TIMEOUT'));
 /** The tool an agent asks with. It waits for the person, however long that takes. */
 export function toolServer(ask: (a: Asked, signal: AbortSignal) => Promise<string>): McpSdkServerConfigWithInstance {
   const server = createSdkMcpServer({ name: 'toolbox', alwaysLoad: true, timeout: NO_END, tools: [

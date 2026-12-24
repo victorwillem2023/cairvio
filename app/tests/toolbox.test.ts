@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
-import { Session, type Tools } from '../src/engine/session';
-import { ASK_TOOL, type Asked, askOf, askThrough, keepCopy, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
+import { GO_ON, Session, type Tools } from '../src/engine/session';
+import { ASK_TOOL, type Asked, askOf, askThrough, keepCopy, patient, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
 import { WantedShelf } from '../src/main/wanted';
 import type { FreeTool, Plugin, SessionInfo } from '../src/shared/types';
 
@@ -47,12 +47,12 @@ async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
     away: async (_p, name) => { did.push(`away ${name}`); now.plugins = now.plugins.filter((p) => p.name !== name); },
     on: async (_p, name, print) => { did.push(`on ${name} ${print}`); set(name, 'on'); },
   };
-  let options!: Options, end!: () => void, last = '';
+  let options!: Options, end!: () => void, last = '', failed = false;
   const ended = new Promise<void>((r) => { end = r; });
   /** The main agent hands its work over; a helper of it can still be busy. */
-  const over = (said: string) => { last = said; end(); };
+  const over = (said: string, fails = false) => { last = said; failed = fails; end(); };
   const tools = {
-    query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => { options = p.options; return Object.assign((async function* () { for await (const m of p.prompt) { sent.push(String((m as { message: { content: string } }).message.content)); await ended; if (last) yield { type: 'assistant', uuid: 'u1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: last }] } }; yield { type: 'result', subtype: 'success', is_error: false }; } })(), {
+    query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => { options = p.options; return Object.assign((async function* () { for await (const m of p.prompt) { sent.push(String((m as { message: { content: string } }).message.content)); await ended; if (last) yield { type: 'assistant', uuid: 'u1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: last }] } }; yield failed ? { type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['It broke.'] } : { type: 'result', subtype: 'success', is_error: false }; } })(), {
       interrupt: async () => {}, setMcpServers: async (s: object) => { given.push(Object.keys(s)); return { added: [], removed: [], errors: {} }; } }); },
     history: async () => [], signIn: async () => true, notes: fresh(), changed: () => {}, asks: () => true, toolbox,
     plugins: async () => ({ hint: '', servers: Object.fromEntries(now.plugins.filter((p) => p.state === 'on').map((p) => [`${p.name}-one`, { command: 'x' }])) }),
@@ -198,6 +198,96 @@ describe('asking in the middle of the work', () => {
     s.close();
     await said;
     expect(s.info.state).toBe('quiet');
+    // and the talk says so, also when it is read back
+    const line = 'The question about “Recipe check” closed before you answered it, so nothing was added. Say so if you still want it.';
+    expect(s.view().items.at(-1)).toMatchObject({ kind: 'busy', text: line });
+    const again = new Session(JSON.parse(JSON.stringify({ ...s.info, agentId: 'a' })) as SessionInfo, { history: async () => [
+      { type: 'user', uuid: 'u0', parent_tool_use_id: null, message: { content: 'Go' } }, { type: 'assistant', uuid: 'u1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Say yes to commit it?' }] } },
+    ], signIn: async () => true, changed: () => {}, asks: () => true } as unknown as Tools);
+    await again.load();
+    expect(again.view().items.map((it) => ('text' in it ? it.text : it.kind))).toEqual(['Go', 'Say yes to commit it?', line]);
+    // its hand-over still asks what it asked
+    expect(again.view().question?.kind).toBe('reply');
+    again.close();
+  });
+  it('goes on by itself at the time it said, also with the question of a helper open', async () => {
+    const { s, ask, press, sent, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    s.info.state = 'waiting';
+    s.info.wakeAt = Date.now();
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    s['sleepUntil'](s.info.wakeAt);
+    await expect.poll(() => sent.length, { timeout: 5000 }).toBe(2);
+    expect([sent[1], s.view().question?.kind, s.info.wakeAt]).toEqual([GO_ON, 'tool', undefined]);
+    await press('yes');
+    expect(await said).toContain('They said yes');
+    s.close();
+  });
+  it('goes on after the answer when that came later than the time it said', async () => {
+    const { s, options, sent, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    s.info.state = 'waiting';
+    s.info.wakeAt = Date.now();
+    const step = options.canUseTool!('Bash', { command: 'ls' }, { signal: new AbortController().signal, toolUseID: 't1' } as Parameters<NonNullable<Options['canUseTool']>>[2]);
+    await expect.poll(() => s.view().question?.kind).toBe('allow');
+    await s['wakeUp']();
+    expect(sent).toHaveLength(1);
+    await s.answer(s.view().question!.id, ['yes']);
+    await step;
+    await expect.poll(() => sent[1]).toBe(GO_ON);
+    s.close();
+  });
+  it('does not go on by itself anymore after Stop, also not when Cairvio starts again', async () => {
+    const { s, ask, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    s.info.state = 'waiting';
+    s.info.wakeAt = Date.now() + 60_000;
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    await s.stop();
+    await said;
+    expect([s.info.wakeAt, s.view().question?.kind, s.info.state]).toEqual([undefined, 'trouble', 'needs-you']);
+    s.close();
+  });
+  it('still goes on later when a helper ends while it waits', async () => {
+    const { s, ask, press, over, sent } = await talk();
+    s.info.state = 'waiting';
+    s.info.wakeAt = Date.now();
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    s['ended']({ type: 'result', subtype: 'success', is_error: false } as Parameters<Session['ended']>[0]);
+    expect(s['under']).toBe('waiting');
+    await press('no');
+    await said;
+    await expect.poll(() => sent.length + Number(s.info.wakeAt === undefined)).toBeGreaterThan(1);
+    over(''); s.close();
+  });
+  it('says why it stopped now, when it went on by itself and stopped again', async () => {
+    const { s, over } = await talk();
+    over('', true);
+    await expect.poll(() => s.view().question?.kind).toBe('trouble');
+    s['failure'] = { kind: 'limit' };
+    s['ended']({ type: 'result', subtype: 'success', is_error: true } as Parameters<Session['ended']>[0]);
+    expect(s['trouble']).toEqual({ kind: 'limit' });
+    s.close();
+  });
+  it('keeps the way out of a stopped talk when only a helper is stopped', async () => {
+    const { s, ask, over } = await talk();
+    over('', true);
+    await expect.poll(() => s.view().question?.kind).toBe('trouble');
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    await s.stop();
+    expect(await said).toContain('stopped the session');
+    expect([s.view().question?.kind, s.info.state]).toEqual(['trouble', 'needs-you']);
+    s.close();
+  });
+  it('takes the other limit on a silent tool away from the agent, and nothing else', () => {
+    expect(patient({ PATH: 'x', claude_code_sdk_mcp_tool_idle_timeout: '1', MCP_TOOL_TIMEOUT: '5' })).toEqual({ PATH: 'x', MCP_TOOL_TIMEOUT: '5' });
   });
   it('stands still again when a helper got its answer after a turn that asked nothing', async () => {
     const { s, ask, press, over } = await talk();

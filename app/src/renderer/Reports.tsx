@@ -45,7 +45,7 @@ export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; vi
 
 const KIND = { new: 'New', changed: 'Changed', gone: 'Removed' } as const;
 
-export function ChangesCard({ session, changes, other }: { session: string; changes: Changes; other?: Reviewer }) {
+export function ChangesCard({ session, changes }: { session: string; changes: Changes }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const files = changes.areas.flatMap((a) => a.files);
@@ -68,8 +68,7 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
         ))}
       </div>
       <Moving key={changes.tree} session={session} tree={changes.tree} />
-      <Also session={session} tree={changes.tree} />
-      {other && <AskOther session={session} other={other} />}</>}
+      <Also session={session} tree={changes.tree} /></>}
     </li>
   );
 }

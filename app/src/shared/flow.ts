@@ -46,7 +46,7 @@ export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: C
 export const catches = (c: Check): string | undefined => CHECKS[c.name]?.catches;
 
 /** Whether the agent can be asked to solve something now: not while it works, waits for an answer, or after the yes. */
-const canAsk = (view: SessionView) => view.state !== 'working' && !view.stages.includes('commit') && (!view.question || view.question.kind === 'reply');
+export const canAsk = (view: SessionView) => view.state !== 'working' && !view.stages.includes('commit') && (!view.question || view.question.kind === 'reply');
 /** Has the agent solve one thing a check only warned about. */
 export const solveOf = (view: SessionView, check: Check): FlowAct | null => (canAsk(view) ? { do: 'say', text: solveTip(check) } : null);
 

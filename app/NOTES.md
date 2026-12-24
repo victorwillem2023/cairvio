@@ -57,7 +57,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
   without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
   before "done". It reads each version of the code once, on your own plan.
-- **The other agent can check the work.** "Let Codex check it" stands under what changed, or "Let Claude check it" when Codex built it. That agent
+- **The other agent can check the work.** "Let Codex check it" stands under the agent's last words once the work stands still, or "Let Claude check it" when Codex built it. That agent
   gets the change and what you asked, can only read, and lists what is wrong. You tick what goes back; the list travels as a file, because
   another agent wrote it. It never starts by itself, since it uses that agent's plan.
 - **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
@@ -208,7 +208,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   a session that undoes it as a new change, with its own plan, checks and your yes.
 - **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that
   Cairvio warns about. After the work, the timeline shows whether the change made the code simpler or more tangled, measured from
-  git with Cairvio's own rules on both sides of the change. "What's next" recommends one design review at a time, only on numbers
+  git with Cairvio's own rules on both sides of the change. That stands at the end too (`src/shared/ending.ts`), only about the code as it is now:
+  a warning with what it means when something got worse, one quiet line when not, and nothing while the agent works. After the commit it is a folded line in the talk. "What's next" recommends one design review at a time, only on numbers
   from `cairvio health`, `arch` and `drift`. What you set aside stays quiet until it is clearly worse; only a change
   to the map of your app that waits for your answer comes back after a day. That change stays yours: the window only opens a terminal for it.
 - **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on

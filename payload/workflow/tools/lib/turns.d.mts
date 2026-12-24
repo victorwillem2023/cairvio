@@ -8,7 +8,6 @@ export function turnsDir(env?: NodeJS.ProcessEnv): string;
 export function inLine(dir?: string): Ticket[];
 export function personHere(dir?: string): boolean;
 export function takeTurn(options: TurnOptions): Turn | null;
-export function treeOf(top: number): number[];
 export function letGo(id: string, dir?: string): void;
 export function lineOf(t: Ticket, now?: number): string;
 export function waitWords(w: Pick<Waits, 'first' | 'person'>): string;

@@ -2,12 +2,12 @@
 // a ticket (~/.cairvio/turns/<id>.json), and the first in line takes the lane (held-<lane>.json, made in one step, so never by two).
 // A holder that crashed or was killed is passed over: its process is gone, or it gave no sign of life while someone watched. That is
 // counted in looks and not by the clock, because a computer that slept makes everyone look late.
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
+import { alive, endOf, goesOn, goesUnder, lives, stillUnder } from './turntree.mjs';
 
 /** `work`: what uses the whole processor, such as tests. `screen`: what opens windows or uses the graphics card. */
 export const LANES = ['screen', 'work'];
@@ -18,10 +18,6 @@ const STALE = 180_000;
 
 export const turnsDir = (env = process.env) => join(resolve(env.CAIRVIO_HOME || join(homedir(), '.cairvio')), 'turns');
 
-const alive = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
-};
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const gone = (file) => { try { rmSync(file, { force: true, maxRetries: 3, retryDelay: 20 }); } catch { /* its process is gone soon, and then it counts no more */ } };
 /** What a file says: null when it isn't there or is damaged, SHUT when Windows keeps it to itself for a moment. That one is there, so nobody may call it gone. */
@@ -40,28 +36,6 @@ function put(file, what) {
   for (let i = 0; ; i++) try { renameSync(next, file); return; } catch (e) { if (i > 20) { gone(next); throw e; } nap(20); }
 }
 
-/** Cut off, its command can go on for a while by itself, and until it is silent too long the turn is still taken. */
-const lives = (t) => alive(t.pid) || Boolean(t.child && alive(t.child));
-
-const ask = (file, args) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C' } }); } catch { return ''; } };
-/** The command of a turn that was cut off still runs. Its number can also belong to another program by now, and that one started after the last sign of life. */
-function goesOn(child, lastSign) {
-  if (!alive(child)) return false;
-  const began = Date.parse(process.platform === 'win32' ? ask('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Number(child)}).StartTime.ToUniversalTime().ToString('o')`]).trim() : ask('ps', ['-o', 'lstart=', '-p', String(child)]).trim());
-  return began <= lastSign + 2000;
-}
-
-/** These programs with everything they started, the last ones first. With the id of a turn, on Linux also what lost its parent: it still carries that id. */
-export function treeOf(tops, turn) {
-  // what ended but was never cleared away counts as gone
-  const rows = ask('ps', ['-A', '-o', 'pid=,ppid=,stat=']).split('\n').map((l) => l.trim().split(/\s+/)).filter((r) => r.length > 2 && !r[2].startsWith('Z')).map((r) => r.map(Number));
-  if (!rows.length) return tops.filter(alive);
-  const carries = (pid) => { try { return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`CAIRVIO_TURN=${turn}`); } catch { return false; } };
-  const tree = rows.map(([pid]) => pid).filter((pid) => tops.includes(pid) || (turn && process.platform === 'linux' && carries(pid)));
-  for (let i = 0; i < tree.length; i++) for (const [pid, of] of rows) if (of === tree[i] && !tree.includes(pid)) tree.push(pid);
-  return tree.reverse();
-}
-
 /** Everyone in line whose process still runs, the first one first. `shut`: it can't be read now, so it may hold any lane. Reads only. */
 function everyone(dir) {
   let names;
@@ -74,7 +48,7 @@ function everyone(dir) {
 }
 /** The line to show. */
 export const inLine = (dir = turnsDir()) => everyone(dir).filter((t) => {
-  try { return !t.shut && (t.child && alive(t.child) || Date.now() - statSync(join(dir, `${t.id}.json`)).mtimeMs < STALE); } catch { return false; }
+  try { return !t.shut && (goesUnder(t) || Date.now() - statSync(join(dir, `${t.id}.json`)).mtimeMs < STALE); } catch { return false; }
 });
 
 /** Whether the person is busy at the computer. Only an open Cairvio window knows that, and each says it in a file of its own; without one nothing waits for them. */
@@ -85,7 +59,15 @@ export function personHere(dir = turnsDir()) {
 }
 
 /** The turn this program already runs in, or null. `none`: turns are switched off here. */
-const outside = (dir) => { const id = process.env.CAIRVIO_TURN; return id && id !== 'none' ? everyone(dir).find((t) => t.id === id && (t.started || t.shut)) ?? null : null; };
+const outside = (dir) => {
+  const id = process.env.CAIRVIO_TURN;
+  if (!id || !/^\d{14}-\d+$/.test(id)) return null;
+  const it = everyone(dir).find((t) => t.id === id && (t.started || t.shut));
+  if (it) return it;
+  // its holder was cut off, but this program still runs in it, so it goes on until someone else has its lanes
+  const t = read(join(dir, `${id}.json`));
+  return t && t !== SHUT && t.started && Array.isArray(t.lanes) && t.lanes.every((l) => read(join(dir, `held-${l}.json`))?.id === id) ? { ...t, id } : null;
+};
 /** What this program had and is done with. Windows can refuse to delete a file, and then nobody may wait for it. */
 const done = new Set();
 /** Gives signs of life beside the work, also while the program itself waits for a command. */
@@ -118,12 +100,13 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
   let still = () => {};
   const free = () => { still(); done.add(id); for (const l of taken.splice(0)) if (read(held(l))?.id === id) gone(held(l)); gone(go); gone(file); };
   for (const old of done) { const f = join(dir, `${old}.json`); if (existsSync(f)) gone(f); }
+  const over = endOf((id, t) => put(join(dir, `${id}.json`), t));
   // what a program left that was cut off
   for (const n of readdirSync(dir)) {
     const pid = Number(/^(?:\d{14}|person)-(\d+)\.(?:json|go)/.exec(n)?.[1]);
     if (!pid || alive(pid)) continue;
     const t = n.startsWith('person') ? null : read(join(dir, n.replace(/\.go$/, '.json')));
-    if (t !== SHUT && !lives(t ?? {})) gone(join(dir, n));
+    if (t !== SHUT && (!t || over(n.replace(/\.(?:json|go).*$/, ''), t))) gone(join(dir, n));
   }
   put(file, ticket);
 
@@ -133,13 +116,13 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
     let at = 0;
     try { at = statSync(join(dir, `${t.id}.json`)).mtimeMs; } catch { /* it just left, or it is shut: no sign either way */ }
     const was = seen.get(t.id), same = was?.at === at ? was.same + 1 : 0;
-    seen.set(t.id, { at, same: same >= SILENT && was.same < SILENT && t.child && goesOn(t.child, at) ? 0 : same });
+    seen.set(t.id, { at, same: same >= SILENT && was.same < SILENT && ((t.child && goesOn(t.child, at)) || (!alive(t.pid) && t.started && stillUnder(t)?.length)) ? 0 : same });
   };
   /** Whether nobody has this lane anymore: read again now, because the line can be older than the lane. */
   const left = (holder) => {
     if (done.has(holder)) return true;
     const t = read(join(dir, `${holder}.json`));
-    return t !== SHUT && (!t || !lives(t) || silent({ id: holder }));
+    return t !== SHUT && (!t || silent({ id: holder }) || over(holder, t));
   };
   /** Takes a lane, and clears it first when its holder is gone. One at a time clears, so nobody clears what another one just took. */
   const grab = (lane) => {
@@ -165,9 +148,10 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
       // who waits for the person to leave holds nobody up. Inside another turn only who is busy goes first: who waits can be waiting for that turn
       const first = line.filter((t) => t.started || t.shut || (t.id < id && !t.waitsForYou && !around));
       if (mayGo && !first.length && wanted.every((l) => grab(l))) {
-        put(file, { ...ticket, started: Date.now() });
+        const started = Date.now();
+        put(file, { ...ticket, started });
         still = signs(file);
-        return { id, free, runs(child) { put(file, { ...ticket, started: Date.now(), child }); } };
+        return { id, free, runs(child) { put(file, { ...ticket, started, child }); } };
       }
       for (const l of taken.splice(0)) gone(held(l));
       if (Boolean(ticket.waitsForYou) !== !mayGo) { if (mayGo) delete ticket.waitsForYou; else ticket.waitsForYou = true; put(file, ticket); } else beat();

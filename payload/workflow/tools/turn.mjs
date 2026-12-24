@@ -6,10 +6,12 @@
 //   --quiet    not while the person is busy at the computer: it waits until they are away, or press Start now in Cairvio
 //   --wait N   gives up after N minutes (30) with exit code 75, and then nothing ran
 import './lib/nowindow.mjs';
+import { execFileSync } from 'node:child_process';
 import { constants } from 'node:os';
 import { basename } from 'node:path';
 import { deniedShell, needsWord, ownersOnly } from '../scripts/stop-shell.mjs';
-import { inLine, lineOf, takeTurn, treeOf, waitWords } from './lib/turns.mjs';
+import { inLine, lineOf, takeTurn, waitWords } from './lib/turns.mjs';
+import { treeOf } from './lib/turntree.mjs';
 import { startCommand } from './lib/wincmd.mjs';
 
 const args = process.argv.slice(2), cut = args.indexOf('--'), own = cut < 0 ? args : args.slice(0, cut), command = cut < 0 ? [] : args.slice(cut + 1);
@@ -48,6 +50,8 @@ if (!command.length) {
   let stopping = null;
   const tell = (pids, signal) => { for (const pid of pids) try { process.kill(pid, signal); } catch { /* gone */ } };
   const stop = (how) => {
+    // Windows only ends the first program by itself, and leaves what is under it
+    if (run.pid && process.platform === 'win32') try { execFileSync('taskkill', ['/PID', String(run.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 10_000 }); } catch { /* gone, or the next line */ }
     if (!run.pid || process.platform === 'win32') { run.kill(how); return; }
     // read again in every look: a program can start another one after it heard the signal
     const now = () => treeOf([run.pid, ...(stopping?.tree ?? [])], turn.id);

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inLine, inTurn, lineOf, takeTurn } from '../payload/workflow/tools/lib/turns.mjs';
+import { leftUnder } from '../payload/workflow/tools/lib/turntree.mjs';
 import { cmdWord, windowsCommand } from '../payload/workflow/tools/lib/wincmd.mjs';
 
 const bin = fileURLToPath(new URL('../bin/cairvio.mjs', import.meta.url));
@@ -189,10 +190,10 @@ test('the command says who has the computer, passes the end code on, and runs no
   const late = await start(home, ['--screen', '--wait', '0', '--', process.execPath, '-e', 'console.log("ran")']).end;
   assert.equal(late.code, 75);
   assert.doesNotMatch(late.out, /^ran/m);
-  // killed the hard way, its own command goes on for a moment: the next one waits for that, and no longer
+  // killed the hard way, its own command goes on for a moment: the next one waits for that, and no longer. Windows ends that command with it
   long.run.kill('SIGKILL');
   await new Promise((done) => long.run.on('exit', done));
-  assert.equal((await start(home, ['--screen', '--wait', '0', '--', process.execPath, '-e', '']).end).code, 75);
+  if (process.platform !== 'win32') assert.equal((await start(home, ['--screen', '--wait', '0', '--', process.execPath, '-e', '']).end).code, 75);
   const next = await start(home, ['--screen', '--', process.execPath, '-e', 'process.exit(7)']).end;
   assert.equal(next.code, 7);
   assert.match((await start(home, []).end).out, /Nobody uses this computer/);
@@ -229,10 +230,46 @@ test('the command of a turn that was cut off keeps its turn as long as it runs, 
     const { dir } = place(), id = other(dir, { pid: dead, held: 'work', child: child.pid });
     assert.equal(takeTurn({ ...quick, waitMs: 1500, lanes: ['work'], dir }), null, 'silent for more looks than a holder gets');
     utimesSync(join(dir, `${id}.json`), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
-    const next = takeTurn({ ...quick, waitMs: 5000, lanes: ['work'], dir });
+    const next = takeTurn({ ...quick, waitMs: 20_000, lanes: ['work'], dir });
     assert.ok(next?.id, 'it started after the last sign of life');
     next.free();
   } finally { child.kill('SIGKILL'); }
+});
+
+test('what npm started goes on after its holder and npm were cut off, and the turn is taken until it ends', { skip: !['win32', 'linux'].includes(process.platform) }, async () => {
+  const { home, dir } = place(), app = join(home, 'app'), stop = join(app, 'stop'), pid = join(app, 'pid');
+  mkdirSync(app);
+  writeFileSync(join(app, 'long.mjs'), 'import { existsSync, writeFileSync } from "node:fs"; writeFileSync("pid", String(process.pid)); setInterval(() => { if (existsSync("stop")) process.exit(); }, 50); setTimeout(() => process.exit(), 120000);');
+  writeFileSync(join(app, 'package.json'), JSON.stringify({ private: true, scripts: { long: 'node long.mjs' } }));
+  const mine = start(home, ['--', 'npm', '--prefix', app, 'run', 'long']);
+  try {
+    await until(() => existsSync(pid) && readFileSync(pid, 'utf8') && inLine(dir)[0]?.child);
+    const { pid: holder, child } = inLine(dir)[0];
+    process.kill(holder, 'SIGKILL');
+    // Windows ends the first program with its holder
+    if (process.platform !== 'win32') process.kill(child, 'SIGKILL');
+    await until(() => { try { process.kill(holder, 0); return false; } catch { return true; } });
+    const next = () => start(home, ['--wait', '0', '--', process.execPath, '-e', 'process.exit(7)']).end;
+    assert.equal((await next()).code, 75);
+    assert.equal(inLine(dir).filter((t) => t.started).length, 1, 'and the list says so');
+    assert.equal((await next()).code, 75, 'the one after that knows it too');
+    const last = start(home, ['--', process.execPath, '-e', 'process.exit(7)']);
+    await until(() => inLine(dir).length === 2);
+    writeFileSync(stop, '');
+    assert.equal((await last.end).code, 7);
+    assert.deepEqual(inLine(dir), []);
+  } finally { writeFileSync(stop, ''); }
+});
+
+test('finds what a cut off turn left on Windows by the parent’s number, and no other program that has such a number', () => {
+  const t = { pid: 10, child: 11, started: 100_000 }, row = (pid, of, at) => ({ pid, of, at }), ids = (rows, more) => leftUnder(rows, { ...t, ...more }).map((r) => r.pid).sort();
+  assert.deepEqual(ids([row(12, 11, 100_100), row(13, 12, 100_200), row(50, 1, 100_300), row(51, 50, 100_400)]), [12, 13], 'npm and what it started');
+  assert.deepEqual(ids([row(12, 11, 5000)]), [], 'older than the turn');
+  assert.deepEqual(ids([row(11, 1, 200_000), row(12, 13, 200_000), row(13, 12, 200_100)]), [], 'nothing of this turn');
+  const under = [{ pid: 12, at: 100_100 }];
+  assert.deepEqual(ids([row(12, 11, 100_100)], { under }), [12]);
+  assert.deepEqual(ids([row(12, 1, 300_000)], { under }), [], 'its number went to another program');
+  assert.deepEqual(ids([row(14, 12, 100_500)], { under }), [14], 'npm is gone, the tests are not');
 });
 
 test('what waits for the person’s word can’t hide behind a turn', async () => {

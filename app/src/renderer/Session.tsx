@@ -136,7 +136,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   // after everything the page remembers, or it can't be shown when it opens
   if (drawing && version) {
     const waits = plan?.kind === 'plan' && plan.state === 'open';
-    return <Easel key={version} d={drawing} first={version} use={!waits ? (view.concepts?.by ? 'Use this one' : 'Build it like this') : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: async (v: string, made?: { name: string; bytes: Uint8Array }[]) => { await cairvio.concepts.pick(view.id, v, made); setVersion(null); } })} />;
+    return <Easel key={version} d={drawing} first={version} use={!waits ? (view.concepts?.by ? 'Use this one' : 'Build it like this') : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} {...(view.concepts?.by ? { notYet: 'Answer the plan first' } : {})} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: async (v: string, made?: { name: string; bytes: Uint8Array }[]) => { await cairvio.concepts.pick(view.id, v, made); setVersion(null); } })} />;
   }
   const firstWords = view.items.find((it) => it.kind === 'you');
   const trying = view.trying && <TryIt session={view.id} trying={view.trying} promises={promised?.rows} first={!q && view.verdict?.state !== 'look'} onWatch={watch} />;

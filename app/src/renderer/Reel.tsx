@@ -32,7 +32,7 @@ const EXAMPLES = { picture: { takes: TAKES.picture, accept: 'image/*' }, sound: 
  * A video or a piece of music: tracks under each other. Click a clip, or pull over a few seconds of one track, and say what should
  * change there or do it yourself. `slot`: the place at the top for its buttons.
  */
-export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession, onMade }: { /** It is for a talk that goes on already, so no new one starts. */ onMade?: ((files: { name: string; bytes: Uint8Array }[]) => Promise<void>) | undefined; d: Drawing; v: Version; drawing: boolean; slot: HTMLElement | null; onTrouble: (why: string) => void; onPick: (version: string) => void; onSession: (id: string) => void }) {
+export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession, onMade, notYet }: { /** Why it can't be used now. */ notYet?: string | undefined; /** It is for a talk that goes on already, so no new one starts. */ onMade?: ((files: { name: string; bytes: Uint8Array }[]) => Promise<void>) | undefined; d: Drawing; v: Version; drawing: boolean; slot: HTMLElement | null; onTrouble: (why: string) => void; onPick: (version: string) => void; onSession: (id: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [reel, setReel] = useState<Reel | null>(null);
   const [waves, setWaves] = useState<Waves | null>(null);
@@ -127,7 +127,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession, on
         <>
           {beside.length > 1 && <div className="switch" role="group" aria-label="Compare">{beside.map(([x, label]) => <button key={x.id} aria-pressed={x.id === v.id} title={x.idea} onClick={() => onPick(x.id)}>{label}</button>)}</div>}
           <button className="button quiet" disabled={!waves || making !== null} onClick={() => void save()}>{d.shape === 'video' ? 'Save as video' : 'Save as sound'}</button>
-          <button className="button main" disabled={!waves || drawing || making !== null} title="Puts it in your project, with a session" onClick={() => void use()}>Use this one</button>
+          <button className="button main" disabled={!waves || drawing || making !== null || Boolean(notYet)} title="Puts it in your project, with a session" onClick={() => void use()}>{notYet ?? 'Use this one'}</button>
         </>, slot)}
       <div className="reel-main">
         <div className={`reel-seen ${reel && !reel.frame ? 'only-sound' : ''}`}><iframe ref={frame} key={v.stamp} src={src} sandbox="allow-scripts" allow="autoplay" title={v.name} tabIndex={-1} /></div>

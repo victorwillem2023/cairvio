@@ -91,7 +91,7 @@ export const findId = (project: string, name: string) => createHash('sha256').up
 export async function lookFor(project: string, find: Finder, there: string[], since?: string): Promise<{ at: string; finds: Find[]; read: boolean }> {
   const at = (await git(project, ['rev-parse', '--verify', `${await mainOf(project)}^{commit}`])).trim();
   if (since === at) return { at, finds: [], read: false };
-  const changed = since ? await git(project, ['diff', '--name-only', '-z', '--diff-filter=AM', since, at]).then((t) => new Set(t.split('\0').filter(Boolean)), () => undefined) : undefined;
+  const changed = since ? await git(project, ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=AM', since, at]).then((t) => new Set(t.split('\0').filter(Boolean)), () => undefined) : undefined;
   const pieces = await piecesOf(project, at, changed);
   if (!pieces.length) return { at, finds: [], read: false };
   const [seen, names] = await Promise.all([find(project, pieces, there, since ? QUIETLY : PRESSED), namesAt(project, at)]);

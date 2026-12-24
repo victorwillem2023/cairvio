@@ -585,6 +585,7 @@ const thrownAway = handleBin(handle, {
   forget: async (project, sessions) => {
     for (const d of studio.list(project)) studio.drop(d.id);
     starts.forget(project);
+    try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
     await Promise.all([...['ideas', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
@@ -1043,6 +1044,7 @@ handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(br
 handle('concepts-draw', (id: string) => {
   const s = sessionOf(id);
   if (!s.plan) throw Error('There is no plan to draw yet.');
+  if (s.info.concepts?.by && !s.info.concepts.picked && tools.toolbox?.waits?.(s.info.concepts.drawing)) throw Error('Pick the drawing below first. Then this can be drawn.');
   s.info.concepts = { plan: s.plan, drawing: studio.make(s.info.project, 'screen', `The screen this plan changes most, as it will look once the plan is built.\n\n${s.info.title}\n\n${s.plan}`, undefined, { session: id, name: s.info.title }) };
   s.show();
 });
@@ -1308,6 +1310,7 @@ const askQuick = askPlugins(program, 8000);
 tools.toolbox = {
   ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : await worth!.have(project).catch(() => []) }; },
   lend: (id, session) => (demo ? practiceHave.lend(join(notes, session)) : worth!.lend(id, session)),
+  waits: (drawing) => { try { const d = studio.get(drawing); return d.state === 'drawing' || d.rounds.some((r) => r.versions.length > 0); } catch { return false; } },
   draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: words.split(/[\n.:]/)[0]!.trim().slice(0, 70) || 'Drawing' }),
   lay: (project, name) => addFree(askPlugin, mayChange(project), name),
   away: async (project, name) => { const p = (await listPlugins(askPlugin, project)).find((x) => x.name === name); if (p?.state === 'off' && !p.everywhere && !p.elsewhere) await removePlugin(askPlugin, mayChange(project), name); },

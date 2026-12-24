@@ -110,6 +110,38 @@ describe('the list in the Collection', () => {
   });
 });
 
+describe('what must not get lost', () => {
+  it('finds a part again after its file moved', async () => {
+    const find: Finder = async (_f, p, t, m) => toSeen({ points: [{ kind: 'part', name: 'Router', does: 'x', files: [p.find((x) => x.path.endsWith('router.ts'))?.path] }] }, p, t, m);
+    const { ask, a } = page(find);
+    await ask('finds-scan');
+    mkdirSync(join(a, 'lib')); git(a, 'mv', 'src/router.ts', 'lib/router.ts'); git(a, 'commit', '-qm', 'x');
+    expect((await ask('finds')).finds).toEqual([]);
+    await ask('finds-scan');
+    expect((await ask('finds')).finds.map((f) => f.files)).toEqual([['lib/router.ts']]);
+  });
+  it('keeps what a script did when the folder of its session is gone, and forgets it with the project', async () => {
+    const { ask, a, notes, worth, shelf } = page(), dir = lay(fresh(), { 'script-1.txt': 'node x.mjs' }), from = join(dir, 'script-1.txt');
+    worth.script(a, { id: '1', name: 'List places', does: 'x', fills: [], times: 1, risks: [], file: 'script-1.txt' }, from);
+    rmSync(dir, { recursive: true });
+    const { finds: [f] } = await ask('finds');
+    await ask('find-save', f!.id);
+    const { whatItDid } = JSON.parse(readFileSync(join(notes, 'new0', `found-${f!.id}.json`), 'utf8')) as { whatItDid: string };
+    expect(readFileSync(whatItDid, 'utf8')).toBe('node x.mjs');
+    shelf.forget(a);
+    expect(shelf.of(a)).toEqual({ finds: [], no: [] });
+    expect(() => readFileSync(f!.from!)).toThrow();
+  });
+  it('never writes over a list that can’t be read now, and sets a damaged one aside', () => {
+    const dir = fresh(), file = join(dir, 'worth.json');
+    mkdirSync(file);
+    expect(() => new WorthShelf(file).add('/a', [])).toThrow('right now');
+    rmSync(file, { recursive: true }); writeFileSync(file, '{ "x');
+    new WorthShelf(file).add('/a', []);
+    expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('{ "x');
+  });
+});
+
 describe('after a yes', () => {
   const landed = (s: SessionInfo, mark: string): SessionInfo => ({ ...s, stages: ['commit'], landed: mark });
   it('looks once, quietly, and not for what was committed before', async () => {
@@ -124,6 +156,16 @@ describe('after a yes', () => {
     worth.after(landed(sessions[0]!, 'y'));
     await new Promise((r) => setTimeout(r, 80));
     expect([looks, shelf.of(a).finds.length]).toEqual([1, 1]);
+  });
+  it('also looks at the work when the first look ever came before it was on main', async () => {
+    const { worth, sessions, shelf, a } = page(async (_f, p, t, m) => toSeen({ points: p.filter((x) => x.path === 'src/save.ts').map((x) => ({ kind: 'part', name: 'Save', does: 'x', files: [x.path] })) }, p, t, m));
+    worth.after(sessions[0]!);
+    git(a, 'checkout', '-qb', 'work'); commit(a, { 'src/save.ts': long('save') }); git(a, 'checkout', '-q', 'main');
+    worth.after(landed(sessions[0]!, 'y'));
+    await until(() => shelf.of(a).at !== undefined);
+    git(a, 'merge', '-q', 'work');
+    worth.after(landed(sessions[0]!, 'y'));
+    await until(() => shelf.of(a).finds.length === 1);
   });
   it('waits until the work is on main', async () => {
     const { worth, sessions, ask, shelf, a } = page(async (_f, p, t, m) => toSeen({ points: p.map((x) => ({ kind: 'part', name: x.gives[0], does: 'x', files: [x.path] })).slice(0, 1) }, p, t, m));

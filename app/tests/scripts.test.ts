@@ -229,6 +229,19 @@ describe('a session that made something useful', () => {
     expect(shelf.get(project).refused.names).toEqual(['Find closed paths']);
     s.close();
   });
+  it('asks about a script only when it did its job three times in the work, and puts it on the list before that', async () => {
+    const dir = practiceProject(join(mkdtempSync(join(tmpdir(), 'cairvio-few-')), 'app')), listed: number[] = [];
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'x', `${dir}-x`], { cwd: dir });
+    const sort = vi.fn(async (_p: string, _t: string, _s: string, found: Found[]) => ({ read: true, list: found.map((f) => ({ id: f.id, name: 'Fill', does: 'x', fills: [], times: f.times, risks: [], file: 'x' })) }));
+    const s = new Session({ id: 's', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as never] }, { query: practice(1), history: async () => [], signIn: practiceSignIn, changed: () => {}, scripts: { hint: () => '', used: () => {}, sort, refuse: () => {}, kept: async () => [], found: (_p, _s, h) => { listed.push(h.times); } } });
+    const inside = s as unknown as { t: { topics: string[]; items: unknown[] }; handed: boolean; closing: unknown; reuse: () => Promise<void> };
+    const work = async (times: number) => { inside.t = { ...inside.t, topics: ['x'], items: [{ id: 'w', kind: 'work', steps: [wrote('a.mjs', 'x'), ...Array.from({ length: times }, () => bash('node a.mjs'))] }] }; inside.handed = true; inside.closing = { choices: [] }; await inside.reuse(); };
+    await work(2); await work(2);
+    expect([listed, sort.mock.calls.length, s.view().handy]).toEqual([[2], 1, undefined]);
+    await work(4);
+    expect([listed, s.view().handy?.list.map((h) => h.times)]).toEqual([[2], [4]]);
+    s.close();
+  });
   it('asks no reading twice when it failed', async () => {
     const dir = practiceProject(join(mkdtempSync(join(tmpdir(), 'cairvio-keep-')), 'app'));
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'x', `${dir}-x`], { cwd: dir });

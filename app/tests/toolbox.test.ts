@@ -39,12 +39,12 @@ describe('what an agent hears about what is there', () => {
 
 /** A session whose agent waits in its first turn, so the test can ask in its name. */
 async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
-  const now: Ready & { wait?: Promise<void>; fails?: boolean } = structuredClone(start), did: string[] = [], given: string[][] = [], sent: string[] = [], refused: string[] = [];
+  const now: Ready & { wait?: Promise<void>; fails?: boolean; gone?: boolean } = structuredClone(start), did: string[] = [], given: string[][] = [], sent: string[] = [], refused: string[] = [];
   const set = (name: string, state: Plugin['state']) => { now.plugins = now.plugins.map((p) => (p.name === name ? { ...p, state } : p)); };
   const toolbox: Toolbox = {
     ready: async () => { await now.wait; if (now.fails) throw Error('Later.'); return structuredClone({ plugins: now.plugins, free: now.free, ...(now.have ? { have: now.have } : {}) }); }, refused: () => refused, refuse: (_p, n) => { refused.push(n); },
     lay: async (_p, name) => { did.push(`lay ${name}`); now.plugins.push(plugin({ name, print: 'free', reach: ['Plays the game.'] })); now.free = now.free.map((f) => ({ ...f, added: 'yes' })); },
-    lend: async (id) => { did.push(`lend ${id}`); return { files: ['/notes/router.ts'], folder: '/notes' }; }, draw: (_p, session, kind, words) => { did.push(`draw ${session} ${kind} ${words}`); return 'd1'; },
+    lend: async (id) => { did.push(`lend ${id}`); return { files: ['/notes/router.ts'], folder: '/notes' }; }, draw: (_p, session, kind, words) => { did.push(`draw ${session} ${kind} ${words}`); return 'd1'; }, waits: () => !now.gone,
     away: async (_p, name) => { did.push(`away ${name}`); now.plugins = now.plugins.filter((p) => p.name !== name); },
     on: async (_p, name, print) => { did.push(`on ${name} ${print}`); set(name, 'on'); },
   };
@@ -86,11 +86,14 @@ describe('something that is there already, or made in an editor', () => {
     end(); s.close();
   });
   it('starts one drawing at a time, and the pick comes back in the same talk', async () => {
-    const { s, options, did, sent, end } = await start(), box = options.mcpServers!.toolbox;
+    const { s, options, did, sent, end, now } = await start(), box = options.mcpServers!.toolbox;
     expect(options.allowedTools).toContain(DRAW_TOOL);
     expect(drawThrough(box, 'sprite', ' A knight ')).toContain('being drawn');
     expect(() => drawThrough(box, 'scene', 'A cave')).toThrow('waits for the person');
     expect([did, s.info.concepts]).toEqual([['draw one sprite A knight'], { drawing: 'd1', by: 'agent' }]);
+    now.gone = true;
+    expect(drawThrough(box, 'sprite', 'A knight')).toContain('being drawn');
+    now.gone = false;
     s.drawn('v1', ['/notes/sheet.png']);
     expect(s.info.concepts).toMatchObject({ picked: 'v1' });
     expect(drawThrough(box, 'scene', 'A cave')).toContain('being drawn');

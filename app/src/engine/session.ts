@@ -151,6 +151,8 @@ const TAKE = (from: string) => `Go on with this work where ${from} stopped. Chec
 
 /** So many times in one piece of work, and it is worth a question. */
 const OFTEN = 3;
+/** Looked at while it wasn't used often enough yet: it can still be asked about later in the same work. */
+const few = (id: string) => `few ${id}`;
 
 /** Said by the button under a drawing. */
 const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to follow, ${NO_OTHERS}`;
@@ -1277,14 +1279,15 @@ export class Session {
     this.sorting = true;
     try {
       if (was?.list.some((h) => h.choice === 'keep')) { this.info.reuse = { ...was, kept: await scripts.kept(project, topic) }; return; }
-      const found = madeHere(ran).filter((f) => !was?.seen.includes(f.id));
+      const found = madeHere(ran).filter((f) => !was?.seen.includes(f.id) && (f.times >= OFTEN || !was?.seen.includes(few(f.id))));
       if (!found.length || was?.list.length || (was?.readings ?? 0) >= 2) return;
       // what failed isn't tried again: it costs some of the plan
       const { list: all, read } = await scripts.sort(project, topic, this.info.id, found).catch(() => ({ list: [], read: true }));
       // asked about only when it did the same job again and again; the rest goes on the list in the Collection, without a question
       const list = scripts.found ? all.filter((h) => h.times >= OFTEN) : all;
       for (const h of all) if (!list.includes(h)) scripts.found?.(project, this.info.id, h);
-      this.info.reuse = { seen: [...(was?.seen ?? []), ...found.map((f) => f.id)], readings: (was?.readings ?? 0) + Number(read), list };
+      const listed = new Set(all.filter((h) => !list.includes(h)).map((h) => h.id));
+      this.info.reuse = { seen: [...(was?.seen ?? []), ...found.map((f) => (listed.has(f.id) ? few(f.id) : f.id))], readings: (was?.readings ?? 0) + Number(read), list };
     } catch { /* it comes back at the next hand-over */ } finally { this.sorting = false; this.touch(); }
   }
 
@@ -2179,7 +2182,9 @@ export class Session {
   private drawFor(run: Run, box: Toolbox, kind: Draws, words: string): string {
     if (this.run !== run || this.t.stages.includes('commit')) throw Error('This work is over.');
     const now = this.info.concepts;
-    if (now && !now.picked) throw Error('One drawing waits for the person already. Go on when they picked it.');
+    // three ways for an open plan wait too; after the yes to that plan nobody has to pick one anymore
+    const open = now && !now.picked && (now.by || this.t.items.some((it) => it.kind === 'plan' && it.state === 'open'));
+    if (open && (box.waits?.(now.drawing) ?? true)) throw Error('One drawing waits for the person already. Go on when they picked it.');
     const asked = words.trim().slice(0, 4000);
     if (!asked) throw Error('Say in "words" what to make.');
     this.info.concepts = { drawing: box.draw!(this.info.project, this.info.id, kind, asked), by: 'agent' };

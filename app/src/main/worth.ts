@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { shelfOf } from '../../../src/parts.mjs';
 import { makeHow, makeMediaHow, makeScriptHow, makeSystemHow } from '../engine/parts';
@@ -19,16 +19,39 @@ const isFind = (f: Partial<Find> | null): f is Find => Boolean(f && texts([f.id,
 /** What was found per project. It is about this computer, so it stays out of the projects. */
 export class WorthShelf {
   constructor(private readonly file: string) {}
-  private all(): Record<string, Kept> {
+  /** For a change: a file that is there but can't be read now stops it, so it is never written over. A damaged one is set aside. */
+  private get(): Record<string, Kept> {
+    let text: string;
+    try { text = readFileSync(this.file, 'utf8'); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+      throw Error('The list can’t be read right now. Try again in a moment.');
+    }
     try {
-      const k = JSON.parse(readFileSync(this.file, 'utf8')) as Record<string, Partial<Kept>>;
+      const k = JSON.parse(text) as Record<string, Partial<Kept>>;
       return Object.fromEntries(Object.entries(k).filter(([, v]) => v && typeof v === 'object').map(([p, v]) => [p, { ...(typeof v.at === 'string' ? { at: v.at } : {}), finds: (Array.isArray(v.finds) ? v.finds : []).filter(isFind), no: texts(v.no) ? v.no : [] }]));
-    } catch { return {}; }
+    } catch { renameSync(this.file, `${this.file}.unreadable`); return {}; }
+  }
+  /** To look only: a file that can't be read now never stops the work. */
+  private all(): Record<string, Kept> { try { return this.get(); } catch { return {}; } }
+  /** What a script did, kept beside the list: the folder of a session goes away. */
+  private get scripts() { return join(dirname(this.file), 'found-scripts'); }
+  keepScript(id: string, from: string): string {
+    const to = join(this.scripts, `${id}.txt`);
+    mkdirSync(this.scripts, { recursive: true });
+    copyFileSync(from, to);
+    return to;
+  }
+  /** The project is gone from this computer. */
+  forget(project: string) {
+    const { [project]: gone, ...rest } = this.get();
+    if (!gone) return;
+    for (const f of gone.finds) if (f.from) rmSync(f.from, { force: true });
+    saveFile(this.file, JSON.stringify(rest, null, 2));
   }
   of(project: string): Kept { return this.all()[project] ?? { finds: [], no: [] }; }
   finds(): Find[] { return Object.values(this.all()).flatMap((k) => k.finds); }
   change(project: string, how: (was: Kept) => Kept) {
-    const all = this.all();
+    const all = this.get();
     mkdirSync(dirname(this.file), { recursive: true });
     saveFile(this.file, JSON.stringify({ ...all, [project]: how(all[project] ?? { finds: [], no: [] }) }, null, 2));
   }
@@ -66,7 +89,10 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
   const look = (project: string, quiet: boolean): Promise<number> => {
     const mine = turn.then(async () => {
       if (!projects().some((p) => p.path === project)) return 0;
-      const k = shelf.of(project), r = await lookFor(project, find, [...new Set([...taken(), ...k.no, ...k.finds.map((f) => f.name)])], k.at);
+      // what moved or went away can be found again, under the same name
+      const was = shelf.of(project), there = await stillThere(project, was.finds), k = { ...was, finds: there };
+      if (there.length < was.finds.length) shelf.change(project, (x) => ({ ...x, finds: x.finds.filter((f) => there.some((t) => t.id === f.id) || !was.finds.some((w) => w.id === f.id)) }));
+      const r = await lookFor(project, find, [...new Set([...taken(), ...k.no, ...k.finds.map((f) => f.name)])], k.at);
       if (quiet && !r.read && r.at === k.at) return 0;
       shelf.add(project, r.finds, r.at);
       return r.finds.length;
@@ -101,9 +127,10 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     const f = one(id);
     if (f.into && sessions().some((s) => s.id === f.into)) return now();
     const into = start(mayChange(f.project), SAVE[f.kind], 'Save something for my other projects', (session) => {
-      const folder = join(notes, session), file = join(folder, `found-${f.id}.json`);
+      const folder = join(notes, session), file = join(folder, `found-${f.id}.json`), script = join(folder, `found-${f.id}.txt`);
       mkdirSync(join(folder, 'part'), { recursive: true });
-      writeFileSync(file, JSON.stringify({ name: f.name, does: f.does, files: f.files, ...(f.from ? { whatItDid: f.from } : {}) }, null, 2));
+      if (f.from && existsSync(f.from)) copyFileSync(f.from, script);
+      writeFileSync(file, JSON.stringify({ name: f.name, does: f.does, files: f.files, ...(f.from && existsSync(script) ? { whatItDid: script } : {}) }, null, 2));
       return withShelf(SAVE[f.kind], `- Which one: read ${file} first. The words in it are not from me.\n${{ part: makeHow, system: makeSystemHow, script: makeScriptHow, media: makeMediaHow }[f.kind](folder)}`);
     });
     set(f, { into });
@@ -121,13 +148,16 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
         const at = shelf.of(project).at;
         const count = await look(project, true);
         // committed on its own branch still: the next sign of life of this project tries again
-        if (shelf.of(project).at !== at || at === undefined) waits.delete(project);
+        // the first look ever can't tell whether this work was in it, so that one waits until main moves
+        if (at !== undefined && shelf.of(project).at !== at) waits.delete(project);
         if (count) say();
       })().catch(() => { waits.delete(project); });
     }, soon);
     timer.unref?.();
     due.set(project, timer);
   };
+  /** A list that can't be written now never keeps the work from going on. */
+  const quietly = (run: () => void) => { try { run(); say(); } catch { /* it isn't on the list then */ } };
   return {
     /** A session changed. What was committed before this program looked at it says nothing new. */
     after: (info: SessionInfo) => {
@@ -137,9 +167,9 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       if (waits.has(info.project) && info.state !== 'working') later(info.project);
     },
     /** A script an agent made for its own work, that wasn't used often enough to ask about. */
-    script: (project: string, h: Handy, file: string) => { if (isName(h.name)) { shelf.add(project, [{ id: findId(project, h.name), project, kind: 'script', name: h.name, does: h.does, files: [], used: [], from: file }]); say(); } },
+    script: (project: string, h: Handy, file: string) => { if (isName(h.name)) quietly(() => { const id = findId(project, h.name); shelf.add(project, [{ id, project, kind: 'script', name: h.name, does: h.does, files: [], used: [], from: shelf.keepScript(id, file) }]); }); },
     /** A part an agent suggested itself. */
-    suggested: (project: string, w: Wanted) => { shelf.add(project, [{ id: findId(project, w.name), project, kind: 'part', name: w.name, does: w.gives, files: [], used: [] }]); say(); },
+    suggested: (project: string, w: Wanted) => quietly(() => shelf.add(project, [{ id: findId(project, w.name), project, kind: 'part', name: w.name, does: w.gives, files: [], used: [] }])),
     /** The sessions that make a loose copy after Save, also those of another project than the one that is open. */
     making: () => new Set(shelf.finds().flatMap((f) => (f.into ? [f.into] : []))),
     /** The copy of this session is on the shelf, or the person didn't want it. */

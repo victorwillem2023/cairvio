@@ -8,9 +8,12 @@ export async function answers(url) {
   try { await fetch(url, { signal: AbortSignal.timeout(3000) }); return true; } catch { return false; }
 }
 
-/** A port nothing listens on now. */
-export function freePort() {
-  return new Promise((ok, fail) => { const s = createServer(); s.on('error', fail); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+// every browser refuses to open these (the "bad ports" of the Fetch standard, from 1024 up), and Windows can hand them out
+const REFUSED = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+/** A port nothing listens on now, and that a browser opens. */
+export async function freePort() {
+  const p = await new Promise((ok, fail) => { const s = createServer(); s.on('error', fail); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+  return REFUSED.has(p) ? freePort() : p;
 }
 
 /**

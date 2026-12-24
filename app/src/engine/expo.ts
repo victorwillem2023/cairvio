@@ -1,10 +1,10 @@
 import { execFile, spawn } from 'node:child_process';
 import { access, readdir, readFile } from 'node:fs/promises';
-import { createServer, type AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { MOST_EVENTS, type ExpoApp, type PhoneEvent, type PhoneState } from '../shared/phone';
 import { lanAddress, type Door } from './phone';
 import { short } from './phone-log';
+import { freePort } from './ports';
 import { endTree } from './workshop';
 
 const there = (path: string) => access(path).then(() => true, () => false);
@@ -71,9 +71,6 @@ export function readExpo(output: string): Said[] {
   return out;
 }
 
-const freePort = () => new Promise<number>((ok, no) => {
-  const s = createServer().once('error', no).listen(0, () => { const { port } = s.address() as AddressInfo; s.close(() => ok(port)); });
-});
 const run = (folder: string, cli: string, args: string[]) => new Promise<boolean>((ok) => { execFile('node', [cli, ...args], { cwd: folder, windowsHide: true, timeout: 20_000 }, (e) => ok(!e)); });
 
 /** Starts the project's own Expo dev server for Expo Go on a phone in the same network. The phone talks to that server itself, so only what the server tells can be shown. */

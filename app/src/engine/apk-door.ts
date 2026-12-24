@@ -7,6 +7,7 @@ import { ASKS } from '../shared/apk-words';
 import { CODES, isPrivate, lock, page, type Came } from './entry';
 import { doorOpened, knocks } from './letin';
 import { lanAddress } from './phone';
+import { freePort } from './ports';
 
 export interface FileDoor { state(): ApkDoor; close(): Promise<void> }
 interface Options {
@@ -148,7 +149,8 @@ export async function openFileDoor(o: Options): Promise<FileDoor> {
   const watching = setInterval(look, Math.min(2000, stays / 4, still / 4));
   watching.unref();
   try {
-    await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port: 0, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
+    const port = await freePort(address);
+    await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
   } catch (e) { clearInterval(watching); await file.close(); throw e; }
   server.on('error', () => {});
   server.once('close', doorOpened());

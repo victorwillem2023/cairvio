@@ -1,10 +1,11 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
-import { connect, createServer } from 'node:net';
+import { connect } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import { git, mainOf } from './changes';
 import { answers, localAddress } from './live';
+import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
 
 /** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
@@ -76,11 +77,6 @@ export async function linkPackages(project: string, folder: string) {
   }
 }
 
-const freePort = () => new Promise<number>((done, fail) => {
-  const s = createServer();
-  s.on('error', fail);
-  s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => done(port)); });
-});
 /** Something still holds this address, also when it is too busy to answer. */
 const held = (url: string) => new Promise<boolean>((done) => {
   const { hostname, port } = new URL(url), s = connect({ host: hostname.replace(/[[\]]/g, ''), port: Number(port) || 80, timeout: 2500 });
@@ -151,7 +147,7 @@ export class Workshop {
     const taken = Boolean(there) && await answers(there);
     // another project can have the same port: then this one gets another
     const runs = taken && await runsIn(there, folder);
-    const port = own && (runs || !taken) ? own : was && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort();
+    const port = own && (runs || !taken) ? own : was && opens(was) && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort('127.0.0.1');
     const known = this.all.get(id);
     if (known && !known.over) return known.starting;
     if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { since: 0, port, said: '', url: there, over: false, starting }); return starting; }

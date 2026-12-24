@@ -18,6 +18,7 @@ vi.mock('../src/main/shoot', () => ({
 const { handleSeen } = await import('../src/main/seen');
 const { pageOn, Workshop } = await import('../src/engine/workshop');
 const { launchedIn, runsIn, startedIn, whose } = await import('../src/engine/whose');
+const { freePort } = await import('../src/engine/ports');
 
 vi.setConfig({ testTimeout: 60_000 });
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd: dir });
@@ -46,9 +47,7 @@ function app(watches = true) {
 
 /** Another project's app, running already. */
 async function other(from?: string, at = 0) {
-  const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), s = createServer().listen(at, '127.0.0.1');
-  const port = await new Promise<number>((r) => { s.on('listening', () => r((s.address() as { port: number }).port)); });
-  await new Promise((r) => { s.close(r); });
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-test-')), port = at || await freePort('127.0.0.1');
   // a project of its own; one that runs from elsewhere says nothing about where
   if (!from) mkdirSync(join(dir, '.git'));
   put(dir, 'server.mjs', "import { createServer } from 'http'; createServer((q, r) => r.end('OTHER PROJECT PRIVATE')).listen(process.env.PORT, '127.0.0.1');");

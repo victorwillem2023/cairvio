@@ -12,6 +12,7 @@ import { doorOpened, knocks } from './letin';
 import { localAddress } from './live';
 import { serverLine, short, tail, type Heard } from './phone-log';
 import { OWN, watchScript } from './phone-watch';
+import { freePort } from './ports';
 
 export interface Door { state(): PhoneState; clear(): void; close(): Promise<void> }
 export interface DoorOptions {
@@ -446,7 +447,8 @@ export async function openDoor(o: DoorOptions): Promise<Door> {
 
   const stopTail = o.log ? await tail(o.log, heard) : null;
   try {
-    await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port: 0, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
+    const port = await freePort(address);
+    await new Promise<void>((ok, no) => { server.once('error', no); server.listen({ port, host: address, exclusive: true }, () => { server.off('error', no); ok(); }); });
   } catch (e) { clearInterval(watching); await stopTail?.(); throw e; }
   server.on('error', () => {});
   server.once('close', doorOpened());

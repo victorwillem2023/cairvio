@@ -14,7 +14,9 @@ You make content in the Studio. You describe it, get three versions, and pick on
 
 ## Make a video
 
-![A timeline with three shots, titles, four instruments and sounds.](assets/app-timeline.webp)
+![The trailer of Ridge Runner in the Studio, with shots, titles, music and sounds.](assets/ridge-trailer.webp)
+
+<sub>The trailer of a test game. Its music, titles and cut were made here. The shots of the game were filmed with a separate tool.</sub>
 
 1. Open the Studio and choose Video.
 2. Say what it is about, and how long it lasts.
@@ -22,11 +24,13 @@ You make content in the Studio. You describe it, get three versions, and pick on
 4. Click a piece, or pull over a few seconds, and say what should change. Only that piece changes.
 5. Press "Save as video", or "Use this one" to put it in your project.
 
-The shots are drawings that move, not filmed. You can add your own pictures, films and songs.
+Cairvio makes drawings that move, not filmed shots. You can add your own films, pictures and songs. Saving a video with films in it can take minutes.
 
 ## Make music
 
 ![Music on a timeline, with a track for each instrument.](assets/app-music.webp)
+
+<sub>From practice mode, with made-up answers.</sub>
 
 Choose Music and describe it, such as "calm music for a quiet level". It is made from notes, so nothing has to be licensed. The agent can't hear it, so listen before you use it.
 

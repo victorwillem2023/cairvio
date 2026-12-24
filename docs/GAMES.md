@@ -4,6 +4,10 @@
 
 A game goes through the same steps as [an app](APPS.md#your-first-card): a plan, a build, checks and your yes. This page shows what a game gets on top.
 
+<img src="assets/ridge-drive.webp" width="100%" alt="A red buggy drives up a mountain road, passes a fuel stop, jumps and rolls over.">
+
+<sub>Ridge Runner is a test project in Godot. Claude wrote it, partly outside Cairvio, and took it through Cairvio's steps. Its rocks, ground and plants are free scans from [Poly Haven](https://polyhaven.com).</sub>
+
 ## Start a game
 
 - **In the window:** choose "Start a new project" and describe your game. Say "in Godot" if you want that engine.
@@ -13,7 +17,7 @@ Then press "Open your app". The game opens beside the talk.
 
 ## Play it and change it
 
-![Playing a small game, making it lighter with a slider, and letting an AI play it and say what is too hard.](assets/app-game.webp)
+![Ridge Runner beside the talk, with sliders for the camera, the engine, gravity and turning in the air.](assets/ridge-feel.webp)
 
 | Beside your game | What it does |
 | --- | --- |
@@ -26,16 +30,30 @@ Then press "Open your app". The game opens beside the talk.
 - The AI hears no sound. Whether your game is fun stays your call.
 - Letting an AI play needs Claude Code, and uses your Claude plan.
 
+## Say what you see
+
+![The same spot in the game twice: first bright and flat, then with low sun, thick grass and snowy peaks.](assets/ridge-steer.webp)
+
+In this test, one round of feedback made the difference: late afternoon light, thick grass, a lower camera so you see the peaks, and paint that looks used. Say what you want to see, not how to build it.
+
+## Make things for your game
+
+![A fuel stop made in the Studio, and the fuel stop built from it beside the road in the game.](assets/ridge-stop.webp)
+
+This fuel stop was designed in the Studio from free 3D models, and then built into the game. Choose 3D scene, and look under "More" if you don't see it.
+
 ## Draw characters
 
 ![Three versions of a pixel character with a lantern, each with its walking pictures.](assets/app-sprites.webp)
+
+<sub>From practice mode, with made-up answers.</sub>
 
 1. Open the Studio and choose Sprite, under "More" if you don't see it.
 2. Describe the character and what it does.
 3. Pick one, and draw in it yourself or say what should change.
 4. Press "Put it in my game".
 
-The Studio also makes 3D scenes and [music](CONTENT.md#make-music).
+The Studio also makes [music](CONTENT.md#make-music).
 
 ## Work with the real programs
 

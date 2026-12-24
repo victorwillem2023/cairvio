@@ -8,19 +8,21 @@
 
 <table>
 <tr>
-<td width="33%" valign="top"><a href="#apps-and-software"><img src="docs/assets/cover-apps.webp" alt="An app that shows routes on a map"></a><br><a href="#apps-and-software"><b>Apps and software</b></a><br>Websites, tools and programs</td>
-<td width="33%" valign="top"><a href="#games"><img src="docs/assets/cover-games.webp" alt="A small game in which you jump over a gap"></a><br><a href="#games"><b>Games</b></a><br>In the browser or in Godot</td>
-<td width="33%" valign="top"><a href="#content"><img src="docs/assets/cover-content.webp" alt="A shot from a short film about a morning ride"></a><br><a href="#content"><b>Content</b></a><br>Pictures, videos and music</td>
+<td width="33%" valign="top"><a href="#apps-and-software"><img src="docs/assets/cover-apps.webp" alt="An app with seven dinners for the week, and the shopping list on a phone"></a><br><a href="#apps-and-software"><b>Apps and software</b></a><br>Websites, tools and programs</td>
+<td width="33%" valign="top"><a href="#games"><img src="docs/assets/cover-games.webp" alt="A 3D game in which a red buggy drives down a mountain road"></a><br><a href="#games"><b>Games</b></a><br>In the browser or in Godot</td>
+<td width="33%" valign="top"><a href="#content"><img src="docs/assets/cover-content.webp" alt="The last shot of a game trailer, with the title Ridge Runner"></a><br><a href="#content"><b>Content</b></a><br>Pictures, videos and music</td>
 </tr>
 </table>
 
-<sub>All pictures come from the real window of Cairvio 6.7.0 in practice mode. The projects and the agent's answers are made up, and waiting is shortened. With a real agent, a card takes minutes.</sub>
+<sub>These are test projects. Claude wrote them, partly outside Cairvio, and took them through Cairvio's steps. The game's rocks, ground and plants are free scans from [Poly Haven](https://polyhaven.com).</sub>
 
 ## Apps and software
 
-You pick a card. The agent plans it, builds it and checks it. You see what changed, and you say yes.
+You say what your app should do. The agent plans it, builds it and checks it. You see what changed, and you say yes.
 
-![A card goes from the board to a plan, a build, checks, proof and a yes, with the app open beside the talk.](docs/assets/app-card.webp)
+![The dinner app at work: it knows there is spinach at home, plans seven dinners, shows a recipe and puts what is missing on the list on a phone.](docs/assets/dinners.webp)
+
+<sub>The dinner app plans a week from what you have at home, and adds up the shopping list.</sub>
 
 - **Point at what is wrong.** Click a part of your running app and say what should change.
 - **See the proof.** Each promise in the plan shows what backs it up, or that nobody tried it yet.
@@ -32,7 +34,9 @@ You pick a card. The agent plans it, builds it and checks it. You see what chang
 
 You play your game beside the talk, and change it while you play.
 
-![Playing a small game, making it lighter with a slider, and letting an AI play it and say what is too hard.](docs/assets/app-game.webp)
+<img src="docs/assets/ridge-drive.webp" width="100%" alt="A red buggy drives up a mountain road, passes a fuel stop, jumps and rolls over.">
+
+<sub>Ridge Runner, a 3D game in Godot. These are shots of the game itself, from its trailer.</sub>
 
 - **Change how it feels.** Pull a slider for speed, jumping or gravity.
 - **Let an AI play it.** It tells you what is broken, unclear or too hard.
@@ -46,10 +50,12 @@ This works for games in the browser and in Godot. For Blender, Unity and Unreal 
 
 You describe what you want in the Studio. You get three versions, pick one, and change any part of it.
 
-![Asking for a short film, picking one of three, and playing it on a timeline with pictures, titles and music.](docs/assets/app-video.webp)
+![The trailer of Ridge Runner in the Studio, on a timeline with shots, titles, guitar, bass, drums and sounds.](docs/assets/ridge-trailer.webp)
+
+<sub>The trailer of Ridge Runner. Its music, titles and cut were made in the Studio. The shots of the game were filmed with a separate tool.</sub>
 
 - **Pictures:** posts, stories and banners in the style of your app.
-- **Videos:** drawn shots with titles, music and sound, saved as a video file.
+- **Videos:** drawn shots or your own films, with titles, music and sound.
 - **Music:** made from notes, so nothing has to be licensed.
 
 A plugin for Shorts, trailers and ads is planned. It isn't in 6.7.0.

@@ -4,6 +4,10 @@
 
 This page takes you from an idea to a finished change. New here? [Open the window](WINDOW.md#open-it) first.
 
+![The dinner app at work: it plans seven dinners from what is at home and puts what is missing on the list on a phone.](assets/dinners.webp)
+
+<sub>The dinner app is a test project. Claude wrote it, partly outside Cairvio, and took it through Cairvio's steps. The pictures of the first card, the proof and the architecture come from practice mode, with a made-up project.</sub>
+
 ## Your first card
 
 ![A card goes from the board to a plan, a build, checks, proof and a yes.](assets/app-card.webp)
@@ -17,7 +21,9 @@ This page takes you from an idea to a finished change. New here? [Open the windo
 
 ## Change something you see
 
-![Pointing at a part of the running app and saying what should change.](assets/app-point.webp)
+![The dinner app beside the talk. Quick dinners now have their time on a blue label, with a picture from before and after.](assets/dinners-point.webp)
+
+Here someone pointed at a dinner and asked for a label on the quick ones.
 
 | Button | What it does |
 | --- | --- |
@@ -39,7 +45,7 @@ Each promise in the plan shows what backs it up. If nobody tried something yet, 
 
 ## Draw a screen first
 
-![Three versions of a screen, one of them picked and changed.](assets/app-studio.webp)
+![The week screen of the dinner app in the Studio, for a computer and a phone, with colours to change.](assets/dinners-studio.webp)
 
 1. Open the Studio and describe the screen.
 2. Click the version you like best.

@@ -43,7 +43,8 @@ describe('a menu beside the live app', async () => {
   it.each([
     ['stays where it is beside it', { left: 200, right: 580 }, { by: 0, over: false }],
     ['moves aside', { left: 500, right: 710 }, { by: 118, over: false }],
-    ['lets the app step back when it is too wide', { left: 60, right: 700 }, { by: 52, over: true }],
+    ['gets narrower when it is too wide', { left: 60, right: 700 }, { by: 52, wide: 584, over: false }],
     ['stays at the other side of the app', { left: 1500, right: 1700 }, { by: 0, over: false }],
   ])('%s', (_n, menu, to) => { expect(besideApp(menu, app)).toEqual(to); });
+  it('lets the app step back when there is no room beside it', () => { expect(besideApp({ left: 60, right: 460 }, { left: 200, right: 900 })).toEqual({ by: 0, over: true }); });
 });

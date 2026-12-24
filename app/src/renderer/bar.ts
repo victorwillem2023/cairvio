@@ -28,24 +28,31 @@ function layer() {
 
 function row() {
   const said = make('p', { role: 'status' }), undo = make('button', { textContent: 'Take it back', hidden: true, onclick: () => { undo.hidden = true; bar.undo(); } });
-  let asked = '';
-  const chat = make('button', { textContent: 'Ask in the chat', className: 'main', hidden: true, onclick: () => { box.hidden = true; mark.hidden = true; bar.chat(asked); } });
-  const box = make('div', { className: 'box said', hidden: true }, said, undo, chat);
+  const see = make('button', { textContent: 'See it in the chat', hidden: true, onclick: () => { box.hidden = true; bar.back(); } });
+  const box = make('div', { className: 'box said', hidden: true }, said, undo, see);
+  const doing = make('p', { role: 'status' }), dot = make('span', { className: 'dot' }), stop = make('button', { textContent: 'Stop', onclick: () => bar.job('stop') }), look = make('button', { onclick: () => bar.back() }), put = make('button', { textContent: 'Put it in', className: 'main', onclick: () => bar.job('put') });
+  const job = make('div', { className: 'box said', hidden: true }, dot, doing, look, stop, put, make('button', { textContent: '×', className: 'x', title: 'Put this line away. It goes on.', ariaLabel: 'Put this line away', onclick: () => bar.job('away') }));
   const selected = make('span', { id: 'selected', title: 'What you selected in Godot' }), picture = make('img', { alt: 'What you drew' });
   const mark = make('button', { id: 'mark', title: 'Take the drawing away', hidden: true, onclick: () => { mark.hidden = true; bar.unmark(); words.focus(); } }, picture);
   const words = make('input', { placeholder: 'Say what should change', ariaLabel: 'Say what should change', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) go(); } });
   const draw = make('button', { textContent: 'Draw', title: 'Circle a spot in your level', ariaPressed: 'false', onclick: () => bar.draw() }), send = make('button', { textContent: 'Send', className: 'main', onclick: () => go() });
-  const all = make('div', { id: 'all' }, box, make('div', { className: 'box' }, make('button', { textContent: '‹ Back to Cairvio', onclick: () => bar.back() }), selected, mark, words, draw, send));
+  const all = make('div', { id: 'all' }, job, box, make('div', { className: 'box' }, make('button', { textContent: '‹ Back to Cairvio', onclick: () => bar.back() }), selected, mark, words, draw, send));
   let busy = false;
-  const go = () => { if (busy) { bar.stop(); return; } if (!words.value.trim()) return; asked = words.value; bar.say(asked); words.value = ''; };
+  const go = () => { if (busy) { bar.stop(); return; } if (!words.value.trim()) return; bar.say(words.value); words.value = ''; };
   const tell = (text: string, wrong = false) => { said.textContent = text; box.hidden = false; box.classList.toggle('wrong', wrong); };
   document.body.append(all);
   new ResizeObserver(() => bar.tall(all.offsetHeight)).observe(all);
   bar.onNow((n) => { selected.textContent = (n?.selected ?? []).map((p) => p.split('/').at(-1)).join(', '); selected.hidden = !n?.selected.length; });
   bar.onDrawing((on) => { draw.ariaPressed = String(on); draw.textContent = on ? 'Cancel' : 'Draw'; });
   bar.onMoving((on) => { all.classList.toggle('moving', on); });
-  bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = chat.hidden = true; tell('Working on it'); } });
-  bar.onSaid((s) => { tell(s.text, s.wrong); undo.hidden = !s.undo; chat.hidden = !s.chat; if (!s.wrong && !s.chat) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
+  bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = see.hidden = true; tell('Working on it'); } });
+  bar.onSaid((s) => { tell(s.text, s.wrong); box.hidden = !s.text; undo.hidden = !s.undo; see.hidden = !s.see; if (!s.wrong) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
+  bar.onJob((j) => {
+    job.hidden = !j;
+    if (!j) return;
+    doing.textContent = j.text; dot.hidden = j.state !== 'busy'; stop.hidden = j.state !== 'busy' && j.state !== 'wait'; put.hidden = j.state !== 'put'; look.hidden = j.state === 'put' || j.state === 'wait';
+    look.textContent = j.state === 'asks' ? 'Go to the chat' : 'See it'; look.classList.toggle('main', j.state === 'asks');
+  });
   bar.onPicture(({ picture: src, line }) => {
     const whole = new Image();
     whole.onload = () => {

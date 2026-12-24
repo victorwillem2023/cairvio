@@ -13,7 +13,7 @@ import { NO_OTHERS } from '../shared/starting';
 import { answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
 import { confirming, isAsking } from './confirming';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withMusts, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
+import { TAKEN_BACK, fromBarText, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withMusts, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { asWritten, withAlso, inForce, inSpec, perPromise, promised, sourceOf, unseen, whenSaved } from './promises';
 import { CHANGED, pointsOf } from './ways';
@@ -36,7 +36,7 @@ import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
 import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
-import { smallOf } from './atop';
+import { READY_FILE, smallOf } from './atop';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, LOST, takeCards } from './chatcards';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
@@ -1632,6 +1632,31 @@ export class Session {
     this.info.midway = much ? all.toSpliced(all.findIndex((w) => w.elsewhere), 1) : all;
     this.touch();
   }
+  /** Something from the bar for this agent, with their words only in a file. `words`: what they asked, for the talk. False: not now. It is no yes and no answer, so it never comes in between. */
+  fromBar(how: string, words = '', pointed?: Pointed): boolean {
+    const { busy, asks } = this.atWork;
+    if (busy || asks || this.spiking || (!words && (this.info.halted || this.trouble))) return false;
+    if (words) this.doneElsewhere(words, 'You asked this in Godot, so it goes in your open level there.', pointed);
+    const text = fromBarText(how);
+    // said again when Cairvio closes before the agent read it
+    this.info.unheard = { text, why: { kind: 'stopped' } };
+    this.send(text, false);
+    return true;
+  }
+  /** `asks`: nothing new can start before the person answers; `wonders`: its last words are a question; `halted`: the person stopped it. */
+  get atWork(): { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; what?: string } {
+    const what = this.doing?.what, busy = this.info.state === 'working';
+    return { busy, asks: this.pending.length > 0 || (this.trouble !== null && this.trouble.kind !== 'stopped') || this.waits || this.asksOnCard || (!busy && Boolean(this.info.unheard)), wonders: !busy && !this.asksNothing, halted: Boolean(this.info.halted), ...(what ? { what } : {}) };
+  }
+  /** What it made stands in the program now. */
+  arrived(reply: string, pictures: { name: string; src: string }[]) {
+    this.doneElsewhere('', reply);
+    if (!pictures.length) return;
+    const kept = pictures.map((p) => ({ ...p, id: `g${this.nextId()}` }));
+    for (const p of kept) this.t.album.set(p.id, p.src);
+    this.t = { ...add(this.t, { id: `p${this.nextId()}`, kind: 'pictures', pictures: kept.map(({ id, name }) => ({ id, name })) }), live: this.t.live };
+    this.touch();
+  }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone
@@ -2480,7 +2505,7 @@ export class Session {
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
     // its suggestion, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
-    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE, READY_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });

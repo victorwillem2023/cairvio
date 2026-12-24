@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { carryOut, firstLevel, heldBy, Line, nameOf, putIn, runsAtOnce, stillOpen, sweepLines, switched, takeOut, type Planner } from '../src/engine/atop';
+import { carryOut, firstLevel, heldBy, Line, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, stillOpen, sweepLines, switched, takeOut, readyIn, type Planner } from '../src/engine/atop';
 
 const FROM = join(__dirname, '../../templates/bars/godot'), OURS = 'res://addons/cairvio_bar/plugin.cfg';
 const PLAIN = 'config_version=5\n\n[application]\n\nconfig/name="Moon \\"Hopper\\""\nrun/main_scene="res://level.tscn"\n';
@@ -164,9 +164,33 @@ test('nothing is changed after Stop', async () => {
 });
 
 test('an agent can’t write a level that is open in Godot, and can write its scripts', () => {
+  const yes = () => true;
   const roots = ['C:\\Users\\me\\game'];
-  expect(heldBy(roots, 'c:\\users\\me\\game\\levels\\one.tscn')).toContain('Godot');
-  expect(heldBy(roots, 'C:/Users/me/game/project.godot')).toContain('Godot');
-  for (const f of ['C:\\Users\\me\\game\\player.gd', 'C:\\Users\\me\\game2\\one.tscn', '']) expect(heldBy(roots, f)).toBeNull();
-  expect(heldBy([], 'C:\\Users\\me\\game\\one.tscn')).toBeNull();
+  expect(heldBy(roots, 'c:\\users\\me\\game\\levels\\one.tscn', yes)).toContain('Godot');
+  expect(heldBy(roots, 'C:/Users/me/game/project.godot', yes)).toContain('Godot');
+  for (const f of ['C:\\Users\\me\\game\\player.gd', 'C:\\Users\\me\\game2\\one.tscn', '']) expect(heldBy(roots, f, yes)).toBeNull();
+  expect(heldBy([], 'C:\\Users\\me\\game\\one.tscn', yes)).toBeNull();
+  // a new one can't take anything from the person
+  expect(heldBy(roots, 'C:/Users/me/game/new.tscn', () => false)).toBeNull();
+});
+
+test('what the agent hands over is read as a whole, and goes in after Godot took the files in', async () => {
+  const file = join(root, READY_FILE), change = { do: 'set', node: 'Hat', set: { texture: 'res://hat.png' } };
+  expect(readyIn(file)).toBeNull();
+  writeFileSync(file, '{"say":"Your h');
+  // still being written
+  expect(readyIn(file)).toBeNull();
+  expect(readyIn(file, Date.now() + 9000)).toMatchObject({ wrong: expect.stringContaining('JSON') });
+  writeFileSync(file, JSON.stringify({ say: 'Your hat\nis red.', changes: [change] }));
+  const ready = readyIn(file);
+  expect(ready).toEqual({ say: 'Your hat is red.', changes: [change] });
+  const asked: [string, object?][] = [], answers = [{ done: 0 }, { done: 0 }, { done: 1 }, { done: 1 }];
+  const line = { ask: (async (what: string, more?: object) => { asked.push([what, more]); return answers.shift(); }) as unknown as Line['ask'] };
+  await putReady(line, ready as never, { level: 'res://a.tscn', words: 'a hat' });
+  expect(asked.map(([w]) => w)).toEqual(['take', 'take', 'take', 'change']);
+  expect(asked[3]![1]).toMatchObject({ level: 'res://a.tscn', files: true });
+  asked.length = 0; answers.push({ done: 0 });
+  await expect(putReady(line, ready as never, { level: 'res://a.tscn', words: 'a hat' }, () => false)).resolves.toHaveProperty('wrong');
+  expect(asked.map(([w]) => w)).toEqual(['take']);
+  expect(picturesIn(root, [change, { do: 'set', node: 'A', set: { texture: 'res://../../x.png', text: 'hat.png' } }] as never)).toEqual([join(root, 'hat.png')]);
 });

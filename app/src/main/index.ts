@@ -1778,12 +1778,20 @@ const atop = handleAtop(handle, {
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
+  pass: async (id, how, words, note) => {
+    await shutting.get(id);
+    const s = sessionOf(id);
+    await s.load();
+    const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' };
+    if (!s.fromBar(how, words, note?.picture ? shown : undefined)) return false;
+    unshut(id);
+    return true;
+  },
+  work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
   aside: () => { if (process.platform === 'win32') win?.minimize(); },
-  back: (id, words, note) => {
+  back: (id) => {
     if (win?.isMinimized()) win.restore();
     win?.show(); win?.focus(); win?.webContents.send('show', id);
-    // the page of that talk has to be there before it can take the words in
-    if (words) setTimeout(() => win?.webContents.send('app-said', { session: id, text: words, ...(note ? { pointed: forWindow(note)! } : {}) }), 500);
   },
   tell: (now) => win?.webContents.send('atop', now),
 });

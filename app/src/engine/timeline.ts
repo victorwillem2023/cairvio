@@ -6,7 +6,7 @@ import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
-import { isPointed, withoutPointed } from './pointed';
+import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
 import { isSpike } from './spike';
@@ -357,6 +357,8 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       // A check or a review that found something did its work: its card says what it found.
       if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
     } else if (b.type === 'text' && !helper) {
+      // the session keeps what was asked there itself
+      if (isAtBar(String(b.text ?? ''))) continue;
       const text = typed(String(b.text ?? ''));
       const back = text && tidiedIn(text), wrong = text && repairIn(text), look = text && lookedIn(text);
       if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });

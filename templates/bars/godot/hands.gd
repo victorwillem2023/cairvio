@@ -1,12 +1,15 @@
 @tool
 extends RefCounted
-## Reads the open level and changes it. A change is plain data: it can't hold code, name a file or bring in a script.
+## Reads the open level and changes it. A change is plain data: it can't hold code. Only what the agent in the chat handed over (`files`) can name files of
+## this game, because that agent made them with the person's own yes. The quick one in the bar has read names and texts of the level, and never can.
 const MOST := 300
 ## What may be made new: things that stand in a level.
 const STANDS: Array[StringName] = [&"Node2D", &"Node3D", &"Control"]
 
 ## Where a part of a screen stands, from the last one to put back to the first.
 const PLACED: Array[String] = ["offset_bottom", "offset_right", "offset_top", "offset_left", "anchor_bottom", "anchor_right", "anchor_top", "anchor_left", "grow_vertical", "grow_horizontal", "anchors_preset", "layout_mode"]
+## Whether these changes may name files of the game.
+var _files := false
 ## The last change of the bar: in which level, and how far its history was then.
 var _last := []
 
@@ -18,7 +21,16 @@ func do(asked: Dictionary, at: String) -> Dictionary:
 		"save": return save()
 		"undo": return undo()
 		"front": return front()
+		"take": return take(asked)
 	return _fail("Cairvio asked something this doesn't know.")
+
+## Has Godot look for new files, and says whether it took them all in.
+func take(asked: Dictionary) -> Dictionary:
+	var files := EditorInterface.get_resource_filesystem()
+	if asked.get("start"):
+		files.scan()
+		return { "done": 0 }
+	return { "done": 0 if files.is_scanning() or (files.has_method("is_importing") and files.call("is_importing")) else 1 }
 
 func _fail(why: String) -> Dictionary:
 	return { "wrong": why }
@@ -177,6 +189,7 @@ func change(params: Dictionary) -> Dictionary:
 	var steps := []
 	var free_all := func() -> void:
 		for n: Node in fresh.values(): n.free()
+	_files = params.get("files") == true
 	for c: Variant in list:
 		var why := _plan(c, top, fresh, steps) if c is Dictionary else "A change is not an object."
 		if why:
@@ -220,8 +233,27 @@ func change(params: Dictionary) -> Dictionary:
 func _ours(n: Node, top: Node) -> Array:
 	return n.find_children("*", "", true, false).filter(func(c: Node) -> bool: return c.owner == top)
 
+## A file of this game, or why it can't be used.
+func _load(path: Variant) -> Array:
+	if not _files or path is not String or not path.begins_with("res://") or ".." in path:
+		return ["That needs a file of this game.", null]
+	if not ResourceLoader.exists(path):
+		return ["Godot can't use %s." % path if FileAccess.file_exists(path) else "There is no %s." % path, null]
+	var res := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE if path.get_extension() in ["gd", "tscn"] else ResourceLoader.CACHE_MODE_REUSE)
+	return ["Godot can't read %s." % path, null] if res == null else ["", res]
+
 ## Sets one property of a thing, or gives why that can't be. Only what the inspector of Godot shows too.
 func _take(n: Node, called: String, k: String, v: Variant) -> Array:
+	for p: Dictionary in n.get_property_list() if _files else []:
+		if p.name != k or p.type != TYPE_OBJECT or p.hint != PROPERTY_HINT_RESOURCE_TYPE: continue
+		if v == null: return ["", null]
+		var got := _load(v)
+		if got[0]: return got
+		if not Array(p.hint_string.split(",")).any(func(t: String) -> bool: return ClassDB.is_parent_class(got[1].get_class(), t.strip_edges())):
+			return ["%s of %s can't be %s." % [k, called, v], null]
+		if got[1] is Script and (got[1].is_tool() or not got[1].can_instantiate() and not got[1].get_instance_base_type()):
+			return ["%s can't go on %s." % [v, called], null]
+		return got
 	# a text with marks in it can make Godot load a file, and so can a text that names one
 	var names_file := [PROPERTY_HINT_FILE, PROPERTY_HINT_DIR, PROPERTY_HINT_GLOBAL_FILE, PROPERTY_HINT_GLOBAL_DIR]
 	if n is RichTextLabel and (k == "bbcode_enabled" or (k == "text" and n.bbcode_enabled)) or not n.get_property_list().any(func(p: Dictionary) -> bool: return p.name == k and p.usage & (PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE) and not p.usage & PROPERTY_USAGE_READ_ONLY and p.hint not in names_file):
@@ -262,9 +294,16 @@ func _plan(c: Dictionary, top: Node, fresh: Dictionary, steps: Array) -> String:
 			ours = _ours(node, top).map(func(n: Node) -> Node: return made.get_node_or_null(node.get_path_to(n))).filter(func(n: Node) -> bool: return n != null)
 		else:
 			var type := StringName(str(c.get("type", "")))
+			if c.has("scene"):
+				var got := _load(c["scene"])
+				if got[0]: return got[0]
+				if got[1] is not PackedScene or c["scene"] == top.scene_file_path: return "%s can't stand in this level." % c["scene"]
+				made = got[1].instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
+				if made == null: return "Godot can't read %s." % c["scene"]
+				type = made.get_class()
 			if not ClassDB.class_exists(type) or not ClassDB.can_instantiate(type) or not STANDS.any(func(s: StringName) -> bool: return ClassDB.is_parent_class(type, s)):
 				return "%s can't be made here." % type
-			made = ClassDB.instantiate(type)
+			if made == null: made = ClassDB.instantiate(type)
 		if parent.has_node(name):
 			made.free()
 			return "There is a %s already." % name

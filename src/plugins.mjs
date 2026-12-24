@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { isAgentEnvironment } from './config.mjs';
+import { atomicWriteFile, isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
 import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
 
@@ -22,12 +22,7 @@ function readRecord(home) {
   throw Error(`${recordOf(home)} cannot be read, so no plugin is used. Delete that file and switch your plugins on again.`);
 }
 
-function saveRecord(home, plugins) {
-  mkdirSync(home, { recursive: true });
-  const next = `${recordOf(home)}.${process.pid}.tmp`;
-  writeFileSync(next, `${JSON.stringify({ schemaVersion: 1, plugins }, null, 2)}\n`);
-  renameSync(next, recordOf(home));
-}
+const saveRecord = (home, plugins) => atomicWriteFile(recordOf(home), `${JSON.stringify({ schemaVersion: 1, plugins }, null, 2)}\n`);
 
 /** One change of the record at a time: two commands at once would each write back what the other had just changed. */
 function changing(home, change) {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { PICTURES, proofFiles } from '../../../payload/workflow/tools/lib/proof.mjs';
@@ -8,6 +8,7 @@ import type { Changes, Check, Example, PromiseRow, SessionView, Shown, TryTest, 
 import { judged } from './behave';
 import { git } from './changes';
 import { guardWords } from './guards';
+import { saveFile } from './save';
 
 /** What stands on the proof page of a change. Everything in it was found by Cairvio; what nobody could check says so. */
 export interface Proof {
@@ -115,8 +116,7 @@ export async function keepProof(project: string, p: Proof, films: string[][], ma
     // the page first: what says which code it is about never stands beside an older page
     await rm(to.about, { force: true });
     for (const [file, text] of [[to.page, page], [to.about, JSON.stringify({ topic, tree, code: code ?? null, tests: tests ?? null, made: made.toISOString(), of })]] as const) {
-      await writeFile(`${file}.next`, text);
-      await rename(`${file}.next`, file);
+      saveFile(file, text);
     }
   }
   const { folder } = proofFiles(common, 'x');

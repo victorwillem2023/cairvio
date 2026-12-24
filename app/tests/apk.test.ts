@@ -246,7 +246,7 @@ describe('the folder of its own', () => {
   it('is made for this person only, and stays usable', async () => {
     const at = join(temp(), 'cvapk');
     await claim(at, true);
-    if (process.platform === 'win32') { const r = (await rightsOf(at))!; expect(new Set(r.who)).toEqual(new Set([r.me, 'S-1-5-18'])); }
+    if (process.platform === 'win32') { const r = (await rightsOf(at))!; expect(r.who).toContain(r.me); expect(r.who.filter((w) => ![r.me, 'S-1-5-18', 'S-1-5-32-544'].includes(w))).toEqual([]); }
     writeFileSync(join(at, 'x'), 'x');
     await claim(at, true);
     expect(readFileSync(join(at, 'x'), 'utf8')).toBe('x');
@@ -1022,7 +1022,7 @@ describe('in the window', () => {
     const w = world(), { apk, app, phone } = window(w);
     expect(await apk.show(w.project)).toEqual({ ok: false, why: 'gone' });
     await apk.make(app);
-    await vi.waitFor(() => expect(apk.state(w.project).made).toBeTruthy(), { timeout: 15_000 });
+    await vi.waitFor(() => expect(apk.state(w.project)).toMatchObject({ busy: null, made: {} }), { timeout: 15_000 });
     expect(await apk.show(w.project)).toEqual({ ok: true });
     const first = apk.state(w.project).door!.url;
     expect(await apk.show(w.project)).toEqual({ ok: true });

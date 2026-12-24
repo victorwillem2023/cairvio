@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -259,7 +259,10 @@ describe('where a picture comes from', () => {
   it('compares with how it was before a change whose picture was stopped', async () => {
     const { dir, see, info, speak } = app();
     await speak(); put(dir, 'src/page.js', 'ONE'); await see.after(info, nothing, none);
-    await speak(); put(dir, 'src/page.js', 'TWO');
+    // how it was then, kept before the change
+    const keep = join(dirname(dir), 'keep', 's1'), before = readdirSync(keep);
+    await speak(); await vi.waitFor(() => expect(readdirSync(keep).some((d) => !before.includes(d) && existsSync(join(keep, d, '0.jpg')))).toBe(true), { timeout: 15_000 }); await rest(50);
+    put(dir, 'src/page.js', 'TWO');
     const stop = new AbortController(); slow = 1000;
     const first = see.after(info, nothing, stop.signal);
     await rest(300); stop.abort(); await first; await rest(1000);

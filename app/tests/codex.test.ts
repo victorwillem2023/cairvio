@@ -360,8 +360,8 @@ describe('reading Codex', () => {
     const dir = temp();
     expect(findCodex({ PATH: dir }, false)).toBeNull();
     writeFileSync(join(dir, 'codex'), ''); chmodSync(join(dir, 'codex'), 0o755);
-    const plain = dir.replace(/^[a-z]:/i, ''); // on Windows a drive's colon would split the path
-    expect(findCodex({ PATH: `/nowhere:${plain}` }, false)).toEqual({ command: join(plain, 'codex'), args: [] });
+    // a drive's colon would split the path
+    if (process.platform !== 'win32') expect(findCodex({ PATH: `/nowhere:${dir}` }, false)).toEqual({ command: join(dir, 'codex'), args: [] });
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
     mkdirSync(join(script, '..'), { recursive: true }); writeFileSync(script, ''); writeFileSync(join(dir, 'codex.cmd'), '');
     expect(findCodex({ Path: dir }, true)).toEqual({ command: 'node', args: [script] });

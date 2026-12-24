@@ -1,11 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { linesOf } from '../shared/flow';
-import type { SessionView } from '../shared/types';
+import { catches, gateOf, linesOf, repairOf, solveOf, type FlowAct } from '../shared/flow';
+import { kitSaid } from '../shared/plain';
+import type { Check, SessionView } from '../shared/types';
 import { Icon } from './Icon';
 import { PromiseList, type Opened } from './Promises';
 import { ProofLine } from './ProofLine';
 import { Examples } from './Replay';
-import { AskOther, Checks, Review } from './Reports';
+import { AskOther, Review, TipText } from './Reports';
 import { SecondCard } from './Second';
 import { Film } from './TryIt';
 import { Told } from './Verdict';
@@ -15,7 +16,7 @@ export const PANELS: [Panel, string][] = [['proof', 'Proof'], ['checks', 'Checks
 const HEAD: Record<Panel, string> = { proof: 'What you get, and what shows it', checks: 'Is the code all right?', review: 'What fresh eyes said' };
 
 /** What the change stands on, beside the talk. The flow on top says how far it is, and this is where to look at it. */
-export function ProofPanel({ view, at, busy, onWatch, onClose, ...open }: Opened & { view: SessionView; at: Panel; busy: boolean; onWatch: (tests: number[]) => void; onClose: () => void }) {
+export function ProofPanel({ view, at, busy, onAct, onWatch, onClose, ...open }: Opened & { view: SessionView; at: Panel; busy: boolean; onAct: (what: FlowAct) => void; onWatch: (tests: number[]) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null);
   // its pictures and its code come in a moment later, and make it longer
   useEffect(() => {
@@ -30,20 +31,25 @@ export function ProofPanel({ view, at, busy, onWatch, onClose, ...open }: Opened
   return (
     <section className="proofs" aria-label={HEAD[at]}>
       <header><h2>{HEAD[at]}</h2><button className="tool" aria-label="Close this" onClick={onClose}><Icon name="close" /></button></header>
-      <div className="scroll" ref={page}>{at === 'proof' ? <Shown view={view} busy={busy} onWatch={onWatch} {...open} /> : at === 'checks' ? <Checked view={view} /> : <Reviewed view={view} busy={busy} />}</div>
+      <div className="scroll" ref={page}>{at === 'proof' ? <Shown view={view} busy={busy} onWatch={onWatch} {...open} /> : at === 'checks' ? <Checked view={view} onAct={onAct} /> : <Reviewed view={view} busy={busy} />}</div>
     </section>
   );
 }
 
 const Nothing = ({ children }: { children: ReactNode }) => <p className="soft nothing">{children}</p>;
 
+const Fold = ({ name, children }: { name: string; children: ReactNode }) => <details><summary>{name}<Icon name="down" size={14} /></summary>{children}</details>;
+
 function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView; busy: boolean; onWatch: (tests: number[]) => void }) {
   const { promised, trying, replayed } = view, done = view.stages.includes('commit');
   const tests = trying?.tests ?? [], rows = promised?.rows ?? [];
   // what shows a promise stands with that promise
   const loose = tests.map((t, n) => ({ t, n })).filter(({ t }) => !t.proves?.some((id) => rows.some((r) => r.id === id)));
-  const ran = tests.filter((t) => t.run).length;
+  const did = tests.some((t) => t.run);
   const guards = linesOf(view, 'proof').filter((l) => l.id === 'guards');
+  const ran = replayed && (replayed === 'busy' || replayed.cannot || replayed.list.length > 0) && <Examples session={view.id} now={replayed} />;
+  // what needs no eye waits for a press
+  const needs = (id: string) => linesOf(view, 'proof').some((l) => l.id === id && l.tone === 'look');
   // a difference stands with its own promise already
   const asked = rows.some((r) => r.stage === 'look') || promised?.now ? [] : linesOf(view, 'proof').filter((l) => l.id === 'asked' && l.tone !== 'good');
   return (
@@ -62,19 +68,42 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
           </li>
         );
       })}</ul></>}
-      {ran > 0 && !busy && !done && !trying?.now && <p className="belowit"><button className="button" onClick={() => onWatch(tests.map((_, n) => n))}><Icon name="run" size={14} />Try everything again</button></p>}
+      {did && !busy && !done && !trying?.now && <p className="belowit"><button className="button" onClick={() => onWatch(tests.map((_, n) => n))}><Icon name="run" size={14} />Try everything again</button></p>}
       {asked.length > 0 && <Told lines={asked} />}
-      {guards.length > 0 && <div data-row="guards"><h3>How good the tests are</h3><Told lines={guards} /></div>}
-      {replayed && (replayed === 'busy' || replayed.cannot || replayed.list.length > 0) && <div className="vowbox report" data-row="ran"><Examples session={view.id} now={replayed} /></div>}
+      {guards.length > 0 && <div className="gate" data-row="guards">{guards.some((l) => l.tone === 'look') ? <Told lines={guards} /> : <Fold name="How good the tests are"><Told lines={guards} /></Fold>}</div>}
+      {ran && (needs('ran') ? <div className="vowbox report" data-row="ran">{ran}</div> : <div className="gate" data-row="ran"><Fold name="Before and after, with real input"><div className="vowbox report">{ran}</div></Fold></div>)}
       {Boolean(view.changes?.length) && !busy && ((view.verdict && view.verdict.state !== 'busy') || done) && <div className="belowit"><ProofLine session={view.id} /></div>}
     </>
   );
 }
 
-function Checked({ view }: { view: SessionView }) {
-  const lines = linesOf(view, 'checks'), last = view.items.findLast((it) => it.kind === 'checks');
-  if (!lines.length && !last) return <Nothing>The checks run once something is built.</Nothing>;
-  return <>{lines.length > 0 && <Told lines={lines} />}{last && <><h3>The last run</h3><ol className="cards"><Checks checks={last.checks} tries={last.tries} /></ol></>}</>;
+/** The gate: what stops the work stands open, and all else waits for a press. */
+function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) => void }) {
+  const { stops, warns, before, fine, off } = gateOf(view), repair = repairOf(view);
+  const lines = linesOf(view, 'checks').filter((l) => (l.id !== 'checks' || !stops.length) && !(l.id === 'tests' && l.tone === 'note' && [...warns, ...before].some((c) => c.name === 'untested')));
+  const looks = lines.filter((l) => l.tone === 'look' || l.tone === 'busy'), notes = lines.filter((l) => l.tone === 'note'), good = lines.filter((l) => l.tone === 'good' && l.id !== 'checks');
+  if (!lines.length && !stops.length && !fine.length) return <Nothing>The checks run once something is built.</Nothing>;
+  // while the agent works, the last run is about older code
+  const older = !view.verdict && !view.stages.includes('commit');
+  return (
+    <div className="gate">
+      {older ? <p className="calm soft">{view.state === 'working' ? 'The agent is still working. The checks run again after that.' : 'This is from the last run. The code can have changed since.'}</p> : !stops.length && !looks.length && <p className="calm green"><Icon name="ok" size={16} />Nothing here stops you.</p>}
+      {stops.length > 0 && <><h3>{stops.length === 1 ? 'This stops it' : `These ${stops.length} stop it`}</h3><ul className="stops">{stops.map((c) => <Stop key={c.name} check={c} />)}</ul>{repair && <div className="vowdo"><button className="button main" onClick={() => onAct(repair)}>Repair {stops.length === 1 ? 'it' : 'them'}</button></div>}</>}
+      {looks.length > 0 && <Told lines={looks} />}
+      {warns.length + notes.length > 0 && <details><summary><span className="amber"><Icon name="alert" size={15} /></span>{warns.length + notes.length === 1 ? '1 tip that stops nothing' : `${warns.length + notes.length} tips that stop nothing`}<Icon name="down" size={14} /></summary>{notes.length > 0 && <Told lines={notes} />}<ul className="stops">{warns.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
+      {before.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{before.length === 1 ? '1 is' : `${before.length} are`} about files this change didn’t touch<Icon name="down" size={14} /></summary><ul className="stops">{before.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
+      {fine.length + good.length > 0 && <details><summary><span className="green"><Icon name="ok" size={15} /></span>{fine.length + good.length} are fine<Icon name="down" size={14} /></summary>{good.length > 0 && <Told lines={good} />}<ul className="fine">{fine.map((c) => <li key={c.name}>{c.label}</li>)}</ul></details>}
+      {off > 0 && <p className="soft nothing">{off === 1 ? '1 check is' : `${off} checks are`} switched off for this project.</p>}
+    </div>
+  );
+}
+
+const Tip = ({ check, act, onAct }: { check: Check; act: FlowAct | null; onAct: (what: FlowAct) => void }) => <li><TipText check={check} titled onSolve={act ? () => onAct(act) : undefined} /></li>;
+
+/** One rule in plain words. What the check printed itself waits behind a press. */
+function Stop({ check }: { check: Check }) {
+  const why = catches(check);
+  return <li><strong>{check.label}</strong>{why && <small className="dim">It looks for: {why.charAt(0).toLowerCase()}{why.slice(1)}</small>}{check.note && <details><summary>What it said</summary><pre>{kitSaid(check.note)}</pre></details>}</li>;
 }
 
 function Reviewed({ view, busy }: { view: SessionView; busy: boolean }) {

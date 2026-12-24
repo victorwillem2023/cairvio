@@ -1,5 +1,5 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Session, type Tools } from '../src/engine/session';
 
 /** An agent that gives one answer to each message, and counts how often it was started. */
@@ -68,4 +68,61 @@ it('starts the agent again with the next words after the plugins changed, and go
   await say('Four');
   expect(starts).toEqual([undefined, 'a1']);
   s.close();
+});
+
+describe('finished work that is not committed', () => {
+  const change = { topic: 'x', base: 'b', tree: 't', code: 'c', map: [], areas: [{ path: 'src', name: 'Src', files: [] }] };
+  const TWO = 'Only for two short answers.\n\n1. **May a fresh reviewer check it?** I advise yes.\n2. **May I save it then?** I advise yes.\n\nIf you agree with both, just reply "yes to both". After that I show you a plan.';
+  const working = (answers: string[]) => { const all = talk(answers); Object.assign(all.s.info, { changes: [change] }); const inside = all.s as unknown as { t: { stages: string[] } }; inside.t = { ...inside.t, stages: ['build'] }; return { ...all, inside }; };
+
+  it('keeps its button when the agent goes on about something else, also when code changed since', async () => {
+    const { s, say, buttons, inside } = working([DONE, TWO, 'I looked, and all is well.']);
+    await say('Make it darker');
+    expect(s.info.due).toBe('commit');
+    s.say('Where do you need me?');
+    (inside.t as unknown as { edits: number }).edits++;
+    await expect.poll(() => s.info.state).toBe('needs-you');
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done', label: 'Done, commit it' }] });
+    // it says so when nobody read the newest code
+    inside.t = { ...inside.t, items: [...(inside.t as unknown as { items: object[] }).items, { id: 'r', kind: 'review', rounds: [{ result: 'ready', findings: [] }] }], reviewed: false } as never;
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet. The newest code isn’t reviewed' });
+    expect(buttons()).toEqual(['done']);
+    s.close();
+  });
+  it('has none before anything was handed over or checked, and none after the commit', async () => {
+    const { s, say, buttons, inside } = working(['It draws less light.', DONE, 'It is saved.']);
+    await say('How does it work?');
+    expect(buttons()).toEqual([]);
+    await say('Make it darker');
+    inside.t = { ...inside.t, stages: ['build', 'commit'] };
+    await say('done');
+    expect(buttons()).toEqual([]);
+    s.close();
+  });
+  it('keeps the push the agent offered', async () => {
+    const { s, say, buttons, inside } = working(['It is committed.\n\nNeeded from you: say "push" to send it to GitHub.', 'It has 3 files.']);
+    inside.t = { ...inside.t, stages: ['build', 'commit'] };
+    await say('done');
+    await say('What is in it?');
+    expect(buttons()).toEqual(['push']);
+    s.close();
+  });
+  it('never brings back a question that was answered, only the commit', async () => {
+    const { s, say } = working([DONE, 'Shall I also make the buttons bigger?', 'Fine, I leave them as they are.']);
+    await say('Make it darker'); await say('Hm');
+    expect(s.view().question).toMatchObject({ choices: [{ key: 'yes' }, { key: 'done', label: 'Commit it as it is' }] });
+    await say('no');
+    expect(s.view().question).toMatchObject({ title: 'This work isn’t committed yet', choices: [{ key: 'done' }] });
+    expect(s.info.stands).toBeUndefined();
+    s.close();
+  });
+  it('reads nothing of the plan again only because the button is still there', async () => {
+    const { s, say } = working([DONE, 'Which colour do you want?']);
+    await say('Make it darker');
+    const inside = s as unknown as { delivered: boolean };
+    expect(inside.delivered).toBe(true);
+    await say('And the roof');
+    expect(inside.delivered).toBe(false);
+    s.close();
+  });
 });

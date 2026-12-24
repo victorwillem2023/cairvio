@@ -92,8 +92,15 @@ export const fromClean = (run: TryRun): boolean => run.state === 'stuck' && run.
 export const better = <T extends { run: TryRun }>(own: T, clean: T): T => (clean.run.state === 'good' ? clean : own);
 
 /** Buttons that keep, hand in or share something. Nobody watches a test that goes by itself, so those wait for the person's press. */
-const KEEPS = /\b(submit\w*|confirm\w*|sav(?:e|es|ing)|post|share\w*|invit\w*|book\w*|reserv\w*|transfer\w*|archiv\w*|reset\w*|clear\w*|empty\w*|accept\w*|approv\w*|upload\w*|import\w*|export\w*|download\w*|install\w*|connect\w*|apply|merge\w*|bewaar\w*|opslaan|bevestig\w*|deel|delen|uitnodig\w*|boek\w*|leeg\w*|toepassen|exporteer\w*|importeer\w*)\b/i;
-export const byItself = (test: TryTest): boolean => !test.steps.some((s) => s.do === 'press' && KEEPS.test(`${s.on} ${s.say}`));
+const KEEPS = /\b(submit\w*|confirm\w*|sav(?:e|es|ing)|post|share\w*|invit\w*|book\w*|reserv\w*|transfer\w*|archiv\w*|reset\w*|clear\w*|empty\w*|accept\w*|approv\w*|upload\w*|import\w*|export\w*|download\w*|install\w*|connect\w*|apply|merge\w*|bewaar\w*|opslaan|bevestig\w*|deel|delen|uitnodig\w*|boek\w*|leeg\w*|toepassen|exporteer\w*|importeer\w*|ok|join|regist\w*|schedul\w*|generat\w*|duplicat\w*|insert\w*|vote\w*|like|bewerk\w*|aanpassen|plaats\w*|inschrijv\w*|add\w*|creat\w*|new|done|complet\w*|updat\w*|renam\w*|mov(?:e|es|ing)|edit\w*|chang\w*|finish\w*|log|sign|toevoeg\w*|voeg|maak|maken|aanmaken|nieuwe?|klaar|gereed|voltooi\w*|afronden|wijzig\w*|bijwerken|hernoem\w*|verplaats\w*)\b/i;
+const touches = (test: TryTest) => test.steps.some((s) => s.do !== 'see' && s.do !== 'gone');
+/** An Enter after a field hands in what stands there. */
+const handsIn = (test: TryTest) => test.steps.some((s, i) => s.do === 'key' && /enter/i.test(s.on) && test.steps.slice(0, i).some((b) => b.do === 'fill'));
+export const byItself = (test: TryTest): boolean => !handsIn(test) && !test.steps.some((s) => s.do === 'press' && (KEEPS.test(`${s.on} ${s.say}`) || /^\s*[+＋]/.test(s.on)));
+/** Whether a test may be done out of sight with what the person's own app remembers: only one that just looks. */
+export const onlyLooks = (test: TryTest): boolean => !touches(test);
+/** An empty app that stops a test at its first step says nothing about the change: it can be asking who you are. So then it waits for the person's press. */
+export const saysNothing = (test: TryTest, run: TryRun): boolean => run.state !== 'good' && run.steps <= 1 && touches(test);
 
 /** The tests for a changed piece of work: what went wrong before is tried again, so the person sees it was solved. */
 export const triedAgain = (tests: TryTest[]): TryTest[] | null =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { askedFor } from '../src/engine/intent';
-import { better, byItself, FIX_TRY, fromClean, keyFor, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
+import { better, byItself, FIX_TRY, fromClean, keyFor, onlyLooks, saysNothing, startOf, theirs, toTests, triedAgain } from '../src/engine/trying';
 import { verdict, type Known } from '../src/engine/verdict';
 import { withoutPointed, withWrong } from '../src/engine/pointed';
 import type { TryRun, TryTest } from '../src/shared/types';
@@ -56,6 +56,18 @@ describe('the tests a person can watch', () => {
     const t = (on: string): TryTest => ({ name: 'a', page: '/', steps: [{ do: 'press', on, say: `Press ${on}` }, { do: 'see', on: 'x', say: 'x' }] });
     expect(['Night', 'Bruges', 'Show the plan', 'Next'].map((x) => byItself(t(x)))).toEqual([true, true, true, true]);
     expect(['Submit', 'Save route', 'Share', 'Clear all', 'Opslaan', 'Export'].map((x) => byItself(t(x)))).toEqual(Array(6).fill(false));
+    expect(['Add', 'New trip', 'Create list', 'Mark complete', 'Rename', 'Move up', 'Toevoegen', 'Maak aan', 'Nieuwe lijst', '+', 'Register', 'Inschrijven'].map((x) => byItself(t(x)))).toEqual(Array(12).fill(false));
+    // an Enter after a field hands in what stands there; one to start a game doesn't
+    const enter: TryTest['steps'][number] = { do: 'key', on: 'Enter', say: 'Press Enter' };
+    expect(byItself({ name: 'a', page: '', steps: [{ do: 'fill', on: 'Task', text: 'Milk', say: 'Fill in' }, enter] })).toBe(false);
+    expect(byItself({ name: 'a', page: '', steps: [enter] })).toBe(true);
+  });
+  it('never presses anything out of sight in the app as the person left it', () => {
+    const looks: TryTest = { name: 'a', page: '', steps: [{ do: 'see', on: 'Bruges', say: 'See Bruges' }] }, pressed: TryTest = { ...looks, steps: [...looks.steps, { do: 'press', on: 'Night', say: 'Press Night' }] };
+    expect([looks, pressed].map(onlyLooks)).toEqual([true, false]);
+    expect(saysNothing(pressed, { state: 'bad', steps: 1 })).toBe(true);
+    expect(saysNothing(pressed, { state: 'bad', steps: 2 })).toBe(false);
+    expect(saysNothing(looks, { state: 'bad', steps: 1 })).toBe(false);
   });
   it('counts the clean one only when it went well', () => {
     const own = { run: { state: 'stuck', steps: 1 } as const }, on = (state: 'good' | 'bad' | 'stuck') => ({ run: { state, steps: 2 } });

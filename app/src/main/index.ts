@@ -58,7 +58,7 @@ import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
 import { practiceDrop } from '../engine/practice-spike';
-import { better, byItself, fromClean, startOf, tester } from '../engine/trying';
+import { better, byItself, onlyLooks, saysNothing, fromClean, startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
@@ -1221,6 +1221,7 @@ async function shutIt(id: string, pressed: boolean) {
   delete info.unread;
   if (info.beside && shop.has(id)) shop.rest(id);
   dropCopy(id);
+  if (testing?.hidden && testing.id === id) { testing.stop.abort('This session was closed.'); await testing.ended; }
   seen.letGo(id);
   notices.get(id)?.close();
   notices.delete(id);
@@ -1579,7 +1580,7 @@ const films = (id: string) => new Films(join(notes, id));
 const filmOf = (key: string, n: number) => `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`;
 type Doer = (test: TryTest, how: Pick<Parameters<typeof tryUnseen>[4], 'shot' | 'at' | 'signal'>) => Promise<TryRun>;
 /** Does these tests one after the other and keeps their films. `ways`: how each is done, how it is done once more when that says nothing, and which of the two counts then. */
-async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test: TryTest, signal: AbortSignal) => Promise<{ first: Doer; again?: (run: TryRun, go: (how: Doer) => Promise<Took>) => Promise<Took | null>; counts?: (first: Took, again: Took) => Took }>) {
+async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test: TryTest, signal: AbortSignal) => Promise<{ first: Doer; again?: (run: TryRun, go: (how: Doer) => Promise<Took>) => Promise<Took | null>; counts?: (first: Took, again: Took) => Took; /** Whether it is left as it was: not tried. */ skip?: (run: TryRun) => boolean }>) {
   const { id } = s.info, stop = new AbortController();
   let end = () => undefined as void;
   const ended = new Promise<void>((done) => { end = done; });
@@ -1588,13 +1589,14 @@ async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test:
     for (const n of tests) {
       const now = s.test(n);
       if (!now || stop.signal.aborted) break;
-      s.tryingAt({ test: n, step: 0 });
+      const quiet = hidden ? { hidden } : {};
+      s.tryingAt({ test: n, step: 0, ...quiet });
       const go = async (how: Doer): Promise<Took> => {
         const film = await films(id).start(filmOf(now.key, n));
         return { film, run: film.seen(stop.signal.aborted ? { state: 'stuck', steps: 0, why: String(stop.signal.reason) } : await how(now.test, {
           signal: stop.signal,
           // the work went on, so what the app shows from here on is no answer about this code
-          at: (step) => { if (s.test(n)?.key === now.key) s.tryingAt({ test: n, step }); else stop.abort('The agent went on working.'); },
+          at: (step) => { if (s.test(n)?.key === now.key) s.tryingAt({ test: n, step, ...quiet }); else stop.abort('The agent went on working.'); },
           shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
         })) };
       };
@@ -1604,6 +1606,7 @@ async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test:
       if (again) await (film === again.film ? took : again).film.end(false);
       // nobody saw it stop, so it says nothing and is done another time
       if (hidden && stop.signal.aborted) { await film.end(false); break; }
+      if (way.skip?.(run)) { await film.end(false); continue; }
       // the new film takes the place of the old one only when it has something to say
       const keep = s.keeps(now.key, n, run);
       s.tried(now.key, n, run);
@@ -1636,17 +1639,21 @@ let trials: Promise<unknown> = Promise.resolve();
 function tryQuietly(s: Session) {
   trials = trials.then(async () => {
     const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || !byItself(t) ? [] : [n])) ?? [];
-    if (!tests().length || !await seen.fresh(s.info, s.topic, s.appUrl)) return;
+    // an app that was still starting when the session closed goes again as soon as it is there
+    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); return null; };
+    if (s.info.closed || !tests().length || !await running()) return;
     // what the person watches goes first
     while (testing) await testing.ended;
-    if (!tests().length) return;
-    const why = await tryAll(s, tests(), true, async () => {
+    if (s.info.closed || !tests().length) return;
+    const why = await tryAll(s, tests(), true, async (asked, signal) => {
       // asked for each test, because an app that was started for this stops by itself after a while
-      const url = await seen.fresh(s.info, s.topic, s.appUrl);
+      const stopped = new Promise<null>((r) => { if (signal.aborted) r(null); signal.addEventListener('abort', () => r(null), { once: true }); });
+      const fresh = () => Promise.race([running(), stopped]);
+      const url = await fresh();
       const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.' });
-      // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: only then it is
-      // done as the person. Further on something can have been pressed already, and that isn't done twice.
-      return { first: how(true), again: async (run, go) => (run.state !== 'good' && run.steps <= 1 ? go(how(false)) : null), counts: (_clean, own) => own };
+      // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: a test that only
+      // looks is then done as the person, and any other waits for their press.
+      return { first: how(true), again: async (run, go) => (run.state !== 'good' && onlyLooks(asked) && await fresh() ? go(how(false)) : null), counts: (_clean, own) => own, skip: (run) => saysNothing(asked, run) };
     });
     if (why === MAKES_ROOM) tryQuietly(s);
   }).catch(() => undefined);

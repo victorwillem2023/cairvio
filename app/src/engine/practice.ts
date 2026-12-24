@@ -594,7 +594,7 @@ const DRIFT = [
   'advice: style drift (set to advise): style drift: the change adds 2 values outside the style (tokens file and docs/STYLE.md): |   src/web/list.css:4  colour #3fa7ff: use a token, or add it to the style first |   src/web/list.css:5  corner radius 11 px: use a token, or add it to the style first',
 ];
 const gateSays = (tests: string, more: string[] = []) => ['ok   layers (0.2s)', 'ok   size (0.1s)', 'ok   functions (0.1s)', 'ok   secrets (0.3s)', 'ok   circles (0.2s)', 'ok   copies (0.6s)',
-  'adv  docs (0.1s) - would fail, in this change: docs/routes.md; advise in .cairvio/levels.json', 'ok   typecheck (4.1s)', tests, ...more, ...(tests.startsWith('ok') ? ['gate passed in 14.1s, 4 changed files'] : [])].join('\n');
+  'adv  docs (0.1s) - would fail, in this change: docs/routes.md; advise in .cairvio/levels.json', 'adv  errors (0.1s) - would fail, not your change (none of its files); advise in .cairvio/levels.json', 'ok   typecheck (4.1s)', tests, ...more, ...(tests.startsWith('ok') ? ['gate passed in 14.1s, 4 changed files'] : [])].join('\n');
 
 const REVIEW = {
   repair: `Review repair. Repairs used: 1/2.\n${JSON.stringify({ findings: [{ kind: 'extra', action: 'block', location: 'src/web/list.ts:4', evidence: 'A town with few crossings also gets five routes. The plan says only a city does.' }] }, null, 2)}`,

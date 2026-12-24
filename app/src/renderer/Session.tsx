@@ -14,7 +14,7 @@ import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
 import { act, FlowBar } from './FlowBar';
 import { PANELS, ProofPanel, type Panel } from './Proof';
-import { flowOf, type StepId } from '../shared/flow';
+import { flowOf, type FlowAct, type StepId } from '../shared/flow';
 import { ProofLine } from './ProofLine';
 import { Looks } from './Looks';
 import { EffectCard } from './Shape';
@@ -53,6 +53,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   useEffect(toEnd, [view]);
   const busy = view.state === 'working';
   const q = view.question;
+  const newestChecks = view.items.findLast((it) => it.kind === 'checks');
   const lastChange = view.items.findLast((it) => it.kind === 'changes');
 
   // only the app on top asks its engines for something, and only while its own work isn't on main yet
@@ -106,6 +107,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
     if (step === 'yes') toEnd(); else list.current?.querySelector(step === 'plan' ? '.plancard' : '.changedcard')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
+  const onAct = (what: FlowAct) => act(view.id, what, { show, watch: watchThese });
+
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
   // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
@@ -151,7 +154,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
       {view.spike && <SpikeTop view={view} spike={view.spike} />}
-      {flow && <FlowBar flow={flow} held={held} at={panel} onStep={show} onAct={(what) => act(view.id, what, { show, watch: watchThese })} />}
+      {flow && <FlowBar flow={flow} held={held} at={panel} onStep={show} onAct={onAct} />}
       <div className={app || panel ? 'halves split' : 'halves'} style={app || panel ? talkWide() : undefined}>
       <div className="talk">
       <div className="scroll" onScroll={(e) => {
@@ -167,7 +170,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setApp(true); }
         }}>
           {before > 0 && <li><button className="button quiet" onClick={() => setHidden(Math.max(0, before - PAGE))}>Show what came before</button></li>}
-          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
+          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : it === newestChecks ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
           {!flow && !view.verdict && trying && <li className="report">{trying}</li>}
           {!flow && !view.verdict && ran && <li className="report">{ran}</li>}
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
@@ -192,7 +195,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       </div>
       {(app || panel) && <Divider />}
       {app && <Live away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
-      {panel && <ProofPanel view={view} at={panel} busy={busy} row={opened} onRow={setOpened} onWatch={watchThese} onClose={() => setPanel(null)} />}
+      {panel && <ProofPanel view={view} at={panel} busy={busy} row={opened} onRow={setOpened} onAct={onAct} onWatch={watchThese} onClose={() => setPanel(null)} />}
       </div>
     </main>
   );
@@ -207,7 +210,7 @@ const rowOf = (view: SessionView, test: number) => view.promised?.rows.find((r) 
 
 const HEARD = { waits: 'Sent. It reads this in a moment', read: 'It read this', back: 'Not passed on, because you pressed Stop' };
 
-/** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
+/** `other`: the agent that can check this change now; `view`: only for the plan that counts, and for the newest checks. */
 const Row = memo(function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
   switch (item.kind) {
     case 'you': return <li className={`you${item.heard ? ` ${item.heard}` : ''}`}><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}{item.heard && (item.heard !== 'read' || busy) && <small className="heard" role="status">{item.heard === 'read' && <Icon name="ok" size={12} />}{HEARD[item.heard]}</small>}</li>;
@@ -218,7 +221,7 @@ const Row = memo(function Row({ session, item, last, busy, agent, other, view }:
     case 'effect': return <EffectCard effect={item.effect} />;
     case 'intent': return null; // the promises on top show it
     case 'second': return <SecondCard session={session} item={item} agent={agent} busy={busy} />;
-    case 'checks': return <Checks checks={item.checks} tries={item.tries} />;
+    case 'checks': return <Checks checks={item.checks} tries={item.tries} {...(view ? { view } : {})} />;
     case 'review': return <Review rounds={item.rounds} />;
     case 'pictures': return <Pictures session={session} pictures={item.pictures} />;
     case 'seen': return <Looks session={session} looks={item.looks} busy={busy} />;

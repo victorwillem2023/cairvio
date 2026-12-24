@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowOf, untried } from '../src/shared/flow';
+import { flowOf, gateOf, repairOf, untried } from '../src/shared/flow';
 import type { PromiseRow, SessionView, TryTest, VerdictLine } from '../src/shared/types';
 
 const row = (id: string, stage: PromiseRow['stage'], more: Partial<PromiseRow> = {}): PromiseRow => ({ id, say: `Promise ${id}`, stage, proof: [], ...more });
@@ -12,6 +12,7 @@ const view = (more: Partial<SessionView> = {}): SessionView => ({
   id: 's', title: 'Night', state: 'quiet', items: [], live: '', stages: ['plan', 'build', 'check'], card: 1, question: reply,
   verdict: verdict(good), promised: { rows: [row('a', 'proven')], open: false }, ...more,
 }) as unknown as SessionView;
+const failed = { id: 'c', kind: 'checks', tries: 1, checks: [{ name: 'size', label: 'Files stay small', state: 'failed' }, { name: 'docs', label: 'Docs', state: 'advice' }, { name: 'tests', label: 'Tests', state: 'ok' }, { name: 'map', label: 'Map', state: 'off' }] } as unknown as SessionView['items'][number];
 const states = (v: SessionView) => Object.fromEntries(flowOf(v)!.steps.map((s) => [s.id, s.state]));
 const stop = (v: SessionView) => flowOf(v)!.stop;
 
@@ -40,8 +41,11 @@ describe('the way from the plan to the yes', () => {
     expect(stop(v)).toMatchObject({ say: 'It changed after the last check', button: { act: { do: 'say' } } });
   });
   it('offers the repair the question under the talk offers too', () => {
-    const v = view({ verdict: swap({ id: 'checks', tone: 'look', say: '1 check fails' }), question: { ...reply, choices: [...reply.choices, { key: 'repair', label: 'Repair it' }] } });
-    expect(stop(v)!.button).toEqual({ label: 'Repair it', act: { do: 'answer', question: 'q1', key: 'repair' } });
+    const v = view({ items: [failed], verdict: swap({ id: 'checks', tone: 'look', say: '1 check fails' }), question: { ...reply, choices: [...reply.choices, { key: 'repair', label: 'Repair it' }] } });
+    expect(stop(v)).toMatchObject({ say: 'One check stops it: Files stay small', more: 'It found this: files that grow too long to follow.', button: { label: 'Repair it', act: { do: 'answer', question: 'q1', key: 'repair' } } });
+    expect(repairOf({ ...v, question: reply })).toMatchObject({ do: 'say', text: expect.stringContaining('Files stay small') });
+    expect(repairOf({ ...v, state: 'working' })).toBeNull();
+    expect(gateOf(v)).toMatchObject({ stops: [{ name: 'size' }], warns: [{ name: 'docs' }], fine: [{ name: 'tests' }], off: 1 });
   });
   it('has older code reviewed again, by who can', () => {
     const v = view({ verdict: swap({ id: 'review', tone: 'look', say: 'It changed after the review' }), items: [{ id: 'r', kind: 'review', rounds: [{ result: 'repair', findings: [] }] }] as unknown as SessionView['items'] });
@@ -60,6 +64,12 @@ describe('the way from the plan to the yes', () => {
     expect(untried([{ ...test('two'), proves: ['a'] }], [row('a', 'settled')])).toEqual([]);
     expect(stop(view({ trying: { tests } }))!.button).toEqual({ label: 'Try the rest', act: { do: 'try', tests: [1] } });
     expect(stop(view({ trying: { tests, now: { test: 1, step: 0 } } }))).toMatchObject({ tone: 'busy', say: expect.stringContaining('two'), button: { act: { do: 'stop' } } });
+  });
+  it('never lets a test out of sight cover up what waits for the person', () => {
+    const trying = { tests: [test('one')], now: { test: 0, step: 0, hidden: true as const } };
+    const q = { kind: 'differs', id: 'd', title: 'Which one is right?', choices: [] } as unknown as SessionView['question'];
+    expect(stop(view({ trying }))).toMatchObject({ tone: 'busy', say: 'Trying it out of sight: one' });
+    expect(stop(view({ trying, question: q }))).toMatchObject({ tone: 'look', more: 'Which one is right?' });
   });
   it('lets a question go first, and brings up what the plan forgot', () => {
     const q = { kind: 'differs', id: 'd', title: 'Which one is right?', choices: [] } as unknown as SessionView['question'];

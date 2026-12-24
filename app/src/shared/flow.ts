@@ -1,4 +1,6 @@
-import type { PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
+import { CHECKS } from './checks';
+import { solveTip, tipOf } from './tips';
+import type { Check, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
 export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes';
 /** `stuck`: it waits for the person; `open`: nothing stands in the way, and it isn't all there either; `later`: not yet its turn. */
@@ -33,13 +35,36 @@ export const isProven = (r: PromiseRow) => r.stage === 'proven' || r.stage === '
 export const untried = (tests: TryTest[], rows: PromiseRow[] = []): number[] =>
   tests.flatMap((t, n) => (t.run || (t.proves?.length && t.proves.every((id) => rows.some((r) => r.id === id && isProven(r)))) ? [] : [n]));
 
+/** The checks as the person needs them: what stops the work, what this change should tidy up, what was there before it, and the rest. */
+export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: Check[]; warns: Check[]; before: Check[]; fine: Check[]; off: number } {
+  const checks = view.items.findLast((it) => it.kind === 'checks')?.checks ?? [], of = (state: Check['state']) => checks.filter((c) => c.state === state);
+  const tips = of('advice');
+  return { stops: of('failed'), warns: tips.filter((c) => !tipOf(c).old), before: tips.filter((c) => tipOf(c).old), fine: of('ok'), off: of('off').length };
+}
+/** What a check looks for, in everyday words. */
+export const catches = (c: Check): string | undefined => CHECKS[c.name]?.catches;
+
+/** Whether the agent can be asked to solve something now: not while it works, waits for an answer, or after the yes. */
+const canAsk = (view: SessionView) => view.state !== 'working' && !view.stages.includes('commit') && (!view.question || view.question.kind === 'reply');
+/** Has the agent solve one thing a check only warned about. */
+export const solveOf = (view: SessionView, check: Check): FlowAct | null => (canAsk(view) ? { do: 'say', text: solveTip(check) } : null);
+
+/** Has the agent solve what stops it: the answer that stands under the talk already, or else the same in words. */
+export function repairOf(view: SessionView): FlowAct | null {
+  const q = view.question, { stops } = gateOf(view);
+  if (!stops.length || !canAsk(view)) return null;
+  const key = q?.choices.find((c) => c.key === 'repair')?.key;
+  return key ? { do: 'answer', question: q!.id, key } : { do: 'say', text: `Repair what stops it: ${stops.map((c) => c.label).join(', ')}. Then run the checks again.` };
+}
+
 function checksStop(view: SessionView, look: VerdictLine): FlowStop {
-  const q = view.question, repair = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'repair') : undefined;
   const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
-  if (repair) return { ...said, button: { label: repair.label, act: { do: 'answer', question: q!.id, key: repair.key } } };
-  const failed = view.items.findLast((it) => it.kind === 'checks')?.checks.some((c) => c.state === 'failed');
-  if (look.id === 'checks' && !failed) return { ...said, button: { label: 'Run the checks', act: { do: 'say', text: AGAIN.checks } } };
-  return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'checks' } } };
+  const { stops } = gateOf(view), repair = repairOf(view);
+  if (look.id !== 'checks') return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'checks' } } };
+  if (!stops.length) return { ...said, button: { label: 'Run the checks', act: { do: 'say', text: AGAIN.checks } } };
+  const why = catches(stops[0]!);
+  return { tone: 'look', say: stops.length === 1 ? `One check stops it: ${stops[0]!.label}` : `${stops.length} checks stop it: ${stops.slice(0, 2).map((c) => c.label).join(', ')}${stops.length > 2 ? ' and more' : ''}`, ...(stops.length === 1 && why ? { more: `It found this: ${why.charAt(0).toLowerCase()}${why.slice(1)}.` } : {}),
+    button: repair ? { label: 'Repair it', act: repair } : { label: 'Show me', act: { do: 'show', step: 'checks' } } };
 }
 
 function reviewStop(view: SessionView, look: VerdictLine): FlowStop {
@@ -99,9 +124,12 @@ export function flowOf(view: SessionView): Flow | null {
   const yes = q?.kind === 'reply' ? q.choices.find((c) => c.key === 'done') : undefined;
   const unshown = mine.length - done;
   const stop = ((): FlowStop => {
-    if (trying?.now) return { tone: 'busy', say: `Trying it in your app: ${tests[trying.now.test]?.name ?? ''}`, button: { label: 'Stop', act: { do: 'stop' } } };
+    const going: FlowStop | null = trying?.now ? { tone: 'busy', say: `${trying.now.hidden ? 'Trying it out of sight' : 'Trying it in your app'}: ${tests[trying.now.test]?.name ?? ''}`, button: { label: 'Stop', act: { do: 'stop' } } } : null;
+    // what the person watches goes first; a test out of sight never covers up what waits for them
+    if (going && !trying?.now?.hidden) return going;
     if (asks) return asking(asks);
     if (held) return stops[held.id as Told]!;
+    if (going) return going;
     if (told.some((s) => s.state === 'busy')) return { tone: 'busy', say: 'Still looking at it' };
     // nothing holds it up, but there is more to see before a yes
     if (left.length) return { tone: 'open', say: `${many(left.length, 'thing has', 'things have')} not been tried in your app yet`, more: 'Cairvio can do that while you watch.', button: { label: tests.length === left.length ? 'Try everything' : 'Try the rest', act: { do: 'try', tests: left } } };

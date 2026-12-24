@@ -692,6 +692,8 @@ export interface SessionInfo {
   unheard?: { text: string; why: Trouble };
   /** A hand-over that still stands though the talk went on, and the code it was about. */
   stands?: { said: string; key: string };
+  /** What the agent offered to do with the finished work. It stays on offer until that is done. */
+  due?: 'commit' | 'push';
   /** What was said while the agent worked. Its own saved talk doesn't give those words back. `after`: the line they came after; `reply`: what Cairvio said to them itself. */
   midway?: { text: string; after: string; reply?: string }[];
   /** The warnings about a place or the style that the person answered here. */
@@ -811,7 +813,7 @@ export interface SessionView extends SessionInfo {
   /** Work that is handed over and not committed yet. */
   verdict?: Verdict;
   /** The tests for the change as it is now. `now`: the one that runs, and the step it is at. */
-  trying?: { tests: TryTest[]; now?: { test: number; step: number } };
+  trying?: { tests: TryTest[]; now?: { test: number; step: number; /** Out of the person's sight. */ hidden?: true } };
   promised?: PromiseView;
   /** What the change does with real input, as the code is now. */
   replayed?: Examples | 'busy';

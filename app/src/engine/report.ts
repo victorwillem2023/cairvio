@@ -11,7 +11,9 @@ export function readChecks(output: string): Check[] {
     const [, word, name, seconds, note] = m;
     const state = ({ ok: 'ok', FAIL: 'failed', adv: 'advice', off: 'off' } as const)[word as 'ok' | 'FAIL' | 'adv' | 'off'];
     const why = state === 'failed' ? lines.slice(i + 1).join('\n').trim().slice(0, 3000) : note;
-    found.set(name!, { name: name!, label: CHECKS[name!]?.label ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why ? { note: why } : {}) });
+    // the gate says further down what it found: "advice: docs (set to advise): ..."
+    const more = state === 'advice' ? lines.find((l) => l.startsWith(`advice: ${name} (set to advise): `))?.split(' (set to advise): ').slice(1).join(' (set to advise): ').split(' | ').join('\n').slice(0, 3000) : undefined;
+    found.set(name!, { name: name!, label: CHECKS[name!]?.label ?? name!, state, ...(seconds ? { seconds: Number(seconds) } : {}), ...(why || more ? { note: [why, more].filter(Boolean).join('\n') } : {}) });
   });
   return [...found.values()];
 }

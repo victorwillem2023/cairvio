@@ -1,11 +1,13 @@
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join, posix } from 'node:path';
 import type { Find } from '../shared/types';
 import type { PaneChange } from '../shared/pane';
 import { buildGraph } from '../../../payload/workflow/tools/lib/graph.mjs';
 import { git, mainOf } from './changes';
 import { words } from './reader';
+import { moveHeld } from './save';
 import { holdsHome, holdsKey } from './scripts';
 import { filesAt } from './shape';
 
@@ -13,8 +15,13 @@ import { filesAt } from './shape';
 // did. The project itself never knows of it. This is where the windows are kept, which changes they can show, and when one is worth making.
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/, FILE = /^[\w-][\w.-]{0,80}(?:\/[\w-][\w.-]{0,80}){0,3}$/;
-const MOST = { files: 30, bytes: 8_000_000, changes: 12, trees: 14 };
+const MOST = { files: 30, bytes: 8_000_000, changes: 12, trees: 6 };
 export const LOOK = 'window.json';
+/** The one a newer window takes the place of. */
+const BEFORE = '.before-';
+const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 50 };
+/** What can't be thrown away now is only in the way of the disk, never of the person. */
+const away = (path: string) => { try { rmSync(path, GONE); } catch { /* the next time then */ } };
 
 export interface Pane { name: string; title: string; does: string; folder: string }
 
@@ -47,43 +54,95 @@ export class PaneShelf {
   constructor(private readonly home: string) {}
   private at(project: string) { return join(this.home, markOf(project)); }
   of(project: string): Pane[] {
-    let names: string[];
-    try { names = readdirSync(this.at(project), { withFileTypes: true }).filter((d) => d.isDirectory() && NAME.test(d.name)).map((d) => d.name).sort(); } catch { return []; }
-    return names.flatMap((n) => { try { return [readPane(join(this.at(project), n), n)]; } catch { return []; } });
+    const at = this.at(project), names = () => readdirSync(at, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    let all: string[];
+    try { all = names(); } catch { return []; }
+    // Cairvio stopped while a newer one took its place, or it couldn't be put back then
+    for (const n of all) if (n.startsWith(BEFORE) && !all.includes(n.slice(BEFORE.length))) try { moveHeld(join(at, n), join(at, n.slice(BEFORE.length))); all.push(n.slice(BEFORE.length)); } catch { /* the next time then */ }
+    return all.filter((n) => NAME.test(n)).sort().flatMap((n) => { try { return [readPane(join(at, n), n)]; } catch { return []; } });
   }
-  /** A newer one takes the place of the one with its name. */
+  /** A newer one takes the place of the one with its name. That one is only gone once the newer one stands there. */
   keep(project: string, from: Pane) {
-    const to = join(this.at(project), from.name), making = join(this.at(project), `.making-${randomUUID().slice(0, 8)}`);
-    mkdirSync(this.at(project), { recursive: true });
+    const at = this.at(project), to = join(at, from.name), making = join(at, `.making-${randomUUID().slice(0, 8)}`), before = join(at, `${BEFORE}${from.name}`);
+    mkdirSync(at, { recursive: true });
     try {
       cpSync(from.folder, making, { recursive: true });
       readPane(making, from.name);
-      rmSync(to, { recursive: true, force: true });
-      renameSync(making, to);
-    } finally { rmSync(making, { recursive: true, force: true }); }
+      if (existsSync(to)) { rmSync(before, GONE); moveHeld(to, before); }
+      try { moveHeld(making, to); } catch (e) { if (existsSync(before)) moveHeld(before, to); throw e; }
+      away(before);
+    } finally { away(making); }
   }
-  drop(project: string, name: string) { if (NAME.test(name)) rmSync(join(this.at(project), name), { recursive: true, force: true }); }
-  forget(project: string) { rmSync(this.at(project), { recursive: true, force: true }); }
+  drop(project: string, name: string) { if (NAME.test(name)) for (const n of [`${BEFORE}${name}`, name]) rmSync(join(this.at(project), n), GONE); }
+  forget(project: string) { rmSync(this.at(project), GONE); }
 }
 
-/** The files of a project as they were at one commit, in a folder of their own. The last few stay, so going back and forth is quick. */
-export async function treeOfCommit(project: string, commit: string, home: string): Promise<string> {
-  const full = (await git(project, ['rev-parse', '--verify', `${commit}^{commit}`])).trim(), to = join(home, `${markOf(project)}-${full.slice(0, 16)}`);
-  if (existsSync(to)) { const now = new Date(); try { utimesSync(to, now, now); } catch { /* then it counts as older than it is */ } return to; }
+/** An older version is only read by the packer, so it needs the code and what is small, never the models, films and sound of a project. In bytes. */
+const TAKES = { code: 2_000_000, other: 256_000, all: 100_000_000 };
+const CODE = /\.(?:[cm]?[jt]sx?|json|css|wasm|glsl|wgsl)$/i;
+/** `left`: what was too large to bring along; an empty file stands in its place. `done`: say so once it was read, because it can be cleared away then. */
+export interface Tree { path: string; left: string[]; done: () => void }
+/** Letter for letter: a file name in git can be written in any way, and the names of all files don't fit on a command line of Windows. */
+const gitBytes = (cwd: string, args: string[], env: Record<string, string> = {}, input = '') => new Promise<string>((done, fail) => {
+  const p = execFile('git', args, { cwd, windowsHide: true, timeout: 120_000, maxBuffer: 64 << 20, encoding: 'latin1', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', ...env } }, (e, out) => (e ? fail(e) : done(out)));
+  p.stdin!.on('error', () => undefined); // it stopped before it read everything, and says why itself
+  p.stdin!.end(input, 'latin1');
+});
+const inUse = new Map<string, number>();
+function use(path: string, left: string[]): Tree {
+  inUse.set(path, (inUse.get(path) ?? 0) + 1);
+  let over = false;
+  return { path, left, done: () => { if (over) return; over = true; const n = inUse.get(path)! - 1; if (n) inUse.set(path, n); else inUse.delete(path); } };
+}
+const namesAt = (home: string) => { try { return readdirSync(home); } catch { return []; } };
+/** In one go out of its place: half a tree must never pass for a whole one. One that is held stays as it is. */
+function clear(tree: string, home: string) {
+  const gone = join(home, `.making-${randomUUID().slice(0, 8)}`);
+  try { moveHeld(tree, gone); } catch { return; }
+  away(gone); away(`${tree}.left`);
+}
+
+/**
+ * The code of a project as it was at one commit, in a folder of its own. The last few stay, so going back and forth is quick.
+ * `files`: what is needed there however large it is, as long as everything together stays within the limit.
+ */
+export async function treeOfCommit(project: string, commit: string, home: string, files: string[] = [], takes = TAKES): Promise<Tree> {
+  const full = (await git(project, ['rev-parse', '--verify', `${commit}^{commit}`])).trim(), to = join(home, `${markOf(project)}-${full.slice(0, 16)}-${markOf(files.join('\n'))}`);
+  const there = (): Tree | null => { if (!existsSync(to)) return null; const now = new Date(); try { utimesSync(to, now, now); } catch { /* then it counts as older than it is */ } try { return use(to, JSON.parse(readFileSync(`${to}.left`, 'utf8')) as string[]); } catch { clear(to, home); return null; } };
+  const was = there();
+  if (was) return was;
   mkdirSync(home, { recursive: true });
+  const needed = new Set(files), all = (await gitBytes(project, ['ls-tree', '-r', '-l', '-z', '--full-tree', full])).split('\0').flatMap((l) => {
+    const [, size, name] = /^\d+ blob \S+ +(\d+)\t([\s\S]+)$/.exec(l) ?? [], path = name && Buffer.from(name, 'latin1').toString();
+    return name && path ? [{ name, path, size: Number(size), turn: needed.has(path) ? 0 : CODE.test(path) ? 1 : 2 }] : [];
+  }).sort((a, b) => a.turn - b.turn || a.size - b.size);
+  const take: typeof all = [], left: string[] = [];
+  let bytes = 0;
+  for (const f of all) if (f.size <= [takes.all, takes.code, takes.other][f.turn]! && bytes + f.size <= takes.all) { take.push(f); bytes += f.size; } else left.push(f.path);
   const making = join(home, `.making-${randomUUID().slice(0, 8)}`), index = `${making}.index`;
   mkdirSync(making);
   try {
     // an index of its own, so nothing of the project changes, not even what git remembers of it
-    const own = { GIT_INDEX_FILE: index };
+    const own = { GIT_INDEX_FILE: index }, small = { ...own, GIT_LFS_SKIP_SMUDGE: '1' };
+    const lay = (list: typeof all, env: Record<string, string>) => gitBytes(project, ['checkout-index', '--force', '-z', '--stdin', `--prefix=${making.replaceAll('\\', '/')}/`], env, list.map((f) => `${f.name}\0`).join(''));
     await git(project, ['read-tree', full], own);
-    await git(project, ['checkout-index', '--all', '--force', `--prefix=${making.replaceAll('\\', '/')}/`], own, 120_000);
-    try { renameSync(making, to); } catch (e) { if (!existsSync(to)) throw e; }
-  } finally { rmSync(making, { recursive: true, force: true }); rmSync(index, { force: true }); }
-  const all = readdirSync(home, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => ({ path: join(home, d.name), at: statSync(join(home, d.name)).mtimeMs })).sort((a, b) => b.at - a.at);
-  for (const old of all.slice(MOST.trees)) if (old.path !== to) rmSync(old.path, { recursive: true, force: true });
-  return to;
+    // before the rest, so no link of the project stands there yet that leads out of it
+    for (const f of left) try { mkdirSync(dirname(join(making, f)), { recursive: true }); writeFileSync(join(making, f), ''); } catch { /* a name this computer can't have */ }
+    await lay(take.filter((f) => f.turn), small);
+    // only what the window runs is filled in from large file storage
+    const runs = take.filter((f) => !f.turn);
+    if (runs.length) await lay(runs, own).catch(() => lay(runs, small));
+    writeFileSync(`${to}.left`, JSON.stringify(left));
+    try { moveHeld(making, to); } catch (e) { if (!existsSync(to)) throw e; }
+  } finally { away(making); away(index); }
+  const tree = use(to, left), old = Date.now() - 3_600_000;
+  const stand = namesAt(home).flatMap((name) => { const s = statSync(join(home, name), { throwIfNoEntry: false }); return s ? [{ name, at: s.mtimeMs, folder: s.isDirectory() }] : []; });
+  for (const t of stand) if (t.name.startsWith('.making-') && t.at < old) away(join(home, t.name));
+  for (const t of stand.filter((x) => x.folder && !x.name.startsWith('.')).sort((a, b) => b.at - a.at).slice(MOST.trees)) if (!inUse.has(join(home, t.name))) clear(join(home, t.name), home);
+  return tree;
 }
+/** The older versions of a project go when the project does. */
+export const forgetTrees = (project: string, home: string) => { for (const n of namesAt(home)) if (n.startsWith(`${markOf(project)}-`) && !n.endsWith('.left')) clear(join(home, n), home); };
 
 /** The changes on main that touched what runs in a window, the newest first. */
 export async function changesOf(project: string, files: string[]): Promise<PaneChange[]> {

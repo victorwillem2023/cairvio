@@ -1,6 +1,6 @@
 // Puts the real code of one part and the small file that shows it into one script. Nothing of the project runs while it is made.
 // Cairvio uses this itself, and lays a copy beside the work of the agent that makes a window, so it stands on its own: only node and esbuild.
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
@@ -13,10 +13,10 @@ const inside = (folder, file) => { const r = relative(folder, file); return r !=
 const real = (path) => { try { return realpathSync.native(path); } catch { return resolve(path); } };
 
 /**
- * @param {{ look: string; root: string; modules?: string[]; project?: string; piece?: string }} from `piece`: the file in `look` that starts a small working piece on a page of its own, with the styles of the project. `look`: the folder of the window. `root`: the project, as it was at one moment. `modules`: where its packages are. `project`: where the project itself stands, when `root` is another version of it.
+ * @param {{ look: string; root: string; modules?: string[]; project?: string; piece?: string; left?: string[] }} from `left`: files of an older version that were too large to bring along. `piece`: the file in `look` that starts a small working piece on a page of its own, with the styles of the project. `look`: the folder of the window. `root`: the project, as it was at one moment. `modules`: where its packages are. `project`: where the project itself stands, when `root` is another version of it.
  * @returns {Promise<{ code: string; styles: string; files: string[] }>} `files`: every file of the project that runs in it.
  */
-export async function makePane({ look, root, modules = [], project = root, piece }) {
+export async function makePane({ look, root, modules = [], project = root, piece, left = [] }) {
   // only when it is needed: Cairvio first says where the packer stands
   const { build } = await import('esbuild');
   const at = real(root), own = real(look), live = real(project);
@@ -50,12 +50,25 @@ export async function makePane({ look, root, modules = [], project = root, piece
           try { names = Object.keys(ownRequire(`node:${a.path}`)); } catch { /* then it gives nothing by name */ }
           return { contents: `const no = () => { throw Error(${JSON.stringify(`This code uses “${a.path}” of Node.js, and that isn’t there in a window.`)}); };\n${names.filter((n) => /^[A-Za-z_$][\w$]*$/.test(n) && n !== 'default').map((n) => `exports.${n} = no;`).join('\n')}\nexports.default = no;`, loader: 'js' };
         });
-        const read = async (/** @type {string} */ path) => (await import('node:fs/promises')).readFile(path);
+        const away = new Set(left);
+        /** Stops at a file that isn't really here. @param {string} path */
+        const whole = (path) => {
+          const p = real(path);
+          if (!inside(at, p) || /[\\/]node_modules[\\/]/.test(p)) return;
+          const name = relative(at, p).replaceAll('\\', '/');
+          if (away.has(name)) throw Error(`It needs “${name}”, and that file is too large to bring along from an older version.`);
+          if (statSync(p).size < 1000 && readFileSync(p, 'latin1').startsWith('version https://git-lfs')) throw Error(`It needs “${name}”, and that file is in large file storage. Only a note about it is here.`);
+        };
+        const read = async (/** @type {string} */ path) => {
+          whole(path);
+          return (await import('node:fs/promises')).readFile(path);
+        };
         const mine = (/** @type {string} */ path) => { const p = real(path); return inside(own, p) || inside(at, p) || modules.some((m) => inside(real(m), p)) || /[\\/]node_modules[\\/]/.test(p); };
         b.onLoad({ filter: /.*/, namespace: 'as-words' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'text' } : { errors: [{ text: 'This file is outside the project.' }] }));
         b.onLoad({ filter: /.*/, namespace: 'as-address' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'dataurl' } : { errors: [{ text: 'This file is outside the project.' }] }));
         b.onLoad({ filter: /.*/, namespace: 'file' }, async (a) => {
           if (!mine(a.path)) return { errors: [{ text: 'This file is outside the project.' }] };
+          whole(a.path);
           if (CODE.test(a.path) || /\.css$/i.test(a.path)) return undefined;
           if (piece && /\.(?:vue|svelte|astro|gd|tscn)$/i.test(a.path)) return { errors: [{ text: `A ${a.path.split('.').pop()} file can't run in a card` }] };
           // a picture or the letters of the app come along whole: this page can load nothing

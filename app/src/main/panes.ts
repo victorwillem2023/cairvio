@@ -5,13 +5,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { shelfOf } from '../../../src/parts.mjs';
 import { foldersOf, topicAt } from '../engine/changes';
-import { alongHow, changesOf, LOOK, makePaneHow, openIn, type Pane, PaneShelf, readPane, stampOf, treeOfCommit, worthAPane } from '../engine/panes';
+import { alongHow, changesOf, forgetTrees, LOOK, makePaneHow, openIn, type Pane, PaneShelf, readPane, stampOf, treeOfCommit, worthAPane } from '../engine/panes';
 import { panePage, paneRules } from '../engine/pane-page';
 import { withShelf } from '../engine/pointed';
 import { practicePane } from '../engine/practice-pane';
 import { saveFile } from '../engine/save';
 import { alikeName } from '../engine/wanted';
-import { makePane, whyNot } from '../pane/make.mjs';
+import { makePane } from '../pane/make.mjs';
 import makeText from '../pane/make.mjs?raw';
 import checkText from '../pane/check.mjs?raw';
 import type { PaneChange, PaneOpen, PaneRow, PanesNow } from '../shared/pane';
@@ -43,6 +43,19 @@ function load() {
   })();
 }
 export const packNow = async (from: Parameters<typeof makePane>[0]) => { await load(); return makePane(from); };
+/** What the packer says about our own rules is said in words already; the rest is for who repairs it, so that goes in the log. */
+export function plainly(e: unknown): string {
+  const first = (e as { errors?: { text: string; pluginName?: string; location?: { file: string; line: number } | null }[] } | null)?.errors?.[0];
+  if (e instanceof NotNow) return e.message;
+  console.error('Cairvio could not put this code together:', first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ''}` : e instanceof Error ? e.message : e);
+  const own = first && /^(?:This (?:project|version) has no .+|This file is outside the project\.?|It needs “.+”, and that file is (?:too large|in large file storage).+|A \w+ file can't run in a card)$/.exec(first.text)?.[0], missing = first && /^Could not resolve "([^"]{1,120})"/.exec(first.text)?.[1];
+  if (own) return /[.!?]$/.test(own) ? own : `${own}.`;
+  if (missing) return `It needs “${missing}”, and that isn’t there.`;
+  if (first && /^No matching export/.test(first.text)) return 'It asks the project for something that isn’t there by that name.';
+  return first ? 'There is a mistake in the code it runs.' : 'Something went wrong while its code was put together.';
+}
+/** The older version is there, and this computer couldn't lay it out now. */
+class NotNow extends Error { constructor() { super('The code of an older version can’t be laid ready right now. Open the window again in a moment.'); } }
 /** Changes when the packages of a project do. */
 const packagesAt = (modules: string[]) => modules.flatMap((m) => ['', '.package-lock.json', '.modules.yaml', '.yarn-integrity', '.yarn-state.yml'].map((f) => statSync(join(m, f), { throwIfNoEntry: false })?.mtimeMs ?? 0)).join();
 
@@ -65,10 +78,10 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
   const makers = (project: string) => sessions().filter((s) => s.project === project && !s.closed && existsSync(join(notes, s.id, IN)));
   const packed = new Map<string, Promise<{ code: string; files: string[] }>>();
   /** `mark`: which window it is; missing when the code can change while it is open. */
-  const pack = (look: string, root: string, modules: string[], project?: string, mark?: string) => {
+  const pack = (look: string, root: string, modules: string[], project?: string, mark?: string, left?: string[]) => {
     const key = mark && `${mark}\n${root}\n${packagesAt(modules)}`, was = key ? packed.get(key) : undefined;
     if (was) return was;
-    const made = packNow({ look, root, modules, ...(project ? { project } : {}) });
+    const made = packNow({ look, root, modules, ...(project ? { project } : {}), ...(left ? { left } : {}) });
     if (key) { packed.set(key, made); made.catch(() => packed.delete(key)); if (packed.size > 28) packed.delete(packed.keys().next().value!); }
     return made;
   };
@@ -107,7 +120,7 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
     const pane = shelf.of(project).find((p) => p.name === name);
     if (!pane) throw Error('This window isn’t there anymore.');
     const stamp = stampOf(pane);
-    const modules = [join(project, 'node_modules')], { files, code: here } = await pack(pane.folder, project, modules).catch((e) => { throw Error(`This window doesn’t fit your project anymore. ${whyNot(e)}`); });
+    const modules = [join(project, 'node_modules')], { files, code: here } = await pack(pane.folder, project, modules).catch((e) => { throw Error(`This window doesn’t fit your project anymore. ${plainly(e)}`); });
     const mine = await Promise.all(sessions().filter((s) => s.project === project && !s.closed && !s.stages.includes('commit')).map(async (s): Promise<(PaneChange & { folder: string; base: string }) | null> => {
       const topic = await topicAt(project, [...(s.changes ?? []).map((c) => c.topic), ...(s.beside ? [s.beside.topic] : [])]).catch(() => undefined);
       const folder = topic && (await foldersOf(project)).get(topic), base = folder && folder !== project ? await openIn(project, folder, files).catch(() => null) : null;
@@ -115,11 +128,15 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
     }));
     const open = mine.filter((m) => m !== null), changes: PaneChange[] = [...open.map(({ id, title, session }) => ({ id, title, session: session! })), ...await changesOf(project, files)];
     if (change !== undefined && !changes.some((x) => x.id === change)) throw Error('This change isn’t there anymore.');
-    type Packed = string | { no: string };
-    const old = async (commit: string) => pack(pane.folder, await treeOfCommit(project, commit, trees), modules, project, stamp);
+    /** `there`: the code was there, and something else is in the way. */
+    type Packed = string | { no: string; there?: true };
+    const old = async (commit: string) => {
+      const tree = await treeOfCommit(project, commit, trees, files).catch((e: unknown) => { console.error('Cairvio could not lay out an older version:', e instanceof Error ? e.message : e); throw new NotNow(); });
+      return pack(pane.folder, tree.path, modules, project, stamp, tree.left).finally(tree.done);
+    };
     const both = async (id: string): Promise<[Packed, Packed]> => {
       const own = open.find((o) => o.id === id), sides = [old(own ? own.base : `${id}^`), own ? pack(pane.folder, own.folder, [join(own.folder, 'node_modules'), ...modules], project) : old(id)];
-      const [was, now] = await Promise.all(sides.map((s) => s.then((p): Packed => p.code, (e: unknown): Packed => ({ no: whyNot(e) }))));
+      const [was, now] = await Promise.all(sides.map((s) => s.then((p): Packed => p.code, (e: unknown): Packed => { const no = plainly(e); return { no, ...(e instanceof NotNow || /, and that file is /.test(no) ? { there: true } : {}) }; })));
       return [was!, now!];
     };
     let c = changes.find((x) => x.id === change), sides = c && await both(c.id);
@@ -127,8 +144,8 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
     if (change === undefined) for (const x of changes) { const s = await both(x.id); if (typeof s[1] === 'string' && s[0] === s[1]) { x.same = true; continue; } c = x; sides = s; break; }
     if (!c || !sides) return { page: show({ now: here }, '', 'As it is now'), changes };
     const [was, now] = sides, own = open.find((o) => o.id === c!.id);
-    if (typeof now !== 'string') return { page: show({ now: here }, '', 'As it is now'), changes, change: c.id, note: `This window can’t run the code of this change, so you see how it is now. ${now.no}` };
-    const day = c.at ? DAY(c.at) : '', notes = [typeof was !== 'string' ? `The part wasn’t there yet before this change, or worked in another way, so there is nothing to compare. ${was.no}` : '', 'Both sides use the packages this project has today.'];
+    if (typeof now !== 'string') return { page: show({ now: here }, '', 'As it is now'), changes, change: c.id, note: `${now.there ? 'You see how it is now.' : 'This window can’t run the code of this change, so you see how it is now.'} ${now.no}` };
+    const day = c.at ? DAY(c.at) : '', notes = [typeof was !== 'string' ? was.there ? `There is nothing to compare. ${was.no}` : `The part wasn’t there yet before this change, or worked in another way, so there is nothing to compare. ${was.no}` : '', 'Both sides use the packages this project has today.'];
     return { page: show({ ...(typeof was === 'string' ? { was } : {}), now }, own ? 'In your project' : `Before ${day}`, own ? 'In this work' : `After ${day}`), changes, change: c.id, note: notes.filter(Boolean).join(' ') };
   }
 
@@ -164,7 +181,7 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
     const p = shelfOf(home).find((x) => x.name === name);
     if (!p || !p.files.includes(`look/${LOOK}`)) throw Error('This part has no window.');
     const own = readPane(join(p.folder, 'look'), 'look');
-    const { code } = await pack(own.folder, p.folder, []).catch((e) => { throw Error(`This window can’t open. ${whyNot(e)}`); });
+    const { code } = await pack(own.folder, p.folder, []).catch((e) => { throw Error(`This window can’t open. ${plainly(e)}`); });
     return { page: show({ now: code }, '', p.title), changes: [] };
   });
 
@@ -194,7 +211,7 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
     },
     /** For who makes a loose copy of this find. */
     along: (project: string, name: string): string => { const p = windowFor(project, name); return p ? alongHow(p) : ''; },
-    forget: (project: string) => shelf.forget(project),
+    forget: (project: string) => { forgetTrees(project, trees); shelf.forget(project); },
   };
 }
 export type Panes = ReturnType<typeof handlePanes>;

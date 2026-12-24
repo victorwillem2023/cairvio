@@ -1,13 +1,17 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { changesOf, openIn, PaneShelf, readPane, treeOfCommit, viewerOf, worthAPane } from '../src/engine/panes';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { changesOf, forgetTrees, openIn, PaneShelf, readPane, treeOfCommit, viewerOf, worthAPane } from '../src/engine/panes';
 import { handlePanes } from '../src/main/panes';
 import { makePane, whyNot } from '../src/pane/make.mjs';
 import { differs, sentence, type Answer, type PaneOpen, type PanesNow } from '../src/shared/pane';
 import type { Find, SessionInfo } from '../src/shared/types';
+
+// what Windows does while a virus scanner reads a new folder
+const hold = vi.hoisted((): { on?: ((from: string) => void) | undefined } => ({}));
+vi.mock('node:fs', async (get) => { const fs = await get<typeof import('node:fs')>(); return { ...fs, renameSync: (from: string, to: string) => { hold.on?.(String(from)); fs.renameSync(from, to); } }; });
 
 const root = mkdtempSync(join(tmpdir(), 'cairvio panes '));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -82,11 +86,34 @@ describe('the code in a window', () => {
     const dir = project(), before = git(dir, 'rev-parse', 'HEAD');
     commit(dir, { 'src/map/build.ts': builder(2) }, 'Map: twice as high');
     writeFileSync(join(dir, 'src/list.ts'), 'mine');
-    const was = git(dir, 'status', '--porcelain'), tree = await treeOfCommit(dir, before, join(root, 'trees'));
+    const was = git(dir, 'status', '--porcelain'), tree = (await treeOfCommit(dir, before, join(root, 'trees'))).path;
     const { code } = await makePane({ look: pane(fresh()), root: tree, modules: [join(dir, 'node_modules')] });
     expect(runs(code, 3)).toEqual(line([0, 0], [100, 3], [50, 7]));
     expect(existsSync(join(tree, '.git'))).toBe(false);
     expect(git(dir, 'status', '--porcelain')).toBe(was);
+  });
+  it('brings along the code and what is small, what the window runs, and never more than the limit', async () => {
+    const dir = project(), home = join(fresh(), 'trees'), at = commit(dir, { 'model.glb': 'x'.repeat(300_000), 'sky.glb': 'y'.repeat(300_000), 'é ü/small.txt': 'z' });
+    const a = await treeOfCommit(dir, at, home, ['sky.glb']);
+    expect([a.left, ...['model.glb', 'sky.glb', 'é ü/small.txt'].map((f) => readFileSync(join(a.path, f), 'utf8').length)]).toEqual([['model.glb'], 0, 300_000, 1]);
+    const again = await treeOfCommit(dir, at, home, ['sky.glb']);
+    expect(again.left).toEqual(['model.glb']);
+    const b = await treeOfCommit(dir, at, home, ['model.glb', 'sky.glb'], { code: 2_000_000, other: 1000, all: 400_000 });
+    expect(b.left).toHaveLength(1);
+    // the first is still being read, the others are done with
+    for (let n = 0; n < 9; n++) (await treeOfCommit(dir, commit(dir, { 'n.txt': `${n}` }), home)).done();
+    expect(existsSync(a.path)).toBe(true);
+    for (const t of [a, a, b]) t.done();
+    expect(existsSync(a.path)).toBe(true); // it was asked for twice
+    again.done();
+    (await treeOfCommit(dir, commit(dir, { 'n.txt': 'last' }), home)).done();
+    expect(existsSync(a.path)).toBe(false);
+    expect(readdirSync(home).filter((n) => !n.endsWith('.left')).length).toBe(6);
+    expect(readdirSync(home).length).toBe(12);
+    forgetTrees('/another', home);
+    expect(readdirSync(home).length).toBe(12);
+    forgetTrees(dir, home);
+    expect(readdirSync(home)).toEqual([]);
   });
   it('has the project’s own packages as they were in that version', async () => {
     const dir = project(), core = (n: number) => ({ 'packages/core/package.json': '{ "name": "@me/core", "main": "index.js" }', 'packages/core/index.js': `exports.high = ${n};\n` });
@@ -95,7 +122,7 @@ describe('the code in a window', () => {
     mkdirSync(join(dir, 'node_modules/@me'));
     symlinkSync(join(dir, 'packages/core'), join(dir, 'node_modules/@me/core'), 'junction');
     const look = pane(fresh(), "import { up } from 'part/src/map/high';\nexport const run = () => up;"), modules = [join(dir, 'node_modules')];
-    const old = await makePane({ look, root: await treeOfCommit(dir, before, join(root, 'trees')), modules, project: dir }), now = await makePane({ look, root: dir, modules });
+    const old = await makePane({ look, root: (await treeOfCommit(dir, before, join(root, 'trees'))).path, modules, project: dir }), now = await makePane({ look, root: dir, modules });
     expect([runs(old.code, 1), runs(now.code, 1)]).toEqual([1, 2]);
     expect(old.files).toContain('packages/core/index.js');
   });
@@ -122,6 +149,34 @@ describe('a window that is kept', () => {
     const c = pane(join(fresh(), 'c'));
     if (process.platform !== 'win32') { symlinkSync(root, join(c, 'out')); expect(() => readPane(c, 'c')).toThrow(/link/); }
     expect(() => readPane(lay(fresh(), { 'window.json': '{ "title": "A", "does": "b" }' }), 'd')).toThrow(/look\.ts/);
+  });
+});
+
+describe('a window that Windows holds on to', () => {
+  const held = (path: (from: string) => boolean, times: number) => { let n = 0; hold.on = (from) => { if (path(from) && n++ < times) throw Object.assign(Error('EPERM: held'), { code: 'EPERM' }); }; return () => n; };
+  const two = () => { const at = join(fresh(), 'kept'), shelf = new PaneShelf(at), a = join(fresh(), 'map'); pane(a); shelf.keep('/p', readPane(a, 'map')); writeFileSync(join(a, 'window.json'), '{ "title": "Map", "does": "Now better." }'); return { at, shelf, a }; };
+  const inIt = (at: string) => readdirSync(join(at, readdirSync(at)[0]!));
+  afterEach(() => { hold.on = undefined; });
+  it('takes its place once it is let go', () => {
+    const { at, shelf, a } = two(), n = held((f) => f.includes('.making-'), 2);
+    shelf.keep('/p', readPane(a, 'map'));
+    expect([n(), shelf.of('/p').map((p) => p.does), inIt(at)]).toEqual([3, ['Now better.'], ['map']]);
+  });
+  it('leaves the old one standing when it stays held', () => {
+    const { at, shelf, a } = two();
+    held((f) => f.includes('.making-'), 99);
+    expect(() => shelf.keep('/p', readPane(a, 'map'))).toThrow('EPERM');
+    // before anything looks at the shelf, because that repairs too
+    expect(inIt(at)).toEqual(['map']);
+    expect(shelf.of('/p').map((p) => p.does)).toEqual(['What the map looks like.']);
+  });
+  it('gets the old one back later when even that could not be put back', () => {
+    const { at, shelf, a } = two();
+    held((f) => /\.(?:making|before)-/.test(f), 999);
+    expect(() => shelf.keep('/p', readPane(a, 'map'))).toThrow('EPERM');
+    expect(shelf.of('/p')).toEqual([]);
+    hold.on = undefined;
+    expect([shelf.of('/p').map((p) => p.does), inIt(at)]).toEqual([['What the map looks like.'], ['map']]);
   });
 });
 
@@ -239,6 +294,41 @@ describe('the windows of a project', () => {
     expect(await w.code(o.page, 'was')).toBeNull();
     expect(o.note).toMatch(/nothing to compare/);
     expect((await changesOf(dir, ['src/map/build.ts'])).length).toBe(2);
+  });
+  it('say in plain words why nothing can be compared, and name a file that was too large', async () => {
+    const dir = project(), w = setUp(dir), log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    commit(dir, { 'src/map/big.json': `"${'x'.repeat(2_100_000)}"`, 'src/map/wide.ts': "import big from './big.json';\nexport const wide = big.length;\n" });
+    commit(dir, { 'src/map/wide.ts': 'export const wide = 60;\n' });
+    new PaneShelf(join(w.notes, '..', 'data', 'kept')).keep(dir, readPane(pane(join(fresh(), 'map')), 'map'));
+    const note = async () => (await w.call<PaneOpen>('pane-open', dir, 'map')).note;
+    expect(await note()).toMatch(/^There is nothing to compare\. It needs “src\/map\/big\.json”, and that file is too large/);
+    commit(dir, { 'src/map/build.ts': 'const = 1;' });
+    await expect(note()).rejects.toThrow('This window doesn’t fit your project anymore. There is a mistake in the code it runs.');
+    expect(log.mock.calls.at(-1)![1]).toMatch(/src\/map\/build\.ts:1/);
+    log.mockRestore();
+    w.tools.forget(dir);
+    expect(readdirSync(join(w.notes, '..', 'trees'))).toEqual([]);
+  });
+  it('name no file that has nothing to do with it, and know a note of large file storage', async () => {
+    const dir = project(), w = setUp(dir), log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const start = git(dir, 'rev-parse', 'HEAD'), note = async () => (await w.call<PaneOpen>('pane-open', dir, 'map')).note;
+    new PaneShelf(join(w.notes, '..', 'data', 'kept')).keep(dir, readPane(pane(join(fresh(), 'map')), 'map'));
+    const was = async (files: Record<string, string>) => { git(dir, 'reset', '-q', '--hard', start); commit(dir, files); commit(dir, { 'src/map/wide.ts': 'export const wide = 60;\n' }); return note(); };
+    expect(await was({ 'vendor/three.js': `//${'x'.repeat(2_100_000)}`, 'src/map/wide.ts': "import three from 'three';\nexport const wide = three;\n" })).toMatch(/^The part wasn’t there yet.*It needs “three”, and that isn’t there/);
+    expect(await was({ 'src/map/my map.glb': 'x'.repeat(300_000), 'src/map/wide.ts': "import map from './my map.glb';\nexport const wide = map.length;\n" })).toMatch(/^There is nothing to compare\. It needs “src\/map\/my map\.glb”, and that file is too large/);
+    expect(await was({ 'src/map/t.json': 'version https://git-lfs.github.com/spec/v1\noid sha256:1\nsize 9\n', 'src/map/wide.ts': "import t from './t.json';\nexport const wide = t.n;\n" })).toMatch(/^There is nothing to compare\. It needs “src\/map\/t\.json”, and that file is in large file storage/);
+    // a scanner that keeps holding the new folder
+    hold.on = (from) => { if (from.includes('trees')) throw Object.assign(Error('EPERM: held'), { code: 'EPERM' }); };
+    expect(await was({ 'src/map/wide.ts': 'export const wide = 7;\n' })).toBe('You see how it is now. The code of an older version can’t be laid ready right now. Open the window again in a moment.');
+    hold.on = undefined;
+    log.mockRestore();
+  });
+  it.skipIf(process.platform !== 'linux')('show a project with a file name that is no UTF-8', async () => {
+    const dir = project(), w = setUp(dir);
+    writeFileSync(Buffer.concat([Buffer.from(`${dir}/caf`), Buffer.from([0xe9]), Buffer.from('.txt')]), 'x');
+    commit(dir, { 'src/map/wide.ts': 'export const wide = 60;\n' });
+    new PaneShelf(join(w.notes, '..', 'data', 'kept')).keep(dir, readPane(pane(join(fresh(), 'map')), 'map'));
+    expect((await w.call<PaneOpen>('pane-open', dir, 'map')).note).toBe('Both sides use the packages this project has today.');
   });
   it('are not suggested again after a no', async () => {
     const dir = project();

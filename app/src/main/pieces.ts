@@ -3,11 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { piecePage, pieceRules } from '../engine/piece-page';
-import { whyNot } from '../pane/make.mjs';
 import makeText from '../pane/make.mjs?raw';
 import tryText from '../pane/try.mjs?raw';
 import type { PieceOpen } from '../shared/types';
-import { packer, packNow } from './panes';
+import { packer, packNow, plainly } from './panes';
 
 /** The address of the small working versions on cards. */
 export const PIECES = 'piece';
@@ -27,7 +26,7 @@ export function pieces(scheme: string, folder: string) {
     },
     /** `root`: the project as it is in this work. `project`: where its packages are, when the work has none of its own. */
     open: async (look: string, piece: string, root: string, project: string): Promise<PieceOpen> => {
-      const made = await packNow({ look, root, piece, modules: [...new Set([join(root, 'node_modules'), join(project, 'node_modules')])] }).catch((e: unknown) => { throw Error(`This version can’t be shown. ${whyNot(e)}`); });
+      const made = await packNow({ look, root, piece, modules: [...new Set([join(root, 'node_modules'), join(project, 'node_modules')])] }).catch((e: unknown) => { throw Error(`This version can’t be shown. ${plainly(e)}`); });
       if (made.code.length + made.styles.length > LARGE) throw Error('This version is too large to show here.');
       const id = randomBytes(9).toString('hex'), nonce = randomBytes(16).toString('base64');
       pages.set(id, { nonce, page: piecePage(made, nonce) });

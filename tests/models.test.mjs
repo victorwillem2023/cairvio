@@ -59,7 +59,8 @@ test('independent review checks the actual model even for fixed reviewer roles',
   assert.throws(() => review(), /requires builder/);
   assert.notEqual(review(builder.model).model, builder.model);
   c.overrides.independentReview = 'deep';
-  assert.throws(() => review(builder.role), /must differ/);
+  assert.equal(review(builder.role).role, 'deep', 'the owner chose it, so it counts');
+  assert.equal(review(builder.role).sameAsBuilder, true);
   assert.throws(() => review('missing'), /Unknown builder/);
   assert.equal(review('secondary').role, 'deep');
 });

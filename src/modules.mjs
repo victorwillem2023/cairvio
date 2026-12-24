@@ -493,6 +493,7 @@ export function runModuleCli(args, context, project) {
         removedScripts: built.removedScripts,
         retainedScripts: built.retainedScripts,
         changed: built.plan.entries.filter(e => e.action !== 'noop').length,
+        files: built.plan.entries.filter(e => e.action !== 'noop').map(e => e.path),
       }, null, 2));
     } else {
       console.log(formatPlan(built.plan));

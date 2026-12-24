@@ -687,7 +687,7 @@ describe('when it can’t go on by itself', () => {
     const { s, sent } = two({ card: 9 });
     s.say('/work 9');
     await until(s, (v) => v.question?.kind === 'trouble');
-    expect(s.view().question).toMatchObject({ title: 'It keeps hitting the same mistake', choices: [{ key: 'go-on' }, { label: 'Let Codex look' }, { key: 'cause' }] });
+    expect(s.view().question).toMatchObject({ title: 'It keeps hitting the same mistake', choices: [{ key: 'go-on' }, { key: 'cause' }] });
     expect(s.view().items.flatMap((it) => (it.kind === 'checks' ? [it.tries] : []))).toEqual([3]);
     await press(s, 'cause');
     await until(s, (v) => v.question?.kind === 'reply');
@@ -729,6 +729,20 @@ describe('when it can’t go on by itself', () => {
     expect(s.view().items.map((it) => it.kind)).toContain('hands');
     // with the model picked for that one in Settings
     expect(s.info.wants).toBe('gpt-y');
+    s.close();
+  });
+
+  it('hands over from the message box, and not while it is busy', async () => {
+    const { s, heard } = two({ card: 1 });
+    expect(() => s.giveOver()).toThrow(/busy/);
+    s.say('/work 1');
+    expect(s.view().hands).toBeUndefined();
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.view().hands).toBe('codex');
+    s.giveOver();
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(s.info.agent).toBe('codex');
+    await until(s, (v) => v.question?.kind === 'reply');
     s.close();
   });
 

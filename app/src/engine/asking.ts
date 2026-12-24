@@ -1,5 +1,7 @@
 import { kitSaid, skillName } from '../shared/plain';
 import type { Answer, Asking, Block, Extra, Phase, Tone, Who } from '../shared/types';
+import { modelName as model } from '../shared/agents';
+import { GROUPS } from './roles';
 import { runNode } from './computer';
 
 /** What Cairvio can tell about a project. Each of these only reads: none of them writes a file or changes anything on GitHub. */
@@ -135,14 +137,8 @@ const DRAW: Record<string, (out: string) => Block[]> = {
   signoff: (out) => (/nothing needs a sign-off/.test(out) ? list([{ text: 'Nothing here needs your signature', tone: 'plain' }]) : []),
 };
 
-/** "claude-opus-5-6" as people say it. */
-export function model(id: string): string {
-  const name = id.split('/').at(-1)!.replace(/-\d{8}$/, '').replace(/(\d)-(?=\d)/g, '$1.');
-  return name.split('-').map((w) => (/^gpt$/i.test(w) ? 'GPT' : w[0] ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
-}
-
-const STEPS: Record<Who['step'], string[]> = { plan: ['spec', 'work'], design: ['ui'], build: ['build'], review: ['review'] };
-type Route = { task: string; stage: string | null; model?: string; agent?: string | null; effort?: string; error?: string };
+const STEPS: Record<Who['step'], string[]> = Object.fromEntries(Object.entries(GROUPS).map(([step, g]) => [step, g.tasks])) as Record<Who['step'], string[]>;
+type Route = { task: string; stage: string | null; model?: string; opencode?: string | null; pi?: string; agent?: string | null; effort?: string; error?: string };
 /** Who does which step. Empty when the person chose nothing, and then each agent uses its own model. */
 export function readWho(out: string): Who[] {
   let routes: Route[] = [];
@@ -152,7 +148,8 @@ export function readWho(out: string): Who[] {
   } catch { return []; }
   return (Object.keys(STEPS) as Who['step'][]).flatMap((step): Who[] => {
     const r = STEPS[step].flatMap((task) => routes.filter((x) => x.task === task && !x.stage && !x.error && x.model))[0];
-    return r ? [{ step, model: model(r.model!), id: r.model!.split('/').at(-1)!, ...(r.agent ? { agent: r.agent } : {}), ...(r.effort && r.effort !== 'providerDefault' ? { effort: r.effort } : {}) }] : [];
+    const also = r && [...new Set(routes.filter((x) => !x.error && x.model && x.model !== r.model && (x.stage ? GROUPS[step].stages.includes(x.stage) : STEPS[step].includes(x.task))).map((x) => model(x.model!)))];
+    return r ? [{ step, ...(also?.length ? { also } : {}), model: model(r.model!), id: r.model!.split('/').at(-1)!, ...((r.agent === 'pi' ? r.pi : r.agent === 'opencode' && r.opencode) ? { ref: (r.agent === 'pi' ? r.pi : r.opencode)! } : {}), ...(r.agent ? { agent: r.agent } : {}), ...(r.effort && r.effort !== 'providerDefault' ? { effort: r.effort } : {}) }] : [];
   });
 }
 export const who = async (project: string, program: string) => readWho((await run(project, program, ['models', 'profiles', '--json'])).out);

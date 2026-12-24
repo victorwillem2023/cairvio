@@ -10,10 +10,15 @@ import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-age
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
+import { lookAtExtra, switchExtra } from '../engine/extras';
+import { advise, listInUse, presetsFor } from '../engine/presets';
+import { giveSteps, hasOwnList, keepList, ownSetups, pickable, useSetup } from '../engine/roles';
+import { STEPS } from '../shared/agents';
+import { modelName } from '../shared/agents';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
-import { codex, codexFull, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
+import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
 import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
@@ -110,7 +115,7 @@ import { handleBin } from './bin';
 import { handleGame } from './game';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import type { PluginWhere } from '../shared/types';
+import type { PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
@@ -595,7 +600,15 @@ handle('add-project', async (path?: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
   return picked && picked.filePaths[0] ? thrownAway.open(picked.filePaths[0]) : null;
 });
-const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); return agents(); };
+/** Codex tells its models without a session, and without costing anything. */
+let learning: Promise<unknown> | undefined;
+const learnCodex = async () => {
+  if (demo || store.models('codex').length || !agents().here.includes('codex')) return;
+  learning ??= codexModels(ownCodex, cleanEnv()).then((m) => store.keepModels('codex', m)).catch(() => undefined).finally(() => { learning = undefined; });
+  // a Codex that says nothing may not hold up the settings
+  await Promise.race([learning, new Promise((r) => { setTimeout(r, 8000).unref(); })]);
+};
+const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); void learnCodex(); return agents(); };
 handle('agents', agentsNow);
 handle('pick-agent', (agent: Agent) => { store.agent = agents().here.find((a) => a === agent) ?? 'claude'; return agents(); });
 handle('hold-agent', async (which: Agent) => {
@@ -603,6 +616,8 @@ handle('hold-agent', async (which: Agent) => {
   if (!agent || !await holdOn(agent)) throw Error('Cairvio couldn’t put its stop points there. “Is everything set up right?” under How it goes says why.');
   return agents();
 });
+handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); s.info.ownModel = true; store.save(); });
+handle('hand-over', (id: string) => sessionOf(id).giveOver());
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
 handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));
@@ -610,7 +625,8 @@ handle('want-model', (which: Agent, model: string | null) => {
   const agent = AGENTS.find((a) => a === which) ?? 'claude';
   const value = modelsOf(agent).find((m) => m.value === model)?.value;
   store.want(agent, value);
-  for (const info of store.sessions) if ((info.agent ?? 'claude') === agent) {
+  // a session that got a model of its own keeps it
+  for (const info of store.sessions) if ((info.agent ?? 'claude') === agent && !info.ownModel) {
     if (value) info.wants = value; else delete info.wants;
     void open.get(info.id)?.useModel(value).catch(() => undefined);
   }
@@ -1101,10 +1117,70 @@ handle('learned', async (project: string): Promise<Learned> => {
 handle('look-now', (project: string, id: string) => { for (const part of id === ASIDE ? store.asides(known(project)).map((a) => a.id).filter((a) => a.startsWith(ASIDE)) : [String(id)]) store.lookNow(known(project), part); });
 handle('looks', (project: string) => looksOf(known(project)));
 handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAnswers.before(phase) : before(known(project), program, phase === 'production' ? phase : 'pilot')));
+const rolesFile = join(home, 'config.json');
+const canPick = () => { const { here } = agents(); return pickable(rolesFile, here, modelsOf); };
+handle('settings-pickable', async () => { await learnCodex(); return canPick(); });
+const isLocal = (m: { agent: Agent; id: string }) => (demo ? practiceLocal.of(m.agent) : locals.of(m.agent)).some((l) => l.value === m.id);
+const target = ({ agent, id }: { agent: Agent; id: string }) => ({ agent, id, local: isLocal({ agent, id }) });
+/** What new work uses now. */
+const sessionModel = () => {
+  const { pick, wants, models: all } = agents();
+  const own = all[pick]?.find((m) => m.value === (wants[pick] ?? 'default'));
+  const id = (own?.full ?? (own && own.value !== 'default' ? own.value : canPick().find((m) => m.agent === pick)?.id ?? '')).replace(/\[[^\]]*\]$/, '');
+  return id ? target({ agent: pick, id }) : null;
+};
+const PAID = ['claude', 'codex', 'antigravity'] as const;
+const plansIn = (said: unknown): Plans => Object.fromEntries([...PAID, 'local' as const].flatMap((s) => { const v = (said as Plans | null)?.[s]; return v === 'normal' || v === 'large' ? [[s, v]] : []; }));
+async function presets(project: string, said?: Plans, phase?: Phase): Promise<ReadyLists> {
+  known(project);
+  await learnCodex();
+  const { here } = agents(), can = canPick(), own = can.some(isLocal);
+  const has = [...PAID.filter((s) => here.includes(s)), ...(own ? ['local' as const] : [])];
+  // until the person says it, what is on the computer is the best guess
+  const plans = said ? plansIn(said) : store.plans ?? Object.fromEntries(has.map((s) => [s, 'normal' as const]));
+  const list = presetsFor(plans, can, isLocal);
+  const [who_, rules, files] = await Promise.all([demo ? practiceAnswers.who : who(project, program), readSettings(project).catch(() => null), git(project, ['ls-files']).then((o) => o.split('\n').length, () => 0)]);
+  const now = listInUse(list, who_);
+  return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], advised: advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
+}
+handle('settings-presets', presets);
+handle('settings-preset', async (project: string, id: string, said?: Plans) => {
+  const { list, plans, now } = await presets(project, said);
+  const one = list.find((p) => p.id === id);
+  if (!one) throw Error('This list doesn’t fit what you have anymore. Pick another one.');
+  if (demo) practiceAnswers.who = one.steps.map((s) => ({ step: s.step, model: modelName(s.id), id: s.id, agent: s.agent }));
+  // a list that isn't a ready one is the person's own work, so it stays to go back to
+  else { if (!now) keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })); if (one.own) useSetup(rolesFile, one.id);
+  else giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null); }
+  if (said) store.plans = plans;
+  reviewers.forget();
+  return demo ? practiceAnswers.who : who(project, program);
+});
+handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string } | null) => {
+  known(project);
+  if (!STEPS.some(([s]) => s === step)) throw Error('Cairvio doesn’t know this step.');
+  const picked = to && canPick().find((m) => m.agent === to.agent && m.id === to.id);
+  if (to && !picked) throw Error('Cairvio doesn’t know this model.');
+  if (demo) {
+    const rest = practiceAnswers.who.filter((w) => w.step !== step);
+    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent }] : rest;
+  }
+  giveSteps(rolesFile, { [step]: picked ? target(picked) : null }, sessionModel());
+  reviewers.forget();
+  return who(project, program);
+});
 handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));
 handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
+handle('extra-look', (project: string, id: string, on: boolean) => (demo ? { files: ['cairvio.json', 'package.json'] } : lookAtExtra(ownCairvio, known(project), String(id), on === true)));
+handle('extra-switch', async (project: string, id: string, on: boolean) => {
+  if (demo) return practiceAnswers.extras = practiceAnswers.extras.map((x) => (x.id === id ? { ...x, on: on === true } : x));
+  const x = (await extras(mayChange(project), program)).find((e) => e.id === id);
+  if (!x) throw Error('Cairvio doesn’t know this extra.');
+  await switchExtra(ownCairvio, project, x.id, x.name, on === true);
+  return extras(project, program);
+});
 handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
 handle('left', (id: string) => { if (shownNow === id) shownNow = null; });

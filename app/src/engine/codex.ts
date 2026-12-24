@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { forCodex } from './plugins';
+import type { Model } from '../shared/types';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
@@ -259,8 +260,7 @@ class Run {
   }
 
   async models(): Promise<ModelInfo[]> {
-    const r = await this.server?.ask<{ data: { model: string; displayName: string; description: string; hidden: boolean }[] }>('model/list', {});
-    return (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+    return offered(await this.server?.ask<ModelList>('model/list', {}));
   }
 
   /** The model it takes itself. Codex keeps the last one a thread was given, so going back to its own needs the name. */
@@ -474,6 +474,12 @@ async function once<T>(program: Program, env: NodeJS.ProcessEnv, run: (s: Server
 
 export const codexHistory = (find: () => Program, env: NodeJS.ProcessEnv) => async (id: string) =>
   once(find(), env, async (s) => linesOf((await s.ask<{ thread: { turns: Turn[] } }>('thread/read', { threadId: id, includeTurns: true })).thread.turns));
+
+type ModelList = { data: { model: string; displayName: string; description: string; hidden: boolean }[] };
+const offered = (r?: ModelList): ModelInfo[] => (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+/** The models it offers, also before its first session. */
+export const codexModels = (find: () => Program, env: NodeJS.ProcessEnv): Promise<Model[]> =>
+  once(find(), env, async (s) => offered(await s.ask<ModelList>('model/list', {})).map((m) => ({ value: m.value, name: m.displayName, about: m.description })));
 
 /** When the plan opens again, if it is used up now. */
 export const codexFull = (find: () => Program, env: NodeJS.ProcessEnv): Promise<number | null> =>

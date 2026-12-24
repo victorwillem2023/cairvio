@@ -800,7 +800,7 @@ export function practiceProject(path: string, grown = false): string {
 /** What Cairvio would answer about the practice project, in the words the real one uses. */
 export const practiceAnswers: { extras: Extra[]; raw: Record<string, string>; before: (phase: Phase) => string[]; who: Who[] } = {
   extras: extrasIn(JSON.stringify(['ai', 'cluster', 'deploy', 'dev', 'map', 'production', 'security', 'testing', 'ui'].map((name) => ({ name, enabled: ['dev', 'map', 'testing', 'ui'].includes(name), what: name })))),
-  who: [{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude' }, { step: 'build', model: 'Claude Sonnet 5.6', agent: 'claude' }, { step: 'review', model: 'GPT 5.5', agent: 'codex' }],
+  who: [{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude' }, { step: 'small', model: 'Claude Haiku 5.5', id: 'claude-haiku-5-5', agent: 'claude' }, { step: 'build', model: 'Claude Sonnet 5.6', agent: 'claude' }, { step: 'review', model: 'GPT 5.5', agent: 'codex' }],
   before: (phase) => ['Hearing about it when something fails', ...(phase === 'production' ? ['A backup that was put back once', 'A way back to the last version'] : [])],
   raw: {
     weeks: 'Shipped per week (features on main, oldest first): W45 2, W46 5, W47 4, W48 9, W49 6, W50 7, W51 11, W52 3\nStreak: 8 weeks in a row with something shipped',

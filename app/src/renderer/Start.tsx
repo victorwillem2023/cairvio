@@ -77,7 +77,7 @@ const Quiet = ({ text, onOpen }: { text: string; onOpen?: (() => void) | undefin
 const Changed = ({ list }: { list: { id: string; text: string }[] }) => (list.length ? <ul className="was">{list.map((x) => <li key={x.id}>{x.text}</li>)}</ul> : null);
 
 /** A new project, from its first sentence to its first card, on one line. */
-export function Start({ s, project, onSession, onGone }: { s: Started; project: Project; onSession: (id: string) => void; onGone: () => void }) {
+export function Start({ s, project, onSession, onGone, onAgents }: { /** To the agents in Settings. */ onAgents: () => void; s: Started; project: Project; onSession: (id: string) => void; onGone: () => void }) {
   const [d, setDrawing] = useState<Drawing | null>(null);
   useEffect(() => {
     if (!s.path || !s.drawing) return;
@@ -189,7 +189,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
           : s.taste ? <p className="soft center">Your project is ready. Press the first card to start building.</p>
           : look ? <div className="ask"><div className="words"><strong>Is this the start you want?</strong><span className="soft">Click the screen to change something in it first.</span></div><div className="choices"><Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : <div className="ask"><div className="words"><strong>{round ? 'Which look fits?' : 'The looks aren’t drawn yet'}</strong><span className="soft">{round ? 'Click one to see it up close.' : 'Draw them again when you are ready.'}</span></div>{round ? <Others label="Three other looks" onOthers={(w) => run(cairvio.starting.looks(s.id, w))} /> : <button className="button" onClick={() => run(cairvio.starting.looks(s.id))}>Draw three looks</button>}</div>}
-        {s.taste ? <Say project={project} onOpen={onSession} /> : asked?.id !== 'first' && !(big && !s.path) && <Along s={s} />}
+        {s.taste ? <Say project={project} onOpen={onSession} onAgents={onAgents} /> : asked?.id !== 'first' && !(big && !s.path) && <Along s={s} />}
       </div></footer>
     </main>
   );

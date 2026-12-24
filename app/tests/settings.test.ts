@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, test, vi } from 'vitest';
-import { askings, drawn, extrasIn, model, readWho, stillMissing } from '../src/engine/asking';
+import { askings, drawn, extrasIn, readWho, stillMissing } from '../src/engine/asking';
+import { lookAtExtra, switchExtra } from '../src/engine/extras';
+import { advise, listInUse, presetsFor } from '../src/engine/presets';
+import type { Job } from '../src/shared/types';
+import { giveSteps, hasOwnList, keepList, ownSetups, pickable, useSetup } from '../src/engine/roles';
+import { modelName as model } from '../src/shared/agents';
 import { readSettings, saidIn, saveRules } from '../src/engine/settings';
 import { ownPackages } from '../src/engine/starting';
 import { lookAtSwitch, switchOn } from '../src/engine/switchon';
@@ -133,7 +138,7 @@ test('answers become a picture, from the real lines', () => {
 
 test('who does what comes from the person’s own models', () => {
   const routes = [{ task: 'work', stage: null, model: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { task: 'build', stage: 'complexBuild', model: 'x' }, { task: 'build', stage: null, model: 'openai/gpt-5.5', agent: 'codex', effort: 'providerDefault' }];
-  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex' }]);
+  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex', also: ['X'] }]);
   expect(readWho('Cairvio: No models configured')).toEqual([]);
   expect(model('claude-haiku-5-5-20261001')).toBe('Claude Haiku 5.5');
 });
@@ -227,5 +232,184 @@ describe('switching Cairvio on', () => {
     vi.stubEnv('NoDefaultCurrentDirectoryInExePath', undefined);
     try { await ownPackages(dir).catch(() => undefined); } finally { vi.unstubAllEnvs(); }
     expect(existsSync(join(dir, 'ran.txt'))).toBe(false);
+  });
+});
+
+describe('who does what', () => {
+  const giveStep = (f: string, step: Job, to: Parameters<typeof giveSteps>[1][Job], now: Parameters<typeof giveSteps>[2]) => giveSteps(f, { [step]: to }, now);
+  const own = (doc: object | null) => { const f = join(mkdtempSync(join(tmpdir(), 'cairvio-roles-')), 'config.json'); if (doc) writeFileSync(f, JSON.stringify(doc)); return f; };
+  const doc = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
+  const opus = { agent: 'claude' as const, id: 'claude-opus-5-6' }, sonnet = { agent: 'claude' as const, id: 'claude-sonnet-5-6' }, gpt = { agent: 'codex' as const, id: 'gpt-5.5' };
+  const base = () => ({
+    schemaVersion: 1, reviewAgent: 'codex', models: { opus: { model: 'claude-opus-5-6', effort: 'high', agent: 'claude' }, fable: { model: 'claude-fable-5-2', effort: 'high', agent: 'claude' }, neon: { model: 'gemini-4-neon', effort: 'medium', agent: 'antigravity' } },
+    assignments: { spec: 'opus', work: 'opus', build: 'opus', debug: 'opus', review: 'neon' }, overrides: { complexBuild: 'fable', repair: 'opus', independentReview: 'neon' },
+  });
+
+  test('a step gets its model, with what went along with it, and the rest stays', () => {
+    const f = own(base());
+    giveStep(f, 'build', sonnet, null);
+    expect(doc(f)).toEqual({ ...base(), models: { ...base().models, 'claude-sonnet-5-6': { model: 'claude-sonnet-5-6', agent: 'claude', effort: 'providerDefault' } },
+      assignments: { ...base().assignments, build: 'claude-sonnet-5-6', debug: 'claude-sonnet-5-6' }, overrides: { complexBuild: 'claude-sonnet-5-6', repair: 'claude-sonnet-5-6', independentReview: 'neon' } });
+    giveStep(f, 'review', gpt, null);
+    expect(doc(f)).toMatchObject({ assignments: { review: 'gpt-5-5' }, overrides: { independentReview: 'gpt-5-5' }, models: { 'gpt-5-5': { agent: 'codex' } } });
+    giveStep(f, 'plan', null, null);
+    expect(doc(f).assignments).toEqual({ build: 'claude-sonnet-5-6', debug: 'claude-sonnet-5-6', review: 'gpt-5-5' });
+  });
+
+  test('the first choice on a new computer also says who builds', () => {
+    const f = own(null);
+    giveStep(f, 'review', gpt, opus);
+    expect(doc(f)).toMatchObject({ schemaVersion: 1, assignments: { build: 'claude-opus-5-6', review: 'gpt-5-5' } });
+    giveStep(f, 'plan', { agent: 'pi', id: 'basalt/qwen4', local: true }, opus);
+    expect(doc(f).models.qwen4).toEqual({ model: 'qwen4', agent: 'pi', pi: 'basalt/qwen4', effort: 'providerDefault', local: true });
+  });
+
+  test('a reviewer that was picked is the one that reviews, also when it builds', () => {
+    const f = own(base());
+    giveStep(f, 'review', opus, null);
+    expect(doc(f)).toMatchObject({ assignments: { build: 'opus', review: 'opus' }, overrides: { independentReview: 'opus' } });
+  });
+
+  test('a file that can’t be read is left alone, and someone always builds', () => {
+    const f = own(base()), was = readFileSync(f, 'utf8');
+    expect(() => giveStep(f, 'build', null, null)).toThrow(/who builds/);
+    expect(readFileSync(f, 'utf8')).toBe(was);
+    writeFileSync(f, '{ broken');
+    expect(() => giveStep(f, 'plan', opus, null)).toThrow(/can’t be read/);
+    expect(readFileSync(f, 'utf8')).toBe('{ broken');
+  });
+
+  test('several setups become one list, and the others can still be picked', () => {
+    const f = own({ ...base(), defaultProfile: 'a', profiles: { a: { assignments: { spec: 'fable' } }, b: { assignments: { spec: 'neon' }, retry: { maxRetries: 1, maxMinutes: 5 } } } });
+    const was = readFileSync(f, 'utf8');
+    expect(ownSetups(f).map((p) => [p.name, p.steps.find((s) => s.step === 'plan')?.id])).toEqual([['b', 'gemini-4-neon']]);
+    expect(readFileSync(f, 'utf8')).toBe(was);
+    giveStep(f, 'design', sonnet, null);
+    expect(doc(f)).toMatchObject({ assignments: { spec: 'fable', work: 'opus', ui: 'claude-sonnet-5-6' } });
+    expect([doc(f).profiles, doc(f).defaultProfile]).toEqual([undefined, undefined]);
+    expect(ownSetups(f).map((p) => p.name)).toEqual(['a', 'b']);
+    useSetup(f, 'own b');
+    expect(doc(f)).toMatchObject({ assignments: { spec: 'neon', build: 'opus' }, retry: { maxRetries: 1 } });
+    expect(doc(f).profiles).toBeUndefined();
+    useSetup(f, 'own a');
+    expect(doc(f).assignments).toEqual({ ...base().assignments, spec: 'fable' });
+    // a model that was changed since comes back as it was
+    writeFileSync(f, JSON.stringify({ ...doc(f), models: { ...doc(f).models, neon: { ...base().models.neon, model: 'gemini-4-carbon' } } }));
+    useSetup(f, 'own b');
+    expect(doc(f).models.neon.model).toBe('gemini-4-neon');
+    useSetup(f, 'own a');
+    expect(doc(f).retry).toBeUndefined();
+    expect(() => useSetup(f, 'own c')).toThrow(/isn’t there/);
+  });
+
+  test('what an agent takes itself can be picked too', () => {
+    expect(pickable(own(null), ['claude'], () => [{ value: 'default', name: 'Default', about: '', full: 'claude-opus-5-6[1m]' }, { value: 'sonnet', name: 'Sonnet', about: '', full: 'claude-sonnet-5-6' }]).map((m) => m.name)).toEqual(['Claude Opus 5.6', 'Claude Sonnet 5.6']);
+  });
+
+  test('a list someone made is kept before a ready one takes its place, once', () => {
+    const f = own(base());
+    keepList(f, '24 December'); keepList(f, '24 December');
+    expect(ownSetups(f).map((p) => p.name)).toEqual(['Yours of 24 December']);
+    giveSteps(f, { plan: sonnet, build: sonnet, review: opus, small: sonnet }, null);
+    keepList(f, '24 December');
+    expect(ownSetups(f).map((p) => p.name)).toEqual(['Yours of 24 December', 'Yours of 24 December, 2']);
+    useSetup(f, 'own Yours of 24 December');
+    expect(doc(f)).toMatchObject({ assignments: base().assignments, overrides: base().overrides });
+    keepList(f, '25 December');
+    expect(ownSetups(f)).toHaveLength(2);
+  });
+
+  test('limits for models on this computer don’t stop an older list from coming back', () => {
+    const f = own({ ...base(), defaultProfile: 'cloud', profiles: { cloud: {}, local: { localCoding: { maxEffort: 'high', maxOutputTokens: 4096 } } } });
+    giveStep(f, 'small', { agent: 'pi', id: 'basalt/qwen4', local: true }, null);
+    useSetup(f, 'own local');
+    expect(doc(f).localCoding).toEqual({ maxEffort: 'high', maxOutputTokens: 4096 });
+  });
+
+  test('a setup that isn’t right stops nothing', () => {
+    expect(ownSetups(own({ ...base(), profiles: { x: {}, y: null } }))).toBeInstanceOf(Array);
+  });
+
+  test('a new computer has no list of its own yet', () => {
+    expect(hasOwnList(own(base()))).toBe(true);
+    const f = own(null);
+    expect(hasOwnList(f)).toBe(false);
+    giveStep(f, 'plan', gpt, opus);
+    expect(hasOwnList(f)).toBe(true);
+  });
+
+  test('the ready lists fit what someone pays for, and the advice fits the project', () => {
+    const m = (agent: 'claude' | 'codex' | 'pi', id: string) => ({ agent, id, name: id });
+    const can = [m('claude', 'claude-opus-5-6'), m('claude', 'claude-sonnet-5-6'), m('claude', 'claude-haiku-5-5'), m('codex', 'gpt-5.5'), m('codex', 'gpt-5.5-mini'), m('pi', 'basalt/qwen4')];
+    const local = (x: { agent: string }) => x.agent === 'pi';
+    const of = (l: ReturnType<typeof presetsFor>, id: string) => Object.fromEntries(l.find((p) => p.id === id)!.steps.map((s) => [s.step, s.id]));
+    const both = presetsFor({ claude: 'normal', codex: 'normal' }, can, local);
+    expect(both.map((p) => p.id)).toEqual(['best', 'balanced', 'saving']);
+    expect(of(both, 'balanced')).toEqual({ plan: 'claude-opus-5-6', design: 'claude-opus-5-6', build: 'claude-sonnet-5-6', review: 'gpt-5.5', small: 'claude-haiku-5-5' });
+    expect(of(presetsFor({ claude: 'normal', codex: 'large' }, can, local), 'best').plan).toBe('gpt-5.5');
+    expect(of(presetsFor({ claude: 'normal', local: 'normal' }, can, local), 'local')).toMatchObject({ plan: 'claude-opus-5-6', build: 'basalt/qwen4' });
+    // whatever is paid for, the strongest reviews
+    for (const p of presetsFor({ claude: 'normal' }, can, local)) expect(of([p], p.id).review).toBe('claude-opus-5-6');
+    expect(presetsFor({}, can, local)).toEqual([]);
+    expect([advise(both, { claude: 'normal' }, 'prototype', 20)?.id, advise(both, { claude: 'normal' }, 'prototype', 4000)?.id, advise(both, { claude: 'large' }, 'production', 20)?.id, advise(both, { claude: 'normal' }, 'production', 20)?.id, advise([], {}, 'pilot', 1)]).toEqual(['saving', 'balanced', 'best', 'balanced', null]);
+    // the list that was filled in is recognised afterwards
+    const f = own(null);
+    giveSteps(f, Object.fromEntries(both[1]!.steps.map((s) => [s.step, s])), null);
+    expect(doc(f).assignments).toMatchObject({ next: 'claude-haiku-5-5', arch: 'claude-opus-5-6', debug: 'claude-sonnet-5-6' });
+    expect(listInUse(both, both[1]!.steps.map((s) => ({ step: s.step, model: s.name, id: s.id, agent: s.agent })))).toBe('balanced');
+  });
+
+  test('the choice holds what each agent offers and what the settings name, once', () => {
+    const all = pickable(own(base()), ['claude', 'antigravity'], (a) => (a === 'claude' ? [{ value: 'default', name: 'Default', about: '' }, { value: 'opus', name: 'Opus', about: '', full: 'claude-opus-5-6[1m]' }] : []));
+    expect(all.map((m) => m.id)).toEqual(['claude-opus-5-6', 'claude-fable-5-2', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-helium', 'gemini-4-hydrogen']);
+    expect(all[0]!.name).toBe('Claude Opus 5.6');
+  });
+});
+
+describe('switching an extra', () => {
+  const kit = async (cwd: string, args: string[]) => execFileSync(process.execPath, [join(import.meta.dirname, '../../bin/cairvio.mjs'), ...args], { cwd, encoding: 'utf8' });
+  const ready = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-extra-'));
+    git(dir, 'init', '-q', '-b', 'main'); git(dir, 'config', 'user.name', 'T'); git(dir, 'config', 'user.email', 't@example.invalid'); git(dir, 'config', 'core.autocrlf', 'false');
+    writeFileSync(join(dir, 'package.json'), '{\n  "name": "x"\n}\n');
+    execFileSync(process.execPath, [join(import.meta.dirname, '../../bin/cairvio.mjs'), 'init', '--agents', 'claude'], { cwd: dir });
+    git(dir, 'config', 'core.hooksPath', '.git/hooks');
+    git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'start');
+    return dir;
+  };
+  test('makes one commit with only its own files, and shows them first', async () => {
+    const dir = ready(), before = git(dir, 'rev-parse', 'HEAD');
+    writeFileSync(join(dir, 'mine.txt'), 'x');
+    const on = !JSON.parse(readFileSync(join(dir, 'cairvio.json'), 'utf8')).modules.includes('map');
+    const { files, why } = await lookAtExtra(kit, dir, 'map', on);
+    expect(why).toBeUndefined();
+    expect(files).toContain('cairvio.json');
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(before);
+    await switchExtra(kit, dir, 'map', 'App map', on);
+    expect(git(dir, 'show', '--name-only', '--format=%s', 'HEAD')).toContain(`Switch “App map” ${on ? 'on' : 'off'}`);
+    expect(git(dir, 'status', '--short')).toBe('?? mine.txt');
+  });
+  test('leaves what stands ready alone when git keeps none of its files, and an older Cairvio gets a plain answer', async () => {
+    const dir = ready(), before = git(dir, 'rev-parse', 'HEAD');
+    writeFileSync(join(dir, 'mine.txt'), 'x'); git(dir, 'add', 'mine.txt');
+    const answers = async (_: string, args: string[]) => (args.includes('--dry-run') ? '{"files":["left.txt"]}' : '');
+    writeFileSync(join(dir, '.git/info/exclude'), 'left.txt\n');
+    await switchExtra(answers, dir, 'map', 'App map', true);
+    expect(git(dir, 'rev-parse', 'HEAD')).toBe(before);
+    expect((await lookAtExtra(async () => '{"changed":2}', dir, 'map', true)).why).toMatch(/older Cairvio/);
+  });
+  test('puts everything back when git says no, and never mixes in what isn’t committed', async () => {
+    const dir = ready(), was = readFileSync(join(dir, 'cairvio.json'), 'utf8');
+    const on = !JSON.parse(was).modules.includes('map');
+    writeFileSync(join(dir, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    await expect(switchExtra(kit, dir, 'map', 'App map', on)).rejects.toThrow(/Nothing was changed/);
+    expect(git(dir, 'status', '--short')).toBe('');
+    // git knows nothing of a file it was told to leave out, and that one comes back too
+    git(dir, 'rm', '-q', '--cached', 'package.json'); writeFileSync(join(dir, '.git/info/exclude'), 'package.json\n'); git(dir, 'commit', '-qnm', 'left out');
+    const pack = readFileSync(join(dir, 'package.json'), 'utf8');
+    await expect(switchExtra(kit, dir, 'ui', 'Screens', !JSON.parse(was).modules.includes('ui'))).rejects.toThrow(/Nothing was changed/);
+    expect([readFileSync(join(dir, 'cairvio.json'), 'utf8'), readFileSync(join(dir, 'package.json'), 'utf8')]).toEqual([was, pack]);
+    writeFileSync(join(dir, 'cairvio.json'), `${was}\n`);
+    expect((await lookAtExtra(kit, dir, 'map', on)).why).toMatch(/aren’t committed/);
   });
 });

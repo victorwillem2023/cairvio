@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, memo } from 'react';
 import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
+import { ModelNow } from './ModelNow';
 import { Ask } from './Ask';
 import { Composer, hasUnsent } from './Composer';
 import { Diff } from './Diff';
@@ -42,7 +43,7 @@ const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check',
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onShut }: { /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, onShut }: { /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -162,7 +163,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
-        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
           onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>

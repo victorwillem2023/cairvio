@@ -135,6 +135,9 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 const markOf = (s: string) => createHash('sha256').update(oneLine(s)).digest('hex').slice(0, 16);
 const MOST_TYPED = 200;
 const CAUSE = '/debug Find out first why this keeps failing. Change nothing until you know the cause, and tell me what it is.';
+/** Who does what was picked already, so a question about it only holds the person up. */
+const CHOSEN = 'The person already chose, in the settings of this window, which agent and model plans, designs, builds and reviews. `cairvio models <skill>` says it. Never ask them which agent or model to use, and never ask them to switch to another one. Use what is set when you can start it yourself: a helper with that model, or the command Cairvio gives for it. When you can’t, do that step yourself and say so in one line. Only a review must be done by someone else: when the reviewer gives no answer, ask the person which of the others Cairvio names does it this once. When nobody could, say that it wasn’t reviewed.';
+
 /** Said when the person lets the other agent go on. Where the work stands is in a file, because the first agent's words are in it. */
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
 
@@ -356,7 +359,7 @@ export class Session {
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
-      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}),
+      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
       ...(this.other ? { other: this.other } : {}), ...(this.verdict ? { verdict: this.verdict } : {}), ...(this.tests.length ? { trying: { tests: this.tests, ...(this.tryNow ? { now: this.tryNow } : {}) } } : {}),
       ...(this.promised ? { promised: this.promised } : {}), ...(this.replayed ? { replayed: this.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
       ...(this.wanted ? { wanted: this.wanted } : {}), ...(this.handy && (!this.wanted || this.wanted.choice) ? { handy: this.handy } : {}),
@@ -1579,7 +1582,7 @@ export class Session {
       if (this.run !== run) return;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.briefs;
-      const hint = [this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal)) } : {}) };
       run.query = this.tools.query({
@@ -1891,6 +1894,17 @@ export class Session {
     this.becomes('needs-you');
   }
 
+  /** The agent that can take the work over now: nothing runs, no step waits for an answer, and there is something to go on with. */
+  private get free(): Agent | undefined {
+    if (this.busy || this.helped.length || this.info.state === 'working' || this.info.state === 'waiting' || this.pending.length || this.checking || !this.tools.notes || !this.t.items.length) return undefined;
+    return this.tools.other?.()?.agent;
+  }
+  /** The person lets the other agent go on, from the message box. */
+  giveOver() {
+    if (!this.free) throw Error('It is still busy. Stop it first, or wait until it is done.');
+    this.handOver();
+  }
+
   /** The other agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
   private handOver() {
     const next = this.tools.other?.();
@@ -1908,6 +1922,7 @@ export class Session {
     // the model of the first one means nothing to the other
     if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
+    delete this.info.ownModel;
     delete this.model;
     delete this.account;
     this.t = add(cut(this.t), { id: this.nextId(), kind: 'hands', from, to: next.agent });
@@ -2179,8 +2194,9 @@ export class Session {
     const id = `trouble-${t.kind}-${this.asked}`;
     const { short, full } = NAMES[this.info.agent ?? 'claude'];
     const go: Choice = { key: 'go-on', label: 'Go on', main: true };
+    // only where this agent can't go on at all; anywhere else the person finds the other one in the message box
     const other = this.tools.other?.();
-    const hand: Choice[] = other ? [{ key: 'hand', label: t.kind === 'stuck' ? `Let ${NAMES[other.agent].short} look` : `Go on with ${NAMES[other.agent].short}` }] : [];
+    const hand: Choice[] = other ? [{ key: 'hand', label: `Go on with ${NAMES[other.agent].short}` }] : [];
     switch (t.kind) {
       case 'limit': return {
         kind: 'trouble', id, title: `Your ${short} plan is used up for now`, detail: 'Everything so far is saved.',
@@ -2188,19 +2204,19 @@ export class Session {
       };
       case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return this.info.agent === 'pi' ? {
-        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
+        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [{ ...go, label: 'Try again' }],
       } : NEWER.includes(this.info.agent ?? 'claude') ? {
         kind: 'trouble', id, title: `${full} has no stop points here yet`,
         detail: `Until it does, a commit would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
-        choices: [{ key: 'go-on', label: 'Check again' }, ...hand, { key: 'hold', label: 'Switch them on', main: true }],
+        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
       } : {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
         detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
-        choices: [{ key: 'go-on', label: 'Check again' }, ...hand, { key: 'terminal', label: `Open ${full}`, main: true }],
+        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };
-      case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [...hand, go] };
-      case 'stuck': return { kind: 'trouble', id, title: 'It keeps hitting the same mistake', detail: `“${t.what}” failed three times in a row, so it stopped. More tries only cost you time.`, choices: [{ key: 'go-on', label: 'Let it try again' }, ...hand, { key: 'cause', label: 'Find the cause first', main: true }] };
+      case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [go] };
+      case 'stuck': return { kind: 'trouble', id, title: 'It keeps hitting the same mistake', detail: `“${t.what}” failed three times in a row, so it stopped. More tries only cost you time.`, choices: [{ key: 'go-on', label: 'Let it try again' }, { key: 'cause', label: 'Find the cause first', main: true }] };
     }
   }
 

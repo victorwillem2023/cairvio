@@ -120,7 +120,7 @@ Preflight accepts a request only when the estimated input (roughly prompt charac
 1. Requires the approved session plan, a clean baseline and a green baseline; path-triggered checks such as lint run even on an empty diff (a red baseline stops before any model call).
 2. Validates in order: patch scope/syntax, typecheck (dependent tests are skipped on failure), tests and due checks, then the full gate.
 3. Targeted repair keeps the smallest implicated scope: only the affected production file or one named generated test (with production hashes frozen), rejects outside-scope files, weakened assertions, skips and edits outside the test span, and reverts a rejected compiler patch before one narrower compiler correction within its sublimit. It never weakens acceptance criteria.
-4. A passing candidate goes to a fresh independent reviewer that excludes every writer model (including test-only and fallback writers). Review blockers consume a remaining repair slot. Without an eligible reviewer the loop stops closed.
+4. A passing candidate goes to a fresh independent reviewer that has not seen the work: the reviewer the owner chose, also when that model wrote it (it then says so). Review blockers consume a remaining repair slot. Without an eligible reviewer the loop stops closed.
 5. Stops on success, deadline, retry budget, repeated failures, regressions, truncation without a permitted raised retry, timeout/quota/unavailable provider, malformed response or ambiguous evidence. Local-to-cloud fallback is refused. State, counters, writer history and sanitized events live in private Git storage; `--resume` continues with the remaining budget, and a profile switch (`--resume --profile <name>`) cannot add slots or time and requires `--confirm-remote` when it introduces a new remote disclosure.
 
 With retry missing or disabled, `/build` keeps its normal path. When enabled, `/build` invokes `npm run build:loop -- <card>` once, or prints that command as the handoff if the host cannot run it. `--dry-run` reports routing, scope, budgets and missing capabilities without launching a provider or touching tracked files. A red baseline may be measured only in a disposable benchmark with `--allow-red-baseline`; it is reported as baseline-blocked and never passes the production gate.
@@ -180,7 +180,7 @@ Example `~/.cairvio/config.json` snippet:
 }
 ```
 
-In Antigravity chats, `GEMINI.md` instructions take effect immediately for the active chat, while `invoke_subagent` inherits the current chat model unless `Model` is passed explicitly. For `independentReview`, pick a reviewer with a different canonical `model` from the writer (for example `gemini-4-carbon` or a Codex/Claude role reviewing a `gemini-4-neon` build).
+In Antigravity chats, `GEMINI.md` instructions take effect immediately for the active chat, while `invoke_subagent` inherits the current chat model unless `Model` is passed explicitly. The `independentReview` role counts as chosen; one with another canonical `model` than the writer may notice more.
 
 ## Native settings and host registration
 

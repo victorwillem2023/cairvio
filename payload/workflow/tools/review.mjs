@@ -9,7 +9,7 @@ import { launchReview } from './lib/reviewer.mjs';
 import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
 
-function run(dir, { shouldRun = false, builder } = {}) {
+function run(dir, { shouldRun = false, builder, by } = {}) {
   const flushed = flushPendingEvidence(dir);
   if (!flushed.ok) throw Error(`Pending review evidence write could not be saved (${flushed.error}). Fix local history and retry.`);
   const ctx = reviewContext(dir);
@@ -26,7 +26,7 @@ function run(dir, { shouldRun = false, builder } = {}) {
     console.log('Independent ' + step + ' required. ' + ctx.why.join(', '));
     if (!shouldRun) throw Error(standalone ? 'Run cairvio review --run [builder] in the session.' : 'Run node workflow/tools/review.mjs --run [builder] in the session.');
     const started = Date.now();
-    const verdict = launchReview(dir,ctx,state.history.at(-1),builder);
+    const verdict = launchReview(dir,ctx,state.history.at(-1),builder,{ by });
     const finalized = finalizeReviewPass(dir, {
       ctx,
       state,
@@ -74,8 +74,10 @@ if (isMain) {
     const args = process.argv.slice(2), at = args.indexOf('--run');
     const raw = at >= 0 ? args[at + 1] : undefined;
     const builder = raw && !raw.startsWith('--') ? raw.replace(/^builder=/, '') : undefined;
+    const other = args.indexOf('--by'), by = other >= 0 ? args[other + 1] : undefined;
+    if (other >= 0 && (!by || by.startsWith('--'))) throw Error('--by needs the name of a model role.');
     claim(lock);
-    try { run(dir, { shouldRun: at >= 0, builder }); }
+    try { run(dir, { shouldRun: at >= 0, builder, by }); }
     finally { rmSync(lock); }
   } catch (e) { console.error('Review stopped. ' + e.message); process.exitCode = 1; }
 }

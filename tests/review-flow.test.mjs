@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { delimiter, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { reviewDue } from '../payload/workflow/tools/lib/reviewdue.mjs';
-import { parseVerdict, reviewInput, reviewTarget, reviewerCommand } from '../payload/workflow/tools/lib/reviewer.mjs';
+import { launchReview, parseVerdict, reviewInput, reviewTarget, reviewerCommand } from '../payload/workflow/tools/lib/reviewer.mjs';
 import { loadReview, saveReview, recordVerdict, nextStep, requireReview, reviewMetrics, gatePassed } from '../payload/workflow/tools/lib/reviewstate.mjs';
 import { reviewContext } from '../payload/workflow/tools/lib/reviewcontext.mjs';
 import { recordShipPass, recordGatePass, untrackedInputs, treeOf } from '../payload/workflow/tools/lib/shippass.mjs';
@@ -97,9 +97,34 @@ test('review resolves the configured model, effort and agent from models.json', 
   });
   assert.throws(() => reviewTarget(opposite),/requires builder/);
   assert.equal(reviewTarget(opposite,'primary').agent,'claude');
+  const own = modelsProject(t,{models:{writer:writer()},assignments:{build:'writer',review:'writer'},overrides:{}});
+  for (const pick of [reviewTarget(own), reviewTarget(own,'writer'), reviewTarget(own,undefined,{writers:[{role:'writer',model:'gpt-6.3-astra'}]})]) assert.deepEqual([pick.model,pick.sameAsBuilder],['gpt-6.3-astra',true]);
+  assert.equal(reviewTarget(gemini).sameAsBuilder,undefined);
   const empty = mkdtempSync(join(tmpdir(),'kit-no-models-'));
   t.after(() => rmSync(empty,{recursive:true,force:true,maxRetries:5}));
   assert.throws(() => reviewTarget(empty),/models\.json/);
+});
+
+test('a reviewer that gives no answer names who else can, and that one can do it once', { skip: process.platform === 'win32' }, t => {
+  const {main,git} = project(t);
+  mkdirSync(join(main,'workflow/config'),{recursive:true});
+  const role = (model,agent,more={}) => ({model,agent,effort:'medium',...more});
+  writeFileSync(join(main,'workflow/config/models.json'),JSON.stringify({models:{neon:role('gemini-4-neon','antigravity'),carbon:role('gemini-4-carbon','antigravity'),opus:role('claude-opus-5-6','claude'),gpt:role('gpt-6.3-astra','codex'),off:role('gpt-6.3-mini','codex',{available:false})},
+    assignments:{build:'opus',review:'neon'},overrides:{independentReview:'neon'}}));
+  writeFileSync(join(main,'a.ts'),'export const a = 1;\n'); git('add','.'); git('commit','-qm','one');
+  const ctx = {base:'HEAD',tree:treeOf(main),plans:[],security:false}, bin = join(main,'../bin-' + process.pid), was = process.env.PATH;
+  mkdirSync(bin); t.after(() => { process.env.PATH = was; rmSync(bin,{recursive:true,force:true}); });
+  writeFileSync(join(bin,'agy'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+  writeFileSync(join(bin,'claude'),`#!/bin/sh\ncat > /dev/null\ncat <<'E'\n${JSON.stringify({result:JSON.stringify(clean)})}\nE\n`,{mode:0o755});
+  process.env.PATH = bin + delimiter + was;
+  assert.throws(() => launchReview(main,ctx,undefined,'opus'),e => /gemini-4-neon in antigravity gave no usable answer \(an empty answer\)/.test(e.message)
+    && /--by gpt \(gpt-6\.3-astra\), or --by opus/.test(e.message) && !/carbon|off/.test(e.message));
+  const cfg = JSON.parse(readFileSync(join(main,'workflow/config/models.json'),'utf8'));
+  cfg.models.opus.fallbacks = ['neon'];
+  writeFileSync(join(main,'workflow/config/models.json'),JSON.stringify(cfg));
+  const verdict = launchReview(main,ctx,undefined,'opus',{by:'opus'});
+  assert.deepEqual([verdict.host,verdict.model,verdict.findings],['claude','claude-opus-5-6',[]]);
+  assert.throws(() => reviewTarget(main,'opus',{by:'nobody'}),/Unknown reviewer nobody/);
 });
 
 test('review input ignores removed secrets but refuses new ones', t => {

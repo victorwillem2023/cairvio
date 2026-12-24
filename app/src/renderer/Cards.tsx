@@ -128,7 +128,7 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
 }
 
 /** `linked`: the project and its parts, null as long as they are looked up. `whole`: the cards of all of them, not only of this one. */
-export function Cards({ project, linked, whole, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+export function Cards({ project, linked, whole, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched, onAgents }: { /** To the agents in Settings. */ onAgents: () => void; onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
   const mine = linked?.find((l) => l.path === project.path);
   // a part its app doesn't plan for has an order of its own
   const group = (linked?.filter((l) => l.path).length ?? 0) > 1 && (whole || Boolean(mine?.root || mine?.key));
@@ -248,7 +248,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
       }} />}
       {first && <TryCard project={first.part?.path ?? project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
-        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} />}
+        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} onAgents={onAgents} />}
       </div></footer>
     </main>
   );

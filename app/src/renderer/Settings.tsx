@@ -56,11 +56,11 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
         <article>
           <h2 className="title">{at.name}</h2>
           {read?.why && 'saves' in at && <p className="notice">{read.why}</p>}
-          {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} onSession={onSession} />
+          {page === 'agents' ? agents && <Agents project={project} agents={agents} onAgents={setAgents} uses={Boolean(read)} />
             : page === 'backup' ? <Backup />
             : page === 'plugins' ? <Plugins project={project} onSession={onSession} />
             : page === 'places' ? <Places project={project} />
-            : page === 'extras' ? <Extras project={project} onSession={onSession} />
+            : page === 'extras' ? <Extras project={project} />
             : edit ? (page === 'general' ? <General {...edit} agents={agents} onAgents={setAgents} grew={grew} onSession={onSession} /> : page === 'steps' ? <Steps {...edit} /> : <Checks {...edit} />)
             : read === null && <>{why ? <p className="notice">{why}</p> : <SwitchOn project={project} onDone={onSwitched} />}{agents && <ul className="lines"><AsksFirst agents={agents} onAgents={setAgents} /></ul>}</>}
         </article>

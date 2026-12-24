@@ -48,20 +48,22 @@ function isWriterTask(task, stage) {
   return ['build', 'debug'].includes(task) || ['complexBuild', 'repair'].includes(stage);
 }
 
-function selectRole({ task, stage, role, models, available, writers, profileName, config, field }) {
+function selectRole({ task, stage, role, models, available, writers, profileName, config, field, opposite }) {
   const preferred = role;
   const preferredEntry = models[preferred];
   const candidates = [preferred, ...(preferredEntry.fallbacks ?? [])];
   const local = preferredEntry.local === true;
   const writerTask = isWriterTask(task, stage);
-  const selected = candidates.find((r) => {
+  const fits = (r, same) => {
     const m = models[r];
-    if (writers.length && conflictsWithWriter(m, writers)) return false;
+    if (!same && writers.length && conflictsWithWriter(m, writers)) return false;
     if (writerTask && local && m.local !== true) return false; // never silently send local work to a paid/remote model
     if (m.available === false) return false;
     if (available && !(available.has(m.model) || (agentOf(m) === 'pi' ? available.has(m.pi) : m.opencode && available.has(m.opencode)))) return false;
     return true;
-  });
+  };
+  // the owner's choice of reviewer counts, also when it is the model that builds: a fresh agent then does it
+  const selected = candidates.find((r) => fits(r, false)) ?? (!opposite && fits(preferred, true) ? preferred : undefined);
   if (!selected) {
     const why = writers.length
       ? `Independent reviewer must differ from builder ${writers.map((w) => w.entry.model).join(', ')}. No available alternative.`
@@ -132,7 +134,7 @@ export function resolveRoute(config, request = {}) {
   } else if (moreWriters?.length && task === 'review') {
     writers = writerEntries(config, models, undefined, moreWriters);
   }
-  const picked = selectRole({ task, stage, role, models, available, writers, profileName, config, field });
+  const picked = selectRole({ task, stage, role, models, available, writers, profileName, config, field, opposite: reason.startsWith('opposite') });
   const entry = models[picked.selected];
   const p = policyFields(entry, localCoding, difficultRetry);
   const result = {
@@ -148,6 +150,7 @@ export function resolveRoute(config, request = {}) {
     roleField: field,
     preferredRole: picked.preferred,
     fallbackFrom: picked.fallback ? picked.preferred : null,
+    ...(writers.length && conflictsWithWriter(entry, writers) ? { sameAsBuilder: true } : {}),
     modelIdentity: entry.model,
     provider: (agentOf(entry) === 'pi' ? entry.pi : entry.opencode)?.split('/')[0],
     available: entry.available !== false,

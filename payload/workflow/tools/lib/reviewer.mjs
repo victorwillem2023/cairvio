@@ -305,8 +305,31 @@ function writerIdentities(cfg, profile) {
 function isWriter(pick, writers) {
   return writers.some((w) => w.model === pick.model || [w.pi, w.opencode].some(id => id && (id === pick.pi || id === pick.opencode)));
 }
+/** The same settings with another role as the reviewer, for one run. */
+function withReviewer(cfg, by, profile) {
+  const eff = effectiveConfig(cfg, profile);
+  if (!Object.hasOwn(eff.models, by)) throw Error('Unknown reviewer ' + by + '. Known: ' + Object.keys(eff.models).join(', '));
+  const { independentReview: _was, ...overrides } = eff.overrides ?? {};
+  const { profiles: _several, defaultProfile: _one, ...rest } = cfg;
+  const { fallbacks: _others, ...only } = eff.models[by]; // this one was asked for, and nobody in its place
+  return { ...rest, ...eff, models: { ...eff.models, [by]: only }, assignments: { ...eff.assignments, review: by }, overrides };
+}
+/** Who else can review when `pick` gives no answer, best guess first: one that wrote nothing. */
+function otherReviewers(dir, pick, options) {
+  const cfg = readModels(dir), writers = options.writers?.length ? options.writers : writerIdentities(cfg, options.profile);
+  return Object.entries(effectiveConfig(cfg, options.profile).models)
+    .filter(([role, m]) => role !== pick.role && m.available !== false)
+    .flatMap(([role]) => { try { const t = reviewTarget(dir, undefined, { ...options, by: role }); reviewerCommand(t); return t.agent !== pick.agent && t.role === role ? [t] : []; } catch { return []; } })
+    .sort((a, b) => Number(isWriter(a, writers)) - Number(isWriter(b, writers)));
+}
+function noAnswer(dir, pick, options, why) {
+  const others = otherReviewers(dir, pick, options).map((t) => '--by ' + t.role + ' (' + t.model + ')');
+  return Error('The reviewer ' + pick.model + ' in ' + pick.agent + ' gave no usable answer (' + why + '). No pass recorded. '
+    + (others.length ? 'Tell the owner now, and let them choose who reviews this once instead, or to try the same one again: review --run ' + others.join(', or ') + '.' : 'Tell the owner now: no other agent is set up to review.'));
+}
 export function reviewTarget(dir, builder, options = {}) {
-  const cfg = readModels(dir);
+  const read = readModels(dir), cfg = read && options.by ? withReviewer(read, options.by, options.profile) : read;
+  if (options.by) options = { ...options, profile: undefined };
   if (!cfg) {
     throw Error(standalone
       ? 'No models configured in ~/.cairvio/config.json. Add a review model or run cairvio models.'
@@ -316,7 +339,7 @@ export function reviewTarget(dir, builder, options = {}) {
   const pick = eff.overrides?.independentReview ? resolve(cfg, 'review', 'independentReview', builder, undefined, options) : resolve(cfg, 'review', undefined, builder, undefined, options);
   if (!builder && !options.writers?.length) {
     const writers = writerIdentities(cfg, options.profile);
-    if (isWriter(pick, writers)) throw Error('Independent review requires builder=<actual model or role> (configured reviewer matches a writer).');
+    if (isWriter(pick, writers) && pick.reason.startsWith('opposite')) throw Error('Independent review requires builder=<actual model or role> (configured reviewer matches a writer).');
   }
   const raw = pick.agent ?? (pick.opencode ? 'opencode' : undefined);
   const agent = AGENT_ALIASES[raw] ?? raw;
@@ -324,7 +347,8 @@ export function reviewTarget(dir, builder, options = {}) {
     const where = standalone ? '~/.cairvio/config.json' : 'workflow/config/models.json';
     throw Error('Review model ' + pick.model + ' has no supported agent in ' + where + '. Use "agent": "codex", "claude", "antigravity" "pi" or "opencode".');
   }
-  return { ...pick, agent };
+  const sameAsBuilder = pick.sameAsBuilder || (!builder && !options.writers?.length && isWriter(pick, writerIdentities(cfg, options.profile)));
+  return { ...pick, agent, ...(sameAsBuilder ? { sameAsBuilder } : {}) };
 }
 /** CLI binary and fixed arguments for a resolved review target (no prompt yet). */
 export function reviewerCommand(pick) {
@@ -359,6 +383,7 @@ function runCli(bin, args, opts) {
 export function launchReview(dir, ctx, previous, builder, options = {}) {
   const pick = reviewTarget(dir, builder, options);
   const cmd = reviewerCommand(pick);
+  if (pick.sameAsBuilder) console.error('Reviewer: a fresh ' + pick.model + ', the model that also builds, as the owner chose. Another model may notice more.');
   const input = reviewInput(dir, ctx, previous, { inlineFullDiff: pick.agent === 'pi' });
   const timeout = Number.isFinite(pick.timeoutSeconds) && pick.timeoutSeconds > 0 ? pick.timeoutSeconds * 1000 : 600000;
   const opts = { cwd: dir, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 16 << 20 };
@@ -373,11 +398,14 @@ export function launchReview(dir, ctx, previous, builder, options = {}) {
   } else opts.input = input;
   try {
     const r = runCli(cmd.bin, cmd.args, opts);
-    if (r.status !== 0 || !String(r.stdout ?? '').trim())
-      throw Error(pick.agent + ' review failed or unavailable (' + (r.error?.code ?? r.status) + '). No pass recorded.');
-    const result = pick.agent === 'claude' ? JSON.parse(r.stdout) : { result: r.stdout };
-    if (result.is_error) throw Error('Reviewer failed. No pass recorded.');
-    const parsed = parseVerdict(result.result, ctx.security);
+    if (r.error?.code === 'ETIMEDOUT') throw noAnswer(dir, pick, options, 'nothing after ' + Math.round(timeout / 60000) + ' minutes');
+    if (r.error?.code === 'ENOENT') throw noAnswer(dir, pick, options, cmd.bin + ' is not installed');
+    if (r.status !== 0 || !String(r.stdout ?? '').trim()) throw noAnswer(dir, pick, options, r.status === 0 ? 'an empty answer' : 'it stopped with ' + (r.error?.code ?? r.status));
+    let result = { result: r.stdout };
+    if (pick.agent === 'claude') try { result = JSON.parse(r.stdout); } catch { throw noAnswer(dir, pick, options, 'not in the form it should be'); }
+    if (result.is_error) throw noAnswer(dir, pick, options, 'it reported an error');
+    let parsed;
+    try { parsed = parseVerdict(result.result, ctx.security); } catch (e) { throw noAnswer(dir, pick, options, e.message.replace(/\.$/, '')); }
     const decisionAssessment = validateDecisionAssessment(parsed, ctx, dir);
     const { usage: _ignoredUsage, promptChars: _ignoredPromptChars, ...safeParsed } = parsed;
     const rawUsage = result.usage && typeof result.usage === 'object' ? result.usage : null;

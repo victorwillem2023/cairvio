@@ -40,6 +40,10 @@ export class Reviewers {
     return until ? { ...(spare ? { agent: spare } : first), full: { agent: first.agent, until } } : first;
   }
 
+  /** The person picked another one, so it is read again. */
+  forget() { this.choice.clear(); this.busy.clear(); this.round++; this.ways.changed(); }
+  private round = 0;
+
   /** The plan of this agent is used up. */
   spent(agent: Agent, until?: number) { this.full.set(agent, until && until > this.now ? until : this.now + HOUR); this.ways.changed(); }
   private fullUntil(agent: Agent) { const at = this.full.get(agent); return at && at > this.now ? at : undefined; }
@@ -58,10 +62,12 @@ export class Reviewers {
   private async read(project: string) {
     if (this.busy.has(project)) return;
     this.busy.add(project);
+    const round = this.round;
     const [who, until] = await Promise.all([
       this.ways.picked(project).catch(() => undefined),
       this.ways.here().includes('codex') ? this.ways.codexFull().catch(() => undefined) : undefined,
     ]);
+    if (round !== this.round) return; // picked anew meanwhile, and that is read by itself
     this.busy.delete(project);
     if (until) this.full.set('codex', until); else if (until === null) this.full.delete('codex');
     this.choice.set(project, { at: this.now, who });

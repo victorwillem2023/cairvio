@@ -352,7 +352,18 @@ export interface Settings {
   why?: string;
 }
 /** Who does a step of the work, from the person's own choice of models. */
-export interface Who { step: 'plan' | 'design' | 'build' | 'review'; model: string; /** The name the agent knows it by. */ id?: string; agent?: string; effort?: string }
+export type Job = 'plan' | 'design' | 'build' | 'review' | 'small';
+export interface Who { step: Job; model: string; /** Other models that do a part of this step. */ also?: string[]; /** The name the agent knows it by. */ id?: string; /** With the service it comes from, where the agent has more of them. */ ref?: string; agent?: string; effort?: string }
+/** A model a step can be given to. `id`: as its agent knows it. */
+export interface Pickable { agent: Agent; id: string; name: string }
+/** What the person pays for, or has running here. `large`: the bigger plan of that service. */
+export type Paid = 'claude' | 'codex' | 'antigravity';
+export type Plans = Partial<Record<Paid | 'local', 'normal' | 'large'>>;
+/** A ready list of who does what. `own`: a list the person had before. */
+export interface ReadyList { id: string; name: string; about: string; steps: (Pickable & { step: Job })[]; own?: true }
+export interface Suits { id: string; why: string }
+/** `asked`: the person said what they have. `chosen`: they have a list of their own already. `now`: the preset that is in it. */
+export interface ReadyLists { plans: Plans; asked: boolean; chosen: boolean; here: (Paid | 'local')[]; list: ReadyList[]; advised: Suits | null; now?: string }
 /** Who looks at a change. `full`: the one that should do it, but its plan is used up until then. */
 export interface Reviewer { agent: Agent; model?: string; id?: string; full?: { agent: Agent; until: number } }
 
@@ -367,6 +378,8 @@ export interface Answer { blocks: Block[]; raw: string }
 export interface Asking { /** The part of “How it goes” it stands in. */ tab: 'week' | 'safety'; id: string; group: string; title: string; about: string }
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
+/** What switching one changes. `why`: it can't be done right now. */
+export interface ExtraChange { files: string[]; why?: string }
 
 /** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned, a sprite is pixels that move, video and music play; the others are pictures of one size. */
 export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' | 'video' | 'music' | 'own';
@@ -646,6 +659,8 @@ export interface SessionInfo {
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
   wants?: string;
+  /** They picked it for this session only, so a new choice for all work leaves it alone. */
+  ownModel?: true;
   /** The session that waits for this one. */
   waiting?: string;
   /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */
@@ -787,6 +802,8 @@ export interface SessionView extends SessionInfo {
   /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
   asks?: 'chosen' | 'agent';
   models?: Model[];
+  /** The agent that can take it over now. */
+  hands?: Agent;
   /** The one that can check this change now. */
   other?: Reviewer;
   /** Work that is handed over and not committed yet. */
@@ -971,8 +988,12 @@ export interface Api {
   holdAgent(agent: Agent): Promise<Agents>;
   /** The models on this computer, how they are doing, and turning one on or off. `start`: one of its `starts`. */
   local: { list(): Promise<Local[]>; start(url: string, start: string): Promise<Local[]>; stop(url: string): Promise<Local[]> };
-  /** The model of an agent, for new and open sessions; null is the one it takes itself. */
+  /** The model of an agent, for new work and the open sessions that didn't get one of their own; null is the one it takes itself. */
   wantModel(agent: Agent, model: string | null): Promise<Agents>;
+  /** The model of one session, from its next step. */
+  useModel(id: string, model: string | null): Promise<void>;
+  /** The other agent takes a session over, when the one at work rests. */
+  handOver(id: string): Promise<void>;
   cards(project: string): Promise<CardList>;
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;
@@ -1206,10 +1227,22 @@ export interface Api {
     /** What a phase still asks for. */
     before(project: string, phase: Phase): Promise<string[]>;
     who(project: string): Promise<Who[]>;
+    /** What can be picked for a step. */
+    pickable(): Promise<Pickable[]>;
+    /** Gives a step to a model, in all projects of the person; null is the model of the session. */
+    give(project: string, step: Job, to: { agent: Agent; id: string } | null): Promise<Who[]>;
+    /** The lists that fit what the person has. `phase`: when it isn't saved yet. */
+    presets(project: string, plans?: Plans, phase?: Phase): Promise<ReadyLists>;
+    /** Fills in the list with one of them. */
+    usePreset(project: string, id: string, plans?: Plans): Promise<Who[]>;
     /** What can be asked, and one answer. */
     askings(): Promise<Asking[]>;
     ask(project: string, id: string): Promise<Answer>;
     extras(project: string): Promise<Extra[]>;
+    /** What switching an extra would change, and nothing changes yet. */
+    extraLook(project: string, id: string, on: boolean): Promise<ExtraChange>;
+    /** Switches it and commits only that. */
+    extraSwitch(project: string, id: string, on: boolean): Promise<Extra[]>;
     learned(project: string): Promise<Learned>;
     /** Brings up again what the person said to leave for later. */
     lookNow(project: string, id: string): Promise<void>;

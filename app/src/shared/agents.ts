@@ -1,4 +1,7 @@
-import type { Agent } from './types';
+import type { Agent, Job } from './types';
+
+/** The list of who does what, in the order of the work. */
+export const STEPS: [step: Job, name: string, about?: string][] = [['plan', 'Plan'], ['design', 'Design'], ['build', 'Build'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up']];
 
 /** How each agent is called: the short name in a sentence, and the program's full one. */
 export const NAMES: Record<Agent, { short: string; full: string }> = {
@@ -24,3 +27,9 @@ export const LACKS: Partial<Record<Agent, { gone: string; old?: string }>> = {
   antigravity: { gone: 'Its command “agy” isn’t on this computer. The Antigravity app alone doesn’t bring it.' },
   pi: { gone: 'Not on this computer. Install Pi.' },
 };
+
+/** "claude-opus-5-6" as people say it. */
+export function modelName(id: string): string {
+  const name = id.split('/').at(-1)!.replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '').replace(/(\d)-(?=\d)/g, '$1.');
+  return name.split('-').map((w) => (/^gpt$/i.test(w) ? 'GPT' : w[0] ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
+}

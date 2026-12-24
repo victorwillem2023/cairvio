@@ -186,6 +186,7 @@ const TAKEN_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string | Buffer>, says: string): Promise<void> }
 
 export async function commit(project: string, files: string[], says: string) {
+  if (!files.length) return; // without a name git takes everything that stands ready
   try {
     await git(project, ['add', '--', ...files]);
     // the files of someone else's work stay out of it

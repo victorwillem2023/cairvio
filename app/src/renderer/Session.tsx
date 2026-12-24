@@ -98,10 +98,6 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
-  if (drawing && version) {
-    const waits = plan?.kind === 'plan' && plan.state === 'open';
-    return <Easel key={version} d={drawing} first={version} use={!waits ? 'Build it like this' : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: (v: string) => { setVersion(null); void cairvio.concepts.pick(view.id, v); } })} />;
-  }
 
   const lit = (id: string) => view.verdict?.lines.some((l) => l.id === id);
   /** The light that stands for other eyes on the code, where asking for more of them belongs. */
@@ -115,6 +111,11 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [hidden, setHidden] = useState(newest);
   const before = Math.min(hidden, newest);
   useEffect(() => { if (follow.current && newest - before > PAGE) setHidden(newest); }, [newest, before]);
+  // after everything the page remembers, or it can't be shown when it opens
+  if (drawing && version) {
+    const waits = plan?.kind === 'plan' && plan.state === 'open';
+    return <Easel key={version} d={drawing} first={version} use={!waits ? 'Build it like this' : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: (v: string) => { setVersion(null); void cairvio.concepts.pick(view.id, v); } })} />;
+  }
   const firstWords = view.items.find((it) => it.kind === 'you');
   const trying = view.trying && <TryIt session={view.id} trying={view.trying} promises={promised?.rows} first={!q && view.verdict?.state !== 'look'} onWatch={watch} />;
   return (

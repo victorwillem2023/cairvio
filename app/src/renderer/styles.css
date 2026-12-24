@@ -36,7 +36,7 @@ pre, code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; fon
 .project > .opens { flex: 1; height: 44px; padding: 0 8px; font-size: 14px; font-weight: 600; } .project > .opens small { font-weight: 400; line-height: 1.3; } .opens .fresh { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--blue); } .opens .waits { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
 /* A menu of our own. It hangs on its button, and turns up when there is no room below. */
 .opens { min-width: 0; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; text-align: left; } .opens:hover, .opens:has(+ .menu:popover-open) { background: var(--hover); } .opens > svg:last-child { color: var(--dim); }
-.opens.boxed { flex: none; max-width: 280px; border-color: var(--line); background: var(--bg); color: var(--soft); } .opens.boxed:hover { background: var(--hover); } .opens.quiet { flex: none; color: var(--soft); } .composer .how { height: 34px; font-size: 13px; } .composer .how.amber { color: var(--amber); }
+.opens.boxed { flex: none; max-width: 280px; border-color: var(--line); background: var(--bg); color: var(--soft); } .opens.boxed:hover { background: var(--hover); } .opens.quiet { flex: none; color: var(--soft); } .composer .how { height: 34px; font-size: 13px; } .composer .button.spot { min-height: 34px; font-size: 13px; font-weight: 400; } .composer .spot:not(.on) { color: var(--soft); } .composer .how.amber { color: var(--amber); }
 .menu { position: fixed; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; inset: auto; margin: 4px 0; min-width: max(anchor-size(width), 210px); max-width: min(380px, calc(100vw - 24px)); max-height: min(440px, calc(100vh - 80px)); overflow-y: auto; padding: 4px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); color: var(--text); font-size: 13px; font-weight: 400; box-shadow: 0 24px 70px rgb(0 0 0 / 55%); app-region: no-drag; } .menu:popover-open { animation: appear 120ms ease-out; } @keyframes appear { from { opacity: 0; } }
 .menu button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; } .menu button:hover, .menu button:focus { background: var(--hover); outline: none; } .menu button:disabled { opacity: .5; } .menu small.blue { color: var(--blue); } .menu button > svg { color: var(--soft); } .menu .letter + .name { margin-left: 0; } .menu button > svg:first-child { width: 24px; }
 .menu hr { height: 1px; margin: 4px 6px; border: 0; background: var(--line); } .menu h3 { margin: 8px 10px 4px; font-size: 12px; font-weight: 500; color: var(--dim); }
@@ -102,7 +102,10 @@ progress::-webkit-progress-bar { background: #29292e; } progress::-webkit-progre
 
 .talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .main.split { flex-direction: row; }
-.split .talk { flex: 0 0 clamp(320px, 32%, 440px); border-right: 1px solid var(--line); }
+.split .talk { flex: 0 0 clamp(300px, var(--talk, clamp(320px, 32%, 440px)), max(300px, 100% - 360px)); }
+/* the app is drawn over everything at its own side, so the line needs room of its own */
+.divider { position: relative; flex: 0 0 9px; margin-left: -1px; cursor: col-resize; touch-action: none; outline: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.divider::after { content: ''; position: absolute; top: calc(50% - 18px); left: 3px; width: 3px; height: 36px; border-radius: 2px; background: var(--edge); transition: background 120ms, height 120ms, top 120ms; } .divider:is(:hover, :active, :focus-visible)::after { top: calc(50% - 28px); height: 56px; background: var(--blue); }
 .split .rail { gap: 6px 14px; padding: 9px 12px; justify-content: flex-start; } .split .rail li:not(.now) { font-size: 0; gap: 0; }
 .split .column { padding-left: 16px; padding-right: 16px; }
 @media (max-width: 1700px) { .shell:has(.live, .desk) .sidebar { display: none; } }
@@ -112,7 +115,7 @@ progress::-webkit-progress-bar { background: #29292e; } progress::-webkit-progre
 .tool { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); } .tool:hover:enabled { background: var(--hover); color: var(--text); }
 .button.small { flex: none; min-height: 30px; padding: 0 12px; } .button.on { border-color: var(--blue); background: #142033; color: var(--blue); }
 .switch { flex: none; display: flex; padding: 2px; border-radius: 8px; background: var(--card); } .switch button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--soft); } .switch [aria-pressed='true'] { background: #323239; color: var(--text); }
-.hint { flex: none; padding: 8px 18px; background: #142033; color: #b8d3ff; }
+.hint { flex: none; padding: 8px 18px; background: #142033; color: #b8d3ff; } .drawbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px 6px 18px; }
 .room { flex: 1; min-height: 0; display: grid; place-items: center; background: #0a0a0c; }
 .room .empty { max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; text-align: center; } .room pre { width: 100%; text-align: left; }
 .points { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; }
@@ -588,7 +591,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 /* Changing an app while it is open. */
 .make { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); } .make > .soft { flex: 1 1 200px; } .make details { flex: 1 0 100%; } .make pre { max-height: 180px; overflow: auto; white-space: pre-wrap; }
 .sidebar:has(> .own) { display: flex; flex-direction: column; } .sidebar > * { flex: none; } .sidebar > .own { width: auto; margin-top: auto; color: var(--dim); } .sidebar > .own:hover { color: inherit; }
-.notice.over { position: fixed; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 560px; }
+.shell:has(.live) :is(.notice.over, .thrown) { left: 16px; max-width: 280px; flex-wrap: wrap; transform: none; } .notice.over { position: fixed; z-index: 6; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: 560px; }
 /* Calm: one line until it is pressed, and at most one thing that asks. */
 .fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; color: inherit; text-align: left; } .fold:disabled { opacity: 1; } .fold .cut { flex: 1; max-width: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .report .fold .name, .proof .name { font-weight: 600; } .report .fold { align-self: stretch; min-height: 43px; } .fold > :has(> svg), .fold > svg { flex: none; } .flip { flex: none; }
 .report button.head:disabled { opacity: 1; cursor: default; background: none; } .report .head > :nth-child(2):not(.flip) { margin-left: auto; } .report .head > .soft { margin-left: 0; }

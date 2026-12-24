@@ -6,7 +6,7 @@ import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
 import { said } from './Notes';
-import { useRoom } from './room';
+import { useMenusClear, useRoom } from './room';
 import { answered, heard, type Side } from './side';
 
 const { cairvio } = window;
@@ -43,6 +43,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
   useRoom(room, opened?.ok === true && !game.back, phone);
+  useMenusClear(room);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
@@ -53,6 +54,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
   /** The phone's door is open only while its panel is. */
   const toSide = (next: Side) => { if (side?.is === 'phone' || side?.is === 'apk') void cairvio.phone.stop(); setSide(next); };
+  /** A copy of the screen, without the lines that were drawn on it. */
+  const toStudio = async () => { setDrawing(true); setMissed(false); try { await cairvio.app.drawn('stop'); await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } };
   const onPhone = side?.is === 'phone' ? side : null;
   /** While a file of the app is being made, that is what one wants to see. */
   const goPhone = async () => { const busy = expo && (await cairvio.apk.look(session).catch(() => null))?.busy?.mine; if (busy) setSide({ is: 'apk' }); else await toPhone(); };
@@ -76,12 +79,21 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
           <button aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
         </div>
         <button className={`button small ${onPhone || side?.is === 'apk' ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone) || side?.is === 'apk'} title="Open your app on your own phone" onClick={() => (onPhone || side?.is === 'apk' ? toSide(null) : void goPhone())}><Icon name="phone" size={14} />On your phone</button>
-        <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live} aria-pressed={live?.pointing ?? false} onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
-        <button className="button small" disabled={!live || live.loading || drawing} title="Take this screen into the studio and change it yourself" onClick={async () => { setDrawing(true); setMissed(false); try { await onDraw(); } catch { setMissed(true); } finally { setDrawing(false); } }}><Icon name="studio" size={14} />Draw</button>
+        <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live || live.drawing || (live.loading && !live.pointing)} aria-pressed={live?.pointing ?? false} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
+<button className={`button small ${live?.drawing ? 'on' : ''}`} disabled={!live || live.pointing || drawing || (live.loading && !live.drawing)} aria-pressed={live?.drawing ?? false} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(live?.drawing ? cairvio.app.drawn('done').then(() => null) : cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
       </header>
       {own && <Make session={session} busy={busy} />}
       {missed && <p className="hint">This screen could not be copied.</p>}
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
+      {live?.drawing && (
+        <div className="hint drawbar">
+          <span className="grow">Draw on your app: a circle, an arrow, a word.</span>
+          <button className="button small quiet" title="Take this screen into the Studio and change it there yourself" onClick={() => void toStudio()}><Icon name="studio" size={14} />Open in the Studio</button>
+          <button className="button small" onClick={() => void cairvio.app.drawn('undo')}>Undo</button>
+          <button className="button small" onClick={() => void cairvio.app.drawn('stop')}>Cancel</button>
+          <button className="button small main" onClick={() => void cairvio.app.drawn('done')}>Done</button>
+        </div>
+      )}
       <div className="beside">
       <div className="room" ref={room}>
         {game.back && <Moment back={game.back} />}

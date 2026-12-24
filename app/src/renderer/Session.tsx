@@ -5,6 +5,7 @@ import { NAMES } from '../shared/agents';
 import { Ask } from './Ask';
 import { Composer, hasUnsent } from './Composer';
 import { Diff } from './Diff';
+import { Divider, talkWide } from './Divider';
 import { HowFree } from './HowFree';
 import { Icon } from './Icon';
 import { Now } from './Now';
@@ -17,6 +18,7 @@ import { EffectCard } from './Shape';
 import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports';
 import { AddLeg, Legs } from './Legs';
 import { PackageNews } from './Packages';
+import { PointButton } from './PointButton';
 import { AddButton, useAdd, useScans } from './Scan';
 import { SecondCard } from './Second';
 import { Examples } from './Replay';
@@ -115,7 +117,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const firstWords = view.items.find((it) => it.kind === 'you');
   const trying = view.trying && <TryIt session={view.id} trying={view.trying} promises={promised?.rows} first={!q && view.verdict?.state !== 'look'} onWatch={watch} />;
   return (
-    <main className={app ? 'main split' : 'main'}>
+    <main className={app ? 'main split' : 'main'} style={app ? talkWide() : undefined}>
       <div className="talk">
       <header className="top">
         <h1>{view.spike ? 'Trying an idea first' : view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
@@ -159,11 +161,12 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
-        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} /><HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
           onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
+      {app && <Divider />}
       {app && <Live session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
     </main>
   );

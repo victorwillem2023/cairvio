@@ -1382,8 +1382,8 @@ const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : nul
 /** The page the window asked for last. A turn that ends asks for the same one again. */
 let asked: string | undefined;
 handle('app-open', (id: string, at?: string) => {
-  // a turn of the agent that ends takes no page away from the playtester; the new one opens when it is done
-  if (wanted === id && (!at || at === asked) && game.going()) { turned = { at }; return { ok: true } as const; }
+  // a turn of the agent that ends takes no page away from the playtester, or from who draws on it; the new one opens when that is done
+  if (wanted === id && (!at || at === asked) && (game.going() || live?.marked)) { turned = { at }; return { ok: true } as const; }
   asked = at; turned = null;
   if (wanted !== id) { game.closed(); void phone.close(); }
   wanted = id;
@@ -1508,7 +1508,13 @@ const forWindow = (p: PointedAt | null | undefined) => {
   const { files: _files, ...shown } = p;
   return shown;
 };
-handle('app-point', async () => forWindow(await live?.point()));
+const thenOpen = (p: PointedAt | null | undefined) => {
+  if (turned && wanted && !live?.marked && !game.going()) { const { at } = turned, id = wanted; turned = null; void openApp(id, ++asks, pageAt(at)).catch(() => undefined); }
+  return forWindow(p);
+};
+handle('app-point', async () => thenOpen(await live?.point()));
+handle('app-draw', async () => thenOpen(await live?.draw()));
+handle('app-drawn', (how: 'done' | 'undo' | 'stop') => live?.drawn(how));
 handle('app-faults', async () => forWindow(await live?.faults()));
 handle('app-inside', () => live?.inside() ?? null);
 handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);

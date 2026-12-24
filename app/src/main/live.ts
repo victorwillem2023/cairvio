@@ -7,9 +7,11 @@ import { localAddress } from '../engine/live';
 import { stillOf, type Screen } from '../engine/screen';
 import { screenOf } from './snapshot';
 import type { AppState, Inside, Place, Pointed, TryRun, TryTest } from '../shared/types';
+import { BARS } from './bars';
 import { drive } from './drive';
 import { insideNote, lookInside, pressInside, readInside } from '../engine/inside';
-import { partsAt, pick, type Picked } from './pick';
+import { eyes, partsAt, pick, type Picked } from './pick';
+import { sketch, sketched, type Mark } from './sketch';
 
 const WORLD = 1207;
 const MAX_ERRORS = 20;
@@ -33,9 +35,6 @@ function around(box: Record<string, number>, zoom: number, size: { width: number
 
 export interface PointedAt extends Pointed { files: string[] }
 
-/** The old bars of Windows look like a fault of the app. This stands where a person's own settings do, so bars that the app draws itself win. */
-const BARS = '::-webkit-scrollbar { width: 12px; height: 12px } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent } ::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 99px; background: rgb(128 128 128 / 45%) content-box } ::-webkit-scrollbar-thumb:hover { background-color: rgb(128 128 128 / 75%) }';
-
 /**
  * The app that was just built, running inside the window. It is a page of its own: it can't reach this program, it keeps its own
  * sign-in per project, and a link that leads off this computer opens in the person's browser.
@@ -44,7 +43,10 @@ export class LiveApp {
   private view: WebContentsView | null = null;
   private url = '';
   private errors: string[] = [];
-  private pointing = false;
+  /** What the person is doing on top of the app now. */
+  private marking: 'point' | 'draw' | null = null;
+  /** Which time that is, so one that ends late doesn't end the next. */
+  private marks = 0;
   private place: Place | null = null;
   private covered = false;
   private notes = '';
@@ -89,7 +91,7 @@ export class LiveApp {
       else if (/^https:\/\//.test(to) && !this.driving) void shell.openExternal(to);
       return { action: 'deny' };
     });
-    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.since = Date.now(); this.hot = false; this.errors = []; this.pointing = false; this.offers = false; this.late = null; this.news(); } });
+    page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.since = Date.now(); this.hot = false; this.errors = []; this.marking = null; this.offers = false; this.late = null; this.news(); } });
     // a debug menu can come later than the page: once a level starts, after signing in, or because the agent just made it
     page.on('dom-ready', () => void page.insertCSS(BARS, { cssOrigin: 'user' }).catch(() => undefined));
     page.on('did-stop-loading', () => { setTimeout(() => { if (this.view === view) void this.inside(); }, 100).unref(); });
@@ -112,7 +114,7 @@ export class LiveApp {
     this.view = null;
     clearInterval(this.looks);
     this.errors = [];
-    this.pointing = false;
+    this.marking = null;
     this.offers = false;
     this.late = null;
     if (!view) return;
@@ -145,7 +147,7 @@ export class LiveApp {
     if (!view) return null;
     const page = view.webContents;
     return {
-      since: () => this.since, held: () => this.view === view && (this.driving || this.pointing),
+      since: () => this.since, held: () => this.view === view && (this.driving || this.marking !== null),
       takesIn: () => Promise.race([page.executeJavaScript(HOT).then(Boolean, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 1000))]).then((named) => this.hot || named),
       reload: () => { if (this.view === view) page.reload(); },
     };
@@ -161,15 +163,44 @@ export class LiveApp {
   private news() {
     const page = this.view?.webContents;
     if (!page || page.isDestroyed()) return;
-    this.tell({ url: page.getURL() || this.url, loading: page.isLoading(), canBack: page.navigationHistory.canGoBack(), errors: this.errors.length, pointing: this.pointing, ...(this.offers ? { inside: true } : {}) });
+    this.tell({ url: page.getURL() || this.url, loading: page.isLoading(), canBack: page.navigationHistory.canGoBack(), errors: this.errors.length, pointing: this.marking === 'point', ...(this.marking === 'draw' ? { drawing: true } : {}), ...(this.offers ? { inside: true } : {}) });
   }
 
   /** The person clicks something in the app. Null when they stop, or when the page goes away. */
-  async point(): Promise<PointedAt | null> {
+  point(): Promise<PointedAt | null> {
+    return this.markOn('point', async (page) => {
+      const picked = await this.run<Picked | null>(`(${pick.toString()})((${eyes.toString()})())`);
+      if (!picked) return null;
+      const { x, y, ...about } = picked, near = picked.iPointedAt ? { left: x - 120, top: y - 72, width: 240, height: 144 } : picked.box;
+      const parts = await this.partsAt(x, y), shot = await page.capturePage();
+      return { label: picked.label, about: { ...(parts.length ? { reactParts: parts } : {}), ...about }, shot, part: around(near, page.getZoomFactor(), shot.getSize()) };
+    });
+  }
+
+  /** The person draws on top of the app, which stays where it is. Null when they stop or drew nothing. */
+  draw(): Promise<PointedAt | null> {
+    return this.markOn('draw', async (page) => {
+      const marks = await this.run<Mark[] | null>(`(${sketch.toString()})((${eyes.toString()})())`);
+      if (!marks) return null;
+      const parts: string[][] = [];
+      for (const m of marks) parts.push(await this.partsAt(m.x, m.y));
+      const about = sketched(marks);
+      return { label: 'What you drew', about: { ...about, marks: about.marks.map((m, i) => ({ ...m, ...(parts[i]!.length ? { reactParts: parts[i] } : {}) })) }, shot: await page.capturePage() };
+    });
+  }
+  /** The buttons beside the drawing. The keys do the same in the app itself. */
+  async drawn(how: 'done' | 'undo' | 'stop'): Promise<void> { if (this.marking === 'draw' && this.view) await this.run(`window.cairvioPick?.${how === 'done' || how === 'undo' ? how : 'stop'}?.()`); }
+
+  private partsAt(x: number, y: number): Promise<string[]> { return this.view!.webContents.executeJavaScript(`(${partsAt.toString()})(${x}, ${y})`).catch(() => []) as Promise<string[]>; }
+
+  /** One thing at a time is marked in the app, and asking again stops it. */
+  private async markOn(how: 'point' | 'draw', mark: (page: WebContents) => Promise<{ label: string; about: object; shot: Electron.NativeImage; part?: Electron.Rectangle } | null>): Promise<PointedAt | null> {
     const page = this.view?.webContents;
-    if (!page || this.driving) return null;
-    if (this.pointing) { await this.run('window.cairvioPick?.stop()'); return null; }
-    this.pointing = true;
+    // what is laid over a page that still loads could land on the next one
+    if (!page || this.driving || (!this.marking && page.isLoadingMainFrame())) return null;
+    if (this.marking) { await this.run('window.cairvioPick?.stop()'); return null; }
+    this.marking = how;
+    const nth = ++this.marks;
     this.news();
     page.focus();
     let leave = () => undefined as void;
@@ -179,20 +210,20 @@ export class LiveApp {
     page.on('did-start-navigation', away);
     page.on('destroyed', leave);
     try {
-      const picked = await Promise.race([this.run<Picked | null>(`(${pick.toString()})()`), gone]);
-      if (!picked) return null;
-      const parts = await page.executeJavaScript(`(${partsAt.toString()})(${picked.x}, ${picked.y})`).catch(() => []) as string[];
-      const shot = await page.capturePage();
+      const got = await Promise.race([mark(page), gone.then(() => 'gone' as const)]);
+      // a download starts as a new page too, and then the old one stays
+      if (got === 'gone') { if (!page.isDestroyed()) void page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: 'window.cairvioPick?.stop()' }]).catch(() => undefined); return null; }
+      if (!got) return null;
       await this.run('window.cairvioPick?.clear()');
-      const { x, y, ...about } = picked, near = picked.iPointedAt ? { left: x - 120, top: y - 72, width: 240, height: 144 } : picked.box;
-      return await this.note(picked.label, { page: page.getURL(), ...(parts.length ? { reactParts: parts } : {}), ...about, ...insideNote(await this.inside()) }, shot, around(near, page.getZoomFactor(), shot.getSize()));
+      return await this.note(got.label, { page: page.getURL(), ...got.about, ...insideNote(await this.inside()) }, got.shot, got.part);
     } catch { return null; } finally {
       page.off('did-start-navigation', away);
       page.off('destroyed', leave);
-      this.pointing = false;
-      this.news();
+      if (nth === this.marks) { this.marking = null; this.news(); }
     }
   }
+  /** The person points or draws, and a new page would take that away. */
+  get marked(): boolean { return this.marking !== null; }
 
   /**
    * The screen that is open now as one still page. `keep` puts a picture or a font away under a name. Everything comes from where the
@@ -268,7 +299,7 @@ export class LiveApp {
   async try(test: TryTest, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>): Promise<TryRun> {
     const page = this.view?.webContents;
     if (!page) return { state: 'stuck', steps: 0, why: 'Your app isn’t running.' };
-    if (this.pointing) await this.run('window.cairvioPick?.stop()');
+    if (this.marking) await this.run('window.cairvioPick?.stop()');
     this.driving = true;
     try { return await drive(test, { ...how, page, run: (code) => this.run(code), faults: () => this.errors }); }
     catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; }

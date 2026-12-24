@@ -1,11 +1,36 @@
 /** What the person clicked, as the page knows it. */
 export interface Picked { x: number; y: number; label: string; tag: string; text: string; selector: string; html: string; box: Record<string, number>; styles: Record<string, string>; /** Where in a drawn picture, such as a game: the page knows nothing of what is in it. */ iPointedAt?: { fromTheLeft: string; fromTheTop: string; note: string } }
 
+export interface Eyes { at: (x: number, y: number) => Element | null; label: (el: Element) => string; selector: (el: Element) => string }
+
+/** How `pick` and `sketch` see the page: what lies at a spot, and what it is called. It travels to the page as text, like them. */
+export function eyes(): Eyes {
+  const label = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.getAttribute('alt') || el.getAttribute('placeholder') || el.tagName.toLowerCase()).trim().replace(/\s+/g, ' ').slice(0, 60);
+  const selector = (el: Element) => {
+    const parts: string[] = [];
+    for (let e: Element | null = el; e && e !== document.body && parts.length < 6; e = e.parentElement) {
+      if (e.id) { parts.unshift(`#${CSS.escape(e.id)}`); break; }
+      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e!.tagName) : [];
+      const names = [...e.classList].slice(0, 2).map((c) => `.${CSS.escape(c)}`).join('');
+      parts.unshift(`${e.tagName.toLowerCase()}${names}${same.length > 1 ? `:nth-of-type(${same.indexOf(e) + 1})` : ''}`);
+    }
+    return parts.join(' > ');
+  };
+  // a see-through layer over a drawn picture, such as the one that catches the mouse of a 3D view, isn't what was meant
+  const at = (x: number, y: number) => {
+    const all = document.elementsFromPoint(x, y), top = all[0] ?? null;
+    const under = all.findIndex((el) => /^canvas$/i.test(el.tagName));
+    const empty = (el: Element) => { const css = getComputedStyle(el); return !(el as HTMLElement).innerText?.trim() && !/^(?:a|button|input|select|textarea|img|video|iframe|svg)$/i.test(el.tagName) && !el.closest('a, button, svg, [role=button]') && css.backgroundImage === 'none' && /^(?:transparent|rgba\(.*, 0\))$/.test(css.backgroundColor); };
+    return under > 0 && all.slice(0, under).every(empty) ? all[under]! : top;
+  };
+  return { at, label, selector };
+}
+
 /**
  * Runs inside the app's page, in a world of its own the page's scripts can't reach. It draws a frame around what the mouse is on,
- * and hands back what was clicked; null after Escape. Everything it uses must stand inside this function, because it travels as text.
+ * and hands back what was clicked; null after Escape. Everything it uses must stand inside this function or come in, because it travels as text.
  */
-export function pick(): Promise<Picked | null> {
+export function pick({ at, label, selector }: Eyes): Promise<Picked | null> {
   const w = window as Window & { cairvioPick?: { clear: () => void; stop: () => void } };
   w.cairvioPick?.clear();
   return new Promise((done) => {
@@ -13,20 +38,9 @@ export function pick(): Promise<Picked | null> {
     frame.style.cssText = 'all:initial;position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;border:2px solid #7ab0ff;border-radius:4px;background:rgb(122 176 255 / 14%);display:none';
     document.documentElement.append(frame);
     let on: Element | null = null;
-    const label = (el: Element) => (el.getAttribute('aria-label') || (el as HTMLElement).innerText || el.getAttribute('alt') || el.getAttribute('placeholder') || el.tagName.toLowerCase()).trim().replace(/\s+/g, ' ').slice(0, 60);
-    const selector = (el: Element) => {
-      const parts: string[] = [];
-      for (let e: Element | null = el; e && e !== document.body && parts.length < 6; e = e.parentElement) {
-        if (e.id) { parts.unshift(`#${CSS.escape(e.id)}`); break; }
-        const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e!.tagName) : [];
-        const names = [...e.classList].slice(0, 2).map((c) => `.${CSS.escape(c)}`).join('');
-        parts.unshift(`${e.tagName.toLowerCase()}${names}${same.length > 1 ? `:nth-of-type(${same.indexOf(e) + 1})` : ''}`);
-      }
-      return parts.join(' > ');
-    };
     const move = (e: Event) => {
       const { clientX, clientY } = e as MouseEvent;
-      const el = document.elementFromPoint(clientX, clientY);
+      const el = at(clientX, clientY);
       if (!el || el === on) return;
       on = el;
       const r = el.getBoundingClientRect();
@@ -36,7 +50,7 @@ export function pick(): Promise<Picked | null> {
     const click = (e: Event) => {
       eat(e);
       const { clientX: x, clientY: y } = e as MouseEvent;
-      const el = document.elementFromPoint(x, y);
+      const el = at(x, y);
       if (!el) return;
       move(e);
       stop();

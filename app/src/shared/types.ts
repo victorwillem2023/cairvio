@@ -534,7 +534,7 @@ export type ScanInto = { session: string } | { project: string }
 /** Where the window leaves room for the app, in its own pixels. */
 export interface Place { x: number; y: number; width: number; height: number; phone: boolean }
 
-export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
+export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** One thing the app says about itself. `under`: the part it belongs to; `many`: how many there are in a list. */
 export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 'many'; value: number } | { kind: 'yes'; value: boolean } | { kind: 'text'; value: string });
 /** What the app offers while it is being built: what goes on in it, and its own switches (`on`) and jumps. `bad`: why it couldn't say. */
@@ -1280,6 +1280,9 @@ export interface Api {
     reload(): Promise<void>;
     /** Waits for a click in the app; called again, it stops waiting. */
     point(): Promise<Pointed | null>;
+    /** The person draws on top of the app; what they drew goes with their words. */
+    draw(): Promise<Pointed | null>;
+    drawn(how: 'done' | 'undo' | 'stop'): Promise<void>;
     faults(): Promise<Pointed | null>;
     /** What the app says about itself now. Null when it says nothing. */
     inside(): Promise<Inside | null>;

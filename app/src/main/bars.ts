@@ -1,0 +1,2 @@
+/** The old bars of Windows look like a fault of the app. This stands where a person's own settings do, so bars that the app draws itself win. */
+export const BARS = '::-webkit-scrollbar { width: 12px; height: 12px } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent } ::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 99px; background: rgb(128 128 128 / 45%) content-box } ::-webkit-scrollbar-thumb:hover { background-color: rgb(128 128 128 / 75%) }';

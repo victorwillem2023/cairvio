@@ -49,6 +49,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   file the approved plan didn't name. Names come from the project's `names.json`.
 - **Your app opens beside the timeline.** Each time the agent hands over something to try, the link in its "Open:" line opens in
   the window. It is a page of its own that can't reach the program, and only addresses on this computer open in it.
+  Drag the line between the two to make either one wider; a double click puts it back.
+- **Show what isn't right in your app.** "Point" lets you click it, and "Draw" lets you circle it or write on top of your live app (`src/main/pick.ts`, `src/main/sketch.ts`). A picture of it and what lies there go along with your words.
+  "Open in the Studio", in the bar while you draw, takes a copy of the screen there to change it yourself.
 - **A talk beside your app has its own folder.** `src/engine/workshop.ts` makes it (Cairvio does, where it is on) and runs the app there, so your own folder stays as it is. The talk
   lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own (`src/main/beside.ts`): at your
   screen, or through a window you don't see. A button that deletes, pays or sends stays yours.

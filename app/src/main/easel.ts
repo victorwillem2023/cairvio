@@ -1,3 +1,4 @@
+import { BARS } from './bars';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { BrowserWindow, nativeImage, protocol } from 'electron';
@@ -51,7 +52,8 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     }
     const { css } = drawn === null ? { css: '' } : await from.fonts(url.hostname).catch(() => ({ css: '' }));
     if (drawn !== null && ['video', 'music'].includes(from.shape(url.hostname))) return reelAnswer(drawn, css);
-    const page = drawn !== null && css ? drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${css}</style>`) : drawn;
+    // ahead of the page's own styles, so bars that it draws itself win
+    const page = drawn === null ? null : drawn.replace(/<head\b[^>]*>/i, (h) => `${h}<style data-own-letters>${BARS}${css}</style>`);
     if (page === null) return new Response('', { status: 404 });
     const nonce = randomBytes(16).toString('base64');
     const still = url.searchParams.has('still');

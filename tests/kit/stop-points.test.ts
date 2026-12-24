@@ -294,5 +294,10 @@ describe('PR waiver labels and sibling session worktrees', () => {
     assert.equal(siblingShell('git restore -- src/app-beta/a.ts', { main, worktree: wtA, worktrees: wts }), null, 'same-named subdir in own worktree allowed');
     assert.equal(siblingShell('cat ../app-beta/src/a.ts', { main, worktree: wtA, worktrees: wts }), null, 'read-only allowed');
     assert.equal(siblingShell('git merge ../app-beta', { main, worktree: main, worktrees: wts }), null, 'from main allowed');
+    // a relative path counts from where the command went, or from where its shell stands
+    for (const c of ['cd .. && rm -rf app-beta/src', 'cd ../app-beta && git commit -m x', 'cd src; cd ../..; cp a.ts app-beta/a.ts', '(cd ../app-beta; rm a.ts)']) assert.match(siblingShell(c, { main, worktree: wtA, worktrees: wts }) ?? '', /app-beta/, c);
+    assert.match(siblingShell('rm ../../app-beta/a.ts', { main, worktree: wtA, worktrees: wts, cwd: join(wtA, 'src') }) ?? '', /app-beta/);
+    for (const c of ['cd src && rm ../a.ts', 'cd .. && ls app-beta', 'cd ../app-beta && git status', 'cd ../app && git merge alpha']) assert.equal(siblingShell(c, { main, worktree: wtA, worktrees: wts }), null, c);
+    assert.equal(siblingShell('rm ../app-beta/a.ts', { main, worktree: wtA, worktrees: wts, cwd: join(wtA, 'src') }), null, 'a folder of that name in its own folder');
   });
 });

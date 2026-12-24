@@ -179,9 +179,9 @@ const GIT_MUT_SUBS = new Set(['merge', 'cherry-pick', 'apply', 'am', 'checkout',
 /**
  * Whether a shell command from inside a session worktree tries to mutate or pull from a sibling session worktree.
  * Only applies when `worktree` is a session folder (different from `main`). `real` gives a path's own name behind a link or a
- * short Windows name. Returns the reason, or null.
+ * short Windows name; `cwd` is where the shell stands, when that is deeper than `worktree`. Returns the reason, or null.
  */
-export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p } = {}) {
+export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p, cwd = '' } = {}) {
   if (!worktree || !main || !worktrees.length) return null;
   const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const m = norm(main), cur = norm(worktree);
@@ -192,9 +192,21 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     const t = norm(target), d = norm(dir);
     return t === d || t.startsWith(`${d}/`);
   };
+  // Git Bash writes C:\\ as /c/
+  const drive = (p) => (process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p);
+  const hit = (path) => siblings.find((s) => inDir(path, s));
+  const refused = (s) => `this command targets another session folder (${basename(s.replace(/\\/g, '/').replace(/\/+$/, ''))}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
+  let at = cwd || worktree;
   for (const raw of shellSegments(command)) {
-    const seg = raw.replace(ENV_PRE, '');
+    const seg = raw.replace(ENV_PRE, '').replace(/^[({\s]+/, '');
     if (!seg) continue;
+    // a relative path counts from where the command went
+    const [verb, ...rest] = shellTokens(seg);
+    if (/^(?:cd|chdir|pushd|(?:Set|Push)-Location|sl)$/i.test(verb ?? '')) {
+      const to = rest.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t))?.replace(/[)}]+$/, '');
+      if (to) at = resolve(at, drive(to));
+      continue;
+    }
     let isMut = WRITES.test(seg) || /(?<![\d&])>>?\s*\S+/.test(seg);
     if (!isMut && GIT_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
@@ -206,6 +218,8 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
       if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = true;
     }
     if (!isMut) continue;
+    const here = hit(real(at));
+    if (here) return refused(here);
     const toks = shellTokens(seg).flatMap((t) => {
       const eq = t.indexOf('=');
       return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
@@ -213,13 +227,8 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     for (const tok of toks) {
       const cleaned = tok.replace(/^>>?/, '');
       if (!cleaned || cleaned.startsWith('-')) continue;
-      const resolved = real(resolve(worktree, cleaned));
-      for (const s of siblings) {
-        if (inDir(resolved, s)) {
-          const name = basename(s.replace(/\\/g, '/').replace(/\/+$/, ''));
-          return `this command targets another session folder (${name}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
-        }
-      }
+      const s = hit(real(resolve(at, drive(cleaned))));
+      if (s) return refused(s);
     }
   }
   return null;

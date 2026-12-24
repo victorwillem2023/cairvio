@@ -105,6 +105,15 @@ test('the hook files stay safe on the line after a folder that ends in a backsla
   for (const c of ['ls src\\\ncat .claude/settings.json', 'cd .claude\\\nls', 'ls src\\\nrm dist/a.js']) assert.equal(ownersOnly(c, { standalone: true }), null, c);
 });
 
+test('the hook files stay safe from a shell that stands in their folder', () => {
+  const at = (cwd) => (c) => ownersOnly(c, { standalone: true, cwd });
+  for (const cwd of ['/work/app/.claude', 'C:\\work\\app\\.claude', 'C:\\work\\app\\.claude\\']) {
+    for (const c of ['rm settings.json', 'echo {} > settings.json', 'cd .. && rm -rf .claude', 'cp /tmp/x.json ./settings.json']) assert.match(at(cwd)(c) ?? '', /\.claude\/settings\.json/, `${cwd}: ${c}`);
+    for (const c of ['ls', 'cat settings.json', 'rm notes.md', 'cd .. && rm -r dist']) assert.equal(at(cwd)(c), null, `${cwd}: ${c}`);
+  }
+  for (const c of ['rm settings.json', 'echo {} > settings.json']) assert.equal(at('/work/app/src')(c), null, c);
+});
+
 test('the hook files stay safe in a block, in PowerShell and in Bash', () => {
   for (const c of ['if ($?) { Remove-Item -Recurse .claude }', 'if ($?) {rm -r .claude}', 'if ($?) { cd .claude; rm settings.json }', 'if (Test-Path "a b") { Remove-Item .claude -Recurse }', 'if ($a) { ls } else { rm -r .claude }',
     'if true; then rm -rf .claude; fi', 'for f in a; do rm -rf .claude; done']) assert.match(ownersOnly(c, { standalone: true }) ?? '', /\.claude\/settings\.json/, c);

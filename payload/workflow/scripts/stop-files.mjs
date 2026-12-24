@@ -98,7 +98,7 @@ const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
  * The hook files a command reaches without naming one in full: it removes or moves the folder that holds them (`rm -rf .claude`),
  * copies one into that folder, or names one from inside it (`cd .claude && rm settings.json`).
  */
-function guardReachedAsRead(command) {
+function guardReachedAsRead(command, cwd = '') {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
@@ -126,6 +126,9 @@ function guardReachedAsRead(command) {
     const segs = path.split('/'), file = g.split('/');
     return (above ? segs.length <= file.length : segs.length === file.length) && segs.every((s, i) => new RegExp(`^${segRe(s)}$`, 'i').test(file[i]));
   };
+  // a shell that stands in one of those folders already: a name alone is enough there
+  const stands = from(cwd || '.');
+  if (cwd && all.some((g) => { for (let dir = posix.dirname(g); !/^(?:\.|\/|[a-z]:)$/.test(dir); dir = posix.dirname(dir)) if (same(stands, dir)) return true; return false; })) at = stands;
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
   for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) {
@@ -164,19 +167,20 @@ function guardReachedAsRead(command) {
   return [...found];
 }
 /** Read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell. */
-const guardReached = (command) => [...new Set([joined(command), command].flatMap(guardReachedAsRead))];
+const guardReached = (command, cwd) => [...new Set([joined(command), command].flatMap((c) => guardReachedAsRead(c, cwd)))];
 
 /**
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
- * signers or this script's note (the settings deny only the Edit and Write tools there). Its reason, or null.
+ * signers or this script's note (the settings deny only the Edit and Write tools there). `cwd`: where the shell stands.
+ * Its reason, or null.
  */
-export function ownersOnly(command, { standalone = false } = {}) {
+export function ownersOnly(command, { standalone = false, cwd = '' } = {}) {
   const c = String(command ?? '');
   // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
   const intoGuard = guardNamed(redirected.join(' '));
   const byName = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
-  const guards = byName.length ? byName : guardReached(c);
+  const guards = byName.length ? byName : guardReached(c, cwd);
   const ofPlugins = [homeGuards().at(-2), pluginFolder()];
   if (guards.length && guards.every((g) => ofPlugins.includes(g))) return `${guards.join(' and ')} ${guards.length === 1 ? 'is' : 'are'} the owner's: only they switch a plugin on or take one away, in the app under Settings, Plugins, or in their own terminal`;
   if (guards.length) {

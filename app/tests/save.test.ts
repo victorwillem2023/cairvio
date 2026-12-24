@@ -31,4 +31,5 @@ it('says so when a file stays held or something else is wrong, and leaves the ol
   expect(() => saveFile(file, 'new')).toThrow('held');
   expect(held.times).toBe(0);
   expect(readFileSync(file, 'utf8')).toBe('old');
+  expect(readdirSync(join(file, '..'))).toEqual(['x.json']);
 });

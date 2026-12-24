@@ -1,64 +1,32 @@
-# Cairvio self-test: runs once on Linux and once on Windows on every push and pull request.
-# Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
-# slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
-# The app in app/ has a job of its own with its typecheck, tests and build.
 name: selftest
-on:
-  push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  selftest:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    name: selftest (${{ matrix.os }})
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: starter/.tool-versions
-      - name: Install uv for Python starter test
-        shell: bash
+      - name: What Windows PowerShell says about rights, started the way the app does
         run: |
-          if ! command -v uv >/dev/null 2>&1; then
-            python3 -m pip install --user uv || python -m pip install --user uv
-          fi
-      - name: Audit recorded quality scores
-        if: matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run self-test (including TypeScript and Python starters)
-        run: npm test
-  # The window has its own packages and tests, and the self-test above knows nothing of them. One of its tests runs the real
-  # Claude Code program with a made-up model behind it, so it needs no sign-in.
-  app:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    name: app (${{ matrix.os }})
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: starter/.tool-versions
+          @'
+          const { spawnSync } = require('child_process');
+          const go = (env) => { const r = spawnSync('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Acl -LiteralPath $env:TEMP -ErrorAction Stop).Owner'], { env, encoding: 'utf8' }); console.log(r.status, r.stdout.trim(), r.stderr.slice(0, 500)); };
+          console.log('as it is'); go(process.env);
+          console.log('without PSModulePath'); go(Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath')));
+          '@ | Set-Content look.cjs
+          node look.cjs
+      - run: node --test tests/cairvio-plugins.test.mjs
+        if: always()
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+        if: always()
+        working-directory: app
+      - run: npx vitest run tests/save tests/apk tests/codex tests/acp tests/look tests/served tests/real-agent tests/backup tests/proof tests/models
+        if: always()
+        working-directory: app

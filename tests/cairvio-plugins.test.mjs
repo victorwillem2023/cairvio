@@ -2,10 +2,11 @@
 // exactly what they saw, and never touch the stop points or the gate.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { runtimeRoot } from '../src/project.mjs';
 import { MCP_SCHEMA, PLUGIN_SCHEMA, readPlugin, reach } from '../src/plugin-format.mjs';
 import { freeFolder, freeTools, isHere } from '../src/free-tools.mjs';
@@ -347,4 +348,22 @@ test('a program a free tool needs is found on the PATH or in its usual folder', 
   assert.equal(isHere({ places: ['%Apps%/Unity'] }, {}), false);
   assert.equal(isHere({ places: ['%Apps%/Un*'] }, { APPS: join(dir, 'apps') }), true);
   assert.equal(isHere({ places: ['%Apps%/UE_*'] }, { APPS: join(dir, 'apps') }), false);
+});
+
+test('a yes is kept when Windows holds the list of plugins for a moment, and nothing is left behind when it stays held', t => {
+  const { home, dir, ok, run, project, made, on, see } = place(t), a = project('a');
+  ok(a, 'plugin', 'add', made(plugin()));
+  const held = join(dir, 'held.mjs');
+  put(dir, { 'held.mjs': `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+const real = fs.renameSync; let left = Number(process.env.HELD);
+fs.renameSync = (from, to) => { if (String(to).endsWith('plugins.json') && left-- > 0) throw Object.assign(Error('held'), { code: 'EPERM' }); return real(from, to); };
+syncBuiltinESMExports();` });
+  const yes = times => run(a, ['plugin', 'on', 'mine', '--as', see(a).print], { HELD: String(times), NODE_OPTIONS: `--import ${pathToFileURL(held).href}` });
+  assert.notEqual(yes(99).status, 0);
+  assert.equal(see(a).state, 'off');
+  assert.deepEqual(readdirSync(home).filter(f => f.startsWith('plugins.json')), ['plugins.json']);
+  const r = yes(2);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(see(a).state, 'on');
+  assert.match(on(a), /mine/);
 });

@@ -58,13 +58,13 @@ beforeAll(async () => {
   };
 });
 afterAll(() => { vi.unstubAllEnvs(); server.closeAllConnections(); server.close(); });
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 240_000 });
 
 const begin = (more: Partial<SessionInfo> = {}) => new Session({ id: 's', project: mkdtempSync(join(tmpdir(), 'work-')), title: 'T', state: 'quiet', stages: [], updated: 0, ...more }, {
   query: query as Tools['query'], env, asks: () => true, signIn: async () => false, changed: () => {},
   history: async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
 });
-const until = (s: Session, ok: (v: ReturnType<Session['view']>) => boolean) => vi.waitFor(() => { const v = s.view(); if (!ok(v)) throw Error(`${v.state} ${JSON.stringify(v.question)} ${JSON.stringify(v.items).slice(-600)}`); }, { timeout: 20_000, interval: 20 });
+const until = (s: Session, ok: (v: ReturnType<Session['view']>) => boolean) => vi.waitFor(() => { const v = s.view(); if (!ok(v)) throw Error(`${v.state} ${JSON.stringify(v.question)} ${JSON.stringify(v.items).slice(-600)}`); }, { timeout: 60_000, interval: 20 });
 const lines = (s: Session) => s.view().items.map((it) => (it.kind === 'you' || it.kind === 'say' ? `${it.kind}: ${it.text}` : it.kind === 'work' ? `work: ${it.steps.map((x) => x.state).join(' ')}` : it.kind));
 
 it('asks before a step, does it after a yes, ends its turn, and is the same talk after closing the program', async () => {

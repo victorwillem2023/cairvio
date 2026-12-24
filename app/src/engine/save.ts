@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const TRIES = 5;
@@ -11,7 +11,11 @@ export function saveFile(file: string, content: string | Uint8Array): void {
   const next = `${file}.next`;
   for (let tries = 1; ; tries++) {
     try { writeFileSync(next, content); renameSync(next, file); return; } catch (e) {
-      if (tries === TRIES || !HELD.test((e as NodeJS.ErrnoException).code ?? '')) throw e;
+      if (tries === TRIES || !HELD.test((e as NodeJS.ErrnoException).code ?? '')) {
+        // in a project it would come along with the next commit
+        try { rmSync(next, { force: true }); } catch { /* what went wrong first counts */ }
+        throw e;
+      }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tries * 20);
     }
   }

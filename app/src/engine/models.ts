@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { renamed } from './rename';
+import { saveFile } from './save';
 import { FROM, modelFile, type Found, type From } from '../shared/found';
 import type { Scene } from '../shared/scene';
 
@@ -241,8 +242,7 @@ export class Models {
     else {
       try {
         all = await this.json(`${API}/assets?type=${THEIRS[what]}`) as Listed;
-        await mkdir(this.folder, { recursive: true });
-        await writeFile(file, JSON.stringify(all));
+        saveFile(file, JSON.stringify(all));
       } catch (e) { if (age === Infinity) throw e; all = await kept(); }
     }
     this.lists.set(what, { at: Date.now(), all });

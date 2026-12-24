@@ -1022,7 +1022,7 @@ describe('in the window', () => {
     const w = world(), { apk, app, phone } = window(w);
     expect(await apk.show(w.project)).toEqual({ ok: false, why: 'gone' });
     await apk.make(app);
-    await vi.waitFor(() => expect(apk.state(w.project).made).toBeTruthy(), { timeout: 15_000 });
+    await vi.waitFor(() => expect(apk.state(w.project)).toMatchObject({ busy: null, made: {} }), { timeout: 15_000 });
     expect(await apk.show(w.project)).toEqual({ ok: true });
     const first = apk.state(w.project).door!.url;
     expect(await apk.show(w.project)).toEqual({ ok: true });

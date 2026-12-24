@@ -298,10 +298,10 @@ describe('OpenCode', () => {
 
   it('is found in the path, and behind the script npm makes on Windows', () => {
     const dir = temp();
-    const plain = dir.replace(/^[a-z]:/i, '');
     expect(findOpenCode({ PATH: dir }, false)).toBeNull();
     writeFileSync(join(dir, 'opencode'), ''); chmodSync(join(dir, 'opencode'), 0o755);
-    expect(findOpenCode({ PATH: `/nowhere:${plain}` }, false)).toEqual({ command: join(plain, 'opencode'), args: [] });
+    // a drive's colon would split the path
+    if (process.platform !== 'win32') expect(findOpenCode({ PATH: `/nowhere:${dir}` }, false)).toEqual({ command: join(dir, 'opencode'), args: [] });
     const exe = join(dir, 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe');
     mkdirSync(join(exe, '..'), { recursive: true }); writeFileSync(exe, ''); writeFileSync(join(dir, 'opencode.cmd'), '');
     expect(findOpenCode({ Path: dir }, true)).toEqual({ command: exe, args: [] });

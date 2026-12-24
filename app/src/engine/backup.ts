@@ -58,7 +58,7 @@ async function keepOne(from: string, to: string, most: number, list = pagesIn) {
     await mkdir(to, { recursive: true });
     await copyFile(join(from, f), join(to, `${f}.next`));
     await utimes(join(to, `${f}.next`), a.atime, a.mtime);
-    await rename(join(to, `${f}.next`), join(to, f));
+    await renamed(join(to, `${f}.next`), join(to, f));
   } catch { failed++; }
   if (failed) throw Error(`${failed} could not be copied.`);
   // of those that are gone there, the newest stay
@@ -153,7 +153,7 @@ async function grow(from: string, to: string) {
   if (b && b.size >= a.size) return;
   await mkdir(dirname(to), { recursive: true });
   await copyFile(from, `${to}.next`);
-  await rename(`${to}.next`, to);
+  await renamed(`${to}.next`, to);
 }
 
 const nameAt = (at: number) => { const d = new Date(at), two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.${two(d.getSeconds())}`; };

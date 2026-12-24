@@ -12,6 +12,7 @@ import { EARLY, Family, stopped, stoppedNow, watch, type Known } from './apk-fam
 import { onPath, ownNode } from './computer';
 import { mask } from './phone-log';
 import { renamed } from './rename';
+import { saveFile } from './save';
 
 // Makes an app file for Android (an APK) from an Expo app. Everything happens in a copy with a short path outside the project, so the
 // project's own folder never changes. What the project brings runs in that copy only; the key never goes there: the file is signed afterwards.
@@ -425,17 +426,17 @@ async function build(o: Making): Promise<ApkMade> {
   const { project, root, part, builds, tools, keys, crew, signal, tell } = o;
   const place = placeOf(o), copy = copyOf(builds, project), folder = join(copy, part), android = join(folder, 'android'), app = join(android, 'app');
   const noted = `${copy}.json`, done: Done = (() => { try { return JSON.parse(readFileSync(noted, 'utf8')) as Done; } catch { return {}; } })();
-  const note = async (change: Partial<Done>) => { Object.assign(done, change); await writeFile(`${noted}.next`, JSON.stringify(done)); await rename(`${noted}.next`, noted); };
+  const note = (change: Partial<Done>) => { Object.assign(done, change); saveFile(noted, JSON.stringify(done)); };
 
   tell('Copying your app');
   const own = existsSync(join(root, part, 'android'));
   const kind = own ? 'own' as const : 'made' as const, generated = [part, 'android'].filter(Boolean).join('/').replaceAll('\\', '/');
-  if (done.android && done.android !== kind) { const was = done; await drop(android); await note({ ...was, android: kind, ready: undefined }); }
+  if (done.android && done.android !== kind) { const was = done; await drop(android); note({ ...was, android: kind, ready: undefined }); }
   // the room a build takes was looked at before, without what this project brings
   const needs = roomFor(builds, place) + await growth(root, copy, { part, signal }) / GB, has = await (o.free ?? freeAt)(builds) / GB;
   if (has < needs) throw new Broke(`There is too little room on your disk. This app needs about ${Math.ceil(needs)} GB, and ${has.toFixed(1)} GB is free. Make some room, then try again.`, '');
   const { files, left } = await mirror(root, copy, { signal, part, sure: done.from === root, keep: (rel) => !own && rel === generated });
-  await note({ from: root, android: kind });
+  note({ from: root, android: kind });
   if (!existsSync(join(folder, 'package.json'))) throw new Broke('There is no app here to make a file of.', '');
 
   const node = o.programs ? null : ownNode();
@@ -443,7 +444,7 @@ async function build(o: Making): Promise<ApkMade> {
   const env = surroundings(o.env, tools, builds, node ?? first.node[0]);
   const temp = env.TEMP!, envKey = await hashOf(copy, files.filter((f) => /(?:^|\/)\.env(?:\.[^/]*)?$/.test(f)));
   // what the packer remembers of a file doesn't say which settings it read
-  if (done.env !== envKey) { await drop(temp); await note({ env: envKey }); }
+  if (done.env !== envKey) { await drop(temp); note({ env: envKey }); }
   await mkdir(temp, { recursive: true });
   for (const at of [env.GRADLE_USER_HOME!, env.ANDROID_USER_HOME!]) await mkdir(at, { recursive: true });
   await writeFile(join(env.GRADLE_USER_HOME!, 'gradle.properties'), settings(tools), 'utf8');
@@ -454,10 +455,10 @@ async function build(o: Making): Promise<ApkMade> {
   const packages = await hashOf(copy, packs, engine.said.trim());
   if (done.packages !== packages || !packageIn('expo', folder, copy)) {
     tell('Getting the packages of your app');
-    await note({ packages: undefined, ready: undefined });
+    note({ packages: undefined, ready: undefined });
     const at = join(copy, lock ?? part), r = await crew.run(first.npm, [lock === undefined ? 'install' : 'ci', '--no-audit', '--no-fund'], { cwd: at, env, signal });
     if (r.code) throw broke('getting the packages of your app', r.said, copy);
-    await note({ packages });
+    note({ packages });
   }
 
   const need = needOf(copy, part);
@@ -474,11 +475,11 @@ async function build(o: Making): Promise<ApkMade> {
     const ready = await hashOf(copy, counts, packages);
     if (done.ready !== ready || !existsSync(join(app, 'build.gradle'))) {
       tell('Getting the Android part ready');
-      await note({ ready: undefined });
+      note({ ready: undefined });
       await drop(android);
       const r = await crew.run(use.node, [join(packageIn('expo', folder, copy)!, 'bin', 'cli'), 'prebuild', '--platform', 'android', '--no-install'], { cwd: folder, env, signal });
       if (r.code || !existsSync(join(app, 'build.gradle'))) throw broke('getting the Android part of your app ready', r.said, copy);
-      await note({ ready });
+      note({ ready });
     }
   }
   const late = needOf(copy, part)!, more = missingIn(tools, late);
@@ -500,16 +501,16 @@ async function build(o: Making): Promise<ApkMade> {
     }).then((r) => ({ ...r, tasks: n }));
   };
   const cut = done.cut;
-  await note({ cut: true });
+  note({ cut: true });
   let r = await gradle();
   if (r.code && cut) {
     // the one before was stopped halfway, and what it left can be the reason
     for (const at of [join(android, 'build'), join(app, 'build'), join(app, '.cxx'), join(android, '.gradle')]) await drop(at);
     r = await gradle();
   }
-  await note({ cut: false });
+  note({ cut: false });
   if (r.code) throw broke('building your app', r.said, copy);
-  await note({ tasks: r.tasks });
+  note({ tasks: r.tasks });
 
   tell('Signing your app');
   const found = await builtIn(join(app, 'build', 'outputs', 'apk')), out = fileOf(builds, place), next = `${out}.next`;

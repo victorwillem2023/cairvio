@@ -1,6 +1,8 @@
 :root {
   --bg: #0e0e10; --side: #141416; --card: #18181b; --hover: #222226; --line: #29292e; --edge: #3b3b42;
   --text: #ececee; --soft: #b0b0b8; --dim: #8e8e98; --amber: #e5ae52; --green: #4fc28c; --red: #f27f76; --blue: #7ab0ff;
+  /* the logo's own, from left to right along its edge: for all that moves while something loads or works */
+  --teal: #45d3bf; --sage: #7fa596; --sand: #d9964a; --rim: linear-gradient(90deg, var(--teal) 20%, var(--sage) 52%, var(--sand));
   /* the corners: of a card, and of what stands in one */
   --r: 11px; --in: 8px;
   color-scheme: dark;
@@ -19,7 +21,7 @@ svg { flex: none; display: block; }
 ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { min-height: 36px; border: 3px solid transparent; border-radius: 99px; background: rgb(255 255 255 / 10%) content-box; } :hover::-webkit-scrollbar-thumb { background-color: rgb(255 255 255 / 18%); } ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgb(255 255 255 / 38%); }
 pre, code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
-.soft { color: var(--soft); } .dim { color: var(--dim); } .amber { color: var(--amber); } .green { color: var(--green); } .red { color: var(--red); } .blue { color: var(--blue); }
+.soft { color: var(--soft); } .dim { color: var(--dim); } .amber { color: var(--amber); } .green { color: var(--green); } .red { color: var(--red); } .blue { color: var(--blue); } .teal { color: var(--teal); }
 
 .shell { display: flex; height: 100%; }
 /* The top row is also the bar of the window: it moves with it, and whatever stands at its right end leaves room for the window's buttons. */
@@ -55,7 +57,7 @@ pre, code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; fon
 .name small { display: block; font-size: 12px; color: var(--dim); }
 .name small.amber { color: var(--amber); }
 .dot { flex: none; width: 7px; height: 7px; margin: 6px 4px 0; border-radius: 50%; background: #5f5f69; }
-.spin { flex: none; width: 14px; height: 14px; border: 2px solid #2c4468; border-top-color: var(--blue); border-radius: 50%; animation: spin 900ms linear infinite; }
+.spin { display: inline-block; flex: none; width: 14px; height: 14px; vertical-align: -2px; border-radius: 50%; background: conic-gradient(rgb(69 211 191 / 12%) 8%, var(--teal) 48%, var(--sage) 70%, var(--sand) 97%, transparent); mask: radial-gradient(closest-side, transparent calc(100% - 2.6px), #000 calc(100% - 2px)); animation: spin 900ms linear infinite; }
 
 /* A page with the box under it; without the box it is as if this isn't there. */
 .place { flex: 1; min-width: 0; display: flex; flex-direction: column; } .place > main.main { min-height: 0; } .place.bare { display: contents; }
@@ -146,15 +148,15 @@ progress::-webkit-progress-bar { background: #29292e; } progress::-webkit-progre
 .stage details { width: 100%; color: var(--soft); }
 .thinking { display: flex; align-items: center; gap: 10px; }
 /* the stones of Cairvio, laid one by one, and a light that passes over the words */
-.thinking .spin { position: relative; width: 20px; height: 18px; border: 0; border-radius: 0; animation: none; background: radial-gradient(closest-side, var(--blue) 92%, transparent) 50% 100% / 18px 7px no-repeat; }
-.thinking .spin::before, .thinking .spin::after { content: ''; position: absolute; left: 50%; border-radius: 50%; background: var(--blue); animation: stone 2.4s ease-out infinite; }
+.thinking .spin { position: relative; width: 18px; height: 7px; margin: 11px 1px 0; animation: none; background: var(--rim); mask: none; }
+.thinking .spin::before, .thinking .spin::after { content: ''; position: absolute; left: 50%; border-radius: 50%; background: var(--rim); animation: stone 2.4s ease-out infinite; }
 .thinking .spin::before { bottom: 7px; width: 13px; height: 5.5px; margin-left: -6.5px; opacity: .8; } .thinking .spin::after { bottom: 12.5px; width: 8px; height: 4.5px; margin-left: -4px; opacity: .65; animation-name: stone-top; }
 @keyframes stone { 0% { opacity: 0; transform: translateY(-9px); } 16%, 86% { opacity: .8; transform: none; } 100% { opacity: 0; transform: none; } }
 @keyframes stone-top { 0%, 20% { opacity: 0; transform: translateY(-9px); } 38%, 86% { opacity: .65; transform: none; } 100% { opacity: 0; transform: none; } }
-.thinking.soft:has(> .spin) { color: transparent; background: linear-gradient(100deg, var(--soft) 42%, #fff 50%, var(--soft) 58%) 100% 0 / 300% 100% text; animation: pass 2.6s linear infinite; }
+.thinking.soft:has(> .spin) { color: transparent; background: linear-gradient(100deg, var(--soft) 40%, var(--teal) 47%, var(--sand) 53%, var(--soft) 60%) 100% 0 / 300% 100% text; animation: pass 2.6s linear infinite; }
 .thinking.soft button { color: var(--text); }
 @keyframes pass { to { background-position: 0 0; } }
-.sketching { display: block; width: min(60%, 190px); height: auto; fill: none; stroke: var(--blue); stroke-width: 2; stroke-linecap: round; opacity: .75; } .sketching * { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: sketch 4.2s ease-in-out infinite; }
+.sketching { display: block; width: min(60%, 190px); height: auto; fill: none; stroke: var(--teal); stroke-width: 2; stroke-linecap: round; opacity: .8; } .sketching :nth-child(3n + 2) { stroke: var(--sage); } .sketching :nth-child(3n) { stroke: var(--sand); } .sketching * { stroke-dasharray: 1 1; stroke-dashoffset: 1; animation: sketch 4.2s ease-in-out infinite; }
 .sketching :nth-child(2) { animation-delay: 300ms; } .sketching :nth-child(3) { animation-delay: 600ms; } .sketching :nth-child(4) { animation-delay: 900ms; } .sketching :nth-child(5) { animation-delay: 1200ms; } .sketching :nth-child(6) { animation-delay: 1500ms; }
 @keyframes sketch { 0% { stroke-dashoffset: 1; opacity: 1; } 30%, 60% { stroke-dashoffset: 0; opacity: 1; } 78%, 100% { stroke-dashoffset: 0; opacity: 0; } }
 .work { border: 1px solid transparent; border-radius: var(--r); overflow: hidden; color: var(--soft); } .work:has(> [aria-expanded='true']) { border-color: var(--line); background: var(--card); }
@@ -265,6 +267,8 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .button[aria-pressed='true'] { border-color: var(--blue); background: #142033; }
 .button.main { border-color: transparent; background: #ececee; color: #111113; }
 .button.main:hover:enabled { background: #fff; }
+/* a light ground asks for a darker ring */
+.button.main .spin, .onphone .code .spin { filter: brightness(.6); }
 .button.quiet { background: transparent; color: var(--soft); }
 .composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); }
 .composer:focus-within { border-color: #5a5a66; }
@@ -329,7 +333,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .versions .waiting { display: grid; place-items: center; border: 1px dashed var(--edge); border-radius: var(--r); }
 .words strong { display: block; font-size: 14px; font-weight: 600; } .versions .words { display: flex; flex-direction: column; gap: 2px; }
 .desk { flex: 1; min-height: 0; display: flex; } .canvas { min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.page { position: relative; flex: none; overflow: clip; border-radius: var(--r); box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgb(0 0 0 / 40%); } .page.changing:not(.sun)::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 26%) 50%, transparent 65%); transform: translateX(-100%); animation: over 2s ease-in-out infinite; pointer-events: none; } @keyframes over { to { transform: translateX(100%); } } .page.phone { border-radius: 22px; box-shadow: 0 0 0 5px #26262b, 0 18px 50px rgb(0 0 0 / 40%); }
+.page { position: relative; flex: none; overflow: clip; border-radius: var(--r); box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgb(0 0 0 / 40%); } .page.changing:not(.sun)::after { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(100deg, transparent 35%, rgb(69 211 191 / 24%) 47%, rgb(217 150 74 / 24%) 53%, transparent 65%); transform: translateX(-100%); animation: over 2s ease-in-out infinite; pointer-events: none; } @keyframes over { to { transform: translateX(100%); } } .page.phone { border-radius: 22px; box-shadow: 0 0 0 5px #26262b, 0 18px 50px rgb(0 0 0 / 40%); }
 .side-of { flex: 0 0 264px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px; border-left: 1px solid var(--line); } .side-of .words { display: flex; flex-direction: column; gap: 8px; }
 .part-of { display: flex; flex-direction: column; gap: 10px; } .part-of h2 { display: flex; align-items: center; font-size: 14px; font-weight: 600; } .part-of h3 { margin: 8px 0 0; font-size: 12px; font-weight: 500; color: var(--dim); }
 .part-of textarea, .part-of input { width: 100%; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); resize: vertical; } .part-of .choices .button { flex: 1; padding: 0 8px; } .part-of .more { margin: 0; align-self: flex-start; }

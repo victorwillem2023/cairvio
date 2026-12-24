@@ -56,7 +56,7 @@ export function Studio({ project, first = null, kind = null, onSession, onBack }
             <ul>{all.map((d) => (
               <li key={d.id}><button className="tile" onClick={() => setOpenId(d.id)}>
                 <span className="face">{d.rounds.at(-1)?.versions[0] ? <Sheet d={d} v={d.rounds.at(-1)!.versions[0]!} /> : d.state === 'drawing' ? <Sketching /> : <Icon name="studio" size={26} />}</span>
-                <span className="name">{d.name}{d.state === 'drawing' ? <small className="blue">Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
+                <span className="name">{d.name}{d.state === 'drawing' ? <small>Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
               </button></li>
             ))}</ul>
           </section>

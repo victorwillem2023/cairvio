@@ -27,7 +27,7 @@ export function Concepts({ d, picked, onOpen }: { d: Drawing; picked: string | u
   const shown = picked ? round?.versions.filter((v) => v.id === picked) ?? [] : round?.versions ?? [];
   return (
     <li className="report concepts">
-      <div className="head"><span className="name">{picked ? 'How it will look' : 'Three ways it can look'}</span>{drawing ? <span className="blue mark"><span className="spin" />{d.doing ?? 'Starting'}</span> : picked ? <span className="green mark"><Icon name="ok" size={14} />You picked it</span> : shown.length > 0 && <span className="amber mark">Open one to pick it</span>}</div>
+      <div className="head"><span className="name">{picked ? 'How it will look' : 'Three ways it can look'}</span>{drawing ? <span className="teal mark"><span className="spin" />{d.doing ?? 'Starting'}</span> : picked ? <span className="green mark"><Icon name="ok" size={14} />You picked it</span> : shown.length > 0 && <span className="amber mark">Open one to pick it</span>}</div>
       <ul className={picked ? 'one' : ''}>
         {shown.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong>{!picked && changesOf(d, v.id).length > 0 && <span className="blue">Changed: {changesOf(d, v.id).at(-1)!.asked}. Open it to pick that one.</span>}<span className="soft">{v.idea}</span></span></button></li>)}
         {!picked && drawing && round?.three && round === d.rounds.at(-1) && Array.from({ length: Math.max(0, 3 - shown.length) }, (_, i) => <li key={`w${i}`} className="waiting"><Sketching /></li>)}

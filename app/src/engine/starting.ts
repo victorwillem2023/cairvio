@@ -319,17 +319,18 @@ export class Starts {
   private readonly weighing = new Map<string, string>();
   /** Something it depends on changed. What the person chose stays, unless it no longer fits. */
   private reweigh(id: string) {
-    const s = this.get(id), big = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [];
+    const s = this.get(id);
     this.weighing.delete(id);
     if (!nextQuestion(s)) this.look(id);
-    else if (s.weighed) this.set(id, { weighed: { big, small: [] } });
+    else if (s.weighed) this.set(id, { weighed: { big: s.weighed.big, small: [] } });
   }
   /** When what it found can't be saved, the start goes on without it. */
   private look(id: string) { void this.weigh(id).catch(() => { try { this.unweighed(id); } catch { /* it can't be saved either; what the person sees is right */ } }); }
   private async weigh(id: string) {
     const s = this.get(id), kept = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [], mine = randomUUID();
     this.weighing.set(id, mine);
-    this.set(id, { weighed: { big: kept, small: [], busy: true } });
+    // an open one stays until this look has an answer: without one, it still has to be asked
+    this.set(id, { weighed: { big: s.weighed?.big ?? [], small: [], busy: true } });
     const madeAs = isGodotIdea(s.words) ? 'a game in Godot' : 'an app with web technology, in TypeScript';
     const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
     const now = this.all.find((x) => x.id === id);
@@ -340,7 +341,8 @@ export class Starts {
     const gone = kept.filter((_, i) => found.gone.includes(i + 1));
     for (const b of gone) this.did(id, { kind: 'unfit', about: b.about, text: '', was: choseOf(b) });
     const named = (all: BigChoice[], b: BigChoice) => all.some((x) => x.about.toLowerCase() === b.about.toLowerCase());
-    const left = old.filter((b) => !gone.some((g) => g.id === b.id)), fresh = found.big.filter((b) => !named(left, b));
+    // one the person took back while it looked was named as chosen, so it wasn't asked anew
+    const left = old.filter((b) => (b.picked !== undefined || kept.some((k) => k.id === b.id)) && !gone.some((g) => g.id === b.id)), fresh = found.big.filter((b) => !named(left, b));
     // one that isn't asked anew is asked as it was, with the way that no longer fits last and no longer advised
     const open = gone.map((b): BigChoice => fresh.find((f) => named([b], f)) ?? { id: b.id, about: b.about, ask: b.ask, why: b.why, again: b.again, undo: b.undo, because: b.ways[0]!.label === choseOf(b) ? '' : b.because, ways: [...b.ways.filter((w) => w.label !== choseOf(b)), ...b.ways.filter((w) => w.label === choseOf(b))] });
     const more = fresh.filter((f) => !named(open, f)).slice(0, Math.max(0, MOST - left.length - open.length));

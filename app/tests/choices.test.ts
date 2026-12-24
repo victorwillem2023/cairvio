@@ -184,6 +184,52 @@ test('what no longer fits is really asked again, and there are never more than t
   expect(all.get(id).weighed!.big.map((b) => b.about)).toEqual(['A', 'b', 'C']);
 });
 
+test('an open choice is still asked when the second look fails, is skipped or was closed halfway', async () => {
+  let next: () => Promise<ReturnType<typeof toFound>> = async () => toFound({ big: [raw('A', 'First', 'Second'), raw('B', 'One', 'Two')] });
+  const { all, id, answer, dir, file, tools } = begun(() => next());
+  await vi.waitFor(() => expect(all.get(id).brief).toBeDefined());
+  answer();
+  await settled(() => all.get(id));
+  all.choose(id, all.get(id).weighed!.big[1]!.id, 'One');
+  const open = async (s: Starts) => { expect(s.get(id).weighed!.big.map((b) => [b.about, b.picked])).toEqual([['A', undefined], ['B', 'One']]); expect(nextBig(s.get(id))!.about).toBe('A'); await expect(s.make(id, 'Dinners', dir)).rejects.toThrow('big choice first'); };
+  next = async () => { throw Error('offline'); };
+  all.brief(id, { ...all.get(id).brief!, not: 'Never use the internet' });
+  await settled(() => all.get(id));
+  await open(all);
+  // an answer taken back and given again is a second look too
+  all.answer(id, 'who', null);
+  all.answer(id, 'who', 'me');
+  await settled(() => all.get(id));
+  await open(all);
+  next = () => new Promise(() => undefined);
+  await all.say(id, 'also dark');
+  expect(isWeighing(all.get(id))).toBe(true);
+  const again = new Starts(file, tools);
+  expect(isWeighing(again.get(id))).toBe(true);
+  again.unweighed(id);
+  await open(again);
+  // one that was opened again because it no longer fits stays too
+  next = async () => toFound({ big: [], gone: [1] });
+  await again.say(id, 'more people');
+  await settled(() => again.get(id));
+  next = async () => { throw Error('offline'); };
+  await again.say(id, 'and more');
+  await settled(() => again.get(id));
+  expect(nextBig(again.get(id))!.about).toBe('B');
+  // a look that worked says what is open now
+  next = async () => toFound({ big: [raw('C', 'x', 'y')] });
+  await again.say(id, 'and dark');
+  await settled(() => again.get(id));
+  expect(again.get(id).weighed!.big.map((b) => b.about)).toEqual(['C']);
+  // and one that is taken back while it looks is still asked
+  again.choose(id, again.get(id).weighed!.big[0]!.id, 'x');
+  next = async () => toFound({});
+  await again.say(id, 'and quiet');
+  again.choose(id, again.get(id).weighed!.big[0]!.id, null);
+  await settled(() => again.get(id));
+  expect(nextBig(again.get(id))!.about).toBe('C');
+});
+
 test('a start that can’t be saved doesn’t keep looking, and an answer while it is made is refused', async () => {
   const seen: Start[][] = [];
   const { all, id, answer, dir, tools } = begun(async () => { rmSync(dir, { recursive: true }); writeFileSync(dir, ''); return toFound({ big: [raw('A', 'First', 'Second')] }); });

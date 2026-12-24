@@ -80,7 +80,7 @@
     "app/src/main/beside.ts:handleBeside": 116,
     "app/src/main/bin.ts:handleBin": 123,
     "app/src/main/brand.ts:handleBrand": 87,
-    "app/src/main/chatcards.ts:handleChatCards": 80,
+    "app/src/main/chatcards.ts:handleChatCards": 91,
     "app/src/main/copy.ts:act": 68,
     "app/src/main/drive.ts:drive": 99,
     "app/src/main/fitting.ts:handleFitting": 81,
@@ -115,8 +115,8 @@
     "app/src/renderer/ProjectPage.tsx:ProjectPage": 88,
     "app/src/renderer/Reel.tsx:Timeline": 136,
     "app/src/renderer/Reel.tsx:Tracks": 78,
-    "app/src/renderer/Session.tsx:Session": 177,
-    "app/src/renderer/Sidebar.tsx:Sidebar": 65,
+    "app/src/renderer/Session.tsx:Session": 185,
+    "app/src/renderer/Sidebar.tsx:Sidebar": 66,
     "app/src/renderer/Stage.tsx:Stage": 72,
     "app/src/renderer/Start.tsx:Start": 135,
     "app/src/renderer/Storm.tsx:Storm": 298,
@@ -237,6 +237,7 @@
     "The version after 6.7.0: thirty-seven parts made next to each other were joined; the split of session.ts is in it",
     "Godot saves the level by itself and Cairvio steps aside: twenty lines in the place that already talks with Godot",
     "Godot tells what the person took back: it stands beside what puts things in",
-    "the window decides when a finished folder is let go and what ends at closing; the work itself is in finished.ts and ending.ts"
+    "the window decides when a finished folder is let go and what ends at closing; the work itself is in finished.ts and ending.ts",
+    "Starting a card that was asked for hangs on the places that hold the talks and the open games; the rest stands in followup.ts, barcards.ts and swap.ts"
   ]
 }

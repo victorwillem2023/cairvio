@@ -71,9 +71,9 @@ it('offers one thing at a time after the commit, and what the person asked for g
   expect(quietOf({}, [], false, 'Combo meter')).toEqual(['An idea for this game: Combo meter']);
 });
 
-it('names the next card also while an idea for Cairvio has no answer, and nothing else then', () => {
+it('offers what they chose to keep, and then the next card, also while an idea for Cairvio has no answer', () => {
   const view = { state: 'quiet', stages: ['commit'], wanted: { id: 'w', name: 'Route poster' } } as unknown as Parameters<typeof offerNow>[0];
   expect(offerNow(view, { next: true })).toBe('next');
   expect(offerNow(view, {})).toBeNull();
-  expect(offerNow(view, { keep: true })).toBeNull();
+  expect(offerNow(view, { keep: true, next: true })).toBe('keep');
 });

@@ -54,7 +54,7 @@ export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard 
  */
 export function offerNow(view: SessionView, { keep = false, next = false }: { keep?: boolean; next?: boolean }): 'keep' | 'next' | 'idea' | 'rest' | null {
   if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || view.chatCards?.some((c) => !c.choice && !c.idea)) return null;
-  if (keep && !(view.wanted && !view.wanted.choice)) return 'keep';
+  if (keep) return 'keep';
   // the agent still asks something, so the rest can wait
   if (view.question || view.spike?.note) return null;
   // an idea for Cairvio stands there folded until it gets an answer, and going on doesn't have to wait for that

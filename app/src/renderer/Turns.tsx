@@ -19,7 +19,7 @@ export function Turns() {
     <li key={t.id}>
       {t.state === 'busy' ? <span className="spin" role="img" aria-label="Busy" /> : <span className="dim"><Icon name="clock" size={15} /></span>}
       <span className="name" title={t.what}>{t.what}<small>{t.where} · {t.state === 'busy' ? `for ${lasted(Date.now() - t.since)}` : t.state === 'you' ? 'starts when you’re away' : 'waits its turn'}</small></span>
-      {t.state === 'you' && <button className="button small" disabled={gone.includes(t.id)} title="It opens windows on your screen" onClick={() => { setGone([...gone, t.id]); void window.cairvio.turns.go(t.id); }}>Start now</button>}
+      {t.state === 'you' && <button className="button small" disabled={gone.includes(t.id)} title="It opens windows on your screen" onClick={() => { setGone((g) => [...g, t.id]); window.cairvio.turns.go(t.id).catch(() => setGone((g) => g.filter((x) => x !== t.id))); }}>Start now</button>}
     </li>
   );
   return (

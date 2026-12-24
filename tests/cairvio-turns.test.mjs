@@ -1,12 +1,13 @@
 // The queue for this computer (payload/workflow/tools/lib/turns.mjs, `cairvio turn`): one at a time, and nobody waits for a holder that is gone.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inLine, inTurn, lineOf, takeTurn } from '../payload/workflow/tools/lib/turns.mjs';
+import { cmdWord, windowsCommand } from '../payload/workflow/tools/lib/wincmd.mjs';
 
 const bin = fileURLToPath(new URL('../bin/cairvio.mjs', import.meta.url));
 const top = mkdtempSync(join(tmpdir(), 'cairvio-turns-'));
@@ -18,7 +19,7 @@ const stamp = (ms) => String(ms).padStart(14, '0');
 /** Someone else's ticket. With `held` it has the lane. */
 const other = (dir, { pid = process.ppid, at = Date.now() - 60_000, held, ...more } = {}) => {
   const id = `${stamp(at)}-${pid}`;
-  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ pid, lanes: ['work'], what: 'Tests', folder: '/x/trailsmith', since: at, ...(held ? { started: at } : { beats: true }), ...more }));
+  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ pid, lanes: ['work'], what: 'Tests', folder: '/x/trailsmith', since: at, ...(held ? { started: at } : {}), ...more }));
   if (held) writeFileSync(join(dir, `held-${held}.json`), JSON.stringify({ id }));
   return id;
 };
@@ -59,37 +60,100 @@ test('a holder that was killed is passed over at once, and what it left is clear
 
 test('a holder whose number went to another program gives no sign of life, and is passed over', () => {
   const { dir } = place();
-  other(dir, { held: 'work', beats: true });
+  other(dir, { held: 'work' });
   const mine = takeTurn({ ...quick, waitMs: 5000, lanes: ['work'], dir });
   assert.ok(mine?.id);
   mine.free();
 });
 
 test('after the computer slept a holder isn’t late: only looks without a sign count', () => {
-  const { dir } = place(), id = other(dir, { held: 'work', beats: true, at: Date.now() - 9 * 3_600_000 });
+  const { dir } = place(), id = other(dir, { held: 'work', at: Date.now() - 9 * 3_600_000 });
   utimesSync(join(dir, `${id}.json`), new Date(0), new Date(0));
   assert.equal(takeTurn({ ...quick, lanes: ['work'], dir }), null);
   assert.equal(JSON.parse(readFileSync(join(dir, 'held-work.json'), 'utf8')).id, id);
 });
 
-test('one that promised no sign, like a gate, keeps its turn for two hours at most', () => {
-  const { dir } = place();
-  other(dir, { held: 'work', at: Date.now() - 3_600_000 });
-  assert.equal(takeTurn({ ...quick, waitMs: 700, lanes: ['work'], dir }), null, 'more looks than a silent one gets');
-  const late = place();
-  other(late.dir, { held: 'work', at: Date.now() - 3 * 3_600_000 });
-  assert.ok(takeTurn({ ...quick, lanes: ['work'], dir: late.dir })?.id);
+test('who works while its program waits, like a gate, still gives signs of life', () => {
+  const { dir } = place(), mine = takeTurn({ ...quick, lanes: ['work'], dir }), file = join(dir, `${mine.id}.json`);
+  utimesSync(file, new Date(0), new Date(0));
+  spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 11500)']);
+  assert.ok(statSync(file).mtimeMs > 0);
+  mine.free();
+});
+
+test('a ticket that can’t be read for a moment is still there', () => {
+  // a folder in its place refuses to be read, as Windows does with a file that is shut
+  const { dir } = place(), id = `${stamp(Date.now() - 1000)}-${process.ppid}`;
+  mkdirSync(join(dir, `${id}.json`));
+  writeFileSync(join(dir, 'held-work.json'), JSON.stringify({ id }));
+  assert.equal(takeTurn({ ...quick, lanes: ['work'], dir }), null);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'held-work.json'), 'utf8')).id, id);
+  assert.deepEqual(inLine(dir), []);
+});
+
+test('a lane is only cleared when its holder is gone, whatever the line said', () => {
+  const { dir } = place(), id = other(dir, { held: 'work' });
+  // the holder isn't in line for this lane, as when the line was read before it came
+  writeFileSync(join(dir, `${id}.json`), JSON.stringify({ pid: process.ppid, lanes: [], what: 'Tests', folder: '/x', since: 1, started: 1 }));
+  assert.equal(takeTurn({ ...quick, lanes: ['work'], dir }), null);
+  rmSync(join(dir, `${id}.json`));
+  const mine = takeTurn({ ...quick, lanes: ['work'], dir });
+  assert.ok(mine?.id);
+  mine.free();
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('inside a turn only what that turn has is free, and nobody waits for each other forever', () => {
+  const { dir } = place(), was = process.env.CAIRVIO_TURN;
+  try {
+    const screen = takeTurn({ ...quick, lanes: ['screen'], dir });
+    process.env.CAIRVIO_TURN = screen.id;
+    assert.equal(takeTurn({ ...quick, lanes: ['screen'], dir }).id, null);
+    other(dir, { lanes: ['screen', 'work'] }); // it waits for the screen, so the turn inside may not wait for it
+    const work = takeTurn({ ...quick, lanes: ['work'], dir });
+    assert.ok(work?.id);
+    process.env.CAIRVIO_TURN = work.id;
+    assert.equal(takeTurn({ ...quick, lanes: ['screen', 'work'], dir }).id, null, 'it knows what is around it');
+    work.free(); screen.free();
+    delete process.env.CAIRVIO_TURN;
+    const b = place(), only = takeTurn({ ...quick, lanes: ['work'], dir: b.dir });
+    process.env.CAIRVIO_TURN = only.id;
+    assert.throws(() => takeTurn({ ...quick, lanes: ['screen'], dir: b.dir }), /--all/);
+    writeFileSync(join(b.dir, `person-${process.ppid}.json`), JSON.stringify({ away: false }));
+    assert.equal(takeTurn({ ...quick, lanes: ['work'], quiet: true, dir: b.dir }), null, 'quiet work also waits for the person there');
+    only.free();
+  } finally { if (was === undefined) delete process.env.CAIRVIO_TURN; else process.env.CAIRVIO_TURN = was; }
+});
+
+test('Windows gets every word as it was written', () => {
+  const env = { PATH: '/bin', PATHEXT: '.EXE;.CMD' }, has = (...files) => (f) => files.includes(f.replaceAll('\\', '/'));
+  assert.deepEqual(windowsCommand(['node', 'a b.js'], { env, there: has('/bin/node.exe') }), [join('/bin', 'node.exe'), ['a b.js'], {}]);
+  const [file, args, more] = windowsCommand(['npm', 'run', 'test', '50% & more'], { env, there: has('/bin/npm.cmd') });
+  assert.deepEqual([file, args.slice(0, 3), more], ['cmd.exe', ['/d', '/s', '/c'], { windowsVerbatimArguments: true }]);
+  assert.equal(args[3], `"${join('/bin', 'npm.cmd')} run test ^"50^%^ ^&^ more^""`);
+  assert.match(windowsCommand(['node_modules/.bin/vitest', 'a b'], { env, cwd: '/x', there: has('/x/node_modules/.bin/vitest.cmd') })[1][3], /vitest\.cmd \^\^\^"a\^\^\^ b/);
+  assert.deepEqual(['Release', 'C:\\my dir\\', 'say "hi"'].map((w) => cmdWord(w)), ['Release', '^"C:\\my^ dir\\\\^"', '^"say^ \\^"hi\\^"^"']);
 });
 
 test('quiet work waits for the person, holds nobody up meanwhile, and goes when they let it or the window is gone', () => {
-  const { dir } = place(), person = (p) => writeFileSync(join(dir, 'person.json'), JSON.stringify(p));
-  person({ pid: process.ppid, away: false });
+  const { dir } = place(), person = (pid, away) => writeFileSync(join(dir, `person-${pid}.json`), JSON.stringify({ away }));
+  person(process.ppid, false);
   assert.equal(takeTurn({ ...quick, quiet: true, lanes: ['screen'], dir }), null);
   other(dir, { lanes: ['screen'], waitsForYou: true });
   const loud = takeTurn({ ...quick, lanes: ['screen'], dir });
   assert.ok(loud?.id, 'work that isn’t quiet goes past it');
   loud.free();
-  for (const p of [{ pid: process.ppid, away: true }, { pid: 0, away: false }]) { person(p); const t = takeTurn({ ...quick, quiet: true, lanes: ['screen'], dir: dir }); assert.ok(t?.id); t.free(); }
+  person(process.pid, true);
+  assert.equal(takeTurn({ ...quick, quiet: true, lanes: ['screen'], dir }), null, 'a second window doesn’t speak for the first');
+  person(process.ppid, true);
+  const quiet = takeTurn({ ...quick, quiet: true, lanes: ['screen'], dir });
+  assert.ok(quiet?.id);
+  quiet.free();
+  rmSync(join(dir, `person-${process.ppid}.json`));
+  person(spawnSync(process.execPath, ['-e', '']).pid, false);
+  const gone = takeTurn({ ...quick, quiet: true, lanes: ['screen'], dir });
+  assert.ok(gone?.id, 'a window that is closed says nothing');
+  gone.free();
 });
 
 test('a check goes on by itself after its wait, and what it starts takes no turn of its own', () => {

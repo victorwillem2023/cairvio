@@ -28,7 +28,7 @@ it('lets only what stands in line go, and writes nothing for another name', () =
 });
 
 it('says that the person is away after two quiet minutes, and writes only when that changes', () => {
-  const dir = place(), home = new AtHome(dir), file = join(dir, 'person.json');
+  const dir = place(), home = new AtHome(dir), file = join(dir, `person-${process.pid}.json`);
   home.look(3);
   expect(personHere(dir)).toBe(true);
   writeFileSync(file, readFileSync(file, 'utf8').replace('}', ',"mine":1}'));

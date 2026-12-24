@@ -1,8 +1,8 @@
 export type Lane = 'screen' | 'work';
-export interface Ticket { id: string; pid: number; lanes: Lane[]; what: string; folder: string; since: number; started?: number; beats?: boolean; child?: number; quiet?: true; waitsForYou?: true }
+export interface Ticket { id: string; pid: number; lanes: Lane[]; what: string; folder: string; since: number; started?: number; child?: number; has?: Lane[]; shut?: true; quiet?: true; waitsForYou?: true }
 export interface Waits { first: Ticket[]; person: boolean; since: number }
-export interface Turn { id: string | null; free(): void; beat(): void; runs(child: number): void }
-export interface TurnOptions { lanes: Lane[]; what: string; folder?: string; quiet?: boolean; beats?: boolean; waitMs: number; dir?: string; pollMs?: number; onWait?: (w: Waits) => void }
+export interface Turn { id: string | null; free(): void; runs(child: number): void }
+export interface TurnOptions { lanes: Lane[]; what: string; folder?: string; quiet?: boolean; waitMs: number; dir?: string; pollMs?: number; onWait?: (w: Waits) => void }
 export const LANES: Lane[];
 export function turnsDir(env?: NodeJS.ProcessEnv): string;
 export function inLine(dir?: string): Ticket[];

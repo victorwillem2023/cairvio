@@ -23,7 +23,7 @@ export class AtHome {
   look(idle: number) {
     const away = idle >= AWAY;
     if (away === this.said) return;
-    try { saveFile(join(this.dir, 'person.json'), JSON.stringify({ pid: this.pid, away })); this.said = away; } catch { /* the next look */ }
+    try { saveFile(join(this.dir, `person-${this.pid}.json`), JSON.stringify({ away })); this.said = away; } catch { /* the next look */ }
   }
 }
 

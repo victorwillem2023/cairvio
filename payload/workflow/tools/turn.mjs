@@ -6,10 +6,11 @@
 //   --quiet    not while the person is busy at the computer: it waits until they are away, or press Start now in Cairvio
 //   --wait N   gives up after N minutes (30) with exit code 75, and then nothing ran
 import './lib/nowindow.mjs';
-import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 import { basename } from 'node:path';
 import { deniedShell, needsWord, ownersOnly } from '../scripts/stop-shell.mjs';
 import { inLine, lineOf, takeTurn, waitWords } from './lib/turns.mjs';
+import { startCommand } from './lib/wincmd.mjs';
 
 const args = process.argv.slice(2), cut = args.indexOf('--'), own = cut < 0 ? args : args.slice(0, cut), command = cut < 0 ? [] : args.slice(cut + 1);
 const fail = (why) => { console.error(why); process.exit(2); };
@@ -31,18 +32,20 @@ if (!command.length) {
   const words = command.join(' ');
   if (needsWord(words) || deniedShell(words, { standalone: true }) || ownersOnly(words, { standalone: true })) fail('This needs no turn on the computer, and it can wait for the person’s word. Run it by itself.');
   const lanes = on.has('--all') ? ['screen', 'work'] : [on.has('--screen') ? 'screen' : 'work'];
-  const turn = takeTurn({ lanes, what: what.trim().slice(0, 80) || basename(command[0]), quiet: on.has('--quiet'), beats: true, waitMs: minutes * 60_000, onWait: (w) => console.error(waitWords(w)) });
+  let turn;
+  try { turn = takeTurn({ lanes, what: what.trim().slice(0, 80) || basename(command[0]), quiet: on.has('--quiet'), waitMs: minutes * 60_000, onWait: (w) => console.error(waitWords(w)) }); } catch (e) {
+    if (e?.code === 'TURN_ORDER') fail(e.message);
+    // no queue is no reason to stop, except for what may not disturb the person
+    if (on.has('--quiet')) fail(`The queue can’t be used (${e.message}), and this may not disturb the person, so nothing ran.`);
+    console.error(`The queue can’t be used (${e.message}), so this runs without a turn.`);
+    turn = { id: null, free() {}, runs() {} };
+  }
   if (!turn) { console.error(`No turn came within ${minutes} minutes, so nothing ran. Go on with other work and try it again later.`); process.exit(75); }
-  const windows = process.platform === 'win32';
-  // on Windows npm and its kind are .cmd files, which only its shell can start
-  const word = (w) => (/^[\w.:\\/=@+,-]+$/.test(w) ? w : `"${w.replaceAll('"', '\\"')}"`);
-  const options = { stdio: 'inherit', env: { ...process.env, ...(turn.id ? { CAIRVIO_TURN: turn.id } : {}) } };
-  const run = windows ? spawn(command.map(word).join(' '), { ...options, shell: true }) : spawn(command[0], command.slice(1), options);
+  const run = startCommand(command, { stdio: 'inherit', env: { ...process.env, ...(turn.id ? { CAIRVIO_TURN: turn.id } : {}) } });
   if (run.pid) try { turn.runs(run.pid); } catch { /* it runs all the same */ }
-  const signs = setInterval(() => turn.beat(), 10_000);
-  const over = (code) => { clearInterval(signs); turn.free(); process.exit(code); };
+  const over = (code) => { turn.free(); process.exit(code); };
   for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => { run.kill(how); });
   process.on('exit', () => turn.free());
   run.on('error', (e) => { console.error(`${command[0]} couldn’t start: ${e.message}`); over(127); });
-  run.on('exit', (code, signal) => over(code ?? (signal ? 1 : 0)));
+  run.on('exit', (code, signal) => over(code ?? 128 + (constants.signals[signal] ?? 0)));
 }

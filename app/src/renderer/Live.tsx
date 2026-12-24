@@ -173,8 +173,8 @@ function DrawBar({ app, onStudio }: { app: AppState; onStudio: () => void }) {
   const turn = (to: boolean) => { if (to !== turning) void cairvio.app.drawn('turn'); };
   return (
     <>
-      <span className={moved ? 'grow amber' : 'grow'} role="status">
-        {moved ? 'The size changed, so check your lines.' : turning ? 'Turn or move your app, then draw again.' : views ? 'Draw on this view too.' : 'Draw on your app. Hold Space to turn it.'}
+      <span className={moved ? 'grow amber' : 'grow'} role="status" title={moved ? 'The size of your app changed, so your lines can lie beside what you mean.' : undefined}>
+        {moved ? 'Check your lines' : turning ? 'Move it, then draw' : views ? 'Draw here too' : 'Hold Space to turn'}
       </span>
       {views > 0 && <span className="views" title="Each view goes along with the lines you drew on it. Undo takes the last one away.">{views === 1 ? '1 view kept' : `${views} views kept`}</span>}
       <div className="switch" role="group" aria-label="What the mouse does">

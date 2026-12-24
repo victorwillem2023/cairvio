@@ -106,8 +106,23 @@ describe('the map', () => {
     for (const n of long.nodes.values()) expect(n.x + long.wide).toBeLessThanOrEqual(1100.01);
     expect(new Set([...long.nodes.values()].map((n) => `${Math.round(n.x)} ${Math.round(n.y)}`)).size).toBe(long.nodes.size);
   });
+  it('fits a narrow page, and is wider than its page only when that is tiny', () => {
+    const all = [idea('A', Array.from({ length: 6 }, (_, i) => [`p${i}`, i === 5 ? 'result' : 'rule'] as [string, 'rule']))];
+    for (const page of [939, 620, 470]) {
+      const { nodes, wide, room, slim } = layout(all, page);
+      expect([slim, room]).toEqual([true, page]);
+      expect(wide).toBeGreaterThan(65);
+      const x = [...nodes.values()].map((n) => n.x).sort((a, b) => a - b);
+      expect(x.at(-1)! + wide).toBeLessThanOrEqual(page + 0.01);
+      x.slice(1).forEach((v, i) => expect(v - x[i]!).toBeGreaterThan(wide));
+    }
+    expect(layout(all, 300).room).toBe(470);
+    expect(layout(all, 940)).toEqual(layout(all));
+  });
   it('writes a long name over two lines', () => {
     expect(twoLines('The best one stands out', 14)).toEqual(['The best one', 'stands out']);
     expect(twoLines('Unbreakablyverylong', 8)).toEqual(['Unbreak…']);
+    // an m is wider than an i
+    expect(twoLines('Mmmmmm iiiiii', 8, (t) => [...t].reduce((n, c) => n + (/m/i.test(c) ? 2 : 1), 0))).toEqual(['Mmm…', 'iiiiii']);
   });
 });

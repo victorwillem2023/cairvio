@@ -1,38 +1,51 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Idea } from '../shared/types';
-import { layout, ROOM, TALL, twoLines, type Node } from './atlas-layout';
+import { layout, twoLines, type Node } from './atlas-layout';
 import { LOOK } from './Flow';
 import { Icon } from './Icon';
 
+const pen = document.createElement('canvas').getContext('2d')!;
+/** How long a text is on the map, in the letters it is drawn in. */
+const long = (size: number) => (text: string) => { pen.font = `${size}px ${getComputedStyle(document.body).fontFamily}`; return pen.measureText(text).width; };
+
 /** The whole app in one picture: what stands between a person and what they get. A line is there only when the code bears it out. */
 export function Atlas({ ideas, picked, onPick, onOpen }: { ideas: Idea[]; picked: string | null; onPick: (key: string | null) => void; /** `step`: come in there instead of at the start. */ onOpen: (idea: string, step?: number) => void }) {
-  const { nodes, lines, gone, unread, wide, high } = useMemo(() => layout(ideas), [ideas]);
-  const fits = Math.floor((wide - 54) / 7.1);
+  const box = useRef<HTMLDivElement>(null);
+  const [given, setGiven] = useState<number>();
+  // measured before it is drawn, so the map doesn't jump when it opens
+  useLayoutEffect(() => {
+    setGiven(box.current!.clientWidth || undefined);
+    const watch = new ResizeObserver(([e]) => setGiven(Math.round(e!.contentRect.width) || undefined));
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, []);
+  const { nodes, lines, gone, unread, wide, tall, high, room, bend, slim } = useMemo(() => layout(ideas, given), [ideas, given]);
+  const fits = wide - (slim ? 10 : 54);
   const [over, setOver] = useState<string | null>(null);
   const node = nodes.get(over ?? picked ?? '');
   const lit = (idea: string) => node?.ideas.some((i) => i.name === idea) === true;
   const press = (n: Node) => pressed(n, picked, onPick, onOpen);
   return (
     <>
-      <div className="atlas"><svg viewBox={`-3 0 ${ROOM + 6} ${high}`} role="group" aria-label="The map of your app">
+      <div className="atlas" ref={box}><svg className={slim ? 'slim' : undefined} style={{ minWidth: slim ? room : undefined }} viewBox={`-3 0 ${room + 6} ${high}`} role="group" aria-label="The map of your app">
         <g className="lines">{[...lines].sort((a, b) => Number(lit(a.idea)) - Number(lit(b.idea))).map((l) => {
           const a = nodes.get(l.from)!, b = nodes.get(l.to)!;
-          const [ay, by] = [a.y + TALL / 2, b.y + TALL / 2];
+          const [ay, by] = [a.y + tall / 2, b.y + tall / 2];
           const [x1, x2] = a.x < b.x ? [a.x + wide, b.x] : a.x > b.x ? [a.x, b.x + wide] : [a.x + wide, b.x + wide];
-          const d = a.x === b.x ? `M${x1} ${ay}C${x1 + 42} ${ay} ${x1 + 42} ${by} ${x2} ${by}` : `M${x1} ${ay}C${(x1 + x2) / 2} ${ay} ${(x1 + x2) / 2} ${by} ${x2} ${by}`;
+          const d = a.x === b.x ? `M${x1} ${ay}C${x1 + bend} ${ay} ${x1 + bend} ${by} ${x2} ${by}` : `M${x1} ${ay}C${(x1 + x2) / 2} ${ay} ${(x1 + x2) / 2} ${by} ${x2} ${by}`;
           return <path key={`${l.idea}\n${l.from}\n${l.to}`} className={!node ? '' : lit(l.idea) ? 'lit' : 'off'} d={d} />;
         })}</g>
         {[...nodes.values()].map((n) => {
-          const name = twoLines(n.name, fits);
+          const name = twoLines(n.name, fits, slim ? long(12) : long(13));
           return (
             <g
               key={n.key} data-zoom={n.key} className={`node is-${n.kind}${!node ? '' : n.ideas.some((i) => lit(i.name)) ? ' lit' : ' off'}`} role="button" tabIndex={0} aria-label={n.name} aria-pressed={n.ideas.length > 1 ? picked === n.key : undefined}
               onClick={() => press(n)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(n); } }} onMouseEnter={() => setOver(n.key)} onMouseLeave={() => setOver(null)} onFocus={() => setOver(n.key)} onBlur={() => setOver(null)}
             >
               {name.join(' ') !== n.name && <title>{n.name}</title>}
-              <rect x={n.x} y={n.y} width={wide} height={TALL} rx={n.kind === 'you' || n.kind === 'result' ? TALL / 2 : 11} />
-              <g transform={`translate(${n.x + 15} ${n.y + TALL / 2 - 9})`}><Icon name={LOOK[n.kind]} size={18} /></g>
-              <text y={n.y + TALL / 2 + (name.length > 1 ? -3.5 : 4.5)}>{name.map((l, i) => <tspan key={i} x={n.x + 43} dy={i ? 16 : 0}>{l}</tspan>)}</text>
+              <rect x={n.x} y={n.y} width={wide} height={tall} rx={n.kind === 'you' || n.kind === 'result' ? (slim ? 26 : tall / 2) : 11} />
+              <g transform={`translate(${n.x + (slim ? wide / 2 - 9 : 15)} ${n.y + (slim ? 9 : tall / 2 - 9)})`}><Icon name={LOOK[n.kind]} size={18} /></g>
+              <text y={n.y + (slim ? 45 : tall / 2) + (name.length > 1 ? (slim ? 0 : -3.5) : slim ? 7 : 4.5)}>{name.map((l, i) => <tspan key={i} x={n.x + (slim ? wide / 2 : 43)} dy={i ? 16 : 0}>{l}</tspan>)}</text>
             </g>
           );
         })}

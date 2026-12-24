@@ -855,7 +855,7 @@ handleChatCards(handle, {
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
-handleParts(handle, { making: () => worth!.making(), settled: (session, kept) => worth!.settled(session, kept), home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { worth!.settled(session, kept); starts.copied(session, kept ? name : null); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -1164,6 +1164,8 @@ handle('starting-make', async (id: string, name: string, place: CodePlace) => {
   const was = starts.get(id).path;
   await starts.make(id, name, newIn(), place);
   const s = starts.get(id);
+  // the project is there either way
+  if (s.path && !was) try { starts.copying(id, again.copies(s)); } catch { /* then its files come as they are */ }
   if (s.path && !was) void fitting?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
 });
 handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));

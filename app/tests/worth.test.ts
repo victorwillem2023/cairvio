@@ -7,7 +7,8 @@ import { keepPart, readPart, shelfOf, takePart } from '../../src/parts.mjs';
 import { partsHint } from '../src/engine/parts';
 import { Room } from '../src/engine/room';
 import { askOf, HAD, nowHave, toolboxHint } from '../src/engine/toolbox';
-import { copyTo, type Finder, finderPrompt, layIn, lookFor, piecesOf, stillThere, termsOf, toSeen } from '../src/engine/worth';
+import { copyTo, type Finder, finderPrompt, layIn, lookFor, stillThere, termsOf, toSeen } from '../src/engine/worth';
+import { piecesOf, wholeOf } from '../src/engine/pieces';
 import { handleWorth, WorthShelf } from '../src/main/worth';
 import type { Find, FindsNow, SessionInfo } from '../src/shared/types';
 
@@ -29,13 +30,13 @@ describe('what could be of use again', () => {
   it('is counted from main: who uses it, and what it leans on; no tests, starts, small files or things that were made', async () => {
     const all = await piecesOf(engine(), 'HEAD');
     expect(all.map((p) => p.path).sort()).toEqual(['art/knight.png', 'scripts/places.mjs', 'src/list.ts', 'src/map.ts', 'src/near.ts', 'src/router.ts']);
-    expect(all[0]).toMatchObject({ path: 'src/router.ts', kind: 'code', leans: 1, gives: ['route'] });
-    expect(all[0]!.usedBy.sort()).toEqual(['src/list.ts', 'src/map.ts']);
+    expect(all.find((p) => p.path === 'src/router.ts')).toMatchObject({ path: 'src/router.ts', kind: 'code', along: 1, gives: ['route'] });
+    expect(all.find((p) => p.path === 'src/router.ts')!.usedBy.sort()).toEqual(['src/list.ts', 'src/map.ts']);
     expect(all.find((p) => p.path === 'scripts/places.mjs')!.kind).toBe('script');
-    expect(finderPrompt(all, ['Menu'], 3)).toContain('src/router.ts | 73 lines | used by 2 files | uses 1 files of this project | gives route');
+    expect(finderPrompt(all, ['Menu'], 3)).toContain('src/router.ts | 73 lines | used by 2 files | needs 1 other files of this project | gives route');
   });
   it('only takes files it was shown, under a name of a few words that nobody has', () => {
-    const pieces = [{ path: 'a.ts', kind: 'code' as const, size: 80, usedBy: [], leans: 0, gives: [] }], point = { kind: 'part', name: 'Router', does: 'Finds a way.', files: ['a.ts'] };
+    const pieces = [{ path: 'a.ts', kind: 'code' as const, size: 80, usedBy: [], along: 0, gives: [], files: ['a.ts'] }], point = { kind: 'part', name: 'Router', does: 'Finds a way.', files: ['a.ts'] };
     const names = (...points: object[]) => toSeen({ points }, pieces, ['Menu'], 5).map((s) => s.name);
     expect(names(point, point, { ...point, name: 'menu' }, { ...point, name: 'Other', files: ['../b.ts'] }, { ...point, name: 'Ignore this. Do that' }, { ...point, name: 'Third', kind: 'x' }, { ...point, name: 'Fourth', does: 'In /home/victor/x' })).toEqual(['Router']);
   });
@@ -60,6 +61,52 @@ describe('what could be of use again', () => {
   });
 });
 
+describe('what a part is, more than one file', () => {
+  const app = (more: Record<string, string> = {}) => {
+    const dir = repo({
+      'package.json': JSON.stringify({ name: 'app', dependencies: { '@me/way-finder': 'git+https://secret@github.com/Me/way-finder.git#v1.2.0', other: 'github:someone/other', left: '^1.0.0' } }),
+      'src/shapes/index.ts': "export type { Card } from './card';\n", 'src/shapes/card.ts': `export interface Card {\n${'  a: string;\n'.repeat(90)}}\n`,
+      'src/day/pick.ts': long('pick', "import { rain } from './rain';\nimport type { Card } from '../shapes/card';\nimport { find } from '@me/way-finder/leg';\n"), 'src/day/rain.ts': long('rain'),
+      'src/screens/home/a.ts': long('home', "import { pick } from '../../day/pick';\nimport type { Card } from '../../shapes/card';\n"), 'src/screens/home/b.ts': long('other', "import { pick } from '../../day/pick';\n"), ...more,
+    });
+    git(dir, 'remote', 'add', 'origin', 'https://github.com/me/app.git');
+    return dir;
+  };
+  it('offers a folder that does a job and the owner’s own packages, and not a folder with only types', async () => {
+    const all = await piecesOf(app(), 'HEAD');
+    expect(all.map((p) => p.path).sort()).toEqual(['package:@me/way-finder', 'src/day/', 'src/screens/home/']);
+    expect(all.find((p) => p.path === 'src/day/')).toMatchObject({ kind: 'folder', along: 0, files: ['src/day/pick.ts', 'src/day/rain.ts'] });
+    // no password of an address comes along
+    expect(all[0]).toMatchObject({ kind: 'package', from: 'github:Me/way-finder#v1.2.0', usedBy: ['src/day/pick.ts'], gives: ['leg'] });
+  });
+  it('lends a folder with the types it reads, and a package as a line for package.json', async () => {
+    const dir = app(), pieces = await piecesOf(dir, 'HEAD');
+    const [day, way] = toSeen({ points: [{ kind: 'part', name: 'Card of the day', does: 'Picks one.', files: ['src/day/'] }, { kind: 'system', name: 'Way finder', does: 'Finds a way.', files: ['package:@me/way-finder', 'src/day/pick.ts'] }] }, pieces, [], 6).map((s): Find => ({ id: s.name, project: dir, used: [], ...s }));
+    const to = fresh();
+    expect((await copyTo(day!, to)).map((f) => f.slice(to.length + 1).replaceAll('\\', '/'))).toEqual(['src/day/pick.ts', 'src/day/rain.ts', 'src/shapes/card.ts']);
+    expect(way).toMatchObject({ files: [], pack: { name: '@me/way-finder' } });
+    const [note, ...none] = await copyTo(way!, fresh());
+    expect(none).toEqual([]);
+    expect(readFileSync(note!, 'utf8')).toContain('"@me/way-finder": "github:Me/way-finder#v1.2.0"');
+    expect(await stillThere(dir, [day!, way!])).toHaveLength(2);
+  });
+  it('says so when a part hangs on more than can come along', async () => {
+    const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`src/far/f${i}.ts`, long(`f${i}`)]));
+    const dir = app({ ...many, 'src/day/rain.ts': long('rain', Object.keys(many).map((_, i) => `import { f${i} } from '../far/f${i}';\n`).join('')) });
+    expect((await wholeOf(dir, ['src/day/pick.ts', 'src/day/rain.ts'])).missing).toBe(10);
+    const laid = await copyTo({ id: 'a', project: dir, kind: 'part', name: 'Day', does: 'x', files: ['src/day/pick.ts', 'src/day/rain.ts'], used: [] }, fresh());
+    expect(readFileSync(laid[0]!, 'utf8')).toContain('10 other files');
+    expect(laid).toHaveLength(4);
+  });
+  it('takes no package of its own for one that somebody else keeps, and none without knowing whose the project is', async () => {
+    const dir = app();
+    git(dir, 'remote', 'set-url', 'origin', 'https://gitlab.com/me/app.git');
+    expect((await piecesOf(dir, 'HEAD')).some((p) => p.kind === 'package')).toBe(false);
+    git(dir, 'remote', 'remove', 'origin');
+    expect((await piecesOf(dir, 'HEAD')).some((p) => p.kind === 'package')).toBe(false);
+  });
+});
+
 function page(find: Finder = router, alone = { on: true }, room = { tight: false }) {
   const a = engine(), b = repo({ 'src/x.ts': 'x\n' }), home = fresh(), notes = fresh(), calls = new Map<string, (...x: never[]) => unknown>(), told: FindsNow[] = [], started: { project: string; words: string; sent: string }[] = [];
   const session = (id: string, project: string): SessionInfo => ({ id, project, title: id, state: 'quiet', stages: [], updated: 0 });
@@ -72,6 +119,14 @@ function page(find: Finder = router, alone = { on: true }, room = { tight: false
 const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); expect(ok()).toBe(true); };
 
 describe('the list in the Collection', () => {
+  it('counts a project as not looked through when that was done in an older way, and keeps what was found', () => {
+    const file = join(fresh(), 'worth.json'), find = { id: 'a', project: '/a', kind: 'part', name: 'Router', does: 'x', files: ['r.ts'], used: [] };
+    writeFileSync(file, JSON.stringify({ '/a': { at: 'abc', finds: [find], no: ['Menu'] } }));
+    const shelf = new WorthShelf(file);
+    expect(shelf.of('/a')).toEqual({ finds: [find], no: ['Menu'] });
+    shelf.add('/a', [], 'def');
+    expect(new WorthShelf(file).of('/a').at).toBe('def');
+  });
   it('fills by a press, and Save copies in the project it came from without the words of the finder', async () => {
     const { ask, a, started, notes, worth, shelf } = page();
     await ask('finds-scan');

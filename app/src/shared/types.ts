@@ -487,7 +487,7 @@ export interface Did {
   joined?: true;
 }
 /** Something of another project that fits a new one. `app`: where it comes from; `why`: what it would do here; `licence`: only when it has one of someone's. */
-export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean }
+export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean; /** It hangs on much of its project, so an agent makes a loose copy first. */ loose?: true; /** The session that makes that copy, until the person kept it or not. */ into?: string }
 export interface Start {
   id: string;
   at: number;
@@ -906,7 +906,7 @@ export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
 
 export type FindKind = 'part' | 'system' | 'script' | 'media';
 /** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
-export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string }
+export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string; /** It is a package of the owner: another project only has to name it. */ pack?: { name: string; from: string } }
 /** `app`: the name of its project; `making`: how the session that copies it stands. */
 export interface FindRow extends Find { app: string; making?: SessionState }
 /** `scan`: the look that goes on now, or what came of the last one. */

@@ -55,7 +55,7 @@ function One({ f, busy, onSave, onNo, onSession }: { f: FindRow; busy: boolean; 
         {f.used.length > 0 && <small className="dim">Used by {f.used.join(', ')}</small>}
       </div>
       {f.into ? <span className="keep-or"><span className="soft mark">{f.making === 'working' ? <><span className="spin" />Making a copy</> : f.making === 'needs-you' ? 'It asks you something' : 'Look under “Ready to keep”'}</span><button className="button small" onClick={() => onSession(f.into!)}>Open the session</button></span>
-        : <span className="keep-or"><button className="button small" disabled={busy} title="It isn’t brought up again" onClick={onNo}>Not needed</button><button className="button small main" disabled={busy} onClick={onSave}>Save</button></span>}
+        : <span className="keep-or">{f.pack && <span className="soft">New projects can use it as it is</span>}<button className="button small" disabled={busy} title="It isn’t brought up again" onClick={onNo}>Not needed</button>{!f.pack && <button className="button small main" disabled={busy} onClick={onSave}>Save</button>}</span>}
     </li>
   );
 }

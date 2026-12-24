@@ -2,86 +2,59 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import type { Find, FindKind } from '../shared/types';
-import { buildGraph, projectAliases } from '../../../payload/workflow/tools/lib/graph.mjs';
 import { git, mainOf, nameOf, namesAt } from './changes';
-import { DATA, fence, isTest, list, readOnce, rows, words, type OneShot } from './reader';
+import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { MEDIA, type Piece, piecesOf, treeAt, wholeOf } from './pieces';
 import { holdsHome, holdsKey } from './scripts';
-import { filesAt, isApp } from './shape';
+import { filesAt } from './shape';
 import { alikeName, isName } from './wanted';
 
 // What of a project could be of use in another one. Everything a project makes stays in that project; this only makes a list of what
 // could go on the shelf. It is filled after a piece of work is on main, or by a press, and nobody is asked anything for it.
 
-/** A file that could be of use elsewhere, with what can be counted about it. */
-export interface Piece { path: string; kind: 'code' | 'script' | 'media'; size: number; usedBy: string[]; leans: number; gives: string[] }
 /** What a reading gives back, before it is known in which project it was. */
-export type Seen = Pick<Find, 'kind' | 'name' | 'does' | 'files'>;
+export type Seen = Pick<Find, 'kind' | 'name' | 'does' | 'files' | 'pack'>;
 /** One reading of the pieces. `there`: names that are kept, found or refused already. */
 export type Finder = (folder: string, pieces: Piece[], there: string[], most: number) => Promise<Seen[]>;
 
-const SCRIPT = /^(?:scripts|tools)\/.+\.(?:[cm]?js|ts|py|sh|ps1|rb)$/, KIT = /^(?:workflow|\.[^/]+)\//, MADE = /(?:^|\/)(?:node_modules|dist|build|out|target|vendor|coverage)\//;
-/** What somebody else made, kept inside a project as it came. */
-const THEIRS = /(?:^|\/)(?:vendor(?:ed)?|third[-_ ]?party|externals?|submodules|bower_components|site-packages|addons)\/|\.min\.\w+$/i;
-const MEDIA = /\.(?:png|jpe?g|webp|svg|glb|gltf|wav|mp3|ogg|flac|m4a)$/i, ENTRY = /(?:^|\/)(?:main|index|app|server)\.\w+$/i;
-const LEAST = { lines: 40, fresh: 60, media: 2_000 }, MOST = { pieces: 60, media: 30, bytes: 10_000_000, given: 6, copy: 40 };
 /** How many a quiet look may add, and how many a press. */
 export const QUIETLY = 3, PRESSED = 6;
-
-const GIVES = /^\s*(?:export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class|interface|type|enum)|pub\s+(?:async\s+)?(?:fn|struct|enum|trait)|def|class|func)\s+([A-Za-z_]\w*)/gm;
-const lines = (text: string) => text.split('\n').filter((l) => l.trim()).length;
-
-/** Every tracked file with its size, at this moment of the project. */
-async function treeAt(project: string, at: string): Promise<Map<string, number>> {
-  return new Map((await git(project, ['ls-tree', '-r', '-l', '-z', '--full-tree', at])).split('\0').flatMap((l) => { const m = /^100\d+ blob \w+\s+(\d+)\t(.+)$/s.exec(l); return m ? [[m[2]!, Number(m[1])] as const] : []; }));
-}
-
-/** What could be worth a look. Only counted from git, so it costs nothing. `only`: the files that changed since the last time. */
-export async function piecesOf(project: string, at: string, only?: Set<string>): Promise<Piece[]> {
-  const tree = await treeAt(project, at), script = (f: string) => SCRIPT.test(f) && !KIT.test(f) && !isTest(f);
-  const files = await filesAt(project, at, (f) => (!THEIRS.test(f) && ((isApp(f) && !isTest(f)) || script(f))) || /(?:^|\/)(?:tsconfig[^/]*|cairvio)\.json$/.test(f));
-  const code = new Map([...files].filter(([f]) => !f.endsWith('.json')));
-  let apps: { root?: string }[] | undefined;
-  try { apps = (JSON.parse(files.get('cairvio.json') ?? '{}') as { apps?: { root?: string }[] }).apps; } catch { /* then it has one app, at its top */ }
-  const graph = buildGraph(code, [], { aliases: projectAliases(apps, (f: string) => files.get(f) ?? null) });
-  const all = [...code].flatMap(([path, text]): Piece[] => {
-    const n = lines(text), usedBy = [...(graph.importedBy.get(path) ?? [])];
-    if (ENTRY.test(path) || n < (only ? LEAST.fresh : LEAST.lines) || (only && !only.has(path)) || holdsKey(text)) return [];
-    return [{ path, kind: script(path) ? 'script' : 'code', size: n, usedBy, leans: new Set(graph.imports.get(path) ?? []).size, gives: [...new Set([...text.matchAll(GIVES)].map((m) => m[1]!))].slice(0, 8) }];
-  });
-  // what many files use and what uses little itself comes loose the easiest
-  all.sort((a, b) => b.usedBy.length * 2 - b.leans - (a.usedBy.length * 2 - a.leans) || b.size - a.size);
-  const media = [...tree].filter(([f, size]) => MEDIA.test(f) && !KIT.test(f) && !MADE.test(f) && !THEIRS.test(f) && !isTest(f) && size >= LEAST.media && size <= MOST.bytes && (!only || only.has(f)))
-    .map(([path, size]): Piece => ({ path, kind: 'media', size, usedBy: [], leans: 0, gives: [] }));
-  return [...all.slice(0, MOST.pieces), ...media.slice(0, MOST.media)];
-}
+const MOST = { given: 6, copy: 40 };
 
 const text = { type: 'string' } as const;
 const FOUND = list({ kind: { type: 'string', enum: ['part', 'system', 'script', 'media'] }, name: text, does: text, files: { type: 'array', items: text } }, ['kind', 'name', 'does', 'files']);
-const says = (p: Piece) => (p.kind === 'media' ? `${p.path} | ${Math.round(p.size / 1000)} kB` : `${p.path} | ${p.size} lines | used by ${p.usedBy.length} files | uses ${p.leans} files of this project${p.gives.length ? ` | gives ${p.gives.join(', ')}` : ''}`);
+const says = (p: Piece) => (p.kind === 'media' ? `${p.path} | ${Math.round(p.size / 1000)} kB`
+  : `${p.path} | ${p.kind === 'package' ? 'a package the owner made' : `${p.kind === 'folder' ? `folder with ${p.files.length} files, ` : ''}${p.size} lines`} | used by ${p.usedBy.length} files${p.kind === 'package' ? '' : ` | needs ${p.along} other files of this project`}${p.gives.length ? ` | gives ${p.gives.join(', ')}` : ''}`);
 export const finderPrompt = (pieces: Piece[], there: string[], most: number) => `Someone makes more than one app or game. Say what of this project they could use again in another one. They don't read code.
 ${DATA}
 Worth it: something whole that does one clear job, that another project would otherwise build again, and that comes loose without most of this project. A route planner, a map view, a save system, a date picker, a script that prepares data, a character with its movements.
 Not worth it: small helpers, settings, types, texts, what a well known free package does as well, a page that only makes sense here, and what is on the list of names below. When in doubt, leave it out. Most projects have none to three, and none is a good answer.
+Look for the work it does, and not for how many files use it: what nearly every file uses is mostly types, state or screens. A clear job that needs many other files still counts, because an agent makes it loose later.
+A folder stands for all its files. Name the folder when it does that one job as a whole, and only the files that do it when it holds more.
+A package the owner made comes loose already, so it is worth it when it does a clear job for another project. Its code can be missing here: then judge by the files that use it.
 Open the files before you name them. At most ${most}, the most useful first.
 
 - "kind": "part" for a piece of an app, "system" for something larger that a project fills with its own content, "script" for a job somebody runs, "media" for pictures, sprites, models or sound.
 - "name": what it is, in 1 to 3 plain words, like "Router".
 - "does": what it does for the owner, one sentence of at most 16 plain words. No file names or code.
-- "files": the files that make it, the most important first, exactly as they stand in the list below. At most ${MOST.given}.
+- "files": the files that make it, the most important first, exactly as they stand in the list below, or a file in a folder of that list. For a package only its line. At most ${MOST.given}.
 
 ${fence('names that are there already', there.join('\n') || 'none')}
 ${fence('files', pieces.map(says).join('\n'))}`;
 
 /** Only what points at files that were shown, under a name nobody has yet. */
 export function toSeen(out: unknown, pieces: Piece[], there: string[], most: number): Seen[] {
-  const known = new Set(pieces.map((p) => p.path)), taken = [...there];
+  const known = new Map(pieces.map((p) => [p.path, p.files])), inside = new Set(pieces.flatMap((p) => p.files)), taken = [...there];
   return rows(out).flatMap((r): Seen[] => {
     const kind = (['part', 'system', 'script', 'media'] as const).find((k) => k === r.kind);
     const line = (v: unknown, n: number) => words(typeof v === 'string' ? v.replace(/\s+/g, ' ') : v, n), name = line(r.name, 32), does = line(r.does, 160);
-    const files = [...new Set((Array.isArray(r.files) ? r.files : []).filter((f): f is string => typeof f === 'string' && known.has(f)))].slice(0, MOST.given);
-    if (!kind || !isName(name) || !does || !files.length || holdsKey(does) || holdsHome(does) || taken.some((n) => alikeName(n, name))) return [];
+    const said = (Array.isArray(r.files) ? r.files : []).filter((f): f is string => typeof f === 'string').slice(0, MOST.given);
+    const own = pieces.find((p) => p.kind === 'package' && said.includes(p.path)), pack = own ? { name: own.path.slice(8), from: own.from! } : undefined;
+    // a package comes as a whole, so nothing of this project goes with it
+    const files = pack ? [] : [...new Set(said.flatMap((f) => known.get(f) ?? (inside.has(f) ? [f] : [])))].slice(0, MOST.copy);
+    if (!kind || !isName(name) || !does || !(files.length || pack) || holdsKey(does) || holdsHome(does) || taken.some((n) => alikeName(n, name))) return [];
     taken.push(name);
-    return [{ kind, name, does, files }];
+    return [{ kind, name, does, files, ...(pack ? { pack } : {}) }];
   }).slice(0, most);
 }
 export const finder = (query: OneShot, env?: Record<string, string | undefined>): Finder => async (folder, pieces, there, most) =>
@@ -97,10 +70,10 @@ export async function lookFor(project: string, find: Finder, there: string[], si
   const pieces = await piecesOf(project, at, changed);
   if (!pieces.length) return { at, finds: [], read: false };
   const [seen, names] = await Promise.all([find(project, pieces, there, since ? QUIETLY : PRESSED), namesAt(project, at)]);
-  const users = new Map(pieces.map((p) => [p.path, p.usedBy]));
   return {
     at, read: true, finds: seen.map((s) => {
-      const own = new Set(s.files), used = [...new Set(s.files.flatMap((f) => users.get(f) ?? []).filter((f) => !own.has(f)).map((f) => nameOf(f, names)))].slice(0, 4);
+      const own = new Set(s.files), about = pieces.filter((p) => (s.pack ? p.path === `package:${s.pack.name}` : p.files.length && p.files.every((f) => own.has(f))));
+      const used = [...new Set(about.flatMap((p) => p.usedBy).filter((f) => !own.has(f)).map((f) => nameOf(f, names)))].slice(0, 4);
       return { id: findId(project, s.name), project, ...s, used };
     }),
   };
@@ -133,11 +106,29 @@ export async function termsOf(project: string, files: string[]): Promise<{ name?
 /** On Windows a name with one of these can point outside the folder it is written in. */
 const stays = (path: string) => !/[\\:]/.test(path) && !path.startsWith('/') && path.split('/').every((s) => s && s !== '..' && s !== '.');
 
-/** The files of a find, as they are on its main, in a folder of another session. Never one with a key in it. */
+/** How many files it can't do without and that are too many to bring: then a loose copy is made first. */
+export const missingOf = async (find: Find) => (find.pack || !find.files.length ? 0 : (await wholeOf(find.project, find.files)).missing);
+
+const NOTE = 'READ-FIRST.md';
+/** The files of a find with the few they need, as they are on its main, in a folder of another session. Never one with a key in it. A note goes first when they are not all there is to it. */
 export async function copyTo(find: Find, folder: string): Promise<string[]> {
-  const main = await mainOf(find.project), want = new Set(find.files);
-  const files = await filesAt(find.project, main, (f) => want.has(f) && !MEDIA.test(f));
-  return layIn(files, folder);
+  if (find.pack) {
+    const { name, from } = find.pack;
+    return layIn([[NOTE, `# ${name}
+
+This is a package of its own, made by the owner of both projects. Nothing is copied: a project uses it by naming it in "dependencies" of package.json, as
+
+    ${JSON.stringify(name)}: ${JSON.stringify(from)}
+
+There can be a newer version by now: its tags say so. Once it is installed, its own README says how it works. Installing one that isn't public needs the account of the owner. A project that isn't made with npm can't take it in this way.
+${find.used.length ? `\nIn the other project it is used by: ${find.used.join(', ')}.\n` : ''}`]], folder);
+  }
+  const main = await mainOf(find.project), { files, missing } = await wholeOf(find.project, find.files), want = new Set(files);
+  const all = await filesAt(find.project, main, (f) => want.has(f) && !MEDIA.test(f)), laid = layIn(files.flatMap((f) => (all.has(f) ? [[f, all.get(f)!] as [string, string]] : [])), folder);
+  return missing && laid.length ? [...layIn([[NOTE, `# These files are not the whole of it
+
+They need ${missing} other files of their project, which did not come along. So they don't run as they are. They show how it works and what it decides: the parts of that which this project needs can be built from them.
+`]], folder), ...laid] : laid;
 }
 /** Writes them in that folder and nowhere else. */
 export function layIn(files: Iterable<[string, string]>, folder: string): string[] {

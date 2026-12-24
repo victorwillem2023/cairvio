@@ -5,17 +5,19 @@ import { laidNow, makeHow, makeMediaHow, makeScriptHow, makeSystemHow } from '..
 import { withShelf } from '../engine/pointed';
 import { saveFile } from '../engine/save';
 import { alikeName, isName } from '../engine/wanted';
-import { copyTo, findId, layIn, lookFor, SAVE, stillThere, termsOf, WHOSE, type Finder } from '../engine/worth';
+import { copyTo, findId, layIn, lookFor, missingOf, SAVE, stillThere, termsOf, WHOSE, type Finder } from '../engine/worth';
 import type { Have } from '../engine/toolbox';
 import type { Find, FindRow, FindsNow, Handy, Project, SessionInfo, Wanted } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 /** `at`: main as it was at the last look; `no`: names the person took off the list. */
-interface Kept { at?: string; finds: Find[]; no: string[] }
+interface Kept { at?: string; /** How it was looked at. */ way?: number; finds: Find[]; no: string[] }
 
+/** Goes up when a look sees more than before: then every project counts as not looked through yet. What was found stays. */
+const WAY = 2;
 const KINDS = ['part', 'system', 'script', 'media'];
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((t) => typeof t === 'string');
-const isFind = (f: Partial<Find> | null): f is Find => Boolean(f && texts([f.id, f.project, f.name, f.does]) && KINDS.includes(f.kind!) && texts(f.files) && texts(f.used));
+const isFind = (f: Partial<Find> | null): f is Find => Boolean(f && texts([f.id, f.project, f.name, f.does]) && KINDS.includes(f.kind!) && texts(f.files) && texts(f.used) && (f.pack === undefined || (typeof f.pack === 'object' && f.pack !== null && texts([f.pack.name, f.pack.from]))));
 
 /** What was found per project. It is about this computer, so it stays out of the projects. */
 export class WorthShelf {
@@ -29,7 +31,7 @@ export class WorthShelf {
     }
     try {
       const k = JSON.parse(text) as Record<string, Partial<Kept>>;
-      return Object.fromEntries(Object.entries(k).filter(([, v]) => v && typeof v === 'object').map(([p, v]) => [p, { ...(typeof v.at === 'string' ? { at: v.at } : {}), finds: (Array.isArray(v.finds) ? v.finds : []).filter(isFind), no: texts(v.no) ? v.no : [] }]));
+      return Object.fromEntries(Object.entries(k).filter(([, v]) => v && typeof v === 'object').map(([p, v]) => [p, { ...(typeof v.at === 'string' && v.way === WAY ? { at: v.at, way: WAY } : {}), finds: (Array.isArray(v.finds) ? v.finds : []).filter(isFind), no: texts(v.no) ? v.no : [] }]));
     } catch { renameSync(this.file, `${this.file}.unreadable`); return {}; }
   }
   /** To look only: a file that can't be read now never stops the work. */
@@ -67,7 +69,7 @@ export class WorthShelf {
     if (!this.finds().some((f) => f.from === from)) rmSync(from, { force: true });
   }
   add(project: string, finds: Find[], at?: string) {
-    this.change(project, (k) => ({ ...k, ...(at ? { at } : {}), finds: [...k.finds, ...finds.filter((f) => ![...k.finds.map((x) => x.name), ...k.no].some((n) => alikeName(n, f.name)))].slice(-40) }));
+    this.change(project, (k) => ({ ...k, ...(at ? { at, way: WAY } : {}), finds: [...k.finds, ...finds.filter((f) => ![...k.finds.map((x) => x.name), ...k.no].some((n) => alikeName(n, f.name)))].slice(-40) }));
   }
 }
 
@@ -151,9 +153,11 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
 
   const one = (id: unknown) => { const f = shelf.finds().find((x) => x.id === id); if (!f) throw Error('This isn’t on the list anymore.'); known(f.project); return f; };
   const set = (f: Find, more: Partial<Find>) => shelf.change(f.project, (k) => ({ ...k, finds: k.finds.map((x) => (x.id === f.id ? { ...x, ...more } : x)) }));
-  handle('find-save', (id: string) => {
-    const f = one(id);
-    if (copier(f)) return now();
+  /** Has a loose copy made in the project it is in. Gives the session that makes it. */
+  const save = (id: string): string => {
+    const f = one(id), making = copier(f);
+    if (making) return making.id;
+    if (f.pack) throw Error('This is a package already, so other projects can use it as it is.');
     const into = start(mayChange(f.project), SAVE[f.kind], 'Save something for my other projects', (session) => {
       const folder = join(notes, session), file = join(folder, `found-${f.id}.json`), script = join(folder, `found-${f.id}.txt`);
       mkdirSync(join(folder, 'part'), { recursive: true });
@@ -164,8 +168,9 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     begun.add(into);
     copies.set(into, '');
     set(f, { into });
-    return now();
-  });
+    return into;
+  };
+  handle('find-save', (id: string) => { save(id); return now(); });
   handle('find-no', (id: string) => { const f = one(id); shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: [...k.no, f.name].slice(-100) })); return now(); });
 
   /** How each session that copies something stood last, so the list says it when that changes. */
@@ -224,15 +229,18 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     /** What another project has already, for an agent that starts here. From the list as it was saved: every start waits for this, so no other project is read for it. Whether the files are still there shows when they are lent. */
     have: (project: string): Have[] => {
       const there = taken();
-      return projects().flatMap((p) => (p.path === project ? [] : shelf.of(p.path).finds.filter((f) => f.files.length && f.kind !== 'media' && !there.some((n) => alikeName(n, f.name))).map((f) => ({ id: f.id, name: f.name, does: f.does, app: p.name, kind: f.kind }))));
+      return projects().flatMap((p) => (p.path === project ? [] : shelf.of(p.path).finds.filter((f) => (f.files.length || f.pack) && f.kind !== 'media' && !there.some((n) => alikeName(n, f.name))).map((f) => ({ id: f.id, name: f.name, does: f.does, app: p.name, kind: f.kind }))));
     },
     /** The licence it is under, for the person before their yes. */
-    terms: async (id: string) => { const f = one(id); return (await termsOf(f.project, f.files)).name; },
+    terms: async (id: string) => { const f = one(id); if (f.pack) return undefined; return (await termsOf(f.project, f.files)).name; },
+    save,
+    /** Whether it needs a loose copy before another project can use it. */
+    hangs: async (id: string) => await missingOf(one(id)) > 0,
     /** Lays its files beside the work of a session, to build from. The other project stays as it is. */
     lend: async (id: string, session: string) => {
       const f = one(id), folder = join(notes, session, `have-${f.id}`);
       const files = await copyTo(f, folder);
-      if (!files.length) return { files, folder, terms: [] };
+      if (!files.length || f.pack) return { files, folder, terms: [] };
       return { files, folder, terms: layIn((await termsOf(f.project, f.files)).files, join(folder, 'licence')) };
     },
   };

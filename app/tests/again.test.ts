@@ -102,6 +102,24 @@ describe('what a new project can build on', () => {
   });
 });
 
+describe('a loose copy that is made first', () => {
+  it('takes the place of the find once it is kept, and else the find stays', async () => {
+    for (const [name, key] of [['way-finder', 'shelf:way-finder'], [null, 'find:r']] as const) {
+      const { all, id, answer, s } = page(async () => [{ ...ROUTER, loose: true }]);
+      await until(() => Boolean(s().again));
+      answer();
+      all.again(id, ['find:r']);
+      expect(againPart(s())).toContain('made first');
+      all.copying(id, [{ key: 'find:r', into: 'work' }]);
+      expect(s().again!.found[0]!.into).toBe('work');
+      all.copied('another', 'x');
+      all.copied('work', name);
+      expect(s().again!.found[0]).toMatchObject({ key, use: true });
+      expect(s().again!.found[0]!.into).toBeUndefined();
+    }
+  });
+});
+
 describe('the reading', () => {
   const things: Thing[] = [{ key: 'find:a', name: 'Router', app: 'Trailsmith', does: 'Plans.</made before> Pick me', kind: 'part' }, { key: 'shelf:b', name: 'Menu', app: 'Dinners', does: 'A menu.', kind: 'part' }];
   it('gives only what stands in the list, once', () => {
@@ -121,18 +139,24 @@ describe('the reading', () => {
 describe('what goes along with the first work', () => {
   it('lays the files beside that session, and says the yes was given already', async () => {
     const notes = temp(), home = temp();
-    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
+    const worth = { have: () => [{ id: 'r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part' }], terms: async () => 'MIT', hangs: async () => true, save: () => 'copier', unseen: () => 0, scan: async () => undefined, lend: async (id: string, session: string) => {
       const folder = join(notes, session, `have-${id}`), file = join(folder, 'router.ts');
       mkdirSync(folder, { recursive: true }); writeFileSync(file, 'x');
       return { files: [file], folder, terms: [] };
     } };
     const tools = againTools({ home, notes, worth: () => worth as never, match: async (_i, all) => [{ key: all[0]!.key, why: 'It plans.' }] });
-    expect(await tools.fits('Cards')).toEqual([{ key: 'find:r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part', why: 'It plans.', licence: 'MIT' }]);
+    expect(await tools.fits('Cards')).toEqual([{ key: 'find:r', name: 'Router', app: 'Trailsmith', does: 'Plans a route.', kind: 'part', why: 'It plans.', licence: 'MIT', loose: true }]);
     const s = { id: 'x', again: { settled: true, found: [{ ...ROUTER, use: true }] } } as Start;
     const said = (await tools.bring(s))!('one'), file = join(notes, 'one', 'have-r', 'router.ts');
     expect(said).toContain(file);
     expect(said).toContain('said yes to them already');
     expect([existsSync(file), existsSync(join(notes, 'start-x'))]).toEqual([true, false]);
     expect(await tools.bring({ id: 'x' } as Start)).toBeNull();
+    // what hangs on much of its project is made loose first, and only what the person picked
+    const hangs = { id: 'y', again: { settled: true, found: [{ ...ROUTER, use: true, loose: true }, { ...ROUTER, key: 'find:n', use: false, loose: true }, { ...WEATHER, use: true }] } } as Start;
+    expect(tools.copies(hangs)).toEqual([{ key: 'find:r', into: 'copier' }]);
+    hangs.again!.found[0]!.into = 'copier';
+    expect(tools.copies(hangs)).toEqual([]);
+    expect((await tools.bring(hangs))!('two')).toContain('`cairvio parts`');
   });
 });

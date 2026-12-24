@@ -26,9 +26,12 @@ export function againTools({ home, notes, worth, match }: Needs) {
         const t = things.find((x) => x.key === key)!;
         // its licence is only looked up for what is really shown
         const licence = t.licence ?? (key.startsWith('find:') ? await worth().terms(key.slice(5)).then((l) => (l === null ? 'its own' : l), () => undefined) : undefined);
-        return { ...t, why, ...(licence ? { licence } : {}) };
+        const loose = key.startsWith('find:') && await worth().hangs(key.slice(5)).catch(() => false);
+        return { ...t, why, ...(licence ? { licence } : {}), ...(loose ? { loose: true as const } : {}) };
       }));
     },
+    /** Has the loose copies made of what the person picked and hangs on much of its project. One that can't be made now comes as it is. */
+    copies: (s: Start) => buildsOn(s).flatMap((a) => { if (!a.loose || a.into) return []; try { return [{ key: a.key, into: worth().save(a.key.slice(5)) }]; } catch { return []; } }),
     /** Lays what the project builds on beside a piece of work. Gives what its agent has to know, for the session that starts, or null when there is nothing. */
     async bring(s: Start): Promise<((session: string) => string) | null> {
       const all = buildsOn(s), shelf = shelfOf(home), waiting = `start-${s.id}`;
@@ -42,7 +45,7 @@ export function againTools({ home, notes, worth, match }: Needs) {
         if (!lent?.files.length) return null;
         return (session) => {
           const there = (f: string) => join(notes, session, relative(join(notes, waiting), f));
-          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there))}`;
+          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there))}${a.into ? '\nA loose copy of it is being made in the other project, and goes on the shelf when I keep it. Look with `cairvio parts` whether it is there when you need it, and take that one instead. Build no large replacement for it meanwhile: say in the plan what waits for it.' : ''}`;
         };
       }));
       const ready = how.filter((h) => h !== null);

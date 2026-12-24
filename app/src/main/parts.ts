@@ -11,7 +11,7 @@ interface Needs {
   home: string; notes: string; demo: boolean; known: (project: string) => string; mayChange: (project: string) => string;
   projects: () => Project[]; sessions: () => SessionInfo[]; start: (project: string, words: string, title: string, send: (id: string) => string) => string;
   /** Sessions that copy a find, also of another project, and what came of them. */
-  making?: () => Set<string>; settled?: (session: string, kept: boolean) => void;
+  making?: () => Set<string>; settled?: (session: string, kept: boolean, name: string) => void;
 }
 
 /** The parts of apps that are kept for every app. Only the person's own press puts one on the shelf or takes it off. */
@@ -43,7 +43,7 @@ export function handleParts(handle: Handle, { home, notes, demo, known, mayChang
       return withShelf(words, (system === true ? makeSystemHow : makeHow)(folder));
     });
   });
-  handle('part-keep', (project: string, id: string, print: string) => { keepLaid(home, notes, of(known(project)), id, print); settled(id.split('/')[0]!, true); return now(project); });
-  handle('part-no', (project: string, id: string) => { dropLaid(notes, of(known(project)), id); settled(id.split('/')[0]!, false); return now(project); });
+  handle('part-keep', (project: string, id: string, print: string) => { keepLaid(home, notes, of(known(project)), id, print); settled(id.split('/')[0]!, true, id.split('/')[1]!); return now(project); });
+  handle('part-no', (project: string, id: string) => { dropLaid(notes, of(known(project)), id); settled(id.split('/')[0]!, false, id.split('/')[1]!); return now(project); });
   handle('part-drop', (project: string, name: string) => { known(project); dropPart(home, name); return now(project); });
 }

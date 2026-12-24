@@ -5,7 +5,7 @@ import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader
 // On the first day of a project: what the person already has in others that this one could build on. Nothing is copied before they pick it.
 
 /** Something that is kept on the shelf, or was found in another project. `key`: `shelf:` with its name, or `find:` with its id. */
-export type Thing = Omit<Again, 'why' | 'use'>;
+export type Thing = Omit<Again, 'why' | 'use' | 'loose' | 'into'>;
 /** Which of them the idea plainly needs, the most useful first, with what each would do in it. */
 export type Matcher = (idea: string, things: Thing[]) => Promise<{ key: string; why: string }[]>;
 
@@ -48,6 +48,6 @@ export function againPart(s: Start): string {
   return all.length ? `
 ## What it builds on
 The owner made these before and picked them for this project. A plan that needs one brings it in, and doesn't build it again.
-${all.map((a) => `- **${cell(a.name)}**, from ${cell(a.app)}. ${cell(a.why)}${a.key.startsWith('shelf:') ? ` Bring it in with \`cairvio parts take ${a.key.slice(6)}\`.` : ' It still stands in that project; ask for it by this name.'}`).join('\n')}
+${all.map((a) => `- **${cell(a.name)}**, from ${cell(a.app)}. ${cell(a.why)}${a.key.startsWith('shelf:') ? ` Bring it in with \`cairvio parts take ${a.key.slice(6)}\`.` : a.loose ? ' A loose copy of it is made first: `cairvio parts` says when it is there. Until then, ask for it by this name.' : ' It still stands in that project; ask for it by this name.'}`).join('\n')}
 ` : '';
 }

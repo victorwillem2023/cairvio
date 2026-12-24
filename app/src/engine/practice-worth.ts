@@ -12,12 +12,14 @@ export const DRAWS_ONE = /pixel walker/i, HAS_ONE = /a router/i;
 const WORDS: Record<string, Pick<Seen, 'kind' | 'does'>> = {
   code: { kind: 'part', does: 'Does one clear job here, and uses little of the rest of the app.' },
   script: { kind: 'script', does: 'Does a job you can run in any project.' },
+  folder: { kind: 'part', does: 'Does one clear job here, with all its files in one place.' },
+  package: { kind: 'system', does: 'A package you made, ready for any project.' },
   media: { kind: 'media', does: 'A picture you can use in another app or game.' },
 };
 /** Names what it is shown by its file, so the practice list is about what really stands in the project. */
 export const practiceFinder = (pace = 900): Finder => async (_folder, pieces, there, most) => {
   await new Promise((r) => setTimeout(r, pace));
-  const named = pieces.map((p) => ({ ...WORDS[p.kind]!, name: p.path.split('/').at(-1)!.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), files: [p.path] }));
+  const named = pieces.map((p) => ({ ...WORDS[p.kind]!, name: p.path.replace(/\/$/, '').split(/[/:]/).at(-1)!.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), files: [p.path] }));
   return toSeen({ points: named }, pieces, there, Math.min(most, 3));
 };
 

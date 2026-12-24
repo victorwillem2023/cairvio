@@ -321,6 +321,15 @@ export class Starts {
     this.set(id, { again: keys ? { ...rest, settled: true, found: rest.found.map((a) => ({ ...a, use: keys.includes(a.key) })) } : rest });
     this.reweigh(id);
   }
+  /** The sessions that make loose copies of what it builds on. */
+  copying(id: string, all: { key: string; into: string }[]) {
+    const s = this.get(id);
+    if (s.again && all.length) this.set(id, { again: { ...s.again, found: s.again.found.map((a) => { const c = all.find((x) => x.key === a.key); return c ? { ...a, into: c.into } : a; }) } });
+  }
+  /** The person kept that copy under this name on the shelf, or didn't want it: then it comes as it is. */
+  copied(session: string, name: string | null) {
+    for (const s of this.all) if (s.again?.found.some((a) => a.into === session)) this.set(s.id, { again: { ...s.again, found: s.again.found.map((a) => { if (a.into !== session) return a; const { into: _into, loose, ...rest } = a; return name ? { ...rest, key: `shelf:${name}` } : { ...rest, ...(loose ? { loose } : {}) }; }) } });
+  }
   /** The person wants the projects looked through that nobody looked at yet. */
   async lookBack(id: string) {
     const { again } = this.tools, s = this.get(id);

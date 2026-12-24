@@ -312,7 +312,7 @@ const tools: Tools = {
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, signal };
     // an earlier change can be gone from git: then it is a first look again
-    const after = since && await readSince(project, since.tree, c).catch(() => null);
+    const after = since && await readSince(project, since.tree, c, since.base).catch(() => null);
     return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);
   } },
   spent: (agent, until) => reviewers.spent(agent, until),

@@ -114,7 +114,7 @@ function Reviewed({ view, busy, onSession }: { view: SessionView; busy: boolean;
     <>
       {lines.length > 0 && <Told lines={lines} />}
       {!review && !second && <Nothing>Nobody but the agent itself has read this change. That isn’t always needed.</Nothing>}
-      <ol className="cards">{second && <SecondCard session={view.id} item={second} agent={view.agent ?? 'claude'} busy={busy} later={view.later} />}{review && <Review rounds={review.rounds} />}{view.other && <li className="report"><AskOther session={view.id} other={view.other} /></li>}</ol>
+      <ol className="cards">{second && <SecondCard session={view.id} item={second} agent={view.agent ?? 'claude'} busy={busy} listed={Boolean(view.looked)} />}{review && <Review rounds={review.rounds} />}{view.other && <li className="report"><AskOther session={view.id} other={view.other} /></li>}</ol>
       {Boolean(view.later?.length) && <LaterList session={view.id} list={view.later!} busy={busy} kept={view.stages.includes('commit')} onSession={onSession} />}
     </>
   );

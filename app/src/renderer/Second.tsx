@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Agent, Item, Remark } from '../shared/types';
+import type { Agent, Item } from '../shared/types';
 import { agentSaid } from '../shared/plain';
 import { NAMES } from '../shared/agents';
 import { Icon } from './Icon';
@@ -7,10 +7,11 @@ import { Icon } from './Icon';
 const { cairvio } = window;
 
 /** What the other agent saw in the change. The person says what goes back; the ones to fix are ticked already. */
-export function SecondCard({ session, item, agent, busy, later }: { /** The small things that stand on their own list. */ later?: Remark[] | undefined; session: string; item: Extract<Item, { kind: 'second' }>; agent: Agent; busy: boolean }) {
+export function SecondCard({ session, item, agent, busy, listed }: { /** The small things stand on their own list. */ listed: boolean; session: string; item: Extract<Item, { kind: 'second' }>; agent: Agent; busy: boolean }) {
   const { remarks, state, sent } = item;
   // a small thing holds nothing up, so it stands on the list for later and not here too
-  const here = remarks.map((r, i) => ({ r, i })).filter(({ r }) => r.weight === 'fix' || !later?.some((l) => l.what === r.what));
+  const here = remarks.map((r, i) => ({ r, i })).filter(({ r }) => r.weight === 'fix' || !listed);
+  const [why, setWhy] = useState('');
   const [picked, setPicked] = useState<Set<number> | null>(null);
   const on = picked ?? new Set(remarks.flatMap((r, i) => (r.weight === 'fix' ? [i] : [])));
   const flip = (i: number) => { const next = new Set(on); if (!next.delete(i)) next.add(i); setPicked(next); };
@@ -35,7 +36,7 @@ export function SecondCard({ session, item, agent, busy, later }: { /** The smal
           ))}
         </div>
       )}
-      {here.length > 0 && !sent && <div className="under"><button className="button main" disabled={!on.size || busy} onClick={() => void cairvio.fix(session, [...on])}>Let {NAMES[agent].short} fix {on.size === 1 ? 'it' : `these ${on.size || ''}`}</button></div>}
+      {here.length > 0 && !sent && <div className="under"><button className="button main" disabled={!on.size || busy} onClick={() => { setWhy(''); cairvio.fix(session, [...on]).catch(() => setWhy('That didn’t work. Is your disk full?')); }}>Let {NAMES[agent].short} fix {on.size === 1 ? 'it' : `these ${on.size || ''}`}</button>{why && <span className="soft" role="alert">{why}</span>}</div>}
     </li>
   );
 }

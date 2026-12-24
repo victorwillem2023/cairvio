@@ -68,6 +68,10 @@ describe('what the other agent is asked', () => {
     expect(since.files).toEqual(['b c.ts']);
     expect(since.patch).toContain('+later');
     expect(since.patch).not.toContain('first');
+    // main came in since: only the files of this work count then
+    const both = { base: 'new', tree: two, areas: [{ files: [{ path: 'a.ts' }] }] } as unknown as Changes;
+    expect(await readSince(dir, one, both, 'old')).toEqual({ patch: '', files: [] });
+    expect((await readSince(dir, one, { ...both, areas: [{ files: [{ path: 'b c.ts' }] }] } as unknown as Changes, 'old')).files).toEqual(['b c.ts']);
   });
 });
 
@@ -320,5 +324,122 @@ describe('the look that starts by itself', () => {
     finish!([]);
     await vi.waitFor(() => { expect(review()).toMatchObject({ tone: 'good', say: 'What changed after the review is reviewed too' }); });
     s.close();
+  });
+
+  type Inside = { info: SessionInfo; closing: unknown; lastSaid: string; look(): Promise<void>; judge(): Promise<void>; rest(): void; ended(m: unknown): void; t: { items: SessionInfo[] } };
+  const inside = (s: Session) => s as unknown as Inside;
+  /** Code and tests that change when the test says so. */
+  const by = (at: { code: number; tests: number }): Partial<Tools> => ({ look: async (...a) => { const c = await readChanges(...a); return c && { ...c, code: `code-${at.code}`, tree: at.code || at.tests ? `${c.tree}-${at.code}-${at.tests}` : c.tree }; } });
+  const second = (s: Session) => s.view().verdict?.lines.find((l) => l.id === 'second');
+  // long enough for a look that should not come
+  const pause = () => new Promise((r) => setTimeout(r, 1500));
+
+  it('starts nothing by itself after Stop, also when the agent ends that turn as if all went well', async () => {
+    const at = { code: 0, tests: 0 };
+    const { s, sent, seen } = await handedOver([[], [bad('late')]], by(at));
+    const before = sent.length;
+    // like Codex: it stops, and says nothing of an error
+    (s as unknown as { run: { query: { interrupt(): Promise<void> } } }).run.query.interrupt = async () => {};
+    await s.stop();
+    at.code = 1;
+    inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
+    await inside(s).look();
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await pause();
+    expect(seen).toHaveLength(1);
+    expect(sent).toHaveLength(before);
+    expect(s.info.halted).toBe(true);
+    s.say('Go on with it');
+    expect(s.info.halted).toBeUndefined();
+    s.close();
+  });
+
+  it('lets a question of the agent and a plan that waits go first', async () => {
+    const at = { code: 0, tests: 0 };
+    const { s, seen } = await handedOver([[], []], by(at));
+    const own = inside(s);
+    const { closing, lastSaid } = own;
+    at.code = 1;
+    own.lastSaid = 'I changed the list.\n\nWhich colour do you want?';
+    own.closing = { kind: 'reply', id: 'q', title: 'Which colour do you want?', choices: [] };
+    await own.look();
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await pause();
+    expect(seen).toHaveLength(1);
+    own.closing = null;
+    await own.judge(); await pause();
+    expect(seen).toHaveLength(1);
+    own.closing = closing; own.lastSaid = lastSaid;
+    const { items } = own.t;
+    own.t = { ...own.t, items: [...items, { id: 'p', kind: 'plan', state: 'open', text: 'More' }] as never };
+    await own.judge(); await pause();
+    expect(seen).toHaveLength(1);
+    own.t = { ...own.t, items };
+    await own.judge();
+    await vi.waitFor(() => { expect(seen).toHaveLength(2); });
+    s.close();
+  });
+
+  it('looks at a repair that is only in the tests, and says so when nobody could', async () => {
+    for (const fails of [false, true]) {
+      const at = { code: 0, tests: 0 };
+      let looks = 0;
+      const { s } = await handedOver([], { ...by(at), second: { by: () => ({ agent: 'codex' }), look: async () => { if (++looks > 1 && fails) throw Error('no'); return looks === 1 ? [bad('a')] : [bad('weaker test')]; } } }, false);
+      await vi.waitFor(() => { expect(s.info.second?.sent).toEqual([0]); }, { timeout: 30_000 });
+      at.tests = 1;
+      await vi.waitFor(() => { expect(looks).toBeGreaterThan(1); }, { timeout: 30_000 });
+      if (fails) await vi.waitFor(() => { expect(second(s)).toMatchObject({ tone: 'look', say: 'Codex found 1 mistake, and nobody looked at the repair yet' }); }, { timeout: 30_000 });
+      else await vi.waitFor(() => { expect(s.info.second!.remarks[0]!.what).toBe('weaker test'); });
+      s.close();
+    }
+  });
+
+  it('gives the person the mistakes back when their repair was broken off', async () => {
+    const at = { code: 0, tests: 0 };
+    let stopped: Promise<void> | undefined;
+    const { s } = await handedOver([[bad('a')]], { ...by(at), changed: () => { if (last?.info.second?.sent && !stopped) stopped = Promise.resolve().then(() => { expect(last!.info.second!.repair).toBe('busy'); return last!.stop(); }); } }, false);
+    await vi.waitFor(() => { expect(stopped).toBeDefined(); }, { timeout: 30_000 });
+    await stopped;
+    await vi.waitFor(() => { expect(s.info.state).not.toBe('working'); }, { timeout: 30_000 });
+    await inside(s).judge();
+    expect(s.info.second!.sent).toBeUndefined();
+    expect(s.info.second!.repair).toBeUndefined();
+    expect((s.view().items.findLast((it) => it.kind === 'second') as { sent?: number[] }).sent).toBeUndefined();
+    s.close();
+  });
+
+  it('counts work as seen only when each piece of it was', async () => {
+    const { s } = await handedOver([[]]);
+    const own = inside(s);
+    own.info.changes!.push({ ...s.info.changes![0]!, topic: 'other', tree: 'x', code: 'x' });
+    (s as unknown as { tools: Tools }).tools.second!.look = async (_p, c) => { if (c.topic === 'other') throw Error('no'); return [small('mine')]; };
+    delete own.info.looked;
+    await own.judge();
+    await vi.waitFor(() => { expect(s.info.looked?.code).toBe(''); });
+    s.close();
+  });
+
+  it('keeps the small things on the list when they could not be written down', async () => {
+    const notes = join(temp(), 'n');
+    const { s } = await handedOver([[small('a')]], { notes });
+    fill(notes);
+    expect(() => s.fixLater([0])).toThrow();
+    expect(s.info.later).toHaveLength(1);
+    s.close();
+  });
+
+  it('puts the repair back once after opening, with the words the person said behind it', async () => {
+    const text = `${repairFirst(1, '/x/r.json')}\n\nMake it blue`;
+    const line = (words: string) => ({ type: 'user', message: { role: 'user', content: words }, parent_tool_use_id: null, uuid: words.slice(0, 5), session_id: 'a' }) as unknown as SDKMessage;
+    const kinds = async (history: SDKMessage[]) => {
+      const s = new Session({ id: 's', project: temp(), title: 'T', agentId: 'a', state: 'quiet', stages: [], updated: 0, unheard: { text, why: { kind: 'stopped' } } } as unknown as SessionInfo, { history: async () => history as never, signIn: practiceSignIn, changed: () => {}, query: practice(0) });
+      await s.load();
+      const out = s.view().items.map((it) => (it.kind === 'you' ? it.text : it.kind));
+      s.close();
+      return out;
+    };
+    expect(await kinds([line('Hello')])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
+    expect(await kinds([line('Hello'), line(repairFirst(1, '/x/r.json'))])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
+    expect(await kinds([line('Hello'), line(repairFirst(1, '/x/r.json')), line('Make it blue')])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
   });
 });

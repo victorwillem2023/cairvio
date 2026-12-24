@@ -23,6 +23,8 @@ export interface Known {
   /** The other agent looks at what changed after it by itself: still busy, or done for the code as it is now. */
   again?: 'busy' | 'done';
   second?: { by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] };
+  /** Mistakes that were sent back, with a change after it that nobody looked at. */
+  unlooked?: { by: Agent; count: number };
   /** What came of breaking the promises in a copy. */
   guards?: Guarded | 'busy' | undefined;
   /** What was tried in the running app. */
@@ -126,7 +128,8 @@ function eyes(k: Known): VerdictLine[] {
   // other eyes that read the code as it is now make up for a review of older code
   const again = k.again ?? (k.second && k.second.state !== 'failed' ? (k.second.state === 'reading' ? 'busy' : 'done') : 'none');
   if (round && round.result !== 'skipped') out.push(k.outdated ? AFTER[again] : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
-  const { second } = k;
+  const { second, unlooked } = k;
+  if (unlooked) out.push({ id: 'second', tone: 'look', say: `${NAMES[unlooked.by].short} found ${many(unlooked.count, 'mistake', 'mistakes')}, and nobody looked at the repair yet` });
   if (second && second.state !== 'failed') {
     const name = NAMES[second.by].short;
     const left = second.sent ? 0 : second.remarks.filter((r) => r.weight === 'fix').length, small = second.remarks.filter((r) => r.weight === 'advice').length;

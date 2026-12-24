@@ -145,9 +145,12 @@ export async function readPatch(project: string, c: Changes, path: string): Prom
 }
 
 const WRITTEN = ['--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)];
-/** What came after an earlier look at the same work, and the files it is in. */
-export async function readSince(project: string, from: string, c: Changes): Promise<{ patch: string; files: string[] }> {
-  const diff = (...how: string[]) => git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', ...how, from, c.tree, ...WRITTEN]);
+/** What came after an earlier look at the same work, and the files it is in. `base`: what that work stood on then. When main came in since, only the files of this work count. */
+export async function readSince(project: string, from: string, c: Changes, base = c.base): Promise<{ patch: string; files: string[] }> {
+  const own = base === c.base ? [] : c.areas.flatMap((a) => a.files.map((f) => `:(top,literal)${f.path}`));
+  if (base !== c.base && !own.length) return { patch: '', files: [] };
+  const where = base === c.base ? WRITTEN : ['--', ...own, ...WRITTEN.slice(2)];
+  const diff = (...how: string[]) => git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', ...how, from, c.tree, ...where]);
   const [patch, names] = await Promise.all([diff(), diff('--name-only', '-z')]);
   return { patch, files: names.split('\0').filter(Boolean) };
 }

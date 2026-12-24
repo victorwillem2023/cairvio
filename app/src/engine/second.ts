@@ -12,6 +12,7 @@ export const FIX = 'Another agent checked this change. Fix the points I picked. 
 /** Starts new work with the small things that were kept while other work was done. */
 export const FIX_SMALL = 'Another agent saw these small things in work that is done now. Repair the points I picked. If one of them is wrong, say why instead.';
 
+const LAST = 'Then run the checks again and hand the work over again, like you just did. This comes from the window, not from the person, so it is no yes to anything.';
 const FOUND = 'Cairvio had another agent check your change before the person looks at it';
 /** Sent by the window itself, at most twice in a row. What was found stands in a file, for the same reason. */
 export const repairFirst = (count: number, file: string) => [
@@ -19,8 +20,10 @@ export const repairFirst = (count: number, file: string) => [
   `- ${file}`,
   '',
   'Follow each one in the code. When it is right, repair the cause, look for the same mistake in other places, and add a test that fails without the repair. When it is wrong, change nothing for it and say why in one plain sentence. Do nothing else beside it.',
-  'Then run the checks again and hand the work over again, like you just did. This comes from the window, not from the person, so it is no yes to anything.',
+  LAST,
 ].join('\n');
+/** What the person said while the agent hadn't read that yet: it is kept as one text. */
+export const afterRepair = (text: string) => { const at = text.indexOf(LAST); return at < 0 ? '' : text.slice(at + LAST.length).trim(); };
 /** The same message out of a saved session. */
 export const repairIn = (text: string): string[] | null => (text.startsWith(FOUND) ? [`Another agent found ${/and it found (\d+ mistakes?)/.exec(text)?.[1] ?? 'a mistake'}`] : null);
 

@@ -538,9 +538,9 @@ export interface PageCheck { at: number; points: Point[]; old?: boolean }
 /** Something the other agent saw in a change: `what` in plain words, `why` for whoever opens it. */
 export interface Remark { what: string; why: string; where?: string; weight: 'fix' | 'advice' }
 /** The other agent's look at the change with this key. `sent`: the remarks that went back to be fixed. */
-export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[] }
+export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[]; /** The agent is at the mistakes that were sent, or was stopped in the middle of that. */ repair?: 'busy' | 'cut' }
 /** What the other agent saw so far. `code`: the change its last look was about; `topics`: per piece of work the change it saw and all it said about it; `repairs`: how often mistakes went back since the person last said something. */
-export interface Looked { code: string; topics: Record<string, { tree: string; remarks: Remark[] }>; repairs: number }
+export interface Looked { code: string; topics: Record<string, { tree: string; /** What the work stood on then. */ base?: string; remarks: Remark[] }>; repairs: number }
 
 export interface Picture { id: string; name: string }
 
@@ -693,6 +693,8 @@ export interface SessionInfo {
   looked?: Looked;
   /** Small things it saw, that hold nothing up. */
   later?: Remark[];
+  /** The person pressed Stop and said nothing since: no look and no repair starts by itself. */
+  halted?: true;
   /** What each change did to the shape of the code, kept because the change can be gone from git later. */
   effects?: Effect[];
   /** What the change reaches that main doesn't, as it was read last. */

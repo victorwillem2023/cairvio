@@ -341,6 +341,22 @@ describe('asking in the middle of the work', () => {
     s.close();
   });
 
+  it('also stops a helper that keeps hitting the same mistake after the talk itself stopped', async () => {
+    const { s } = await talk();
+    let stops = 0;
+    s['run']!.query!.interrupt = async () => { stops += 1; };
+    const take = (m: object) => s['take'](m as never);
+    take({ type: 'assistant', uuid: 'c0', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'p', name: 'Agent', input: { description: 'Test it', run_in_background: true } }] } });
+    take({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['API 500'] });
+    expect(s['trouble']?.kind).toBe('stopped');
+    for (const id of ['1', '2', '3', '4']) {
+      take({ type: 'assistant', uuid: `c${id}`, parent_tool_use_id: 'p', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'npm test' } }] } });
+      take({ type: 'user', uuid: `r${id}`, parent_tool_use_id: 'p', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: 'no map' }] } });
+    }
+    expect(stops).toBe(1);
+    s.close();
+  });
+
   it('starts nothing when it was closed while it read the talk back', async () => {
     let read!: (lines: never[]) => void, starts = 0;
     const tools = { history: () => new Promise<never[]>((r) => { read = r; }), query: () => { starts += 1; throw Error('no'); }, signIn: async () => true, changed: () => {} } as unknown as Tools;

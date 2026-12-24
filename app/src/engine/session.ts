@@ -1735,9 +1735,10 @@ export class Session {
   /** The same mistake three times in a row: it stops by itself, because more tries only cost time and plan. */
   private enough() {
     const what = stuckOn(this.t);
-    // it stopped already, and this is a helper that goes on
-    if (!what || this.failure || this.trouble || !this.run) return;
+    if (!what || this.failure || !this.run) return;
     this.failure = { kind: 'stuck', what };
+    // these tries were stopped: what goes on after that, such as a helper, gets three of its own
+    this.t = { ...this.t, fails: {} };
     void this.run.query?.interrupt().catch(() => undefined);
   }
 

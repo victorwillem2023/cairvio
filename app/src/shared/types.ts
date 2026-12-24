@@ -652,8 +652,8 @@ export interface SessionInfo {
   loose?: true;
   /** A command that can have changed files ran since then. */
   ran?: true;
-  /** It can have changed files in the project itself, outside the folders of its sessions. */
-  home?: true;
+  /** The repos it can have changed files in, by their folders. The project itself is one of them, and '?' stands for one nobody can tell, such as after it went on in a terminal. */
+  places?: string[];
   /** Something came while the person looked at something else. */
   unread?: true;
   id: string;

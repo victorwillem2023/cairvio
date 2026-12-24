@@ -23,12 +23,13 @@ import { FIX_TRY, triedAgain } from './trying';
 import { again, FIX_RAN, judged, MEANT_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
 import type { Pair } from './replay';
 import { CLEAR, KEEP, madeHere, type Found } from './reuse';
+import { repoAt } from './shut';
 import { headOf, isSpike, spikeIn, threwAway } from './spike';
 import { openLine } from './live';
 import { find, madeOf, together } from './made';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
 import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
-import { stepFor, WORDS } from './steps';
+import { stepFor, UNSURE, WORDS } from './steps';
 import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
 import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
@@ -468,7 +469,14 @@ export class Session {
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
     const other = this.tools.other?.();
-    const read = await Promise.all(parts.map((p) => (p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined))?.(p.agentId, this.cwd).catch(() => []) ?? []));
+    const { cwd } = this, first = this.info.beside?.folder ?? cwd;
+    const read = await Promise.all(parts.map(async (p) => {
+      const history = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined);
+      const lines = await history?.(p.agentId, cwd).catch(() => []) ?? [];
+      // the talk is kept by the folder it began in, also once that folder is gone
+      return lines.length || first === cwd ? lines : await history?.(p.agentId, first).catch(() => []) ?? [];
+    }));
+    this.unknown = read.some((part) => !part.length);
     if (this.run || this.t.items.length) return;
     // the program closed while the work was being read back, so it is read again
     if (this.info.reading) this.handed = true;
@@ -723,7 +731,9 @@ export class Session {
   get topic(): string | undefined { return this.t.topics.at(-1); }
   get topics(): string[] { return this.t.topics; }
   /** The person goes on with it in a terminal, where nobody sees what changes. */
-  elsewhere() { this.t = { ...this.t, ran: true, home: true }; this.touch(); }
+  elsewhere() { this.t = { ...this.t, ran: true, places: [...(this.t.places ?? []), UNSURE] }; this.touch(); }
+  /** Its talk couldn't be read back, so nobody knows what it did. */
+  unknown = false;
   get liveUrl(): string | undefined { return this.handedAt?.topic === this.topic ? this.handedAt?.url : undefined; }
   get appUrl(): string | undefined { return this.t.app.url; }
 
@@ -2608,7 +2618,7 @@ export class Session {
 
   /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone, and the work from before it isn't. */
   private keepLoose(known?: Pick<SessionInfo, 'loose' | 'ran'>) {
-    if (this.t.home) this.info.home = true;
+    if (this.t.places !== this.placedAt) { this.placedAt = this.t.places; this.info.places = [...new Set([...(this.info.places ?? []), ...(this.t.places ?? []).flatMap((p) => { if (this.found.has(p)) return []; this.found.add(p); return p === UNSURE ? [p] : repoAt(this.info.project, p); })])]; }
     const ended = Boolean(this.info.spike?.end);
     if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false, ...this.t.before }; }
     this.triedOut = ended;
@@ -2617,6 +2627,10 @@ export class Session {
       if (this.t[k]) this.info[k] = true; else if (this.t[k] === false) delete this.info[k];
     }
   }
+  private placedAt: string[] | undefined;
+  private found = new Set<string>();
+  /** Looks again where its work is: a folder can have become a repo since. */
+  placesNow() { this.placedAt = undefined; this.found.clear(); this.keepLoose(); }
   /** The idea it tried has ended. */
   private triedOut = false;
 

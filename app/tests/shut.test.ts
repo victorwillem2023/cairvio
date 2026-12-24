@@ -1,13 +1,13 @@
 import type { CanUseTool, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { workFolders } from '../src/engine/changes';
 import { Session, type AgentQuery } from '../src/engine/session';
-import { allCommitted, asksFirst, finished, mustBeClean } from '../src/engine/shut';
-import { onlyLooks, onlySaves } from '../src/engine/steps';
+import { allCommitted, asksFirst, finished, mustBeClean, repoAt } from '../src/engine/shut';
+import { onlyLooks, onlySaves, wentTo } from '../src/engine/steps';
 import { applyLine, empty, type Line, type Running } from '../src/engine/timeline';
 import type { SessionInfo, SessionState } from '../src/shared/types';
 
@@ -53,7 +53,7 @@ it('asks git where work can be left, and not for a talk beside someone else’s 
   // a talk, and work that was brought to main from a folder of its own
   expect([mustBeClean(s, [], false), mustBeClean(done, [], true)]).toEqual([[], []]);
   // a command that can have changed something, a commit in the project itself, and each folder that is still there
-  expect([mustBeClean({ ...s, ran: true }, [], false), mustBeClean({ ...done, home: true }, [], true), mustBeClean(done, [], false), mustBeClean(done, ['/p-a', '/p-b'], true)]).toEqual([['/p'], ['/p'], ['/p'], ['/p-a', '/p-b']]);
+  expect([mustBeClean({ ...s, ran: true }, [], false), mustBeClean({ ...done, places: ['/p', '/q'] }, [], true), mustBeClean(done, [], false), mustBeClean(done, ['/p-a', '/p-b'], true)]).toEqual([['/p'], ['/p', '/q'], ['/p'], ['/p-a', '/p-b']]);
   expect([onlySaves('git add x && git commit -m "a > b"'), onlySaves('npx cairvio session foo --finish'), onlySaves('git commit -m x && npm run make'), onlySaves("sed -i s/a/b/ x && git commit -am y")]).toEqual([true, true, false, false]);
 });
 
@@ -224,13 +224,97 @@ it('only Claude says what it still runs, so another agent is never sure', async 
 it('going on in a terminal can change files', () => {
   const { s } = talk();
   s.elsewhere();
-  expect(s.info.ran).toBe(true);
+  expect([s.info.ran, finished({ ...s.info, state: 'quiet' })]).toEqual([true, false]);
 });
 
 it('remembers a change in the project itself, whatever is committed in a folder after it', () => {
   const edit = (path: string): [string, object] => ['Edit', { file_path: path, old_string: 'a', new_string: 'b' }];
   const start: [string, object] = ['Bash', { command: 'npx cairvio session foo' }], commit: [string, object, string] = ['Bash', { command: 'git commit -am x' }, '[foo 1234567] x'];
-  const { loose, ran, home } = after(edit('/p/x.ts'), start, edit('/p-foo/y.ts'), commit);
-  expect([loose, ran, home]).toEqual([false, false, true]);
-  expect([after(start, edit('/p-foo/y.ts'), commit).home, after(start, edit('C:\\p-foo\\y.ts')).home, after(start, edit('/p/x.ts'), commit).home]).toEqual([undefined, undefined, true]);
+  const run = (command: string): [string, object] => ['Bash', { command }];
+  const { loose, ran, places } = after(edit('/p/x.ts'), start, edit('/p-foo/y.ts'), commit);
+  expect([loose, ran, places]).toEqual([false, false, ['/p/x.ts', '/p-foo/y.ts']]);
+  // a command runs in the project unless it goes elsewhere first, and one that only looks can take the next one along
+  expect(after(start, run('sed -i s/a/b/ x.ts'), commit).places).toEqual(['.']);
+  expect(after(start, run('cd /p-foo && npm run fix'), commit).places).toEqual(['/p-foo']);
+  expect(after(run('cd "/other repo" && ls'), run('rm x')).places).toEqual(['.', '/other repo']);
+  expect(after(run('cp a ../other/b')).places).toEqual(['.', '../other/b']);
+  expect(after(['mcp__files__write', { path: 'C:\\other\\b' }]).places).toEqual(['.', 'C:\\other\\b']);
+  expect(after(['mcp__files__write', { files: [{ path: '/q/b' }] }]).places).toEqual(['.', '/q/b']);
+  expect(after(['NotebookEdit', { notebook_path: '/q/n.ipynb' }]).places).toEqual(['/q/n.ipynb']);
+  // only looking, and saving
+  expect(after(run('cat /p/x.ts'), start, commit).places).toBeUndefined();
+});
+
+it('finds the repo a path lies in', () => {
+  const root = mkdtempSync(join(tmpdir(), 'shut-')), project = join(root, 'shop'), other = join(root, 'shop-user-settings');
+  for (const f of [project, other, join(project, 'copy')]) execFileSync('git', ['init', '-q', f]);
+  expect(['.', 'src/x.ts', join(project, 'gone', 'x.ts')].map((p) => repoAt(project, p))).toEqual([[project], [project], [project]]);
+  expect([repoAt(project, '../shop-user-settings/a/b.ts'), repoAt(project, 'copy/x.ts'), repoAt(project, join(root, 'x'))]).toEqual([[other], [join(project, 'copy')], []]);
+  // a project without git has nothing that says it is saved
+  expect([repoAt(root, 'x'), repoAt(root, tmpdir())]).toEqual([[root], []]);
+});
+
+it('stays when its talk can’t be read back', async () => {
+  const of = async (history: () => Promise<never[]>) => { const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: ['commit'], updated: 0, agentId: 'a' }, { query: (() => undefined) as never, history, signIn: async () => true, changed: () => undefined }); await s.load(); return s.unknown; };
+  expect([await of(async () => { throw Error('gone'); }), await of(async () => []), await of(async () => [{ type: 'user', parent_tool_use_id: null, message: { content: 'x' } }] as never)]).toEqual([true, true, false]);
+});
+
+it('follows a command to every folder it can work in', () => {
+  const at = (command: string, went?: string[]) => wentTo(command, went).places;
+  expect(at('cd /q && make')).toEqual(['/q']);
+  // it can come back, or go on here when the first step fails
+  for (const c of ['pushd /q && make && popd && sed -i x y', 'cd /q && make && cd - && rm x', 'cd /q; rm x']) expect(at(c), c).toEqual(expect.arrayContaining(['.', '/q']));
+  expect(at('cd /q/My\\ Shop && rm x')).toEqual(['/q/My Shop']);
+  expect(at('cd "$HOME/q" && rm x')).toEqual(['~/q']);
+  expect(at('cd .. && cd other && rm x')).toEqual(expect.arrayContaining(['../other']));
+  expect(at('cd .copies/x && rm x')).toEqual(['.', '.copies/x']);
+  expect(at('cd "$X" && rm x')).toContain('?');
+  expect(at('cd "$(git rev-parse --show-toplevel)" && rm x')).toEqual(['.']);
+  for (const c of ['(cd /q && make) && rm x', 'cd /q && make; rm x', 'cd /q && make || rm x', 'cd /q && make & rm x']) expect(at(c), c).toEqual(expect.arrayContaining(['.', '/q']));
+  expect(at('cd /q && make 2>&1 | tail -3')).toEqual(['/q']);
+  // a name whose value stands there, a new folder, and a script that is only written
+  expect([at('T=$(mktemp -d) && cd "$T" && npm pack x'), at('D=/q; cd $D && rm x')]).toEqual([['.', '/tmp'], expect.arrayContaining(['.', '/q'])]);
+  expect(at('mkdir -p src/a && cd $_ && touch x')).toEqual(['.', 'src/a']);
+  expect(at('cat > x.sh <<\'EOF\'\ncd "$(dirname "$0")"\nEOF')).toEqual(['.']);
+  expect(at('bash <<EOF\ncd /q\nrm x\nEOF')).toContain('/q');
+  expect(at('sed -i s/a/b/ .worktrees/x/a.ts')).toEqual(['.', '.worktrees/x/a.ts']);
+  // saying the same again adds nothing, and going back and forth stays small
+  let went: string[] = [];
+  for (let i = 0; i < 200; i++) ({ went } = wentTo(i % 3 ? 'cd app && npm test' : 'cd ../web && npm test', went));
+  expect(went.length).toBeLessThan(13);
+  expect(wentTo('cd app && x', wentTo('cd app && x').went).went).toEqual(['app']);
+  // the next one can begin where this one ended
+  expect(at('rm x', wentTo('cd ../web && ls', ['~/q/api']).went)).toEqual(expect.arrayContaining(['.', '../web', '~/q/web']));
+  expect(at('npm i https://host/x.tgz')).toEqual(['.']);
+  const long = Date.now();
+  wentTo(`${'\n'.repeat(50_000)}${' cd'.repeat(20_000)}`);
+  expect(Date.now() - long).toBeLessThan(1000);
+});
+
+it('reads a talk back by the folder it began in, also when that is gone', async () => {
+  const history = async (_: string, dir: string) => (dir === '/gone' ? [{ type: 'user', parent_tool_use_id: null, message: { content: 'x' } }] : []) as never;
+  const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, agentId: 'a', beside: { folder: '/gone' } as never }, { query: (() => undefined) as never, history, signIn: async () => true, changed: () => undefined });
+  await s.load();
+  expect(s.unknown).toBe(false);
+});
+
+it('knows the folder of a worktree tool and of Codex, and leaves notes aside', () => {
+  const run = (command: string, more = {}): [string, object] => ['Bash', { command, ...more }], enter: [string, object, string] = ['EnterWorktree', { name: 'x' }, 'Created worktree at /p/.claude/worktrees/x on branch x'];
+  expect(after(enter, run('rm x')).places).toEqual(expect.arrayContaining(['.', '/p/.claude/worktrees/x']));
+  expect(after(enter, ['ExitWorktree', {}], run('rm x')).places).not.toContain('?');
+  expect(after(['EnterWorktree', {}], run('rm x')).places).toContain('?');
+  expect(after(run('rm x', { cwd: '/q' })).places).toEqual(['.', '/q']);
+  expect([after(['Write', { file_path: '/tmp/n.md' }]).loose, after(['Write', { file_path: '/p/tmp/n.md' }]).loose]).toEqual([undefined, true]);
+});
+
+it('looks again where its work is, because a folder can have become a repo since', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'shut-')), project = join(root, 'p'), other = join(root, 'q');
+  for (const d of [project, other]) mkdirSync(d);
+  const { s } = talk({ project });
+  (s as unknown as { t: object }).t = { ...(s as unknown as { t: object }).t, places: [other] };
+  s.show();
+  expect(s.info.places).toEqual([]);
+  execFileSync('git', ['init', '-q', other]);
+  s.placesNow();
+  expect(s.info.places).toEqual([other]);
 });

@@ -1474,11 +1474,18 @@ async function leaveNow(id: string, needed: (id: string) => boolean) {
   const s = sessionOf(id), { info } = s;
   // its talk says what it did, also from before this was kept
   await s.load();
+  if (s.unknown && !demo) return;
+  s.placesNow();
   // the code of a try-out that ended is thrown away
-  const topics = [...new Set([...s.topics, ...(info.changes ?? []).map((c) => c.topic)])].filter((t) => !(isSpike(t) && info.spike?.end));
+  const thrown = (branch: string) => isSpike(branch) && Boolean(info.spike?.end);
+  const topics = [...new Set([...s.topics, ...(info.changes ?? []).map((c) => c.topic)])].filter((t) => !thrown(t));
   const own = await workFolders(info.project, topics), copy = info.beside?.folder;
   if (!own) return;
-  for (const folder of mustBeClean(info, [...own, ...(copy && existsSync(copy) ? [copy] : [])], topics.length > 0)) if (!await allCommitted(folder)) return;
+  for (const folder of mustBeClean(info, [...own, ...(copy ? [copy] : [])], topics.length > 0)) {
+    // a folder that is gone was finished
+    if (!existsSync(folder) || thrown((await git(folder, ['branch', '--show-current']).catch(() => '')).trim())) continue;
+    if (!await allCommitted(folder)) return;
+  }
   if (finished(info) && !info.closed && !needed(id)) await shutNow(id);
 }
 /** The page can also show the app of a talk for the Studio, or for the whole project. */

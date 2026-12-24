@@ -98,7 +98,7 @@ export function callsOf(item: Item): Call[] {
       const one = does.length === 1 ? does[0]! : null;
       if (one?.type === 'read' && one.path) return [call('Read', { file_path: str(one.path) }, out)];
       if (one?.type === 'search' && one.query) return [call('Grep', { pattern: str(one.query) }, out)];
-      return [call('Bash', { command }, out)];
+      return [call('Bash', { command, ...(str(item.cwd) ? { cwd: item.cwd } : {}) }, out)];
     }
     case 'fileChange': return ((item.changes as { path: string; diff: string; kind?: { type?: string } }[] | undefined) ?? []).map((c, i) => call(c.kind?.type === 'add' ? 'Write' : 'Edit', { file_path: c.path, diff: whole(c.kind?.type, c.diff) }, '', `${item.id}-${i}`));
     case 'webSearch': return [call('WebSearch', { query: str(item.query) })];

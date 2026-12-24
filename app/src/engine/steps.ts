@@ -73,6 +73,56 @@ export const onlyLooks = (command: string) => parts(command)?.every((p) => LOOKS
 /** Whether a command does nothing but save what is there in git, so nothing it changed itself can be left. */
 export const onlySaves = (command: string) => parts(command)?.every((p) => LOOKS.test(p) || SAVES.test(p)) ?? false;
 
+// a web address is no path: two slashes would be a computer in the network on Windows
+const PATH = String.raw`(?:~?/(?!/)|~\\|\.(?:\.|[\w-]+)[\\/]|[A-Za-z]:[\\/])`;
+const home = (words: string) => words.replace(/\$(?:HOME\b|\{HOME\}|env:USERPROFILE\b)/g, '~');
+/** Every path in these words that can lie outside the folder it runs in, also between quotes. */
+export const pathsIn = (words: string) => [...home(words).matchAll(new RegExp(String.raw`(?:^|[\s=(<>:,])(?:"(${PATH}[^"\n]*)"|'(${PATH}[^'\n]*)'|(${PATH}(?:\\ |[^\s"';&|()<>])*))`, 'g'))].map((m) => m[1] ?? m[2] ?? m[3]!.replaceAll('\\ ', ' '));
+
+/** A folder that can't be read from the words. */
+export const UNSURE = '?';
+const ABSOLUTE = /^(?:[~\\/]|[A-Za-z]:[\\/])/;
+const GOES = /(?:^|[;&|({\n"']|\b(?:then|do|else)[ \t])[ \t]*(cd|chdir|pushd|popd|Set-Location|sl)(?=[\s;&|)"']|$)(?:[ \t]+(?:--|\/d)(?=[ \t]))?(?:[ \t]+("[^"\n]*"|'[^'\n]*'|(?:\\ |[^\s"';&|()])+))?/g;
+/** So many folders the next command can begin in count, the shortest first: the longer ones only come from putting guesses after each other. */
+const MOST = 12;
+const joined = (base: string, to: string) => {
+  let path = base === to || base.endsWith(`/${to}`) ? base : `${base}/${to}`;
+  for (let was = ''; was !== path;) { was = path; path = path.replace(/(^|\/)(?!\.\.?\/|~\/)[^/\\]+\/\.\.(?=\/|$)/, '$1.').replace(/(^|\/)\.\//, '$1'); }
+  return path;
+};
+const from = (bases: string[], to: string) => (ABSOLUTE.test(to) ? [to] : [...new Set(['.', ...bases].map((b) => (b === '.' || b === UNSURE ? to : joined(b, to))))].sort((a, b) => a.length - b.length).slice(0, MOST));
+/** What is only written to a file is no command. A shell that is fed does run it. */
+const withoutText = (command: string) => command.replace(/^([^\n]*)<<-?[ \t]*(["']?)(\w+)\2([^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\n|$)/gm, (all, before: string, _q, _end, after: string) => (/(?:^|[\s;&|(/])(?:ba|z|da)?sh\b/.test(before) ? all : `${before}${after}`));
+/** Fills in the names whose value stands in the command itself. */
+function filled(command: string) {
+  let words = home(withoutText(command)).replace(/"?(?:\$\(|`)git rev-parse --show-toplevel(?:\)|`)"?/g, '.').replace(/(\bmkdir[ \t][^\n;&|]*?)([^\s;&|]+)([ \t]*&&[ \t]*cd[ \t]+)"?\$_"?/g, '$1$2$3$2');
+  for (const [, name, value] of words.matchAll(/(?:^|[;&\n]|\bexport[ \t])[ \t]*([A-Za-z_]\w*)=("[^"$`\n]*"|'[^'\n]*'|(?:\$\(|`)mktemp[^)`\n]*[)`]|[^\s"'$`;&|]+)/g)) {
+    const said = /mktemp/.test(value!) ? '/tmp' : value!.replace(/^(["'])(.*)\1$/, '$2');
+    words = words.replace(new RegExp(String.raw`\$(?:${name}\b|\{${name}\})`, 'g'), () => said);
+  }
+  return words;
+}
+/**
+ * Where a command can work, and where the next one can begin: an agent's next command starts in the project again, or where the last one
+ * went. `went`: the folders the ones before it can have left it in. All of them count, because nothing says which it was.
+ */
+export function wentTo(command: string, went: string[] = []): { places: string[]; went: string[] } {
+  const words = filled(command);
+  const goes = [...words.matchAll(GOES)], seen = [...went];
+  let now = went;
+  for (const [, how, said = '~'] of goes) {
+    const to = said.replace(/^(["'])(.*)\1$/, '$2').replaceAll('\\ ', ' ');
+    if (how === 'popd' || to === '-') now = [...new Set(['.', ...seen])];
+    else if (/[$`%*]/.test(to)) now = [UNSURE];
+    else if (to !== '.') now = [...new Set([...(now.includes(UNSURE) && !ABSOLUTE.test(to) ? [UNSURE] : []), ...from(now, to)])];
+    seen.push(...now);
+  }
+  const named = pathsIn(words).flatMap((p) => from(went, p));
+  // only a command that goes to one named folder first, and does nothing when that fails, surely does nothing here
+  const away = goes.length === 1 && goes[0]!.index === 0 && /^\s*[a-zA-Z]/.test(words) && now.length === 1 && now[0] !== UNSURE && ABSOLUTE.test(now[0]!) && /^[ \t]*&&(?:[^;&|\n()]|&&|\|(?!\|)|\d?>&\d)*$/.test(bare(words.slice(goes[0]![0].length)));
+  return { places: [...new Set(away ? [...now, ...named] : ['.', ...seen, ...named])], went: goes.length ? now : went };
+}
+
 /** Whether a git command itself ran, not a command that only mentions its name. */
 const ran = (command: string, git: 'push' | 'commit') => new RegExp(String.raw`${START}git(?:\s+(?:-[cC]\s+\S+|--?\S+))*\s+${git}(?![\w-])`).test(command);
 

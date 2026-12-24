@@ -101,7 +101,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
-  const atop = useAtop(view.id, turn);
+  const atop = useAtop(view.id, turn, busy);
   const { promised } = view;
   /** What stands beside the talk in the place of the app. */
   const [panel, setPanel] = useState<Panel | null>(null);

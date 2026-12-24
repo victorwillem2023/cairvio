@@ -84,6 +84,9 @@ export async function lookAtFirst(project: string): Promise<FirstCommit | null> 
 export async function makeFirst(project: string): Promise<void> {
   const state = await unborn(project);
   if (!state) return;
+  // only other projects in it: this is the folder around them, and no project itself
+  const holds = await lookAtFirst(project);
+  if (holds && !holds.files && holds.apart.length) throw Error('This folder only holds other projects. Open one of those instead.');
   await aside(async (dir) => {
     const names = async (name: string, files: string[]) => { const at = join(dir, name); await writeFile(at, files.join('\0')); return [`--pathspec-from-file=${at}`, '--pathspec-file-nul']; };
     const literal = { GIT_LITERAL_PATHSPECS: '1' };

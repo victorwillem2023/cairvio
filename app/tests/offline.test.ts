@@ -19,7 +19,11 @@ const soon = (ok: () => void) => vi.waitFor(ok, { timeout: 5000, interval: 5 });
 
 it('knows a missing connection from a busy or a slow server, and from a first miss', () => {
   expect([retry(1), retry(2), retry(2, { error_status: 529 }), retry(2, { no_response: { waited_ms: 1, retry_wait_ms: 1 } })].map(unreached)).toEqual([false, true, false, false]);
-  expect([endedBy(GONE), endedBy('API Error: 500'), endedBy('')]).toEqual([{ kind: 'offline' }, { kind: 'stopped', detail: 'API Error: 500' }, { kind: 'stopped' }]);
+  expect([endedBy(GONE), endedBy('API Error: 500'), endedBy('')]).toEqual([{ kind: 'offline', detail: GONE }, { kind: 'stopped', detail: 'API Error: 500' }, { kind: 'stopped' }]);
+  const others = ['API Error: Unable to connect to API: Self-signed certificate detected', 'Connection error. CERT_HAS_EXPIRED', 'Unable to connect to proxy (ECONNREFUSED)', 'connect ECONNREFUSED 127.0.0.1:3845', 'fetch failed: connect ECONNREFUSED ::1:3000'];
+  expect(others.map(endedBy)).toEqual(others.map((detail) => ({ kind: 'stopped', detail })));
+  // the model of another agent can run on this computer, and its question says so
+  expect([endedBy('Unable to connect: connect ECONNREFUSED 127.0.0.1:11434').kind, endedBy('Unable to connect: self-signed certificate').kind]).toEqual(['offline', 'stopped']);
 });
 
 it('says that there is no connection while it tries again, until something comes in', async () => {

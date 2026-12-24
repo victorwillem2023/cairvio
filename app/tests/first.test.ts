@@ -22,6 +22,7 @@ function game(started = true) {
 const inIt = async (dir: string) => (await git(dir, ['ls-tree', '-r', '--name-only', 'HEAD'])).trim().split('\n').sort();
 const GOES = ['.env.example', '.gitignore', 'a name with é.txt', 'main.js'].sort();
 
+const mkdirIn = (dir: string, name: string) => { const to = join(dir, name); mkdirSync(to); writeFileSync(join(to, 'a.txt'), 'a'); return to; };
 describe('a project without a first commit', () => {
   it('says so in plain words, and opens once it is there', async () => {
     const dir = game();
@@ -60,6 +61,12 @@ describe('a project without a first commit', () => {
     await makeFirst(dir);
     expect([await lookAtFirst(dir), (await git(dir, ['ls-files'])).trim()]).toEqual([null, '']);
     run(dir, 'worktree', 'add', '-q', join(dir, 'copy'));
+  });
+  it('makes no project of a folder that only holds other projects', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    await makeFirst(mkdirIn(dir, 'one')); await makeFirst(mkdirIn(dir, 'two'));
+    await expect(makeFirst(dir)).rejects.toThrow(/only holds other projects/);
+    expect(existsSync(join(dir, '.git'))).toBe(false);
   });
   it('leaves a private file out, also when it is the only one', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));

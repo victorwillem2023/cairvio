@@ -12,7 +12,9 @@ export function keepOffStrays(page: Window) {
     // a key press on a button is a click without a count
     if (!e.detail) return;
     // a press beside a window that lies on top closes it, so that counts as something to press too
-    const now = { on: (e.target as Element).closest('button, a, summary, label, input, [role="option"], dialog, [role="dialog"]'), at: e.timeStamp, x: e.clientX, y: e.clientY };
+    const near = (e.target as Element).closest('button, a, summary, label, input, [role="option"], dialog, [role="dialog"]');
+    // the browser presses the box itself right after the words beside it, so those two are one thing
+    const now = { on: near instanceof HTMLLabelElement ? near.control ?? near : near, at: e.timeStamp, x: e.clientX, y: e.clientY };
     if (strays(last, now)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     last = now;
   }, true);

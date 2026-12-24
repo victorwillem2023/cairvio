@@ -44,7 +44,7 @@ export type Trouble =
   | { kind: 'signin' }
   /** The agent would leave out Cairvio's stop points, because the person hasn't approved them in it. */
   | { kind: 'hooks'; /** Putting them there didn't work. */ tried?: true }
-  | { kind: 'offline' }
+  | { kind: 'offline'; detail?: string }
   | { kind: 'stopped'; detail?: string }
   /** `what`: the check or command that failed the same way three times in a row. */
   | { kind: 'stuck'; what: string };

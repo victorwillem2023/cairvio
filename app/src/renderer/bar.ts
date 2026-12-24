@@ -29,7 +29,8 @@ function layer() {
 function row() {
   const said = make('p', { role: 'status' }), undo = make('button', { textContent: 'Take it back', hidden: true, onclick: () => { undo.hidden = true; bar.undo(); } });
   const see = make('button', { textContent: 'See it in the chat', hidden: true, onclick: () => { box.hidden = true; bar.back(); } });
-  const box = make('div', { className: 'box said', hidden: true }, said, undo, see);
+  const saved = make('span', { className: 'soft', textContent: 'Saved', hidden: true });
+  const box = make('div', { className: 'box said', hidden: true }, said, saved, undo, see);
   const doing = make('p', { role: 'status' }), dot = make('span', { className: 'dot' }), stop = make('button', { textContent: 'Stop', onclick: () => bar.job('stop') }), look = make('button', { onclick: () => bar.back() }), put = make('button', { textContent: 'Put it in', className: 'main', onclick: () => bar.job('put') });
   const job = make('div', { className: 'box said', hidden: true }, dot, doing, look, stop, put, make('button', { textContent: '×', className: 'x', title: 'Put this line away. It goes on.', ariaLabel: 'Put this line away', onclick: () => bar.job('away') }));
   const selected = make('span', { id: 'selected', title: 'What you selected in Godot' }), picture = make('img', { alt: 'What you drew' });
@@ -45,8 +46,8 @@ function row() {
   bar.onNow((n) => { selected.textContent = (n?.selected ?? []).map((p) => p.split('/').at(-1)).join(', '); selected.hidden = !n?.selected.length; });
   bar.onDrawing((on) => { draw.ariaPressed = String(on); draw.textContent = on ? 'Cancel' : 'Draw'; });
   bar.onMoving((on) => { all.classList.toggle('moving', on); });
-  bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = see.hidden = true; tell('Working on it'); } });
-  bar.onSaid((s) => { tell(s.text, s.wrong); box.hidden = !s.text; undo.hidden = !s.undo; see.hidden = !s.see; if (!s.wrong) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
+  bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = see.hidden = saved.hidden = true; tell('Working on it'); } });
+  bar.onSaid((s) => { tell(s.text, s.wrong); box.hidden = !s.text; saved.hidden = !s.saved; undo.hidden = !s.undo; see.hidden = !s.see; if (!s.wrong) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
   bar.onJob((j) => {
     job.hidden = !j;
     if (!j) return;

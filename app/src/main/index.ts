@@ -92,6 +92,7 @@ import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
 import { planner } from '../engine/atop';
+import { stepAside } from './aside';
 import { handleAtop } from './atop';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
 import { getNeed, nameGodot } from '../engine/getting';
@@ -1789,7 +1790,7 @@ const atop = handleAtop(handle, {
     return true;
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
-  aside: () => { if (process.platform === 'win32') win?.minimize(); },
+  aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();
     win?.show(); win?.focus(); win?.webContents.send('show', id);
@@ -1914,7 +1915,7 @@ function createWindow() {
   });
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
-  win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
+  win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
   win.on('closed', () => { win = null; live = null; atop.close(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);

@@ -126,6 +126,8 @@ import { handleParts } from './parts';
 import { handleWorth, type Worth, WorthShelf } from './worth';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
+import { handleHabits, type Habits, HabitsShelf } from './habits';
+import { noticer, practiceNoticer } from '../engine/habits';
 import { FittingShelf, handleFitting, type Fitting } from './fitting';
 import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
@@ -282,6 +284,8 @@ let worth: Worth | undefined;
 let fitting: Fitting | undefined;
 /** What each session makes of the words it began with. */
 let becomes: ReturnType<typeof handleBecomes> | undefined;
+/** What the person corrects again and again, and the rules they made of it. */
+let habits: Habits | undefined;
 const room = new Room();
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
@@ -317,8 +321,8 @@ const tools: Tools = {
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: ((w) => ({ ...w, hint: (project, file) => [becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
-  likes: likesTools(likes),
+  wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
+  likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, signal };
     // an earlier change can be gone from git: then it is a first look again
@@ -498,6 +502,7 @@ function start(project: string, text: string, card: Card | null, title = card?.t
   if (!text) throw Error('Say what you want to make first.');
   const id = randomUUID(), files = along(id, scans);
   const info = add(project, title, card, id);
+  habits?.began(id, typed ? text : '');
   sessionOf(info.id).say(send(info.id), files, button, [], typed);
   return info.id;
 }
@@ -615,6 +620,7 @@ const thrownAway = handleBin(handle, {
   forget: async (project, sessions) => {
     for (const d of studio.list(project)) studio.drop(d.id);
     starts.forget(project);
+    try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
@@ -1375,6 +1381,8 @@ tools.toolbox = {
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
 };
+habits = handleHabits(handle, { shelf: new HabitsShelf(join(app.getPath('userData'), 'habits.json')), notice: demo ? practiceNoticer : noticer(query, cleanEnv()), tight: () => room.tight, tell: () => win?.webContents.send('habits'),
+  renew: (project) => { for (const s of open.values()) if (!project || s.info.project === project) s.renew(); } });
 becomes = handleBecomes(handle, { file: join(app.getPath('userData'), 'becomes.json'), notes, awake: async (id) => { await shutting.get(id); unshut(id); return sessionOf(id); }, infoOf: (id) => store.sessions.find((s) => s.id === id), // with a question before each step, the note itself would be one more question
   ours: (project) => !store.asks && projectAt(project).cairvio, tell: (id) => win?.webContents.send('becomes', id) });
 fitting = handleFitting(handle, {

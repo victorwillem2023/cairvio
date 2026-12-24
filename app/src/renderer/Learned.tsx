@@ -3,6 +3,7 @@ import type { Learned as Kept, Project } from '../shared/types';
 import { ask } from '../shared/skills';
 import { capital } from './Collection';
 import { Composer } from './Composer';
+import { Noticed } from './Habits';
 import { Icon } from './Icon';
 import { Likes } from './Likes';
 
@@ -27,6 +28,7 @@ export function Learned({ project, onSession }: { project: Project; onSession: (
         <Composer placeholder="Say it once, like “always show distances in kilometres”" onSend={(t) => void teach(t)} />
         <p className="soft">{why || 'Your agent shows you the rule before it writes it down.'}</p>
       </section>
+      <Noticed project={project.path} />
       <Likes />
       {!kept && !why && <p className="thinking soft"><span className="spin" />Reading what it knows</p>}
       {kept && (

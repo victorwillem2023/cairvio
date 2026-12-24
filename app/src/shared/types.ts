@@ -929,6 +929,15 @@ export interface PluginWhen { says: string; words: string[]; files: string[]; no
 export interface Fit { id: string; project: string; name: string; title: string; does: string; why: string; reach: string[]; print: string; needs: { name: string; web: string }[]; by?: string; untried?: string; first?: string; session?: string }
 export type FitChoice = 'add' | 'later' | 'never';
 
+/** Something the person typed to correct an agent, with the work it was in. */
+export interface Said { text: string; session: string; project: string; title: string; at: number }
+/** What they said again and again, as a rule. `all`: for all their projects. Nothing holds to it before their press. */
+export interface HabitIdea { id: string; rule: string; project: string; session?: string; all: boolean; said: Said[] }
+export interface HabitRule extends HabitIdea { on: boolean; at: number }
+export type HabitChoice = 'yes' | 'later' | 'never';
+/** `never`: what they said never to. */
+export interface HabitsNow { on: boolean; rules: HabitRule[]; never: string[]; open?: HabitIdea }
+
 /** Where a yes counts: in this project, in all of them, or in this one and no longer in all. */
 export type PluginWhere = 'here' | 'all' | 'only';
 
@@ -1282,6 +1291,18 @@ export interface Api {
     /** Tells its agent to make it something else. */
     pick(session: string, kind: Becomes): Promise<void>;
     onChange(run: (session: string) => void): () => void;
+  };
+  /** What the person corrects again and again, and the rules they made of it. */
+  habits: {
+    list(): Promise<HabitsNow>;
+    /** Off throws away what was counted. The rules stay. */
+    on(on: boolean): Promise<HabitsNow>;
+    choose(id: string, choice: HabitChoice, all: boolean): Promise<HabitsNow>;
+    rule(id: string, on: boolean): Promise<HabitsNow>;
+    drop(id: string): Promise<HabitsNow>;
+    /** A “never” is taken back, so it may be offered again. */
+    again(rule: string): Promise<HabitsNow>;
+    onChange(run: () => void): () => void;
   };
   /** The one plugin Cairvio suggests here, if any. */
   fits: {

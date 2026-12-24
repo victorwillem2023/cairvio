@@ -12,6 +12,7 @@ import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
 import { FitCard } from './Fitting';
+import { HabitCard } from './Habits';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { PackageNews } from './Packages';
@@ -205,6 +206,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
           {!words && <PackageNews project={project.path} onOpen={onOpen} />}
+          {!words && <HabitCard project={project.path} />}
           {!words && <FitCard project={project.path} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}

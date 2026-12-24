@@ -188,6 +188,15 @@ const api: Api = {
     pick: (session, kind) => ipcRenderer.invoke('becomes-pick', session, kind),
     onChange: on('becomes'),
   },
+  habits: {
+    list: () => ipcRenderer.invoke('habits'),
+    on: (to) => ipcRenderer.invoke('habits-on', to),
+    choose: (id, choice, all) => ipcRenderer.invoke('habit-choose', id, choice, all),
+    rule: (id, to) => ipcRenderer.invoke('habit-rule', id, to),
+    drop: (id) => ipcRenderer.invoke('habit-drop', id),
+    again: (rule) => ipcRenderer.invoke('habit-again', rule),
+    onChange: on('habits'),
+  },
   fits: {
     get: (project) => ipcRenderer.invoke('fit', project),
     choose: (project, id, choice) => ipcRenderer.invoke('fit-choose', project, id, choice),

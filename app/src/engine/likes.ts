@@ -230,7 +230,7 @@ const reasons = (p: LikedPick) => [...new Set([...p.picked.flatMap((n) => (n.why
  * Their text without what they quote from someone else: between any kind of quotes, in a block of code, or under a line that ends with a colon.
  * Too much left out only means that a wish isn't picked up. A line that doesn't end a sentence goes on in the next one, like a list under "never:".
  */
-const theirs = (t: string) => t.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^\s*\1.*$|$(?![\s\S]))/gm, '¤').replace(/`[^`]*`/g, '¤').replace(/:[ \t]*\r?\n[\s\S]*$/, ':¤').replace(/^[ \t]*>.*$/gm, '¤').replace(/"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»/g, '¤').replace(/["“”„«»][\s\S]*$/, '¤')
+export const theirs = (t: string) => t.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^\s*\1.*$|$(?![\s\S]))/gm, '¤').replace(/`[^`]*`/g, '¤').replace(/:[ \t]*\r?\n[\s\S]*$/, ':¤').replace(/^[ \t]*>.*$/gm, '¤').replace(/"[^"]*"|“[^”]*”|„[^“”]*[“”]|«[^»]*»/g, '¤').replace(/["“”„«»][\s\S]*$/, '¤')
   .replace(/(?<![\p{L}\p{N}])['‘’‚‹][\s\S]*?['’‘›](?![\p{L}\p{N}])/gu, '¤').replace(/(?<![\p{L}\p{N}])['‘’‚‹](?!(?:s|t|n|k|m|tis|twas|\d0s)(?![\p{L}\p{N}]))[\s\S]*$/iu, '¤');
 const same0 = (t: string) => t.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().toLowerCase();
 /** A whole sentence of it: a piece of "I don't want it round" would say the opposite. A question says nothing about what they like. */

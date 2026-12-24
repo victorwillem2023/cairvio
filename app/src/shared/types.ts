@@ -111,7 +111,7 @@ export interface Challenge { at: number; doubt: string; keep: string[]; change: 
 /** `page`: the page of the project that says so. Left out: an agent saw it in the code. */
 export interface Decision { about: string; options: Option[]; page?: string; where?: string; challenge?: Challenge }
 /** Something the app does for a person: the idea, how it goes, and what was decided for it. `old`: its code changed since. */
-export interface Idea { name: string; idea: string; steps: IdeaStep[]; decisions: Decision[]; old?: true }
+export interface Idea { name: string; idea: string; steps: IdeaStep[]; decisions: Decision[]; old?: true; /** For every step but the last, whether the code bears out the line to the next. Null, or left out for all: nobody could look. */ sure?: (boolean | null)[] }
 /** `written`: the choices the project wrote down itself. `reading`: an agent is busy with it now. */
 export interface Ideas { at?: number; ideas: Idea[]; written: { title: string; path: string }[]; reading?: true }
 export interface CodeAt { path: string; from: number; text: string }

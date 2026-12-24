@@ -1,4 +1,5 @@
 import { CHANGE, codeAt, withAge, writtenIn, type IdeaShelf, type Minds } from '../engine/ideas';
+import { withLines } from '../engine/idea-lines';
 import type { Decision, Idea, Ideas } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -26,7 +27,7 @@ export function handleIdeas(handle: Handle, shelf: IdeaShelf, minds: Minds, know
   const view = async (project: string): Promise<Ideas> => {
     const kept = shelf.get(project);
     const { choices } = await writtenIn(project);
-    return { ...(kept ? { at: kept.at } : {}), ideas: kept ? await withAge(project, kept.at, kept.ideas) : [], written: choices, ...(reading.has(project) ? { reading: true } : {}) };
+    return { ...(kept ? { at: kept.at } : {}), ideas: kept ? await withLines(project, await withAge(project, kept.at, kept.ideas)) : [], written: choices, ...(reading.has(project) ? { reading: true } : {}) };
   };
   const find = (project: string, idea: string, about: string): { idea: Idea; d: Decision } => {
     const i = shelf.get(known(project))?.ideas.find((x) => x.name === idea);

@@ -1,19 +1,27 @@
-import { useEffect, useState } from 'react';
-import type { CodeAt, Idea, Ideas as All, Project } from '../shared/types';
-import { Atlas } from './Atlas';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { CodeAt, Idea, IdeaStep, Ideas as All, Project } from '../shared/types';
+import { Atlas, comeCloser } from './Atlas';
 import { Choice } from './Choice';
-import { Flow } from './Flow';
+import { Flow, LOOK } from './Flow';
 import { Icon } from './Icon';
+import { still, useZoom } from './zoom';
 
 const { cairvio } = window;
 const day = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
-/** What the app does for people, as pictures. Press one to see how it goes and what was decided for it. */
+/** Which arrows may be drawn. When nobody could look, none of them. */
+const checked = (i: Idea): (boolean | null)[] => i.sure ?? i.steps.slice(1).map(() => null);
+
+/** Where the person is: in one idea, at one of its steps, and `near` when that step fills the page with its code. `led`: they chose this step, so it doesn't play by itself. */
+interface Spot { idea: string; step: number; near: boolean; led: boolean }
+
+/** What the app does for people, as a map. You come closer from the whole app to one thing it does, and from there to one step with its code. */
 export function Ideas({ project, onSession, onPage, onBack }: { project: Project; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
   const [all, setAll] = useState<All | null>(null);
-  const [name, setName] = useState<string | null>(null);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [together, setTogether] = useState(false);
+  const [listed, setListed] = useState(false);
   const [why, setWhy] = useState('');
   const read = () => {
     setBusy(true);
@@ -26,80 +34,122 @@ export function Ideas({ project, onSession, onPage, onBack }: { project: Project
     cairvio.ideas.list(project.path).then((a) => { if (!here) return; setAll(a); if (a.reading) void read(); }, () => { if (here) { setAll({ ideas: [], written: [] }); setWhy('Cairvio couldn’t read this project.'); } });
     return () => { here = false; };
   }, [project.path]);
-  if (!all) return <main className="main"><header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>How it works</h1></header></main>;
 
-  const idea = all.ideas.find((i) => i.name === name);
-  if (idea) return <One key={idea.name} project={project.path} idea={idea} onAll={setAll} onBack={() => setName(null)} onSession={onSession} onPage={onPage} />;
-  const old = all.ideas.some((i) => i.old);
+  const ideas = all?.ideas ?? [];
+  const idea = ideas.find((i) => i.name === spot?.idea);
+  const at = Math.min(spot?.step ?? 0, (idea?.steps.length ?? 1) - 1);
+  const near = Boolean(idea && spot?.near);
+  const map = ideas.length > 1 && !listed;
+  const open = (name: string, step?: number) => { setPicked(null); setSpot({ idea: name, step: step ?? 0, near: false, led: step !== undefined }); };
+  const goTo = (step: number, close: boolean) => setSpot((s) => s && { ...s, step, near: close, led: true });
+  const out = near ? () => goTo(at, false) : idea ? () => setSpot(null) : null;
+  const into = near ? null : idea ? (to: string) => goTo(Number(to), true) : map ? (to: string) => comeCloser(ideas, to, setPicked, open) : (to: string) => open(to);
+  const room = useZoom<HTMLDivElement>({ key: `${idea?.name ?? ''} ${near}`, deep: near ? 2 : idea ? 1 : 0 }, into, out);
+
+  let title = 'How it works', back = 'Back to the project', wide = 'column wide', inside: ReactNode = null;
+  if (idea) {
+    [title, back, wide] = [idea.name, near ? `Back to ${idea.name}` : 'Back to the whole app', 'column idea'];
+    inside = <One key={idea.name} project={project.path} idea={idea} at={at} play={!spot?.led} away={near} onAt={(step) => setSpot((s) => s && { ...s, step })} onNear={(i) => goTo(i, true)} onAll={setAll} onSession={onSession} onPage={onPage} />;
+  } else if (all) inside = (
+    <>
+      {why && <p className="notice">{why}</p>}
+      {ideas.some((i) => i.old) && !busy && <p className="soft moved-on"><Icon name="clock" size={14} />Some code changed since. Read it again when you want the newest pictures.</p>}
+      {!ideas.length && (
+        <section className="unread">
+          <Flow steps={[{ who: 'You', kind: 'you', say: '' }, { who: 'Your screens', kind: 'screen', say: '' }, { who: 'Your rules', kind: 'rule', say: '' }, { who: 'What comes out', kind: 'result', say: '' }]} />
+          <h2>See the ideas in your app</h2>
+          <button className="button main" disabled={busy} onClick={read}>{busy && <span className="spin" />}{busy ? 'Reading your code' : 'Draw them'}</button>
+          <span className="soft">{busy ? 'This takes a few minutes. You can go on with something else.' : 'Takes a few minutes and a little of your plan.'}</span>
+        </section>
+      )}
+      {map ? <Atlas ideas={ideas} picked={picked} onPick={setPicked} onOpen={open} /> : ideas.length > 0 && <ul className="ideas">{ideas.map((i) => (
+        <li key={i.name}><button data-zoom={i.name} onClick={() => open(i.name)}>
+          <Flow steps={i.steps} sure={checked(i)} />
+          <strong>{i.name}{i.old && <span className="amber" title="The code changed since this was drawn"><Icon name="clock" size={14} /><span className="unseen">The code changed since</span></span>}</strong>
+          <span className="soft">{i.idea}</span>
+        </button></li>
+      ))}</ul>}
+      {!ideas.length && all.written.length > 0 && <section className="written">
+        <h2>Choices you wrote down</h2>
+        <ul>{all.written.slice(-12).map((w) => <li key={w.path}><button className="tag" onClick={() => onPage(w.path)}><Icon name="docs" size={13} />{w.title}</button></li>)}</ul>
+      </section>}
+    </>
+  );
   return (
     <main className="main">
-      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>How it works</h1>
-        {all.ideas.length > 1 && <div className="switch" role="group" aria-label="Show">{([[false, 'One by one'], [true, 'All together']] as const).map(([t, label]) => <button key={label} aria-pressed={together === t} onClick={() => setTogether(t)}>{label}</button>)}</div>}
-        {all.at && <span className="soft when">{busy ? <><span className="spin" />Reading the code again</> : `Read on ${day(all.at)}`}</span>}
-        {all.at && <button className="button quiet" aria-label="Read again" title="Read the code again. Uses a little of your plan." disabled={busy} onClick={read}><Icon name="reload" size={14} /><span className="long">Read again</span></button>}
+      <header className="top"><button className="tool" aria-label={back} title={back} onClick={out ?? onBack}><Icon name="back" /></button><h1 className={idea ? 'grow' : undefined}>{title}</h1>
+        {!idea && ideas.length > 1 && <div className="switch" role="group" aria-label="Show">{([[false, 'Map'], [true, 'List']] as const).map(([l, label]) => <button key={label} aria-pressed={listed === l} onClick={() => setListed(l)}>{label}</button>)}</div>}
+        {!idea && all?.at && <span className="soft when">{busy ? <><span className="spin" />Reading the code again</> : `Read on ${day(all.at)}`}</span>}
+        {!idea && all?.at && <button className="button quiet" aria-label="Read again" title="Read the code again. Uses a little of your plan." disabled={busy} onClick={read}><Icon name="reload" size={14} /><span className="long">Read again</span></button>}
       </header>
-      <div className="scroll"><div className="column wide">
-        {why && <p className="notice">{why}</p>}
-        {old && !busy && <p className="soft moved-on"><Icon name="clock" size={14} />Some code changed since. Read it again when you want the newest pictures.</p>}
-        {!all.ideas.length && (
-          <section className="unread">
-            <Flow steps={[{ who: 'You', kind: 'you', say: '' }, { who: 'Your screens', kind: 'screen', say: '' }, { who: 'Your rules', kind: 'rule', say: '' }, { who: 'What comes out', kind: 'result', say: '' }]} />
-            <h2>See the ideas in your app</h2>
-            <button className="button main" disabled={busy} onClick={read}>{busy && <span className="spin" />}{busy ? 'Reading your code' : 'Draw them'}</button>
-            <span className="soft">{busy ? 'This takes a few minutes. You can go on with something else.' : 'Takes a few minutes and a little of your plan.'}</span>
-          </section>
-        )}
-        {together && all.ideas.length > 1 ? <Atlas ideas={all.ideas} onOpen={setName} /> : all.ideas.length > 0 && <ul className="ideas">{all.ideas.map((i) => (
-          <li key={i.name}><button onClick={() => setName(i.name)}>
-            <Flow steps={i.steps} />
-            <strong>{i.name}{i.old && <span className="amber" title="The code changed since this was drawn"><Icon name="clock" size={14} /><span className="unseen">The code changed since</span></span>}</strong>
-            <span className="soft">{i.idea}</span>
-          </button></li>
-        ))}</ul>}
-        {!all.ideas.length && all.written.length > 0 && <section className="written">
-          <h2>Choices you wrote down</h2>
-          <ul>{all.written.slice(-12).map((w) => <li key={w.path}><button className="tag" onClick={() => onPage(w.path)}><Icon name="docs" size={13} />{w.title}</button></li>)}</ul>
-        </section>}
-      </div></div>
+      <div className="scroll" ref={room}>
+        {/* a step comes in front of its idea, so a half-written doubt is still there on the way back */}
+        <div className={wide} hidden={near}>{inside}</div>
+        {idea && near && <div className="column closer"><Near key={`${idea.name} ${at}`} project={project.path} idea={idea} at={at} onStep={(i) => goTo(i, true)} /></div>}
+      </div>
     </main>
   );
 }
 
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function One({ project, idea, onAll, onBack, onSession, onPage }: { project: string; idea: Idea; onAll: (a: All) => void; onBack: () => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
-  const [at, setAt] = useState(0);
-  // it goes through the steps once by itself; a press takes over
-  const [playing, setPlaying] = useState(!still());
-  const [code, setCode] = useState<CodeAt | 'gone' | null>(null);
-  const step = idea.steps[at] ?? idea.steps[0]!;
+/** One thing the app does, step by step. It goes through them once by itself, and a press on a step comes closer to it. */
+function One({ project, idea, at, play, away, onAt, onNear, onAll, onSession, onPage }: { project: string; idea: Idea; at: number; play: boolean; /** A step stands in front of it. */ away: boolean; onAt: (i: number) => void; onNear: (i: number) => void; onAll: (a: All) => void; onSession: (id: string) => void; onPage: (path: string) => void }) {
+  const [playing, setPlaying] = useState(play && !still());
+  const step = idea.steps[at]!;
   const last = at >= idea.steps.length - 1;
+  useEffect(() => { if (away) setPlaying(false); }, [away]);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || away) return;
     if (last) { setPlaying(false); return; }
-    const next = setTimeout(() => setAt(at + 1), 1300 + step.say.length * 28);
+    const next = setTimeout(() => onAt(at + 1), 1300 + step.say.length * 28);
     return () => clearTimeout(next);
-  }, [playing, at, last, step]);
-  const go = (i: number) => { setPlaying(false); setAt(i); setCode(null); };
-  const show = () => { setPlaying(false); if (code) setCode(null); else void cairvio.ideas.code(project, step.where!).then(setCode, () => setCode('gone')); };
+  }, [playing, away, at, last, step]);
   return (
-    <main className="main">
-      <header className="top"><button className="tool" aria-label="Back to all ideas" onClick={onBack}><Icon name="back" /></button><h1 className="grow">{idea.name}</h1></header>
-      <div className="scroll"><div className="column idea">
-        <p className="thought">{idea.idea}</p>
-        <section className="how" aria-label="How it goes">
-          <Flow steps={idea.steps} at={at} onStep={go} />
-          <div className="saying">
-            <button className="tool" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && last) { setAt(0); setCode(null); } setPlaying(!playing); }}><Icon name={playing ? 'stop' : 'run'} size={15} /></button>
-            <p aria-live="polite">{step.say}</p>
-            {step.where ? <button className="button quiet" aria-expanded={code !== null} onClick={show}><Icon name="terminal" size={14} />Code</button> : <span />}
-          </div>
-          {code && (code === 'gone' ? <p className="soft behind">This code isn’t there anymore. Read the ideas again.</p>
-            : <div className="behind"><span className="dim">{code.path}</span><ol start={code.from}>{code.text.split('\n').map((l, i) => <li key={i} className={code.from + i === Number(/:(\d+)/.exec(step.where!)?.[1]) ? 'here' : ''} value={code.from + i}><code>{l || ' '}</code></li>)}</ol></div>)}
-        </section>
-        {idea.decisions.length > 0 && <h2>What was decided</h2>}
-        {idea.decisions.map((d) => <Choice key={d.about} project={project} idea={idea.name} d={d} onAll={onAll} onSession={onSession} onPage={onPage} />)}
-      </div></div>
-    </main>
+    <>
+      <p className="motto">{idea.idea}</p>
+      <section className="how" aria-label="How it goes">
+        <Flow steps={idea.steps} sure={checked(idea)} at={at} onStep={onNear} />
+        <div className="saying">
+          <button className="tool" aria-label={playing ? 'Pause' : 'Play'} onClick={() => { if (!playing && last) onAt(0); setPlaying(!playing); }}><Icon name={playing ? 'stop' : 'run'} size={15} /></button>
+          <p aria-live="polite">{step.say}</p>
+          <span />
+        </div>
+      </section>
+      {checked(idea).some((s) => !s) && <p className="soft unfound">Where an arrow is missing, Cairvio {checked(idea).includes(false) ? 'didn’t find' : 'couldn’t check'} the way from one to the other in the code.</p>}
+      {idea.decisions.length > 0 && <h2>What was decided</h2>}
+      {idea.decisions.map((d) => <Choice key={d.about} project={project} idea={idea.name} d={d} onAll={onAll} onSession={onSession} onPage={onPage} />)}
+    </>
+  );
+}
+
+const nowhere = (s: IdeaStep) => (s.kind === 'you' ? 'This is you, so there is no code for it.' : 'Cairvio doesn’t know where this stands in the code.');
+
+/** One step as large as the page, with the lines that do it beside it. */
+function Near({ project, idea, at, onStep }: { project: string; idea: Idea; at: number; onStep: (i: number) => void }) {
+  const step = idea.steps[at]!, before = idea.steps[at - 1], after = idea.steps[at + 1];
+  const [code, setCode] = useState<CodeAt | 'gone' | null>(null);
+  useEffect(() => {
+    let here = true;
+    if (step.where) cairvio.ideas.code(project, step.where).then((c) => { if (here) setCode(c); }, () => { if (here) setCode('gone'); });
+    return () => { here = false; };
+  }, [project, step.where]);
+  const line = Number(/:(\d+)/.exec(step.where ?? '')?.[1]);
+  return (
+    <>
+      <section className={`nearer is-${step.kind}`} aria-label={step.who}>
+        <i><Icon name={LOOK[step.kind]} size={54} /></i>
+        <h2>{step.who}</h2>
+        <p>{step.say}</p>
+        {after && step.gives && idea.sure?.[at] && <span className="tag">{step.gives}<Icon name="next" size={12} />{after.who}</span>}
+      </section>
+      <section className="behind" aria-label="The code">
+        {!step.where ? <p className="soft">{nowhere(step)}</p> : code === 'gone' ? <p className="soft">This code isn’t there anymore. Read the app again to find it.</p>
+          : code && <><span className="dim">{code.path}</span><ol start={code.from}>{code.text.split('\n').map((l, i) => <li key={i} className={code.from + i === line ? 'here' : ''} value={code.from + i}><code>{l || ' '}</code></li>)}</ol></>}
+      </section>
+      <nav className="steps-by" aria-label="Steps">
+        {before ? <button className="button quiet" onClick={() => onStep(at - 1)}><Icon name="back" size={14} />{before.who}</button> : <span />}
+        {after ? <button className="button quiet" onClick={() => onStep(at + 1)}>{after.who}<Icon name="next" size={14} /></button> : <span />}
+      </nav>
+    </>
   );
 }

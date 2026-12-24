@@ -10,7 +10,7 @@ const IDEAS: Idea[] = [
   {
     name: 'Find a loop', idea: 'Three good loops beat a hundred to choose from',
     steps: [
-      step('you', 'You', 'You type a place, like Bruges.', 'Bruges'), step('screen', 'The screens', 'The page asks the route planner for loops around it.', 'a place', 'src/web/page.ts:3'),
+      step('you', 'You', 'You type a place, like Bruges.', 'Bruges'), step('screen', 'The screens', 'The page asks the route planner for loops around it.', 'a place', 'src/web/page.ts:4'),
       step('outside', 'Loop engine', 'Your other repo finds every loop that starts there.', '40 loops', 'src/routes/score.ts:1'), step('rule', 'Route scores', 'Quiet and green loops get the most points.', 'scores', 'src/routes/score.ts:4'),
       step('result', 'Three loops', 'Only the best three reach the screen, the best one on top.', '', 'src/routes/options.ts:5'),
     ],
@@ -23,8 +23,8 @@ const IDEAS: Idea[] = [
   {
     name: 'The best one stands out', idea: 'A signpost, like on a trail',
     steps: [
-      step('rule', 'Route scores', 'The loops come in with their points.', '3 loops', 'src/routes/score.ts:4'), step('screen', 'The route list', 'The first one gets the signpost colour.', 'a signpost', 'src/web/list.css:1'),
-      step('result', 'One clear best', 'You see at a glance which one to take.', '', 'src/web/styles.css:7'),
+      step('rule', 'Route scores', 'The loops come in with their points.', '3 loops', 'src/routes/score.ts:4'), step('screen', 'The route list', 'The first one gets the signpost colour.', 'a signpost', 'src/web/page.ts:4'),
+      step('result', 'One clear best', 'You see at a glance which one to take.', '', 'src/web/list.ts:1'),
     ],
     decisions: [choice('How does the best one stand out?', { where: 'src/web/styles.css:7' }, [['A yellow signpost', 'Seen at a glance', 'Yellow can mean nothing else'], ['Its place on top', 'Nothing extra to draw', 'Few people notice it']])],
   },
@@ -39,8 +39,8 @@ const IDEAS: Idea[] = [
   {
     name: 'Keep it fast', idea: 'Never do the same work twice',
     steps: [
-      step('screen', 'The map', 'The map needs its pictures.', '12 pictures'), step('data', 'Kept pictures', 'What was drawn before is still there.', '3 new ones', 'src/core/geo.ts:1'),
-      step('outside', 'Map pictures', 'Only the ones that are missing are fetched.', 'the rest', 'src/server/app.ts:3'), step('result', 'A map in a blink', 'It shows at once, also on a slow phone.'),
+      step('screen', 'The map', 'The map needs its pictures.', '12 pictures', 'src/web/page.ts:4'), step('data', 'Kept pictures', 'What was drawn before is still there.', '3 new ones', 'src/web/tiles.ts:1'),
+      step('outside', 'Map pictures', 'Only the ones that are missing are fetched.', 'the rest', 'src/web/tiles.ts:1'), step('result', 'A map in a blink', 'It shows at once, also on a slow phone.', '', 'src/web/page.ts:4'),
     ],
     decisions: [choice('How long is a picture kept?', { where: 'src/server/app.ts:3' }, [['Until you close the app', 'Never out of date', 'The first map is slow each time'], ['A month', 'Fast from the first second', 'A new road shows up late']])],
   },

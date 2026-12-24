@@ -41,8 +41,13 @@ func by(game: Node, how: String) -> Array: return ["Right"] if how == "bold" or 
 ## Beside the talk
 Cairvio shows a Godot game while you work on it, and its playtester, rewind and feel sliders work there. It needs the game as a web page:
 1. Put `preview.mjs`, a file of this skill, in the project as `tools/preview.mjs`, and in package.json `"dev": "node tools/preview.mjs"`, or `node tools/preview.mjs game` when `project.godot` is in the folder `game`. It exports again by itself after a change, and adds a "Web" export to `export_presets.cfg` when there is none. Godot puts every .json of the project in the game, so keep one with a password or key outside its folder.
-2. It needs Godot's export templates, once: in Godot, Editor, Manage Export Templates. That is over 1 GB, so say it first. C# games can't be exported for the web.
+2. It needs Godot's parts for the web, once: `node <folder>/windows.mjs parts web` fetches only those, about 20 MB. C# games can't be exported for the web.
 3. What the game shows of itself goes on the window from GDScript, only where `OS.has_feature("web") and OS.is_debug_build()`. Send plain values with `JavaScriptBridge.eval("window.__s = " + JSON.stringify(state), true)`, a few times a second, and let `state` return `window.__s`. For `feel.json`, read it from `res://`, put it on the window once, make a callback with `JavaScriptBridge.create_callback` and call it from `felt`, which gets only the key: `felt(k) { window.__felt(k, this.feel[k].value) }`. The function in GDScript gets one Array with both: `func(args): feel[args[0]]["value"] = float(args[1])`. Keep the callback in a variable of the node, or it stops working.
+
+## A Windows version
+`node <folder>/windows.mjs <game>` makes one `.exe` that starts with a double click, without Godot. Offer it when the person wants to play outside the browser or give the game to someone, and for a 3D game that is slow there. It stands in `dist/windows` of the project, outside git; `--out` puts it elsewhere. Say where it is, and on their own Windows open that folder with `explorer`. The first time it fetches about 40 MB from Godot. It adds a "Windows" export to `export_presets.cfg`, which belongs in the commit.
+
+The engine alone is about 105 MB. When the game adds more than it should, the script names the largest files: import those textures with a size limit of 1024 or 512, and photos as lossy. Windows warns about a program without a paid signature; the person chooses More info, Run anyway.
 
 ## What Cairvio made
 - A sprite from the Studio: `sheet.png` with `sheet.json`, which says where each picture is and how fast it goes. Make a `SpriteFrames` of it, and set the texture filter to Nearest so the pixels stay sharp.

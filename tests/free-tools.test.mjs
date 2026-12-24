@@ -1,10 +1,11 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
 import { mixes, stepOf, sum } from '../templates/plugins/godot/skills/godot/play.mjs';
@@ -300,4 +301,82 @@ func _initialize():
   assert.deepEqual(Object.fromEntries(Object.keys(refused).map((k, i) => [k, codes[i]])), Object.fromEntries(Object.keys(refused).map(k => [k, false])));
   assert.deepEqual(codes.slice(-good.length), good.map(() => true));
   assert.deepEqual(models.map(([f], i) => [f, alone[i]]), models);
+});
+
+/** A zip with these files, as other programs make them. */
+function zipOf(files) {
+  const parts = [], list = [];
+  let at = 0;
+  for (const [path, text, bad] of files) {
+    const data = Buffer.from(text), packed = deflateRawSync(data), name = Buffer.from(path), head = Buffer.alloc(30), row = Buffer.alloc(46);
+    head.writeUInt32LE(0x04034b50); head.writeUInt16LE(8, 8); head.writeUInt16LE(name.length, 26); head.writeUInt16LE(5, 28);
+    row.writeUInt32LE(0x02014b50); row.writeUInt16LE(8, 10); row.writeUInt32LE(bad ? 1 : crc32(data), 16); row.writeUInt32LE(packed.length, 20); row.writeUInt32LE(data.length, 24); row.writeUInt16LE(name.length, 28); row.writeUInt32LE(at, 42);
+    const one = Buffer.concat([head, name, Buffer.alloc(5), packed]);
+    parts.push(one); list.push(row, name); at += one.length;
+  }
+  const all = Buffer.concat(list), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50); end.writeUInt32LE(all.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, all, end]);
+}
+
+test('only the piece that Godot needs comes out of its big download', async () => {
+  const { fromZip, versionOf } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
+  const big = Array.from({ length: 200_000 }, (_, i) => i).join(' '), zip = zipOf([['templates/big.zip', big], ['templates/windows.exe', 'the engine'], ['templates/broken.exe', 'x', true]]);
+  let asked = 0;
+  const read = async range => { const [a, b] = range.split('-').map(Number); assert.ok(a <= b && b < zip.length, range); asked += b - a + 1; return { bytes: zip.subarray(a, b + 1), size: zip.length }; };
+  assert.equal((await fromZip(read, ['windows.exe'])).get('windows.exe').toString(), 'the engine');
+  assert.ok(asked < 70_000 && zip.length > 300_000);
+  await assert.rejects(fromZip(read, ['broken.exe']), /didn't arrive whole/);
+  await assert.rejects(fromZip(read, ['mac.zip']), /not in it/);
+  assert.deepEqual(versionOf('4.7.stable.official.5b4e0cb0f\n'), { folder: '4.7.stable', url: 'https://github.com/godotengine/godot/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz' });
+  assert.deepEqual(versionOf('4.5.1.stable.mono.official.f62fdbde1'), { folder: '4.5.1.stable.mono', url: 'https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_export_templates.tpz' });
+  assert.match(versionOf('4.8.rc1.official.abc').url, /godot-builds\/releases\/download\/4\.8-rc1\//);
+  assert.throws(() => versionOf('4.8.dev.custom_build'), /no ready-made parts/);
+});
+
+test('a Windows version keeps the exports of the project, and stands outside git in the project itself', { skip: process.platform === 'win32' }, async t => {
+  const { withWindows, fileName } = await import('../templates/plugins/godot/skills/godot/windows.mjs');
+  const web = '[preset.0]\n\nname="Web"\nplatform="Web"\n\n[preset.0.options]\n\na=1\n', added = withWindows(web);
+  assert.equal(added.name, 'Windows');
+  assert.ok(added.cfg.startsWith(web) && /^\[preset\.1\]$/m.test(added.cfg));
+  assert.equal(withWindows(added.cfg).cfg, added.cfg);
+  assert.equal(withWindows('[preset.3]\n\nname="My \\"PC\\""\nplatform="Windows Desktop"\n').name, 'My "PC"');
+  assert.equal(withWindows('[preset.0]\nname="Windows"\nplatform="Linux"\n').name, 'Windows 2');
+  assert.equal(withWindows('[preset.0]\nname="PC"\nplatform="Windows Desktop"\n[preset.0.options]\nbinary_format/architecture="arm64"\n').chip, 'arm64');
+  assert.equal(withWindows('[preset.0]\nname="PC"\nplatform="Windows Desktop"\n[preset.0.options]\ncustom_template/release="x.exe"\n').chip, null);
+  assert.deepEqual(['Bad: one?', ' .. ', 'CON', 'Ridge Runner.'].map(fileName), ['Bad one', 'Game', 'Game', 'Ridge Runner']);
+
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'godot-windows-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // stands in for Godot: makes a file, or says why not
+  writeFileSync(join(dir, 'godot'), `#!${process.execPath}
+const fs = require('node:fs'), a = process.argv;
+if (a.includes('--version')) { console.log('4.7.stable.official.5b4e0cb0f'); process.exit(0); }
+if (fs.existsSync(a[a.indexOf('--path') + 1] + '/broken')) { console.error('ERROR: Cannot export project.\\n   at: x (editor/a.cpp:1)\\nNo template found.'); process.exit(1); }
+fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
+`, { mode: 0o755 });
+  const data = join(dir, 'data'), env = { ...process.env, GODOT: join(dir, 'godot'), XDG_DATA_HOME: data, HOME: data };
+  const parts = join(data, process.platform === 'darwin' ? 'Library/Application Support/Godot' : 'godot', 'export_templates/4.7.stable');
+  mkdirSync(parts, { recursive: true }); writeFileSync(join(parts, 'windows_release_x86_64.exe'), '');
+  const main = join(dir, 'main'), work = join(dir, 'work'), git = (...a) => assert.equal(spawnSync('git', ['-C', main, '-c', 'user.name=x', '-c', 'user.email=x@x', ...a]).status, 0);
+  mkdirSync(join(main, 'game'), { recursive: true });
+  writeFileSync(join(main, 'game', 'project.godot'), '[application]\nconfig/name="Moon: \\"One\\""\n');
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'x'); git('worktree', 'add', '-q', work);
+  const run = (...a) => spawnSync(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/windows.mjs'), ...a], { env, encoding: 'utf8' });
+  const good = run(join(work, 'game'));
+  assert.equal(good.status, 0, good.stderr);
+  // the folder of the session goes away, the project stays
+  assert.equal(readFileSync(join(main, 'dist/windows/Moon One.exe'), 'utf8'), 'Windows');
+  assert.match(good.stdout, /not started here/);
+  assert.equal(spawnSync('git', ['-C', main, 'status', '--porcelain'], { encoding: 'utf8' }).stdout, '');
+  // a folder with things of the game is never one that Godot passes over
+  mkdirSync(join(work, 'game', 'builds')); writeFileSync(join(work, 'game', 'builds', 'm.tscn'), '');
+  assert.match(run(join(work, 'game'), '--out', join(work, 'game', 'builds')).stderr, /folder of the game itself/);
+  assert.ok(!existsSync(join(work, 'game', 'builds', '.gdignore')));
+  assert.ok(existsSync(join(work, 'game', '.godot', '.gitignore')));
+  writeFileSync(join(work, 'game', 'broken'), '');
+  const bad = run(join(work, 'game'), '--out', join(dir, 'other'));
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /Cannot export project[\s\S]*No template found/);
+  assert.ok(!existsSync(join(dir, 'other')) && existsSync(join(main, 'dist/windows/Moon One.exe')), 'the one that worked stays');
 });

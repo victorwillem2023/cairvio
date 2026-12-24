@@ -71,8 +71,8 @@ const running = new Set();
 const end = run => { if (!run.pid) return; if (win) spawnSync('taskkill', ['/pid', String(run.pid), '/T', '/F'], { windowsHide: true }); else try { process.kill(-run.pid, 'SIGKILL'); } catch { /* it ended by itself */ } };
 /** Folders for a moment. One that is cut off takes them along. */
 const places = new Set();
-const place = name => { const dir = mkdtempSync(join(tmpdir(), name)); places.add(dir); return dir; };
-const clear = dir => { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); places.delete(dir); };
+export const place = name => { const dir = mkdtempSync(join(tmpdir(), name)); places.add(dir); return dir; };
+export const clear = dir => { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); places.delete(dir); };
 process.on('exit', () => { running.forEach(end); for (const dir of places) try { clear(dir); } catch { /* still held */ } });
 for (const how of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(how, () => process.exit(1));
 
@@ -83,7 +83,7 @@ function memory(pid) {
   return say('ps', ['-A', '-o', 'pgid=,rss=']).split('\n').map(l => l.trim().split(/\s+/).map(Number)).reduce((n, [group, kb]) => (group === pid ? n + kb : n), 0) / 1024;
 }
 
-function start(program, args, { env = {}, limit, most = 0 }) {
+export function start(program, args, { env = {}, limit, most = 0 }) {
   return new Promise((done, fail) => {
     let text = '', late = false, big = false;
     const run = spawn(program, args, { env: { ...process.env, ...env }, windowsHide: true, detached: !win, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -97,7 +97,7 @@ function start(program, args, { env = {}, limit, most = 0 }) {
 }
 
 /** What the game printed, apart from what this tool has it say. The same mistake each frame counts once. */
-function heard(text) {
+export function heard(text) {
   const all = text.replace(/\x1b\[[\d;]*m/g, '').split(/\r?\n/), ours = [], errors = new Map();
   all.forEach((l, i) => {
     if (l.startsWith('@play ')) { try { ours.push(JSON.parse(l.slice(6))); } catch { /* cut off */ } }
@@ -108,7 +108,7 @@ function heard(text) {
 }
 
 /** An empty place for a game to save, so the person's own stays as it is. Also taking in files can start code of the game. */
-async function away(run) {
+export async function away(run) {
   const home = place('cairvio-play-'), mac = process.platform === 'darwin';
   try { return await run(home, win ? { APPDATA: home, LOCALAPPDATA: home } : mac ? { HOME: home } : { XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home }); }
   finally { clear(home); }

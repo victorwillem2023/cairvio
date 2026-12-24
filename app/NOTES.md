@@ -1,0 +1,260 @@
+# Notes on how the window is built
+
+These notes are to search, not to read from start to end. Each one says how a part works and why. Start with [the short page](README.md).
+
+**The installer** holds the window, Claude Code and this repo's Cairvio, and puts the `cairvio` command on the computer. Git and Node.js it fetches when they are missing, after a yes. New projects then keep their stop points on the computer, not in the project. Uninstalling takes all of that off again.
+
+## Change it while it is open
+
+- **Your app:** "Open your app" on the project or on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
+  script can; another way to start goes under `"cairvio": { "live": "…" }` in its `package.json`.
+- **Cairvio itself:** "Change Cairvio" at the bottom of the menu. A live copy runs beside the talk, with made-up projects. "Make it my Cairvio" builds the exe from that copy and installs it.
+- `node beside/run.mjs` starts such a copy by hand, as a page.
+
+## The look
+
+The logo and the altitude lines in `src/renderer/brand` come from Cairvio's banner. The lines hold on to the window, so they run on under the
+sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with a simpler one for the small sizes.
+
+## How it is built
+
+### Your yes and the agent
+
+- **Your yes stays yours.** Only words you type and buttons you press reach the agent as yours, and that is what Cairvio's
+  stop points look for. A message the program sends by itself, to go on after a break, is never marked as yours. The program
+  opens no port by itself, so there is no door for an agent to press a button through. (The practice app has one, for its page, "On your phone" opens one while you use it, and so does scanning with your phone.)
+- **It works by itself.** Claude Code runs in its auto mode, and Codex with its own reviewer: they go on without asking, and what looks dangerous
+  is held for you: it asks, or it refuses the step and the timeline says so. What you ask for in so many words it may do at once. Cairvio's stop points stay as they are, so a plan, a commit and a push still need your yes. Settings
+  switches it to asking before each step (Codex follows from its next turn), and has the model of each agent.
+- **A stage is never guessed.** "Checks" turns green when the check command ran and passed, not when the agent says so.
+- **What changed comes from git.** The card reads the session's own folder, not what the agent says about it, and marks each
+  file the approved plan didn't name. Names come from the project's `names.json`.
+- **It stops when it keeps failing.** The same check or command failing the same way three times in a row stops the agent, and you choose: find the
+  cause first, let the other agent look, or let it try again. The other agent can also go on when a plan is used up or a sign-in ran out. It
+  works in the same session, and reads where the work stands from a file. Each agent keeps its own part of the conversation.
+- **Codex speaks the same language here.** `src/engine/codex.ts` talks to Codex's own app server and turns what it does into the messages
+  Claude Code sends, so nothing else knows the difference. Codex runs a project's stop points only after you approved them in Codex
+  (`/hooks`). Until then the window starts nothing with it. By itself it changes files in the project only, and its own reviewer looks at the rest.
+- **Settings are Cairvio's own.** Its pages General, Steps and Checks read and write the project's `.cairvio/levels.json` and hold it against Cairvio's own list of
+  checks and phases, so the window can't know a check the gate doesn't. The file keeps only what you chose yourself, also when you go to another phase. Saving commits that
+  one file on main, because sessions start from there, and undoes itself when git refuses. "How it goes" runs commands that only read, and
+  draws the answer. What it doesn't recognise is shown whole, with everyday names in place of the commands.
+- **What the agent can do has one list.** `src/shared/skills.ts` names each skill in everyday words, and says where it is offered: on a card, beside the box
+  under the board and in Search. A press starts a session with it. `src/shared/plain.ts` holds the everyday name of every command, and the window
+  shows that name instead of the command: what a button sends to the agent stays the same, and what you typed stays as you typed it. Switching an extra on or off goes the same way, so you see the change before it is committed.
+- **Started from the code, it leaves nothing behind.** `npm start` sets a production mode of its own. `src/main/index.ts` takes that away first,
+  or the tests of your project would fail in it.
+
+### From plan to handed over
+
+- **New work starts with three lines.** What it is for, what good looks like, and what it must not become. The agent fills them in and goes straight on (`src/engine/brief.ts`). Press a line to correct it; small changes get none, and neither does work another agent takes over halfway.
+- **A plan can still change.** Before you say yes you can see three ways it can look, and after it you can take one point back ("Change something in it"). An
+  agent that only reads offers other ways. What you pick travels as a file, and the code is read back against the changed plan.
+- **More than one question under "Needed from you" gets an answer each**, a button or a few words, and they go in one message (`askFrom` and `answersTo` in `src/engine/ask.ts`).
+- **An agent can make a card for the chat, out of Cairvio's own blocks**: text, points, a picture, a choice (with its advice picked already) and a question to type at (`src/engine/chatcards.ts`). It writes the card as words in a file of its session, so
+  every agent can, and the window draws it. A card has one of two buttons, and an agent can't make others: "Add to the board", for something new you bring up in the middle of other work, and "Send my answer". What you send stands between quotes,
+  so a card never counts as your yes to a commit or a push. Pictures come only from the folder of that session. The idea is that of A2UI; its own library isn't used, because it brings a second way of drawing and older packages.
+- **The code is read back.** After planned work is handed over, a fresh agent that can only read files says what the change does,
+  without knowing what you asked. Only then it is laid beside your words and the plan. A difference becomes a question that comes
+  before "done". It reads each version of the code once, on your own plan.
+- **The other agent can check the work.** "Let Codex check it" stands under what changed, or "Let Claude check it" when Codex built it. That agent
+  gets the change and what you asked, can only read, and lists what is wrong. You tick what goes back; the list travels as a file, because
+  another agent wrote it. It never starts by itself, since it uses that agent's plan.
+- **A change can show itself.** "See how it works" lets a fresh agent follow the change through the code and give back a few steps: what goes from where to where,
+  before and now. `src/engine/story.ts` checks those steps and the window draws them. It never starts by itself, and one change is told once.
+- **The agent sees its own work.** When it hands over a change that can be seen, `src/main/seen.ts` opens the app out of sight and takes a picture, or
+  six in two seconds when something moves. The agent looks at that before you have to, and repairs what looks wrong: at most three times, then it is yours to judge. The same picture stands on the timeline
+  as "How it looks now", beside how it was. `src/engine/seen.ts` reads from git whether anything new can be seen. When nothing can, no picture is sent, so it costs nothing of your plan.
+  The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own. It is a copy apart,
+  gone after a minute and a half, unless the agent handed that one over. An app that runs already is only in the picture when its program was started from this project's folder (`src/engine/whose.ts`).
+
+### Your app beside the talk
+
+- **Your app opens beside the timeline.** Each time the agent hands over something to try, the link in its "Open:" line opens in
+  the window. It is a page of its own that can't reach the program, and only addresses on this computer open in it.
+  Drag the line between the two to make either one wider; a double click puts it back.
+- **Show what isn't right in your app.** "Point" lets you click it, and "Draw" lets you circle it or write on top of your live app (`src/main/pick.ts`, `src/main/sketch.ts`). A picture of it and what lies there go along with your words.
+  "Open in the Studio", in the bar while you draw, takes a copy of the screen there to change it yourself.
+- **A talk beside your app has its own folder.** `src/engine/workshop.ts` makes it (Cairvio does, where it is on) and runs the app there, so your own folder stays as it is. The talk
+  lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own (`src/main/beside.ts`): at your
+  screen, or through a window you don't see. A button that deletes, pays or sends stays yours.
+- **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
+  could hold the word "done", and only your own words may count as yours.
+- **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
+- **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
+  the program that started it, not a port, and the exe has no such door.
+
+### Your phone
+
+- **Your app can go to your phone.** "On your phone" shows a code to scan, on the same Wi-Fi. Only then `src/engine/phone.ts` opens a port on your network. It leads to the app you have open and to nothing else, and
+  only a phone that scanned the code gets in, but it is plain http: who listens in on your Wi-Fi can read along and get in too. It shuts when you press Stop, open the debug panel, go to another session or app, or close the window, and soon after the app itself stays away. An Expo app
+  opens in Expo Go instead, from its own dev server: while that is on, others on your Wi-Fi can open it too. A live copy of Cairvio never opens a port for a phone.
+- **Your phone can hand in papers.** The phone button beside the words takes scans, photos, PDFs, drawings and 3D scans (`src/engine/scan.ts`,
+  `scandesk.ts`, `scanpage.ts`). The page on the phone finds the paper and lays it flat before it is sent. A scan waits beside your words until
+  you send those, reaches the agent as a file with a name of ours, and one you leave out is thrown away. The desk only takes in files. The way
+  to it (`scanway.ts`) is a port like the one of "On your phone", with a code that works once, and plain http too. It opens when you press the button, leads to the desk only,
+  and shuts when Cairvio closes, with the code when no phone came in, soon after the last page on a phone closes, or when the phones were silent for ten minutes.
+- **The firewall opens for your phone, and closes again.** Windows keeps phones out until a rule lets them in. When a code for your phone shows and there is no such rule, Windows asks for your permission, once for as long as a code or phone page is open.
+  Then `src/engine/letin.ts` makes a rule for Cairvio only, on private networks only, for devices on your own network. A small helper takes it away when the last phone page shuts, and also when Cairvio stops or crashes.
+  Shutting Windows down or a power cut while it is open can leave that rule behind, until the next time you say yes. It never touches a rule you made yourself.
+  With "Don't ask again" the rule stays, for the same program and network, and Windows asks no more. Cairvio still only listens while a code or phone page is open. "Ask me each time" takes that rule away.
+  It stands under the code for your phone. Removing Cairvio leaves the rule behind: press that first, or delete "Cairvio: your phone, always" in the firewall of Windows. For Expo Go, which runs in Node.js, Cairvio only says what is wrong.
+- **An Expo app can become a real app for Android.** "Make an app for Android" in that same column makes one file (an APK), and a code to scan brings it to the phone. `src/engine/apk.ts` builds it in a copy
+  in `.cvapk` in your home folder, with a short path because Windows needs that, so your project's folder never changes. The copy holds your `.env` too, and stays for the next time: throw `.cvapk` away and only time is lost.
+  With a long name, or one with spaces, that folder is `C:\cvapk`, closed to the other accounts of the computer. Cairvio touches nothing in a folder that it didn't make itself.
+  The Android tools stand in `cairvio-android` in your home folder, or where you say. Cairvio says what is missing there, and doesn't fetch it.
+- **Each app has a key of its own.** `src/engine/apk-key.ts` makes it once and never writes over it: with another key, Android refuses the new version until the old one is gone, with its data. The build never
+  sees the key, since the file is signed afterwards. Key and password stand together, readable, in the program's own folder and in your backup, because a lock of this computer would make the backup worthless. So keep that backup to yourself.
+  Of a project with more than one Expo app, the button only makes the first one that "On your phone" finds too.
+  A lost key stays in every next backup. When a project was moved, another app stands in its folder, or a backup brings a second key, Cairvio asks which one is right and keeps the other.
+- **The file leaves through a door of its own.** `src/engine/apk-door.ts` gives that one file, on your own network, to who scanned the code. It closes after a quarter of an hour, but not halfway through a download. One door is open at a time.
+
+### The Studio
+
+- **The studio draws before anything is built.** `src/engine/draw.ts` starts a fresh Claude that can read the project's style and put
+  drawings on the easel, and has no way to change a file or run anything. After each drawing it gets a picture of it back, so it sees
+  its own mistakes. Drawings stay in the program's own folder until you press "Build this". They are shown as still pages: no script of
+  theirs runs and nothing in them can reach the web. The one script in there is ours (`src/main/touch.ts`), for clicking and changing parts.
+  You can also start from a screen of your running app (`src/main/snapshot.ts` copies how it looks, without its scripts), and save parts that move as a film.
+- **"Make it like this" goes with a note.** A note can carry an example (`Like` in `src/shared/types.ts`): a picture beside the
+  drawing, or only what was measured in it, plus what to take over. The window reads it (`Ask` in `src/renderer/Notes.tsx`), so a
+  photo loses the place where it was taken. The agent sees it with its tool `look`, and small pictures of the materials it finds.
+- **A 3D scene is a drawing too.** It has the same rounds, notes and way back as a screen. The scene is a file of plain data
+  (`src/shared/scene.ts`): materials, effects, blueprints made of those, and the things placed from them. Anything else in the file is
+  dropped, so nothing an agent writes there can run. `src/scene/make.ts` draws it with three.js in a page of ours (`src/scene/page.ts`)
+  that can't reach the web either. Before the agent builds a thing from shapes it looks for a ready-made one (`src/engine/models.ts`):
+  KayKit's cartoony furniture comes with the program (`models/kaykit`), and models and photographed surfaces of Poly Haven are fetched
+  the first time a scene uses them, by name only, and then stay on this computer. All of it is CC0: free to use, change and sell. "Build this" hands the session the scene, two pictures and the code that made its things and its light.
+- **A model of your own** (from Blender, for example) is a `.glb` in `~/.cairvio/models`. `src/engine/models.ts` finds it by its file name, and refuses
+  one that is over 30 MB or has files beside it.
+- **Your shelf** (`src/engine/keep.ts`) keeps things and materials from scenes, in the program's own folder and for all projects.
+  Each is a small scene of its own, so it is checked and shown the same way.
+- **A sprite is a drawing too.** Its file (`src/shared/sprite.ts`) holds each picture as rows of letters, one for each pixel, so an agent can
+  write it and nothing in it can run. You draw in it yourself in `src/renderer/Pixels.tsx`, or point at a picture or a few pixels and say what should
+  change; the agent then draws only those pictures again, by their id. "Put it in my game" hands the session one see-through sheet at real size, with
+  a list of where each picture is in the way Aseprite writes it, which many game engines read.
+- **Videos and music are drawings too.** Each is a file of plain data (`src/shared/reel.ts`): tracks under each other, with clips from
+  one second to another. A shot is one SVG that moves by itself, a title is words, and music is written as notes. `src/shared/sound.ts`
+  plays those notes on instruments it makes itself, so nothing is downloaded, bought or licensed, and the same file always sounds the
+  same. Your own pictures, films and songs go on tracks too.
+- **Point at a moment.** Click a clip, or pull over a few seconds of a track, and say what should change; only that piece does. A note
+  holds the track and the seconds. The agent can't hear, so after each change it gets how loud every track is over time.
+- **"Make it like this" with a song** (`src/shared/listen.ts`): the window measures its tempo, key, colour and build-up, in the
+  seconds you choose. Only those words go to the agent. The song stays where it is and isn't kept.
+- **Saving**: a video becomes an MP4 (or WebM) of 1080p at 30 pictures a second, made here with `mediabunny`; music becomes a WAV.
+  "Use this one" hands the session those files and one sound file for each track.
+
+### Games
+
+- **A game gets more beside it.** `src/engine/menus.ts` sees in the code whether what is open is a game; for any other app none of this shows.
+- **Pull the game back.** The last three minutes you played are kept in memory (`src/engine/tape.ts`): pictures, keys, what the game says of
+  itself and its errors. Pull the bar under the game back to where it went wrong, click in the picture and say what is wrong. Only then that one
+  moment goes to files for the agent. What you type in a field of the game is left out, and nothing is kept while nobody plays.
+- **Sliders for how it feels.** The numbers live in one `feel.json` of the game, and the game puts them on `window.__cairvio.feel`. A slider changes
+  the running game at once; "Keep" changes only those numbers in the file (`src/engine/feel.ts`), in the session's own folder. A game without them gets a button that asks the agent.
+- **An AI plays it.** `src/engine/playtest.ts` starts a fresh Claude that has only the screen, a keyboard and a mouse: no code, files or web. The game
+  opens without your saved game, and with a clock of ours (`src/engine/clock.ts`) that stands still while it thinks. That is why it isn't Playwright's MCP:
+  there the game goes on between two moves. It reports what is broken, too hard, not clear or no fun yet, each with its moment, and you tick what the agent solves. It never starts by itself.
+  It hears nothing, and sound and web workers don't stand still with the rest.
+- **A Godot game works there too**, as its web export. The free Godot tool has a small server for it (`templates/plugins/godot/skills/godot/preview.mjs`)
+  that exports the game again when a file changed. Tried with Godot 4.8, with and without threads, on Linux. A Unity or Unreal project is seen as a game,
+  but nothing here makes it into a page yet.
+
+### Projects, cards and code
+
+- **A new project starts with questions.** "Start a new project" is in the menu with your projects. Until you say yes to how it fits
+  together, nothing is made. Then `src/engine/starting.ts` has your own `cairvio` make the folder, writes what you answered in its docs,
+  commits that, and lets the studio draw the first screen in three looks. The look you pick and the first cards are
+  committed too. It starts in the prototype phase.
+  The step before it is made also asks where the code goes (only this computer, GitHub, GitLab, Bitbucket, Azure DevOps or another address)
+  and where the cards live. `cairvio code` (`src/places.mjs`) sets both and sends nothing. Settings has the same two questions.
+- **Your projects are found too.** `src/engine/nearby.ts` looks for folders with git in them, in your own folder, beside the projects you opened and
+  on the drives of this computer, each time you open a project. It reads names of folders, never files, and doesn't start git. It skips where programs keep their
+  own things, goes five folders deep and stops after 15 seconds. "Choose a folder" opens anything it didn't find.
+- **Switching Cairvio on adds one commit.** For a project without it, `src/engine/switchon.ts` asks your own `cairvio` what it would add, shows that, and
+  commits only those files. It refuses when one of them has changes of yours that aren't committed.
+- **Cairvio picks what comes first.** The window asks this repo's own `cairvio board --next` and `--room` and only shows the
+  answer, so the window and the agents never disagree. The cards themselves come from `gh`, and stand there while it thinks.
+- **Linked repos are found, not set up.** `src/engine/linked.ts` reads a project's packages and the table in its README for repos of the
+  same owner, and looks for their folders beside it. "Is out" means a newer version tag in that folder, not yet used by the project.
+- **Repos that belong together are one group.** `src/engine/linked.ts` finds them in the project's Cairvio (`project.repos`), its packages and its
+  README. The sidebar shows them as a tree, "Needs you" covers all of them, and the board shows the cards of every part. Each card stays in
+  its own repo; a press on a part shows only that one.
+- **One piece of work can cross repos.** "Change an engine first" starts a session in a linked repo, with its own folder, checks and yes, because
+  Cairvio keeps each repo's edits in that repo. The app's session shows the row of repos and waits. `src/engine/legs.ts` waits
+  until GitHub has the version that holds this very change, or, without versions, until main there has it. Another new version is not enough.
+  Then it tells the app's agent to take it in. That message comes from the program, so it never counts as your yes. "Go on now" stops the waiting.
+- **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
+  asked about, once, and you say who goes first.
+- **Newer versions come to you.** `src/engine/packages.ts` reads the packages of a project from main, and asks npm, and GitHub for your own repos, what is
+  newer and which versions have a known security hole. "What's next" and the end of a finished timeline show it as one folded line. Cairvio's own
+  rules (`updates.mjs`) say what is a small step and what needs a look, and a changed licence always needs one. A version waits a week, unless it closes a hole.
+  A press starts a session with the list as a file, so your tests run and it waits for your yes. "Not now" lasts until there is something newer. It knows npm packages in
+  the `package.json` at the top of a project; it sends their names and versions to npm, never those of another registry.
+- **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
+  a session that undoes it as a new change, with its own plan, checks and your yes.
+- **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that
+  Cairvio warns about. After the work, the timeline shows whether the change made the code simpler or more tangled, measured from
+  git with Cairvio's own rules on both sides of the change. "What's next" recommends one design review at a time, only on numbers
+  from `cairvio health`, `arch` and `drift`. What you set aside stays quiet until it is clearly worse; only a change
+  to the map of your app that waits for your answer comes back after a day. That change stays yours: the window only opens a terminal for it.
+- **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on
+  main, and lays them beside a month ago. Blue is new since then. The slider reads the same from earlier commits. "Try to break it" adds one line to
+  the picture only and lets Cairvio's own check judge it, so no file changes.
+- **Docs say when the code moved on.** That comes from git: which files a page names, and which of them changed after the page did.
+  Decisions and plans are records, so they are never marked. "Compare with the code" reads one page against the code.
+
+### What it remembers and suggests
+
+- **It remembers what you like.** `src/engine/likes.ts` keeps which drawings you picked and turned down, what you asked for on the way, and why, for all your projects. An agent can add a sentence of yours, but only one you typed letter for
+  letter in a box for your own words. What a button sent, a quote and a question never count. From another project only your reasons go along, never the names or designs of that app. A new drawing gets what fits its kind; a session finds it in a file it reads before it makes something you see or hear. You change it or throw it away under "What it learned". It stands in the program's own folder and in your backup, never in a project.
+- **What it learned is read, not kept apart.** That tab of “How it goes” shows your taste lines, the rules in `CLAUDE.md` where `/lesson` writes them, and what
+  git says about repairs and files that keep changing. "Teach it something" starts `/lesson`, which shows you the rule first.
+- **The collection keeps a copy.** Once a session got long, the agent's own saved session no longer gives back its oldest pictures. So
+  each picture and plan is kept beside the program's list as well. Things with the same name in one session are versions of each other. "Your taste"
+  comes from git: each commit on main that changed the colours of your style sheet or a taste line in `docs/STYLE.md`.
+- **An agent uses what is there first, and asks when it misses something.** When it starts it hears which plugins are here but off, and which free tools come with Cairvio (`src/engine/toolbox.ts`). In the middle of its work it can ask
+  for one of those, or to make a new one, as a skill or as code. That is one card with its reason, and the agent waits. A yes to a new one lets it make it, and a second card shows what it can do before it is switched on. That counts for this project
+  only, and the agent goes on in the same talk: skills are read by command, tools are given to the program that runs. After a no it goes on without, and after two it stops asking in that talk. Of a plugin that is off the agent hears only the name, since its
+  own words could be instructions. Only Claude can ask; the other agents have no way in for a tool of this window.
+- **An agent can suggest what is missing.** A new kind of still drawing for the Studio, a plugin, a part to keep, or a part of the app that the work has outgrown and should be rewritten. It writes that in a file of its own session (`src/engine/wanted.ts`),
+  and the window shows it as one folded line once the work is handed over. Nothing is made before your yes: a kind is added at once, a plugin or part is made in a session of its own, and a plugin still waits
+  for your switch. It never suggests what is there or what you refused, at most twice in a session, and after a no it rests for a week in that project. Your own kinds stand in `kinds.json` in the program's own folder. Codex and Claude know about
+  this; the other agents don't yet.
+
+### Sleeping, closing and throwing away
+
+- **What nobody uses goes to sleep.** `src/engine/rest.ts` decides that, once a minute. Claude with nothing to do ends after ten quiet
+  minutes, or sooner when more than three wait, and the next words start it again in the same conversation. An app of a "Change it live" talk
+  ends ten minutes after nobody needs it, and comes back at the same address. An agent that works, waits for an answer in the middle of
+  something, runs something beside the talk or set itself an alarm stays, and so does the session on the screen. The other agents stay too: they don't say what they still have running.
+  The localhost app of a work card ends after three hours in which nobody used it: not shown here, no browser connected to it, and no agent
+  at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
+  running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
+- **A closed session is only out of the list.** The cross beside a session, or "Close" in it, ends its agent and its app and puts it under "Closed". Its talk, folder and
+  work stay, and opening it brings it back as after a restart. A finished one goes there by itself, ten minutes after the person last had it open (`src/engine/shut.ts`):
+  committed work, or a talk that changed nothing. One that asks something, was not read, or has a change that isn't committed never does.
+- **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
+  goes too. A project that is only taken out keeps its folder. After thirty days `src/engine/unlink.ts` takes Cairvio's own files out of it with `cairvio eject`, as one
+  commit on this computer: without that commit the stop points would hold every agent there. Its settings stay in git's history, what you changed in its part of a file
+  stays, and nothing is pushed. Opening the folder again brings its sessions back. A folder that goes stays where it is
+  for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
+  something in it changed after you threw it away. A folder that isn't one whole git project, or that has another project in it, always stays. Nothing online is touched.
+- **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
+  Claude Code's own history.
+
+## What an app can tell Cairvio
+
+While it is being built, an app may put one thing on its window. The preview then shows its switches, jumps and state beside it, and what
+you point at or say there goes to the agent with that state. All of it counts as data from the app, never as your words, and it has to
+stay out of the release build: Cairvio looks for it there. How it is read stands in `src/engine/inside.ts`.
+
+```js
+window.__cairvio = {
+  state: () => ({ level: 3, player: { health: 80 }, paused: false }),
+  actions: [
+    { name: 'No internet', on: () => offline, run: () => setOffline(!offline) }, // a switch
+    { name: 'Go to level 3', run: () => goTo(3) }, // a jump
+  ],
+};
+```

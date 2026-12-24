@@ -4,7 +4,7 @@
 
 **Build apps and games with a coding agent, and stay the one who decides.** Cairvio is a window around the agent you already use, such as Claude Code or Codex. You pick a card, the agent makes a plan and builds it in a folder of its own, and Cairvio shows you what changed, what was checked and what nobody has tried yet. The plan, the commit and the push each wait for your yes.
 
-[Try it](#try-it-in-practice-mode) · [Use the window](docs/WINDOW.md) · [What it can do](docs/FEATURES.md) · [Settings](GUIDE.md) · [Install and fix](docs/CAIRVIO-GUIDE.md) · [What's new](CHANGELOG.md)
+[Try it](#try-it-in-practice-mode) · [Use the window](docs/WINDOW.md) · [Commands and skills](docs/FEATURES.md) · [Extras](docs/EXTRAS.md) · [Settings](GUIDE.md) · [Install and fix](docs/CAIRVIO-GUIDE.md) · [What's new](CHANGELOG.md)
 
 ![A card goes from the board to a plan, a build, checks, proof and a yes, with the app open beside the talk.](docs/assets/app-card.webp)
 

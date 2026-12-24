@@ -218,6 +218,22 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     script: (project: string, h: Handy, file: string) => { if (isName(h.name)) quietly(() => { shelf.addScript(project, { id: findId(project, h.name), project, kind: 'script', name: h.name, does: h.does, files: [], used: [] }, file); }); },
     /** A part an agent suggested itself. */
     suggested: (project: string, w: Wanted) => quietly(() => shelf.add(project, [{ id: findId(project, w.name), project, kind: 'part', name: w.name, does: w.gives, files: [], used: [] }])),
+    /**
+     * A system the person already chose to keep for other projects, now that it is built. Gives what `find-save` needs, or null
+     * when there is nothing to offer: it isn't on main yet, or it is on the shelf already. Asking twice gives the same one.
+     */
+    meant: async (project: string, w: { name: string; does: string; files: string[] }): Promise<string | null> => {
+      const there = await stillThere(project, w.files.map((f) => ({ id: f, project, kind: 'system', name: f, does: '', files: [f], used: [] })));
+      if (!w.files.length || there.length < w.files.length || taken().some((n) => alikeName(n, w.name))) return null;
+      const id = shelf.of(project).finds.find((f) => alikeName(f.name, w.name))?.id ?? findId(project, w.name);
+      shelf.change(project, (k) => {
+        const was = k.finds.find((f) => f.id === id), find: Find = { used: was?.used ?? [], ...(was?.into ? { into: was.into } : {}), id, project, kind: 'system', name: w.name, does: w.does, files: w.files };
+        // choosing it says more than a no from before
+        return { ...k, finds: [...k.finds.filter((f) => f.id !== id), find].slice(-40), no: k.no.filter((n) => !alikeName(n, w.name)) };
+      });
+      say();
+      return id;
+    },
     /** The sessions that make a loose copy after Save, also those of another project than the one that is open. */
     making: () => new Set(shelf.finds().flatMap((f) => (f.into ? [f.into] : []))),
     /** The copy of this session is on the shelf, or the person didn't want it. `needed`: a new project builds on it, so without the copy it stays on the list. */

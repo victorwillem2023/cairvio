@@ -195,6 +195,33 @@ describe('the list in the Collection', () => {
   });
 });
 
+describe('a system the person chose to keep before it was built', () => {
+  const combo = { name: 'Combo meter', does: 'Counts hits in a row.', files: ['src/combo.ts'] };
+  it('waits for main, stands on the list once, and Save copies it as a whole system', async () => {
+    const { ask, a, worth, started } = page();
+    expect(await worth.meant(a, combo)).toBeNull();
+    commit(a, { 'src/combo.ts': long('combo') });
+    const id = await worth.meant(a, combo);
+    expect(await worth.meant(a, combo)).toBe(id);
+    expect((await ask('finds')).finds).toMatchObject([{ id, kind: 'system', name: 'Combo meter', files: ['src/combo.ts'] }]);
+    expect((await ask('find-save', id)).finds[0]).toMatchObject({ id, into: 'new0' });
+    expect(started[0]!.words).toContain('a whole system');
+    // asked again while its copy is made, it stays with that session
+    await worth.meant(a, combo);
+    expect((await ask('finds')).finds[0]).toMatchObject({ into: 'new0' });
+  });
+  it('takes the place of what a scan found under that name, also after a no', async () => {
+    const { ask, a, worth, shelf } = page(), router = { name: 'router', does: 'The way between two points.', files: ['src/router.ts'] };
+    await ask('finds-scan');
+    const { id } = (await ask('finds')).finds[0]!;
+    expect(await worth.meant(a, router)).toBe(id);
+    expect((await ask('finds')).finds).toMatchObject([{ kind: 'system', name: 'router' }]);
+    await ask('find-no', id);
+    await worth.meant(a, router);
+    expect(shelf.of(a)).toMatchObject({ finds: [{ name: 'router' }], no: [] });
+  });
+});
+
 describe('what must not get lost', () => {
   it('finds a part again after its file moved', async () => {
     const find: Finder = async (_f, p, t, m) => toSeen({ points: [{ kind: 'part', name: 'Router', does: 'x', files: [p.find((x) => x.path.endsWith('router.ts'))?.path] }] }, p, t, m);

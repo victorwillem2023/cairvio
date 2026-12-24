@@ -9,6 +9,7 @@ import { askFrom } from '../src/engine/ask';
 import { clashing } from '../src/engine/beside';
 import { firstLine, toCards, whyNot } from '../src/engine/cards';
 import { readChanges, readPatch } from '../src/engine/changes';
+import { withDuring } from '../src/engine/pointed';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks, readReview } from '../src/engine/report';
 import { GO_ON, Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -98,7 +99,8 @@ describe('one card, from plan to done', () => {
     expect(saidInPrompt(words)).toEqual({ commit: false, push: false, clear: true });
     s.say('and the footer');
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]!.message.content).toBe('and the footer');
+    // on a slow computer it still works then, and Cairvio says so under the words
+    expect(['and the footer', withDuring('and the footer')]).toContain(sent[1]!.message.content);
     await s.stop();
     s.say('yes');
     await vi.waitFor(() => expect(sent).toHaveLength(3));

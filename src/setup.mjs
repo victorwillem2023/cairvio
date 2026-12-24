@@ -6,6 +6,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { isExactVersion, isInstalledVersion, versionDir } from './versions.mjs';
+import { isHeld } from './locked.mjs';
 import { version as bundledVersion } from './project.mjs';
 import { setupWelcome } from './welcome.mjs';
 
@@ -24,12 +25,12 @@ function acquireLock(lockPath, timeoutMs = 30000) {
       closeSync(fd);
       return () => { try { unlinkSync(lockPath); } catch { /* already gone */ } };
     } catch (err) {
-      if (err?.code !== 'EEXIST') throw err;
+      if (!isHeld(err)) throw err;
       // Clear stale locks older than 5 minutes
       try {
         if (Date.now() - statSync(lockPath).mtimeMs > 5 * 60 * 1000) { unlinkSync(lockPath); continue; }
       } catch { /* raced with unlock */ }
-      if (Date.now() >= deadline) throw Error('Timed out waiting for another cairvio setup to finish: ' + lockPath);
+      if (Date.now() >= deadline) throw err.code !== 'EEXIST' ? err : Error('Timed out waiting for another cairvio setup to finish: ' + lockPath);
       sleepMs(50);
     }
   }

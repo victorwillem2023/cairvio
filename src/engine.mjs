@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { atomicWriteFile } from './config.mjs';
+import { isHeld } from './locked.mjs';
 
 const OWNERS = new Set(['distribution', 'machine', 'project', 'owner', 'integration']);
 const win = process.platform === 'win32';
@@ -41,11 +42,12 @@ export function acquireWorktreeLock(home, worktreeRoot, { timeoutMs = 10000 } = 
       closeSync(fd);
       return () => { try { unlinkSync(lockFile); } catch { /* already released */ } };
     } catch (err) {
-      if (err?.code !== 'EEXIST') throw err;
+      if (!isHeld(err)) throw err;
       try {
         if (Date.now() - statSync(lockFile).mtimeMs > 5 * 60 * 1000) { unlinkSync(lockFile); continue; }
       } catch { /* raced */ }
       if (Date.now() >= deadline) {
+        if (err.code !== 'EEXIST') throw err;
         throw Error(`Worktree is locked by another Cairvio operation (${lockFile}). Wait for it to finish or remove the stale lock.`);
       }
       sleepMs(40);

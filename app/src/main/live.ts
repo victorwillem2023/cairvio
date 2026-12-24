@@ -61,6 +61,8 @@ export class LiveApp {
   private since = 0;
   private hot = false;
   private looks: ReturnType<typeof setInterval> | undefined;
+  /** Takes a style that is only tried off the app, and gives back what puts it on again. An agent and a test see the app as it is. */
+  undress: (() => Promise<() => Promise<void>>) | null = null;
 
   /** `door`: the script that lets the app hand something over; `heard`: who takes what it hands over, asked the moment it comes in. */
   constructor(private readonly win: BrowserWindow, private readonly tell: (s: AppState) => void, private readonly door?: string, private readonly heard?: () => (text: string, note: PointedAt | null) => void) {}
@@ -304,8 +306,9 @@ export class LiveApp {
     if (!page) return { state: 'stuck', steps: 0, why: 'Your app isn’t running.' };
     if (this.marking) await this.run('window.cairvioPick?.stop()');
     this.driving = true;
+    const again = await this.undress?.();
     try { return await drive(test, { ...how, page, run: (code) => this.run(code), faults: () => this.errors }); }
-    catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; }
+    catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; await again?.(); }
   }
 
   /** Opens the app without what it remembers of the person, in the light, for as long as `work` takes. Then their own app is back where it was. */
@@ -336,7 +339,9 @@ export class LiveApp {
     if (page.isDestroyed()) return null;
     const over = await Promise.race([page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: OVERLAY }]).catch(() => '') as Promise<string>, new Promise<string>((r) => setTimeout(() => r(''), 1000))]);
     if (over) this.fault(over);
+    const again = await this.undress?.();
     const shot = this.shown ? await Promise.race([page.capturePage().then((s) => (s.isEmpty() ? null : s), () => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null;
+    await again?.();
     return { url: page.getURL(), title: page.getTitle(), errors: [...this.errors], shot };
   }
 

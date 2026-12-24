@@ -115,6 +115,8 @@ import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleGame } from './game';
+import { handleStyle } from './style';
+import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import type { FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
@@ -1857,6 +1859,10 @@ const game = handleGame(handle, {
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
+});
+handleStyle(handle, {
+  live: (id) => (wanted === id ? live : null), project: (id) => sessionOf(id).info.project, forWindow: (p) => forWindow(p)!,
+  shelf: new StyleShelf(join(app.getPath('userData'), 'styles.json')), maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
 });
 handle('app-try-stop', () => testing?.stop.abort(STOPPED));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');

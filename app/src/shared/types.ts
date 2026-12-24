@@ -1526,6 +1526,8 @@ export interface Api {
   };
   /** What a game gets beside it, while it is open in the window. */
   game: import('./game').GameApi;
+  /** Whole styles, tried on the app that is open without changing it. */
+  style: import('./style').StyleApi;
   /** Opens the page with all proof of a change. Gives back why when it can't. */
   proof(session: string): Promise<string | null>;
   /** Papers, photos and files, from the person's phone or added here. They wait beside the words until the person sends those. */

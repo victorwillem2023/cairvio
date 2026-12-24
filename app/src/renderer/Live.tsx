@@ -7,6 +7,7 @@ import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
 import { Share } from './Share';
+import { StylePanel } from './Style';
 import { said } from './Notes';
 import { useMenusClear, useRoom } from './room';
 import { answered, heard, type Side } from './side';
@@ -45,6 +46,9 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
   useEffect(() => { let here = true; void cairvio.plugins.engine(session).then((e) => { if (here) setEngine(e); }, () => undefined); return () => { here = false; }; }, [session, turn]);
   // that was about the screen that was there
   useEffect(() => { setMissed(false); }, [session, turn, page, app?.url]);
+
+  // what is pointed at has to be the app itself, not a style that is only tried on it
+  useEffect(() => { if (app?.pointing || app?.drawing) setSide((now) => (now?.is === 'style' ? null : now)); }, [app?.pointing, app?.drawing]);
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
   useRoom(room, opened?.ok === true && !game.back && !away, phone);
@@ -85,6 +89,7 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
         </div>
         <button className={`button small ${onPhone || side?.is === 'apk' ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone) || side?.is === 'apk'} title="Open your app on your own phone" onClick={() => (onPhone || side?.is === 'apk' ? toSide(null) : void goPhone())}><Icon name="phone" size={14} />On your phone</button>
         <button className={`button small ${side?.is === 'share' ? 'on' : ''}`} aria-pressed={side?.is === 'share'} title="Put your app on claude.ai, as a page you can share" onClick={() => toSide(side?.is === 'share' ? null : { is: 'share' })}><Icon name="web" size={14} />Share</button>
+        <button className={`button small ${side?.is === 'style' ? 'on' : ''}`} disabled={!live} aria-pressed={side?.is === 'style'} title="Try a style on your app, or blend two" onClick={() => toSide(side?.is === 'style' ? null : { is: 'style' })}><Icon name="fill" size={14} />Try a look</button>
         <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live || live.drawing || (live.loading && !live.pointing)} aria-pressed={live?.pointing ?? false} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
 <button className={`button small ${live?.drawing ? 'on' : ''}`} disabled={!live || live.pointing || drawing || (live.loading && !live.drawing)} aria-pressed={live?.drawing ?? false} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(live?.drawing ? cairvio.app.drawn('done').then(() => null) : cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
       </header>
@@ -126,6 +131,7 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
       {side?.is === 'inside' && live?.inside && <InsidePanel onSay={onSay} />}
       {live && game.is && side?.is === 'feel' && <FeelPanel session={session} busy={busy} onMake={onSay && ((words) => onSay(words, null))} />}
       {live && game.is && side?.is === 'tester' && <TesterPanel game={game} onSolve={onSay} onPlay={letPlay} />}
+      {live && side?.is === 'style' && <StylePanel session={session} busy={busy} page={`${live.url}${live.loading ? ' loading' : ''}`} onSay={onSay} />}
       {onPhone && <Phone opened={onPhone.opened} qr={onPhone.opened?.ok ? onPhone.opened.state.qr ?? null : null} onSolve={(e) => void hand(cairvio.phone.solve(session, e.id)).catch(() => undefined)} onPlay={(w) => cairvio.phone.play(session, w)} onRoutes={() => cairvio.phone.routes(session)} onClear={() => void cairvio.phone.clear()} onStop={() => toSide(null)} onRetry={() => void toPhone()} onApk={expo ? () => toSide({ is: 'apk' }) : undefined} />}
       {side?.is === 'apk' && <Apk session={session} onPointed={onPointed} onBack={() => void toPhone()} onClose={() => toSide(null)} />}
       {side?.is === 'share' && <Share session={session} busy={busy} onClose={() => toSide(null)} />}

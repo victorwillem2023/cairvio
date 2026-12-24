@@ -2,31 +2,68 @@
 
 # Cairvio
 
-Cairvio helps you work with a coding agent in a Git repository. It records how to test the project, gives each task its own working folder, tracks local plan history and product decisions privately, and runs checks before you bring changes back to `main`.
+**Build apps and games with a coding agent, and stay the one who decides.** Cairvio is a window around the agent you already use, such as Claude Code or Codex. You pick a card, the agent makes a plan and builds it in a folder of its own, and Cairvio shows you what changed, what was checked and what nobody has tried yet. The plan, the commit and the push each wait for your yes.
 
-[Feature guide](docs/FEATURES.md) · [Configuration](GUIDE.md) · [Installation and troubleshooting](docs/CAIRVIO-GUIDE.md) · [Release history](CHANGELOG.md)
+[Try it](#try-it-in-practice-mode) · [Use the window](docs/WINDOW.md) · [What it can do](docs/FEATURES.md) · [Settings](GUIDE.md) · [Install and fix](docs/CAIRVIO-GUIDE.md) · [What's new](CHANGELOG.md)
 
-## Already have Cairvio in your repo?
+![A card goes from the board to a plan, a build, checks, proof and a yes, with the app open beside the talk.](docs/assets/app-card.webp)
 
-Open the folder containing `cairvio.json`. **Skip installation and init.** Paste this into your coding agent to get a tour, even on an older install.
+<sub>All pictures here come from the real window of Cairvio 6.7.0 in its practice mode: the project, the agent's answers and its drawings are made up, and the waiting is shortened. With a real agent, a card takes minutes, not seconds.</sub>
 
-> Walk me through Cairvio in this repo. Run `cairvio status`, `cairvio doctor`, `cairvio config show --scope project` and `cairvio levels`. Explain which checks will run and which agents are connected. Compare the test commands with the project scripts. Ask one question at a time about what I want to change. Show me the exact changes before writing anything. Leave owner settings to me. Finish with one example task.
+## What you get
 
-With the updated [setup skill](payload/.claude/skills/setup/SKILL.md), you can just ask **“Run `cairvio skill show setup` and follow it with me.”** If your agent has the shortcut, use `/setup` in chat. The terminal command `cairvio setup` prepares the runtime on your machine.
+### You see where the work stands
 
-Prefer the terminal? Start here.
+The board shows what to do next and why. Inside a card, one line shows every step from the plan to your yes, where it stands still, and the button that solves it.
+
+![The board of a project, with the card to start with, what is being worked on, what waits for a check and what is blocked.](docs/assets/app-board.webp)
+
+### "It works" comes with proof
+
+Cairvio turns the plan into a list of promises and shows what backs up each one: a replay, a test, an example, or only the code. If nobody has tried something yet, it says so. If something changed that you never asked for, you hear that too, and you keep it or undo it.
+
+![A list of promises with what shows each one, and a table of what the app did before and does now.](docs/assets/app-proof.webp)
+
+### Point at what is wrong
+
+Your app runs beside the talk. Click a part of it, or draw on it, and say what should change. The agent gets a picture and the exact spot, so you don't have to describe where it is.
+
+![Pointing at a route in the running app, typing "Make these bigger", and the list getting bigger.](docs/assets/app-point.webp)
+
+### See it before it is built
+
+In the Studio you describe a screen and get three versions, on a computer and on a phone. Pick one, click a part and change it yourself or say what should be different. Nothing in your project changes until you press "Build this".
+
+![Three versions of a screen appear, one is picked, and its button is made orange.](docs/assets/app-studio.webp)
+
+The Studio also makes posts, banners, 3D scenes, pixel characters, short videos and music.
+
+![Three versions of a pixel character with a lantern, each with its walking pictures.](docs/assets/app-sprites.webp)
+
+### Your code stays in shape
+
+The architecture page is measured from your code. It shows the parts, what uses what, and what is new this month, and it keeps the rules you set between them.
+
+![The parts of an app and the lines between them, with the rules the parts keep.](docs/assets/app-architecture.webp)
+
+## Try it in practice mode
+
+Practice mode has a made-up project and a made-up agent. You need no account, it uses nothing of your plan, and it touches none of your projects. You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 24 or newer.
 
 ```sh
-cairvio status
-cairvio doctor
-cairvio config show --scope project
+git clone https://github.com/victorwillem2023/cairvio.git
+cd cairvio/app
+npm install
+npm run demo
 ```
 
-Look for `Doctor checks passed.` Then check that `commands.test` and `commands.typecheck` match the commands you normally run. If they do, you can start working with the defaults. [Change a setting](GUIDE.md) or [troubleshoot a failed check](docs/CAIRVIO-GUIDE.md#troubleshooting).
+Press **Start** on the first card and follow it to the end.
 
-## First time here?
+## Use it for real
 
-You need Git and Node.js 24 or newer. To install from this source checkout, run these commands at the root of **this** repository.
+You need [Claude Code](https://claude.com/claude-code) or [Codex](https://openai.com/codex), signed in on your computer. The agent's work counts towards your own plan there.
+
+First put the `cairvio` command on your computer, because the window uses it to set up your projects. Run this in the folder of this repository:
 
 ```sh
 npm run pack:cairvio
@@ -34,18 +71,25 @@ npm install --global ./dist-cairvio/cairvio-6.7.0.tgz
 cairvio setup
 ```
 
-Now open **your own Git repository**. If it has no `cairvio.json`, set it up. Cairvio looks at what you use today and asks three things: where your cards live, which agents you work with and where the checks run. Press Enter to take its suggestion.
+Then open the window:
+
+- **Windows:** double-click `Cairvio.cmd` in the `app` folder. The first start fetches what it needs and takes a few minutes. There is no installer to download yet, but you can [make one yourself](docs/WINDOW.md#install-it-on-windows).
+- **Mac and Linux:** run `npm install` and then `npm start` in the `app` folder. Cairvio is mostly used and tested on Windows, so expect rough edges here.
+
+Then open a project you have, or start a new one with a few questions. [How to use the window](docs/WINDOW.md) takes you through a first card.
+
+## Only the command line
+
+You can also use Cairvio without the window, from the terminal and in the chat of your own agent. It works with Claude Code, Codex, OpenCode, Antigravity and Pi, [each with its own limits](docs/FEATURES.md#agents). Install the `cairvio` command [as above](#use-it-for-real), and then go to your own project:
 
 ```sh
-cairvio init --found   # what it finds; changes nothing
-cairvio init
-cairvio doctor
+cairvio init --found   # shows what it finds and changes nothing
+cairvio init           # asks a few questions, such as which agents you use
+cairvio doctor         # says whether everything is in place
 ```
 
-To start an empty app instead, run `cairvio new my-app --lang typescript --agents codex`. [More installation options and agent shortcuts](docs/CAIRVIO-GUIDE.md).
-
 <details>
-<summary>What the first successful terminal setup looks like</summary>
+<summary>What you see after the first setup</summary>
 
 ```text
         ▗▄██▙
@@ -71,21 +115,16 @@ To start an empty app instead, run `cairvio new my-app --lang typescript --agent
 
 </details>
 
-## Try one small change
+Is there a `cairvio.json` in your project already? Then skip `init`, and ask your agent: **"Run `cairvio skill show setup` and follow it with me."** [Your first change from the terminal](docs/CAIRVIO-GUIDE.md#your-first-change) shows the rest.
 
-![Choose a change, open a task folder, build and check, try it yourself, then check before merging.](docs/assets/cairvio-task.svg)
+## Good to know
 
-From the main working folder on `main`, with the Cairvio settings committed, run `cairvio work fix-empty-state`. Open the **folder it prints** in your agent. Install your project's dependencies there if needed.
+- **It guides an agent, it doesn't lock it in.** The stop points hold back a commit or a push until you say yes, but an agent is still a program on your computer. Keep its own permissions on.
+- **Your work stays where it is.** The code is in your repository and your cards are on this computer or on GitHub, whichever you choose. Your agent sends to its own service what it always sends.
+- **It changes quickly.** One person makes Cairvio, and new versions come often. The [changelog](CHANGELOG.md) says what may stop you after an update.
 
-> Find where we render an empty list. Suggest clearer text, show me the smallest change and tell me how to check it. Wait for me before committing.
+Something wrong or missing? [Open an issue](https://github.com/victorwillem2023/cairvio/issues).
 
-Review the result in that folder. Run `cairvio gate --list` to preview affected tests and `cairvio gate --all` to run the full checks. Once you approve and commit the change, `cairvio ship --check` checks whether the branch can be fast-forwarded. You choose when to merge and push.
+## Licence
 
-Run `cairvio help` for available commands or `cairvio session --list` to find your working folders.
-
-## Explore Cairvio
-
-- [Choose an agent skill](docs/FEATURES.md#agent-skills) for planning, building, reviewing or debugging.
-- [Understand checks and review](docs/FEATURES.md#checks-and-review) before you merge a change.
-- [Track plan history and decisions](docs/FEATURES.md#local-plan-history-and-decisions) offline across sessions and worktrees.
-- [Compare the optional modules](docs/FEATURES.md#optional-modules) for UI, testing, security and deployment.
+[MIT](LICENSE)

@@ -1,113 +1,130 @@
-# Install and troubleshoot Cairvio
+# Install and fix Cairvio
 
-[First task](../README.md#try-one-small-change) · [Feature guide](FEATURES.md) · [Configure an existing repo](../GUIDE.md)
+[Start](../README.md) · [Use the window](WINDOW.md) · [What it can do](FEATURES.md) · [Settings](../GUIDE.md)
 
-## Choose your starting point
+This guide is about the `cairvio` command: putting it on your computer, adding it to a project, your first change, updating, and what to do when something goes wrong. For the window, start with [Use the window](WINDOW.md).
 
-| What you have | What to do |
+| What you have | Go to |
 | --- | --- |
-| A repo with `cairvio.json` | Run `cairvio doctor` there. [Check your settings](../GUIDE.md). |
-| A new computer | Install the CLI once, then open the repo. |
-| A Git repo without Cairvio | [Preview initialization](#enable-a-repository). |
-| No project yet | Run `cairvio new my-app --lang typescript --agents codex`. Use `python` for the Python starter, or `godot` for a game in Godot. |
-| An older copied `workflow/` installation | Keep using that project's existing commands. This release has no automatic migration. |
+| A new computer | [Install the command](#install-the-command) |
+| A Git project without Cairvio | [Add it to a project](#add-it-to-a-project) |
+| A project with `cairvio.json` in it | Run `cairvio doctor` there, then [check your settings](../GUIDE.md) |
+| No project yet | `cairvio new my-app --lang typescript --agents claude`, or `python`, or `godot` for a game |
+| A project with an old copied `workflow/` folder | Keep using its own commands. There is no automatic move to this version. |
 
-## Install the CLI
+## Install the command
 
-Check `node -v` and `git --version`. Use Node.js **24 or newer**. If you use a Node version manager, select that version before installing and in the terminal where your agent runs. The GitHub CLI is optional for GitHub issue searches.
-
-From a trusted Cairvio source checkout, run `npm run pack:cairvio`. This creates a release archive and a matching `.sha256` file in `dist-cairvio/`. If you already have both files, skip packing and substitute your archive path below.
+You need Git and Node.js **24 or newer**. Check with `git --version` and `node -v`. Then run this in the folder of the Cairvio repository:
 
 ```sh
+npm run pack:cairvio
 npm install --global ./dist-cairvio/cairvio-6.7.0.tgz
-cairvio --version
 cairvio setup
 ```
 
-`--version` prints the bundled version. `cairvio status` inside a project shows its pinned version. Each repo can use a different exact release.
+The first line makes the package and a `.sha256` file beside it, to check that it arrived whole. `cairvio --version` says which version you have.
 
-### Offline or missing version
+### Install a missing version
 
-Keep the archive and its checksum together. For a project pinned to 6.7.0, run this from its folder with the actual archive path.
+Each project names the exact version it uses, so two projects can use different ones. If that version isn't on your computer, get its package and run this in the project:
 
 ```sh
 cairvio setup --version 6.7.0 --from /path/to/cairvio-6.7.0.tgz
 cairvio doctor
 ```
 
-`--from` also accepts a directory containing `cairvio-X.Y.Z.tgz`. Set `CAIRVIO_DIST` to that directory for repeated use. Additional runtimes live under `~/.cairvio/versions/` by default. Preparing a runtime leaves project pins unchanged.
+`--from` also takes a folder with packages in it. With `CAIRVIO_DIST` set to that folder you can leave `--from` out. This changes nothing in the project, and it works without internet.
 
-## Enable a repository
+## Add it to a project
 
-From the Git root, `cairvio init` asks what you use today and suggests an answer to each question. `cairvio init --found` shows the same without changing anything, and `cairvio init --yes` takes every suggestion.
-
-You can also give the answers yourself, and then nothing is asked. `--cards cairvio` keeps the cards on this computer and `--cards github` as issues of your GitHub repository. `--checks github` also runs the checks after each push. The example enables Codex and Claude Code. Without a terminal and without answers, only the basic files are added.
+Run these in the main folder of your Git project:
 
 ```sh
-cairvio init --agents codex,claude --dry-run
-cairvio init --agents codex,claude
+cairvio init --found   # shows what it finds and changes nothing
+cairvio init           # asks a few questions, each with a suggestion
 cairvio doctor
 ```
 
-The preview lists project settings, the managed part of `.gitignore`, `.cairvio/glue.json` and any requested integrations. You can specify `--lang typescript`, `python`, `go` or `rust` if detection needs help. Provide custom commands with `--test "pnpm test" --typecheck "pnpm run typecheck"` on both init calls if appropriate.
+It asks which agents you use. If the project is on GitHub, it also asks where your cards live and where the checks run. `cairvio init --yes` takes every suggestion. Commit what it added when you are happy with it.
 
-For CI, preview `cairvio sync --ci --dry-run` and review the workflow, including where the runner gets Cairvio. Apply with `cairvio sync --ci` only after reviewing. [Verify your commands and agent settings](../GUIDE.md) before committing.
-
-## Agent shortcuts
-
-Project integrations and personal chat commands are separate. To make skill shortcuts available across repositories, preview and then install for your agent.
+You can also give the answers yourself. Add `--dry-run` to see the files first:
 
 ```sh
-cairvio skill install --user --agents codex --dry-run
-cairvio skill install --user --agents codex
+cairvio init --agents claude,codex --cards cairvio --checks here --dry-run
 ```
 
-Use `claude`, `codex`, `opencode`, `antigravity` or `pi`, separated by commas for more than one. Existing unrelated skills are preserved. Start a fresh agent session in the project.
+- `--cards cairvio` keeps the cards on this computer, `--cards github` uses the issues of your GitHub repository. That needs [GitHub's own command](https://cli.github.com), signed in with `gh auth login`.
+- `--checks github` also runs the checks on GitHub after each push. Both GitHub choices work only in a project that is on GitHub.
+- `--lang`, `--test "pnpm test"` and `--typecheck "pnpm run typecheck"` help when it doesn't find these by itself.
 
-- For a walkthrough, ask **“Run `cairvio skill show setup` and follow it with me.”**
-- For available skills, run `cairvio skill list`. To read one, run `cairvio skill show review`.
-- For reference material, run `cairvio skill guides` and then `cairvio skill guide NAME` using a listed name.
+Next, [make sure the two check commands work](../GUIDE.md#2-check-the-two-commands).
 
-`skill show` prints instructions. The agent leads the conversation. Shortcuts load the skill from the project's pinned runtime, so refreshing shortcuts alone cannot update an old walkthrough. Use the [standalone prompt](../README.md#already-have-cairvio-in-your-repo) in the meantime.
+## Your first change
+
+![Choose a change, open a task folder, build and check, try it yourself, then check before merging.](assets/cairvio-task.svg)
+
+1. Go to the main folder of your project, on `main`, with everything committed.
+2. Run `cairvio work fix-empty-state`. It makes a folder beside your project and prints where it is.
+3. Open **that** folder in your agent and install the project's packages there if it needs them. Then ask, for example:
+
+   > Find where we show an empty list. Suggest clearer words, show me the smallest change and tell me how to try it. Wait for me before you commit.
+
+4. Try the result yourself. `cairvio gate --all` runs every check.
+5. Say yes when it is right, and let the agent commit.
+6. Run `cairvio ship --check` in that folder. It says whether the change fits on `main`, and changes nothing. When to merge and push stays your choice.
+
+`cairvio session --list` finds your folders back.
+
+## Use it in the chat of your agent
+
+Agents know the skills of Cairvio by command. Shortcuts such as `/work` and `/debug` are separate, and you install them once for all your projects:
+
+```sh
+cairvio skill install --user --agents claude --dry-run
+cairvio skill install --user --agents claude
+```
+
+Use `claude`, `codex`, `opencode`, `antigravity` or `pi`, with commas for more than one. Skills of your own stay as they are. Start a new talk with your agent afterwards.
+
+For a tour of your project, ask your agent: **"Run `cairvio skill show setup` and follow it with me."**
 
 ## Keep agent files out of your projects
 
-By default `init` writes hooks for each agent into the project. You can keep them once on your computer instead, so a project needs no `.codex`, `.opencode` or hooks in `.claude`.
+By default each project holds a few files that tell your agents about the stop points. You can keep those on your computer instead, once for every project:
 
 ```sh
-cairvio computer --agents claude,codex,antigravity --dry-run
-cairvio computer --agents claude,codex,antigravity
+cairvio computer --agents claude,codex --dry-run
+cairvio computer --agents claude,codex
 cairvio init --agents claude --agent-files computer
 ```
 
-The second command adds the stop points and skill shortcuts to each agent's own folder and leaves your other settings there alone. Outside a Cairvio project the stop points let everything through. Codex asks you to trust its hooks once: open `/hooks` in Codex.
+- **A project that has Cairvio already:** set `"agentFiles": "computer"` in `cairvio.json` and run `cairvio sync`.
+- **Codex** asks you to trust the stop points once. Open `/hooks` in Codex for that.
+- **Everyone who works on the project** has to run `cairvio computer` too.
+- **Check or undo it** with `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can do it, in your own terminal.
 
-- **An existing project:** set `"agentFiles": "computer"` in `cairvio.json` and run `cairvio sync`. It takes Cairvio's hooks out of the project, and refuses while this computer has none.
-- **Everyone who works on the project** needs to run `cairvio computer` too. `cairvio sync --check` fails on a computer without the stop points and skips that part in CI.
-- **Check or undo:** `cairvio computer --check` and `cairvio computer --remove`. Removing takes the stop points away for every project, so only you can run it, in your own terminal. The program for Windows leaves them off until you put them back.
+Outside projects with Cairvio the stop points let everything through.
 
-Two more things can leave your project's other folders:
+## When something goes wrong
 
-- **Your own steps for the skills** (`.claude/project/spec.md` and so on) can stand in `.cairvio/project/` instead. Move the folder; the skills then read it there.
-- **The file map** needs no file: `"map": { "out": false }` in `cairvio.json`, and `cairvio map --find <words>` makes it when you ask.
+Start with `cairvio doctor`. It often names the fix.
 
-## Troubleshooting
-
-| Symptom | Next step |
+| What you see | What to do |
 | --- | --- |
-| `cairvio` is unknown | Check `node -v` and `npm prefix -g` in the agent's terminal. Select the same Node installation you used for setup and restart the terminal. |
-| No `cairvio.json` found | Check `git rev-parse --show-toplevel`. From another folder, use `cairvio --project /path/to/app status`. |
-| Runtime missing | [Install the exact pin](#offline-or-missing-version) using its release archive. |
-| Missing `commands.test` or `commands.typecheck` | [Set the project commands](../GUIDE.md#2-check-the-two-required-commands) and run them yourself. |
-| Modified managed files or stale hooks | Inspect `git diff` and `cairvio sync --dry-run`. Preserve your edits outside managed sections before applying `cairvio sync`. Verify with `cairvio sync --check`. |
-| Owner setting refused | Ask the owner to run the command in their own terminal. |
-| `work` refuses to start | Return to the main working folder on `main`. Check for uncommitted settings and agent files. Run `cairvio session --list` to locate existing sessions. |
-| `gate --list` prints “no tests reached” | No affected tests were selected. Run `cairvio gate --all` for a full check. |
-| Review, handover or PR merge blocked by decisions or a newer plan | Run `cairvio history --card N` (or `--session ID`) to see what needs a decision. Approve or reject proposals with `cairvio board --decision`, adopt a newer board plan with `cairvio board --plan-adopt`, or acknowledge a build-loop hold with `cairvio build:loop --resume --ack-hold <holdId>`. |
+| `cairvio` is not a known command | Check `node -v` and `npm prefix -g`, and open a new terminal. With more than one Node.js, use the one you installed Cairvio with. |
+| No `cairvio.json` found | You are in another folder. Go to your project, or use `cairvio --project /path/to/app status`. |
+| The version of this project is missing | [Install that version](#install-a-missing-version). |
+| No test or typecheck command | [Set the two commands](../GUIDE.md#2-check-the-two-commands). |
+| Files of Cairvio were changed | Look at `git diff` and `cairvio sync --dry-run`. Then `cairvio sync` puts its own parts right. |
+| A setting is refused | It is one that only the owner changes. Run the command yourself, in your own terminal. |
+| `cairvio work` doesn't start | Go to the main folder, on `main`, and commit or put away what is still open there. |
+| `gate --list` finds no tests | The change reaches no tests. `cairvio gate --all` runs them all. |
+| A review or merge waits for a decision | `cairvio history --card N` shows which one. [Decisions](FEATURES.md#plans-and-decisions) says how to answer it. |
 
-## Updates and recovery
+Still stuck? [Open an issue](https://github.com/victorwillem2023/cairvio/issues) with what `cairvio doctor` says. Take out names and folders you don't want to share.
 
-- **Update one project.** Start with a clean working tree. Preview `cairvio update --to X.Y.Z --from /path/to/releases --dry-run` with an actual release number. Review the pin and integration changes. Remove `--dry-run` to apply, then run `cairvio doctor` and `cairvio gate --all`.
-- **Recover an interrupted operation.** Check `cairvio restore --status` and `cairvio restore --dry-run`. Verify the backup matches the operation you want to undo and protect newer work before running `cairvio restore`.
-- **Remove Cairvio from one project.** Preview `cairvio eject --dry-run`. Check which edited files will remain. Run `cairvio eject` when ready, then inspect `git status --short`. This leaves the machine-wide CLI installed.
-- **Back up, restore or clear local plan history.** Local plan history lives privately under `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (`~/.cairvio` by default, never in tracked repo files). Use `cairvio history --export <file>` and `cairvio history --restore <file> [--force]` for checksummed local backups. Delete `history.sqlite` to remove local history for one project; only delete `<git-common-dir>/cairvio-checkout-id` when resetting all Cairvio subprojects in that checkout.
+## Update, go back or remove
+
+- **Update a project.** Commit your work first. `cairvio update --to X.Y.Z --from /path/to/packages --dry-run` shows what changes, and without `--dry-run` it does it. Then run `cairvio doctor` and `cairvio gate --all`. The [changelog](../CHANGELOG.md) says what may stop you after an update.
+- **Go back.** `cairvio restore --status` shows the last backup, `cairvio restore --dry-run` what it would put back, and `cairvio restore` does it.
+- **Remove it from a project.** `cairvio eject --dry-run` shows what goes and what stays, and `cairvio eject` does it. The command stays on your computer; `npm uninstall --global cairvio` takes that away.

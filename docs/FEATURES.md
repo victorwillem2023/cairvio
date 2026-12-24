@@ -1,224 +1,178 @@
-# What can I do with Cairvio?
+# What Cairvio can do
 
-[Quick start](../README.md) · [Settings](../GUIDE.md) · [Install and repair](CAIRVIO-GUIDE.md)
+[Start](../README.md) · [Use the window](WINDOW.md) · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
 
-**Start with the task you have.** You can use the local checks and task folders without connecting GitHub or setting up a model provider.
+This page is to look things up. It covers what stands behind the window and what you can do from the terminal. If you are new, [use the window](WINDOW.md) or [make a first change](CAIRVIO-GUIDE.md#your-first-change) first. `cairvio help` lists every command.
 
-| I want to… | Start here |
+| I want to | Go to |
 | --- | --- |
-| Understand an existing project | [Take a tour](#take-a-tour) |
-| Know what my agent can do | [Agent skills](#agent-skills) |
-| Pick up an issue | [Find work on GitHub](#find-work-on-github) |
-| Work on two changes at once | [Task folders](#task-folders) |
-| Check a change or understand a failure | [Checks and review](#checks-and-review) |
-| Track plans, decisions and scope changes | [Local plan history and decisions](#local-plan-history-and-decisions) |
-| Finish work safely | [Before merging](#before-merging) |
-| Change settings or agent permissions | [Settings and hooks](#settings-and-hooks) |
-| Add UI, testing or deployment tools | [Optional modules](#optional-modules) |
-| Bring my own skills and tools | [Plugins](#plugins) |
-| Make models, levels, music or a game with free tools | [Free tools for games](#free-tools-for-games) |
-| Use a part of one app in another | [Parts for every app](#parts-for-every-app) |
-| Manage versions, recover or uninstall | [Installation and recovery](#installation-and-recovery) |
+| Find something to work on | [Cards and the board](#cards-and-the-board) |
+| Work on two things at once | [Task folders](#task-folders) |
+| Know whether a change is good | [Checks and review](#checks-and-review) |
+| See what was planned and decided | [Plans and decisions](#plans-and-decisions) |
+| Know what I can ask my agent | [Skills for your agent](#skills-for-your-agent) |
+| See which agents work with it | [Agents](#agents) |
+| Add tools for screens, tests or putting it online | [Modules](#modules) |
+| Add my own skills and tools | [Plugins](#plugins) |
+| Make a game | [Free tools for games](#free-tools-for-games) |
+| Use a piece of one app in another | [Parts for every app](#parts-for-every-app) |
 
-## Take a tour
+## Cards and the board
 
-Open the folder containing `cairvio.json`. Ask your agent to **run `cairvio skill show setup` and follow the instructions with you**. Say whether you want a tour, help fixing the checks, or help choosing settings. The walkthrough starts by reading the repo and asks before making changes.
+Your cards are on this computer or on GitHub. A project without a place on GitHub starts with Cairvio's own board, which needs no account and no internet.
 
-To explore on your own, try these in a terminal.
-
-| Command | What it tells you |
+| Command | What it does |
 | --- | --- |
-| `cairvio status` | The project version, profile, phase, branch, number of changes, and paths to the current and main folders. |
-| `cairvio doctor` | Whether the runtime is present, the settings are valid and managed files match. Run the actual test commands separately. |
-| `cairvio help` | Commands supported by this CLI. Use `cairvio --project /path/to/app status` to select a different project. |
-| `cairvio --version` | The version bundled with the executable. A project can pin another version. |
+| `cairvio board --next` | Says what to do first, and why. |
+| `cairvio board --add "Show an empty list" --label feature` | Adds a card. |
+| `cairvio board --search "empty"` | Finds cards and changes nothing. |
+| `cairvio board --where` | Says where the cards are. |
+| `cairvio board --copy-from github`, then `cairvio board --use cairvio` | Moves from GitHub to the board on this computer. `--use github` goes back. Cards on GitHub need [GitHub's own command](https://cli.github.com), signed in with `gh auth login`. |
 
-`cairvio arch --choices` prints the big choices of the project: what is hard to undo, what was chosen and why, and when to look at it again. They live in `docs/ARCHITECTURE.md`, and your agent reads them before it plans.
+`cairvio code` says where your code goes. `cairvio code --to <address>` gives the project a place on GitHub, GitLab, Bitbucket, Azure DevOps or a server of your own, and `--here` keeps it on this computer. Nothing is sent before a push.
 
-## Agent skills
-
-A **skill** is a set of instructions your agent follows in chat. A **CLI command** runs in your terminal. For example, the `work` skill helps plan and carry out a board card. The command `cairvio work fix-search` just creates a branch and working folder.
-
-Run `cairvio skill list` to see what's available in this repo. Ask “Read `cairvio skill show debug` and help me reproduce why clearing the search leaves a blank page.” With [personal shortcuts](CAIRVIO-GUIDE.md#agent-shortcuts), you may be able to type `/debug` or `$debug` directly.
-
-These tables describe the intended tasks. Some skills rely on a board, a reviewer, or project scripts. If an instruction names a missing script, ask the agent to check `cairvio help` and your project's scripts before proceeding.
-
-### Decide what to build
-
-| Skill | When it helps |
-| --- | --- |
-| `setup` | Understand this repo, verify its commands and choose preferences. |
-| `next` | Resume unfinished work or pick an unblocked card. |
-| `idea` | Capture a bug or feature on the board after checking for duplicates. |
-| `tidy` | Sort a crowded backlog and surface decisions that block progress. |
-| `advise` | Compare alternatives from several perspectives before making a decision. |
-| `shape` | Decide whether an idea is worth building and narrow the first version. |
-| `estimate` | Identify the effort, risks and dependencies behind a request. |
-| `spike` | Test a risky assumption with a small experiment. |
-| `spec` | Write a plan and acceptance criteria on a card before implementation. |
-
-### Build and verify
-
-| Skill | When it helps |
-| --- | --- |
-| `work` | Coordinate a board task from planning through implementation and handoff. |
-| `build` | Implement or resume an approved plan in its task folder. |
-| `ui` | Explore screen designs and compare alternatives. Requires the UI module. |
-| `debug` | Reproduce an unexpected result and isolate its cause. |
-| `check` | Run checks and explain the first actionable failure. |
-| `review` | Get a fresh assessment of a change against the plan and risks. |
-| `ship` | Walk through final checks, approvals and the project's delivery process. |
-
-### Maintain and operate
-
-| Skill | When it helps |
-| --- | --- |
-| `arch` | Decide which part of the app owns a responsibility and what may depend on it. |
-| `anatomy` | Trace how an existing feature works and identify cleanup tasks. |
-| `docs` | Update user instructions after a behavior change. |
-| `lesson` | Turn a recurring correction into a reusable rule or check. |
-| `plugin` | Turn something of your own, a way of working or a tool, into a plugin. It is for this project until you switch it on in others. |
-| `models` | Discuss model roles, providers, budgets and retry preferences. |
-| `secops` | Interpret a security report and prioritize follow-up work. |
-| `launch` | Plan where the app will run and what it needs before deployment. |
-| `market` | Work through positioning, pricing and reaching users. |
-| `retro` | Review recent work and choose a process improvement. |
-
-For background reading, run `cairvio skill guides` and open a listed guide with `cairvio skill guide WORKFLOW`. Guides explain a topic. Skills direct an agent through a task.
-
-## Find work on the board
-
-The cards are on this computer or on GitHub; `cairvio board --where` says which. A project that names no repository starts with Cairvio's own board on this computer, which needs no account or network. To move from GitHub, run `cairvio board --copy-from github`, then `cairvio board --use cairvio`; `cairvio board --use github` goes back. `cairvio board --labels` lists label groups. For cards on GitHub, sign in with GitHub CLI and check `cairvio config get project.repo`.
-
-`cairvio code` says where the code goes. `cairvio code --to <address>` gives a project an address on GitHub, GitLab, Bitbucket, Azure DevOps or a server of your own, and `--here` keeps it on this computer. Nothing is sent before a push. A new service is one file in `templates/services/`; without `cards` or `checks` in it, only git itself works there.
-
-```sh
-cairvio board --search "empty state"
-```
-
-Results include card numbers, titles, board positions when available and open or closed state. Searching leaves the board unchanged. To work without a board, describe a task directly and choose a short branch name.
+`cairvio arch --choices` shows the big choices of the project: what is hard to undo, what you chose and why.
 
 ## Task folders
 
-A Git **worktree** is another checkout of the same repository on its own branch. Your editor can show the current app in one window and an experiment in another.
+Each task gets its own folder beside your project, with its own branch. So your project stays as it was, and two tasks don't get in each other's way.
 
 ```sh
-cairvio work fix-empty-state
-cairvio session --list
+cairvio work fix-empty-state   # makes the folder and says where it is
+cairvio session --list         # finds it back
 ```
 
-Start from the main working folder on `main` with settings and hooks committed. Choose a new name using lowercase letters, digits and hyphens. Open the printed folder in your editor. Cairvio leaves dependency installation, local environment files and starting the agent to you.
-
-To tackle another task, return to the main folder and create a second worktree with a different name. Use `session --list` to match each branch to its folder. If both run a development server, choose different ports.
+Start from the main folder, on `main`, with your settings committed. Use small letters, digits and hyphens in the name. When two tasks both run your app, give each its own port.
 
 ## Checks and review
 
-The **gate** runs automated checks from the Git root. It needs working `commands.test` and `commands.typecheck` entries in `cairvio.json`. [Check those commands first](../GUIDE.md#2-check-the-two-required-commands).
+The gate runs your tests and Cairvio's own checks. A check can see that a file grew too large, that two parts use each other in a circle, or that a key stands in your code. Whether the change is what you meant is for a reviewer and for you.
 
-| Command | When to use it |
+| Command | When |
 | --- | --- |
-| `cairvio gate --list` | Preview affected tests without running them. An unfamiliar change can select everything. An empty list means no affected tests were identified. |
-| `cairvio gate --all` | Run the full suite and project checks. The standalone CLI also requests the full suite for plain `cairvio gate`. |
-| `cairvio gate --fresh` | Rerun tests when you suspect a cached result is hiding a problem. |
-| `cairvio gate --base HEAD~1` | Compare against a specific local Git revision, here the previous commit. |
-| `cairvio gate --ship` | Run the checks used for delivery. This does not merge changes. |
+| `cairvio gate` | After a change. It runs the tests that the change reaches, when it knows which ones those are, and all of them otherwise. |
+| `cairvio gate --list` | To see which tests that would be. |
+| `cairvio gate --all` | To run everything. |
+| `cairvio gate --fresh` | When you think an old result hides a problem. |
+| `cairvio gate --stops` | To see what each check has stopped so far. |
+| `cairvio review --run` | To let a fresh agent look at the change. It also holds it against the plan and your decisions. This uses your plan with that agent. |
+| `cairvio ship --check` | Before you merge. It says whether the change fits on `main`, and changes nothing. |
 
-Different checks answer different questions. A boundary check can catch an import between layers. A size check can flag a function that has grown too large. A test can catch a broken empty state. A reviewer still needs to decide whether the message makes sense to the person seeing it.
+When a check fails, read the first one, solve it and run it again. [Settings](../GUIDE.md#how-strict-the-checks-are) says how to make a check stricter or looser.
 
-If a check fails, read the first failing command or file, reproduce the problem, then rerun the check after fixing it. For a configuration failure, use `cairvio doctor`. For a review decision, ask the agent to compare the diff to the acceptance criteria. Use `cairvio levels --needs review medium` to check whether the project calls for review at that effort level.
+If another task reached `main` first, bring those changes into your branch, solve what clashes, and check again.
 
-Independent review (`cairvio review --run` or `cairvio build:loop`) also checks your changes against the approved decisions recorded in [local plan history](#local-plan-history-and-decisions).
+## Plans and decisions
 
-## Local plan history and decisions
+Cairvio remembers what was planned, what you decided and what was checked. That record is only on your computer, works without internet, and stays when a task folder goes. Nothing of it is put in your project or on GitHub, except a plan that is saved on a GitHub card.
 
-Cairvio keeps a private local record of your plans, product decisions, check evidence, and delivery outcomes in `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` (default `~/.cairvio`, keyed by a random checkout ID in `<git-common-dir>/cairvio-checkout-id`).
-
-- **Private by default.** The SQLite database, private local amendments, and builder proposals are never added to tracked repository files or uploaded to GitHub. Explicit `cairvio board --plan-save` still posts to your GitHub card as before.
-- **Offline and durable.** History reads work completely offline across languages, linked worktrees, and subprojects, and survive worktree cleanup.
-
-### Inspect history, graphs and backups
-
-| Command | What it does |
+| Command | What it shows or does |
 | --- | --- |
-| `cairvio history --card 42` | Shows the original approved plan, pending local amendments, recorded decisions, advisory scope differences, check freshness, and delivery status for card #42 (add `--repo owner/name` if needed). |
-| `cairvio history --session <id>` | Shows a deterministic report for one session, including per-card views in combined multi-card sessions. Add `--details` for expanded excerpts or `--json` for machine-readable output. |
-| `cairvio history --graph [--card 42]` | Prints the product decision graph with Before/After supersession views, cross-session links, and flagged stale assumptions. Supports `--details` and `--json`. |
-| `cairvio history --export <file>` | Writes a SHA-256 checksummed local backup bundle of your project history. |
-| `cairvio history --restore <file>` | Restores a local backup bundle after verifying its checksum (pass `--force` to replace existing data). |
+| `cairvio history --card 42` | The plan of a card, what changed in it, the decisions and the checks. |
+| `cairvio history --graph` | All decisions, and which one replaced which. |
+| `cairvio history --export <file>` | Writes a backup. `--restore <file>` puts one back. If this project already has a record, that needs `--force`, which replaces what is there. |
+| `cairvio board --decision 42 --approve <id>` | Says yes to something the agent proposed. `--reject <id>` says no. |
 
-### Record and manage decisions locally
+An agent that wants to do something else than you agreed has to propose it. That waits for you, and holds back the hand-over and the merge until you answer.
 
-Explicit `## Decisions` bullets (`- Choice — reason`) in saved plans, amendments, and working specs are captured automatically. Pending agent proposals stay strictly separate from owner-approved decisions.
+<details>
+<summary>More about decisions, for who works from the terminal</summary>
 
-| Command | What it does |
+- **Propose one:** `cairvio board --decision 42 --propose "..."`, with `--reason "..."`, `--location <file:line>`, `--supersedes <id>`, or `--idea` for a suggestion that holds nothing back. `--input-file <file>` and `--stdin` take it as JSON.
+- **Link two:** `cairvio board --decision 42 --link <from-id> --assumes <to-id>`, or `--depends-on` or `--related`. When one of them is turned down or replaced, Cairvio marks what was built on it.
+- **Change a plan for one session:** `cairvio board --plan-amend 42 --session <id> --text "..."`. This stays on your computer.
+- **Take a newer plan from GitHub:** `cairvio board --plan-adopt 42 --session <id> --revision <rev-id>`.
+- **Go on after a hold:** when `cairvio build:loop` can't read what the agent decided, it stops with a number. Look at the change, then run `cairvio build:loop --resume --ack-hold <holdId>`.
+- **Written in a plan:** lines under `## Decisions`, as `- Choice — reason`, are taken over by themselves.
+- **Where it is:** `~/.cairvio/projects/<project-id>/history.sqlite`. Delete that file to clear the record of one project. `CAIRVIO_HOME` moves the whole folder.
+
+</details>
+
+## Skills for your agent
+
+A skill is a set of instructions that your agent follows in the chat. A command is something you run in a terminal. In the window you find the skills under everyday names, on a card and beside the box where you type.
+
+`cairvio skill list` shows them all. Ask your agent, for example: "Read `cairvio skill show debug` and find out with me why the page stays empty after I clear the search." With [shortcuts](CAIRVIO-GUIDE.md#use-it-in-the-chat-of-your-agent) you type `/debug` or `$debug`.
+
+### Decide what to make
+
+| Skill | What it is for |
 | --- | --- |
-| `cairvio board --decision 42 --propose "..."` | Records a local decision proposal without calling GitHub. Supports `--reason "..."`, `--location <file:line>`, `--supersedes <id>`, `--idea` (marks an optional suggestion instead of a material departure), and private JSON input via `--input-file <file>` or `--stdin`. |
-| `cairvio board --decision 42 --approve <id>` / `--reject <id>` | Resolves a pending proposal locally. Session-local replacements stay isolated to their session without mutating sibling sessions. |
-| `cairvio board --decision 42 --link <from-id> --assumes <to-id>` | Links decisions across sessions (`--assumes`, `--depends-on`, or `--related`, with optional `--reason "..."`). When a referenced decision is rejected or superseded, Cairvio flags affected assumptions (including transitive chains). |
-| `cairvio board --plan-amend 42 --session <id> --text "..."` | Saves a private local amendment for an active session without posting to GitHub. |
-| `cairvio board --plan-adopt 42 --session <id> --revision <rev-id>` | Explicitly adopts a newer approved GitHub board plan that arrived after the session started. |
+| `setup` | A tour of Cairvio in this project |
+| `next` | What to do now |
+| `idea` | Put an idea or a bug on the board |
+| `tidy` | Clean up a full board |
+| `advise` | Look at a big question from several sides |
+| `shape` | Is this idea worth building, and what comes first? |
+| `estimate` | What would this really take? |
+| `spike` | Try something risky out first, and throw it away |
+| `spec` | Write a plan without building it |
 
-### How decisions gate review, build loops, handover and PR merges
+### Build and check
 
-- **Independent review (`cairvio review --run` / `cairvio build:loop`).** Reviewable approved decisions are passed to the independent reviewer with stable references (`D1`, `D2`, …), while builder proposals and private local rules stay withheld so undisclosed product-rule changes are caught independently.
-- **Build-loop holds.** If an automated builder returns a malformed decision report or a proposal fails to record, `cairvio build:loop` pauses with a hold ID. Inspect the unverified candidate, then resume explicitly with `cairvio build:loop --resume --ack-hold <holdId>`.
-- **Handover and delivery.** At `cairvio session --handover`, direct finish, and PR completion, Cairvio prints a compact decision summary (one clean line when nothing changed; concrete owner questions with approve/reject commands when disputed) and keeps cards with unresolved material departures out of *Waiting for your check* until you resolve them.
-- **Tracked PR merges.** Open PR merges on tracked sessions require the verified clean local session worktree, a passing independent review, and resolved decisions before merging.
-
-### Retention and cleanup
-
-History stays on your machine until you remove it. Delete `<CAIRVIO_HOME>/projects/<project-id>/history.sqlite` to clear local history for one project. Only delete `<git-common-dir>/cairvio-checkout-id` if you want to reset history identity for every Cairvio subproject in that Git checkout.
-
-## Before merging
-
-1. Try the change yourself in its task folder. Inspect `git status --short` and `git diff`, including new files. Review and commit the intended changes.
-2. Run `cairvio ship --check` from the linked task folder. It checks that both working folders are clean, the task has new commits, and the task branch contains the current local `main`. It runs the shipping checks and checks the branches again.
-3. A successful result means Git can move local `main` forward to the task commit. Follow your team's merge or pull request process. Tracked PR merges also verify the local session worktree, passing review, and resolved decisions. The check leaves both branches and the remote untouched.
-
-If another task reached `main` first, bring those changes into your branch using your team's normal Git workflow, resolve conflicts and repeat the check.
-
-## Settings and hooks
-
-![Personal preferences live in the home folder, project settings in cairvio.json and owner rules in .cairvio/levels.json.](assets/cairvio-settings.svg)
-
-Use `cairvio config show --scope project` to inspect shared values, `config get` for one value and `config explain` to trace its source. `config set` writes one value immediately. `config edit` opens the selected file. [See worked examples and undo instructions](../GUIDE.md).
-
-- **Models.** `cairvio models --json` shows personal model profiles, hosts and the selected reviewer. Installing an agent integration does not configure model providers.
-- **Phase.** `cairvio phase --json` shows the active phase, profile and source. A production project can have stricter requirements than a prototype.
-- **Levels.** `cairvio levels` lists checks, safety stops, review thresholds and response detail. The owner chooses settings in `.cairvio/levels.json`.
-
-### How agent integrations work
-
-Hooks let an agent ask Cairvio about supported actions before they run. For example, a hook can check whether you approved a commit. Hook coverage varies by agent. Keep your normal permissions and review process in place.
-
-| Command | Purpose |
+| Skill | What it is for |
 | --- | --- |
-| `cairvio harness --matrix` | Compare Claude Code, Codex, OpenCode and Antigravity support, file locations and limitations. |
-| `cairvio harness --print` | Inspect proposed agent configuration. |
-| `cairvio harness --check` | Verify the selected agents' hook files. |
-| `cairvio harness --sync --dry-run` | Preview changes to agent integrations only. Remove `--dry-run` to apply. |
-| `cairvio sync --dry-run` | Preview the broader set of managed files, including rules and optional CI. Apply with `cairvio sync` and verify with `cairvio sync --check`. |
-| `cairvio stop-points` | Receives events from configured agent hooks. The integration supplies the event mode and input automatically. |
+| `work` | Take a card from plan to push |
+| `build` | Build a plan you said yes to, or go on with it |
+| `ui` | Design a screen, or look for a style. Needs the `ui` module |
+| `debug` | Find out why something goes wrong |
+| `check` | Run the checks and explain what failed |
+| `review` | Look at finished work with fresh eyes |
+| `ship` | Do the last checks and bring the work to `main` |
 
-## Optional modules
+### Keep it healthy
 
-Start with `cairvio module list`. Modules add project-specific tools, reference material or starter files. Choose only the ones the app needs.
-
-| Module | What it offers |
+| Skill | What it is for |
 | --- | --- |
-| `ui` | Screen design boards, style tokens, DOM testing and the UI skill. |
-| `testing` | A fake clock and examples for replacing external dependencies in tests. |
-| `security` | Input validation, safer outgoing requests and related tests. |
-| `ai` | A shared place to call a model, limit usage and test example cases. |
-| `map` | Pages that document the app and how requests move through it. |
-| `dev` | Local startup scripts and development environment checks. |
-| `production` | Server settings, logging, health checks, request IDs and error responses. |
-| `deploy` | Container build files, deployment settings and guides. |
-| `cluster` | A Helm chart and cluster guidance. Requires `deploy`. |
+| `arch` | Choose how your app is put together |
+| `anatomy` | See how one part works, and how to tidy it |
+| `docs` | Bring the pages of your project up to date |
+| `lesson` | Remember a correction for good |
+| `plugin` | Turn your own way of working, or a tool, into a plugin |
+| `models` | Choose which model does what |
+| `secops` | Go through a security report |
+| `launch` | Decide where your app runs |
+| `market` | Find your first users, and set a price |
+| `retro` | Look back at the work and pick one thing to do better |
 
-For example, preview `cairvio module add ui --dry-run`, then run `cairvio module add ui` to enable it. Include `--scaffold` in both commands if you want starter files. Inspect `git status --short` and `git diff` for changes to settings and package scripts.
+`cairvio skill guides` lists texts that explain a subject, such as testing or where to run your app. `cairvio skill guide TESTING` opens one.
 
-Use `cairvio module list --json` to find runtime scripts, then `cairvio module run MODULE SCRIPT` with the listed names. Preview removal with `cairvio module remove ui --dry-run`. Applying it disables the module and preserves starter files you may have edited.
+## Agents
+
+Cairvio works with these agents. The stop points are what holds back a commit or a push until you say yes.
+
+| Agent | Stop points | Good to know |
+| --- | --- | --- |
+| Claude Code | Yes | |
+| Codex | Partly | Codex may ask its own question first. It wants you to trust the stop points once, under `/hooks`. |
+| OpenCode | Yes | Needs OpenCode 1.3 or newer. |
+| Antigravity | Yes | It lets a step through when a check takes more than 30 seconds, or when Node.js is missing. |
+| Pi | Yes | In a project that you didn't trust in Pi, the project's own file is skipped. `cairvio computer --agents pi` holds everywhere. |
+
+Stop points ask an agent to wait. They don't lock your computer, so keep the agent's own permissions on. `cairvio harness --matrix` prints the exact limits, and `cairvio harness --check` whether they are in place.
+
+## Modules
+
+A module adds tools, examples or starter files to a project. Take only what your app needs.
+
+| Module | What it brings |
+| --- | --- |
+| `ui` | Drawing screens, one place for colours and sizes, and tests for screens |
+| `testing` | A clock you can set in tests, and examples for standing in for other services |
+| `security` | Checks on what comes in, safer requests to other sites, and their tests |
+| `ai` | One place to call a model, with a limit on use and example cases |
+| `map` | Pages that show how your app works and what happens with a request |
+| `dev` | Scripts to start your app, and a check of your computer |
+| `production` | Settings, logs, health checks and clear errors for an app that people rely on |
+| `deploy` | What you need to put it online in a container |
+| `cluster` | The same for Kubernetes, with Helm. Needs `deploy` |
+
+```sh
+cairvio module list
+cairvio module add ui --dry-run   # shows what changes
+cairvio module add ui             # with --scaffold you get the starter files too
+cairvio module remove ui          # starter files stay
+```
 
 ## Plugins
 
@@ -297,16 +251,3 @@ A system is larger than a part: how a game makes its world, how quests work, or 
 - **It stays known**: an agent that starts in a project with a system hears where its guide is. In other projects it only hears the name, and takes the system in when you ask.
 
 In `part.json` a system has a `system` with its `guide` (an .md file), `madeFor`, and `slots` with a `title`, what one `adds`, and an `example`. At most 200 files, 10 MB each and 40 MB together.
-
-## Installation and recovery
-
-| Goal | Command and effect |
-| --- | --- |
-| Prepare a machine | `cairvio setup` prepares the runtime. In a project it uses the pin unless you specify a version. |
-| Enable an existing Git repo | `cairvio init --dry-run` previews files. Select agents and verify test commands before applying. |
-| Start an app | `cairvio new my-app --lang python` creates a scaffold and initializes it. TypeScript is also available. |
-| Change a project pin | `cairvio update --to X.Y.Z --dry-run` previews a particular release. Substitute an exact version. |
-| Investigate an interruption | `cairvio restore --status` identifies the latest backup. Inspect `cairvio restore --dry-run` before restoring. |
-| Disconnect one project | `cairvio eject --dry-run` shows managed files that would be removed and edited files that would remain. |
-
-See [installation and troubleshooting](CAIRVIO-GUIDE.md) for release archives, personal shortcuts, CI, sync repairs and recovery steps.

@@ -118,6 +118,44 @@ describe('a session that sleeps', () => {
     expect(log).toEqual(['start 1', '1 heard one', 'end 1', 'start 2 with talk', '2 heard two']);
   });
 
+  it('opens again for a model that was picked while it worked, once, and only for Claude', async () => {
+    const who = async () => [{ step: 'build' as const, model: 'Opus', id: 'claude-opus-5-6', agent: 'claude' as const }];
+    for (const kind of ['claude', 'codex'] as const) {
+      const models: unknown[] = [], picked: string[] = [];
+      // picked in the middle of its first answer
+      const { log, query } = agent((words) => { if (words === 'one') { picked.push(s.info.state); s.usePart('build', 'opus-old'); } return []; });
+      const seen = ((p: Parameters<AgentQuery>[0]) => { models.push(p.options?.agents?.['code-builder']?.model); return query(p); }) as AgentQuery;
+      const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, agent: kind }, { query: seen, history: async () => [], signIn: async () => true, changed: () => undefined, who, models: { list: () => [{ value: 'opus-old', name: 'Opus 5.5', about: '', full: 'claude-opus-5-5' }], keep: () => {} } });
+      s.say('one');
+      await done(s);
+      expect(picked).toEqual(['working']);
+      expect(s.info.parts).toEqual(kind === 'claude' ? { build: 'claude-opus-5-5' } : undefined);
+      expect(log).not.toContain('end 1');
+      for (const words of ['two', 'three']) { s.say(words); await done(s); }
+      expect(models).toEqual(kind === 'claude' ? ['claude-opus-5-6', 'claude-opus-5-5'] : [undefined]);
+      expect(log.filter((l) => l.includes('heard')).map((l) => l.slice(2))).toEqual(['heard one', 'heard two', 'heard three']);
+      s.close();
+    }
+  });
+
+  it('keeps an app that runs when another model is picked', async () => {
+    const events = [
+      { type: 'assistant', session_id: 'talk', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'x', name: 'Bash', input: { command: 'npm run dev', run_in_background: true } }] } },
+      { type: 'system', subtype: 'task_started', session_id: 'talk', task_id: 't', tool_use_id: 'x' },
+      { type: 'system', subtype: 'background_tasks_changed', session_id: 'talk', tasks: [{ task_id: 't' }] },
+    ];
+    const { log, query } = agent((words) => (words === 'serve' ? events : []));
+    const s = talk(query);
+    s.say('serve');
+    await done(s);
+    expect(s.serving).toHaveLength(1);
+    s.info.parts = { build: 'claude-opus-5-5' };
+    s.say('two');
+    await vi.waitFor(() => expect(log).toContain('1 heard two'));
+    expect(log.filter((l) => l.startsWith('start'))).toEqual(['start 1']);
+    s.close();
+  });
+
   it('takes a yes back with Stop, and loses no words, while a new program still starts', async () => {
     const { log, query } = agent();
     const s = talk(((p: Parameters<AgentQuery>[0]) => Object.assign(query(p), { interrupt: async () => undefined })) as AgentQuery);

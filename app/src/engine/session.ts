@@ -1024,8 +1024,8 @@ export class Session {
     const again = text === this.info.unheard?.text;
     this.opening = person || again ? text : '';
     if (person || again) this.info.unheard = { text, why: { kind: 'stopped' } };
-    // what it is in the middle of would end with it: then the new plugins count from the first words after that
-    if (this.run && this.run === this.dated && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
+    // what it is in the middle of would end with it: then the new plugins, or the helpers on another model, count from the first words after that
+    if (this.run && (this.run === this.dated || (this.run.query && this.builders.stale && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     this.run ??= this.start();
     this.moved = this.now(); this.away = false;
     // until it has read them: what it was told first can have been lost with its start
@@ -1082,7 +1082,7 @@ export class Session {
   usePart(job: BuildJob, value?: string) { this.builders.give(job, value); this.renewed(); }
   /** The person's list changed. */
   async relist() { await this.builders.read(); this.renewed(); }
-  /** A program with nothing to do opens again at the next words, with the helpers as they are now. */
+  /** A program with nothing to do opens again at the next words, with the helpers as they are now. For one that is busy, send() sees to it. One that keeps an app running is left alone, because the app would end with it. */
   private renewed() { if (this.run && this.builders.stale && !this.serving.length) this.sleep(); }
 
   /** Goes on with another model from the next step; without one, with what the agent takes itself. */

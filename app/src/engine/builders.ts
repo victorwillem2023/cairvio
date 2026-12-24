@@ -76,8 +76,8 @@ export class Builders extends Part {
     const id = this.idFor(job), made = this.made[job];
     return Boolean(id && made && (id === made || FAMILY.test(id)));
   }
-  /** Something was picked since the program opened that it can only do by halves. */
-  get stale() { return BUILDS.some((j) => this.idFor(j) !== undefined && this.idFor(j) !== this.made[j]); }
+  /** Something was picked since the program opened that it can only do by halves. Only Claude has these helpers. */
+  get stale() { return this.claude && BUILDS.some((j) => this.idFor(j) !== undefined && this.idFor(j) !== this.made[j]); }
   /** What the chat runs on. Right after another choice it hasn't said so itself yet. */
   private get model() {
     const { wants } = this.info, m = wants ? this.tools.models?.list().find((x) => x.value === wants) : undefined;

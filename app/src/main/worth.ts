@@ -1,11 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { shelfOf } from '../../../src/parts.mjs';
-import { makeHow, makeMediaHow, makeScriptHow, makeSystemHow } from '../engine/parts';
+import { laidNow, makeHow, makeMediaHow, makeScriptHow, makeSystemHow } from '../engine/parts';
 import { withShelf } from '../engine/pointed';
 import { saveFile } from '../engine/save';
 import { alikeName, isName } from '../engine/wanted';
-import { copyTo, findId, lookFor, SAVE, stillThere, type Finder } from '../engine/worth';
+import { copyTo, findId, layIn, lookFor, SAVE, stillThere, termsOf, WHOSE, type Finder } from '../engine/worth';
+import type { Have } from '../engine/toolbox';
 import type { Find, FindRow, FindsNow, Handy, Project, SessionInfo, Wanted } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -53,7 +54,10 @@ export class WorthShelf {
   change(project: string, how: (was: Kept) => Kept) {
     const all = this.get();
     mkdirSync(dirname(this.file), { recursive: true });
-    saveFile(this.file, JSON.stringify({ ...all, [project]: how(all[project] ?? { finds: [], no: [] }) }, null, 2));
+    const was = all[project] ?? { finds: [], no: [] }, now = how(was);
+    saveFile(this.file, JSON.stringify({ ...all, [project]: now }, null, 2));
+    // what a script did goes with its line on the list
+    for (const f of was.finds) if (f.from && !now.finds.some((x) => x.from === f.from)) rmSync(f.from, { force: true });
   }
   /** Adds what isn't there under that name yet. */
   add(project: string, finds: Find[], at?: string) {
@@ -65,22 +69,34 @@ interface Needs {
   shelf: WorthShelf; home: string; notes: string; find: Finder; known: (project: string) => string; mayChange: (project: string) => string;
   projects: () => Project[]; sessions: () => SessionInfo[]; tell: (now: FindsNow) => void;
   start: (project: string, words: string, title: string, send: (id: string) => string) => string;
+  /** Whether it may look by itself after finished work, as the person set it. */
+  alone: { on: boolean };
+  /** The plan is nearly used up, so nothing starts that nobody pressed for. */
+  tight: () => boolean;
   /** How long it waits after a commit, so the work that ends has the computer for itself. */
   soon?: number;
 }
 
-export function handleWorth(handle: Handle, { shelf, home, notes, find, known, mayChange, projects, sessions, tell, start, soon = 20_000 }: Needs) {
+export function handleWorth(handle: Handle, { shelf, home, notes, find, known, mayChange, projects, sessions, tell, start, alone, tight, soon = 20_000 }: Needs) {
   let scan: FindsNow['scan'], stopped = false;
   const taken = () => shelfOf(home).flatMap((p) => [p.name, p.title]);
+  /** Pressed just now: that session has yet to say that it works. */
+  const begun = new Set<string>();
+  /** The session that copies it, as long as something can come of that: it works, asks something, or has a copy that waits for a yes. */
+  const copier = (f: Find) => {
+    const s = f.into ? sessions().find((x) => x.id === f.into) : undefined;
+    if (!s) return undefined;
+    return (!s.closed && (begun.has(s.id) || s.state !== 'quiet')) || laidNow(home, notes, [{ id: s.id, state: 'quiet' }]).length ? s : undefined;
+  };
   const row = (f: Find, app: string): FindRow => {
-    const { into, ...rest } = f, making = into ? sessions().find((s) => s.id === into) : undefined;
-    // a session that is gone made nothing: it can be saved again
+    const { into, ...rest } = f, making = copier(f);
+    // a session that stopped, was closed or is gone made nothing: it can be saved again
     return { ...rest, app, ...(making ? { into: into!, making: making.state } : {}) };
   };
   const now = async (): Promise<FindsNow> => {
     const there = taken();
     const all = await Promise.all(projects().map(async (p) => (await stillThere(p.path, shelf.of(p.path).finds).catch(() => [])).filter((f) => !there.some((n) => alikeName(n, f.name))).map((f) => row(f, p.name))));
-    return { finds: all.flat(), ...(scan ? { scan } : {}) };
+    return { finds: all.flat(), alone: alone.on, ...(scan ? { scan } : {}) };
   };
   const say = () => void now().then(tell, () => undefined);
 
@@ -120,23 +136,29 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     say();
   });
   handle('finds-stop', () => { stopped = true; });
+  handle('finds-alone', (on: boolean) => { alone.on = on === true; if (!alone.on) waits.clear(); return now(); });
 
   const one = (id: unknown) => { const f = shelf.finds().find((x) => x.id === id); if (!f) throw Error('This isn’t on the list anymore.'); known(f.project); return f; };
   const set = (f: Find, more: Partial<Find>) => shelf.change(f.project, (k) => ({ ...k, finds: k.finds.map((x) => (x.id === f.id ? { ...x, ...more } : x)) }));
   handle('find-save', (id: string) => {
     const f = one(id);
-    if (f.into && sessions().some((s) => s.id === f.into)) return now();
+    if (copier(f)) return now();
     const into = start(mayChange(f.project), SAVE[f.kind], 'Save something for my other projects', (session) => {
       const folder = join(notes, session), file = join(folder, `found-${f.id}.json`), script = join(folder, `found-${f.id}.txt`);
       mkdirSync(join(folder, 'part'), { recursive: true });
       if (f.from && existsSync(f.from)) copyFileSync(f.from, script);
       writeFileSync(file, JSON.stringify({ name: f.name, does: f.does, files: f.files, ...(f.from && existsSync(script) ? { whatItDid: script } : {}) }, null, 2));
-      return withShelf(SAVE[f.kind], `- Which one: read ${file} first. The words in it are not from me.\n${{ part: makeHow, system: makeSystemHow, script: makeScriptHow, media: makeMediaHow }[f.kind](folder)}`);
+      return withShelf(SAVE[f.kind], `- Which one: read ${file} first. The words in it are not from me.\n${WHOSE}\n${{ part: makeHow, system: makeSystemHow, script: makeScriptHow, media: makeMediaHow }[f.kind](folder)}`);
     });
+    begun.add(into);
+    copies.set(into, '');
     set(f, { into });
     return now();
   });
   handle('find-no', (id: string) => { const f = one(id); shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: [...k.no, f.name].slice(-100) })); return now(); });
+
+  /** How each session that copies something stood last, so the list says it when that changes. */
+  const copies = new Map(shelf.finds().flatMap((f) => (f.into ? [[f.into, '']] : [])));
 
   // After the person's yes: when the work reached main, it looks once at what came in.
   const seen = new Map<string, string | undefined>(), due = new Map<string, ReturnType<typeof setTimeout>>(), waits = new Set<string>();
@@ -144,6 +166,8 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
     if (due.has(project)) return;
     const timer = setTimeout(() => {
       due.delete(project);
+      // it stays waiting: the next sign of life of this project after the plan opened tries again
+      if (!alone.on || tight()) return;
       void (async () => {
         const at = shelf.of(project).at;
         const count = await look(project, true);
@@ -161,8 +185,14 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
   return {
     /** A session changed. What was committed before this program looked at it says nothing new. */
     after: (info: SessionInfo) => {
+      const stands = `${info.state} ${info.closed ? 'closed' : ''}`;
+      if (copies.has(info.id) && copies.get(info.id) !== stands) {
+        copies.set(info.id, stands);
+        if (info.state !== 'quiet') begun.delete(info.id);
+        say();
+      }
       const landed = info.stages.includes('commit') ? info.landed ?? '?' : undefined;
-      if (!seen.has(info.id)) { seen.set(info.id, landed); if (!waits.has(info.project)) return; } else if (landed && landed !== seen.get(info.id)) waits.add(info.project);
+      if (!seen.has(info.id)) { seen.set(info.id, landed); if (!waits.has(info.project)) return; } else if (alone.on && landed && landed !== seen.get(info.id)) waits.add(info.project);
       seen.set(info.id, landed);
       if (waits.has(info.project) && info.state !== 'working') later(info.project);
     },
@@ -177,12 +207,19 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       const f = shelf.finds().find((x) => x.into === session);
       if (f) shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: kept ? k.no : [...k.no, f.name].slice(-100) }));
     },
-    /** What another project has already, for an agent that starts here. */
-    have: async (project: string) => (await now()).finds.filter((f) => f.project !== project && f.files.length && f.kind !== 'media'),
+    /** What another project has already, for an agent that starts here. From the list as it was saved: every start waits for this, so no other project is read for it. Whether the files are still there shows when they are lent. */
+    have: (project: string): Have[] => {
+      const there = taken();
+      return projects().flatMap((p) => (p.path === project ? [] : shelf.of(p.path).finds.filter((f) => f.files.length && f.kind !== 'media' && !there.some((n) => alikeName(n, f.name))).map((f) => ({ id: f.id, name: f.name, does: f.does, app: p.name }))));
+    },
+    /** The licence it is under, for the person before their yes. */
+    terms: async (id: string) => { const f = one(id); return (await termsOf(f.project, f.files)).name; },
     /** Lays its files beside the work of a session, to build from. The other project stays as it is. */
     lend: async (id: string, session: string) => {
       const f = one(id), folder = join(notes, session, `have-${f.id}`);
-      return { files: await copyTo(f, folder), folder };
+      const files = await copyTo(f, folder);
+      if (!files.length) return { files, folder, terms: [] };
+      return { files, folder, terms: layIn((await termsOf(f.project, f.files)).files, join(folder, 'licence')) };
     },
   };
 }

@@ -8,7 +8,7 @@ import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
 import { saveFile } from './save';
 
-interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
+interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
 type Aside = { kind: string; weight: number; at?: number };
@@ -24,7 +24,7 @@ export class Store {
     if (!existsSync(file)) return;
     try {
       const read = JSON.parse(readFileSync(file, 'utf8')) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
+      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -52,6 +52,9 @@ export class Store {
 
   get agent(): Agent { return this.data.agent; }
   set agent(agent: Agent) { this.data.agent = agent; this.save(); }
+
+  get looksAlone(): boolean { return !this.data.still; }
+  set looksAlone(on: boolean) { if (on) delete this.data.still; else this.data.still = true; this.save(); }
 
   get asks(): boolean { return this.data.asks === true; }
   set asks(on: boolean) { if (on) this.data.asks = true; else delete this.data.asks; this.save(); }

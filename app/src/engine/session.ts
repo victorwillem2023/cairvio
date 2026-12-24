@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
-import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Plugin, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded, ChatCard } from '../shared/types';
 import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
@@ -82,6 +82,8 @@ export interface Tools {
   second?: { by: (project: string, built: Agent) => Reviewer | null; look: (project: string, changes: Changes, asked: string, by: Reviewer, more: Beside) => Promise<Remark[]> };
   /** The plan of the agent is used up. */
   spent?: (agent: Agent, until?: number) => void;
+  /** What Claude says about how much of the plan is left. */
+  room?: (r: SDKRateLimitInfo) => void;
   /** What a person could do in the app to see that the change works. */
   tries?: (project: string, changes: Changes, asked: string, promises: Promised[]) => Promise<TryTest[]>;
   /** Does those tests out of the person's sight. */
@@ -2000,6 +2002,7 @@ export class Session {
       }
       case 'rate_limit_event': {
         const r = m.rate_limit_info;
+        if ((this.info.agent ?? 'claude') === 'claude') this.tools.room?.(r);
         if (r.status !== 'rejected' || r.isUsingOverage) return;
         this.limitAt = r.resetsAt === undefined ? undefined : r.resetsAt < 1e12 ? r.resetsAt * 1000 : r.resetsAt;
         this.failure = this.limit();
@@ -2382,7 +2385,7 @@ export class Session {
     if (open && (box.waits?.(now.drawing) ?? true)) throw Error('One drawing waits for the person already. Go on when they picked it.');
     const asked = words.trim().slice(0, 4000);
     if (!asked) throw Error('Say in "words" what to make.');
-    this.info.concepts = { drawing: box.draw!(this.info.project, this.info.id, kind, asked), by: 'agent' };
+    this.info.concepts = { drawing: box.draw!(this.info.project, this.info.id, kind, asked), by: 'agent', asked };
     this.touch();
     return nowDraws;
   }
@@ -2400,6 +2403,7 @@ export class Session {
       if (ready.free.some((f) => f.name === used && f.added === 'no')) { laid(used); await box.lay(project, used); ready = await box.ready(project); still(); }
       const ask = askOf(a, ready);
       if (ask.what === 'have' ? box.refused(project).includes(`${HAD}${ask.name}`) : ask.what !== 'use' && box.refused(project).some((n) => alikeName(n, ask.name))) return ask.what === 'have' ? ANEW : WITHOUT;
+      if (ask.what === 'have') { Object.assign(ask, await box.terms?.(ask.plugin!, project).catch(() => undefined)); still(); }
       const title = ask.what === 'have' ? `You already have “${ask.name}” in ${ask.app}. Use that one?` : ask.what === 'use' ? `Use “${ask.name}” in this project?` : `Make “${ask.name}” for this project?`;
       const r = await this.askPerson({ kind: 'tool', id: this.nextId(), title, ask, choices: [{ key: 'no', label: ask.what === 'have' ? 'Make a new one' : 'Go on without it' }, { key: 'yes', label: ask.what === 'have' ? 'Use that one' : ask.what === 'use' ? 'Use it' : 'Make it', main: true }] }, signal);
       if (r.behavior !== 'allow') {
@@ -2413,7 +2417,7 @@ export class Session {
       if (ask.what === 'have') {
         const lent = await box.lend?.(ask.plugin!, this.info.id).catch(() => undefined);
         still();
-        return lent?.files.length ? nowHave(ask, lent.files) : 'They said yes, but its files could not be read. Say so in one sentence, and build it here.';
+        return lent?.files.length ? nowHave(ask, lent.files, lent.terms) : 'They said yes, but its files could not be read. Say so in one sentence, and build it here.';
       }
       if (ask.what !== 'use') return nowMake(ask, this.own(`plugin-${folderOf(ask.name)}`));
       still();

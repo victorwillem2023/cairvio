@@ -122,6 +122,8 @@ import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleWorth, type Worth, WorthShelf } from './worth';
+import { everyoneReads } from '../engine/open-repo';
+import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
 import { practiceFinder, practiceHave } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
@@ -269,6 +271,7 @@ const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 /** Set once the pages are answered; a session can only change after that. */
 let worth: Worth | undefined;
+const room = new Room();
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
@@ -311,6 +314,7 @@ const tools: Tools = {
     return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);
   } },
   spent: (agent, until) => reviewers.spent(agent, until),
+  room: (r) => room.heard(r),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
     clash: clashing,
@@ -818,7 +822,7 @@ handleChatCards(handle, {
   put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); return n; },
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
-worth = handleWorth(handle, { shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
+worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
 handleParts(handle, { making: () => worth!.making(), settled: (session, kept) => worth!.settled(session, kept), home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -1053,6 +1057,14 @@ handle('concepts-draw', (id: string) => {
   if (!s.plan) throw Error('There is no plan to draw yet.');
   if (s.info.concepts?.by && !s.info.concepts.picked && tools.toolbox?.waits?.(s.info.concepts.drawing)) throw Error('Pick the drawing below first. Then this can be drawn.');
   s.info.concepts = { plan: s.plan, drawing: studio.make(s.info.project, 'screen', `The screen this plan changes most, as it will look once the plan is built.\n\n${s.info.title}\n\n${s.plan}`, undefined, { session: id, name: s.info.title }) };
+  s.show();
+});
+handle('concepts-again', (id: string) => {
+  const s = sessionOf(id), c = s.info.concepts;
+  if (!c?.by || c.picked || s.view().stages.includes('commit')) throw Error('This work doesn’t wait for a drawing anymore.');
+  const d = studio.get(c.drawing);
+  if (d.state === 'drawing' || d.rounds.some((r) => r.versions.length)) throw Error('There is something to pick already, or soon.');
+  studio.others(d.id, c.asked ?? d.name);
   s.show();
 });
 handle('concepts-pick', async (id: string, version: string, made?: ReelFile[]) => {
@@ -1315,7 +1327,11 @@ const askPlugin = askPlugins(program);
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
 const askQuick = askPlugins(program, 8000);
 tools.toolbox = {
-  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : await worth!.have(project).catch(() => []) }; },
+  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : worth!.have(project) }; },
+  terms: async (id, project) => {
+    const [licence, open] = await Promise.all([demo ? '' : worth!.terms(id).then((name) => name ?? (name === null ? null : ''), () => undefined), demo ? false : everyoneReads(project)]);
+    return { ...(licence === undefined ? {} : { licence }), ...(open ? { open: true } : {}) };
+  },
   lend: (id, session) => (demo ? practiceHave.lend(join(notes, session)) : worth!.lend(id, session)),
   waits: (drawing) => { try { const d = studio.get(drawing); return d.state === 'drawing' || d.rounds.some((r) => r.versions.length > 0); } catch { return false; } },
   draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: words.split(/[\n.:]/)[0]!.trim().slice(0, 70) || 'Drawing' }),

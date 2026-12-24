@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { keepPart, readPart, shelfOf, takePart } from '../../src/parts.mjs';
 import { partsHint } from '../src/engine/parts';
-import { askOf, HAD, toolboxHint } from '../src/engine/toolbox';
-import { copyTo, type Finder, finderPrompt, lookFor, piecesOf, stillThere, toSeen } from '../src/engine/worth';
+import { Room } from '../src/engine/room';
+import { askOf, HAD, nowHave, toolboxHint } from '../src/engine/toolbox';
+import { copyTo, type Finder, finderPrompt, layIn, lookFor, piecesOf, stillThere, termsOf, toSeen } from '../src/engine/worth';
 import { handleWorth, WorthShelf } from '../src/main/worth';
 import type { Find, FindsNow, SessionInfo } from '../src/shared/types';
 
@@ -59,14 +60,14 @@ describe('what could be of use again', () => {
   });
 });
 
-function page(find: Finder = router) {
+function page(find: Finder = router, alone = { on: true }, room = { tight: false }) {
   const a = engine(), b = repo({ 'src/x.ts': 'x\n' }), home = fresh(), notes = fresh(), calls = new Map<string, (...x: never[]) => unknown>(), told: FindsNow[] = [], started: { project: string; words: string; sent: string }[] = [];
   const session = (id: string, project: string): SessionInfo => ({ id, project, title: id, state: 'quiet', stages: [], updated: 0 });
   const sessions = [session('one', a)], shelf = new WorthShelf(join(fresh(), 'deep', 'worth.json'));
-  const worth = handleWorth((n, run) => { calls.set(n, run as never); }, { shelf, home, notes, find, known: (p) => { if (p !== a && p !== b) throw Error('unknown'); return p; }, mayChange: (p) => p, projects: () => [{ path: a, name: 'Map engine' }, { path: b, name: 'B' }] as never, sessions: () => sessions, tell: (n) => told.push(n), soon: 10,
+  const worth = handleWorth((n, run) => { calls.set(n, run as never); }, { alone, tight: () => room.tight, shelf, home, notes, find, known: (p) => { if (p !== a && p !== b) throw Error('unknown'); return p; }, mayChange: (p) => p, projects: () => [{ path: a, name: 'Map engine' }, { path: b, name: 'B' }] as never, sessions: () => sessions, tell: (n) => told.push(n), soon: 10,
     start: (project, words, _t, send) => { const id = `new${started.length}`; sessions.push(session(id, project)); started.push({ project, words, sent: send(id) }); return id; } });
   const ask = async (n: string, ...x: unknown[]) => (await (calls.get(n) as (...y: unknown[]) => unknown)(...x)) as FindsNow;
-  return { a, b, home, notes, shelf, worth, ask, told, started, sessions };
+  return { alone, room, a, b, home, notes, shelf, worth, ask, told, started, sessions };
 }
 const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); expect(ok()).toBe(true); };
 
@@ -95,13 +96,24 @@ describe('the list in the Collection', () => {
     expect((await ask('finds')).finds).toEqual([]);
   });
   it('can be saved again when the session that copied it is gone', async () => {
-    const { ask, sessions } = page();
+    const { ask, sessions, worth, notes } = page();
     await ask('finds-scan');
     const { id } = (await ask('finds')).finds[0]!;
     await ask('find-save', id);
     sessions.pop();
     expect((await ask('finds')).finds[0]!.into).toBeUndefined();
     expect((await ask('find-save', id)).finds[0]!.into).toBe('new1');
+    // it stopped halfway, or the person closed it, before there was a copy
+    const last = sessions.at(-1)!;
+    worth.after({ ...last, state: 'working' });
+    expect((await ask('finds')).finds[0]!.into).toBeUndefined();
+    Object.assign(last, { state: 'needs-you' });
+    expect((await ask('finds')).finds[0]).toMatchObject({ into: 'new1', making: 'needs-you' });
+    last.closed = 1;
+    expect((await ask('finds')).finds[0]!.into).toBeUndefined();
+    // with a copy it waits for the yes, also when it was closed
+    mkdirSync(join(notes, 'new1', 'part', 'router'), { recursive: true });
+    expect((await ask('finds')).finds[0]!.into).toBe('new1');
   });
   it('goes on with the next project when one can’t be read, and says which', async () => {
     const { ask } = page(async () => { throw Error('no'); });
@@ -131,6 +143,13 @@ describe('what must not get lost', () => {
     shelf.forget(a);
     expect(shelf.of(a)).toEqual({ finds: [], no: [] });
     expect(() => readFileSync(f!.from!)).toThrow();
+  });
+  it('throws the script away when the person doesn’t need it', async () => {
+    const { ask, a, worth } = page(), from = join(lay(fresh(), { 'script-1.txt': 'node x.mjs' }), 'script-1.txt');
+    worth.script(a, { id: '1', name: 'List places', does: 'x', fills: [], times: 1, risks: [], file: 'script-1.txt' }, from);
+    const { finds: [f] } = await ask('finds');
+    await ask('find-no', f!.id);
+    expect(existsSync(f!.from!)).toBe(false);
   });
   it('never writes over a list that can’t be read now, and sets a damaged one aside', () => {
     const dir = fresh(), file = join(dir, 'worth.json');
@@ -183,12 +202,85 @@ describe('after a yes', () => {
   });
 });
 
+describe('whose it is', () => {
+  const mit = 'MIT License\n\nPermission is hereby granted, free of charge, to any person';
+  it('never brings up what somebody else made and that stands in the project', async () => {
+    const dir = repo({ 'vendor/quick.ts': long('quick'), 'src/third_party/way.ts': long('way'), 'src/own.ts': long('own'), 'web/big.min.js': long('big') });
+    expect((await piecesOf(dir, 'HEAD')).map((p) => p.path)).toEqual(['src/own.ts']);
+  });
+  it('knows the licence closest to the files, and says so when there is none', async () => {
+    const dir = repo({ 'LICENSE': 'Apache License', 'packages/way/LICENSE.md': mit, 'packages/way/src/a.ts': 'x', 'src/b.ts': 'x' });
+    expect((await termsOf(dir, ['packages/way/src/a.ts'])).name).toBe('MIT');
+    expect(await termsOf(dir, ['src/b.ts'])).toMatchObject({ name: 'Apache 2.0' });
+    expect((await termsOf(repo({ 'COPYING': 'Ask Jan.', 'a.ts': 'x' }), ['a.ts'])).name).toBeNull();
+    expect((await termsOf(repo({ 'package.json': '{ "license": "ISC" }', 'a.ts': 'x' }), ['a.ts'])).name).toBe('ISC');
+    expect((await termsOf(repo({ 'package.json': '{ "license": "UNLICENSED" }', 'a.ts': 'x' }), ['a.ts'])).name).toBeUndefined();
+  });
+  it('goes along with the files, and with the work that makes a copy', async () => {
+    const { ask, a, worth, started, notes } = page();
+    commit(a, { LICENSE: mit });
+    await ask('finds-scan');
+    const { id } = (await ask('finds')).finds[0]!;
+    expect(await worth.terms(id)).toBe('MIT');
+    const lent = await worth.lend(id, 's');
+    expect(lent.terms).toEqual([join(notes, 's', `have-${id}`, 'licence', 'LICENSE')]);
+    expect(nowHave({ what: 'have', name: 'Router', app: 'Map engine', why: '', gives: '', reach: [], needs: [] }, lent.files, lent.terms)).toContain(lent.terms[0]);
+    await ask('find-save', id);
+    expect(started[0]!.sent).toContain('who made it');
+  });
+  it('writes nothing outside its folder, also with the names Windows reads another way', () => {
+    const to = fresh();
+    expect(layIn([['..\\..\\x.ts', '1'], ['C:x.ts', '1'], ['../x.ts', '1'], ['/x.ts', '1'], ['a/ok.ts', '1']], to)).toEqual([join(to, 'a/ok.ts')]);
+  });
+});
+
+describe('a look nobody pressed for', () => {
+  const landed = (s: SessionInfo, mark: string): SessionInfo => ({ ...s, stages: ['commit'], landed: mark });
+  const wait = () => new Promise((r) => setTimeout(r, 300));
+  it('stays away when the person switched it off, and Scan still works', async () => {
+    let read = 0;
+    const { ask, worth, sessions } = page(async (...x) => { read++; return router(...x); });
+    expect((await ask('finds')).alone).toBe(true);
+    expect((await ask('finds-alone', false)).alone).toBe(false);
+    worth.after(sessions[0]!); worth.after(landed(sessions[0]!, 'y'));
+    await wait();
+    expect(read).toBe(0);
+    await ask('finds-scan');
+    expect(read).toBe(1);
+  });
+  it('waits while the plan is nearly used up', async () => {
+    let read = 0;
+    const { room, worth, sessions } = page(async (...x) => { read++; return router(...x); }, undefined, { tight: true });
+    worth.after(sessions[0]!); worth.after(landed(sessions[0]!, 'y'));
+    await wait();
+    expect(read).toBe(0);
+    room.tight = false;
+    worth.after(landed(sessions[0]!, 'y'));
+    await until(() => read === 1);
+  });
+  it('hears from Claude when a window is nearly full, and when it opens again', () => {
+    let at = 1_000_000_000_000;
+    const room = new Room(() => at);
+    room.heard({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.4 });
+    expect(room.tight).toBe(false);
+    room.heard({ status: 'allowed_warning', rateLimitType: 'seven_day', resetsAt: at / 1000 + 60 });
+    room.heard({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.5 });
+    expect(room.tight).toBe(true);
+    at += 61_000;
+    expect(room.tight).toBe(false);
+  });
+});
+
 describe('something from another project', () => {
   const have = [{ id: 'a', name: 'Router', app: 'Map engine', does: 'Finds a way.' }], ready = { plugins: [], free: [], have };
   it('is only offered elsewhere, and not after a no', async () => {
     const { ask, worth, a, b } = page();
     await ask('finds-scan');
-    expect([(await worth.have(a)).length, (await worth.have(b)).map((f) => f.name)]).toEqual([0, ['Router']]);
+    expect([worth.have(a).length, worth.have(b).map((f) => f.name)]).toEqual([0, ['Router']]);
+    // every start waits for this, so it never opens the other project
+    renameSync(a, `${a} away`);
+    expect(worth.have(b).map((f) => f.name)).toEqual(['Router']);
+    renameSync(`${a} away`, a);
     expect(toolboxHint(ready, [])).toContain('"Router"');
     expect(toolboxHint(ready, [])).not.toContain('Finds a way');
     expect(toolboxHint(ready, [`${HAD}Router`])).not.toContain('Router');

@@ -35,9 +35,16 @@ export function Concepts({ d, picked, onOpen, asked = false }: { asked?: boolean
         {!picked && drawing && round?.three && round === d.rounds.at(-1) && Array.from({ length: Math.max(0, 3 - shown.length) }, (_, i) => <li key={`w${i}`} className="waiting"><Sketching /></li>)}
       </ul>
       {d.state === 'stopped' && <p className="notice">{d.why}</p>}
+      {asked && !drawing && !shown.length && d.session && <Again session={d.session} />}
       {d.state === 'stopped' && !shown.length && d.session && !asked && <Draw session={d.session} />}
     </li>
   );
+}
+
+/** What the agent asked for came to nothing: once more, or the work goes on with the person's words. */
+function Again({ session }: { session: string }) {
+  const [why, setWhy] = useState('');
+  return <div className="under"><button className="button" onClick={() => { setWhy(''); cairvio.concepts.again(session).catch((e: Error) => setWhy(e.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, ''))); }}><Icon name="change" />Try again</button><span className="soft">{why || 'Nothing was drawn. Or say below how to go on without it.'}</span></div>;
 }
 
 /** Offered under a plan as long as nothing is drawn for it, and when the drawing came to nothing. */

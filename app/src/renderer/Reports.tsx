@@ -7,7 +7,7 @@ import { tipOf } from '../shared/tips';
 import { NO_OTHERS } from '../shared/starting';
 import { UNFINISHED } from '../engine/report';
 import { Also } from './Also';
-import { Draw } from './Concepts';
+import { Draw, useDrawing } from './Concepts';
 import { Diff } from './Diff';
 import { Moving } from './Moving';
 import { Icon } from './Icon';
@@ -21,6 +21,9 @@ const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one
 export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; view?: SessionView | undefined }) {
   const [changing, setChanging] = useState(false);
   const [opened, setOpened] = useState<boolean | null>(null);
+  // one the agent asked for goes first, as long as there is something to pick or there will be
+  const agents = view?.concepts?.by && !view.concepts.picked ? view.concepts.drawing : undefined;
+  const drawing = useDrawing(view?.project ?? '', agents), toPick = Boolean(drawing && (drawing.state === 'drawing' || drawing.rounds.some((r) => r.versions.length)));
   // once it is built, what you get stands on top and the plan only takes room
   const done = item.state === 'approved' && Boolean(view?.stages.includes('check'));
   // it stays open while the person writes in it, and always as long as the work isn't checked
@@ -33,7 +36,7 @@ export function Plan({ item, view }: { item: Extract<Item, { kind: 'plan' }>; vi
       <button className="head" aria-expanded={all} disabled={!done} onClick={() => setOpened(!all)}><span className="name">The plan</span>{item.state === 'approved' ? <span className="green mark"><Icon name="ok" size={14} />You said yes</span> : <span className="amber mark">Waits for you</span>}{done && <span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span>}</button>
       {all && <><div className="body"><Markdown text={agentSaid(item.text)} /></div>
       {view?.swaps && <ul className="swapped">{view.swaps.map((s) => <li key={s.point}><span className="tag">You changed this</span><s className="dim">{s.point}</s><Icon name="right" size={14} /><strong>{s.to}</strong></li>)}</ul>}
-      {view && item.state === 'open' && !(view.concepts?.by && !view.concepts.picked) && view.concepts?.plan !== item.text && view.state !== 'working' && !view.items.some((it) => it.kind === 'you' && it.text.includes(NO_OTHERS)) && <Draw session={view.id} />}
+      {view && item.state === 'open' && !toPick && view.concepts?.plan !== item.text && view.state !== 'working' && !view.items.some((it) => it.kind === 'you' && it.text.includes(NO_OTHERS)) && <Draw session={view.id} />}
       {view && item.state === 'approved' && !view.stages.includes('commit') && (changing ? <Swap session={view.id} plan={item.text} swaps={view.swaps ?? []} onClose={() => setChanging(false)} />
         : <div className="under"><button className="button" onClick={() => setChanging(true)}><Icon name="change" />Change something in it</button><span className="soft">Also while it builds.</span></div>)}</>}
     </li>

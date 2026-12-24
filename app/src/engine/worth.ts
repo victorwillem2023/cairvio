@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import type { Find, FindKind } from '../shared/types';
 import { buildGraph, projectAliases } from '../../../payload/workflow/tools/lib/graph.mjs';
 import { git, mainOf, nameOf, namesAt } from './changes';
@@ -20,6 +20,8 @@ export type Seen = Pick<Find, 'kind' | 'name' | 'does' | 'files'>;
 export type Finder = (folder: string, pieces: Piece[], there: string[], most: number) => Promise<Seen[]>;
 
 const SCRIPT = /^(?:scripts|tools)\/.+\.(?:[cm]?js|ts|py|sh|ps1|rb)$/, KIT = /^(?:workflow|\.[^/]+)\//, MADE = /(?:^|\/)(?:node_modules|dist|build|out|target|vendor|coverage)\//;
+/** What somebody else made, kept inside a project as it came. */
+const THEIRS = /(?:^|\/)(?:vendor(?:ed)?|third[-_ ]?party|externals?|submodules|bower_components|site-packages|addons)\/|\.min\.\w+$/i;
 const MEDIA = /\.(?:png|jpe?g|webp|svg|glb|gltf|wav|mp3|ogg|flac|m4a)$/i, ENTRY = /(?:^|\/)(?:main|index|app|server)\.\w+$/i;
 const LEAST = { lines: 40, fresh: 60, media: 2_000 }, MOST = { pieces: 60, media: 30, bytes: 10_000_000, given: 6, copy: 40 };
 /** How many a quiet look may add, and how many a press. */
@@ -36,7 +38,7 @@ async function treeAt(project: string, at: string): Promise<Map<string, number>>
 /** What could be worth a look. Only counted from git, so it costs nothing. `only`: the files that changed since the last time. */
 export async function piecesOf(project: string, at: string, only?: Set<string>): Promise<Piece[]> {
   const tree = await treeAt(project, at), script = (f: string) => SCRIPT.test(f) && !KIT.test(f) && !isTest(f);
-  const files = await filesAt(project, at, (f) => (isApp(f) && !isTest(f)) || script(f) || /(?:^|\/)(?:tsconfig[^/]*|cairvio)\.json$/.test(f));
+  const files = await filesAt(project, at, (f) => (!THEIRS.test(f) && ((isApp(f) && !isTest(f)) || script(f))) || /(?:^|\/)(?:tsconfig[^/]*|cairvio)\.json$/.test(f));
   const code = new Map([...files].filter(([f]) => !f.endsWith('.json')));
   let apps: { root?: string }[] | undefined;
   try { apps = (JSON.parse(files.get('cairvio.json') ?? '{}') as { apps?: { root?: string }[] }).apps; } catch { /* then it has one app, at its top */ }
@@ -48,7 +50,7 @@ export async function piecesOf(project: string, at: string, only?: Set<string>):
   });
   // what many files use and what uses little itself comes loose the easiest
   all.sort((a, b) => b.usedBy.length * 2 - b.leans - (a.usedBy.length * 2 - a.leans) || b.size - a.size);
-  const media = [...tree].filter(([f, size]) => MEDIA.test(f) && !KIT.test(f) && !MADE.test(f) && !isTest(f) && size >= LEAST.media && size <= MOST.bytes && (!only || only.has(f)))
+  const media = [...tree].filter(([f, size]) => MEDIA.test(f) && !KIT.test(f) && !MADE.test(f) && !THEIRS.test(f) && !isTest(f) && size >= LEAST.media && size <= MOST.bytes && (!only || only.has(f)))
     .map(([path, size]): Piece => ({ path, kind: 'media', size, usedBy: [], leans: 0, gives: [] }));
   return [...all.slice(0, MOST.pieces), ...media.slice(0, MOST.media)];
 }
@@ -111,12 +113,36 @@ export async function stillThere(project: string, finds: Find[]): Promise<Find[]
   return finds.filter((f) => !f.files.length || tree.has(f.files[0]!));
 }
 
+const TERMS = /^(?:licen[cs]e|copying|notice)(?:[-.][\w.-]+)?$/i;
+const NAMED: [RegExp, string][] = [[/affero general public/i, 'AGPL'], [/lesser general public/i, 'LGPL'], [/general public licen[cs]e/i, 'GPL'], [/apache license/i, 'Apache 2.0'], [/mozilla public/i, 'MPL'], [/permission is hereby granted, free of charge/i, 'MIT'], [/redistribution and use in source and binary/i, 'BSD'], [/permission to use, copy, modify,? and\/or distribute/i, 'ISC'], [/this is free and unencumbered software/i, 'Unlicense'], [/cc0 1\.0/i, 'CC0']];
+/** The licences that stand above these files in their project: at its top, or in a folder around one of them. `name`: null when there is one that isn't known by its words. */
+export async function termsOf(project: string, files: string[]): Promise<{ name?: string | null; files: Map<string, string> }> {
+  const around = new Set(['.']);
+  for (const f of files) for (let d = posix.dirname(f); d !== '.' && d !== '/'; d = posix.dirname(d)) around.add(d);
+  const found = await filesAt(project, await mainOf(project), (f) => (around.has(posix.dirname(f)) && TERMS.test(posix.basename(f)) && !/\.(?:[cm]?[jt]sx?|py|rs|go)$/i.test(f)) || f === 'package.json');
+  let said: unknown;
+  try { said = (JSON.parse(found.get('package.json') ?? '{}') as { license?: unknown }).license; } catch { /* then it says nothing */ }
+  found.delete('package.json');
+  // the one closest to the files counts
+  const near = [...found].filter(([f]) => !/^notice/i.test(posix.basename(f))).sort(([a], [b]) => b.split('/').length - a.split('/').length)[0];
+  if (near) return { name: NAMED.find(([r]) => r.test(near[1]))?.[1] ?? null, files: found };
+  return { ...(typeof said === 'string' && /^[\w.+() -]{2,40}$/.test(said) && !/^(?:unlicensed|see licen)/i.test(said) ? { name: said } : {}), files: found };
+}
+
+/** On Windows a name with one of these can point outside the folder it is written in. */
+const stays = (path: string) => !/[\\:]/.test(path) && !path.startsWith('/') && path.split('/').every((s) => s && s !== '..' && s !== '.');
+
 /** The files of a find, as they are on its main, in a folder of another session. Never one with a key in it. */
 export async function copyTo(find: Find, folder: string): Promise<string[]> {
-  const main = await mainOf(find.project), want = new Set(find.files), out: string[] = [];
+  const main = await mainOf(find.project), want = new Set(find.files);
   const files = await filesAt(find.project, main, (f) => want.has(f) && !MEDIA.test(f));
+  return layIn(files, folder);
+}
+/** Writes them in that folder and nowhere else. */
+export function layIn(files: Iterable<[string, string]>, folder: string): string[] {
+  const out: string[] = [];
   for (const [path, body] of files) {
-    if (holdsKey(body) || path.split('/').some((s) => s === '..')) continue;
+    if (holdsKey(body) || !stays(path)) continue;
     const to = join(folder, path);
     mkdirSync(dirname(to), { recursive: true });
     writeFileSync(to, body);
@@ -124,6 +150,9 @@ export async function copyTo(find: Find, folder: string): Promise<string[]> {
   }
   return out;
 }
+
+/** For who makes a loose copy of what Cairvio found: that was picked by its use, and not by who made it. */
+export const WHOSE = '- Look first who made it: the licence at the top of this project and in the folders around these files, the first lines of the files, and who wrote them in git. When it is not the work of the owner of this project, copy it only when its licence allows that, keep the notice it asks for, and say in "license" which it is and by whom. When you can\'t tell, ask me before you copy.';
 
 /** Said by the press on Save. What Cairvio found stands in a file, so it never counts as the person's words. */
 export const SAVE: Record<FindKind, string> = {

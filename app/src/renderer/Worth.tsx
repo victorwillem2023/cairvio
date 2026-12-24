@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FindKind, FindRow, FindsNow } from '../shared/types';
 import { Icon, type IconName } from './Icon';
+import { Toggle } from './settings/rows';
 import './worth.css';
 
 const { cairvio } = window;
@@ -33,7 +34,8 @@ export function Found({ now, onNow, onSession }: { now: FindsNow | undefined; on
         {scan?.now ? <button className="button small" disabled={stopping} onClick={() => { setStopping(true); void cairvio.finds.stop(); }}><Icon name="stop" size={14} />{stopping ? 'Stops after this one' : 'Stop'}</button>
           : <button className="button small" title="Looks at every project that changed since the last time. It uses a little of your plan." onClick={() => { setWhy(''); setStopping(false); cairvio.finds.scan().catch((e) => setWhy(said(e))); }}><Icon name="search" size={14} />Scan my projects</button>}
       </div>
-      <p className="soft">Parts you could use again. Cairvio looks after each piece of work you finish. They stay in their project, and only what you save goes on your shelf.</p>
+      <p className="soft">Parts you could use again. They stay in their project, and only what you save goes on your shelf.</p>
+      {now && <div className="alone"><Toggle label="Look by itself after finished work" on={now.alone !== false} onChange={(on) => void act(() => cairvio.finds.alone(on))} /><span>Look by itself after finished work</span><small className="dim">Uses a little of your Claude plan each time, and waits when that is nearly used up.</small></div>}
       <p className="scan" aria-live="polite">{scan?.now ? <span className="soft mark"><span className="spin" />Looking in {scan.now}, {scan.done + 1} of {scan.of}</span>
         : scan && <span className="soft">{scan.found ? `Found ${scan.found} new ${scan.found === 1 ? 'thing' : 'things'}.` : 'Nothing new found.'}{scan.missed.length > 0 && ` ${scan.missed.join(', ')} couldn’t be read this time.`}</span>}</p>
       {why && <p className="notice" role="alert">{why}</p>}

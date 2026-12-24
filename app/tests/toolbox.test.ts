@@ -90,7 +90,7 @@ describe('something that is there already, or made in an editor', () => {
     expect(options.allowedTools).toContain(DRAW_TOOL);
     expect(drawThrough(box, 'sprite', ' A knight ')).toContain('being drawn');
     expect(() => drawThrough(box, 'scene', 'A cave')).toThrow('waits for the person');
-    expect([did, s.info.concepts]).toEqual([['draw one sprite A knight'], { drawing: 'd1', by: 'agent' }]);
+    expect([did, s.info.concepts]).toEqual([['draw one sprite A knight'], { drawing: 'd1', by: 'agent', asked: 'A knight' }]);
     now.gone = true;
     expect(drawThrough(box, 'sprite', 'A knight')).toContain('being drawn');
     now.gone = false;

@@ -620,7 +620,7 @@ export type Question =
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
 
 /** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. `have`: something from another project, `app`. */
-export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string; app?: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[] }
+export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string; app?: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[]; /** Of something from another project: the licence there, null for one Cairvio doesn't know by its words, empty when there is none. */ licence?: string | null; /** Everyone can read the project it would come in. */ open?: true }
 
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
@@ -703,7 +703,7 @@ export interface SessionInfo {
   /** What the person changed in the plan after their yes. */
   swaps?: Swap[];
   /** The drawing with three ways it can look, the plan it was drawn from, and the version the person picked. */
-  concepts?: { drawing: string; plan?: string; picked?: string; /** The agent asked for it, for something this work needs. */ by?: 'agent' };
+  concepts?: { drawing: string; plan?: string; picked?: string; /** The agent asked for it, for something this work needs. */ by?: 'agent'; /** With these words, to try it again when it came to nothing. */ asked?: string };
   /** How its last changes work, by the mark of their code: kept because it costs a little of the plan to tell again. */
   stories?: Record<string, Story>;
   /** Its handed-over work is being read back. */
@@ -897,7 +897,7 @@ export interface Find { id: string; project: string; kind: FindKind; name: strin
 /** `app`: the name of its project; `making`: how the session that copies it stands. */
 export interface FindRow extends Find { app: string; making?: SessionState }
 /** `scan`: the look that goes on now, or what came of the last one. */
-export interface FindsNow { finds: FindRow[]; scan?: { now?: string; done: number; of: number; found: number; missed: string[] } }
+export interface FindsNow { finds: FindRow[]; /** It looks by itself after finished work. */ alone?: boolean; scan?: { now?: string; done: number; of: number; found: number; missed: string[] } }
 
 /** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
 export interface Plugin {
@@ -1248,6 +1248,8 @@ export interface Api {
     /** Looks through every project that changed since the last time. */
     scan(): Promise<void>;
     stop(): Promise<void>;
+    /** Whether it looks by itself after finished work. */
+    alone(on: boolean): Promise<FindsNow>;
     /** Starts a session in its own project that makes a loose copy. */
     save(id: string): Promise<FindsNow>;
     /** It isn't brought up again. */
@@ -1367,6 +1369,8 @@ export interface Api {
   concepts: {
     /** Draws three ways it can look. */
     draw(id: string): Promise<void>;
+    /** The drawing its agent asked for stopped before there was one: once more, with the same words. */
+    again(id: string): Promise<void>;
     /** Has it built like this one. `made`: of a video or music, the files that were made of it. */
     pick(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<void>;
   };

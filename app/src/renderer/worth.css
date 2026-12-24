@@ -9,3 +9,4 @@
 .found .what { flex: none; } .found .keep-or { flex: none; align-items: center; }
 .whose .count { margin-left: 6px; color: var(--blue); }
 @media (max-width: 760px) { .found li { flex-wrap: wrap; } .found li .keep-or { width: 100%; justify-content: flex-end; } }
+.found .alone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; }

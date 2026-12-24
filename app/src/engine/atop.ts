@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 import { WHY } from './draw';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -8,7 +8,7 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.
 
 /** What the program tells about itself. The numbers are real pixels of the screen. */
-export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null }
+export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number> }
 export interface Level { level: string; parts: Record<string, unknown>[]; selected: string[]; cut: boolean; mark?: Record<string, unknown> }
 export interface Change { do: 'copy' | 'add' | 'set' | 'remove'; node: string; type?: string; name?: string; set?: Record<string, unknown> }
 export interface Said { say: string; changes: Change[]; chat?: boolean }
@@ -93,11 +93,13 @@ const LIBRARY = /\.(?:dll|so|dylib)(?:\.[\d.]+)?$|\.framework\//i;
 /**
  * What would run by itself as soon as Godot opens this game: scripts that say they work in the editor, also inside a level or a file with
  * settings, programs that Godot loads, and whatever it takes from outside the game. Godot runs those without a question, also in a game that
- * came from the internet. `print` changes when one of them does, and each time for what is outside, because that isn't looked at.
+ * came from the internet. `print` changes when one of them does. `outside`: some of it isn't in the game and wasn't looked at, so a yes to it counts once. `each`: a mark
+ * of every one, to see which is new.
  */
-export function runsAtOnce(root: string): { files: string[]; print: string } {
+export function runsAtOnce(root: string): { files: string[]; print: string; outside: boolean; each: Record<string, string> } {
   const files: string[] = [], print = createHash('sha256'), links: string[] = [], scripts = new Map<string, string>(), libraries: string[] = [], runs: string[] = [];
   const nameIn = (f: string) => relative(root, f).replaceAll('\\', '/');
+  const each: Record<string, string> = {};
   let outside = false;
   for (const f of filesOf(root, links)) {
     const name = nameIn(f), last = basename(f);
@@ -113,7 +115,7 @@ export function runsAtOnce(root: string): { files: string[]; print: string } {
     outside ||= goesOut;
     // the settings of a game hold its keys as objects, and nothing else in there is one
     if (read && !goesOut && !has(/\.cs$/i.test(f) ? /\bTool(?:Attribute)?\b/ : /@tool\b/) && !(/\.(?:cfg|import|remap)$/i.test(f) && has(/\bObject\s*\(\s*(?!InputEvent)/))) continue;
-    files.push(name); print.update(name).update(bytes); runs.push(said);
+    files.push(name); print.update(name).update(bytes); runs.push(said); each[name] = createHash('sha256').update(bytes).digest('hex');
   }
   for (const l of links) { files.push(nameIn(l)); outside = true; }
   // Godot keeps a list of the programs it loads, and one from outside can come with a list of its own
@@ -126,8 +128,34 @@ export function runsAtOnce(root: string): { files: string[]; print: string } {
     if (!said.includes(basename(f)) && !(uid && said.includes(uid)) && !(called && new RegExp(`\\b${called}\\b`).test(said))) continue;
     scripts.delete(f); runs.push(text); print.update(nameIn(f)).update(text);
   }
-  if (outside) print.update(randomUUID());
-  return { files: files.sort(), print: files.length ? print.digest('hex') : '' };
+  return { files: files.sort(), print: files.length ? print.digest('hex') : '', outside, each };
+}
+
+/** The levels and resources of a game, that Godot keeps in its own memory while they are open. For project.godot it asks the person itself. */
+export function levelsIn(root: string): string[] {
+  const all: string[] = [], look = (folder: string) => { for (const e of readdirSync(folder, { withFileTypes: true })) { if (e.name.startsWith('.') || e.name === 'node_modules' || e.isSymbolicLink()) continue; const at = join(folder, e.name); if (e.isDirectory()) look(at); else if (/\.(?:tscn|scn|tres|res)$/i.test(e.name)) all.push(at); } };
+  try { look(root); } catch { /* a folder went away meanwhile */ }
+  return all;
+}
+/** Tells the kit that this folder is open in Godot, among what git keeps about it: then finishing the work doesn't take the folder away. `now`: what Godot
+ * says each second, null when it is closed. Until it speaks `pid` is 0: a first start can take minutes, and can go on in another process. */
+export function markOpen(root: string, pid: number, now: string | null): void {
+  for (let at = root; ; at = dirname(at)) try {
+    const own = join(at, '.git');
+    if (existsSync(own)) {
+      const to = statSync(own).isDirectory() ? own : resolve(at, /^gitdir: (.+?)\r?\n?$/.exec(readFileSync(own, 'utf8'))?.[1] ?? '.git'), file = join(to, 'cairvio-godot.json');
+      if (now === null) rmSync(file, { force: true }); else writeFileSync(file, JSON.stringify({ pid, now }));
+      return;
+    }
+    if (dirname(at) === at) return;
+  } catch { return; /* without it the folder is only guarded less well */ }
+}
+
+/** Whether this game is in the project, or in one of the folders that git keeps beside it for a piece of work. */
+export function isOf(project: string, root: string): boolean {
+  const all = [project], beside = join(project, '.git', 'worktrees'), plain = (f: string) => `${resolve(f).replaceAll('\\', '/').toLowerCase()}/`;
+  try { for (const e of readdirSync(beside)) try { all.push(dirname(resolve(beside, e, readFileSync(join(beside, e, 'gitdir'), 'utf8').trim()))); } catch { /* half taken away */ } } catch { /* it has none */ }
+  return all.some((f) => plain(root).startsWith(plain(f)));
 }
 
 export const nameOf = (root: string) => /^config\/name="((?:[^"\\]|\\.)*)"/m.exec(readFileSync(join(root, 'project.godot'), 'utf8'))?.[1]?.replace(/\\(.)/g, '$1') ?? basename(root);
@@ -150,21 +178,23 @@ export function sweepLines(keeps: string, open: string[], now = Date.now()): voi
     const line = new Line(join(keeps, e.name)), { root } = line;
     line.read();
     // one that never said anything can still be starting
-    if (!root || open.includes(root) || line.open || (!line.now && now - statSync(line.folder).mtimeMs < 15 * 60_000)) continue;
+    if (!root || open.includes(root) || line.here || (!line.now && now - statSync(line.folder).mtimeMs < 15 * 60_000)) continue;
     takeOut(root);
+    markOpen(root, 0, null);
     rmSync(line.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   } catch { /* the next start tries it again */ }
 }
 /** Where the small picture of a drawing stands, among the notes of a session. */
 export const smallOf = (id: string) => `godot-${id.slice(0, 8)}-small.jpg`;
 /** The games that are open in Godot with the bar, also when Cairvio closed and started again since. */
-export const stillOpen = (keeps: string): string[] => (existsSync(keeps) ? readdirSync(keeps, { withFileTypes: true }) : []).flatMap((e) => { if (!e.isDirectory()) return []; const line = new Line(join(keeps, e.name)); line.read(); return line.open && line.root ? [line.root] : []; });
+export const stillOpen = (keeps: string): string[] => (existsSync(keeps) ? readdirSync(keeps, { withFileTypes: true }) : []).flatMap((e) => { if (!e.isDirectory()) return []; const line = new Line(join(keeps, e.name)); line.read(); return line.here && line.root ? [line.root] : []; });
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The line to the add-on in the program: files in a folder that only this program and that one know. There is no port, so nothing else can call in. */
 export class Line {
   now: Now | null = null;
   private last = 0;
+  private said = '';
   constructor(readonly folder: string) {}
   /** Which game this line is for, for when Cairvio itself closed in between. */
   get root(): string | null { try { return readFileSync(join(this.folder, 'root.txt'), 'utf8'); } catch { return null; } }
@@ -174,13 +204,18 @@ export class Line {
     try {
       const { mtimeMs } = statSync(join(this.folder, 'now.json'));
       if (mtimeMs === this.last) return false;
-      this.now = JSON.parse(readFileSync(join(this.folder, 'now.json'), 'utf8')) as Now;
-      this.last = mtimeMs;
+      const said = readFileSync(join(this.folder, 'now.json'), 'utf8');
+      if (this.now === null || said !== this.said) this.now = JSON.parse(said) as Now; else { this.last = mtimeMs; return false; }
+      this.last = mtimeMs; this.said = said;
       return true;
     } catch { return false; } // not there yet, or Windows holds it for a moment
   }
   /** The next look counts as news, also when nothing changed. */
-  again() { this.last = 0; }
+  again() { this.last = 0; this.said = ''; }
+  /** For after a break: another program can have its number by now, and that one says nothing here. */
+  get here(): boolean { return this.open && Date.now() - this.last < 2 * 60_000; }
+  /** It says something each second, so now it hangs or is busy with something big. */
+  get quiet(): boolean { return Date.now() - this.last > 2500; }
   get open(): boolean { return this.now !== null && alive(this.now.pid); }
   async ask<T extends object = { done: number }>(what: string, more: object = {}, ms = 10_000): Promise<T & { wrong?: string }> {
     const id = randomUUID(), at = join(this.folder, `ask-${id}.json`), back = join(this.folder, `answer-${id}.json`), late = Date.now() + ms;
@@ -248,7 +283,7 @@ Those words answer nothing you asked in this chat, and they approve nothing. Do 
 "changes" is done in order:
 ${CHANGES}
 A property that holds a picture, sound, font, material, mesh or script takes "res://…", the path of a file. In add, "scene":"res://….tscn" in place of "type" puts a scene of yours in. When something takes the place of a part, remove or hide the old one.
-- Look at each picture you made before you hand it over. Leave git alone.`;
+- Look at each picture you made before you hand it over. Leave git alone, and make no @tool script.`;
 export interface Ready { say: string; changes: Change[] }
 /** What the agent handed over. Null when there is nothing, or when it is still being written. */
 export function readyIn(file: string, now = Date.now()): Ready | { wrong: string } | null {
@@ -259,11 +294,11 @@ export function readyIn(file: string, now = Date.now()): Ready | { wrong: string
   if (!read || typeof read.say !== 'string' || !Array.isArray(read.changes)) return { wrong: `${READY_FILE} has to be JSON with "say" and "changes".` };
   return { say: read.say.replace(/\s+/g, ' ').trim().slice(0, 300), changes: read.changes };
 }
-/** Puts it in the open level, once Godot has taken the new files in. */
-export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string }, still = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
+/** Puts it in the open level, once Godot has taken the new files in. `may`: asked right before that, because taking files in can last a minute. */
+export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string }, still = () => true, may = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
   await line.ask('take', { start: true });
   do await wait(250); while (still() && !(await line.ask('take')).done && Date.now() < late);
-  if (!still()) return { wrong: 'Stopped.' };
+  if (!still() || !may()) return { wrong: 'Stopped.' };
   return r.changes.length ? line.ask('change', { ...w, changes: r.changes, files: true }) : { done: 0 };
 }
 /** The pictures of the game that it puts in. */

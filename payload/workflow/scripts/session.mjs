@@ -63,7 +63,7 @@ import { merge, openPullRequest } from './session-pr.mjs';
 import { clean, list, resume } from './session-list.mjs';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { heldMessage, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
+import { heldMessage, refuseOpenGame, removeFolder, unlinkModules } from './session-stop.mjs'; import { adopt, release, connect, prepare, orcaCreate, orcaNote, orcaCards, startAgent, spawnAgent, sessionNote, asTyped } from './session-adopt.mjs';
 import { getSessionContext, git, gitQuiet, main, PREFIX, folderOf, FLOW, hasOrigin, mainState, waiting, looseMessage, catchUp, cardOf, moveAndSay, sayPartial, isAncestor, looseWork, stageLoose, stopServer, ensurePackages, ensureShortcuts, rebaseOn, remakeMap, runChecks, finishChecks, dropSpecs, CHECKPOINT } from './session-core.mjs';
 import { sync, checkMain, commitNotes, carryNotes, onOf, branchExists, stackedOn, restack, recordShip, linkRepo } from './session-extras.mjs'; import { restServer, serve, catchUpSession, handover } from './session-live.mjs'; import { beside, checkClaims, claimLines } from './session-claims.mjs'; import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs'; import { markPushed, STOPPED_FILE } from '../tools/lib/stopped.mjs'; import { readConfig } from '../tools/lib/config.mjs'; import { linkedRepos, localLinkDeps, localLinkLock, resolveChatTargets } from '../tools/lib/workspace.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
@@ -122,6 +122,7 @@ function remove(topic) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   // check everything first: a refusal must leave the session as it was
+  refuseOpenGame(dir);
   if (looseWork(dir)) throw new Error(`${dir} has uncommitted work. Commit it (or ask the owner) first.`);
   try { git(main, 'merge-base', '--is-ancestor', topic, MAIN); }
   catch { throw new Error(inMode`Branch "${topic}" is not merged into main yet. Finish it first: node workflow/scripts/session.mjs --finish ${topic}`); }
@@ -141,6 +142,7 @@ function drop(topic) {
   if (!/^spike-/.test(topic)) throw new Error(`Only a spike is dropped unmerged (its topic starts with "spike-"). For "${topic}": --finish or --remove.`);
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
+  refuseOpenGame(dir);
   const note = join(main, 'docs', 'decisions', `${topic}.md`);
   if (!existsSync(note)) throw new Error(`Write what the spike taught first: docs/decisions/${topic}.md in the main folder (the /spike skill says what goes in it).`);
   const dropHead = gitQuiet(dir, 'rev-parse', 'HEAD') || null;
@@ -177,6 +179,7 @@ async function finish(topic, o) {
   const dir = folderOf(topic);
   if (!existsSync(dir)) throw new Error(`${dir} is not there.`);
   if (git(dir, 'branch', '--show-current') !== topic) throw new Error(`${dir} is not on branch "${topic}".`);
+  refuseOpenGame(dir);
   const again = { again: `--finish ${topic}` }; // a clash an earlier --finish left open, settled since: its merge is concluded first
   if (gitQuiet(dir, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD')) catchUpSession(topic, again);
   const foundLinks = [];

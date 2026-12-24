@@ -6,7 +6,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { pathToFileURL } from 'node:url';
@@ -83,6 +83,21 @@ describe('cleaning up after a session', () => {
     const cleaned = run(r, '--clean', '--yes');
     assert.ok(cleaned.ok, cleaned.out);
     assert.equal(existsSync(r.wt('a')), false, '--clean --yes takes the empty folder away once it is closed');
+  });
+
+  it('a session whose game is open in Godot is not finished or removed until it is closed', () => {
+    const r = makeRepo();
+    session(r, 'a');
+    const mark = join(resolve(r.wt('a'), git(r.wt('a'), 'rev-parse', '--git-dir')), 'cairvio-godot.json');
+    writeFileSync(mark, JSON.stringify({ pid: process.pid, now: mark }));
+    for (const what of ['--finish', '--remove']) { const no = run(r, what, 'a'); assert.equal(no.ok, false); assert.match(no.out, /open in Godot/); }
+    assert.ok(existsSync(join(r.wt('a'), 'a.txt')));
+    writeFileSync(mark, JSON.stringify({ pid: 0, now: `${mark}.none` })); // still starting
+    assert.match(run(r, '--finish', 'a').out, /open in Godot/);
+    writeFileSync(mark, JSON.stringify({ pid: process.pid, now: mark }));
+    utimesSync(mark, new Date(), new Date(Date.now() - 200_000)); // the number is another program's by now
+    const done = run(r, '--finish', 'a');
+    assert.ok(done.ok, done.out);
   });
 
   it('finishing with --no-checks keeps the folder and says how to remove it after the checks pass', async () => {

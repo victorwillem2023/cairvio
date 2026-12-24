@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, screen, type IpcMainEvent } from 'electron';
-import { carryOut, firstLevel, heldBy, howFor, Line, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, readyIn, type Before, type Level, type Planner, type Ready } from '../engine/atop';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, relative } from 'node:path';
+import { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
+import { carryOut, firstLevel, heldBy, howFor, isOf, levelsIn, Line, markOpen, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, readyIn, type Before, type Level, type Planner, type Ready } from '../engine/atop';
 import { godotIn } from '../engine/engine';
 import type { AtopNow, AtopOpened } from '../shared/types';
+import { inDips } from './aside';
 import type { PointedAt } from './live';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -20,6 +21,8 @@ interface With {
   env: () => NodeJS.ProcessEnv;
   plan: Planner;
   notes: (session: string) => string;
+  /** A line in the talk from Cairvio itself. */
+  told: (session: string, text: string) => void;
   /** What was said and done there belongs in the talk too. */
   heard: (session: string, words: string, say: string, note: PointedAt | null) => void;
   /** Gives it to the agent of that talk. False: not now, because it works or waits for the person. */
@@ -29,8 +32,8 @@ interface With {
   halt: (session: string) => void;
   /** What the agent made is in the open level now. */
   arrived: (session: string, say: string, pictures: { name: string; src: string }[]) => void;
-  /** Cairvio's window goes out of the way. */
-  aside: () => void;
+  /** Cairvio's window goes out of the way of this one, given in real pixels. */
+  aside: (where?: Electron.Rectangle) => void;
   /** Brings the person back to the talk. */
   back: (session: string) => void;
   tell: (now: AtopNow) => void;
@@ -39,10 +42,11 @@ interface Drawn { mark: Level['mark']; bytes: Buffer; thumb: string }
 /** How often it looks where the window of the program is. */
 const EVERY = 30, WIDE = 860;
 
-/** What the agent in the chat makes for this level. `send`: what it still has to hear; `ready`: it is there, and waits for the person; `still`: since when the agent does nothing; `again`: it had to repair it once; `after`: asked while the agent was stopped already; `away`: the person put its line away. */
-interface Job { session: string; words: string; say: string; level: string; send: { how: string; words?: string; note?: PointedAt } | null; ready: Ready | null; still: number; again: boolean; after: boolean; away: boolean; told: string; busy: boolean }
+type Runs = ReturnType<typeof runsAtOnce>;
+/** `runs`: what in it would run by itself in Godot, for the person to say yes to first. What the agent in the chat makes for this level. `send`: what it still has to hear; `ready`: it is there, and waits for the person; `still`: since when the agent does nothing; `again`: it had to repair it once; `after`: asked while the agent was stopped already; `away`: the person put its line away. */
+interface Job { session: string; words: string; say: string; level: string; send: { how: string; words?: string; note?: PointedAt } | null; ready: Ready | null; runs?: Runs; still: number; again: boolean; after: boolean; away: boolean; told: string; busy: boolean }
 /** One program with the bar on top of it. */
-interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Before[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number }
+interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Before[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
 
 /** Open in Godot: the real editor, with Cairvio's bar on top of it. */
 export function handleAtop(handle: Handle, w: With) {
@@ -57,15 +61,22 @@ export function handleAtop(handle: Handle, w: With) {
   const trusted = join(w.keeps, 'trusted.json');
   const trusts = (): string[] => { try { return JSON.parse(readFileSync(trusted, 'utf8')) as string[]; } catch { return []; } };
 
-  const state = (o: Open): AtopNow => ({ session: o.session, open: !o.shut, ready: o.line.now !== null, unsaved: o.line.now ? o.line.now.unsaved : false, ...(o.shut && laid(o.session, o.root) ? { waits: true as const } : {}) });
+  const trust = ({ print, outside }: Runs) => { if (outside) return; mkdirSync(w.keeps, { recursive: true }); writeFileSync(trusted, JSON.stringify([...trusts(), print].slice(-200))); };
+  const mustAsk = (r: Runs) => Boolean(r.print) && (r.outside || !trusts().includes(r.print));
+  /** What wasn't there yet, or is other code now. All of it when that can't be told. */
+  const newIn = ({ files, each }: Runs, was: Runs['each']) => { const fresh = files.filter((f) => each[f] && each[f] !== was[f]); return fresh.length ? fresh : files; };
+  const named = (files: string[]) => `${files.slice(0, 3).join(', ')}${files.length > 3 ? ` and ${files.length - 3} more` : ''}`;
+
+  const state = (o: Open): AtopNow => ({ session: o.session, open: !o.shut, ready: o.line.now !== null, unsaved: o.line.now ? o.line.now.unsaved : false, ...(o.stays ? { stays: o.stays } : {}), ...(o.shut && laid(o.session, o.root) ? { waits: true as const } : {}) });
   const laid = (session: string, root: string) => existsSync(readyFile(session)) && waiting(session, root) !== null;
   const windowsOf = (o: Open) => [o.bar, o.layer].filter((x): x is BrowserWindow => Boolean(x && !x.isDestroyed()));
   const say = (o: Open, name: string, v: unknown) => { if (o.bar && !o.bar.isDestroyed()) o.bar.webContents.send(name, v); };
 
-  function over(o: Open) {
+  function over(o: Open, why = '') {
     if (o.shut) return;
     o.shut = true;
-    clearInterval(o.timer);
+    clearInterval(o.timer); clearTimeout(o.looking);
+    markOpen(o.root, 0, null);
     o.busy?.abort();
     unasked(o);
     for (const x of windowsOf(o)) x.destroy();
@@ -73,8 +84,27 @@ export function handleAtop(handle: Handle, w: With) {
     o.settled();
     takeOut(o.root);
     try { rmSync(o.line.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the next start of Cairvio takes it away */ }
-    w.tell(state(o));
+    w.tell({ ...state(o), ...(why ? { why } : {}) });
   }
+
+  const beforeIn = (session: string) => join(w.notes(session), 'godot-before');
+  /** Saves the level that is open, so nobody has to. How each file was before that stays in the notes, the last twenty. `all`: also what they changed in other levels. `sure`: this one also over a change from outside. */
+  async function keep(o: Open, how: { all?: true; sure?: string } = {}): Promise<{ saved?: true; note?: string }> {
+    if (o.shut || !o.line.now) return {};
+    const into = beforeIn(o.session);
+    let did: { done?: number; wrong?: string; beside?: string };
+    try {
+      mkdirSync(into, { recursive: true });
+      did = await o.line.ask<typeof did>('save', { ...how, into });
+      for (const f of readdirSync(into).sort().slice(0, -20)) drop(join(into, f));
+    } catch (e) { if (how.sure) throw e; return {}; } // it is busy: the next change, or the way back, saves it
+    if (o.shut) return {};
+    o.stays = did.wrong ? { why: did.wrong, ...(did.beside ? { beside: did.beside } : {}) } : null;
+    w.tell({ ...state(o), ...(did.done ? { kept: true as const } : {}) });
+    return did.wrong ? { note: did.wrong } : did.done ? { saved: true } : {};
+  }
+  /** What was done, with how it stands in the files. */
+  const withNote = (text: string, { note, saved }: Awaited<ReturnType<typeof keep>>) => ({ text: note ? `${text} ${note}` : text, ...(saved ? { saved } : {}) });
 
   const readyFile = (session: string) => join(w.notes(session), READY_FILE), jobFile = (session: string) => join(w.notes(session), 'godot-job.json');
   const drop = (...files: string[]) => { for (const f of files) try { rmSync(f, { force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* the next one goes over it */ } };
@@ -99,7 +129,7 @@ export function handleAtop(handle: Handle, w: With) {
     const [job] = o.jobs;
     if (!job?.ready) return;
     job.away = false; job.told = '';
-    tellJob(o, { text: (o.line.now?.level ?? '') === job.level ? 'It’s ready to go in your level.' : `It’s ready. Open ${basename(job.level)} in Godot to put it in.`, state: 'put' });
+    tellJob(o, { text: job.runs ? `It’s ready, but this would run by itself in Godot: ${named(newIn(job.runs, o.ran))}. Put it in only if you trust that.` : (o.line.now?.level ?? '') === job.level ? 'It’s ready to go in your level.' : `It’s ready. Open ${basename(job.level)} in Godot to put it in.`, state: 'put' });
   }
   /** What the agent made for a level of this game while it wasn't open. */
   function waiting(session: string, root: string): Job | null {
@@ -130,12 +160,27 @@ export function handleAtop(handle: Handle, w: With) {
     if (o.jobs.includes(job)) writeFileSync(jobFile(job.session), JSON.stringify({ root: o.root, words: job.words, say: job.say, level: job.level }));
     else w.halt(job.session);
   }
-  async function put(o: Open, job: Job, ready: Ready) {
+  /** `yes`: what they said may run. */
+  async function put(o: Open, job: Job, ready: Ready, yes = '') {
+    // it goes in by itself, so what would run in Godot without a question has to be asked here
+    let runs: Runs;
+    // Godot takes files in and out while it imports, so one can be gone in the middle. The next look tries it again
+    try { runs = runsAtOnce(o.root); } catch { return; }
+    if (mustAsk(runs) && runs.print !== yes) { job.ready = ready; job.runs = runs; offer(o); return; }
+    if (yes) { trust(runs); o.ran = runs.each; }
+    delete job.runs;
     const still = () => !o.shut && o.jobs[0] === job;
     tellJob(o, { text: 'Putting it in your level', state: 'busy' });
-    // Godot can close or be busy in between, and then what was made has to wait
-    const did = await putReady(o.line, ready, { level: job.level, words: job.words }, still).catch(() => null);
+    // what they did themselves is in the file first, apart from this
+    if (o.line.now?.level === job.level) await keep(o);
     if (!still()) return;
+    // Godot can close or be busy in between, and then what was made has to wait
+    let later: Runs | null = null, sees = true;
+    const may = () => { try { later = runsAtOnce(o.root); } catch { sees = false; return false; } return later.print === runs.print || !mustAsk(later); };
+    const did = await putReady(o.line, ready, { level: job.level, words: job.words }, still, may).catch(() => null);
+    if (!still() || !sees) return;
+    // the agent wrote something while Godot took the files in
+    if (later && (later as Runs).print !== runs.print && mustAsk(later)) { job.ready = ready; job.runs = later; offer(o); return; }
     if (!did) { job.ready = ready; offer(o); return; }
     if (did.wrong && (o.line.now?.level ?? '') !== job.level) { job.ready = ready; offer(o); return; }
     if (did.wrong && !job.again) { mend(job, `That didn’t go in the open level: ${did.wrong} Nothing changed there.`); return; }
@@ -144,7 +189,7 @@ export function handleAtop(handle: Handle, w: With) {
     o.before.push({ words: job.words, say: ready.say, changes: ready.changes });
     const pictures = picturesIn(o.root, ready.changes).flatMap((f) => { const p = nativeImage.createFromPath(f); if (p.isEmpty()) return []; const { width, height } = p.getSize(); return [{ name: basename(f), src: (Math.max(width, height) > 800 ? p.resize(width > height ? { width: 800 } : { height: 800 }) : p).toDataURL() }]; });
     w.arrived(job.session, ready.say || 'It is in your open level now.', pictures);
-    say(o, 'said', { text: ready.say || 'It is in your level now.', undo: ready.changes.length > 0 });
+    say(o, 'said', { ...withNote(ready.say || 'It is in your level now.', ready.changes.length ? await keep(o) : {}), undo: ready.changes.length > 0 });
   }
   function mend(job: Job, why: string) {
     job.again = true;
@@ -195,12 +240,6 @@ export function handleAtop(handle: Handle, w: With) {
     return win;
   }
 
-  /** The window of the program in the pixels that windows of this program count in. */
-  const inDips = ({ x, y, width, height }: Electron.Rectangle): Electron.Rectangle => {
-    if (process.platform === 'win32') return screen.screenToDipRect(null, { x, y, width, height });
-    const by = screen.getPrimaryDisplay().scaleFactor;
-    return { x: Math.round(x / by), y: Math.round(y / by), width: Math.round(width / by), height: Math.round(height / by) };
-  };
   /** Puts the bar where the window of the program is now, and takes it away while something else is in front. */
   function lay(o: Open) {
     const { now } = o.line, { bar, layer } = o;
@@ -208,7 +247,8 @@ export function handleAtop(handle: Handle, w: With) {
     const front = now.front || bar.isFocused() || layer.isFocused();
     if (front) o.away = 0; else o.away ||= Date.now();
     // from one to the other there is a moment when neither is in front
-    if (now.min || (!front && Date.now() - o.away > 300)) { bar.hide(); layer.hide(); return; }
+    // one that hangs says nothing, also not that something else is in front of it now
+    if (now.min || (!front && Date.now() - o.away > 300) || (o.line.quiet && !bar.isFocused() && !layer.isFocused())) { bar.hide(); layer.hide(); return; }
     // a bar that runs after its window looks loose, so it is away until the window stands still
     if (now.moving) {
       if (!o.moving) { o.moving = true; bar.setIgnoreMouseEvents(true); layer.hide(); say(o, 'moving', true); }
@@ -256,18 +296,30 @@ export function handleAtop(handle: Handle, w: With) {
       o.away = 0; o.bar.show(); o.bar.focus();
       await until(there);
     }
-    if (!o.shut && !there()) w.aside();
+    if (!o.shut && (came || process.platform === 'win32')) stepAside(o);
+  }
+  function stepAside(o: Open) {
+    const { now } = o.line;
+    o.stepped = true;
+    w.aside(now && !now.min ? { x: now.x, y: now.y, width: now.width, height: now.height } : undefined);
   }
   function watch(o: Open, child: { exitCode: number | null; signalCode: unknown } | null) {
-    let began = false, looked = 0, ended = 0, peeked = 0, level = '';
+    let began = false, looked = 0, ended = 0, peeked = 0, level = '', settled = false;
+    const since = Date.now();
     o.timer = setInterval(() => {
       const news = o.line.read();
       // Godot can hand itself over to another process while it starts, so the one it names itself counts
       if (!ended && child && (child.exitCode !== null || child.signalCode !== null)) ended = Date.now();
       if (o.line.now ? Date.now() - looked > 1000 && !o.line.open : ended && Date.now() - ended > 10_000) { over(o); return; }
+      // the add-on can stay silent, like one that this Godot can't run. The settings of the game go back long before that
+      if (!o.line.now && !settled && Date.now() - since > 60_000) { settled = true; o.settled(); }
+      if (!o.line.now && Date.now() - since > 10 * 60_000) { over(o, 'Godot is open, but the bar didn’t come in it. Close Godot, and press Open in Godot again.'); return; }
       if (o.line.now && Date.now() - looked > 1000) looked = Date.now();
-      if (news && !began) { began = true; o.settled(); void begin(o).catch(() => undefined); }
+      if (news && !began) { began = true; markOpen(o.root, o.line.now!.pid, join(o.line.folder, 'now.json')); o.settled(); void begin(o).catch(() => undefined); }
       if (news) { say(o, 'now', o.line.now); w.tell(state(o)); }
+      // the first time it is in front, with the bar on it
+      const typing = BrowserWindow.getFocusedWindow();
+      if (!o.stepped && (!typing || windowsOf(o).includes(typing)) && o.bar?.isVisible() && o.line.now?.front && !o.line.now.moving) stepAside(o);
       lay(o);
       // what they opened may hold changes of theirs from now on
       if (news && o.line.now && o.line.now.level !== level) { level = o.line.now.level; if (o.jobs[0]?.level === level) offer(o); }
@@ -279,13 +331,30 @@ export function handleAtop(handle: Handle, w: With) {
     }, EVERY);
   }
 
+  const seen = (o: Open) => { for (const f of levelsIn(o.root)) try { o.levels.set(f, statSync(f).mtimeMs); } catch { /* gone meanwhile */ } };
+  /** An agent did something: a level that is open in Godot and was changed in its file has to be told about, because the next save there wipes that out. */
+  function changedBeside(o: Open) {
+    const { saved = {} } = o.line.now ?? {}, saves = Object.values(saved), changed: string[] = [];
+    for (const f of levelsIn(o.root)) try {
+      const at = statSync(f).mtimeMs, was = o.levels.get(f);
+      o.levels.set(f, at);
+      // a new one is the agent's own, until the person opens it
+      if (was === undefined) { if (!(`res://${relative(o.root, f).replaceAll('\\', '/')}` in saved)) mine.add(keyOf(f)); }
+      else if (at !== was && !mine.has(keyOf(f)) && !saves.some((s) => Math.abs(s * 1000 - at) < 2500)) changed.push(basename(f));
+    } catch { /* gone meanwhile */ }
+    if (!changed.length) return;
+    const text = `Your agent changed ${named(changed)} while your game is open in Godot. Open ${changed.length === 1 ? 'it' : 'them'} again there to see that (Scene, Reload Saved Scene). If you save first, that change is gone. Cairvio doesn’t save over it by itself.`;
+    w.told(o.session, text);
+    say(o, 'said', { text, wrong: true, see: true });
+  }
+
   /** What the agent made, or still makes, goes on where it was. */
   function resume(o: Open) {
     const job = waiting(o.session, o.root), { busy, asks } = w.work(o.session);
     if (job && (existsSync(readyFile(o.session)) || busy || asks)) o.jobs.push(job); else drop(jobFile(o.session));
   }
-  /** Opens the game of this session in Godot. `sure`: they said yes to what runs by itself in it. */
-  async function open(session: string, sure = false): Promise<AtopOpened> {
+  /** Opens the game of this session in Godot. `sure`: the print of what runs by itself in it, that they said yes to. */
+  async function open(session: string, sure = ''): Promise<AtopOpened> {
     w.mayChange(session);
     const root = godotIn(await w.folder(session));
     if (!root) throw Error('This project has no Godot game yet.');
@@ -297,14 +366,15 @@ export function handleAtop(handle: Handle, w: With) {
       if (known.line.now) await front(known);
       return { ok: true };
     }
-    const { files, print } = runsAtOnce(root);
-    if (print && !trusts().includes(print)) {
-      if (!sure) return { ok: false, runs: files };
-      mkdirSync(w.keeps, { recursive: true });
-      writeFileSync(trusted, JSON.stringify([...trusts(), print].slice(-200)));
+    const runs = runsAtOnce(root);
+    if (mustAsk(runs)) {
+      // one that came in after the question wasn't in it
+      if (sure !== runs.print) return { ok: false, runs: runs.files, print: runs.print };
+      trust(runs);
     }
     const line = new Line(join(w.keeps, createHash('sha256').update(root).digest('hex').slice(0, 16)));
-    const o: Open = { root, session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, moving: false, drawn: null, before: [], busy: null, jobs: [], timer: undefined as never, shut: false, away: 0 };
+    const o: Open = { root, session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, moving: false, drawn: null, before: [], busy: null, jobs: [], timer: undefined as never, shut: false, away: 0, levels: new Map(), ran: runs.each, stepped: false, stays: null };
+    seen(o);
     // Cairvio closed and Godot stayed: the bar comes back on the one that is open
     line.read();
     if (line.open && await line.ask('front', {}, 3000).then(() => true, () => false)) { line.now = null; line.again(); all.set(root, o); resume(o); watch(o, null); return { ok: true }; }
@@ -321,6 +391,8 @@ export function handleAtop(handle: Handle, w: With) {
       line.root = root;
       o.settled = putIn(root, w.from).settled;
       const level = firstLevel(root);
+      // finishing the work can't take the folder away from the first moment on
+      markOpen(root, 0, join(line.folder, 'now.json'));
       const child = spawn(program, ['--editor', '--path', root, ...(level ? [level] : [])], { cwd: root, detached: true, stdio: 'ignore', env: { ...w.env(), CAIRVIO_BAR: line.folder } });
       await new Promise<void>((done, fail) => { child.once('spawn', done); child.once('error', () => fail(Error('Godot didn’t start.'))); });
       child.unref();
@@ -331,7 +403,7 @@ export function handleAtop(handle: Handle, w: With) {
     return { ok: true };
   }
 
-  handle('atop-open', (session: string, sure?: boolean) => open(session, sure === true));
+  handle('atop-open', (session: string, sure?: string) => open(session, typeof sure === 'string' ? sure : ''));
   handle('atop-now', async (session: string): Promise<AtopNow | null> => {
     const root = godotIn(await w.folder(session)), o = root && all.get(root);
     return root ? (o ? { ...state(o), session } : { session, open: false, ready: false, unsaved: false, ...(laid(session, root) ? { waits: true as const } : {}) }) : null;
@@ -339,8 +411,7 @@ export function handleAtop(handle: Handle, w: With) {
   handle('atop-save', async (session: string) => {
     const o = [...all.values()].find((x) => x.session === session);
     if (!o) return;
-    const did = await o.line.ask('save');
-    if (did.wrong) throw Error(did.wrong);
+    if (o.stays?.beside) await keep(o, { all: true, sure: o.stays.beside });
   });
 
   /** Only the two windows of the bar itself may say these. */
@@ -372,7 +443,7 @@ export function handleAtop(handle: Handle, w: With) {
   on('bar-job', (o, what) => {
     const [job] = o.jobs;
     if (!job) return;
-    if (what === 'put' && job.ready) { const { ready } = job; job.ready = null; job.busy = true; return put(o, job, ready).finally(() => { job.busy = false; }); }
+    if (what === 'put' && job.ready) { const { ready, runs } = job; job.ready = null; job.busy = true; return put(o, job, ready, runs?.print).finally(() => { job.busy = false; }); }
     if (what === 'away') { job.away = true; job.told = ''; say(o, 'job', null); }
     if (what === 'stop') {
       const began = !job.send?.words;
@@ -388,7 +459,7 @@ export function handleAtop(handle: Handle, w: With) {
     const did = await o.line.ask('undo');
     if (did.wrong) throw Error(did.wrong);
     const last = o.before.pop();
-    say(o, 'said', { text: 'Taken back.' });
+    say(o, 'said', withNote('Taken back.', await keep(o)));
     if (last) { w.heard(o.session, 'Take that back.', 'Taken back in Godot.', null); fresh.set(o.session, [...(fresh.get(o.session) ?? []), { takenBack: last.words }]); }
   });
   on('bar-say', async (o, said) => {
@@ -397,6 +468,8 @@ export function handleAtop(handle: Handle, w: With) {
     const stop = o.busy = new AbortController();
     say(o, 'busy', true);
     try {
+      // what they did themselves is in the file first, apart from this
+      await keep(o);
       const did = await carryOut(o.line, w.plan, { words, before: o.before.slice(-5), ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
       if (did.chat === true && !did.changes.length) { await passOn(o, words, did.say); o.drawn = null; say(o, 'said', { text: '' }); return; }
       const note = drawn ? noteOf(o, words) : null;
@@ -404,15 +477,21 @@ export function handleAtop(handle: Handle, w: With) {
       o.before.push({ words, say: did.say, changes: did.changes });
       o.drawn = null;
       if (did.changes.length) fresh.set(o.session, [...(fresh.get(o.session) ?? []), { level: did.level, theyAsked: words, changes: did.changes }]);
-      say(o, 'said', { text: did.say, undo: did.changes.length > 0 });
+      say(o, 'said', { ...withNote(did.say, did.changes.length ? await keep(o) : {}), undo: did.changes.length > 0 });
     } catch (e) { say(o, 'said', { text: (e as Error).message, wrong: true, again: words }); } finally { o.busy = null; say(o, 'busy', false); }
   });
 
   sweepLines(w.keeps, []);
   app.on('will-quit', () => { for (const o of all.values()) o.settled(); });
   return {
+    /** They are in Cairvio again, and what they changed there has to be in the game here. */
+    home: () => { for (const o of all.values()) if (!o.line.quiet) void keep(o, { all: true }); },
     /** Why this session's agent may not write that file now. */
-    held: (file: string) => { const why = heldBy(stillOpen(w.keeps), file, () => true); if (why && !existsSync(file)) mine.add(keyOf(file)); return mine.has(keyOf(file)) ? null : why; },
+    held: (file: string) => { const why = heldBy([...stillOpen(w.keeps), ...all.keys()], file, () => true); if (why && !existsSync(file)) mine.add(keyOf(file)); return mine.has(keyOf(file)) ? null : why; },
+    /** An agent did a step that can have changed files. Godot tells what it saved itself a moment later. */
+    worked: () => { for (const o of all.values()) { clearTimeout(o.looking); o.looking = setTimeout(() => { if (!o.shut) changedBeside(o); }, 1500); } },
+    /** A game of this project, or of a piece of work in it, is open in Godot. */
+    openIn: (project: string) => [...stillOpen(w.keeps), ...all.keys()].some((root) => isOf(project, root)),
     /** A file with what was done in Godot since the last message, for the agent in the chat. */
     filesFor: (session: string): string[] => {
       const did = fresh.get(session), o = [...all.values()].find((x) => x.session === session);
@@ -420,10 +499,10 @@ export function handleAtop(handle: Handle, w: With) {
       fresh.delete(session);
       const file = join(w.notes(session), `godot-${Date.now()}.json`);
       mkdirSync(w.notes(session), { recursive: true });
-      writeFileSync(file, JSON.stringify({ what: 'What was changed in the open level since your last message, through Cairvio’s bar in Godot. It is in the files once they save there.', godot: o ? (o.line.now?.unsaved === false ? 'open, and saved' : 'open, and maybe not saved yet') : 'closed', did }, null, 2));
+      writeFileSync(file, JSON.stringify({ what: 'What was changed in the open level since your last message, through Cairvio’s bar in Godot. Cairvio saves the level by itself after each. `before` holds how each level was before a save, the oldest first: put one of those back only when they ask, and only with Godot closed.', before: beforeIn(session), godot: o ? (o.line.now?.unsaved === false ? 'open, and saved' : 'open, and maybe not saved yet') : 'closed', did }, null, 2));
       return [file];
     },
     /** The window of Cairvio closes. Godot stays: there can be work in it that isn't saved. */
-    close: () => { for (const o of all.values()) { o.shut = true; unasked(o); clearInterval(o.timer); o.busy?.abort(); o.settled(); for (const x of windowsOf(o)) x.destroy(); } all.clear(); },
+    close: () => { for (const o of all.values()) { o.shut = true; unasked(o); clearInterval(o.timer); clearTimeout(o.looking); o.busy?.abort(); o.settled(); for (const x of windowsOf(o)) x.destroy(); } all.clear(); },
   };
 }

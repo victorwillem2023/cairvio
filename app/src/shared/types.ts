@@ -562,9 +562,9 @@ export interface Place { x: number; y: number; width: number; height: number; ph
 
 export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** How the real program stands that this session's work is open in. `ready`: the bar can be used; `unsaved`: something in it isn't in the files yet. */
-export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true }
+export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true; /** Why it isn't open after all. */ why?: string; /** The level couldn't be saved by itself. `beside`: this one was changed outside Godot too. */ stays?: { why: string; beside?: string }; /** It was saved just now. */ kept?: true }
 /** `runs`: what in this game runs by itself as soon as Godot opens it, for the person to say yes to first. */
-export type AtopOpened = { ok: true } | { ok: false; runs: string[] };
+export type AtopOpened = { ok: true } | { ok: false; runs: string[]; print: string };
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
@@ -574,7 +574,7 @@ export interface BarApi {
   onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onMoving(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;
   onPicture(cb: (p: { picture: string; line: [number, number][] }) => void): () => void;
   /** `again`: words that weren't done, to go back in the box; `see`: there is more about it in the chat. */
-  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; again?: string; see?: boolean }) => void): () => void;
+  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; again?: string; see?: boolean; /** The level is saved with it. */ saved?: boolean }) => void): () => void;
 }
 /** One thing the app says about itself. `under`: the part it belongs to; `many`: how many there are in a list. */
 export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 'many'; value: number } | { kind: 'yes'; value: boolean } | { kind: 'text'; value: string });
@@ -1474,7 +1474,8 @@ export interface Api {
   /** Changing an app while it is open. */
   /** The game of a session in the real Godot, with Cairvio's bar on top. */
   atop: {
-    open(session: string, sure?: boolean): Promise<AtopOpened>;
+    /** `sure`: the print that came with what runs by itself, when they said yes to that. */
+    open(session: string, sure?: string): Promise<AtopOpened>;
     /** Null when this session has no Godot game. */
     now(session: string): Promise<AtopNow | null>;
     save(session: string): Promise<void>;

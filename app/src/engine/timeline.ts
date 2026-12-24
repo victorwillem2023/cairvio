@@ -128,9 +128,14 @@ function patch(t: Timeline, id: string, change: (s: Step) => Step): Timeline {
   };
 }
 
+/** Stands under what they asked in a real program, when this agent makes it. */
+export const PASSED = 'You asked this in Godot, so it goes in your open level there.';
+/** Something new was asked: in the talk, or of this agent from a real program. */
+export const isAsked = (it: Item) => it.kind === 'you' || (it.kind === 'elsewhere' && it.reply === PASSED);
+
 /** A card that keeps one place while the work goes round: it is renewed there until the person says something. */
 function renew<K extends Item['kind']>(t: Timeline, kind: K, make: (old: Extract<Item, { kind: K }> | null) => Item, same: (it: Extract<Item, { kind: K }>) => boolean = () => true): Timeline {
-  for (let i = t.items.length - 1; i >= 0 && t.items[i]!.kind !== 'you'; i--) {
+  for (let i = t.items.length - 1; i >= 0 && !(kind === 'pictures' ? isAsked(t.items[i]!) : t.items[i]!.kind === 'you'); i--) {
     const it = t.items[i]!;
     if (it.kind === kind && same(it as Extract<Item, { kind: K }>)) return { ...t, items: t.items.with(i, { ...make(it as Extract<Item, { kind: K }>), id: it.id }) };
   }
@@ -183,6 +188,8 @@ export function withoutChanges(t: Timeline, topic: string): Timeline {
   return at < 0 ? t : { ...t, items: t.items.toSpliced(at, 1) };
 }
 
+/** How a picture is called in the talk, after its file. */
+export const pictureName = (path: string) => basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Picture';
 function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
   const pictures: Picture[] = [];
   for (const b of blocks) {
@@ -190,11 +197,11 @@ function withPictures(t: Timeline, blocks: Block[], path: string): Timeline {
     if (b.type !== 'image' || source?.type !== 'base64' || !source.data || !/^image\/(?:png|jpeg|webp|gif|svg\+xml)$/.test(source.media_type ?? '')) continue;
     const id = newId('p');
     t.album.set(id, `data:${source.media_type};base64,${source.data}`);
-    pictures.push({ id, name: basename(path.replaceAll('\\', '/')).replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Picture' });
+    pictures.push({ id, name: pictureName(path) });
   }
   if (!pictures.length) return t;
   // earlier tries of the same picture come along, so they stand together
-  const from = t.items.findLastIndex((it) => it.kind === 'stage' && it.stage === 'commit'), here = t.items.findLastIndex((it) => it.kind === 'you');
+  const from = t.items.findLastIndex((it) => it.kind === 'stage' && it.stage === 'commit'), here = t.items.findLastIndex(isAsked);
   const tries: Picture[] = [];
   const items = t.items.flatMap((it, i): Item[] => {
     if (it.kind !== 'pictures' || i < from || i > here) return [it];

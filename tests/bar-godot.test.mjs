@@ -1,6 +1,6 @@
 // The add-on of "Open in Godot" (templates/bars/godot) in a real Godot editor, without a window. Skipped where there is no Godot.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -56,8 +56,17 @@ test('removing and taking back gives every part its own place again, also in a s
   assert.deepEqual(await ask('undo'), { done: 1 });
   assert.deepEqual(await parts(), was);
   assert.ok(was.some((p) => p.path === 'Enemy/Name'));
-  assert.deepEqual(await ask('save'), { done: 1 });
+  assert.ok(!(await ask('save')).wrong);
   assert.match(saved(), /name="Name".*parent="Enemy"/);
+});
+
+test('it gives a sign of life each second, and tells what Godot saved itself', { skip: !here }, async () => {
+  const at = join(box, 'now.json'), was = statSync(at).mtimeMs;
+  await wait(1600);
+  assert.ok(statSync(at).mtimeMs > was);
+  await change({ do: 'set', node: 'C', set: { position: [6, 6] } }); await ask('save'); await wait(300);
+  const { saved: when } = JSON.parse(readFileSync(at, 'utf8'));
+  assert.ok(Math.abs(when['res://level.tscn'] * 1000 - statSync(join(root, 'game', 'level.tscn')).mtimeMs) < 2500, JSON.stringify(when));
 });
 
 test('a copy of a scene in the level keeps what the person hung in it, also once it is saved', { skip: !here }, async () => {
@@ -112,4 +121,29 @@ test('only the last change of the bar is taken back, and only once', { skip: !he
   assert.deepEqual(await ask('undo'), { done: 1 });
   assert.match((await ask('undo')).wrong, /leave it/);
   assert.deepEqual((await parts()).find((p) => p.path === 'A').position, [1, 0]);
+});
+
+test('saving happens by itself, keeps how the file was, and never goes over a change from outside', { skip: !here }, async () => {
+  const into = join(root, 'before'), file = join(root, 'game', 'level.tscn'); mkdirSync(into, { recursive: true });
+  await ask('save', { into });
+  assert.deepEqual(await ask('save', { into }), { done: 0 }, 'nothing changed, so nothing is written');
+  const was = saved(), n = readdirSync(into).length;
+  await change({ do: 'set', node: 'C', set: { position: [77, 7] } });
+  assert.deepEqual(await ask('save', { into, all: true }), { done: 1 });
+  assert.match(saved(), /77, 7/);
+  const kept = readdirSync(into).sort();
+  assert.equal(kept.length, n + 1);
+  assert.equal(readFileSync(join(into, kept.at(-1)), 'utf8'), was);
+  assert.deepEqual(await ask('undo'), { done: 1 });
+  assert.deepEqual(await ask('save', { into }), { done: 1 });
+  assert.equal(saved(), was);
+  await change({ do: 'set', node: 'C', set: { position: [1, 2] } }); await ask('save', { into }); await ask('undo');
+  await change({ do: 'set', node: 'C', set: { position: [3, 4] } });
+  assert.deepEqual(await ask('save', { into }), { done: 1 }, 'another change after taking back');
+  writeFileSync(file, `${was}\n; from outside\n`);
+  await change({ do: 'set', node: 'C', set: { position: [78, 7] } });
+  assert.equal((await ask('save', { into, all: true })).beside, 'res://level.tscn');
+  assert.match(saved(), /from outside/);
+  assert.deepEqual(await ask('save', { into, sure: 'res://level.tscn' }), { done: 1 });
+  assert.match(saved(), /78, 7/);
 });

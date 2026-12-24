@@ -12,13 +12,15 @@ const PLACED: Array[String] = ["offset_bottom", "offset_right", "offset_top", "o
 var _files := false
 ## The last change of the bar: in which level, and how far its history was then.
 var _last := []
+## The levels that are open: which node it is, what its file held as Godot knows it, and whether something changed since. The history it listens to comes last.
+var _open := {}
 
 func do(asked: Dictionary, at: String) -> Dictionary:
 	match asked.get("what"):
 		"look": return look(asked)
 		"change": return change(asked)
 		"picture": return picture(at)
-		"save": return save()
+		"save": return save(asked)
 		"undo": return undo()
 		"front": return front()
 		"take": return take(asked)
@@ -38,13 +40,79 @@ func _fail(why: String) -> Dictionary:
 func selected(top: Node) -> Array:
 	return [] if top == null else EditorInterface.get_selection().get_selected_nodes().filter(func(n: Node) -> bool: return n == top or top.is_ancestor_of(n)).map(func(n: Node) -> String: return str(top.get_path_to(n)))
 
-func save() -> Dictionary:
-	var top := EditorInterface.get_edited_scene_root()
+func _print(path: String) -> String:
+	return FileAccess.get_md5(path) if FileAccess.file_exists(path) else ""
+
+## Looks which levels are open, and how their files were then. One that is opened again is another node.
+func seen() -> void:
+	var here := EditorInterface.get_edited_scene_root()
+	# not in every Godot 4
+	for top: Node in (EditorInterface.call("get_open_scene_roots") if EditorInterface.has_method("get_open_scene_roots") else [here]):
+		if top == null or top.scene_file_path.is_empty(): continue
+		var path := top.scene_file_path
+		if not _open.has(path) or _open[path][0] != top.get_instance_id(): _open[path] = [top.get_instance_id(), _print(path), false, null]
+		if top != here or _open[path][3]: continue
+		var all := EditorInterface.get_editor_undo_redo()
+		var past := all.get_history_undo_redo(all.get_object_history_id(top))
+		var its: Array = _open[path]
+		its[3] = past
+		# counting its steps isn't enough: another change after a Ctrl+Z gives the same number
+		past.version_changed.connect(func() -> void: its[2] = true)
+
+## Godot saved this one.
+func saved(path: String) -> void:
+	if not _open.has(path): return
+	_open[path][1] = _print(path)
+	_open[path][2] = false
+
+## Why this one can't be saved by itself, or nothing. `sure`: the one they want saved over what changed outside.
+func _stops(path: String, sure: String) -> Dictionary:
 	# without a file yet Godot has to ask where it goes
-	if top == null or top.scene_file_path.is_empty():
-		return _fail("This level has no file yet. Save it in Godot, with Ctrl+S.")
-	var bad := EditorInterface.save_scene()
-	return { "done": 1 } if bad == OK else _fail("Godot couldn't save the level.")
+	if path.is_empty():
+		return _fail("This level has no file yet. Save it once in Godot with Ctrl+S. After that Cairvio does it.")
+	if path != sure and _open.has(path) and _print(path) != _open[path][1]:
+		return { "wrong": "%s was changed outside Godot too, so Cairvio didn’t save over that." % path.get_file(), "beside": path }
+	# Godot says it went well too when it couldn't write
+	if FileAccess.file_exists(path) and FileAccess.open(path, FileAccess.READ_WRITE) == null:
+		return _fail("%s can’t be written now, so it isn’t saved yet." % path.get_file())
+	return {}
+
+## Keeps the file as it is, before Godot writes over it.
+func _before(path: String, into: String) -> void:
+	if into and FileAccess.file_exists(path):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(path), into.path_join("%d-%s" % [int(Time.get_unix_time_from_system() * 1000), path.get_file()]))
+
+## Saves the open level when there is something to save. `all`: the other open levels too.
+func save(asked: Dictionary) -> Dictionary:
+	seen()
+	var into := str(asked.get("into", ""))
+	var sure := str(asked.get("sure", ""))
+	var knows := EditorInterface.has_method("get_unsaved_scenes")
+	var left := Array(EditorInterface.call("get_unsaved_scenes")) if knows else []
+	var top := EditorInterface.get_edited_scene_root()
+	var path := top.scene_file_path if top else ""
+	var done := 0
+	var wrong := {}
+	# Godot itself misses what the bar took back after a save
+	if top and (left.has(path) or (_open[path][2] if path else not knows)):
+		wrong = _stops(path, sure)
+		if not wrong:
+			_before(path, into)
+			if EditorInterface.save_scene() != OK: return _fail("Godot couldn’t save the level.")
+			saved(path)
+			done = 1
+	left.erase(path)
+	# Godot saves the others only all at once, and not beside a game that plays
+	if asked.get("all") and left and not wrong and not EditorInterface.is_playing_scene():
+		for p: String in left:
+			wrong = _stops(p, sure)
+			if wrong: break
+		if not wrong:
+			for p: String in left: _before(p, into)
+			EditorInterface.save_all_scenes()
+			for p: String in left: saved(p)
+			done += left.size()
+	return wrong if wrong else { "done": done }
 
 ## Takes back the last change of the bar, only when nothing happened after it. What the person did is theirs to undo.
 func undo() -> Dictionary:

@@ -92,6 +92,7 @@ import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
 import { planner } from '../engine/atop';
+import { stepAside } from './aside';
 import { handleAtop } from './atop';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
 import { getNeed, nameGodot } from '../engine/getting';
@@ -348,7 +349,7 @@ const tools: Tools = {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),
   },
-  worked: (info, from) => beside.worked(info, from),
+  worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
   changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
@@ -590,7 +591,7 @@ const thrownAway = handleBin(handle, {
   repair: async (project) => { try { fromPractice(project); } catch { return false; } return repair(project); },
   // practice throws away only what it made, and leaves the person's own bin alone
   trash: async (folder) => { if (!demo) return shell.trashItem(folder); await rm(fromPractice(folder), { recursive: true }); },
-  busy: (project) => (store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
+  busy: (project) => (atop.openIn(project) ? 'A game of this project is open in Godot, maybe with something that isn’t saved. Save it and close Godot first.' : store.sessions.some((s) => s.project === project && s.state === 'working') ? 'An agent is still working in this project. Stop it first, or let it finish.'
     : studio.list(project).some((d) => d.state === 'drawing') ? 'Something is still being drawn in its Studio. Stop it first, or let it finish.'
     : starts.list().some((s) => s.path === project && s.doing) ? 'Cairvio is still busy starting this project. Try it again in a moment.' : apk.working ? 'An app for Android is still being made. Let it finish first.' : game.playing() ? 'Cairvio is still playing your game. Let it finish first.' : null),
   quiet: async (project, sessions) => {
@@ -1778,6 +1779,7 @@ const atop = handleAtop(handle, {
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
+  told: (id, text) => { void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere('', text); })().catch(() => undefined); },
   pass: async (id, how, words, note) => {
     await shutting.get(id);
     const s = sessionOf(id);
@@ -1788,7 +1790,7 @@ const atop = handleAtop(handle, {
     return true;
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
-  aside: () => { if (process.platform === 'win32') win?.minimize(); },
+  aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();
     win?.show(); win?.focus(); win?.webContents.send('show', id);
@@ -1913,7 +1915,7 @@ function createWindow() {
   });
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
-  win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
+  win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
   win.on('closed', () => { win = null; live = null; atop.close(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);

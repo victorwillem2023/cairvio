@@ -18,7 +18,7 @@ fs.appendFileSync(process.env.GH_LOG,JSON.stringify({args:a})+'\\n');
 const cmd=a.slice(0,2).join(' ');const g=(...x)=>execFileSync('git',x,{cwd:process.env.ORIGIN,encoding:'utf8'}).trim();
 const landed=process.env.GH_LOG+'.merged';
 if(cmd==='pr view'){
-  if(a.includes('--jq'))process.exit(1);
+  if(a.includes('--jq')){if(!process.env.TITLE)process.exit(1);console.log(a.includes('title')?process.env.TITLE:'https://github.com/me/app/pull/7');process.exit(0)}
   const merged=fs.existsSync(landed);
   console.log(JSON.stringify({url:'https://github.com/me/app/pull/7',number:7,state:merged?'MERGED':'OPEN',isDraft:false,isCrossRepository:false,baseRefName:'main',
     headRefName:'tiles',headRefOid:process.env.WRONG_HEAD||g('rev-parse','tiles'),reviewDecision:process.env.REVIEW||'',reviews:JSON.parse(process.env.REVIEWS||'[]').map(x=>({authorAssociation:'MEMBER',commit:{oid:g('rev-parse','tiles')},...x})),
@@ -307,6 +307,21 @@ describe('the pull-request flow', () => {
     const done = run(r, '--finish', 'tiles');
     assert.ok(done.ok, done.out);
     assert.ok(git(r.origin, 'ls-tree', '--name-only', 'tiles').includes('anna.txt'));
+  });
+
+  it('a finish with another subject renames its pull request, and leaves a name someone gave it', () => {
+    const r = prRepo();
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); assert.ok(run(r, '--finish', 'tiles', '--subject', 'First').ok);
+    const renames = () => (readFileSync(r.ghLog, 'utf8').match(/"PATCH","repos\/me\/app\/pulls\/7","-f","title=[^"]*"/g) ?? []).map((l) => l.split('title=')[1]);
+    r.env.TITLE = 'First';
+    commitIn(r.wt('tiles'), 'c.txt', 'c\n', 'More');
+    const again = run(r, '--finish', 'tiles', '--subject', 'Second');
+    assert.ok(again.ok, again.out);
+    assert.deepEqual(renames(), ['Second"']);
+    r.env.TITLE = 'A name from Anna';
+    commitIn(r.wt('tiles'), 'd.txt', 'd\n', 'Even more');
+    assert.ok(run(r, '--finish', 'tiles', '--subject', 'Third').ok);
+    assert.deepEqual(renames(), ['Second"']);
   });
 
   it('two changes of the same line leave main as it was, and say so', () => {

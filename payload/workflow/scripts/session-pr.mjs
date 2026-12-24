@@ -45,6 +45,17 @@ function bodyOf(dir) {
   return [git(dir, 'log', '-1', '--format=%b'), along && `Also in it, saved on ${MAIN} before:\n${along}`].filter(Boolean).join('\n\n');
 }
 
+/** A finish with another subject gives an open pull request that name too, unless someone gave it one of their own on GitHub. */
+function retitle(topic, url, subject) {
+  const key = `branch.${topic}.kitTitle`, was = gitQuiet(main, 'config', '--get', key);
+  if (!was || was === subject) return;
+  const there = ghRun(['pr', 'view', url, '--json', 'title', '--jq', '.title']), [, repo, number] = /([^/]+\/[^/]+)\/pull\/(\d+)$/.exec(url) ?? [];
+  if (there.status !== 0 || there.stdout.trim() !== was || !repo) return;
+  const r = ghRun(['api', '-X', 'PATCH', `repos/${repo}/pulls/${number}`, '-f', `title=${subject}`]);
+  if (r.status === 0) git(main, 'config', key, subject);
+  else console.log(`The pull request is still called "${was}" on GitHub: it did not take the new name.`);
+}
+
 /** The pull-request flow's finish: the checked branch goes to origin (its own branch, so rewriting it is fine) and becomes a pull request. */
 export async function openPullRequest(topic, dir, card, subject, o) {
   // the lease names what this computer sent last: work someone added there since is never written over
@@ -63,6 +74,7 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   // its text on GitHub can have been changed by someone, so it stays theirs
   if (along) console.log(`Also in the pull request, saved on ${MAIN} before. Its text on GitHub may not say so yet, so tell the owner:\n${along}`);
   const url = was || gh('pr', 'create', '--base', MAIN, '--head', topic, '--title', subject, '--body', bodyOf(dir));
+  if (was) retitle(topic, url, subject); else git(main, 'config', `branch.${topic}.kitTitle`, subject);
   git(main, 'config', 'branch.' + topic + '.kitPR', url);
   git(main, 'config', 'branch.' + topic + '.kitPartial', o.partial?.trim() ?? '');
   recordSessionDelivery(main, {

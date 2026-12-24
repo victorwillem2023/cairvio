@@ -226,7 +226,7 @@ export function brief(ctx, previous) {
       '. You stand in the session folder: start each git command with git diff, git show, git ls-files or git grep, without cd or git -C, because anything else is refused.',
     'Check requirements, ownership, unnecessary coupling, a realistic edge case, and whether assertions catch the failure.',
     ctx.security ? 'Mandatory security review. Check all security groups and give security evidence.' : '',
-    previous ? 'Verify the previous findings AND inspect new regressions. Compare git diff ' + previous.tree + ' ' + ctx.tree +
+    previous ? 'Verify the previous findings AND inspect new regressions. ' + (previous.tree === ctx.tree ? 'The files are the same as then, and the plan changed' : 'Compare git diff ' + previous.tree + ' ' + ctx.tree) +
       '. Reject weakened tests, relaxed limits, removed behaviour or checks, new exceptions and bypassed sign-offs. Previous findings: ' + JSON.stringify(previous.findings) : '',
     'Block only demonstrated in-scope failures or concrete rule violations. Use owner for scope, unresolved trade-offs or unavailable mandatory evidence. Style is advice.',
     'Return only a JSON object with short evidence strings for ' + dimensions.join(', ') + (ctx.security ? ', security' : '') +

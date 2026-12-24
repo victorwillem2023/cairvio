@@ -1,6 +1,7 @@
 # Cairvio self-test: runs once on Linux and once on Windows on every push and pull request.
 # Covers all unit & integration tests (including TypeScript & Python starters), kit & module tests,
 # slow skill tests, typecheck across all 9 modules, packed tarball dry-run, and text-size budgets.
+# The app in app/ has a job of its own with its typecheck, tests and build.
 name: selftest
 on:
   push:
@@ -37,3 +38,27 @@ jobs:
         run: node scripts/qualitytest.mjs --audit | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run self-test (including TypeScript and Python starters)
         run: npm test
+  # The window has its own packages and tests, and the self-test above knows nothing of them. One of its tests runs the real
+  # Claude Code program with a made-up model behind it, so it needs no sign-in.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    name: app (${{ matrix.os }})
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: starter/.tool-versions
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

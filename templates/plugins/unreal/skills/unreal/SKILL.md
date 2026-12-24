@@ -16,6 +16,7 @@ The server is part of Unreal Engine and only there while the editor is open. Whe
 +BlockedNames=FileSystemToolset
 +BlockedNames=PluginToolset
 +BlockedNames=ConfigSettingsToolset
++BlockedNames=PythonScriptingTools
 ```
 `Config/DefaultEditorPerProjectUserSettings.ini`:
 ```
@@ -27,7 +28,7 @@ bAutoStartServer=True
 5. Start a new session, because tools are only looked up at the start.
 
 ## What stays the person's
-The server can run Windows commands, fetch from Fab with the person's account, and change files, plugins and settings unseen. The `BlockedNames` hide those: change files with your own tools. When `list_toolsets` still shows one, don't use it, and tell the person. Never take a line out of that list, and never commit, push, buy, sign in or fetch through the editor, also not with code you run there: git goes through your own shell, where it waits for their word.
+The server can run Windows commands, run Python that can start any program, fetch from Fab with the person's account, and change files, plugins and settings unseen. The `BlockedNames` hide those: change files with your own tools. When `list_toolsets` still shows one, don't use it, and tell the person. Python helps to measure a game: when you need it, say that it can also start programs, and ask the person to take out the line `PythonScriptingTools` themselves and start Unreal again. Never take a line out of that list yourself, and never commit, push, buy, sign in or fetch through the editor, also not with code you run there: git goes through your own shell, where it waits for their word.
 
 Epic calls its server an experiment. When a step is different, say so instead of guessing.
 

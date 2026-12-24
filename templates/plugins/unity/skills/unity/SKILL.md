@@ -19,7 +19,7 @@ An editor works in the one folder it has open. Before the first change, see in `
 ## Working
 1. Read the console before and after each change. Wait until Unity is done compiling before you use a new script.
 2. Move, rename and remove files with `asset`, never on disk: each has a `.meta` file that scenes find it by.
-3. Look at the game with `capture`, also while it plays, and repair what you see. Ask for a size when the tool takes one: a small game view makes stretched pictures. Save pictures outside `Assets`.
+3. Look at the game with `capture`, also while it plays, and repair what you see. Take it through the game's camera, and ask for a size when the tool takes one: the game view can come out black or stretched. Save pictures outside `Assets`.
 4. Run Unity's own tests with `test`, and say what failed. The project's checks can't compile the code, so say whether Unity did.
 5. `script_eval` runs any code in the editor: use it only when no other tool fits.
 6. Save the scene when you are done, and stop playing: what changes while it plays is lost.

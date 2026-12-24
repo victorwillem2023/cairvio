@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeSync } from 'node:fs';
 import { version, runtimeRoot, createContext, readProject } from '../src/project.mjs';
 import { formatHelp, resolveCommand } from '../src/commands.mjs';
-import { newerMainPin, resolveRuntime } from '../src/versions.mjs';
+import { newerMainPin, newerPin, resolveRuntime } from '../src/versions.mjs';
 
 function parseGateFlags(args) {
   const out = [];
@@ -145,8 +145,14 @@ async function main(rawArgs) {
 
   // Resolve exact project pin before loading runtime code. Never silently substitute latest.
   // Keep doctor and update usable even when the pinned runtime is not installed locally yet.
-  const project = readProject(context.projectRoot, { checkVersion: false });
-  if (verb === 'update') {
+  let project;
+  try { project = readProject(context.projectRoot, { checkVersion: false }); } catch (e) {
+    // a newer Cairvio can know settings that this one doesn't: then its own version reads them, or it says which one is needed
+    const pinned = newerPin(context.projectRoot, version);
+    if (!pinned) throw e;
+    project = { version: pinned };
+  }
+  if (verb === 'update' && project.levels) {
     return (await import('../src/update.mjs')).runUpdateCli(rest, context, project);
   }
   let resolved;
@@ -158,7 +164,7 @@ async function main(rawArgs) {
       home: context.home,
     });
   } catch (err) {
-    if (verb === 'doctor' && !rest.length) {
+    if (verb === 'doctor' && !rest.length && project.levels) {
       process.chdir(context.projectRoot);
       return (await import('../src/runtime.mjs')).doctor(context, project);
     }

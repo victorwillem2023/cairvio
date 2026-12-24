@@ -52,7 +52,7 @@ function checksSaid({ missing, off }, types, game) {
   return [
     ...(!missing.includes('tests') ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
     ...(!missing.includes('typecheck') ? [] : [`  Type check: there are types here (${types}), and it isn't plain which command checks all of them. Set commands.typecheck in cairvio.json.`]),
-    ...(off.includes('typecheck') ? [game ? `  Type check: off, because only ${game.title} can say whether the code compiles.` : '  Type check: off, because this project has no types.'] : []),
+    ...(off.includes('typecheck') ? [game ? `  Type check: off, because only ${game.title} can say whether the code compiles.\n  Other computers that work on this game need Cairvio ${bundledVersion} or newer too.` : '  Type check: off, because this project has no types.'] : []),
   ];
 }
 

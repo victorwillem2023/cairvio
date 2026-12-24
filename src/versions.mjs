@@ -48,7 +48,16 @@ export function resolveRuntime({ pinnedVersion, bundledVersion, bundledRoot, hom
     const root = versionDir(home, pinnedVersion);
     return { source: 'cached', version: pinnedVersion, root, bin: join(root, 'bin/cairvio.mjs') };
   }
-  throw Error(`Project requires Cairvio ${pinnedVersion}, which is not installed locally. Run: cairvio setup --version ${pinnedVersion}`);
+  const old = isExactVersion(bundledVersion) && compareVersions(pinnedVersion, bundledVersion) > 0 ? `. This computer has ${bundledVersion}: update Cairvio here, or run` : '. Run';
+  throw Error(`Project requires Cairvio ${pinnedVersion}, which is not installed locally${old}: cairvio setup --version ${pinnedVersion}`);
+}
+
+/** The version a project asks for when that is newer than `ver`, read without judging the rest of its settings; else null. */
+export function newerPin(root, ver) {
+  try {
+    const pinned = JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8'))?.version;
+    return isExactVersion(pinned) && compareVersions(pinned, ver) > 0 ? pinned : null;
+  } catch { return null; }
 }
 
 /** Returns main's pinned version if this is a linked session worktree and main pins a newer exact version, else null. */

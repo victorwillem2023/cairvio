@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "unreal",
   "version": "1.1.0",
-  "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself. It can run code of its own there. Your agent first switches off the tools of that server that run Windows commands or fetch from Fab with your account.",
+  "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself. Your agent first switches off the tools that run Windows commands or Python, or fetch from Fab with your account. Python can start any program on your computer: switch it on yourself only when you want that.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {

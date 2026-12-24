@@ -88,9 +88,9 @@ For levels, models and animation you use the real program, and your agent works 
 > [!WARNING]
 > **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.
 >
-> **Godot, Unity and Unreal can run code from the agent too.** That code doesn't pass Cairvio's stop points. Unreal also has tools that run Windows commands and fetch from Fab with your account. Your agent switches those off before the first use. While Unreal is open, other programs on your computer can reach its server.
+> **Godot, Unity and Unreal can run code from the agent too.** That code doesn't pass Cairvio's stop points. Unreal also has tools that run Windows commands and Python, and fetch from Fab with your account. Your agent switches those off before the first use. Python helps your agent to measure a game, but it can start any program on your computer, so only you can switch it on. While Unreal is open, other programs on your computer can reach its server.
 
 - **Godot:** your agent can make a Windows version of your game. On Windows, Cairvio can install Godot for you.
 - **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity.
-- **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works.
+- **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works. Every computer that works on such a game needs a Cairvio that knows this, so update it there first.
 - **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.

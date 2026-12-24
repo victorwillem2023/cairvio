@@ -26,13 +26,14 @@ function place(t, files, under = '') {
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const put = all => { for (const [f, text] of Object.entries(all)) { mkdirSync(dirname(join(root, f)), { recursive: true }); writeFileSync(join(root, f), text); } };
   put(Object.fromEntries(Object.entries(files).map(([f, text]) => [under + f, text])));
-  const env = { ...process.env, CAIRVIO_HOME: join(dir, 'home') };
+  // without this one, a test that starts tests passes them all without running any
+  const { NODE_TEST_CONTEXT: _, ...own } = process.env, env = { ...own, CAIRVIO_HOME: join(dir, 'home') };
   const git = (...a) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', ...a], { cwd: root, env, windowsHide: true });
   git('init', '-q', '-b', 'main');
   const run = (...a) => spawnSync(process.execPath, [bin, ...a], { cwd: root, env, encoding: 'utf8', windowsHide: true });
-  const check = file => { const { NODE_TEST_CONTEXT: _, ...own } = env; return spawnSync(process.execPath, ['--test', join(root, file)], { cwd: root, env: own, encoding: 'utf8', windowsHide: true }); };
+  const check = file => spawnSync(process.execPath, ['--test', join(root, file)], { cwd: root, env, encoding: 'utf8', windowsHide: true });
   const settings = () => JSON.parse(readFileSync(join(root, 'cairvio.json'), 'utf8'));
-  return { root, put, git, run, check, settings };
+  return { root, env, put, git, run, check, settings };
 }
 
 test('a Unity game is set up as one, and its checks pass at a commit', t => {
@@ -47,6 +48,12 @@ test('a Unity game is set up as one, and its checks pass at a commit', t => {
   const gate = run('gate');
   assert.equal(gate.status, 0, gate.stdout + gate.stderr);
   assert.match(gate.stdout, /typecheck \(only in Unity\)/);
+  // a change that only removes a file is one the checks are for
+  git('commit', '-qam', 'work'); git('checkout', '-q', 'main'); git('checkout', '-qb', 'away');
+  git('rm', '-q', "Vic's $& roller/Assets/Scripts/Ball.cs");
+  const away = run('gate');
+  assert.notEqual(away.status, 0);
+  assert.match(away.stdout + away.stderr, /Ball\.cs\.meta/);
 });
 
 test('the checks of a Unity game find what breaks its scenes', t => {
@@ -91,6 +98,21 @@ test('a Godot game is no TypeScript project, and a test of its own stays the tes
   const b = place(t, { ...GODOT, 'package.json': '{"scripts":{"test":"node --test"}}' });
   assert.equal(b.run('init').status, 0);
   assert.equal(b.settings().commands.test, 'npm test');
+});
+
+test('an older Cairvio says that it has to be updated, instead of calling the settings wrong', t => {
+  const { root, env, put, run, settings } = place(t, GODOT);
+  assert.equal(run('init').status, 0);
+  put({ 'cairvio.json': JSON.stringify({ ...settings(), version: '99.0.0', language: 'something-new' }) });
+  for (const verb of ['gate', 'doctor', 'status', 'update']) assert.match(run(verb).stderr, /requires Cairvio 99\.0\.0.*update Cairvio here/, verb);
+  // the agent's steps stay refused, and what the person says still arrives with the reason
+  const step = spawnSync(process.execPath, [bin, 'stop-points', '--tool'], { cwd: root, env, encoding: 'utf8', windowsHide: true, input: JSON.stringify({ session_id: 'a', tool_input: { command: 'ls' } }) });
+  assert.equal(step.status, 2);
+  assert.match(step.stderr, /update Cairvio here/);
+  const said = spawnSync(process.execPath, [bin, 'stop-points', '--prompt'], { cwd: root, env, encoding: 'utf8', windowsHide: true, input: JSON.stringify({ session_id: 'a', prompt: 'hello' }) });
+  assert.deepEqual([said.status, /update Cairvio here/.test(said.stdout)], [0, true]);
+  put({ 'cairvio.json': JSON.stringify({ ...settings(), version: run('version').stdout.trim() }) });
+  assert.match(run('gate').stderr, /unsupported language/);
 });
 
 test('a game beside an app does not take the project over', t => {

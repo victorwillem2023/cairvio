@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Linked, Project, SessionInfo, Start } from '../shared/types';
 import { worthALook } from '../shared/drift';
 import { groupOf, layBoard, only } from './board';
+import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { Thumb } from './Collection';
@@ -72,6 +73,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
   }, [sessions, known, start, group, whole, project.path]);
 
   const run = async (begin: () => Promise<string>) => { setBusy(true); setWhy(''); try { onOpen(await begin()); } catch (e) { setWhy(said(e)); setBusy(false); } };
+  const openApp = () => void run(() => cairvio.live.begin(project.path));
   const go = ({ session, card, first }: Next) => run(async () => {
     if (session) return session;
     if (first !== undefined) return cairvio.starting.build(start!.id, first);
@@ -90,7 +92,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
       <header className="top">
         <h1>{project.name}{now && <span className="soft">{now.name}</span>}</h1>
         {start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}
-        {can && <button className="button" disabled={busy} title="Open your app and change it while you look at it" onClick={() => void run(() => cairvio.live.begin(project.path))}><Icon name="app" size={14} />Open your app</button>}
+        {can && <button className="button" disabled={busy} title="Open your app and change it while you look at it" onClick={openApp}><Icon name="app" size={14} />Open your app</button>}
       </header>
       <div className="scroll">
         {now ? <Stage key={now.key} seen={now} onGone={() => lost(now.key)} onOpen={() => ('drawing' in now ? onDrawing(now.drawing.id) : onOpen(now.by.session))} /> : all ? <div className="hero bare">{start && <p>{start.words}</p>}</div> : <div className="hero" />}
@@ -102,7 +104,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
             </section>
           ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
             : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
-          {why && <p className="notice" role="alert">{why}</p>}
+          {why && <Refused why={why} project={project.path} onDone={openApp} />}
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>

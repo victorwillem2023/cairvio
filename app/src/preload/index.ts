@@ -29,6 +29,7 @@ const api: Api = {
   cards: (project) => ipcRenderer.invoke('cards', project),
   addCard: (project, card) => ipcRenderer.invoke('add-card', project, card),
   switchOn: { look: (project, picks) => ipcRenderer.invoke('switch-look', project, picks), go: (project, phase, picks) => ipcRenderer.invoke('switch-on', project, phase, picks) },
+  first: { look: (project) => ipcRenderer.invoke('first-look', project), make: (project) => ipcRenderer.invoke('first-make', project) },
   packages: {
     list: (project) => ipcRenderer.invoke('packages', project),
     start: (project, names, kind) => ipcRenderer.invoke('packages-start', project, names, kind),

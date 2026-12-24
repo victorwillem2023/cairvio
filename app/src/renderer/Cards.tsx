@@ -4,6 +4,7 @@ import type { Advice, Agent, Agents, Card, CardList, Linked, NewCard, PartCards,
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
 import { firstCards, groupOf, keyOf, layBoard, only, planned as isPlanned, together, type Spot } from './board';
+import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { Composer } from './Composer';
 import { Along, Say } from './Say';
@@ -177,6 +178,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
   const planned = isPlanned(start, list, sessions);
   const { goal, places } = advice ?? {};
 
+  const openApp = async () => { setWhyNot(''); setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(said(e)); } finally { setOpening(false); } };
   /** The cards of one part are different now, and with that maybe what comes first. */
   const take = (l: CardList, to: string) => {
     slide(() => setKnown((k) => { const now = group ? k.parts?.map((p) => (p.part.path === to ? { ...p, list: l } : p)) : undefined; return { ...k, list: now ? sum(now) : l, parts: now }; }));
@@ -187,7 +189,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
-        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={async () => { setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); } finally { setOpening(false); } }}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
+        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={() => void openApp()}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
         <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
         {takes.length > 0 && <button className="button quiet" onClick={() => setAdding(true)}>New card</button>}
@@ -197,7 +199,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
       </header>
       <div className="scroll">
         <div className="column wide">
-          {whyNot && <p className="notice" role="alert">{whyNot}</p>}
+          {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}

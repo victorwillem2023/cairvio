@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Agent, Phase, Picks, Project, SwitchOn as Look, UseChoices } from '../shared/types';
 import { NAMES } from '../shared/agents';
+import { NO_COMMIT } from '../shared/first';
+import { Refused } from './FirstCommit';
 import { Icon } from './Icon';
 import { Lists, Paid, useLists } from './settings/Roles';
 
@@ -29,12 +31,14 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
   const [why, setWhy] = useState('');
   const [open, setOpen] = useState(false);
   const [picks, setPicks] = useState<Picks>();
+  /** Looks once more, after the first commit. */
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!open) return;
     let here = true;
     cairvio.switchOn.look(project.path, picks).then((l) => { if (here) setLook(l); }, (e: Error) => { if (here) setLook({ files: [], why: e.message }); });
     return () => { here = false; };
-  }, [open, project.path, picks]);
+  }, [open, project.path, picks, again]);
   const uses = look?.uses;
   const now: Picks | undefined = uses && (picks ?? { cards: uses.cards.suggested, agents: uses.agents.suggested, checks: uses.checks.suggested });
   const { all, plans, setPlans, why: noLists } = useLists(project.path, phase);
@@ -49,7 +53,7 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
     <section className="switchon" aria-label="Switch Cairvio on">
       <div className="head"><div className="grow"><h2>Cairvio isn’t switched on here yet</h2><p className="soft">Without it, a commit doesn’t wait for your yes and nothing checks the work.</p></div>{!open && <button className="button main" onClick={() => setOpen(true)}>Switch it on</button>}</div>
       {open && !look && <p className="soft"><span className="spin" /> Looking at your project</p>}
-      {open && look?.why && <p className="amber">{look.why}</p>}
+      {open && look?.why && (look.why === NO_COMMIT ? <Refused why={look.why} project={project.path} onDone={() => { setLook(null); setAgain((n) => n + 1); }} /> : <p className="amber">{look.why}</p>)}
       {open && look && (
         <>
           {uses && now && (

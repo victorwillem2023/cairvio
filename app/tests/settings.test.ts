@@ -162,7 +162,7 @@ describe('switching Cairvio on', () => {
 
   it('commits only what it added, and leaves other work alone', async () => {
     const dir = folder();
-    expect((await lookAtSwitch(cairvio, dir, ['claude'])).why).toMatch(/at least one commit/);
+    expect((await lookAtSwitch(cairvio, dir, ['claude'])).why).toMatch(/no first commit yet/);
     git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x');
     writeFileSync(join(dir, 'busy.ts'), 'half');
     expect(await lookAtSwitch(cairvio, dir, ['claude'])).toEqual({ files: [{ path: 'cairvio.json', there: false }, { path: 'AGENTS.md', there: true }, { path: '.cairvio/levels.json', there: false }] });

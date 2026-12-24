@@ -17,3 +17,4 @@
 /* everything that was made, each as high as it is */
 .wall { columns: 280px 3; column-gap: 18px; } .wall li { break-inside: avoid; padding: 6px 0 14px; } .wall .face { height: auto; min-height: 96px; align-items: start; } .wall .face > svg, .wall .face > .spin { align-self: center; } .wall .face img { height: auto; max-height: 520px; } .wall .face:has(.sheet-of) { min-height: 0; border: 0; background: none; } .wall .note { max-height: 200px; overflow: hidden; }
 @media (max-width: 1000px) { .lately ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.landing .goon + .notice { margin-top: 14px; }

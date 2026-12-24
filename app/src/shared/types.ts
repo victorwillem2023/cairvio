@@ -1,4 +1,5 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { FirstCommit } from './first';
 import type { Found, From } from './found';
 import type { Scene, Style } from './scene';
 import type { LetIn, LetInTo } from './letin';
@@ -1038,6 +1039,8 @@ export interface Api {
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
+  /** The first commit of a project that has none. Null: it has one. */
+  first: { look(project: string): Promise<FirstCommit | null>; make(project: string): Promise<void> };
   switchOn: { look(project: string, picks?: Picks): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase, picks?: Picks): Promise<void> };
   shipped: {
     list(project: string): Promise<Shipped[]>;

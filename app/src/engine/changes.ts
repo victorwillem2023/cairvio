@@ -59,7 +59,7 @@ export async function foldersOf(project: string): Promise<Map<string, string>> {
 }
 
 /** What the person told Git to ignore in every project. */
-async function ownRules(folder: string): Promise<string> {
+export async function ownRules(folder: string): Promise<string> {
   const set = (await git(folder, ['config', '--type=path', '--get', 'core.excludesFile']).catch(() => '')).trim();
   const file = set ? resolve(folder, set) : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore');
   return readFile(file, 'utf8').catch(() => '');

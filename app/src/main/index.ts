@@ -105,6 +105,7 @@ import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
+import { lookAtFirst, makeFirst } from '../engine/first';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
@@ -780,6 +781,8 @@ handle('linked-update', async (project: string, repo: string) => {
 handle('whole', async (project: string, moment?: string, before?: string) => (moment ? wholeOf(known(project), [], { commit: moment, before }) : wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name))));
 handle('moments', (project: string) => momentsOf(known(project)));
 handle('try-rule', (project: string, name: string, kind: Rule['kind']) => tryRule(known(project), name, kind));
+handle('first-look', (project: string) => lookAtFirst(known(project)));
+handle('first-make', (project: string) => makeFirst(mayChange(project)));
 handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), always(), picks));
 handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), always(), (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
 handle('shipped', (project: string) => shippedLately(known(project)));

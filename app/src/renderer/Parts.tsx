@@ -4,6 +4,7 @@ import { Large } from './Collection';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { PaneView } from './Panes';
 import { Found } from './Worth';
 import './parts.css';
 
@@ -26,6 +27,8 @@ const Guide = ({ system, whole }: { system: System; whole?: boolean }) => <detai
 export function Parts({ project, onSession, found, onFound }: { found: FindsNow | undefined; onFound: (n: FindsNow) => void; project: Project; onSession: (id: string) => void }) {
   const [now, setNow] = useState<PartsNow>();
   const [open, setOpen] = useState<string>();
+  /** The part whose own window is open. */
+  const [inside, setInside] = useState<string>();
   const [sure, setSure] = useState(false);
   const [whole, setWhole] = useState(false);
   const [why, setWhy] = useState('');
@@ -75,12 +78,19 @@ export function Parts({ project, onSession, found, onFound }: { found: FindsNow 
         <p className="soft">{whole ? 'Say which system or way of working you want in other projects too: how a world is made, or how your 3D models are set up. An agent makes a loose copy with a guide, and you look at it before it goes on your shelf.' : 'Say which part you want in your other apps too. An agent makes a loose copy, and you look at it before it goes on your shelf.'}</p>
         <Composer placeholder={whole ? 'Like “how the islands are made”' : 'Like “the menu above the list”'} onSend={(t) => go(cairvio.parts.make(project.path, t, whole))} />
       </section>
+      {inside && <PaneView title={now.shelf.find((p) => p.name === inside)?.title ?? 'Part'} open={() => cairvio.panes.part(inside)} onClose={() => setInside(undefined)} />}
+      <section className="shelf">
+        <h2>Look into a part of {project.name}</h2>
+        <p className="soft">Say which part you can’t see well in the app itself. An agent makes a window on it: the part running alone, with what a change did beside how it was. Your app stays as it is.</p>
+        <Composer placeholder="Like “how the map is built”" onSend={(t) => go(cairvio.panes.make(project.path, t))} />
+      </section>
       {part && (
         <Large name={part.title} onClose={close}>
           <div className="paper part">
             <span className="face"><Shows part={part} /></span>
             <h2>{part.title}</h2>
             <p>{part.description}</p>
+            {part.files.includes('look/window.json') && <button className="button" onClick={() => { close(); setInside(part.name); }}><Icon name="see" size={14} />Look inside</button>}
             {part.system && <><Slots system={part.system} /><Guide key={part.name} system={part.system} /></>}
             <dl>
               {part.system?.madeFor && <><dt>Made for</dt><dd>{part.system.madeFor}</dd></>}

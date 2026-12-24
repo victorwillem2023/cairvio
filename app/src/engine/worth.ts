@@ -13,7 +13,7 @@ import { alikeName, isName } from './wanted';
 // could go on the shelf. It is filled after a piece of work is on main, or by a press, and nobody is asked anything for it.
 
 /** What a reading gives back, before it is known in which project it was. */
-export type Seen = Pick<Find, 'kind' | 'name' | 'does' | 'files' | 'pack'>;
+export type Seen = Pick<Find, 'kind' | 'name' | 'does' | 'files' | 'pack' | 'shows'>;
 /** One reading of the pieces. `there`: names that are kept, found or refused already. */
 export type Finder = (folder: string, pieces: Piece[], there: string[], most: number) => Promise<Seen[]>;
 
@@ -22,7 +22,7 @@ export const QUIETLY = 3, PRESSED = 6;
 const MOST = { given: 6, copy: 40 };
 
 const text = { type: 'string' } as const;
-const FOUND = list({ kind: { type: 'string', enum: ['part', 'system', 'script', 'media'] }, name: text, does: text, files: { type: 'array', items: text } }, ['kind', 'name', 'does', 'files']);
+const FOUND = list({ kind: { type: 'string', enum: ['part', 'system', 'script', 'media'] }, name: text, does: text, files: { type: 'array', items: text }, shows: text }, ['kind', 'name', 'does', 'files']);
 const says = (p: Piece) => (p.kind === 'media' ? `${p.path} | ${Math.round(p.size / 1000)} kB`
   : `${p.path} | ${p.kind === 'package' ? 'a package the owner made' : `${p.kind === 'folder' ? `folder with ${p.files.length} files, ` : ''}${p.size} lines`} | used by ${p.usedBy.length} files${p.kind === 'package' ? '' : ` | needs ${p.along} other files of this project`}${p.gives.length ? ` | gives ${p.gives.join(', ')}` : ''}`);
 export const finderPrompt = (pieces: Piece[], there: string[], most: number) => `Someone makes more than one app or game. Say what of this project they could use again in another one. They don't read code.
@@ -38,6 +38,7 @@ Open the files before you name them. At most ${most}, the most useful first.
 - "name": what it is, in 1 to 3 plain words, like "Router".
 - "does": what it does for the owner, one sentence of at most 16 plain words. No file names or code.
 - "files": the files that make it, the most important first, exactly as they stand in the list below, or a file in a folder of that list. For a package only its line. At most ${MOST.given}.
+- "shows": only for code whose answer can be drawn on flat paper, like a route, a map, a layout or a level, and when the app hides that answer among other things, so a change in it is hard to see there. Say what a person would see, in at most 8 plain words, like "the route it picks on a map". Leave it out for lists, texts, numbers, buttons and pages.
 
 ${fence('names that are there already', there.join('\n') || 'none')}
 ${fence('files', pieces.map(says).join('\n'))}`;
@@ -54,7 +55,8 @@ export function toSeen(out: unknown, pieces: Piece[], there: string[], most: num
     const files = pack ? [] : [...new Set(said.flatMap((f) => known.get(f) ?? (inside.has(f) ? [f] : [])))].slice(0, MOST.copy);
     if (!kind || !isName(name) || !does || !(files.length || pack) || holdsKey(does) || holdsHome(does) || taken.some((n) => alikeName(n, name))) return [];
     taken.push(name);
-    return [{ kind, name, does, files, ...(pack ? { pack } : {}) }];
+    const shows = kind === 'part' || kind === 'system' ? line(r.shows, 80) : '';
+    return [{ kind, name, does, files, ...(pack ? { pack } : {}), ...(shows && !holdsKey(shows) && !holdsHome(shows) ? { shows } : {}) }];
   }).slice(0, most);
 }
 export const finder = (query: OneShot, env?: Record<string, string | undefined>): Finder => async (folder, pieces, there, most) =>

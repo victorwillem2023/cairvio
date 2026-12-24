@@ -176,6 +176,15 @@ const api: Api = {
     no: (project, id) => ipcRenderer.invoke('part-no', project, id),
     drop: (project, name) => ipcRenderer.invoke('part-drop', project, name),
   },
+  panes: {
+    list: (project) => ipcRenderer.invoke('panes', project),
+    open: (project, name, change) => ipcRenderer.invoke('pane-open', project, name, change),
+    part: (name) => ipcRenderer.invoke('pane-part', name),
+    make: (project, words) => ipcRenderer.invoke('pane-make', project, words),
+    idea: (project, find, yes) => ipcRenderer.invoke('pane-idea', project, find, yes),
+    drop: (project, name) => ipcRenderer.invoke('pane-drop', project, name),
+    onChange: on('panes'),
+  },
   finds: {
     list: () => ipcRenderer.invoke('finds'),
     scan: () => ipcRenderer.invoke('finds-scan'),

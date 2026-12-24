@@ -9,6 +9,9 @@ files:
 # Claude Code is a program of its own, and that can't be started from inside the archive.
 asarUnpack:
   - node_modules/@anthropic-ai/claude-agent-sdk-*/**
+  # The same for what packs the code of a window on a part.
+  - node_modules/esbuild/**
+  - node_modules/@esbuild/**
 # The kit the window works with, as in RELEASE_ALLOWLIST of scripts/pack-cairvio.mjs.
 extraResources:
   - from: ..

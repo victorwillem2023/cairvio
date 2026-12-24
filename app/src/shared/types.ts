@@ -1,4 +1,5 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { PaneOpen, PanesNow } from './pane';
 import type { Becomes, BecomesNow } from './becomes';
 import type { FirstCommit } from './first';
 import type { Found, From } from './found';
@@ -906,7 +907,7 @@ export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
 
 export type FindKind = 'part' | 'system' | 'script' | 'media';
 /** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
-export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string; /** It is a package of the owner: another project only has to name it. */ pack?: { name: string; from: string } }
+export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string; /** It is a package of the owner: another project only has to name it. */ pack?: { name: string; from: string }; /** What a person could see of its work, when the app doesn't show that well by itself. */ shows?: string }
 /** `app`: the name of its project; `making`: how the session that copies it stands. */
 export interface FindRow extends Find { app: string; making?: SessionState }
 /** `scan`: the look that goes on now, or what came of the last one. */
@@ -1280,6 +1281,20 @@ export interface Api {
     drop(project: string, name: string): Promise<PartsNow>;
   };
   /** What Cairvio found in the projects that could be of use again. */
+  /** Windows on the parts of a project. */
+  panes: {
+    list(project: string): Promise<PanesNow>;
+    /** `change`: which one is compared; the newest without it. */
+    open(project: string, name: string, change?: string): Promise<PaneOpen>;
+    /** The window that came along with a part on the shelf. */
+    part(name: string): Promise<PaneOpen>;
+    /** Starts a session that makes one. */
+    make(project: string, words: string): Promise<string>;
+    /** The answer to a suggestion. A yes gives the session that makes it. */
+    idea(project: string, find: string, yes: boolean): Promise<string | null>;
+    drop(project: string, name: string): Promise<PanesNow>;
+    onChange(run: (project: string) => void): () => void;
+  };
   finds: {
     list(): Promise<FindsNow>;
     /** Looks through every project that changed since the last time. */

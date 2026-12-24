@@ -561,6 +561,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Bash', { command: 'node try.mjs', description: 'Add snow to the copy in an empty folder' }, 'an island with snow');
       yield* talk('The island maker stands on its own now. I added snow to it from an empty folder, without changing the maker. It waits under Collection, All my apps, where you look at it and decide.');
       yield done();
+    } else if (/^Make a window on a part/.test(text)) {
+      // the window itself is laid down before this starts
+      yield* talk('The window is ready. It stands on the page of your project, under Windows. Your app stays as it is.');
+      yield done();
     } else if (/^Make a loose copy of a part/.test(text)) {
       yield* use('Read', { file_path: 'src/web/list.ts' });
       layPracticePart(/^- Put it in (.+?), in a folder/m.exec(text)![1]!);

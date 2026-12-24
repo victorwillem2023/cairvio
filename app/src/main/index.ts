@@ -123,6 +123,8 @@ import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
+import { handlePanes, type Panes } from './panes';
+import panePage from 'virtual:pane-page';
 import { handleWorth, type Worth, WorthShelf } from './worth';
 import { againTools } from './again';
 import { matcher } from '../engine/again';
@@ -282,6 +284,7 @@ const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 /** Set once the pages are answered; a session can only change after that. */
 let worth: Worth | undefined;
+let panes: Panes | undefined;
 const again = againTools({ home, notes, worth: () => worth!, match: demo ? practiceMatcher : matcher(query, notes, cleanEnv()) });
 /** Which plugin would help in a project, and what the person said about it. */
 let fitting: Fitting | undefined;
@@ -363,7 +366,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -625,6 +628,7 @@ const thrownAway = handleBin(handle, {
     starts.forget(project);
     try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
+    try { panes?.forget(project); } catch { /* it says nothing without its project */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
@@ -854,7 +858,12 @@ handleChatCards(handle, {
   put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
-worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
+worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), along: (project, name) => panes?.along(project, name) ?? '', ...(demo ? { soon: 1500 } : {}) });
+panes = handlePanes(handle, {
+  data: join(app.getPath('userData'), 'windows'), trees: join(app.getPath('temp'), 'cairvio-versions'), home, notes, demo, scheme: DRAWING, script: panePage, known, mayChange,
+  sessions: () => store.sessions, finds: (project) => worthShelf.of(project).finds,
+  start: (project, words, title, send) => start(project, words, null, title, send), tell: (project) => win?.webContents.send('panes', project),
+});
 handleParts(handle, { making: () => worth!.making(), settled: (session, kept, name) => { worth!.settled(session, kept); starts.copied(session, kept ? name : null); }, home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
@@ -2041,7 +2050,7 @@ function run(): Promise<void> {
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
-    serveDrawings({ still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();

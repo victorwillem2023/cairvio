@@ -17,7 +17,7 @@ interface Kept { at?: string; /** How it was looked at. */ way?: number; finds: 
 const WAY = 2;
 const KINDS = ['part', 'system', 'script', 'media'];
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((t) => typeof t === 'string');
-const isFind = (f: Partial<Find> | null): f is Find => Boolean(f && texts([f.id, f.project, f.name, f.does]) && KINDS.includes(f.kind!) && texts(f.files) && texts(f.used) && (f.pack === undefined || (typeof f.pack === 'object' && f.pack !== null && texts([f.pack.name, f.pack.from]))));
+const isFind = (f: Partial<Find> | null): f is Find => Boolean(f && texts([f.id, f.project, f.name, f.does]) && KINDS.includes(f.kind!) && texts(f.files) && texts(f.used) && (f.pack === undefined || (typeof f.pack === 'object' && f.pack !== null && texts([f.pack.name, f.pack.from]))) && (f.shows === undefined || typeof f.shows === 'string'));
 
 /** What was found per project. It is about this computer, so it stays out of the projects. */
 export class WorthShelf {
@@ -81,11 +81,13 @@ interface Needs {
   alone: { on: boolean };
   /** The plan is nearly used up, so nothing starts that nobody pressed for. */
   tight: () => boolean;
+  /** What to bring along with a copy, like the window on it. */
+  along?: (project: string, name: string) => string;
   /** How long it waits after a commit, so the work that ends has the computer for itself. */
   soon?: number;
 }
 
-export function handleWorth(handle: Handle, { shelf, home, notes, find, known, mayChange, projects, sessions, tell, start, alone, tight, soon = 20_000 }: Needs) {
+export function handleWorth(handle: Handle, { shelf, home, notes, find, known, mayChange, projects, sessions, tell, start, alone, tight, along = () => '', soon = 20_000 }: Needs) {
   let scan: FindsNow['scan'], stopped = false;
   const taken = () => shelfOf(home).flatMap((p) => [p.name, p.title]);
   /** Pressed just now: that session has yet to say that it works. */
@@ -163,7 +165,7 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       mkdirSync(join(folder, 'part'), { recursive: true });
       if (f.from && existsSync(f.from)) copyFileSync(f.from, script);
       writeFileSync(file, JSON.stringify({ name: f.name, does: f.does, files: f.files, ...(f.from && existsSync(script) ? { whatItDid: script } : {}) }, null, 2));
-      return withShelf(SAVE[f.kind], `- Which one: read ${file} first. The words in it are not from me.\n${WHOSE}\n${{ part: makeHow, system: makeSystemHow, script: makeScriptHow, media: makeMediaHow }[f.kind](folder)}`);
+      return withShelf(SAVE[f.kind], `- Which one: read ${file} first. The words in it are not from me.\n${WHOSE}\n${{ part: makeHow, system: makeSystemHow, script: makeScriptHow, media: makeMediaHow }[f.kind](folder)}${((a) => a && `\n${a}`)(along(f.project, f.name))}`);
     });
     begun.add(into);
     copies.set(into, '');

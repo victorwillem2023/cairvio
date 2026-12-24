@@ -2,17 +2,17 @@ import { join } from 'node:path';
 import { build } from 'vite';
 
 /** The pages, and the files each one is made of. */
-const PAGES = { scene: ['scene/page.ts', 'scene/make.ts', 'shared/scene.ts'], reel: ['reel/page.ts', 'shared/reel.ts', 'shared/sound.ts'] };
+const PAGES = { scene: ['scene/page.ts', 'scene/make.ts', 'shared/scene.ts'], reel: ['reel/page.ts', 'shared/reel.ts', 'shared/sound.ts'], pane: ['pane/page.ts', 'shared/pane.ts'] };
 
 /**
- * The page a 3D scene is shown in, and the one a video or music plays in, each as one script inside the program: it is shown at an
- * address where nothing else can load. `app`: this folder. The program imports them as `virtual:scene-page` and `virtual:reel-page`.
+ * The page a 3D scene is shown in, the one a video or music plays in, and the one of a window on a part, each as one script inside the program: it is shown at an
+ * address where nothing else can load. `app`: this folder. The program imports them as `virtual:scene-page`, `virtual:reel-page` and `virtual:pane-page`.
  * @param {string} app
  * @returns {import('vite').Plugin}
  */
 export const scenePage = (app) => ({
   name: 'scene-page',
-  resolveId: (id) => (/^virtual:(scene|reel)-page$/.test(id) ? `\0${id.slice(8)}` : undefined),
+  resolveId: (id) => (/^virtual:(scene|reel|pane)-page$/.test(id) ? `\0${id.slice(8)}` : undefined),
   async load(id) {
     const files = id.startsWith('\0') && id.endsWith('-page') ? PAGES[/** @type {keyof typeof PAGES} */ (id.slice(1, -5))] : undefined;
     if (!files) return undefined;

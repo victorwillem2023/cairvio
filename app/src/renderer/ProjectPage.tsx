@@ -9,6 +9,7 @@ import { Thumb } from './Collection';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
 import { Icon } from './Icon';
+import { Panes } from './Panes';
 import { fills, goOn, lookable, type Next, type Seen } from './landing';
 import { MENUS, type Where } from './Sidebar';
 import { ratio, said, Sheet } from './Studio';
@@ -109,6 +110,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
           {why && <Refused why={why} project={project.path} onDone={openApp} />}
           <HabitCard project={project.path} />
           <FitCard project={project.path} />
+          <Panes project={project.path} onSession={onOpen} />
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>

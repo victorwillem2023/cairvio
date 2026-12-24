@@ -19,7 +19,7 @@ const WORDS: Record<string, Pick<Seen, 'kind' | 'does'>> = {
 /** Names what it is shown by its file, so the practice list is about what really stands in the project. */
 export const practiceFinder = (pace = 900): Finder => async (_folder, pieces, there, most) => {
   await new Promise((r) => setTimeout(r, pace));
-  const named = pieces.map((p) => ({ ...WORDS[p.kind]!, name: p.path.replace(/\/$/, '').split(/[/:]/).at(-1)!.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), files: [p.path] }));
+  const named = pieces.map((p) => ({ ...WORDS[p.kind]!, name: p.path.replace(/\/$/, '').split(/[/:]/).at(-1)!.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), files: [p.path], ...(p.kind === 'code' || p.kind === 'folder' ? { shows: 'what it gives, by name' } : {}) }));
   return toSeen({ points: named }, pieces, there, Math.min(most, 3));
 };
 

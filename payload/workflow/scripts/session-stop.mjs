@@ -374,10 +374,11 @@ export function removeFolder(main, dir, { force = false, onRetry, delays = REMOV
 export function refuseOpenGame(dir) {
   let pid;
   try {
-    const open = JSON.parse(readFileSync(join(resolve(dir, execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true }).trim()), 'cairvio-godot.json'), 'utf8'));
-    // Godot writes there each second: after a break its number can be another program's
-    if (Date.now() - statSync(open.now).mtimeMs > 120_000) return;
-    pid = open.pid; process.kill(pid, 0);
+    const mark = join(resolve(dir, execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true }).trim()), 'cairvio-godot.json'), open = JSON.parse(readFileSync(mark, 'utf8'));
+    // Godot writes in "now" each second: after a break its number can be another program's. Before it speaks it is starting, for ten minutes at most
+    const starts = !existsSync(open.now);
+    if (Date.now() - statSync(starts ? mark : open.now).mtimeMs > (starts ? 600_000 : 120_000)) return;
+    if (!starts) { pid = open.pid; if (pid) process.kill(pid, 0); }
   } catch (e) { if (e.code !== 'EPERM' || !pid) return; }
   throw new Error(`The game in ${dir} is open in Godot, maybe with something that isn't saved. Ask the owner to save it and close Godot, then run this again.`);
 }

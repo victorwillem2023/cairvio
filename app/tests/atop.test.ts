@@ -208,5 +208,9 @@ test('what the agent hands over is read as a whole, and goes in after Godot took
   asked.length = 0; answers.push({ done: 0 });
   await expect(putReady(line, ready as never, { level: 'res://a.tscn', words: 'a hat' }, () => false)).resolves.toHaveProperty('wrong');
   expect(asked.map(([w]) => w)).toEqual(['take']);
+  // something that runs by itself came in while Godot took the files in
+  asked.length = 0; answers.push({ done: 0 }, { done: 1 });
+  await expect(putReady(line, ready as never, { level: 'res://a.tscn', words: 'a hat' }, () => true, () => false)).resolves.toHaveProperty('wrong');
+  expect(asked.map(([w]) => w)).toEqual(['take', 'take']);
   expect(picturesIn(root, [change, { do: 'set', node: 'A', set: { texture: 'res://../../x.png', text: 'hat.png' } }] as never)).toEqual([join(root, 'hat.png')]);
 });

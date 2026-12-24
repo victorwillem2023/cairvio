@@ -137,7 +137,8 @@ export function levelsIn(root: string): string[] {
   try { look(root); } catch { /* a folder went away meanwhile */ }
   return all;
 }
-/** Tells the kit that this folder is open in Godot, among what git keeps about it: then finishing the work doesn't take the folder away. `now`: what Godot says each second, null when it is closed. */
+/** Tells the kit that this folder is open in Godot, among what git keeps about it: then finishing the work doesn't take the folder away. `now`: what Godot
+ * says each second, null when it is closed. Until it speaks `pid` is 0: a first start can take minutes, and can go on in another process. */
 export function markOpen(root: string, pid: number, now: string | null): void {
   for (let at = root; ; at = dirname(at)) try {
     const own = join(at, '.git');
@@ -293,11 +294,11 @@ export function readyIn(file: string, now = Date.now()): Ready | { wrong: string
   if (!read || typeof read.say !== 'string' || !Array.isArray(read.changes)) return { wrong: `${READY_FILE} has to be JSON with "say" and "changes".` };
   return { say: read.say.replace(/\s+/g, ' ').trim().slice(0, 300), changes: read.changes };
 }
-/** Puts it in the open level, once Godot has taken the new files in. */
-export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string }, still = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
+/** Puts it in the open level, once Godot has taken the new files in. `may`: asked right before that, because taking files in can last a minute. */
+export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string }, still = () => true, may = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
   await line.ask('take', { start: true });
   do await wait(250); while (still() && !(await line.ask('take')).done && Date.now() < late);
-  if (!still()) return { wrong: 'Stopped.' };
+  if (!still() || !may()) return { wrong: 'Stopped.' };
   return r.changes.length ? line.ask('change', { ...w, changes: r.changes, files: true }) : { done: 0 };
 }
 /** The pictures of the game that it puts in. */

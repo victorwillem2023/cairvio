@@ -5,7 +5,7 @@ import { keyOf } from './keys';
 export type UseDo = 'press' | 'fill' | 'key' | 'scroll' | 'drag' | 'wait' | 'back';
 /** One thing to do. A place is counted from 0 to 1 over the picture, from the left and from the top. */
 export interface UseStep { do: UseDo; on?: string | undefined; at?: number[] | undefined; to?: number[] | undefined; text?: string | undefined; by?: number | undefined; ms?: number | undefined; right?: boolean | undefined; /** The field turned out to be one for a secret. */ secret?: boolean | undefined }
-/** `sends`: the app wanted to send or save something at that step, and was held back. */
+/** `sends`: the app asked for something at that step that could save or send, and that was held back. */
 export interface UsedStep { say: string; shot?: string; sends?: true; failed?: true }
 /** What stays of one look or try, for the talk. `can`: whether the person can have it done in their own app too. */
 export interface Used { kind: 'look' | 'use'; page: string; steps: UsedStep[]; shot?: string; held: string[]; errors: number; near: Near; can: boolean }

@@ -1,11 +1,12 @@
-import type { Agent, Job } from './types';
+import type { Agent, BuildJob, Job } from './types';
 
 /** The list of who does what, in the order of the work. */
 export const STEPS: [step: Job, name: string, about?: string][] = [
-  ['plan', 'Plan'], ['build', 'Code', 'Logic, data and repairs'], ['design', 'Creative', 'Screens, pictures, music and stories'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up'],
+  ['plan', 'Plan'], ['build', 'Code', 'Logic, data and repairs'], ['design', 'Creative', 'Screens, pictures, music and stories'], ['hard', 'Harder work', 'Takes over after two failed tries. Your agent can also start with it for big or sensitive changes.'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up'],
 ];
-/** The steps that are both building, each for its own kind of work. */
-export const BUILDS: Job[] = ['build', 'design'];
+/** The steps that are all building, each for its own kind of work. */
+export const BUILDS: readonly BuildJob[] = ['build', 'design', 'hard'];
+export const isBuild = (step: Job): step is BuildJob => (BUILDS as readonly Job[]).includes(step);
 
 /** How each agent is called: the short name in a sentence, and the program's full one. */
 export const NAMES: Record<Agent, { short: string; full: string }> = {

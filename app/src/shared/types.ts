@@ -34,6 +34,8 @@ export interface Step {
   /** How many steps a helper took itself, and the last one. */
   inner?: number;
   doing?: string;
+  /** The model a helper really runs on. */
+  model?: string;
 }
 
 export type Trouble =
@@ -361,7 +363,10 @@ export interface Settings {
   why?: string;
 }
 /** Who does a step of the work, from the person's own choice of models. */
-export type Job = 'plan' | 'design' | 'build' | 'review' | 'small';
+export type BuildJob = 'build' | 'design' | 'hard';
+export type Job = 'plan' | 'review' | 'small' | BuildJob;
+/** Who builds a part of a card. `own`: picked for this card only. `listed`: what the list says. `by`: another agent, which this one can only be asked to hand it to. */
+export interface BuildPart { job: BuildJob; model: string; id?: string; own?: true; listed?: string; by?: string }
 export interface Who { step: Job; model: string; /** Picked, but it can't be used now. */ off?: true; /** Other models that do a part of this step. */ also?: string[]; /** The name the agent knows it by. */ id?: string; /** With the service it comes from, where the agent has more of them. */ ref?: string; agent?: string; effort?: string }
 /** A model a step can be given to. `id`: as its agent knows it. */
 export interface Pickable { agent: Agent; id: string; name: string }
@@ -771,6 +776,10 @@ export interface SessionInfo {
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
   wants?: string;
+  /** The models the person picked for parts of this card only. */
+  parts?: Partial<Record<BuildJob, string>>;
+  /** The checks that stayed red, and after how many tries of the code and of the creative side. */
+  failed?: { names: string[]; by: Record<string, number> };
   /** The session that waits for this one. */
   waiting?: string;
   /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */
@@ -920,8 +929,10 @@ export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines:
 /** What the agent does now. `since`: when that began; `moved`: when something last came in. */
 export interface Doing { what: string; since: number; moved: number; helpers?: { name: string; steps: number; what?: string }[] }
 
-export interface SessionView extends SessionInfo {
+export interface SessionView extends Omit<SessionInfo, 'parts'> {
   doing?: Doing;
+  /** Who builds what in this card. */
+  builds?: BuildPart[];
   items: Item[];
   /** Text that is still being written. */
   live: string;
@@ -1159,6 +1170,8 @@ export interface Api {
   wantModel(agent: Agent, model: string | null): Promise<Agents>;
   /** The model of one session, from its next step. */
   useModel(id: string, model: string | null): Promise<void>;
+  /** Another model for one part of this card; null for what is in the list. */
+  usePart(id: string, job: BuildJob, model: string | null): Promise<void>;
   /** The other agent takes a session over, when the one at work rests. */
   handOver(id: string): Promise<void>;
   cards(project: string): Promise<CardList>;

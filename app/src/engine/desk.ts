@@ -11,6 +11,8 @@ export interface Desk {
   readonly tools: Omit<Tools<never>, 'watch'>;
   t: Timeline;
   readonly topic: string | undefined;
+  /** The model the agent says it runs on. */
+  readonly model: string | undefined;
   readonly spiking: boolean;
   /** It makes a first version to play with. */
   readonly playing: boolean;

@@ -21,6 +21,7 @@ const api: Api = {
   nearby: () => ipcRenderer.invoke('nearby'),
   agents: () => ipcRenderer.invoke('agents'),
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),
+  usePart: (id, job, model) => ipcRenderer.invoke('use-part', id, job, model),
   useModel: (id, model) => ipcRenderer.invoke('use-model', id, model),
   handOver: (id) => ipcRenderer.invoke('hand-over', id),
   holdAgent: (agent) => ipcRenderer.invoke('hold-agent', agent),

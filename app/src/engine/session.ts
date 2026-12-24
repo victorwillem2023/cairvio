@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'no
 import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Changes, Choice, Doing, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import type { Agent, BuildJob, Changes, Choice, Doing, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import { Builders } from './builders';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
@@ -237,11 +238,13 @@ export class Session {
   private readonly heeds: Heeds;
   private readonly offers: Offers;
   private readonly handover: Handover;
+  private readonly builders: Builders;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
     const desk = this.desk();
     this.work = new Work(desk);
     this.vows = new Vows(desk, this.work);
+    this.builders = new Builders(desk, this.work);
     this.looks = new Looks(desk, this.work, this.vows);
     this.runs = new Runs(desk, this.work, this.vows);
     this.heeds = new Heeds(desk, this.work);
@@ -269,6 +272,7 @@ export class Session {
       get info() { return s.info; },
       get tools() { return s.tools; },
       get topic() { return s.topic; },
+      get model() { return s.model; },
       get spiking() { return s.spiking; },
       get playing() { return s.playing; },
       get question() { return s.question; },
@@ -351,13 +355,13 @@ export class Session {
   /** What is being written, without the short answer that only judges a picture. */
   private get live() { return lookingAt(this.t) && judging(this.t.live) ? '' : this.t.live; }
   view(): SessionView {
-    const { spike, ...info } = this.info;
+    const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
       ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
-      ...(this.model ? { model: this.model } : {}), ...(this.account ? { account: this.account } : {}),
+      ...(this.model ? { model: this.model } : {}), ...(builds.length ? { builds } : {}), ...(this.account ? { account: this.account } : {}),
       ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
       ...(this.handover.wasShown ? { wasShown: true as const } : {}), ...(this.looks.other ? { other: this.looks.other } : {}), ...(this.handover.verdict ? { verdict: this.handover.verdict } : {}), ...(this.runs.tests.length ? { trying: { tests: this.runs.tests, ...(this.runs.tryNow ? { now: this.runs.tryNow } : {}) } } : {}),
       ...(this.vows.promised ? { promised: this.vows.promised } : {}), ...(this.runs.replayed ? { replayed: this.runs.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
@@ -391,6 +395,7 @@ export class Session {
     const { loose, ran } = this.info;
     await this.readBack();
     this.keepLoose({ loose, ran });
+    void this.builders.read();
     // whether a push leaves newer work behind is known only now
     this.offerLate();
     this.touch();
@@ -1073,6 +1078,13 @@ export class Session {
     this.touch();
   }
 
+  /** Another model for a part of this card, from the next helper on. */
+  usePart(job: BuildJob, value?: string) { this.builders.give(job, value); this.renewed(); }
+  /** The person's list changed. */
+  async relist() { await this.builders.read(); this.renewed(); }
+  /** A program with nothing to do opens again at the next words, with the helpers as they are now. */
+  private renewed() { if (this.run && this.builders.stale && !this.serving.length) this.sleep(); }
+
   /** Goes on with another model from the next step; without one, with what the agent takes itself. */
   async useModel(value?: string) {
     if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
@@ -1097,12 +1109,13 @@ export class Session {
       await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
-      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false]);
+      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false, this.builders.read()]);
+      const agents = this.builders.agents();
       if (this.run !== run) return;
       this.offers.game = game === true;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.offers.briefs;
-      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.query = this.tools.query({
@@ -1122,7 +1135,8 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }], Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
+          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => (this.run === run && h.hook_event_name === 'PreToolUse' ? this.builders.before(h) : {})] }], Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
+          ...(Object.keys(agents).length ? { agents } : {}),
           ...(run.mine.toolbox ? { env: patient(this.tools.env ?? process.env) } : this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
@@ -1267,6 +1281,7 @@ export class Session {
           for (const b of results) { const path = b.type === 'tool_result' && !b.is_error && before !== this.t ? paths.get(b.tool_use_id) : ''; if (path) this.ownShot = Math.max(this.ownShot, statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0); }
           if (began.length) this.tools.worked?.(this.info, Math.min(...began));
           this.offers.takeBrief();
+          this.builders.checked(before);
           void this.handover.prove(before);
           this.enough();
           void this.look();

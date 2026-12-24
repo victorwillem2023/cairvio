@@ -339,7 +339,8 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
 }
 
 export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
-  const helper = m.parent_tool_use_id;
+  const helper = m.parent_tool_use_id, runs = helper && m.type === 'assistant' ? (m.message as { model?: unknown }).model : undefined;
+  if (typeof runs === 'string' && !runs.startsWith('<')) t = patch(t, helper!, (s) => (s.model === runs ? s : { ...s, model: runs }));
   for (const b of blocksOf(m.message)) {
     if (m.type === 'assistant') {
       if (b.type === 'text' && !helper && String(b.text ?? '').trim()) {

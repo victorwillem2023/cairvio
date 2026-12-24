@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { stepTo } from './keys';
 
@@ -21,6 +21,8 @@ export interface Item {
   waits?: boolean;
   /** Something to do, not something to choose. */
   act?: boolean;
+  /** It leads to more in the same menu, or back, so the menu stays. */
+  into?: boolean;
 }
 
 interface Props {
@@ -33,10 +35,11 @@ interface Props {
   children?: ReactNode;
   /** With this the list has a field to search in. */
   find?: string | undefined;
+  onClosed?: () => void;
 }
 
 /** A menu in the window's own look, instead of the list of the system. It lies above everything, so nothing cuts it off. */
-export function Menu({ label, items, value, onPick, className = '', children, find }: Props) {
+export function Menu({ label, items, value, onPick, className = '', children, find, onClosed }: Props) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const [words, setWords] = useState('');
@@ -44,7 +47,14 @@ export function Menu({ label, items, value, onPick, className = '', children, fi
   const asked = words.trim().toLowerCase();
   const seen = asked ? items.filter((i) => i.act || i.label.toLowerCase().includes(asked)) : items;
   const rows = () => [...(list.current?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])];
-  const pick = (v: string) => { list.current?.hidePopover(); if (v !== value) onPick(v); };
+  const into = useRef(false);
+  const pick = (v: string) => {
+    if (items.some((i) => i.into && i.value === v)) { into.current = true; onPick(v); return; }
+    list.current?.hidePopover();
+    if (v !== value) onPick(v);
+  };
+  // what was pressed is gone, so the keys go on at the first of the new ones
+  useEffect(() => { if (into.current) { into.current = false; rows()[0]?.focus(); } });
   const key = (e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLInputElement;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -64,7 +74,7 @@ export function Menu({ label, items, value, onPick, className = '', children, fi
       </button>
       <div id={id} ref={list} className="menu" popover="auto" role="menu" aria-label={label} onKeyDown={key}
         onToggle={(e) => {
-          if (e.newState !== 'open') { setWords(''); return; }
+          if (e.newState !== 'open') { setWords(''); onClosed?.(); return; }
           const field = list.current?.querySelector('input');
           (field ?? rows().find((b) => b.ariaChecked === 'true') ?? rows()[0])?.focus();
         }}>

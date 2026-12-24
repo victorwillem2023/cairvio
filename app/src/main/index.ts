@@ -132,7 +132,7 @@ import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import type { FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
+import type { BuildJob, FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
@@ -328,6 +328,7 @@ const tools: Tools = {
   asks: () => store.asks,
   held: (file) => atop.held(file),
   listed: () => demo || hasOwnList(rolesFile),
+  who: (project) => (demo ? Promise.resolve(practiceAnswers.who) : who(project, program)),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes, talks: join(app.getPath('userData'), 'talks'),
@@ -721,6 +722,7 @@ handle('hold-agent', async (which: Agent) => {
   return agents();
 });
 handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
+handle('use-part', (id: string, job: BuildJob, model: string | null) => { sessionOf(id).usePart(job, model === null ? undefined : String(model)); store.save(); });
 handle('hand-over', (id: string) => sessionOf(id).giveOver());
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
@@ -1326,6 +1328,8 @@ async function presets(project: string, said?: Plans, phase?: Phase): Promise<Re
   return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], unknown, advised: unknown.length ? null : advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
 }
 handle('settings-presets', presets);
+/** Work that is open goes on with the new list from its next helper on. */
+const relist = () => { for (const s of open.values()) void s.relist(); };
 handle('settings-preset', async (project: string, id: string, said?: Plans) => {
   const { list, plans } = await presets(project, said);
   const one = list.find((p) => p.id === id);
@@ -1336,6 +1340,7 @@ handle('settings-preset', async (project: string, id: string, said?: Plans) => {
     if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } }
   if (said) store.plans = plans;
   reviewers.forget();
+  relist();
   return demo ? practiceAnswers.who : who(project, program);
 });
 handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string } | null) => {
@@ -1349,6 +1354,7 @@ handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: str
   }
   giveSteps(rolesFile, { [step]: picked ? target(picked) : null }, sessionModel());
   reviewers.forget();
+  relist();
   return who(project, program);
 });
 handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));

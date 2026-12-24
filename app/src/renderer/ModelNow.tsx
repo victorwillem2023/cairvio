@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Agent, Agents, Model, SessionView, Who } from '../shared/types';
-import { modelName, NAMES, STEPS } from '../shared/agents';
+import type { Agent, Agents, BuildPart, Model, SessionView, Who } from '../shared/types';
+import { isBuild, modelName, NAMES, STEPS } from '../shared/agents';
 import { Icon } from './Icon';
 import { Menu, type Item } from './Menu';
 import { said } from './Studio';
@@ -8,10 +8,11 @@ import { said } from './Studio';
 const { cairvio } = window;
 /** What was read last, so the menu isn't empty while it is read again. */
 const read = new Map<string, Who[]>();
-const SETTINGS = 'settings', HAND = 'hand', PICK = 'use ';
+const SETTINGS = 'settings', HAND = 'hand', PICK = 'use ', PART = 'part', SET = 'set ';
+const nameOf = (job: Who['step']) => STEPS.find(([s]) => s === job)![1];
 
 /** Who is set for the steps, to look at here and to change in Settings. */
-function useSteps(project: string, uses: boolean): Item[] {
+function useSteps(project: string, uses: boolean, builds: BuildPart[] = []): Item[] {
   const [who, setWho] = useState(read.get(project) ?? []);
   useEffect(() => {
     if (!uses) return;
@@ -19,23 +20,32 @@ function useSteps(project: string, uses: boolean): Item[] {
     cairvio.settings.who(project).then((w) => { read.set(project, w); if (here) setWho(w); }, () => undefined);
     return () => { here = false; };
   }, [project, uses]);
-  return who.length ? STEPS.map(([step, name], i): Item => ({ value: `${SETTINGS} ${step}`, label: name, hint: who.find((w) => w.step === step)?.model ?? (step === 'review' ? 'The model that writes the code' : step === 'design' && who.some((w) => w.step === 'build') ? 'The same as for code' : 'The model of the session'), act: true, ...(i ? {} : { heading: 'Set for each step', apart: true }) })) : [{ value: SETTINGS, label: 'More in Settings', act: true, apart: true }];
+  return who.length ? STEPS.filter(([step]) => !builds.length || !isBuild(step)).map(([step, name], i): Item => ({ value: `${SETTINGS} ${step}`, label: name, hint: who.find((w) => w.step === step)?.model ?? (step === 'review' ? 'The model that writes the code' : step === 'design' && who.some((w) => w.step === 'build') ? 'The same as for code' : step === 'hard' ? 'Nobody takes over' : 'The model of the session'), act: true, ...(i ? {} : { heading: 'Set for each step', apart: true }) })) : [{ value: SETTINGS, label: 'More in Settings', act: true, apart: true }];
 }
 const listOf = (all: Model[] = []): Item[] => all.filter((m) => m.value !== 'default').map((m) => ({ value: PICK + m.value, label: m.name, hint: m.about }));
 
 /** The model at work in a session. What is picked here is for this session only. */
 export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView; uses: boolean; onSettings: () => void; onWhy: (why: string) => void }) {
-  const steps = useSteps(view.project, uses);
+  const builds = (uses && view.builds) || [], steps = useSteps(view.project, uses, builds);
+  const [at, setAt] = useState<BuildPart['job'] | null>(null), part = builds.find((b) => b.job === at);
   const { full } = NAMES[view.agent ?? 'claude'];
   const list = listOf(view.models), wants = view.models?.find((m) => m.value === view.wants);
   const now = wants?.name ?? (view.model ? view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === view.model)?.name ?? modelName(view.model) : full);
-  const items: Item[] = [
-    { value: PICK, label: `What ${full} takes itself`, heading: 'For this session' }, ...list,
+  const items: Item[] = part ? [
+    { value: PART, label: 'Back', mark: <Icon name="back" size={14} />, act: true, into: true },
+    { value: SET, label: 'As in Settings', hint: part.listed ?? 'Nobody', heading: `${nameOf(part.job)}, for this card only`, apart: true },
+    ...listOf(view.models).map((it) => ({ ...it, value: SET + it.value.slice(PICK.length) })),
+  ] : [
+    { value: PICK, label: `What ${full} takes itself`, heading: 'This chat' }, ...list,
+    ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: 'Who builds this card', apart: true }) })),
     ...(view.hands ? [{ value: HAND, label: `Let ${NAMES[view.hands].short} go on with this`, act: true, apart: true }] : []), ...steps,
   ];
+  const mine = part?.own && view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === part.id)?.value;
   const go = (run: Promise<unknown>) => { onWhy(''); run.catch((e: unknown) => onWhy(said(e))); };
   return (
-    <Menu label="Model" items={items} value={PICK + (wants?.value ?? '')} className="quiet how model" onPick={(v) => {
+    <Menu label="Model" items={items} value={part ? SET + (mine ?? (part.own ? ' ' : '')) : PICK + (wants?.value ?? '')} className="quiet how model" onClosed={() => setAt(null)} onPick={(v) => {
+      if (v.startsWith(PART)) { setAt((v.slice(PART.length + 1) || null) as typeof at); return; }
+      if (part) { go(cairvio.usePart(view.id, part.job, v.slice(SET.length) || null)); return; }
       if (v.startsWith(SETTINGS)) onSettings(); else if (v === HAND) go(cairvio.handOver(view.id)); else go(cairvio.useModel(view.id, v.slice(PICK.length) || null));
     }}><span className="name">{now}</span><Icon name="down" size={14} /></Menu>
   );

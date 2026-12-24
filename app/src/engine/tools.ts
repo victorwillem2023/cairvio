@@ -1,5 +1,5 @@
 import type { Options, Query, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Effect, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded } from '../shared/types';
+import type { Agent, Around, Changes, Effect, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded, Who } from '../shared/types';
 import type { Fact } from './reader';
 import type { Watched } from './guards';
 import type { Pair } from './replay';
@@ -106,6 +106,8 @@ export interface Tools<S> {
   env?: Record<string, string | undefined>;
   /** Whether the agent asks before each step. Otherwise it goes on by itself, and a check of the agent's own holds what looks dangerous. */
   asks?: () => boolean;
+  /** The person's list of who does what. */
+  who?: (project: string) => Promise<Who[]>;
   /** The models this agent offered last. */
   models?: { list: () => Model[]; keep: (all: Model[]) => void };
   now?: () => number;

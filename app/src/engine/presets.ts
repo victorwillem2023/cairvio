@@ -27,12 +27,12 @@ export function presetsFor(plans: Plans, can: Pickable[], isLocal: (m: Pickable)
   if (main) {
     const { strong, mid, small } = main;
     out.push(
-      { id: 'best', name: 'Best work', about: 'The strongest model plans and builds everything. It uses the most of your plan.', steps: list({ plan: strong, design: strong, build: strong, review: other?.strong ?? strong, small }) },
-      { id: 'balanced', name: 'Balanced', about: 'The strongest model plans and does the creative work, and a faster one writes the code.', steps: list({ plan: strong, design: strong, build: mid, review: other?.strong ?? strong, small }) },
-      { id: 'saving', name: 'Makes your plan last', about: other ? 'Everyday models plan and write the code, spread over your plans. The strongest does the creative work and reviews.' : 'An everyday model plans and writes the code. The strongest does the creative work and reviews.', steps: list({ plan: mid, design: strong, build: other?.mid ?? mid, review: strong, small }) },
+      { id: 'best', name: 'Best work', about: 'The strongest model plans and builds everything. It uses the most of your plan.', steps: list({ plan: strong, design: strong, hard: strong, build: strong, review: other?.strong ?? strong, small }) },
+      { id: 'balanced', name: 'Balanced', about: 'The strongest model plans and does the creative work, and a faster one writes the code.', steps: list({ plan: strong, design: strong, hard: strong, build: mid, review: other?.strong ?? strong, small }) },
+      { id: 'saving', name: 'Makes your plan last', about: other ? 'Everyday models plan and write the code, spread over your plans. The strongest does the creative and the harder work, and reviews.' : 'An everyday model plans and writes the code. The strongest does the creative and the harder work, and reviews.', steps: list({ plan: mid, design: strong, hard: strong, build: other?.mid ?? mid, review: strong, small }) },
     );
   }
-  if (own) out.push({ id: 'local', name: 'Writes code on this computer', about: main ? 'Your own model writes the code and does the small jobs. Your plan is only used to plan, for creative work and to review.' : 'Your own model does everything, so nothing goes to a service.', steps: list({ plan: main?.strong ?? own, design: main?.strong ?? own, build: own, review: main?.strong ?? own, small: own }) });
+  if (own) out.push({ id: 'local', name: 'Writes code on this computer', about: main ? 'Your own model writes the code and does the small jobs. Your plan is only used to plan, for creative and harder work, and to review.' : 'Your own model does everything, so nothing goes to a service.', steps: list({ plan: main?.strong ?? own, design: main?.strong ?? own, hard: main?.strong ?? own, build: own, review: main?.strong ?? own, small: own }) });
   return out;
 }
 

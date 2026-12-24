@@ -1,0 +1,148 @@
+import type { PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, test } from 'vitest';
+import { Builders, HELPER } from '../src/engine/builders';
+import type { Desk } from '../src/engine/desk';
+import { empty, type Timeline } from '../src/engine/timeline';
+import { Work } from '../src/engine/work';
+import type { Item, SessionInfo, Who } from '../src/shared/types';
+
+const OPUS = 'claude-opus-5-6', SONNET = 'claude-sonnet-5-6', HAIKU = 'claude-haiku-5-5';
+const w = (step: Who['step'], id: string, agent = 'claude'): Who => ({ step, model: id, id, agent });
+const LIST = [w('build', SONNET), w('design', OPUS), w('hard', OPUS)];
+
+async function on(model: string | undefined, { plan = 'Do it.', who = LIST, first = '/work 1' }: { plan?: string; who?: Who[]; first?: string } = {}) {
+  const info = { id: 's', project: '/p', title: 'T', state: 'working', stages: [], updated: 0 } as SessionInfo;
+  const items = [{ id: 'y1', kind: 'you', text: first }, { id: 'p', kind: 'plan', state: 'approved', text: plan }] as unknown as Item[];
+  const desk = {
+    info, topic: 'x', spiking: false, model, t: { ...empty(), items } as Timeline, touch: () => {},
+    tools: { who: async () => who, models: { list: () => [{ value: 'default', name: 'D', about: '', full: OPUS }, { value: 'haiku', name: 'Haiku', about: '', full: `${HAIKU}-20261001` }], keep: () => {} } },
+  };
+  const b = new Builders(desk as unknown as Desk, new Work(desk));
+  await b.read();
+  const agents = b.agents();
+  const edit = (from?: string, file = '/p-x/src/a.ts') => {
+    const out = b.before({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file }, cwd: '/p', ...(from ? { agent_id: 'a', agent_type: from } : {}) } as PreToolUseHookInput);
+    return ('hookSpecificOutput' in out && (out.hookSpecificOutput as { permissionDecisionReason?: string }).permissionDecisionReason) || 'fine';
+  };
+  const start = (input: object) => { const out = b.before({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: input, cwd: '/p' } as PreToolUseHookInput); return 'hookSpecificOutput' in out ? (out.hookSpecificOutput as { updatedInput?: object }).updatedInput : undefined; };
+  let n = 0;
+  const checks = (...red: string[]) => {
+    const before = desk.t;
+    desk.t = { ...desk.t, items: [...desk.t.items.filter((i) => i.kind !== 'checks'), { id: `c${n++}`, kind: 'checks', tries: 1, checks: (red.includes('unfinished') ? red : ['tests', 'types', 'signoff']).map((name) => ({ name, state: red.includes(name) ? 'failed' : 'ok' })) } as unknown as Item] };
+    b.checked(before);
+  };
+  const say = () => { desk.t = { ...desk.t, items: [...desk.t.items, { id: `y${n++}x`, kind: 'you', text: 'and this' } as unknown as Item] }; };
+  const commit = () => { const before = { ...desk.t, loose: true }; desk.t = { ...desk.t, loose: false, stages: ['plan', 'build', 'commit'] }; b.checked(before); };
+  return { b, info, desk, commit, agents, edit, start, checks, say };
+}
+
+describe('each part of a card runs on its own model', () => {
+  test('every helper has the model that is set, and none is made for another agent', async () => {
+    expect(Object.fromEntries(Object.entries((await on(OPUS)).agents).map(([k, a]) => [k, a.model]))).toEqual({ [HELPER.build]: SONNET, [HELPER.design]: OPUS, [HELPER.hard]: OPUS });
+    const other = await on(OPUS, { who: [w('build', 'gpt-5.5', 'codex'), w('design', OPUS)] });
+    expect(other.agents[HELPER.build]!.model).toBe('inherit');
+    expect(other.b.hint()).not.toContain(HELPER.build);
+    expect(other.edit()).toBe('fine');
+    expect(other.b.shown.map((p) => [p.job, p.by])).toEqual([['build', 'codex'], ['design', undefined]]);
+    expect((await on(OPUS, { who: [] })).b.hint()).toBe('');
+  });
+
+  test('the chat makes a few small changes itself, and the rest goes to the helper', async () => {
+    const { edit, say } = await on(OPUS);
+    expect([edit(), edit(), edit()]).toEqual(['fine', 'fine', 'fine']);
+    expect(edit()).toContain(HELPER.build);
+    expect(edit('general-purpose')).toContain('Stop here');
+    expect(edit(HELPER.build)).toBe('fine');
+    expect([edit(undefined, '/p/docs/a.md'), edit(undefined, '/tmp/a.ts')]).toEqual(['fine', 'fine']);
+    say();
+    expect(edit()).toBe('fine');
+  });
+
+  test('a chat on the right model for the work builds it itself', async () => {
+    const many = async (model: string | undefined, plan: string, first?: string) => { const { edit } = await on(model, { plan, ...(first ? { first } : {}) }); return Array.from({ length: 5 }, () => edit()).at(-1)!; };
+    expect(await many(SONNET, 'Kind of work: code')).toBe('fine');
+    expect(await many(`${OPUS}[1m]`, '**Kind of work:** creative, the new title screen')).toBe('fine');
+    expect(await many(SONNET, 'Kind of work: creative')).toContain(HELPER.design);
+    expect(await many(OPUS, 'Kind of work: both. The list is code, the picture is creative.')).toContain(HELPER.build);
+    expect(await many(SONNET, 'A new look.', '/ui 4')).toContain(HELPER.design);
+    expect(await many(undefined, 'Kind of work: code')).toBe('fine');
+  });
+
+  test('after two failed tries the stronger model takes over, until the checks pass', async () => {
+    const { edit, checks, info } = await on(SONNET);
+    checks('tests'); // it was red already
+    expect(info.failed).toEqual({ names: ['tests'], by: {} });
+    edit(); checks('tests', 'signoff');
+    expect(info.failed).toEqual({ names: ['tests'], by: { code: 1 } });
+    checks('tests'); // nothing was changed for it
+    expect(info.failed?.by).toEqual({ code: 1 });
+    expect(edit(HELPER.build)).toBe('fine'); checks('tests');
+    expect(edit(HELPER.build)).toContain(HELPER.hard);
+    expect(edit()).toContain(HELPER.hard);
+    expect(edit(HELPER.hard)).toBe('fine');
+    checks();
+    expect(info.failed).toBeUndefined();
+    expect(edit(HELPER.build)).toBe('fine');
+  });
+
+  test('another check that fails is a first try, and without a stronger model nobody is stopped', async () => {
+    const a = await on(SONNET);
+    a.edit(); a.checks('tests'); a.edit(); a.checks('types');
+    expect(a.info.failed).toEqual({ names: ['types'], by: { code: 1 } });
+    const b = await on(SONNET, { who: [w('build', SONNET)] });
+    b.edit(); b.checks('tests'); b.edit(); b.checks('tests');
+    expect(b.edit()).toBe('fine');
+  });
+
+  test('a model for one card counts at once, and the list stays', async () => {
+    const { b, info, start } = await on(OPUS);
+    expect(start({ subagent_type: HELPER.build, prompt: 'x', model: 'opus' })).toEqual({ subagent_type: HELPER.build, prompt: 'x' });
+    b.give('build', 'haiku');
+    expect(info.parts).toEqual({ build: `${HAIKU}-20261001` });
+    expect(start({ subagent_type: HELPER.build, prompt: 'x' })).toEqual({ subagent_type: HELPER.build, prompt: 'x', model: 'haiku' });
+    expect(b.shown[0]).toMatchObject({ job: 'build', id: `${HAIKU}-20261001`, own: true, listed: SONNET });
+    b.give('build', 'no such model');
+    expect(info.parts).toEqual({ build: `${HAIKU}-20261001` });
+    b.give('build');
+    expect(info.parts).toBeUndefined();
+    expect(start({ subagent_type: 'Explore', model: 'haiku' })).toBeUndefined();
+  });
+
+  test('nobody is held back for a helper that can’t be started', async () => {
+    const late = await on(SONNET, { who: [] });
+    late.desk.tools.who = async () => LIST; // picked while the program ran without helpers
+    await late.b.read();
+    expect(late.b.stale).toBe(true);
+    late.edit(); late.checks('tests'); late.edit(); late.checks('tests');
+    expect(Array.from({ length: 5 }, () => late.edit()).at(-1)).toBe('fine');
+    // one that was only not picked yet can be started after all
+    const { b, desk, edit, checks, start } = await on(SONNET, { who: [w('build', SONNET)] });
+    desk.tools.who = async () => LIST;
+    await b.read();
+    edit(); checks('tests'); edit(); checks('tests');
+    expect(edit()).toContain(HELPER.hard);
+    expect(start({ subagent_type: HELPER.hard })).toEqual({ subagent_type: HELPER.hard, model: 'opus' });
+  });
+
+  test('tries are counted for who made them, and a commit ends them', async () => {
+    const { edit, checks, info, desk, commit } = await on(SONNET, { plan: 'Kind of work: both' });
+    edit(HELPER.build); checks('tests'); edit(HELPER.design); checks('tests');
+    expect(info.failed?.by).toEqual({ code: 1, creative: 1 });
+    expect(edit(HELPER.build)).toBe('fine');
+    desk.t = { ...desk.t, fails: { 'check tests': { what: 'Tests', times: 2 } } };
+    checks('unfinished');
+    checks('tests');
+    expect(info.failed?.by.code).toBe(2);
+    expect(desk.t.fails).toEqual({}); // the stronger one isn't stopped for the tries before it
+    commit();
+    expect(info.failed).toBeUndefined();
+  });
+
+  test('another agent hears nothing about these helpers', async () => {
+    const { b, info } = await on(OPUS);
+    info.agent = 'codex';
+    expect([b.agents(), b.hint(), b.shown]).toEqual([{}, '', []]);
+    b.give('build', 'haiku');
+    expect(info.parts).toBeUndefined();
+  });
+});

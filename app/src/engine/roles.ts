@@ -18,7 +18,8 @@ interface Doc extends Layer { models?: Record<string, Role>; profiles?: Record<s
 export const GROUPS: Record<Job, { tasks: string[]; stages: string[] }> = {
   plan: { tasks: ['spec', 'arch', 'work'], stages: [] },
   design: { tasks: ['ui'], stages: ['designBoard', 'browserIteration'] },
-  build: { tasks: ['build', 'debug'], stages: ['complexBuild', 'repair', 'escalation'] },
+  build: { tasks: ['build', 'debug'], stages: ['repair', 'escalation'] },
+  hard: { tasks: [], stages: ['complexBuild'] },
   review: { tasks: ['review'], stages: ['independentReview'] },
   small: { tasks: ['next', 'idea', 'docs', 'check', 'lesson', 'plugin', 'tidy'], stages: [] },
 };
@@ -108,9 +109,9 @@ export function ownSetups(file: string): ReadyList[] {
     const doc = read(file);
     for (const name of Object.keys(doc.profiles ?? {})) if (name !== doc.defaultProfile) found.set(name, effectiveConfig(routing(doc), name) as Doc);
   } catch { /* a list that isn't right can't be offered */ }
-  return [...found].filter(([, own]) => own && typeof own === 'object').map(([name, { models = {}, assignments = {} }]) => ({
+  return [...found].filter(([, own]) => own && typeof own === 'object').map(([name, { models = {}, assignments = {}, overrides = {} }]) => ({
     id: `own ${name}`, name, about: 'A list you had before', own: true as const,
-    steps: (Object.keys(GROUPS) as Job[]).flatMap((step) => { const r = GROUPS[step].tasks.map((t) => models[assignments[t] ?? '']).find(Boolean), agent = r && (agentOf(r) as Agent | undefined); return r && agent ? [{ step, agent, id: refOf(r), name: named(r.model) }] : []; }),
+    steps: (Object.keys(GROUPS) as Job[]).flatMap((step) => { const r = [...GROUPS[step].tasks.map((t) => assignments[t]), ...(GROUPS[step].tasks.length ? [] : GROUPS[step].stages.map((s) => overrides[s]))].map((role) => models[role ?? '']).find(Boolean), agent = r && (agentOf(r) as Agent | undefined); return r && agent ? [{ step, agent, id: refOf(r), name: named(r.model) }] : []; }),
   }));
 }
 /** Puts such a list back, just as it was. */
@@ -155,7 +156,7 @@ export function giveSteps(file: string, picks: Partial<Record<Job, Target | null
     if (!to && step === 'build') throw Error('Pick a model for it: Cairvio wants to know who builds.');
     const role = to && roleFor(to, step);
     for (const t of tasks) if (role) assignments[t] = role; else delete assignments[t];
-    for (const s of stages) if (role && overrides[s]) overrides[s] = role; else delete overrides[s];
+    for (const s of stages) if (role && (overrides[s] || !tasks.length)) overrides[s] = role; else delete overrides[s];
   }
   save(file, doc);
 }

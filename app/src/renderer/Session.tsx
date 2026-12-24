@@ -3,7 +3,7 @@ import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, 
 import { LOOKED, summary } from '../engine/steps';
 import { usedIn } from '../shared/using';
 import { Tried } from './Tried';
-import { NAMES } from '../shared/agents';
+import { modelName, NAMES } from '../shared/agents';
 import { ModelNow } from './ModelNow';
 import { Ask } from './Ask';
 import { Composer, hasUnsent } from './Composer';
@@ -292,7 +292,7 @@ function StepRow({ session, step }: { session: string; step: Step }) {
   const used = step.kind === 'app' ? usedIn(step.output) : null;
   const more = step.detail || step.output || step.patch;
   const line = (
-    <><Icon name={step.kind} size={14} /><span className="name">{step.label}{step.inner ? <span className="soft"> · {step.inner} steps</span> : null}{step.said && <span className="soft"> · {SAID[step.said]}</span>}</span>
+    <><Icon name={step.kind} size={14} /><span className="name">{step.label}{step.model && <span className="soft"> · {modelName(step.model)}</span>}{step.inner ? <span className="soft"> · {step.inner} steps</span> : null}{step.said && <span className="soft"> · {SAID[step.said]}</span>}</span>
       {step.state === 'busy' ? <span className="spin" /> : step.said === 'no' ? null : step.state === 'failed' ? <span className="red">Didn’t work</span> : <span className="green"><Icon name="ok" size={13} /></span>}</>
   );
   return <li>{more ? <details onToggle={(e) => setOpen(e.currentTarget.open)}><summary>{line}</summary>{used ? open && <Tried session={session} which={used} /> : step.patch ? <Diff patch={step.patch} /> : <pre>{[step.detail, step.output].filter(Boolean).join('\n\n')}</pre>}</details> : <div>{line}</div>}</li>;

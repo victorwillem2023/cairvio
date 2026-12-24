@@ -138,7 +138,7 @@ test('answers become a picture, from the real lines', () => {
 
 test('who does what comes from the person’s own models', () => {
   const routes = [{ task: 'work', stage: null, model: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { task: 'build', stage: 'complexBuild', model: 'x' }, { task: 'build', stage: null, model: 'openai/gpt-5.5', agent: 'codex', effort: 'providerDefault' }];
-  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex', also: ['X'] }]);
+  expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex' }, { step: 'hard', model: 'X', id: 'x' }]);
   expect(readWho(JSON.stringify({ profiles: [{ default: true, routes: [{ task: 'build', stage: null, model: 'm', effort: 'high' }, { task: 'build', stage: 'repair', model: 'm', effort: 'low' }] }] }))[0]!.also).toEqual(['M on another effort']);
   // a model that can't be used is not the same as none picked
   expect(readWho(JSON.stringify({ profiles: [{ default: true, routes: [{ task: 'ui', stage: null, error: 'No available model for own (profile legacy)' }, { task: 'build', stage: null, model: 'm' }] }] })).map((w) => [w.step, w.off])).toEqual([['design', true], ['build', undefined]]);
@@ -252,7 +252,12 @@ describe('who does what', () => {
     const f = own(base());
     giveStep(f, 'build', sonnet, null);
     expect(doc(f)).toEqual({ ...base(), models: { ...base().models, 'claude-sonnet-5-6': { model: 'claude-sonnet-5-6', agent: 'claude', effort: 'providerDefault' } },
-      assignments: { ...base().assignments, build: 'claude-sonnet-5-6', debug: 'claude-sonnet-5-6' }, overrides: { complexBuild: 'claude-sonnet-5-6', repair: 'claude-sonnet-5-6', independentReview: 'neon' } });
+      assignments: { ...base().assignments, build: 'claude-sonnet-5-6', debug: 'claude-sonnet-5-6' }, overrides: { complexBuild: base().overrides.complexBuild, repair: 'claude-sonnet-5-6', independentReview: 'neon' } });
+    // harder work is a choice of its own, and nobody does it when it is taken away
+    giveStep(f, 'hard', opus, null);
+    expect(doc(f).overrides).toMatchObject({ complexBuild: 'opus', repair: 'claude-sonnet-5-6' });
+    giveStep(f, 'hard', null, null);
+    expect(doc(f).overrides).not.toHaveProperty('complexBuild');
     giveStep(f, 'review', gpt, null);
     expect(doc(f)).toMatchObject({ assignments: { review: 'gpt-5-5' }, overrides: { independentReview: 'gpt-5-5' }, models: { 'gpt-5-5': { agent: 'codex' } } });
     giveStep(f, 'plan', null, null);
@@ -385,7 +390,7 @@ describe('who does what', () => {
     const of = (l: ReturnType<typeof presetsFor>, id: string) => Object.fromEntries(l.find((p) => p.id === id)!.steps.map((s) => [s.step, s.id]));
     const both = presetsFor({ claude: 'normal', codex: 'normal' }, can, local);
     expect(both.map((p) => p.id)).toEqual(['best', 'balanced', 'saving']);
-    expect(of(both, 'balanced')).toEqual({ plan: 'claude-opus-5-6', design: 'claude-opus-5-6', build: 'claude-sonnet-5-6', review: 'gpt-5.5', small: 'claude-haiku-5-5' });
+    expect(of(both, 'balanced')).toEqual({ plan: 'claude-opus-5-6', design: 'claude-opus-5-6', hard: 'claude-opus-5-6', build: 'claude-sonnet-5-6', review: 'gpt-5.5', small: 'claude-haiku-5-5' });
     expect(of(presetsFor({ claude: 'normal', codex: 'large' }, can, local), 'best').plan).toBe('gpt-5.5');
     expect(of(presetsFor({ claude: 'normal', local: 'normal' }, can, local), 'local')).toMatchObject({ plan: 'claude-opus-5-6', build: 'basalt/qwen4' });
     // creative work stays with the strongest, also where the code goes to a lighter one

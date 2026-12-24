@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { saidBefore } from '../shared/story';
@@ -11,6 +11,7 @@ import { besideIn } from './engine';
 import { git } from './changes';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
+import { saveFile } from './save';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
@@ -490,9 +491,7 @@ export class Starts {
   private set(id: string, more: Partial<Start>) { this.put(id, { ...this.get(id), ...more }); }
   private put(id: string, next: Start) { this.all = this.all.map((s) => (s.id === id ? next : s)); this.save(); }
   private save() {
-    mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(`${this.file}.next`, JSON.stringify(this.all, null, 2));
-    renameSync(`${this.file}.next`, this.file);
+    saveFile(this.file, JSON.stringify(this.all, null, 2));
     this.tools.changed(this.all);
   }
 }

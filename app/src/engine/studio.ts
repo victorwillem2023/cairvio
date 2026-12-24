@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Asked, Drawing, Note, OwnKind, Round, Shape, Version } from '../shared/types';
@@ -9,6 +9,7 @@ import type { Like } from '../shared/types';
 import { keepLast, TIDY } from '../shared/kinds';
 import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
+import { saveFile } from './save';
 
 const ID = /^[\da-f-]{36}$/;
 /** Why no scene can be drawn here at all, so an agent has no use for going on. */
@@ -281,9 +282,6 @@ export class Studio {
     this.changed(next);
   }
   private write(id: string, name: string, text: string) {
-    const file = join(this.folder, id, name);
-    mkdirSync(join(this.folder, id), { recursive: true });
-    writeFileSync(`${file}.next`, text);
-    renameSync(`${file}.next`, file);
+    saveFile(join(this.folder, id, name), text);
   }
 }

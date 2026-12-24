@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { shelfOf } from '../../../src/parts.mjs';
 import { makeHow } from '../engine/parts';
 import { HOW_REWRITE, withShelf, withWanted } from '../engine/pointed';
@@ -7,6 +7,7 @@ import type { Session, Tools } from '../engine/session';
 import { alikeName, isThere, type Known, kindOf, MAKE_PART, MAKE_PLUGIN, QUIET, readKnown, REWRITE, takeWanted, wantedHint } from '../engine/wanted';
 import type { OwnKind, Wanted } from '../shared/types';
 import { folderNameOf } from '../shared/wanted';
+import { saveFile } from '../engine/save';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 const MOST_KINDS = 12;
@@ -26,9 +27,7 @@ export class WantedShelf {
   /** To look only: a file that can't be read now never stops the work. */
   private look(): Known { try { return this.get(); } catch { return { kinds: [], quiet: {} }; } }
   private keep(k: Known) {
-    mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(`${this.file}.next`, JSON.stringify(k, null, 2));
-    renameSync(`${this.file}.next`, this.file);
+    saveFile(this.file, JSON.stringify(k, null, 2));
   }
   get kinds(): OwnKind[] { return this.look().kinds; }
   add(kind: OwnKind) {

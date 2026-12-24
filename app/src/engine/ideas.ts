@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Actor, Challenge, CodeAt, Decision, Idea, Ideas, IdeaStep, Option, Way } from '../shared/types';
 import { git } from './changes';
 import { movedSince } from './docs';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { saveFile } from './save';
 
 /** Said when the person wants a choice made in another way. The choice and the other way stand in a file: an agent wrote them. */
 export const CHANGE = '/work I want one choice in my app made in another way. Make a plan for it first, change nothing else, and write the new choice with its reason in docs/decisions.';
@@ -130,10 +131,7 @@ export class IdeaShelf {
     } catch { return null; }
   }
   keep(project: string, at: number, ideas: Idea[]) {
-    mkdirSync(this.folder, { recursive: true });
-    const file = this.file(project);
-    writeFileSync(`${file}.next`, JSON.stringify({ at, ideas }));
-    renameSync(`${file}.next`, file);
+    saveFile(this.file(project), JSON.stringify({ at, ideas }));
   }
 }
 

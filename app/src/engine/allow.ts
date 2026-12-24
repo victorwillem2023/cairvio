@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { audienceOf } from '../../../payload/workflow/tools/lib/audience.mjs';
 import { matchesAny } from '../../../payload/workflow/tools/lib/glob.mjs';
 import { rewriteJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
@@ -15,6 +15,7 @@ import type { Asked } from './grow';
 import { mayUse, momentOf, type Entry, type Moment } from './reach';
 import { blocked } from './settings';
 import { isApp } from './shape';
+import { saveFile } from './save';
 
 /**
  * What an app may do: which services and data it uses, the limits it stays under and the exceptions that were accepted. All of it
@@ -36,10 +37,7 @@ export class AllowShelf {
   private file(project: string) { return join(this.folder, `${stampOf(project)}.json`); }
   get(project: string): Kept { return object(read(this.file(project))) as Kept; }
   keep(project: string, more: Kept) {
-    mkdirSync(this.folder, { recursive: true });
-    const file = this.file(project);
-    writeFileSync(`${file}.next`, JSON.stringify({ ...this.get(project), ...more }));
-    renameSync(`${file}.next`, file);
+    saveFile(this.file(project), JSON.stringify({ ...this.get(project), ...more }));
   }
 }
 
@@ -206,9 +204,7 @@ export function unusedNow(said: string | undefined, known: number | undefined): 
 /** One file of the project, written and committed alone. When git doesn't take it, it is as it was. */
 async function saveOne(project: string, file: string, before: string | null, text: string, message: string) {
   const path = join(project, file);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.next`, text);
-  renameSync(`${path}.next`, path);
+  saveFile(path, text);
   await commitOne(project, file, before, message);
 }
 async function commitOne(project: string, file: string, before: string | null, message: string) {

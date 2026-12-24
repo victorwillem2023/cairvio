@@ -53,12 +53,12 @@ it('goes on when the list stays held, and writes it once it is free or when the 
   try {
     const file = place(), store = new Store(file), kept = () => (JSON.parse(readFileSync(file, 'utf8')) as { newIn: string }).newIn;
     store.newIn = 'one';
-    held.times = 12;
+    held.times = 6;
     expect(() => { store.newIn = 'two'; }).not.toThrow();
     expect(kept()).toBe('one');
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(2000);
     expect(kept()).toBe('one');
-    vi.advanceTimersByTime(1000);
+    vi.advanceTimersByTime(2000);
     expect(kept()).toBe('two');
     held.times = 5;
     store.newIn = 'three';
@@ -68,4 +68,30 @@ it('goes on when the list stays held, and writes it once it is free or when the 
     held.times = 1; held.code = 'ENOSPC';
     expect(() => { store.newIn = 'four'; }).toThrow('held');
   } finally { vi.useRealTimers(); }
+});
+
+it('says that the list stays shut, tries less and less often, and says when it is saved', () => {
+  vi.useFakeTimers();
+  const wait = vi.spyOn(Atomics, 'wait').mockReturnValue('timed-out');
+  try {
+    const file = place(), heard: string[] = [], store = new Store(file, (f) => heard.push(f));
+    store.newIn = 'one';
+    held.times = 1e6;
+    store.newIn = 'two';
+    const stood = wait.mock.calls.length;
+    vi.advanceTimersByTime(14_000);
+    expect(heard).toEqual([]);
+    vi.advanceTimersByTime(5000);
+    store.newIn = 'three';
+    expect(heard).toEqual([file]);
+    const before = held.times;
+    vi.advanceTimersByTime(300_000);
+    expect(before - held.times).toBeLessThan(13);
+    // only the first time waits for the file, because the window stands still then
+    expect(wait.mock.calls.length).toBe(stood);
+    held.times = 0;
+    vi.advanceTimersByTime(30_000);
+    expect(heard).toEqual([file, '']);
+    expect([JSON.parse(readFileSync(file, 'utf8')), vi.getTimerCount()]).toMatchObject([{ newIn: 'three' }, 0]);
+  } finally { wait.mockRestore(); vi.useRealTimers(); }
 });

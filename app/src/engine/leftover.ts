@@ -30,8 +30,9 @@ export class Leftover {
     const read = JSON.parse(readKept(this.file) ?? '[]') as unknown;
     const list = (Array.isArray(read) ? read : []).filter((s): s is Started => [s?.pid, s?.owner, s?.from].every(Number.isInteger));
     if (!list.length) return;
-    const ours = stillOurs(list, await stopped([]));
-    if (ours.length) await stopped(ours);
+    const look = await stopped([]), ours = stillOurs(list, look);
+    // a look that failed says nothing about them, so the start after this one looks again
+    if (!look || (ours.length && !await stopped(ours))) { for (const s of list) this.now.set(s.pid, s); return; }
     this.write();
   }
 

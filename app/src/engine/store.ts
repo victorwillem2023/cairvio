@@ -11,6 +11,8 @@ import { held, readKept, saveFile } from './save';
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
+/** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
+const SAID = 15_000;
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -20,7 +22,8 @@ type Aside = { kind: string; weight: number; at?: number };
 export class Store {
   private data: Saved = { projects: [], sessions: [], pages: {}, aside: {}, agent: 'claude' };
 
-  constructor(private readonly file: string) {
+  /** `unsaved`: hears the file that stays shut, and nothing once it is written. */
+  constructor(private readonly file: string, private readonly unsaved: (file: string) => void = () => undefined) {
     const text = readKept(file);
     if (text === null) return;
     try {
@@ -117,14 +120,27 @@ export class Store {
   setAside(project: string, part: string, { kind, weight }: Aside) { this.data.aside[`${project}\n${part}`] = { kind, weight, at: Date.now() }; this.save(); }
 
   private later: ReturnType<typeof setTimeout> | undefined;
+  /** Since when the file is held, how long until the next try, and whether the person heard it. */
+  private shut: { since: number; wait: number; told: boolean } | undefined;
   /** What the person did stands here already. So a file that another program holds is written once it is free, and what they pressed goes on. */
   save() {
+    // the window stands still while it waits for the file, so that is done once and not at each try
+    try { saveFile(this.file, JSON.stringify(this.data, null, 2), this.shut ? 1 : undefined); } catch (e) {
+      if (!held(e)) throw e;
+      this.shut ??= { since: Date.now(), wait: 1000, told: false };
+      if (!this.shut.told && Date.now() - this.shut.since >= SAID) { this.shut.told = true; this.unsaved(this.file); }
+      this.later ??= setTimeout(() => {
+        this.later = undefined;
+        if (this.shut) this.shut.wait = Math.min(this.shut.wait * 2, 30_000);
+        try { this.save(); } catch { /* the next change says it */ }
+      }, this.shut.wait);
+      return;
+    }
     clearTimeout(this.later);
     this.later = undefined;
-    try { saveFile(this.file, JSON.stringify(this.data, null, 2)); } catch (e) {
-      if (!held(e)) throw e;
-      this.later = setTimeout(() => { try { this.save(); } catch { /* the next change says it */ } }, 1000);
-    }
+    const told = this.shut?.told;
+    this.shut = undefined;
+    if (told) this.unsaved('');
   }
   /** Before the program ends: what still waited to be written. */
   saveNow() { if (this.later) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.later); } }

@@ -2215,7 +2215,7 @@ function run(): Promise<void> {
     mkdirSync(notes, { recursive: true });
     scans.clear();
     gate?.clear();
-    store = new Store(join(app.getPath('userData'), 'cairvio.json'));
+    store = new Store(join(app.getPath('userData'), 'cairvio.json'), (file) => win?.webContents.send('unsaved', file));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       again,
       scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),

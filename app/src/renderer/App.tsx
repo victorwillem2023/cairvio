@@ -215,7 +215,8 @@ export function App() {
   };
   const asked = sessions.find((s) => s.id === stopping), gone = sessions.find((s) => s.id === shut && s.closed);
 
-  const [ownWhy, setOwnWhy] = useState('');
+  const [ownWhy, setOwnWhy] = useState(''), [unsaved, setUnsaved] = useState('');
+  useEffect(() => cairvio.onUnsaved(setUnsaved), []);
   // it belongs to the page it was pressed on
   useEffect(() => setOwnWhy(''), [openId]);
   // a button that didn't work never stays silent
@@ -279,6 +280,7 @@ export function App() {
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
+      {!ownWhy && unsaved && <p className="notice over" role="alert"><span>Cairvio can’t save your list of projects and sessions. Another program, or the folder protection of Windows, keeps this file shut: {unsaved}. Keep Cairvio open until that is over, or what is new in the list is lost.</span><button className="tool" aria-label="Close" onClick={() => setUnsaved('')}><Icon name="close" size={14} /></button></p>}
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       {bins}
       {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}

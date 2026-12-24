@@ -1759,6 +1759,8 @@ export interface Api {
   /** The text that is being written, and nothing else of the session. */
   onLiveText(cb: (now: { id: string; live: string }) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
+  /** Cairvio's own list can't be written for a while: the file that stays shut, or nothing once it is saved. */
+  onUnsaved(cb: (file: string) => void): () => void;
   /** The queue for this computer, over all projects. */
   turns: {
     now(): Promise<TurnNow[]>;

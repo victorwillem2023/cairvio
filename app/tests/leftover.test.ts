@@ -2,10 +2,12 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import * as family from '../src/engine/apk-family';
 import type { Proc } from '../src/engine/apk-family';
 import { Leftover, stillOurs } from '../src/engine/leftover';
 
+vi.mock('../src/engine/apk-family', async (real) => { const own = await real<typeof family>(); return { ...own, stopped: vi.fn(own.stopped) }; });
 const T = 1_000_000;
 const at = (pid: number, parent: number, born: number): Proc => ({ pid, parent, born });
 const mine = { pid: 50, owner: 9, from: T };
@@ -45,4 +47,14 @@ it.skipIf(process.platform === 'win32')('ends them at the next start, keeps othe
   expect(readFileSync(file, 'utf8')).toBe('[]');
   writeFileSync(file, '{ half');
   await expect(new Leftover(file).clear()).resolves.toBeUndefined();
+});
+
+it('remembers them when it couldn’t look, also after an app of this time ended', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'left-')), 'running.json');
+  writeFileSync(file, JSON.stringify([mine]));
+  vi.mocked(family.stopped).mockResolvedValueOnce(null);
+  const next = new Leftover(file);
+  await next.clear();
+  next.add(70, T)();
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([mine]);
 });

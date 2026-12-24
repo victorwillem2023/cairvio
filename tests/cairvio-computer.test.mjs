@@ -219,8 +219,22 @@ test('an agent whose shell stands outside git for a moment is heard and judged a
   if (process.platform !== 'win32') for (const name of ['odd\\', 'odd"', 'odd$x']) {
     const odd = join(dir, 'notes', name);
     mkdirSync(odd, { recursive: true });
-    for (const command of ['rm -rf ../../app/.claude', 'cd ../../app/.claude && rm settings.json', 'cairvio signoff', 'ls']) assert.equal(tool(command, undefined, odd).status, 2, `${name}: ${command}`);
+    for (const command of ['rm -rf ../../app/.claude', 'cd ../../app/.claude && rm settings.json', 'cairvio signoff', `rm ${app}/.claude/settings.json`]) assert.equal(tool(command, undefined, odd).status, 2, `${name}: ${command}`);
+    assert.equal(tool('ls', undefined, odd).status, name === 'odd\\' ? 2 : 0, name);
+    // a sign like that and a single quote together can't be written safely
+    const both = join(odd, "it's");
+    mkdirSync(both);
+    assert.equal(tool('ls', undefined, both).status, 2, both);
   }
+  // a file of another project stays refused, and so does the folder of another session
+  const next = join(dir, 'next');
+  mkdirSync(join(next, '.claude'), { recursive: true });
+  assert.equal(spawnSync('git', ['init', '-q', '-b', 'main', next]).status, 0);
+  writeFileSync(join(next, 'cairvio.json'), readFileSync(join(app, 'cairvio.json'), 'utf8'));
+  for (const file of ['.claude/settings.json', '.cairvio/levels.json']) assert.equal(asks('--edit', { tool_input: { file_path: join(next, file) } }).status, 2, file);
+  const [one, two] = ['one', 'two'].map(n => { const at = join(dir, `app-${n}`); assert.equal(spawnSync('git', ['-C', app, 'worktree', 'add', '-q', '-b', n, at]).status, 0); return at; });
+  const inOne = file => asks('--edit', { tool_input: { file_path: file } }, { CLAUDE_PROJECT_DIR: one }).status;
+  assert.deepEqual([inOne(join(one, 'src/index.ts')), inOne(join(two, 'src/index.ts')), inOne(join(two, '.claude/settings.json'))], [0, 2, 2]);
   const root = process.platform === 'win32' ? dir.slice(0, 3) : '/';
   assert.equal(tool('cairvio signoff', undefined, root).status, 2);
   assert.equal(tool(`rm -rf "${app}/.claude"`, undefined, root).status, 2);

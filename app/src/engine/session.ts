@@ -618,7 +618,7 @@ export class Session {
     if (q.kind === 'reach') return this.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.failing.map((c) => c.label)), [], true); return; }
-    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { this.answered = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); } return; }
+    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
@@ -1049,7 +1049,7 @@ export class Session {
   private tidy(): boolean {
     const effects = this.nowEffects();
     const facts = worseIn(effects);
-    if (!facts.length || this.info.halted || this.info.tidied || !this.delivered || !this.planned || !this.closing || this.tools.asks?.() || this.t.stages.includes('commit') || this.info.state === 'working' || this.pending.length || this.trouble || this.info.wakeAt) return false;
+    if (!facts.length || this.info.halted || this.info.tidied || !this.delivered || !this.planned || !this.closing || this.asksOwn || this.tools.asks?.() || this.t.stages.includes('commit') || this.info.state === 'working' || this.pending.length || this.trouble || this.info.wakeAt) return false;
     this.info.tidied = true;
     this.t = sentBack(this.t, facts);
     this.send(tidyFirst(effects), false);
@@ -1305,10 +1305,12 @@ export class Session {
     const { proven, looked } = this.info;
     return Boolean((looked && !this.seenNow) || (proven?.review && proven.review !== this.changeKey()));
   }
+  /** The hand-over holds a question that nobody answered. Once it stands again after words they typed, those were the answer; after buttons only what they pressed is. */
+  private get asksOwn() { return Boolean(this.closing && !(this.info.stands && !this.answered.length) && asksMore(this.closing, this.lastSaid, this.answered)); }
   /** Its last words are the hand-over itself, or ask nothing: a question of the agent goes before any look. */
   private get asksNothing() {
     // beside "say done" the hand-over can hold questions of its own, and a repair would take them away unanswered
-    if (this.closing && asksMore(this.closing, this.lastSaid, this.answered)) return false;
+    if (this.asksOwn) return false;
     if (this.handsOver) return true;
     // the commit that Cairvio offers by itself is no question of the agent
     if (this.closing ? !(this.closing.kind === 'reply' && this.closing.title === UNKEPT) : !this.changedSince) return false;
@@ -1889,6 +1891,7 @@ export class Session {
     if (person && this.info.state === 'working') this.more = true;
     // new words of the person are new work, and that may go back again
     if (person) this.dropLook();
+    if (person) this.answered = [];
     if (person && this.info.looked) this.info.looked = { ...this.info.looked, repairs: 0 };
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
     const { untold, takenBack } = this;

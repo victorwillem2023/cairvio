@@ -29,6 +29,8 @@ function projectOf(folder) {
   return null;
 }
 
+/** Where git keeps the history of a folder: the same for a project and the folders of its sessions. */
+const historyOf = (folder) => realpathSync(resolve(folder, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: folder, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim()));
 /** The project the agent program says it was opened in. Git Bash can write C:\ as /c/. */
 const opened = (from = process.env.CLAUDE_PROJECT_DIR) => {
   const folder = process.platform === 'win32' ? from?.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : from;
@@ -103,6 +105,9 @@ export function outsideEvent(mode, start, from, text) {
   const key = ['file_path', 'notebook_path'].find(k => typeof tool[k] === 'string' && tool[k]);
   if (mode === '--edit' && !key) return null;
   if (key) moved[key] = resolve(cwd, tool[key]);
+  // a file of another project stays refused; one in a session's folder of this project is judged from here
+  const at = key ? projectOf(dirname(moved[key])) : null;
+  if (at && at !== root && historyOf(at) !== historyOf(root)) return null;
   return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}) }) };
 }
 

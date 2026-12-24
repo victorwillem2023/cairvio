@@ -73,6 +73,8 @@ export function shellTokens(seg) {
  */
 export function cdTo(folder) {
   const to = process.platform === 'win32' ? folder.replaceAll('\\', '/') : folder;
-  if (/["`$\\\n\r]/.test(to)) throw Error(`Stop point: this step runs in a folder whose name can't be checked: ${folder}`);
-  return `cd "${to}" && `;
+  if (!/["`$\\\n\r]/.test(to)) return `cd "${to}" && `;
+  // between single quotes a shell reads every other sign as it is; a \ is still taken for a / by who reads the folder later
+  if (/['\\\n\r]/.test(to)) throw Error(`Stop point: this step runs in a folder whose name can't be checked: ${folder}`);
+  return `cd '${to}' && `;
 }

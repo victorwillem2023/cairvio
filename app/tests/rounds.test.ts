@@ -96,6 +96,8 @@ it('knows which hand-over asks something of its own', () => {
   for (const ask of ['say "done" when it works, or tell me what is wrong.', 'does it work for you? Say done.', '\n1. Does it work? Say done.\n2. Shall I also send it to GitHub? Say push.', '\n1. Open the list and try it.\n2. Say done when it works.']) expect(more(ask), ask).toBe(false);
   for (const ask of ['\n1. Does it work? Say done.\n2. Shall I keep the short names?', '\n1. Does it work? Say done.\n2. Tell me which city you want first.', 'shall I keep the short names? Say done when it works.', '\n- Which city comes first?\n- Say done when it works.']) expect(more(ask), ask).toBe(true);
   expect(more('\n1. Does it work? Say done.\n2. Shall I keep the short names?', ['Shall I keep the short names?'])).toBe(false);
+  for (const ask of ['\n1. Does it work?\n2. Say done.', 'Do you see the new button? Say done.', 'Are you happy with it? Say done.', '\n1. Tell me if anything looks off.\n2. Say done.', 'Does it work when you open the list? Say done.']) expect(more(ask), ask).toBe(false);
+  for (const ask of ['Which one looks better? Say done when it works.', '\n1. Say done when it works.\n2. Should it look blue or red?', '\n1. Say done when it works.\n2. Should visitors see the prices?', '\n1. Say done when it works.\n2. Shall I put the menu on the right?']) expect(more(ask), ask).toBe(true);
 });
 
 describe('the look that starts by itself', () => {
@@ -401,6 +403,17 @@ describe('the look that starts by itself', () => {
     say.mockRestore();
     await own.judge();
     await vi.waitFor(() => { expect(seen).toHaveLength(3); });
+    // one of them pressed: the other still waits. Typed words answer them all, also after a restart
+    at.code = 3;
+    own.closing = askFrom(three, 'three') as never;
+    const state = s as unknown as { answered: string[] };
+    state.answered = ['Shall I keep the short names?'];
+    s.info.stands = { said: three, key: 'x' };
+    await own.look(); await pause();
+    expect(seen).toHaveLength(3);
+    state.answered = [];
+    await own.judge();
+    await vi.waitFor(() => { expect(seen).toHaveLength(4); });
     s.close();
   });
 

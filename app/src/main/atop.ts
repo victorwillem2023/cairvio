@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, desktopCapturer, ipcMain, screen, type IpcMainEvent } from 'electron';
-import { carryOut, firstLevel, heldBy, Line, nameOf, putIn, runsAtOnce, stillOpen, sweepLines, takeOut, type Before, type Level, type Planner } from '../engine/atop';
+import { carryOut, firstLevel, heldBy, Line, nameOf, putIn, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, type Before, type Level, type Planner } from '../engine/atop';
 import { godotIn } from '../engine/engine';
 import type { AtopNow, AtopOpened } from '../shared/types';
 import type { PointedAt } from './live';
@@ -114,6 +114,7 @@ export function handleAtop(handle: Handle, w: With) {
     mkdirSync(w.notes(o.session), { recursive: true });
     writeFileSync(`${at}.json`, JSON.stringify({ what: 'This is about the game as it is open in Godot.', level: o.line.now?.level, unsavedInGodot: o.line.now?.unsaved, selected: o.line.now?.selected, ...(drawn ? { mark: drawn.mark ?? 'not on the level', picture: 'the yellow line is theirs' } : {}), words }, null, 2));
     if (drawn) writeFileSync(`${at}.jpg`, drawn.bytes);
+    if (drawn?.thumb) writeFileSync(join(w.notes(o.session), smallOf(id)), Buffer.from(drawn.thumb.split(',')[1] ?? '', 'base64'));
     return { id, label: drawn ? 'What you drew in Godot' : 'Your level in Godot', ...(drawn ? { picture: drawn.thumb } : {}), files: [`${at}.json`, ...(drawn ? [`${at}.jpg`] : [])] };
   }
 

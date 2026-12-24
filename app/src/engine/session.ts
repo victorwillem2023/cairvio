@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -33,6 +33,7 @@ import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
 import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
+import { smallOf } from './atop';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
 import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
@@ -407,7 +408,7 @@ export class Session {
       const late = (this.info.midway ?? []).filter((w) => w.reply || !w.text.split('\n\n').every((x) => own.has(x.trim())));
       for (const l of part) {
         t = applyLine(t, l, running);
-        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.elsewhere) { t = add(t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: w.text, reply: w.reply ?? '' }); continue; } if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
+        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.elsewhere) { t = add(t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: w.text, reply: w.reply ?? '', ...(w.drew ? { pointed: [this.drewOf(w.drew)] } : {}) }); continue; } if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
       }
     });
     const lines = read.at(-1) ?? [];
@@ -1236,12 +1237,16 @@ export class Session {
     this.touch();
   }
 
+  /** What they drew in a real program, with its picture as long as that is there. */
+  private drewOf({ id, label }: { id: string; label: string }): Pointed {
+    try { return { id, label, picture: `data:image/jpeg;base64,${readFileSync(join(this.tools.notes ?? '', this.info.id, smallOf(id))).toString('base64')}` }; } catch { return { id, label }; }
+  }
   /** Something they had done in a real program with Cairvio's bar on it. It stands in the talk, and nothing in it is a yes to anything here. */
   doneElsewhere(words: string, reply: string, pointed?: Pointed) {
     const { live } = this.t;
     this.t = { ...add(this.t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: words, reply, ...(pointed ? { pointed: [pointed] } : {}) }), live };
     // these have a number of their own, so they never push out what was said here
-    const all = [...(this.info.midway ?? []), { text: words, after: this.lastLine, reply, elsewhere: true as const }], much = all.filter((w) => w.elsewhere).length > MOST_MIDWAY;
+    const all = [...(this.info.midway ?? []), { text: words, after: this.lastLine, reply, elsewhere: true as const, ...(pointed ? { drew: { id: pointed.id, label: pointed.label } } : {}) }], much = all.filter((w) => w.elsewhere).length > MOST_MIDWAY;
     this.info.midway = much ? all.toSpliced(all.findIndex((w) => w.elsewhere), 1) : all;
     this.touch();
   }

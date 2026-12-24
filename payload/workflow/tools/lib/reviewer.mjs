@@ -239,6 +239,11 @@ const DIFF_EXCLUDES = [':!package-lock.json', ':!pnpm-lock.yaml', ':!yarn.lock',
 const EXCLUDED_FILES = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb'];
 
 // Supply gated text directly when practical so a sandbox without shell access can still inspect it.
+/** Whether the whole change, without lockfiles, is a few pages at most. */
+function isSmall(dir, ctx) {
+  const r = spawnSync('git', ['diff', '--no-ext-diff', '--no-textconv', ctx.base, ctx.tree, '--', '.', ...DIFF_EXCLUDES], { cwd: dir, encoding: 'utf8', windowsHide: true, maxBuffer: 160000 });
+  return r.status === 0 && r.stdout.length <= 12_000;
+}
 export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {}) {
   const skill = join(dir,'.claude/skills/review/SKILL.md');
   const notes = ['.cairvio/project/review.md','.claude/project/review.md'].map(f=>join(dir,f)).find(existsSync) ?? '';
@@ -249,10 +254,12 @@ export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {})
   // Tool-less reviewers (e.g. Pi --no-tools) receive both base..tree and previous..tree without lockfile exclusions.
   const sameScope = Boolean(previous?.scope && ctx.scope && previous.scope === ctx.scope);
   const incrementalOnly = !inlineFullDiff && previous?.tree && previous.tree !== ctx.base && previous.tree !== ctx.tree && sameScope;
+  // a small change goes along whole the second time too: a reviewer that may not run git here would otherwise see half of it
+  const wholeToo = incrementalOnly && isSmall(dir, ctx);
   const fromList = inlineFullDiff
     ? [...new Set([ctx.base, previous?.tree].filter(Boolean))]
-    : [incrementalOnly ? previous.tree : ctx.base];
-  if (incrementalOnly) parts.push('Full change diff available via: git diff ' + ctx.base + ' ' + ctx.tree);
+    : incrementalOnly ? [previous.tree, ...(wholeToo ? [ctx.base] : [])] : [ctx.base];
+  if (incrementalOnly && !wholeToo) parts.push('Full change diff available via: git diff ' + ctx.base + ' ' + ctx.tree);
   const excludes = inlineFullDiff ? [] : DIFF_EXCLUDES;
   if (!inlineFullDiff) {
     const excludedHit = spawnSync('git',['diff','--no-renames','--name-only',fromList[0],ctx.tree,'--',...EXCLUDED_FILES], {

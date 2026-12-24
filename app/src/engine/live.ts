@@ -33,7 +33,8 @@ export async function addressOf(project: string, topic: string): Promise<string 
 }
 
 export async function answers(url: string): Promise<boolean> {
-  try { await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(2500) }); return true; } catch { return false; }
+  // any answer will do, so it asks for the start: the address itself can be one that does something by being asked for
+  try { await fetch(new URL('/', url), { redirect: 'manual', signal: AbortSignal.timeout(2500) }); return true; } catch { return false; }
 }
 
 /** Whether anything still takes calls there. It asks for no page, so it can be asked often. */

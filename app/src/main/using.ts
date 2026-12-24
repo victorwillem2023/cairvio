@@ -114,6 +114,8 @@ export function handleUsing(handle: Handle, w: With) {
     const stopped = () => { if (signal.aborted) throw Error('Stopped.'); };
     stopped();
     let copy = copies.get(id)?.copy;
+    /** Where the next picture for the person is made. That one opens the page for real, so only a page this copy could ask the server for. */
+    let way: { page: string; screen: 'browser' | 'phone' } | null = null;
     if (a.go_on && (!copy || copy.gone)) throw Error('There is no copy to go on in: it closes after a few minutes. Call it again without "go_on".');
     if (!a.go_on) {
       drop(id);
@@ -132,6 +134,7 @@ export function handleUsing(handle: Handle, w: With) {
       if (left.get(id) !== gone) { copy.close(); throw Error('The work was closed meanwhile.'); }
       if (open) began.set(copy, { page: pathOf(open.now.url), size: copy.size });
       copies.set(id, { copy });
+      if (fresh && asks) way = { page: pathOf(start.href), screen: a.screen ?? 'browser' };
     }
     const c = copy!, kept = await keep(id), shots: Electron.NativeImage[] = [];
     clearTimeout(copies.get(id)?.timer);
@@ -153,8 +156,8 @@ export function handleUsing(handle: Handle, w: With) {
       await save();
       // an app that saves by itself does that a second or more after the last key
       c.onSend = () => { if (!c.gone) void save().catch(() => undefined); };
-      // only the page it was asked to begin at: what was pressed after that isn't for the next picture
-      w.looked(id, a.page !== undefined || a.screen !== undefined ? { page: a.page ?? '/', screen: a.screen ?? 'browser' } : null);
+      // only the page it began at: what was pressed after that isn't for the next picture
+      w.looked(id, way);
       const text = report({
         who: `Your own copy of the app, which the person doesn't see.${a.steps.length ? ' It stays open for a few minutes: "go_on" does more in it.' : ''}`, ...(a.go_on ? {} : { near: c.near }), missing: a.go_on ? [] : c.lacks, title: c.page.getTitle(), url: c.page.getURL(), steps, why: did.why, loads,
         errors: c.errors, failed: c.failed, held: a.go_on ? held : [...c.early, ...held], said: w.said(id), outline: o, inside,

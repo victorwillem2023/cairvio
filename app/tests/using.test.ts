@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stepFor } from '../src/engine/steps';
-import { Gate, heldName, mayOpen, mayStream, report, viteWord } from '../src/engine/using';
+import { Gate, heldName, mayOpen, mayStream, mayVisit, report, viteWord } from '../src/engine/using';
 import { Bridge } from '../src/main/bridge';
 import { appTool, markUsed, usedIn, useFault, useSays } from '../src/shared/using';
 
@@ -32,6 +32,10 @@ describe('what the copy of the app may send', () => {
   it('doesn’t open a page a second time when its address is what was done', () => {
     for (const url of ['/logout', '/rooms/4/delete', '/api/sign-out?now=1', '/api/%64elete/3', '/index.php?action=delete&id=4', '/cart?remove=3', '/api/deleteItem?id=4', '/logoutUser', '/api/buy?item=3', '/removeall']) expect(mayOpen(HOME + url)).toBe(false);
     for (const url of ['/', '/payments-explained', '/plan?floor=2']) expect(mayOpen(HOME + url)).toBe(true);
+  });
+  it('opens an address that only the agent named as the person when it is the start or a file', () => {
+    for (const url of ['/', '/#/plan', '/game/index.html']) expect(mayVisit(HOME + url)).toBe(true);
+    for (const url of ['/do?x=3', '/?do=3', '/do/3', '/items/3/delete', '/delete.html', '/a.html?x=3']) expect(mayVisit(HOME + url)).toBe(false);
   });
   it('lets through only the line that brings changed code', () => {
     const word = viteWord('const wsToken = "aB3_-xyz90";');

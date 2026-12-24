@@ -19,6 +19,8 @@ const acts = (u: URL) => { try { return ACTS.test(decodeURIComponent(`${FILE.tes
 const isFile = (u: URL) => FILE.test(u.pathname) && [...u.searchParams.keys()].every((k) => MARKS.has(k));
 /** Whether a page may be opened a second time: its address can be the thing that was done, like /items/3/delete. */
 export const mayOpen = (url: string): boolean => URL.canParse(url) && !acts(new URL(url));
+/** Whether an address only the agent named may be opened as the person, with their sign-in: the start of the app, or a page that is a file. */
+export const mayVisit = (url: string): boolean => mayOpen(url) && !new URL(url).search && /^\/$|\.html?$/i.test(new URL(url).pathname);
 
 /**
  * What the copy may ask of the internet. The app stands on the person's real data, and neither a method nor a word in an address tells for

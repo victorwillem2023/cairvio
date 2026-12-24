@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 // It opens windows, so it never runs by itself. Without a screen: put xvfb-run -a before it.
 const OPENING = new Set(['GET /@vite/client', 'GET /', 'GET /api/rooms']);
 interface Tried { text: string; came: string[] }
-interface Out { fault?: string; replay: Tried; again: Tried; think: Tried; ways: Record<string, Tried>; clipboard: string; plan: Tried; asked: Tried; asked2: Tried; theirs: Tried; open: Record<string, string[]> }
+interface Out { fault?: string; replay: Tried; again: Tried; think: Tried; ways: Record<string, Tried>; clipboard: string; plan: Tried; asked: Tried; asked2: Tried; theirs: Tried; theirsNext: string[]; next: Record<string, string[]>; open: Record<string, string[]> }
 describe.skipIf(process.env.CAIRVIO_ELECTRON !== '1')('the hidden copy in Electron', () => {
   let out: Out;
   beforeAll(async () => {
@@ -18,9 +18,11 @@ describe.skipIf(process.env.CAIRVIO_ELECTRON !== '1')('the hidden copy in Electr
     mkdirSync(at);
     await build({ configFile: false, logLevel: 'error', ssr: { noExternal: true, external: ['electron'] }, build: { ssr: join(import.meta.dirname, 'using-real/main.ts'), outDir: at, minify: false, rolldownOptions: { output: { format: 'cjs', entryFileNames: 'main.cjs' } } } });
     writeFileSync(join(at, 'package.json'), '{"main":"main.cjs"}');
-    execFileSync(createRequire(import.meta.url)('electron') as unknown as string, ['--no-sandbox', '--no-proxy-server', `--user-data-dir=${join(dir, 'data')}`, at], { env: { ...process.env, CAIRVIO_TRY: dir }, timeout: 170_000, stdio: 'ignore' });
+    // the picture is made of a project with something committed
+    for (const a of [['init', '-q'], ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'one']]) execFileSync('git', a, { cwd: dir });
+    execFileSync(createRequire(import.meta.url)('electron') as unknown as string, ['--no-sandbox', '--no-proxy-server', `--user-data-dir=${join(dir, 'data')}`, at], { env: { ...process.env, CAIRVIO_TRY: dir }, timeout: 280_000, stdio: 'ignore' });
     out = JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8')) as Out;
-  }, 200_000);
+  }, 300_000);
 
   it('runs to the end', () => { expect(out.fault).toBeUndefined(); });
   it('doesn’t buy again when it does the person’s moves again', () => {
@@ -38,6 +40,12 @@ describe.skipIf(process.env.CAIRVIO_ELECTRON !== '1')('the hidden copy in Electr
   it('goes to another page without asking the server for it', () => {
     for (const p of [out.plan, out.asked, out.asked2]) expect(new Set(p.came)).toEqual(OPENING);
     expect(out.plan.text).toContain('Page /plan');
+  });
+  it('never opens an address the agent named for the picture at the person’s next message', () => {
+    expect(Object.keys(out.next)).toHaveLength(11);
+    // that a picture was made shows in what the page asks for by itself
+    for (const [how, came] of Object.entries(out.next)) { expect(came, how).toContain('GET /api/rooms'); expect(came.filter((c) => !/^(?:GET|HEAD) \/(?:api\/rooms)?$/.test(c)), how).toEqual([]); }
+    expect(out.theirsNext.filter((c) => c !== 'GET /sw.js' && c !== 'GET /')).toEqual([]);
   });
   it('doesn’t open the person’s page again when its address does something', () => { // their own window looks after its service worker by itself
     expect(out.theirs.came.filter((c) => c !== 'GET /sw.js')).toEqual([]); expect(out.theirs.text).toContain('look'); });

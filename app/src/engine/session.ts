@@ -867,10 +867,11 @@ export class Session {
     this.send(text, false);
     return true;
   }
-  /** `asks`: nothing new can start before the person answers; `wonders`: its last words are a question; `halted`: the person stopped it. */
-  get atWork(): { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; what?: string } {
-    const what = this.doing?.what, busy = this.info.state === 'working';
-    return { busy, asks: this.pending.length > 0 || (this.trouble !== null && this.trouble.kind !== 'stopped') || this.work.waits || this.offers.asksOnCard || (!busy && Boolean(this.info.unheard)), wonders: !busy && !this.looks.asksNothing, halted: Boolean(this.info.halted), ...(what ? { what } : {}) };
+  /** `asks`: nothing new can start before the person answers; `wonders`: its last words are a question; `halted`: the person stopped it; `stuck`: it can't go on, and `what` says why. */
+  get atWork(): { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; stuck: boolean; what?: string } {
+    const busy = this.info.state === 'working', kind = this.trouble?.kind ?? (!busy && this.info.wakeAt ? 'limit' : undefined);
+    const what = kind === 'limit' ? `Your ${NAMES[this.info.agent ?? 'claude'].short} plan is used up for now, so this waits.` : kind && kind !== 'stopped' ? 'Your agent can’t go on now. The chat says why.' : this.doing?.what;
+    return { busy, asks: this.pending.length > 0 || Boolean(kind && kind !== 'stopped') || this.work.waits || this.offers.asksOnCard || (!busy && Boolean(this.info.unheard)), wonders: !busy && !this.looks.asksNothing, halted: Boolean(this.info.halted), stuck: Boolean(kind && kind !== 'stopped'), ...(what ? { what } : {}) };
   }
   /** What it made stands in the program now. */
   arrived(reply: string, pictures: { name: string; src: string }[]) {

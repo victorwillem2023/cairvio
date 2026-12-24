@@ -530,6 +530,10 @@ describe('the question at the end of a turn', () => {
     for (const ask of ['Shall I build it, or draw it first?', 'Want me to use red? Or is blue better?', 'Which colour do you want?', 'Which one shall I build?']) expect(keys(ask)).toEqual([]);
     expect(askFrom('Needed from you:\n1. Shall I keep the old page?\n2. Tell me the colour', 'q')).toMatchObject({ title: '2 things need your answer', choices: [] });
     expect(keys('Needed from you:\n1. Lines look better\n2. Pictures look better')).toEqual(['1', '2']);
+    // a list beside a "say done" stands above the button that commits, and that button is no answer to "Which one?"
+    for (const list of ['1. Keep the roof\n2. Take it off\nSay **done** when it works.', '1. Drag in the picture\n2. Walk with the arrow keys, then say "done"']) {
+      expect(askFrom(`Needed from you:\n${list}`, 'q')).toMatchObject({ title: 'Read these before you answer', choices: [{ key: 'done' }], each: [{ n: '1', choices: [] }, { n: '2' }, ...(list.includes('**') ? [{ n: '', choices: [{ key: 'done' }] }] : [])] });
+    }
   });
   it('offers nothing in doubt, because a yes also opens the commit', () => {
     for (const ask of [

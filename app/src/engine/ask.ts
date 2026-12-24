@@ -26,17 +26,19 @@ export function askFrom(text: string, id: string): Question | null {
   const intro = lines.find((l, i) => !/^\d[.)]\s/.test(l) && (numbered.length < 2 || i < first));
   // numbered questions and requests are answered in words, so they are no choices to press
   const open = numbered.some((m) => /\?$/.test(m[2]!) || /^(?:say|tell|send|give|look|check|open|answer|let me know)\b/i.test(m[2]!));
-  const title = (intro ?? (numbered.length > 1 ? (open ? `${numbered.length} things need your answer` : 'Which one?') : numbered[0]?.[2] ?? 'Your answer')).replace(/^(?:a|your) yes to (.+?)\.?$/i, 'say yes to $1?');
   const asked = rest.toLowerCase();
   const yes = approvals(asked).filter((c) => c.key !== 'yes' || numbered.length < 2);
+  // "Which one?" over a button that commits is another question than the button answers
+  const beside = numbered.length > 1 && !open && yes.length > 0;
+  const title = (intro ?? (numbered.length > 1 ? (open ? `${numbered.length} things need your answer` : beside ? 'Read these before you answer' : 'Which one?') : numbered[0]?.[2] ?? 'Your answer')).replace(/^(?:a|your) yes to (.+?)\.?$/i, 'say yes to $1?');
   // Beside a "say done", numbers are questions to answer in words, not choices to press.
   if (numbered.length > 1 && !open && !yes.length) {
     const choices = numbered.map((m, i): Choice => ({ key: m[1]!, label: m[2]!, main: i === 0 }));
     const whole = lines.length === numbered.length + (intro ? 1 : 0) && (!intro || (first === 1 && title === intro)) && clean.toLowerCase().indexOf('needed from you:') === at;
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
-  const each = open ? questionsIn(raw) : [];
-  return { kind: 'reply', id, title: each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
+  const each = open || beside ? questionsIn(raw) : [];
+  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
 }
 
 /** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */

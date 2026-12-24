@@ -89,15 +89,16 @@ export function KeepSystem({ card, onSession }: { card: ChatCard; onSession: (id
   const [why, setWhy] = useState('');
   const find = now?.finds.find((f) => f.id === card.idea?.found);
   if (!find) return null;
-  const go = async () => {
+  const act = async (run: () => Promise<void>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
+  const go = () => act(async () => {
     if (find.into) { onSession(find.into); return; }
-    setBusy(true); setWhy('');
-    try { const next = await cairvio.finds.save(find.id), into = next.finds.find((f) => f.id === find.id)?.into; setNow(next); if (into) onSession(into); } catch (e) { setWhy(said(e)); }
-    setBusy(false);
-  };
+    const next = await cairvio.finds.save(find.id), into = next.finds.find((f) => f.id === find.id)?.into;
+    setNow(next);
+    if (into) onSession(into);
+  });
   return (
-    <li className="report chatcard system-done">
-      <div className="stored"><span>{card.title}<span className="soft">{find.into ? 'is copied for your Collection' : 'works in this game. Keep it for your other games?'}</span></span><button className="button small" disabled={busy} onClick={() => void go()}>{busy && <span className="spin" />}{find.into ? 'Follow it' : 'Put it in my Collection'}</button></div>
+    <li className={find.into ? 'report chatcard' : 'report chatcard system-done'}>
+      <div className="stored"><span>{card.title}<span className="soft">{find.into ? 'is copied for your Collection' : 'works in this game. Keep it for your other games?'}</span></span>{!find.into && <button className="button small quiet" disabled={busy} title="It isn’t brought up again" onClick={() => void act(async () => setNow(await cairvio.finds.no(find.id)))}>Not needed</button>}<button className="button small" disabled={busy} onClick={() => void go()}>{busy && <span className="spin" />}{find.into ? 'Follow it' : 'Put it in my Collection'}</button></div>
       {why && <p className="red" role="alert">{why}</p>}
     </li>
   );

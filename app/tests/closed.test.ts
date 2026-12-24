@@ -41,6 +41,15 @@ else (async () => {
   location.href = U + 'away';
 })();`;
 
+it('keeps what the code of a version says when it stands in a page', () => {
+  const { page } = piecePage({ code: "window.said = [/<!--/u.test('<!--'), /(?<!--)x/u.test('--x'), /[<!--]/.test(','), '<!--' + '</script>'];", styles: '' });
+  const own = page.slice(page.indexOf('window.said ='), page.lastIndexOf('</script>'));
+  expect(own).not.toMatch(/<!--|<\/script/);
+  const window = {} as { said: unknown };
+  new Function('window', own)(window);
+  expect(window.said).toEqual([true, false, true, '<!--</script>']);
+});
+
 it.skipIf(!electron)('lets nothing out of a small working version on a card', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cairvio closed ')), web: string[] = [], calls: string[] = [];
   const server = createServer((q, r) => { web.push(q.url!); r.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/javascript' }).end('export {}'); }), udp = createSocket('udp4', () => { calls.push(now); });

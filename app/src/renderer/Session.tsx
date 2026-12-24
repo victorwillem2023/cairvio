@@ -202,7 +202,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {!busy && view.decided && <DecidedCard session={view.id} all={view.decided} done={view.stages.includes('commit')} />}
           {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.cardLost && !busy && <LostCard session={view.id} />}
-          {view.card !== undefined && !busy && sessions.filter((s) => s.project === view.project).flatMap((s) => (s.cards ?? []).filter((c) => c.number === view.card && c.idea?.found).map((c) => <KeepSystem key={c.id} card={c} onSession={onSession} />))}
+          {view.card !== undefined && !busy && !(view.wanted && !view.wanted.choice) && !view.chatCards?.some((c) => !c.choice) && sessions.filter((s) => s.project === view.project).flatMap((s) => (s.cards ?? []).filter((c) => c.number === view.card && c.idea?.found).map((c) => <KeepSystem key={c.id} card={c} onSession={onSession} />))}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
           {!busy && !q && !(first && isPlaying(first)) && !view.wanted && !view.handy && !view.cardLost && !view.spike?.note && !view.chatCards?.some((c) => !c.choice) && view.stages.includes('commit') && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}

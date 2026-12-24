@@ -16,8 +16,8 @@ addEventListener('error', (e) => { const el = document.getElementById('piece'); 
 
 /** The page, and the rules it is given with. */
 export function piecePage({ code, styles }: { code: string; styles: string }): { page: string; rules: string } {
-  // as a page reads it: other line ends and an empty character would give another mark
-  const script = `${FIRST}\n;${code}`.replace(/\r\n?/g, '\n').replaceAll('\0', '\\0').replace(/<\/script/gi, '<\\/script').replaceAll('<!--', '<\\!--').replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
+  // `<!--` in a pattern has to stay one, also as the start of a look behind. And as a page reads it: other line ends and an empty character would give another mark
+  const script = `${FIRST}\n;${code}`.replace(/\r\n?/g, '\n').replaceAll('\0', '\\0').replace(/<\/script/gi, '<\\/script').replace(/(\(\?)?<!--/g, (_, behind) => (behind ? '(?<!\\x2D-' : '\\x3C!--')).replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Try it</title><style>html,body{margin:0;height:100%}</style><style>${styles.replace(/<\/style/gi, '<\\/style')}</style><style>body{overflow:auto}#piece{box-sizing:border-box;min-height:100%;display:grid;place-items:center;padding:12px}#piece[data-stopped]{color:#a8a8b0;font:14px/1.5 system-ui,sans-serif;text-align:center}</style></head><body><div id="piece"></div><script>${script}</script></body></html>`;
   return { page, rules: rules(script) };
 }

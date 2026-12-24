@@ -18,6 +18,42 @@ const SOUNDS = {
   bass: { in: 0.006, ring: 0.08, fade: 1.5, wave: p => 0.8 * Math.sin(turn * p) + 0.25 * Math.sin(turn * 2 * p) },
   drums: null,
 };
+/** Lets through what is below, around or above a height. `narrow`: how much of the rest stays out. */
+function sieve(narrow) {
+  let low = 0, band = 0;
+  return (x, hz) => {
+    const g = Math.tan(Math.PI * Math.min(hz, RATE * 0.45) / RATE), high = (x - (g + 1 / narrow) * band - low) / (1 + g * (g + 1 / narrow)), b = g * high + band, l = g * b + low;
+    band = g * high + b; low = g * b + l;
+    return { low: l, band: b, high };
+  };
+}
+/** Comes in and goes out so that the end of one and the start of the next are together as loud as the middle. */
+const held = (t, seconds, edge) => Math.sin(Math.PI / 2 * Math.min(1, t / edge)) * (t < seconds ? 1 : Math.cos(Math.PI / 2 * Math.min(1, (t - seconds) / edge)));
+/** A wave runs out after its time, within what a song without a repeat keeps free at its end. */
+const after = seconds => Math.min(1.5, seconds / 2);
+const edgeOf = seconds => Math.min(0.25, seconds);
+/** What has no notes. The note says how high it sounds. `ring`: how long it goes on after its time; `make` gives the sound at a time, `f` the height by then. */
+const NOISES = {
+  wind: { ring: edgeOf, make: (seconds, hiss) => { const s = sieve(4); return (t, f) => s(hiss(), f * (1 + 0.2 * Math.sin(2.1 * t))).band * (0.7 + 0.3 * Math.sin(1.3 * t + 1)) * held(t, seconds, edgeOf(seconds)); } },
+  water: { ring: after, make: (seconds, hiss) => { const s = sieve(0.7); return (t, f) => { const p = t / (seconds + after(seconds)), up = p < 0.35 ? Math.sin(Math.PI / 2 * p / 0.35) ** 2 : Math.cos(Math.PI / 2 * (p - 0.35) / 0.65) ** 2; return s(hiss(), f * (0.6 + 2 * up)).low * up; }; } },
+  rain: { ring: edgeOf, make: (seconds, hiss) => { const s = sieve(0.7), drop = { f: 0, loud: 0, phase: 0 }; return (t, f) => {
+    if (hiss() > 1 - 90 / RATE) Object.assign(drop, { f: f * (3 + 2 * hiss()), loud: 0.5 + 0.4 * hiss(), phase: 0 });
+    drop.phase += drop.f / RATE; drop.loud *= 0.997;
+    return (s(hiss(), f * 8).band * 0.4 + Math.sin(turn * drop.phase) * drop.loud * 0.6) * held(t, seconds, edgeOf(seconds));
+  }; } },
+  thunder: { ring: () => 1.5, make: (seconds, hiss) => { const s = sieve(0.7), roll = sieve(0.7); return (t, f) => s(hiss(), f).low * (0.25 + 12 * Math.abs(roll(hiss(), 3).low)) * Math.min(1, t / 0.04) * Math.max(0, 1 - t / (seconds + 1.5)) ** 1.5; } },
+  creak: { ring: () => 0.1, make: (seconds, hiss) => { const s = sieve(9); let phase = 1, step = 1; return (t, f) => {
+    phase += f * step / RATE; const slip = phase >= 1; if (slip) { phase -= 1; step = 1 + 0.25 * hiss(); }
+    return s(slip ? 20 : 0, f * 7).band * Math.min(1, t / 0.03) * Math.max(0, 1 - Math.max(0, t - seconds) / 0.1);
+  }; } },
+  wood: { ring: () => 0.3, make: (seconds, hiss) => { let phase = 0; return (t, f) => { phase += f * (1 + 0.4 * Math.exp(-t * 60)) / RATE; return Math.sin(turn * phase) * Math.exp(-t * 24) + 0.4 * Math.sin(turn * 2.4 * phase) * Math.exp(-t * 45) + 0.4 * hiss() * Math.exp(-t * 300); }; } },
+  crack: { ring: () => 0.4, make: (seconds, hiss) => { const s = sieve(0.8); let phase = 0, snap = 1; return (t, f) => {
+    if (t < 0.25 && hiss() > 1 - 50 / RATE) snap = Math.max(snap, 0.7 - 2 * t);
+    snap *= 0.9988; phase += f / RATE;
+    return s(hiss(), f * 12 * Math.exp(-t * 4) + f).band * snap * 1.6 + Math.sin(turn * phase) * Math.exp(-t * 16) * 0.7;
+  }; } },
+};
+const ALL = [...Object.keys(SOUNDS), ...Object.keys(NOISES)];
 
 function pitch(name, where) {
   const m = /^([A-G])([#b]?)(-?\d)$/.exec(name);
@@ -27,7 +63,7 @@ function pitch(name, where) {
 
 /** The notes of a track: `at` and `long` in beats. */
 export function notesOf(track, where) {
-  if (!Object.hasOwn(SOUNDS, track.sound)) throw Error(`${where}: there is no sound "${track.sound}". There are ${Object.keys(SOUNDS).join(', ')}.`);
+  if (!ALL.includes(track.sound)) throw Error(`${where}: there is no sound "${track.sound}". There are ${ALL.join(', ')}.`);
   if (typeof track.notes !== 'string') throw Error(`${where}: "notes" should be text, like "A4:1 C5:1".`);
   let at = 0;
   const notes = track.notes.split(/[\s|]+/).filter(Boolean).flatMap((word) => {
@@ -70,6 +106,17 @@ function tone(hz, seconds, how, slide) {
   return out;
 }
 
+function nature(hz, seconds, how, slide, hiss) {
+  const out = new Float32Array(Math.round((seconds + how.ring(seconds)) * RATE)), at = how.make(seconds, hiss);
+  let loudest = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / RATE;
+    out[i] = at(t, hz * 2 ** ((slide * Math.min(1, t / seconds)) / 12));
+    loudest = Math.max(loudest, Math.abs(out[i]));
+  }
+  return loudest ? out.map(v => v * 0.7 / loudest) : out;
+}
+
 /** The whole song as numbers from -1 to 1, and how many beats each track has. */
 export function play(song) {
   const { bpm = 120, loop = false, tracks } = song ?? {};
@@ -83,7 +130,7 @@ export function play(song) {
     const { volume = 0.7, slide = 0 } = t;
     if (![volume, slide].every(Number.isFinite)) throw Error('"volume" and "slide" should be numbers.');
     for (const n of t.notes) {
-      const s = n.drum ? drum(n.drum, hiss) : tone(n.hz, n.long * beat, SOUNDS[t.sound], slide), from = Math.round(n.at * beat * RATE);
+      const s = n.drum ? drum(n.drum, hiss) : NOISES[t.sound] ? nature(n.hz, n.long * beat, NOISES[t.sound], slide, hiss) : tone(n.hz, n.long * beat, SOUNDS[t.sound], slide), from = Math.round(n.at * beat * RATE);
       for (let i = 0; i < s.length; i++) {
         // what rings on past the end of a song that repeats, sounds at its start
         const to = loop ? (from + i) % size : from + i;

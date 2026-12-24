@@ -35,6 +35,34 @@ test('a song that repeats rings on into its start, and one that ends does not', 
   assert.equal(start(play(song({}, last))), 0);
 });
 
+const WILD = ['wind', 'water', 'rain', 'thunder', 'creak', 'wood', 'crack'];
+const wild = (sound, notes, more = {}, track = {}) => play({ bpm: 60, ...more, tracks: [{ sound, notes, ...track }] }).sound;
+/** How often it goes through zero from one second to another: high for a hiss, low for a rumble. */
+const height = (s, from = 0, to = 1) => { let n = 0; for (let i = from * 44100 + 1; i < to * 44100; i++) if (s[i - 1] < 0 !== s[i] < 0) n++; return n; };
+const strength = s => Math.sqrt(s.reduce((n, v) => n + v * v, 0) / s.length);
+
+test('wind, rain and the other sounds of nature follow their note and their slide, and are the same every time', () => {
+  for (const name of WILD) {
+    const low = wild(name, 'A2:1'), high = wild(name, 'A4:1');
+    assert.ok(low.every(Number.isFinite) && strength(low) > 0.01, name);
+    assert.deepEqual(wild(name, 'A2:1'), low, name);
+    assert.ok(height(high) > 1.15 * height(low), `${name}: ${height(low)} and ${height(high)}`);
+  }
+  for (const name of ['wind', 'rain', 'creak']) assert.ok(height(wild(name, 'A2:4', {}, { slide: 24 }), 3, 4) > 1.15 * height(wild(name, 'A2:4'), 3, 4), `${name} slides`);
+  assert.ok(height(wild('rain', 'A4:1')) > 4 * height(wild('thunder', 'A2:1')));
+  assert.ok(strength(wild('creak', 'C1:.01')) > 0, 'a very short creak is still heard');
+});
+
+test('sounds of nature never stop dead, and rain that repeats is as loud where it starts again', () => {
+  for (const name of WILD) {
+    const s = wild(name, 'A3:6'), last = s.findLastIndex(v => Math.abs(v) > 0.0005);
+    assert.ok(Math.max(...s.subarray(last - 88, last + 1).map(Math.abs)) < 0.015, `${name} fades out`);
+  }
+  const rain = wild('rain', Array(40).fill('A4:1').join(' '), { loop: true }), near = [];
+  for (let n = 0; n < 40; n++) near.push(...rain.subarray((n + 0.05) * 44100, (n + 0.2) * 44100));
+  assert.ok(Math.abs(strength(near) / strength(rain) - 1) < 0.08, `${strength(near) / strength(rain)}`);
+});
+
 test('small notes add up to whole beats, and a script works through a link and with a mark at the start of the file', t => {
   assert.deepEqual(play(song({}, { notes: Array(10).fill('A4:.1').join(' ') })).beats, [1]);
   const dir = mkdtempSync(join(tmpdir(), 'cairvio-tune-'));

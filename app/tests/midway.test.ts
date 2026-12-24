@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { asksIfBusy, busyWords, PATIENCE } from '../src/engine/midway';
@@ -323,5 +326,21 @@ describe('words said in a real program with the bar', () => {
     await again.s.load();
     expect(again.s.view().items.map((it) => it.kind)).toEqual(['you', 'say', 'elsewhere']);
     again.s.close();
+  });
+
+  it('keep the drawing that went with them after Cairvio was closed', async () => {
+    const notes = mkdtempSync(join(tmpdir(), 'notes-')), id = '12345678-aaaa', p = await atWork({ notes });
+    const drawn = { id, label: 'What you drew in Godot', picture: 'data:image/jpeg;base64,aGk=' };
+    mkdirSync(join(notes, 's'), { recursive: true }); writeFileSync(join(notes, 's', 'godot-12345678-small.jpg'), 'hi');
+    p.s.doneElsewhere('Put a coin here', 'Done.', drawn);
+    const { midway } = p.s.info;
+    p.s.close();
+    // the picture itself isn't in what is saved with every change
+    expect(JSON.stringify(midway)).not.toContain('base64');
+    const line = (uuid: string, text: string, type = 'assistant') => ({ type, uuid, parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+    const reads = async () => { const again = played({ agentId: 'a1', midway }, { notes, history: async () => [line('u1', 'Build it', 'user'), line('l1', 'I start.')] } as never); await again.s.load(); const it = again.s.view().items.at(-1); again.s.close(); return it; };
+    expect(await reads()).toMatchObject({ kind: 'elsewhere', pointed: [drawn] });
+    rmSync(notes, { recursive: true });
+    expect(await reads()).toMatchObject({ pointed: [{ id, label: 'What you drew in Godot' }] });
   });
 });

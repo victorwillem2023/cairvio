@@ -154,6 +154,8 @@ export function sweepLines(keeps: string, open: string[], now = Date.now()): voi
     rmSync(line.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   } catch { /* the next start tries it again */ }
 }
+/** Where the small picture of a drawing stands, among the notes of a session. */
+export const smallOf = (id: string) => `godot-${id.slice(0, 8)}-small.jpg`;
 /** The games that are open in Godot with the bar, also when Cairvio closed and started again since. */
 export const stillOpen = (keeps: string): string[] => (existsSync(keeps) ? readdirSync(keeps, { withFileTypes: true }) : []).flatMap((e) => { if (!e.isDirectory()) return []; const line = new Line(join(keeps, e.name)); line.read(); return line.open && line.root ? [line.root] : []; });
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));

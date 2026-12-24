@@ -736,7 +736,7 @@ export interface SessionInfo {
   halfway?: true;
   whole?: string;
   /** What was said while the agent worked. Its own saved talk doesn't give those words back. `after`: the line they came after; `reply`: what Cairvio said to them itself. */
-  midway?: { text: string; after: string; reply?: string; /** Said in a real program. */ elsewhere?: true }[];
+  midway?: { text: string; after: string; reply?: string; /** Said in a real program. */ elsewhere?: true; /** What they drew there. Its small picture stands in the notes of this session. */ drew?: { id: string; label: string } }[];
   /** The warnings about a place or the style that the person answered here. */
   heeded?: string[];
   /** The code the last checks and the last review were about. */

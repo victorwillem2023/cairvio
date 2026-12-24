@@ -202,6 +202,32 @@ test('no corner of a project lets an agent past its stop points', t => {
   assert.equal(patch('mine.ts'), 0);
 });
 
+test('an agent whose shell stands outside git for a moment is heard and judged as in its project', t => {
+  const { app, dir, run, ok, commit } = computer(t);
+  ok(app, 'init');
+  commit();
+  const away = join(dir, 'notes', 'have-1');
+  mkdirSync(away, { recursive: true });
+  const asks = (mode, more, env = { CLAUDE_PROJECT_DIR: app }, at = away) => run(at, ['stop-points', mode], JSON.stringify({ session_id: 's', cwd: at, ...more }), env);
+  const tool = (command, ...rest) => asks('--tool', { tool_input: { command } }, ...rest);
+  assert.equal(tool('ls -la').status, 0, tool('ls -la').stderr);
+  assert.equal(asks('--edit', { tool_input: { file_path: join(app, 'src/index.ts') } }).status, asks('--edit', { tool_input: { file_path: join(app, 'src/index.ts') } }, undefined, app).status);
+  for (const command of ['git commit -m x', `cd "${app}" && git push`, `cd "${app}" && rm .claude/settings.json`, `rm "${app}/.claude/settings.json"`, '../../app/.claude; cairvio eject']) assert.equal(tool(command).status, 2, command);
+  assert.equal(tool('rm ../../app/.claude/settings.json').status, 2);
+  assert.equal(asks('--edit', { tool_input: { file_path: '../../app/.claude/settings.json' } }).status, 2);
+  // what the owner says there counts in the project
+  const commits = () => run(app, ['stop-points', '--tool'], JSON.stringify({ session_id: 's', cwd: app, tool_input: { command: 'git commit -m x' } }));
+  assert.equal(commits().status, 2);
+  assert.equal(asks('--prompt', { prompt: 'done' }).status, 0);
+  assert.equal(commits().status, 0, commits().stderr);
+  assert.match(tool('git commit -m x').stderr, /Go there first/);
+  // the hooks of the computer hear it there too
+  assert.equal(run(away, ['stop-points', '--everywhere', '--prompt'], JSON.stringify({ session_id: 'e', cwd: away, prompt: 'done' }), { CLAUDE_PROJECT_DIR: app }).status, 0);
+  assert.equal(run(app, ['stop-points', '--tool'], JSON.stringify({ session_id: 'e', cwd: app, tool_input: { command: 'git commit -m x' } })).status, 0);
+  // without a project to judge it in, it is refused as before
+  for (const env of [{ CLAUDE_PROJECT_DIR: '' }, { CLAUDE_PROJECT_DIR: dir }, { CLAUDE_PROJECT_DIR: join(dir, 'gone') }]) assert.notEqual(tool('ls', env).status, 0);
+});
+
 test('a linked settings file stays a link and stays private', { skip: process.platform === 'win32' }, t => {
   const { home, dir, ok, claude } = computer(t);
   mkdirSync(join(home, '.claude'), { recursive: true });

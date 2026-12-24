@@ -66,6 +66,8 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   const reaches = patched.length ? patched.map(dirname) : typeof target === 'string' && target ? [dirname(resolve(cwd, target))] : foldersIn(command, cwd);
   let root = here;
   for (const folder of reaches) root ??= projectOf(folder);
+  // the owner's words count for the project the agent program was opened in, also while its shell stands elsewhere
+  if (!root && typeof input.prompt === 'string' && process.env.CLAUDE_PROJECT_DIR && existsSync(process.env.CLAUDE_PROJECT_DIR)) root = projectOf(process.env.CLAUDE_PROJECT_DIR);
   if (!root) return null;
   if (!here && command && !patched.length && needsWord(command)) {
     throw Error(`Stop point: a commit or push in ${root} is made from a session in that folder, where the owner's own words are heard. This session stands in ${cwd}.`);
@@ -74,6 +76,29 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   if (typeof target === 'string' && target) moved[agy ? pathKey : 'file_path'] = resolve(cwd, target);
   if (patched.length) moved.command = command.replace(PATCH_PATH, (_, head, path) => head + resolve(cwd, path.trim()));
   return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}), ...(input.toolCall ? { toolCall: { ...input.toolCall, args: moved } } : {}) }) };
+}
+
+/**
+ * A hook event of a project whose agent stands outside git for a moment, like in the folder Cairvio keeps for the session. Judged from the
+ * project the agent program names (`from`), as if the agent had typed the cd itself, so what the owner says still arrives. Null when
+ * that isn't so, and then the step is refused as before.
+ */
+export function outsideEvent(mode, start, from, text) {
+  const input = JSON.parse(text);
+  const cwd = resolve(typeof input?.cwd === 'string' && input.cwd ? input.cwd : start);
+  const root = from && existsSync(from) && projectOf(from);
+  // a name that a shell reads as more than a name can't be put in front of a command
+  if (!root || !['--prompt', '--tool', '--edit'].includes(mode) || !existsSync(cwd) || projectOf(cwd) || /["'`$\n\r]/.test(cwd)) return null;
+  const tool = input.tool_input ?? {}, moved = { ...tool };
+  if (mode === '--tool') {
+    if (typeof tool.command !== 'string') return null;
+    if (needsWord(tool.command)) throw Error(`Stop point: a commit or push is made from the project's folder. Go there first: cd "${root}".`);
+    moved.command = `cd "${cwd}" && ${tool.command}`;
+  }
+  const key = ['file_path', 'notebook_path'].find(k => typeof tool[k] === 'string' && tool[k]);
+  if (mode === '--edit' && !key) return null;
+  if (key) moved[key] = resolve(cwd, tool[key]);
+  return { start: root, text: JSON.stringify({ ...input, cwd: root, ...(input.tool_input ? { tool_input: moved } : {}) }) };
 }
 
 /** Antigravity needs an answer in words, also outside a project: no answer counts as a hook that failed. True when one was given. */

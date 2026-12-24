@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { keepPart, readPart, shelfOf, takePart } from '../../src/parts.mjs';
 import { partsHint } from '../src/engine/parts';
 import { Room } from '../src/engine/room';
@@ -281,9 +281,10 @@ describe('something from another project', () => {
     await ask('finds-scan');
     expect([worth.have(a).length, worth.have(b).map((f) => f.name)]).toEqual([0, ['Router']]);
     // every start waits for this, so it never opens the other project
-    renameSync(a, `${a} away`);
+    // on Windows a git that is just done holds the folder a moment
+    await vi.waitFor(() => { renameSync(a, `${a} away`); }, { timeout: 5000 });
     expect(worth.have(b).map((f) => f.name)).toEqual(['Router']);
-    renameSync(`${a} away`, a);
+    await vi.waitFor(() => { renameSync(`${a} away`, a); }, { timeout: 5000 });
     expect(toolboxHint(ready, [])).toContain('"Router"');
     expect(toolboxHint(ready, [])).not.toContain('Finds a way');
     expect(toolboxHint(ready, [`${HAD}Router`])).not.toContain('Router');

@@ -7,8 +7,13 @@ export const alive = (pid) => {
   try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
 };
 
+/** So long what a command left running keeps the turn. Tests end in that time, but a daemon or a server that they started never does, and it would hold up every project. */
+const LEFT = 5 * 60_000;
+/** `cutOff`: when it was found. A clock that was set back doesn't make it longer. */
+export const leftTooLong = (t, now = Date.now()) => Boolean(t.cutOff) && Math.abs(now - t.cutOff) >= LEFT;
+
 /** Cut off, its command can go on for a while by itself, and until it is silent too long the turn is still taken. `under`: what the command started, found when it was gone itself. */
-export const goesUnder = (t) => Boolean(t.child && alive(t.child)) || (t.under ?? []).some((u) => alive(u.pid));
+export const goesUnder = (t) => Boolean(t.child && alive(t.child)) || (!leftTooLong(t) && (t.under ?? []).some((u) => alive(u.pid)));
 export const lives = (t) => alive(t.pid) || goesUnder(t);
 
 const ask = (file, args, timeout = 10_000) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C' } }); } catch { return ''; } };
@@ -34,7 +39,7 @@ export function treeOf(tops, turn) {
 export function leftUnder(rows, t) {
   const known = new Map((t.under ?? []).map((u) => [u.pid, u.at])), from = new Set([t.pid, t.child, ...known.keys()].filter(Boolean)), found = new Map();
   // a number can belong to another program by now: that one didn't start in this turn, or at another moment than the one that was found
-  const fits = (r) => r.at >= t.started - 2000 && !(known.has(r.pid) && known.get(r.pid) !== r.at);
+  const fits = (r) => r.at >= t.started - 2000 && (known.get(r.pid) ?? r.at) === r.at;
   for (const r of rows) if (known.has(r.pid) && fits(r)) found.set(r.pid, r);
   for (let before = -1; before !== found.size;) {
     before = found.size;
@@ -57,9 +62,9 @@ export function endOf(write) {
   return (id, t) => {
     if (ended.has(id)) return true;
     if (lives(t)) return false;
-    if (t.started) {
+    if (t.started && !leftTooLong(t)) {
       const under = stillUnder({ ...t, id });
-      if (under?.length) { try { write(id, { ...t, under }); } catch { /* the next look */ } return false; }
+      if (under?.length) { try { write(id, { ...t, under, cutOff: t.cutOff ?? Date.now() }); } catch { /* the next look */ } return false; }
       // no answer is no proof, but nobody waits forever for one
       if (!under) { const times = (unsaid.get(id) ?? 0) + 1; unsaid.set(id, times); if (times < 3) return false; }
     }

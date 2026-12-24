@@ -261,6 +261,23 @@ test('what npm started goes on after its holder and npm were cut off, and the tu
   } finally { writeFileSync(stop, ''); }
 });
 
+test('what a cut off turn left, such as a server, holds the others up for five minutes and no longer', { skip: !['win32', 'linux'].includes(process.platform) }, () => {
+  const dead = spawnSync(process.execPath, ['-e', '']).pid, { dir } = place(), at = Date.now() - 600_000, server = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', env: { ...process.env, CAIRVIO_TURN: `${stamp(at)}-${dead}` } });
+  const cut = (ago) => other(dir, { pid: dead, at, held: 'work', under: [{ pid: server.pid }], cutOff: Date.now() - ago });
+  try {
+    cut(240_000);
+    assert.equal(inLine(dir).length, 1);
+    assert.equal(takeTurn({ ...quick, waitMs: 1000, lanes: ['work'], dir }), null, 'silent for more looks than a holder gets');
+    cut(300_000);
+    assert.deepEqual(inLine(dir), [], 'and nobody is shown as busy');
+    const next = takeTurn({ ...quick, lanes: ['work'], dir });
+    assert.ok(next?.id);
+    next.free();
+    process.kill(server.pid, 0);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally { server.kill('SIGKILL'); }
+});
+
 test('finds what a cut off turn left on Windows by the parent’s number, and no other program that has such a number', () => {
   const t = { pid: 10, child: 11, started: 100_000 }, row = (pid, of, at) => ({ pid, of, at }), ids = (rows, more) => leftUnder(rows, { ...t, ...more }).map((r) => r.pid).sort();
   assert.deepEqual(ids([row(12, 11, 100_100), row(13, 12, 100_200), row(50, 1, 100_300), row(51, 50, 100_400)]), [12, 13], 'npm and what it started');

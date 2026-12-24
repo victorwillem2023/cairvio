@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
-import { alive, endOf, goesOn, goesUnder, lives, stillUnder } from './turntree.mjs';
+import { alive, endOf, goesOn, goesUnder, leftTooLong, lives, stillUnder } from './turntree.mjs';
 
 /** `work`: what uses the whole processor, such as tests. `screen`: what opens windows or uses the graphics card. */
 export const LANES = ['screen', 'work'];
@@ -116,7 +116,7 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
     let at = 0;
     try { at = statSync(join(dir, `${t.id}.json`)).mtimeMs; } catch { /* it just left, or it is shut: no sign either way */ }
     const was = seen.get(t.id), same = was?.at === at ? was.same + 1 : 0;
-    seen.set(t.id, { at, same: same >= SILENT && was.same < SILENT && ((t.child && goesOn(t.child, at)) || (!alive(t.pid) && t.started && stillUnder(t)?.length)) ? 0 : same });
+    seen.set(t.id, { at, same: same >= SILENT && was.same < SILENT && ((t.child && goesOn(t.child, at)) || (t.cutOff && !leftTooLong(t) && stillUnder(t)?.length)) ? 0 : same });
   };
   /** Whether nobody has this lane anymore: read again now, because the line can be older than the lane. */
   const left = (holder) => {

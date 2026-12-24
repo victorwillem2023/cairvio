@@ -92,6 +92,9 @@ describe('cleaning up after a session', () => {
     writeFileSync(mark, JSON.stringify({ pid: process.pid, now: mark }));
     for (const what of ['--finish', '--remove']) { const no = run(r, what, 'a'); assert.equal(no.ok, false); assert.match(no.out, /open in Godot/); }
     assert.ok(existsSync(join(r.wt('a'), 'a.txt')));
+    writeFileSync(mark, JSON.stringify({ pid: 0, now: `${mark}.none` })); // still starting
+    assert.match(run(r, '--finish', 'a').out, /open in Godot/);
+    writeFileSync(mark, JSON.stringify({ pid: process.pid, now: mark }));
     utimesSync(mark, new Date(), new Date(Date.now() - 200_000)); // the number is another program's by now
     const done = run(r, '--finish', 'a');
     assert.ok(done.ok, done.out);

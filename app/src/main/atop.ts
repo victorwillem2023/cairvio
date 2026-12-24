@@ -152,8 +152,12 @@ export function handleAtop(handle: Handle, w: With) {
     const still = () => !o.shut && o.jobs[0] === job;
     tellJob(o, { text: 'Putting it in your level', state: 'busy' });
     // Godot can close or be busy in between, and then what was made has to wait
-    const did = await putReady(o.line, ready, { level: job.level, words: job.words }, still).catch(() => null);
-    if (!still()) return;
+    let later: Runs | null = null, sees = true;
+    const may = () => { try { later = runsAtOnce(o.root); } catch { sees = false; return false; } return later.print === runs.print || !mustAsk(later); };
+    const did = await putReady(o.line, ready, { level: job.level, words: job.words }, still, may).catch(() => null);
+    if (!still() || !sees) return;
+    // the agent wrote something while Godot took the files in
+    if (later && (later as Runs).print !== runs.print && mustAsk(later)) { job.ready = ready; job.runs = later; offer(o); return; }
     if (!did) { job.ready = ready; offer(o); return; }
     if (did.wrong && (o.line.now?.level ?? '') !== job.level) { job.ready = ready; offer(o); return; }
     if (did.wrong && !job.again) { mend(job, `That didn’t go in the open level: ${did.wrong} Nothing changed there.`); return; }
@@ -362,6 +366,8 @@ export function handleAtop(handle: Handle, w: With) {
       line.root = root;
       o.settled = putIn(root, w.from).settled;
       const level = firstLevel(root);
+      // finishing the work can't take the folder away from the first moment on
+      markOpen(root, 0, join(line.folder, 'now.json'));
       const child = spawn(program, ['--editor', '--path', root, ...(level ? [level] : [])], { cwd: root, detached: true, stdio: 'ignore', env: { ...w.env(), CAIRVIO_BAR: line.folder } });
       await new Promise<void>((done, fail) => { child.once('spawn', done); child.once('error', () => fail(Error('Godot didn’t start.'))); });
       child.unref();

@@ -279,7 +279,7 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .composer textarea { flex: 1; min-height: 34px; max-height: 180px; padding: 7px 0; border: 0; background: transparent; resize: none; outline: none; field-sizing: content; }
 .composer ::placeholder { color: var(--dim); }
 /* in a narrow talk the words get the whole width, and the buttons stand under them */
-.dock:has(.composer .how) { container-type: inline-size; } @container (max-width: 420px) { .composer:has(.how) textarea { flex: 1 0 100%; order: -1; } .composer:has(.how) .round:last-child { margin-left: auto; } .composer:has(.how) .points { order: -2; } }
+.dock:has(.composer .how) { container-type: inline-size; } @container (max-width: 600px) { .composer:has(.how) textarea { flex: 1 0 100%; order: -1; } .composer:has(.how) .round:last-child { margin-left: auto; } .composer:has(.how) .points { order: -2; } }
 .round { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: #ececee; color: #111113; }
 .round.halt { background: #2a2a30; color: var(--text); }
 .round:disabled { background: #2a2a30; color: var(--dim); opacity: 1; }

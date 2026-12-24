@@ -6,14 +6,15 @@ const { cairvio } = window;
 
 export interface Atop { now: AtopNow | null; opening: boolean; runs: string[]; why: string; open(sure?: boolean): Promise<void>; leave(): void; save(): Promise<void> }
 
-/** The game of this session in the real Godot. `turn`: the agent handed something over, so there can be a game now. */
-export function useAtop(session: string, turn: number): Atop {
+/** The game of this session in the real Godot. `turn`: the agent handed something over, so there can be a game now; `busy`: it works, and can have made something for the level when it stops. */
+export function useAtop(session: string, turn: number, busy: boolean): Atop {
   const [now, setNow] = useState<AtopNow | null>(null);
   const [asked, setAsked] = useState(false);
   const [runs, setRuns] = useState<string[]>([]);
   const [why, setWhy] = useState('');
   useEffect(() => cairvio.atop.onNow((n) => { if (n.session !== session) return; setNow(n); if (n.ready || !n.open) setAsked(false); }), [session]);
   useEffect(() => { let here = true; setRuns([]); setWhy(''); setAsked(false); void cairvio.atop.now(session).then((n) => { if (here) setNow(n); }, () => undefined); return () => { here = false; }; }, [session, turn]);
+  useEffect(() => { if (busy) return; let here = true; void cairvio.atop.now(session).then((n) => { if (here) setNow(n); }, () => undefined); return () => { here = false; }; }, [session, busy]);
   const open = async (sure = false) => {
     setAsked(true); setRuns([]); setWhy('');
     try {

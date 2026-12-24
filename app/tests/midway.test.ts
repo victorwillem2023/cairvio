@@ -365,16 +365,33 @@ describe('words said in a real program with the bar', () => {
     p.says('A hat.', 'l2'); p.ends(); await p.settle();
     expect(p.s.info.unheard).toBeUndefined();
     p.s.arrived('Your hat is there.', [{ name: 'hat.png', src: 'data:image/png;base64,aGk=' }]);
-    expect(p.s.view().items.slice(-2)).toMatchObject([{ kind: 'elsewhere', text: '', reply: 'Your hat is there.' }, { kind: 'pictures', pictures: [{ name: 'hat.png' }] }]);
-    expect(p.s.info.made).toMatchObject([{ kind: 'picture', name: 'hat.png' }]);
+    expect(p.s.view().items.slice(-2)).toMatchObject([{ kind: 'elsewhere', text: '', reply: 'Your hat is there.' }, { kind: 'pictures', pictures: [{ name: 'hat' }] }]);
+    p.s.arrived('Again.', [{ name: 'hat.png', src: 'data:image/png;base64,aGo=' }]);
+    expect(p.s.info.made).toMatchObject([{ kind: 'picture', name: 'hat' }]);
     const said = p.text(1), { midway } = p.s.info;
     p.s.close();
     mkdirSync(join(notes, 's'), { recursive: true }); writeFileSync(join(notes, 's', 'godot-12345678-small.jpg'), 'hi');
     const line = (uuid: string, text: string, type = 'assistant') => ({ type, uuid, parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
     const again = played({ agentId: 'a1', midway }, { notes, history: async () => [line('u1', 'Build it', 'user'), line('l1', 'I start.'), line('u2', said, 'user'), line('l2', 'A hat.')] } as never);
     await again.s.load();
-    expect(again.s.view().items).toMatchObject([{ kind: 'you' }, { kind: 'say' }, { kind: 'elsewhere', text: 'yes, commit it and draw a hat', pointed: [drew] }, { kind: 'say' }, { kind: 'elsewhere', text: '' }]);
+    expect(again.s.view().items).toMatchObject([{ kind: 'you' }, { kind: 'say' }, { kind: 'elsewhere', text: 'yes, commit it and draw a hat', pointed: [drew] }, { kind: 'say' }, { kind: 'elsewhere', text: '' }, { kind: 'elsewhere', text: '' }]);
     again.s.close();
+  });
+
+  it('show each picture once, also when the agent looked at it and for a next request', async () => {
+    vi.useFakeTimers();
+    const p = played(), src = 'data:image/png;base64,aGk=';
+    for (const [n, name] of ['hat.png', 'cap.png'].entries()) {
+      expect(p.s.fromBar('HOW', `draw ${name}`)).toBe(true); await p.settle();
+      p.read(p.heard[n]!);
+      p.gives({ type: 'assistant', uuid: `r${n}`, message: { content: [{ type: 'tool_use', id: `t${n}`, name: 'Read', input: { file_path: `/x/${name}` } }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: `aGk${n}` } }] }] } });
+      await p.settle();
+      p.s.doneElsewhere('copy the coin', 'There is a second coin.');
+      p.ends(); await p.settle();
+      p.s.arrived('It is there.', [{ name, src }]);
+    }
+    expect(p.s.view().items.flatMap((it) => (it.kind === 'pictures' ? [it.pictures.map((x) => x.name)] : []))).toEqual([['hat'], ['cap']]);
+    p.s.close();
   });
 
   it('wait for a person who stopped the agent or has to answer it', async () => {

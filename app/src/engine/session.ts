@@ -29,7 +29,7 @@ import { headOf, isSpike, spikeIn, threwAway } from './spike';
 import { openLine } from './live';
 import { find, madeOf, together } from './made';
 import { judging, lookAtIt, lookedIn, type Shown } from './seen';
-import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
+import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withoutReading, withSecond, sentBack, stuckOn, isAsked, PASSED, pictureName, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { stepFor, UNSURE, WORDS } from './steps';
 import { nameOf } from './changes';
 import { answeredKeys, reachLine, reachQuestion, reachWords } from './reach';
@@ -1636,7 +1636,7 @@ export class Session {
   fromBar(how: string, words = '', pointed?: Pointed): boolean {
     const { busy, asks } = this.atWork;
     if (busy || asks || this.spiking || (!words && (this.info.halted || this.trouble))) return false;
-    if (words) this.doneElsewhere(words, 'You asked this in Godot, so it goes in your open level there.', pointed);
+    if (words) this.doneElsewhere(words, PASSED, pointed);
     const text = fromBarText(how);
     // said again when Cairvio closes before the agent read it
     this.info.unheard = { text, why: { kind: 'stopped' } };
@@ -1651,9 +1651,11 @@ export class Session {
   }
   /** What it made stands in the program now. */
   arrived(reply: string, pictures: { name: string; src: string }[]) {
+    // the ones the agent looked at itself for this stand in the talk already
+    const since = this.t.items.slice(this.t.items.findLastIndex(isAsked) + 1).flatMap((it) => (it.kind === 'pictures' ? it.pictures.map((p) => p.name) : []));
+    const kept = pictures.map((p) => ({ src: p.src, name: pictureName(p.name), id: `g${this.nextId()}` })).filter((p) => !since.includes(p.name));
     this.doneElsewhere('', reply);
-    if (!pictures.length) return;
-    const kept = pictures.map((p) => ({ ...p, id: `g${this.nextId()}` }));
+    if (!kept.length) return;
     for (const p of kept) this.t.album.set(p.id, p.src);
     this.t = { ...add(this.t, { id: `p${this.nextId()}`, kind: 'pictures', pictures: kept.map(({ id, name }) => ({ id, name })) }), live: this.t.live };
     this.touch();

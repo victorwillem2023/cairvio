@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { renamed } from './config.mjs';
+import { renamed } from './renamed.mjs';
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** Names Windows keeps for itself. */

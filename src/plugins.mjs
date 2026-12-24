@@ -6,9 +6,10 @@ import { spawn } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { atomicWriteFile, isAgentEnvironment, renamed } from './config.mjs';
+import { atomicWriteFile, isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
 import { filesOf, LEFT_BEHIND, OURS, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
+import { renamed } from './renamed.mjs';
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);

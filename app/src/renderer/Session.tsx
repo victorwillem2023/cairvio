@@ -70,6 +70,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   /** The app is open beside it from the start, and takes changes in by itself. */
   const live = Boolean(view.beside) && !view.stages.includes('push');
   const [app, setApp] = useState(live || appOpen);
+  /** The person opened it with a press, after this many hand-overs. A later one opens it by itself. */
+  const [asked, setAsked] = useState<number | null>(null);
   const [page, setPage] = useState<{ url: string }>();
   const [pointed, setPointed] = useState<Pointed[]>([]);
   const [draft, setDraft] = useState<{ text: string }>();
@@ -98,7 +100,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [watching, setWatching] = useState(false);
   useEffect(() => { setHeld(null); }, [view.verdict?.look, view.state]);
   const flow = flowOf(view);
-  const watch = () => { setPanel(null); if (!app) { setPage(undefined); setApp(true); } };
+  const watch = () => { setPanel(null); if (!app) { setPage(undefined); setAsked(turn); setApp(true); } };
   /** Does tests while the person watches, and then shows what came of it. */
   const watchThese = (tests: number[]) => {
     watch(); setHeld(null); setWatching(true);
@@ -151,7 +153,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         {flow && (app || panel) ? <div className="switch sidetabs" role="group" aria-label="Beside the talk">
           {(view.app || live) && <button aria-pressed={app && !panel} onClick={watch}>Your app</button>}
           {PANELS.map(([id, name]) => <button key={id} disabled={watching} aria-pressed={panel === id} onClick={() => setPanel(id)}>{name}</button>)}
-        </div> : (view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        </div> : (view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => { setAsked(turn); setApp(true); }}><Icon name="app" />Open the app</button>}
         <Menu label="More" className="tool" onPick={(v) => (v === 'engine' ? setAdding(!adding) : void cairvio.terminal(view.id))} items={[...(engines.length ? [{ value: 'engine', label: 'Change an engine first', act: true }] : []), { value: 'terminal', label: 'Go on in your terminal', act: true, off: !view.agentId || busy }]}><Icon name="more" /></Menu>
         <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>
       </header>
@@ -171,7 +173,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p></div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
           const link = (e.target as Element).closest('a');
-          if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setApp(true); }
+          if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setAsked(turn); setApp(true); }
         }}>
           {before > 0 && <li><button className="button quiet" onClick={() => setHidden(Math.max(0, before - PAGE))}>Show what came before</button></li>}
           {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : it === newestChecks ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} {...(it.kind === 'second' && view.looked ? { listed: true } : {})} />{it === plan && drawing && !view.concepts?.by && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{it === firstWords && <BecomesLabel session={view.id} done={view.stages.includes('commit')} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
@@ -202,7 +204,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       </div></footer>
       </div>
       {(app || panel) && <Divider />}
-      {app && <Live away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {app && <Live away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} asked={asked === turn} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
       {panel && <ProofPanel view={view} at={panel} busy={busy} row={opened} onRow={setOpened} onAct={onAct} onWatch={watchThese} onSession={onSession} onClose={() => setPanel(null)} />}
       </div>
     </main>

@@ -1,0 +1,30 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Item } from '../shared/types';
+import { opens } from './ports';
+import { startsQuietly } from './seen';
+import { doesToApp } from './steps';
+import { wayOf, type Way } from './workshop';
+
+/** The agent's own ways to end a program it started. */
+const ENDS = /^(?:TaskStop|KillShell|KillBash)$/;
+/** Whether the agent closed the app itself since the person last said something, and didn't start it again. Words that came in while it worked don't count. */
+export function closedBy(items: Item[]): 'ended' | 'stopped' | null {
+  const said = items.findLastIndex((it) => it.kind === 'you' && !it.heard);
+  const did = items.slice(said + 1).flatMap((it) => (it.kind === 'work' ? it.steps : [])).filter((s) => s.state !== 'failed')
+    .flatMap((s) => (s.kind === 'run' && s.detail ? doesToApp(s.detail) ?? [] : ENDS.test(s.label) ? ['stopped' as const] : [])).at(-1);
+  return did === 'started' ? null : did ?? null;
+}
+
+/** How the finished app starts, in the project's own folder: as while it is made, or with its plain start. A program with a window of its own is not for here. */
+export function mainWay(project: string): Way | null {
+  const read = (file: string) => { try { return JSON.parse(readFileSync(join(project, file), 'utf8')) as { scripts?: { start?: unknown }; session?: { mainPort?: unknown } }; } catch { return null; } };
+  const plain = { command: 'npm run start' };
+  const way = wayOf(project) ?? (typeof read('package.json')?.scripts?.start === 'string' && startsQuietly(project, plain) ? plain : null);
+  // Cairvio gives the finished app an address of its own, and that is the one the agent names
+  const own = read('cairvio.json'), port = own && (own.session?.mainPort ?? 8787);
+  return way && typeof port === 'number' && opens(port) ? { ...way, port } : way;
+}
+
+/** For the agent: nobody has to open a terminal for the app. */
+export const startHint = (project: string) => (mainWay(project) ? 'The person sees the app in this window. When they press its address in your message, it opens beside the chat, and Cairvio starts it if it isn’t running, also the finished one in the project’s own folder. So give the address, and never ask them to open a terminal or type a command to start or see the app.' : '');

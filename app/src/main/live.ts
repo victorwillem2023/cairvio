@@ -105,6 +105,7 @@ export class LiveApp {
     page.ipc.on('beside-tell', (e, said) => { if (e.senderFrame === page.mainFrame) void this.hear(said).catch(() => undefined); });
     // an app that takes in a change without loading again has left its earlier mistake behind
     page.on('console-message', (e) => { if (/^\[vite\] (?:\(client\) )?hot updated/.test(e.message) && this.errors.length) { this.errors = []; this.news(); } });
+    page.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && !this.driving) this.typedAt = Date.now(); });
     page.on('console-message', (e) => { if (e.level === 'error') this.fault(e.message); });
     page.on('did-fail-load', (_e, code, why, _to, main) => { if (main && code !== -3) this.fault(`The page did not load: ${why}`); });
     page.on('render-process-gone', (_e, d) => this.fault(`The page stopped: ${d.reason}`));
@@ -229,6 +230,9 @@ export class LiveApp {
   }
   /** The person points or draws, and a new page would take that away. */
   get marked(): boolean { return this.marking !== null; }
+  private typedAt = 0;
+  /** The person types in the app, or did a moment ago. */
+  get typing(): boolean { return Date.now() - this.typedAt < 10_000; }
 
   /**
    * The screen that is open now as one still page. `keep` puts a picture or a font away under a name. Everything comes from where the

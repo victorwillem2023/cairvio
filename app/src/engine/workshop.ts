@@ -11,7 +11,7 @@ import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
 
 /** How a project shows itself while it is changed. `build` and `made`: how it becomes a program again, and where that then stands. */
-export interface Way { command: string; build?: string; made?: string }
+export interface Way { command: string; /** The address this app always has. What the person saved in it belongs to that. */ port?: number; build?: string; made?: string }
 
 /** A project says so itself under "cairvio" in its package.json; otherwise its "dev" script does it. */
 export function wayOf(folder: string): Way | null {
@@ -28,7 +28,8 @@ export function wayOf(folder: string): Way | null {
 /** The app reads its code only when it starts: a program that runs plainly, with nothing that watches the files. */
 export function standsStill(folder: string, way: Way): boolean {
   let runs = way.command;
-  if (runs === 'npm run dev') try { runs = String((JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { scripts?: { dev?: unknown } }).scripts?.dev ?? ''); } catch { return false; }
+  const name = /^npm run (dev|start)$/.exec(runs)?.[1];
+  if (name) try { runs = String((JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as { scripts?: Record<string, unknown> }).scripts?.[name] ?? ''); } catch { return false; }
   return /(?:^|&&\s*|^(?:cross-env\s+)?(?:\w+=\S*\s+)+)(?:node|tsx|ts-node|bun|deno|python3?|py)\s/.test(runs.trim()) && !/\bwatch\b|\s-w\b|--(?:hot|hmr)\b|reload|nodemon|concurrently/.test(runs);
 }
 
@@ -134,14 +135,14 @@ export class Workshop {
   start(id: string, folder: string, way: Way, apart = this.all.get(id)?.apart ?? false): Promise<{ url: string } | { why: string }> {
     const known = this.all.get(id);
     // one that was there already can be gone by now, and nothing told us
-    if (known && !known.over && !known.child) return here(known.url!, folder).then((on) => { if (on) return known.starting; this.all.delete(id); return this.run(id, folder, way.command, apart); });
-    return known && !known.over ? known.starting : this.run(id, folder, way.command, apart);
+    if (known && !known.over && !known.child) return here(known.url!, folder).then((on) => { if (on) return known.starting; this.all.delete(id); return this.run(id, folder, way, apart); });
+    return known && !known.over ? known.starting : this.run(id, folder, way, apart);
   }
 
-  private async run(id: string, folder: string, command: string, apart: boolean): Promise<{ url: string } | { why: string }> {
+  private async run(id: string, folder: string, { command, port: always }: Way, apart: boolean): Promise<{ url: string } | { why: string }> {
     const inFile = /^PORT=(\d+)\s*$/m.exec(existsSync(join(folder, '.env')) ? readFileSync(join(folder, '.env'), 'utf8') : '')?.[1];
     // two presses at once: the second one waits for the first
-    const own = !apart && inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : 0;
+    const own = apart ? 0 : inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : this.all.get(id)?.sure ? 0 : always ?? 0;
     // the same place as last time: what the person saved in the app belongs to its address
     const last = this.all.get(id);
     await last?.leaving;
@@ -180,11 +181,11 @@ export class Workshop {
           const wait = Math.min((later.get(at)?.wait ?? 500) * 2, 10_000);
           later.set(at, { at: Date.now() + wait, wait });
           // another app came first on the port this folder has for itself, or nobody can tell: a port of its own then
-          if (!r.sure && Number(new URL(at).port) === port && wait > 1000) { this.end(r); return this.run(id, folder, command, true); }
+          if (!r.sure && Number(new URL(at).port) === port && wait > 1000) { this.end(r); return this.run(id, folder, { command }, true); }
         }
         await new Promise((done) => setTimeout(done, 200));
       }
-      if (!r.sure && r.over && this.all.get(id) === r && await answers(`http://127.0.0.1:${port}/`)) return this.run(id, folder, command, true);
+      if (!r.sure && r.over && this.all.get(id) === r && await answers(`http://127.0.0.1:${port}/`)) return this.run(id, folder, { command }, true);
       const why = this.said(id) || END;
       this.end(r);
       return { why };

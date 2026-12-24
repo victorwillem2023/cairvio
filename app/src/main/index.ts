@@ -91,6 +91,7 @@ import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
+import { closedBy, mainWay, startHint } from '../engine/closing';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -338,7 +339,7 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
@@ -1666,27 +1667,42 @@ const closing = new Set<string>();
 /** A folder that something runs in can't go away on Windows, so what Cairvio started there stops when the work is being finished. */
 function finishing(s: Session) {
   const { id, stages } = s.info;
-  if (!stages.includes('commit')) { closing.delete(id); return; }
   void untilGone(id);
+  if (!stages.includes('commit')) { closing.delete(id); return; }
   if (closing.has(id)) return;
   closing.add(id);
   dropCopy(id);
   seen.letGo(id);
 }
 let watching = '';
-/** The app of finished work is stopped by whoever finishes it, now or later. A page without its app does nothing anymore, so it goes too. */
+/** Words that aren't sent yet stand in a panel beside the app. */
+const writesBeside = () => win?.webContents.executeJavaScript("[...document.querySelectorAll('section.live textarea, section.live input:not([type]), section.live input[type=text]')].some((e) => e.value !== '')").then(Boolean, () => false) ?? Promise.resolve(false);
+/** The folder the app on the screen runs in. */
+let openedIn = '';
+/**
+ * A page without its app does nothing anymore. When the app was closed on purpose, by the agent or because the work is finished, the talk
+ * gets the whole screen back. When it stopped by itself, its place stays and says so.
+ */
 async function untilGone(id: string) {
   const url = wanted === id ? live?.opened : null;
   if (!url || watching === `${id} ${url}`) return;
   const mine = watching = `${id} ${url}`;
-  const still = () => watching === mine && wanted === id && live?.opened === url && open.get(id)?.info.stages.includes('commit');
-  // one that is busy or starts again misses a turn or two
-  for (let missed = 0; still();) {
-    await new Promise((r) => { setTimeout(r, 4000).unref(); });
+  const still = () => watching === mine && wanted === id && live?.opened === url;
+  let missed = 0, meant = false;
+  while (still()) {
+    await new Promise((r) => { setTimeout(r, meant ? 1000 : 4000).unref(); });
     missed = await listens(url) ? 0 : missed + 1;
-    if (missed < 3 || !still()) continue;
+    if (!missed || !still()) { meant = false; continue; }
+    const s = sessionOf(id), how = closedBy(s.view().items);
+    // finishing work ends the app of its own folder, never the one of the project
+    meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
+    // one that is busy or starts again misses a turn or two
+    // a copy for one talk is started again by the window itself, and an agent at work can be doing that
+    if (missed < (meant ? 2 : 3) || (!meant && !s.info.stages.includes('commit') && (s.info.beside || s.info.state === 'working'))) continue;
+    // what the person does there comes first
+    if (live!.marked || live!.typing || game.going() || await writesBeside() || !still()) continue;
     live!.close();
-    win?.webContents.send('app-gone', id);
+    win?.webContents.send('app-gone', { session: id, meant });
   }
   if (watching === mine) watching = '';
 }
@@ -1702,7 +1718,7 @@ const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics).c
 async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
-  const { project } = s.info, folder = await folderOfApp(s), topic = await topicOf(s), way = wayOf(folder);
+  const { project } = s.info, folder = await folderOfApp(s), topic = await topicOf(s), way = folder === project && !s.info.beside ? mainWay(folder) : wayOf(folder);
   if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
   if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
@@ -1722,14 +1738,16 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
     surely = sure;
     phone.follow(at);
+    openedIn = folder;
     void live!.open(at, project, join(notes, id));
     beside.opened(id);
+    void untilGone(id);
     // the app of the project itself stays: nothing has to let go of that folder
     if (folder !== project) finishing(s); else if (s.info.stages.includes('commit')) closing.add(id);
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || (topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || folder !== project || way !== null, ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1765,7 +1783,7 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
 handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
   const topic = await topicOf(s);
-  if (!topic && !wayOf(s.info.project)) return { ok: false, start: false };
+  if (!topic && !mainWay(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   napping.delete(id);

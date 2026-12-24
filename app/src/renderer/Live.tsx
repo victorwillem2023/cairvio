@@ -17,7 +17,7 @@ const { cairvio } = window;
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
 /** `own`: it runs only for this talk, so it starts by itself. */
-export function Live({ session, turn, page, own = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
+export function Live({ session, turn, page, own = false, asked = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; /** The person pressed to open it, so it starts when it isn't running. */ asked?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
@@ -38,6 +38,8 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
   useEffect(() => {
     let here = true;
     asks.current++;
+    // a link is pressed again
+    if (page) tried.current = false;
     setOpened(null);
     void cairvio.app.open(session, page?.url).then((o) => { if (here) setOpened(o); }, (e) => { if (here) setOpened({ ok: false, start: true, why: said(e) }); });
     return () => { here = false; };
@@ -57,9 +59,15 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
   const hand = async (what: Promise<Pointed | null>) => { const p = await what; if (p) onPointed(p); };
   const tried = useRef(false);
+  const shut = useRef(onClose);
+  shut.current = onClose;
   // finished work isn't started again by itself
-  useEffect(() => cairvio.app.onGone((id) => { if (id === session) { tried.current = true; setOpened({ ok: false, start: true }); } }), [session]);
-  useEffect(() => { if (opened && !opened.ok && (own || opened.asleep) && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, opened]);
+  useEffect(() => cairvio.app.onGone((gone) => {
+    if (gone.session !== session) return;
+    tried.current = true;
+    if (gone.meant) shut.current(); else setOpened({ ok: false, start: true });
+  }), [session]);
+  useEffect(() => { if (opened && !opened.ok && (own || asked || opened.asleep) && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, asked, opened]);
   const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
   /** The phone's door is open only while its panel is. */
   const toSide = (next: Side) => { if (side?.is === 'phone' || side?.is === 'apk') void cairvio.phone.stop(); setSide(next); };

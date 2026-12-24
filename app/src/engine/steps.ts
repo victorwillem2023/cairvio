@@ -135,6 +135,17 @@ const session = (flag: string) => new RegExp(String.raw`${SESSION}[^&|;]*?--${fl
 const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|${CAIRVIO}work)\s+([a-z0-9][\w-]*)(?=[\s;&|)]|$)`);
 const isGate = (c: string) => /\b(?:npm run gate|cairvio\b[^&|;]*?\bgate|gate\.mjs)\b/.test(c) && !/--(?:list|update-baseline|unrecorded|stops|ok-loosened)\b/.test(c);
 
+const STOPS = new RegExp(String.raw`${START}(?:(?:npx\s+)?kill-port|(?:xargs(?:\s+-\S+)*\s+)?(?:kill|pkill|killall|taskkill|fkill|Stop-Process)|fuser\s+-\w*k)\b`, 'i');
+const STARTS = new RegExp(String.raw`\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve|preview)|vite|nodemon)\b`);
+/** What a command does to the running app. `ended`: its work is finished, so it stays closed. `stopped`: it can be started again right after. */
+export function doesToApp(command: string): 'ended' | 'stopped' | 'started' | null {
+  const c = bare(command);
+  if (['finish', 'merge', 'remove', 'drop'].some((flag) => session(flag).test(c))) return 'ended';
+  if (session('serve').test(c) || STARTS.test(c)) return 'started';
+  // PowerShell gets its command between quotes
+  return session('rest').test(c) || STOPS.test(c) || /\b(?:powershell|pwsh)\b.*\b(?:Stop-Process|taskkill)\b/i.test(command) ? 'stopped' : null;
+}
+
 export interface Command { stage: Stage | null; gate: boolean; review: boolean; card: boolean; topic?: string; touches?: string[] }
 
 /**

@@ -221,7 +221,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
           {offer === 'rest' && !(first && isPlaying(first)) && !view.wanted && !view.handy && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
-          {offer === 'rest' && view.stages.includes('push') && <PackageNews project={view.project} onOpen={onSession} row />}
+          {offer === 'rest' && view.stages.includes('push') && <PackageNews project={view.project} onOpen={onSession} />}
           {view.pull && !busy && <PullCard session={view.id} pull={view.pull} here={view.landed === 'main'} />}
           {!busy && <Ending view={view} idea={offer !== 'idea' && ideaCard} onAct={onAct} />}
           {offer === 'next' && next && !view.live && <NextCard project={view.project} card={next} onSession={onSession} onBoard={onBoard} />}

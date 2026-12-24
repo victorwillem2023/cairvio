@@ -1216,8 +1216,8 @@ export interface Api {
     list(project: string): Promise<Update[]>;
     /** Starts a session that brings these in, with the tests and the person's yes like any work. */
     start(project: string, names: string[], kind: Update['kind']): Promise<string>;
-    /** Quiet until there is something newer. */
-    later(project: string): Promise<void>;
+    /** Quiet until there is something newer. `holes`: only those that close a security hole, or only the others. */
+    later(project: string, holes?: boolean): Promise<void>;
   };
   linked: {
     /** The project and the repos it is built on. Empty when it stands alone. `under`: the one on top the person came from. */

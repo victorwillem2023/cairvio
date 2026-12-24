@@ -9,20 +9,26 @@ import { Picture, wordsOf } from './Suggested';
 
 const { cairvio } = window;
 
-/** One review at a time, on top of the board: only when Cairvio's own numbers ask for it, and quiet once you said "not now". */
-export function ReviewAdvice({ project, onOpen, onPage, onDrawing, onCards }: { project: Project; onOpen: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onCards: (cards: CardList) => void }) {
+/** The one review that Cairvio's own numbers ask for now. `why`: it couldn't be measured. */
+export function useReview(project: Project) {
   const [a, setA] = useState<Advised | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
   const [why, setWhy] = useState('');
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let here = true;
-    setWhy('');
+    setA(null); setWhy('');
     if (project.cairvio) cairvio.review.next(project.path).then((r) => { if (here) setA(r); }, (e) => { if (here) { setA(null); setWhy(said(e)); } });
     return () => { here = false; };
   }, [project.path, project.cairvio, tries]);
-  if (!a) return why ? <p className="soft unmeasured" role="status">{why} <button className="link" onClick={() => setTries(tries + 1)}>Try again</button></p> : null;
+  return { a, setA, why, again: () => setTries(tries + 1) };
+}
+
+export interface ReviewWays { onOpen: (id: string) => void; onPage: (path: string) => void; onDrawing: (id: string) => void; onCards: (cards: CardList) => void }
+/** One review at a time, quiet once you said "not now". `first`: it stands open at once. */
+export function ReviewAdvice({ project, a, setA, first = false, onOpen, onPage, onDrawing, onCards }: { project: Project; a: Advised; setA: (a: Advised | null) => void; first?: boolean } & ReviewWays) {
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(first);
+  const [why, setWhy] = useState('');
   const { page, around } = a, own = wordsOf(a);
   const begin = (other = false) => act(async () => { const id = await cairvio.review.start(project.path, a.id, other); if (id) onOpen(id); });
   const act = async (run: () => Promise<void>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };

@@ -11,13 +11,10 @@ import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
-import { FitCard } from './Fitting';
-import { HabitCard } from './Habits';
+import { GoodToKnow } from './GoodToKnow';
 import { Together } from './Together';
 import { isPlaying, isSettled } from '../shared/quick';
 import { Icon } from './Icon';
-import { ReviewAdvice } from './Review';
-import { PackageNews } from './Packages';
 import { Menu, type Item } from './Menu';
 import { Mark } from './Sidebar';
 import { TryCard } from './Spike';
@@ -213,10 +210,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
-          {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
-          {!words && <PackageNews project={project.path} onOpen={onOpen} />}
-          {!words && <HabitCard project={project.path} />}
-          {!words && <FitCard project={project.path} />}
+          {!words && <GoodToKnow key={project.path} project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {start && isPlaying(start) ? <p className="soft">{start.quick!.versions.length ? <>You are still trying out your first version. <button className="link" onClick={() => onOpen((start.quick!.versions.find((v) => v.session === start.quick!.look?.session) ?? start.quick!.versions.at(-1)!).session)}>Go on with it</button></> : 'Your first version isn’t made yet.'}</p> : list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}

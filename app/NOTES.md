@@ -202,10 +202,12 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Two sessions in one place.** `src/engine/beside.ts` lets git try the merge of two sessions on commits nothing points at. Only a real clash is
   asked about, once, and you say who goes first.
 - **Newer versions come to you.** `src/engine/packages.ts` reads the packages of a project from main, and asks npm, and GitHub for your own repos, what is
-  newer and which versions have a known security hole. "What's next" and the end of a finished timeline show it as one folded line. Cairvio's own
+  newer and which versions have a known security hole. The end of a finished timeline shows it as one folded line, and "What's next" in its one box. Cairvio's own
   rules (`updates.mjs`) say what is a small step and what needs a look, and a changed licence always needs one. A version waits a week, unless it closes a hole.
   A press starts a session with the list as a file, so your tests run and it waits for your yes. "Not now" lasts until there is something newer. It knows npm packages in
   the `package.json` at the top of a project; it sends their names and versions to npm, never those of another registry.
+- **What is good to know about a project is one box** (`GoodToKnow.tsx`), above the board and made like the one at the end of the work. A package with a known security hole has a line of its own there, on top, and
+  "Not now" on the other updates leaves it. All else waits behind "Good to know": a design review, updates, something you keep saying, a plugin. Something new to tell about a project goes in there. With nothing to say there is no box.
 - **Taking back is a new change.** "Shipped lately" under the board lists what went to main and what was built on it since. Taking one back starts
   a session that undoes it as a new change, with its own plan, checks and your yes.
 - **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that

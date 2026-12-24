@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Fit, FitChoice } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Notes';
@@ -24,12 +24,14 @@ const Needs = ({ of: { needs } }: { of: Fit }) => <>{needs.map((n, i) => <span k
 
 /** One line, folded until the person opens it. `session`: only what came after this work. */
 export function FitCard({ project, session }: { project: string; session?: string }) {
-  const { fit, added, setAdded } = useFit(project);
-  const [open, setOpen] = useState(false);
+  return <FitLine project={project} of={useFit(project)} as={session ? 'li' : 'section'} session={session} />;
+}
+export function FitLine({ project, of: { fit, added, setAdded }, as: Box, session, first = false }: { project: string; of: ReturnType<typeof useFit>; as: 'li' | 'section'; session?: string | undefined; first?: boolean }) {
+  const [open, setOpen] = useState(first);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
-  useEffect(() => { setOpen(false); setWhy(''); }, [fit?.id]);
-  const Box = session ? 'li' : 'section';
+  const last = useRef(fit?.id);
+  useEffect(() => { if (last.current === fit?.id) return; last.current = fit?.id; setOpen(false); setWhy(''); }, [fit?.id]);
   if (added) return <Box className="report wanted fit"><div className="stored"><span className="green"><Icon name="ok" size={14} />{added.title}<span className="soft">is on in this project. {added.needs.length ? <>It works once you have <Needs of={added} />.</> : 'Your agents can use it from your next message.'}{added.first && ` ${added.first}`}</span></span></div></Box>;
   if (!fit || (session && fit.session !== session)) return null;
   const choose = async (choice: FitChoice) => {

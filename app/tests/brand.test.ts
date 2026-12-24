@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -61,6 +61,25 @@ describe('a brand from an agent', () => {
     await designer(answers([{ points: [] }], seen)).web('Waypile');
     expect(seen[0]!.options).toMatchObject({ tools: ['WebSearch'], allowedTools: ['WebSearch'], permissionMode: 'dontAsk' });
   });
+  it('knows whether the search on the web really gave something', async () => {
+    const web = (result: unknown) => designer(async function* () { yield { type: 'user', tool_use_result: result } as never; yield { type: 'result', subtype: 'success', is_error: false, structured_output: { points: [] } } as never; }).web('Waypile');
+    expect((await web({ query: 'Waypile', results: [{ tool_use_id: 'a', content: [{ title: 't', url: 'https://a.example/' }] }] })).found).toBe('none');
+    for (const failed of [{ query: 'Waypile', results: ['Web search error: unavailable'] }, 'Error: refused', undefined]) expect((await web(failed)).found).toBe('unseen');
+  });
+  it('leaves a brand it can’t read as it is, and starts no agent for it', async () => {
+    const dir = folder(), shelf = new BrandShelf(dir);
+    expect(shelf.get('/p').logos).toEqual([]);
+    shelf.change('/p', (b) => b);
+    const file = join(dir, readdirSync(dir)[0]!), make = vi.fn(), calls = new Map<string, (...a: unknown[]) => unknown>();
+    handleBrand(((name: string, run: never) => { calls.set(name, run); }) as never, { shelf, designer: { ...practiceBrand(0), make }, check: practiceCheck(0), known: (p) => p, letters: async () => null, start: () => 'id' });
+    for (const broken of ['{"logos": [', 'null', '{"logos": 5}']) {
+      writeFileSync(file, broken);
+      expect(() => shelf.change('/p', (b) => b)).toThrow('leaves it alone');
+      await expect((async () => calls.get('brand-make')!('/p', ''))()).rejects.toThrow('leaves it alone');
+      expect(readFileSync(file, 'utf8')).toBe(broken);
+    }
+    expect(make).not.toHaveBeenCalled();
+  });
   it('refuses half a logo when a part is drawn again', async () => {
     const [l] = toLogos([logo('A')]);
     await expect(designer(answers([{ points: [shape(), shape({ d: 'x' })] }])).redraw('/f', l!, 'Hill', 'thicker')).rejects.toThrow();
@@ -103,8 +122,8 @@ describe('choosing a brand', () => {
     await expect(call('brand-redraw', 'Horseshoe', '', ' ')).rejects.toThrow('Say first');
   });
   it('does one thing at a time, and shows that it is busy', async () => {
-    let go = () => {};
-    const { call } = open({ make: async () => { await new Promise<void>((r) => { go = r; }); return practiceBrand(0).make('', ''); } });
+    let go = () => {}, runs = 0;
+    const { call } = open({ make: async () => { runs++; await new Promise<void>((r) => { go = r; }); return practiceBrand(0).make('', ''); } });
     const first = call('brand-make', ''), second = call('brand-make', '');
     expect((await call('brand')).busy).toBe('brand');
     await expect(call('brand-names', '')).rejects.toThrow('still busy');
@@ -112,6 +131,9 @@ describe('choosing a brand', () => {
     expect((await first).logos).toHaveLength(3);
     await second;
     expect((await call('brand')).busy).toBeUndefined();
+    // the page that opens just after it finished waits for nothing, and pays for nothing
+    expect((await call('brand-wait')).logos).toHaveLength(3);
+    expect(runs).toBe(1);
   });
   it('keeps a check with the name, also for one the person typed', async () => {
     const { call } = open();

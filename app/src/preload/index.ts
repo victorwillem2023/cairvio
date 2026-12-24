@@ -67,6 +67,7 @@ const api: Api = {
   },
   brand: {
     get: (project) => ipcRenderer.invoke('brand', project),
+    wait: (project) => ipcRenderer.invoke('brand-wait', project),
     make: (project, feel) => ipcRenderer.invoke('brand-make', project, feel),
     redraw: (project, logo, part, words) => ipcRenderer.invoke('brand-redraw', project, logo, part, words),
     undo: (project, logo) => ipcRenderer.invoke('brand-undo', project, logo),

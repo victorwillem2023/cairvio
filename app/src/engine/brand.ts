@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { coloursOf, plainly, svgOf, type Brand, type Colour, type Logo, type NameIdea, type Paint, type Seen, type Shape, type ToneRule } from '../shared/brand';
-import { toWeb } from './names';
+import { bare, toWeb } from './names';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
 import { saveFile } from './save';
 
@@ -130,6 +130,15 @@ export function sheetOf(logos: Logo[], b: Pick<Brand, 'colours'>): string {
 }
 export const SHEET = { width: 880, height: 720 };
 
+/** The same agent, with the addresses its searches gave kept in `results`. A search that failed gives none. */
+const heard = (query: OneShot, results: Set<string>): OneShot => async function* (p) {
+  for await (const m of query(p)) {
+    const found = m.type === 'user' ? (m.tool_use_result as { results?: unknown } | undefined)?.results : undefined;
+    for (const r of inner(found)) for (const { url } of inner(r.content)) if (typeof url === 'string') results.add(bare(url));
+    yield m;
+  }
+};
+
 /** `photo`: takes a picture of a page, so the agent sees what it drew. Left out, the first drawing stands. */
 export function designer(query: OneShot, env?: Record<string, string | undefined>, photo?: (html: string, size: typeof SHEET) => Promise<Uint8Array>): Designer {
   const how = (model: string, maxTurns: number) => ({ model, maxTurns, ...(model === 'opus' ? { fallbackModel: 'sonnet' } : {}), ...(env ? { env } : {}) });
@@ -154,7 +163,10 @@ export function designer(query: OneShot, env?: Record<string, string | undefined
       if (!names.length) throw Error('There were no names in it.');
       return names;
     },
-    async web(name) { return toWeb(rows(await readOnce(query, tmpdir(), webPrompt(name), WEB, { ...how('haiku', 14), tools: ['WebSearch'], allowedTools: ['WebSearch'] }, 3)), name); },
+    async web(name) {
+      const results = new Set<string>();
+      return toWeb(rows(await readOnce(heard(query, results), tmpdir(), webPrompt(name), WEB, { ...how('haiku', 14), tools: ['WebSearch'], allowedTools: ['WebSearch'] }, 3)), name, results);
+    },
   };
 }
 
@@ -164,10 +176,14 @@ export class BrandShelf {
   constructor(private readonly folder: string) {}
   private file(project: string) { return join(this.folder, `${createHash('sha256').update(project).digest('hex').slice(0, 16)}.json`); }
   get(project: string): Brand {
-    try {
-      const kept = JSON.parse(readFileSync(this.file(project), 'utf8')) as Partial<Brand>;
-      return Array.isArray(kept.logos) && Array.isArray(kept.names) ? { ...EMPTY, ...kept } : EMPTY;
-    } catch { return EMPTY; }
+    const file = this.file(project);
+    let kept: Partial<Brand> | null;
+    try { kept = JSON.parse(readFileSync(file, 'utf8')) as Partial<Brand> | null; } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return EMPTY;
+      throw Error(`Cairvio can’t read the brand of this project, so it leaves it alone. It is in ${file}.`);
+    }
+    if (!Array.isArray(kept?.logos) || !Array.isArray(kept.names)) throw Error(`Cairvio doesn’t understand the brand of this project, so it leaves it alone. It is in ${file}.`);
+    return { ...EMPTY, ...kept };
   }
   /** Looked up again when it is written: an agent can have been busy for minutes before it. */
   change(project: string, how: (now: Brand) => Brand) { saveFile(this.file(project), JSON.stringify(how(this.get(project)))); }

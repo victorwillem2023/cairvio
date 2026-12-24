@@ -47,9 +47,7 @@ export function Brand({ project, onBack, onSession }: { project: Project; onBack
       if (!here.current) return;
       setB(now);
       // work that began before this page was opened goes on, and this waits for the same one
-      if (now.busy === 'brand') void run('brand', cairvio.brand.make(project.path, ''));
-      if (now.busy === 'names') void run('names', cairvio.brand.names(project.path, ''));
-      if (now.busy === 'part') { setBusy('part'); const again = setInterval(() => { void cairvio.brand.get(project.path).then((x) => { if (x.busy && here.current) return; clearInterval(again); if (here.current) { setB(x); setBusy(null); } }); }, 2500); }
+      if (now.busy) void run(now.busy, cairvio.brand.wait(project.path));
     }, (e) => { if (here.current) setWhy(said(e)); });
   }, [project.path]);
   const family = b?.letters;

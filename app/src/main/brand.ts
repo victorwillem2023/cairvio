@@ -27,8 +27,10 @@ export function handleBrand(handle: Handle, { shelf, designer, check, known, let
   const looking = new Map<string, Promise<void>>();
 
   handle('brand', (project: string) => view(known(project)));
+  /** Waits for what is going on, and starts nothing. */
+  handle('brand-wait', async (project: string) => { await busy.get(known(project))?.done; return view(project); });
   handle('brand-make', async (project: string, feel: string) => {
-    known(project);
+    shelf.get(known(project)); // a brand that can't be read can't be kept either: no agent works for nothing
     await once(project, 'brand', async () => {
       const made = await designer.make(project, said(feel));
       shelf.change(project, ({ names, picked: { name } }) => ({ ...made, at: Date.now(), names, picked: { ...(name ? { name } : {}) } }));
@@ -60,7 +62,7 @@ export function handleBrand(handle: Handle, { shelf, designer, check, known, let
     return view(project);
   });
   handle('brand-names', async (project: string, about: string) => {
-    known(project);
+    shelf.get(known(project));
     await once(project, 'names', async () => {
       const more = await designer.names(project, said(about), shelf.get(project).names.map((n) => n.name));
       shelf.change(project, (b) => ({ ...b, names: [...more.filter((m) => !b.names.some((n) => n.name === m.name)), ...b.names].slice(0, 40) }));
@@ -68,7 +70,7 @@ export function handleBrand(handle: Handle, { shelf, designer, check, known, let
     return view(project);
   });
   handle('brand-check', async (project: string, name: string) => {
-    known(project);
+    shelf.get(known(project));
     const n = said(name, 40), key = `${project}\n${n.toLowerCase()}`;
     if (!n) throw Error('Type a name first.');
     const run = looking.get(key) ?? (async () => {

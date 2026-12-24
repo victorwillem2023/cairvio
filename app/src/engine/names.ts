@@ -1,4 +1,4 @@
-import { plainName, type Checked, type Found, type Price, type Seen } from '../shared/brand';
+import { plainName, spellings, type Checked, type Found, type Price, type Seen } from '../shared/brand';
 
 /** Looks a name up at the places that let a program ask. What gave no answer, or lets no program ask, is told as not checked. */
 export type Get = (url: string, how?: { signal?: AbortSignal; headers?: Record<string, string>; method?: string }) => Promise<Pick<Response, 'ok' | 'status' | 'json' | 'text'>>;
@@ -55,8 +55,13 @@ export function checker(get: Get, web: Web | null, now = Date.now, rest = (ms: n
     return (/<title[^>]*>([^<]+)<\/title>/i.exec(page.slice(0, 200_000))?.[1] ?? '').replace(/&amp;/g, '&').replace(/&#0?39;|&rsquo;/g, '’').replace(/&[a-z0-9#]+;/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   };
   const address = (end: string, at: string) => async (name: string): Promise<Seen> => {
-    const source = `.${end}`, full = `${plainName(name)}.${end}`, r = await ask(at + full);
-    if (r.status === 404) return { source, found: 'none', say: `${full} isn’t registered.`, free: full };
+    const source = `.${end}`, [full = '', dashed] = spellings(name).map((s) => `${s}.${end}`);
+    const [r, other] = await Promise.all([ask(at + full), dashed ? there(at + dashed).catch(() => null) : false]);
+    if (r.status === 404) {
+      const free = `${full} isn’t registered`;
+      if (other) return { source, found: 'near', say: `${free}, but ${dashed} is.`, url: `https://${dashed}/`, free: full };
+      return { source, found: 'none', say: !dashed ? `${free}.` : other === null ? `${free}. ${dashed} gave no answer.` : `${full} and ${dashed} aren’t registered.`, free: full };
+    }
     if (!r.ok) throw Error(`${r.status}`);
     const { events } = await r.json() as { events?: { eventAction?: string; eventDate?: string }[] };
     const since = new Date(events?.find((e) => e.eventAction === 'registration')?.eventDate ?? NaN);
@@ -95,18 +100,25 @@ export function checker(get: Get, web: Web | null, now = Date.now, rest = (ms: n
     return among('Steam', name, items.map((i) => ({ title: i.name, url: `https://store.steampowered.com/app/${Number(i.id)}` })), '');
   };
   const github = async (name: string): Promise<Seen> => {
-    const plain = plainName(name), headers = { accept: 'application/vnd.github+json' };
-    const [account, all] = await Promise.all([there(`https://api.github.com/users/${plain}`, headers), read<{ items: { name: string; stargazers_count: number; html_url: string }[] }>(`https://api.github.com/search/repositories?per_page=20&q=${plain}+in:name`, headers)]);
-    const same = all.items.filter((i) => plainName(i.name) === plain), known = same.find((i) => i.stargazers_count >= 100);
+    const ways = spellings(name), headers = { accept: 'application/vnd.github+json' };
+    // a project can have an underscore between its words, an account can't
+    const asked = [...new Set([...ways, ways.at(-1)!.replaceAll('-', '_')])].join(' OR ');
+    const [accounts, all] = await Promise.all([
+      Promise.all(ways.map((w) => there(`https://api.github.com/users/${w}`, headers))),
+      read<{ items: { name: string; stargazers_count: number; html_url: string }[] }>(`https://api.github.com/search/repositories?per_page=50&q=${encodeURIComponent(`${asked} in:name`)}`, headers),
+    ]);
+    const account = ways.find((_, i) => accounts[i]), same = all.items.filter((i) => plainName(i.name) === plainName(name)), known = same.find((i) => i.stargazers_count >= 100);
     if (known) return { source: 'GitHub', found: 'taken', say: `A project with this name has ${known.stargazers_count} stars.`, url: known.html_url };
-    if (!account && !same.length) return { source: 'GitHub', found: 'none', say: 'No account and no project with this name.' };
-    return { source: 'GitHub', found: 'near', say: account ? 'Someone has the account with this name.' : 'A small project has this name.', url: account ? `https://github.com/${plain}` : same[0]!.html_url };
+    if (!account && !same.length) return { source: 'GitHub', found: 'none', say: `No account and no project called ${ways.join(' or ')}.` };
+    return { source: 'GitHub', found: 'near', say: account ? `Someone has the account ${account}.` : 'A small project has this name.', url: account ? `https://github.com/${account}` : same[0]!.html_url };
   };
   const packages = async (name: string): Promise<Seen> => {
-    const plain = plainName(name);
-    const [npm, pypi] = await Promise.all([there(`https://registry.npmjs.org/${plain}`), there(`https://pypi.org/pypi/${plain}/json`)]);
-    const on = [npm && 'npm', pypi && 'PyPI'].filter(Boolean).join(' and ');
-    return on ? { source: 'npm and PyPI', found: 'near', say: `A package on ${on} has this name.`, url: npm ? `https://www.npmjs.com/package/${plain}` : `https://pypi.org/project/${plain}/` } : { source: 'npm and PyPI', found: 'none', say: 'No package with this name.' };
+    const ways = spellings(name), source = 'npm and PyPI';
+    const found = (await Promise.all(ways.flatMap((w) => [
+      there(`https://registry.npmjs.org/${w}`).then((yes) => yes && { say: `${w} on npm`, url: `https://www.npmjs.com/package/${w}` }),
+      there(`https://pypi.org/pypi/${w}/json`).then((yes) => yes && { say: `${w} on PyPI`, url: `https://pypi.org/project/${w}/` }),
+    ]))).filter((f) => f !== false);
+    return found.length ? { source, found: 'near', say: `There is a package ${found.map((f) => f.say).join(' and ')}.`, url: found[0]!.url } : { source, found: 'none', say: `No package called ${ways.join(' or ')}.` };
   };
 
   const PLACES: [string, (name: string) => Promise<Seen>][] = [
@@ -131,12 +143,17 @@ export function checker(get: Get, web: Web | null, now = Date.now, rest = (ms: n
   };
 }
 
-/** What the agent that searched the web says, only with a real address to it. */
-export function toWeb(points: Record<string, unknown>[], name: string): Seen {
-  const hits = points.flatMap((p) => {
+/** What the agent that searched the web says. `results`: the addresses its searches really gave. Without any, nobody looked; and what it says about another address may be made up. */
+export function toWeb(points: Record<string, unknown>[], name: string, results: ReadonlySet<string>): Seen {
+  if (!results.size) return unseen('The web', 'The search on the web didn’t work this time.');
+  const said = points.flatMap((p) => {
     const url = typeof p.url === 'string' && /^https:\/\/[^\s"<>]+$/.test(p.url) ? p.url : '', what = typeof p.what === 'string' ? p.what.trim().slice(0, 160) : '';
     const found: Found | null = p.how === 'same' ? 'taken' : p.how === 'near' ? 'near' : null;
     return url && what && found ? [{ source: 'The web', found, say: what, url }] : [];
   });
+  const hits = said.filter((h) => results.has(bare(h.url)));
+  if (said.length && !hits.length) return unseen('The web', 'The agent named a page that wasn’t in its search. Look again.');
   return hits.find((h) => h.found === 'taken') ?? hits[0] ?? { source: 'The web', found: 'none', say: `No app, game or company called ${name} in the first results.` };
 }
+/** An address as it is compared: a slash at its end makes no other page. */
+export const bare = (url: string) => url.replace(/\/+$/, '');

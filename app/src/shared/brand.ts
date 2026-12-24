@@ -29,6 +29,8 @@ export interface Brand {
 
 export interface BrandApi {
   get(project: string): Promise<Brand>;
+  /** Waits for the agent that is busy with it, and starts nothing. */
+  wait(project: string): Promise<Brand>;
   /** Has an agent make the whole brand. It uses some of the person's plan. */
   make(project: string, feel: string): Promise<Brand>;
   /** Has one part of a logo drawn again, or the whole logo when `part` is empty. */
@@ -63,6 +65,9 @@ export const contrast = (a: string, b: string) => { const [x, y] = [light(a), li
 
 /** The letters of a name that count for an address or an account. */
 export const plainName = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/** How a name can be written in an address or an account: in one piece, and with a dash when it has more words. */
+export const spellings = (name: string): string[] => [...new Set([plainName(name), name.split(/[\s_-]+/).map(plainName).filter(Boolean).join('-')])].filter(Boolean);
 
 /** What a whole check comes down to. It never says that a name is free to use. */
 export function verdict({ seen }: Checked): { found: Found; say: string } {

@@ -32,7 +32,7 @@ const EXAMPLES = { picture: { takes: TAKES.picture, accept: 'image/*' }, sound: 
  * A video or a piece of music: tracks under each other. Click a clip, or pull over a few seconds of one track, and say what should
  * change there or do it yourself. `slot`: the place at the top for its buttons.
  */
-export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: { d: Drawing; v: Version; drawing: boolean; slot: HTMLElement | null; onTrouble: (why: string) => void; onPick: (version: string) => void; onSession: (id: string) => void }) {
+export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession, onMade }: { /** It is for a talk that goes on already, so no new one starts. */ onMade?: ((files: { name: string; bytes: Uint8Array }[]) => Promise<void>) | undefined; d: Drawing; v: Version; drawing: boolean; slot: HTMLElement | null; onTrouble: (why: string) => void; onPick: (version: string) => void; onSession: (id: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [reel, setReel] = useState<Reel | null>(null);
   const [waves, setWaves] = useState<Waves | null>(null);
@@ -103,7 +103,7 @@ export function Timeline({ d, v, drawing, slot, onTrouble, onPick, onSession }: 
     for (const t of reel!.tracks) if (t.on && (t.kind === 'music' || t.kind === 'sound')) { const s = await soundOf([t.id]); still(); files.push({ name: `track-${t.id}-${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.wav`, bytes: wav(s.left, s.right, s.rate) }); }
     if (reel!.frame) { const f = await film(); files.push({ name: `video.${f.kind}`, bytes: f.bytes }); }
     still();
-    onSession(await cairvio.studio.build(d.id, v.id, files));
+    if (onMade) await onMade(files); else onSession(await cairvio.studio.build(d.id, v.id, files));
   });
 
   // the three beside it, or what it was before the last change

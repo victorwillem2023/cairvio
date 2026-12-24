@@ -22,6 +22,8 @@ const PACKAGE = /^(?:@[a-z0-9._-]{1,60}\/)?[a-z0-9][a-z0-9._-]{0,80}(?:@[\w.^~<>
 const MOST = { files: 40, file: 300_000, all: 12_000_000, deep: 3, picture: 400_000 };
 /** A system can hold models and textures as well. */
 const MOST_SYSTEM = { files: 200, file: 10_000_000, all: 40_000_000, deep: 6, guide: 40_000, slots: 24 };
+/** What a part can be when it is no piece of an app: a job to run, or pictures, models or sound. */
+const KINDS = ['script', 'media'];
 const PARTS = join('com.cairvio', 'parts'), MINE = 'my-parts';
 /** Beside a part, and not copied into an app. */
 const PICTURES = ['picture.png', 'picture.jpg', 'example.html'];
@@ -63,7 +65,8 @@ export function readPart(folder) {
   if (!title || !description) no('it needs a title and a description');
   if (!license) no('it does not say under which licence it may be used');
   if (p.system !== undefined && (!p.system || typeof p.system !== 'object' || Array.isArray(p.system))) no('what it says about its system is damaged');
-  const most = p.system ? MOST_SYSTEM : MOST;
+  if (p.kind !== undefined && (p.system || !KINDS.includes(p.kind))) no('what it says about its kind is not known');
+  const most = p.system || p.kind === 'media' ? MOST_SYSTEM : MOST;
   const files = list(p.files).map((f) => (typeof f === 'string' ? f : f?.path));
   if (!files.length || files.length > most.files || new Set(files.map((f) => String(f).toLowerCase())).size !== files.length) no(`it needs 1 to ${most.files} different files`);
   let all = 0;
@@ -82,7 +85,7 @@ export function readPart(folder) {
   if (!look.every(([n, v]) => LOOK.test(n) && typeof v === 'string' && VALUE.test(v) && even(v))) no('its look holds a name or a value that is not allowed');
   const system = p.system && systemIn(folder, p.system, files, no);
   const picture = PICTURES.find((f) => { const s = here(join(folder, f)); return s?.isFile() && s.size <= MOST.picture; });
-  return { name: p.name, title, description, version: p.version, license, from: line(p.from, 80), files, needs, packages, look: Object.fromEntries(look), ...(system ? { system } : {}), ...(picture ? { picture } : {}) };
+  return { name: p.name, title, description, version: p.version, license, from: line(p.from, 80), files, needs, packages, look: Object.fromEntries(look), ...(p.kind ? { kind: p.kind } : {}), ...(system ? { system } : {}), ...(picture ? { picture } : {}) };
 }
 
 const folders = (dir) => { try { return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name).sort(); } catch { return []; } };
@@ -140,8 +143,8 @@ export function keepPart(home, folder, seen = () => {}) {
     mkdirSync(making, { recursive: true });
     for (const f of [...part.files, ...(part.picture ? [part.picture] : [])]) { mkdirSync(dirname(join(making, f)), { recursive: true }); cpSync(join(folder, f), join(making, f)); }
     writeFileSync(join(making, 'part.json'), `${JSON.stringify({
-      name: part.name, type: part.system ? 'registry:block' : 'registry:component', title: part.title, description: part.description, version, license: part.license, ...(part.from ? { from: part.from } : {}),
-      files: part.files.map((path) => ({ path, type: part.system ? 'registry:file' : 'registry:component', target: `${part.name}/${path}` })), registryDependencies: part.needs, dependencies: part.packages, look: part.look, ...(part.system ? { system: part.system } : {}),
+      name: part.name, type: part.system ? 'registry:block' : part.kind ? 'registry:file' : 'registry:component', title: part.title, description: part.description, version, license: part.license, ...(part.from ? { from: part.from } : {}),
+      files: part.files.map((path) => ({ path, type: part.system || part.kind ? 'registry:file' : 'registry:component', target: `${part.name}/${path}` })), registryDependencies: part.needs, dependencies: part.packages, look: part.look, ...(part.kind ? { kind: part.kind } : {}), ...(part.system ? { system: part.system } : {}),
     }, null, 2)}\n`);
     readPart(making);
     seen(part, making);

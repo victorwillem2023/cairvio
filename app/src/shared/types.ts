@@ -616,8 +616,8 @@ export type Question =
   | { kind: 'tool'; id: string; title: string; ask: ToolAsk; choices: Choice[] }
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
 
-/** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. */
-export interface ToolAsk { what: 'use' | 'skill' | 'code'; name: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[] }
+/** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. `have`: something from another project, `app`. */
+export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string; app?: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[] }
 
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
@@ -696,7 +696,7 @@ export interface SessionInfo {
   /** What the person changed in the plan after their yes. */
   swaps?: Swap[];
   /** The drawing with three ways it can look, the plan it was drawn from, and the version the person picked. */
-  concepts?: { drawing: string; plan?: string; picked?: string };
+  concepts?: { drawing: string; plan?: string; picked?: string; /** The agent asked for it, for something this work needs. */ by?: 'agent' };
   /** How its last changes work, by the mark of their code: kept because it costs a little of the plan to tell again. */
   stories?: Record<string, Story>;
   /** Its handed-over work is being read back. */
@@ -873,12 +873,22 @@ export interface ShelfPart {
   shows?: { picture: string } | { page: string };
   /** It is a whole system or a way of working: how it works, what it was made for, and where a project can add something of its own. */
   system?: { guide: string; madeFor: string; slots: { title: string; adds: string }[] };
+  /** It is a script, or pictures, models or sound. Left out: a piece of an app. */
+  kind?: 'script' | 'media';
   /** The apps on this computer that have it, and in which version. `old`: the one on the shelf is newer. */
   apps: { project: string; name: string; version: string; old?: true }[];
 }
 /** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
 export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
 export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
+
+export type FindKind = 'part' | 'system' | 'script' | 'media';
+/** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
+export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string }
+/** `app`: the name of its project; `making`: how the session that copies it stands. */
+export interface FindRow extends Find { app: string; making?: SessionState }
+/** `scan`: the look that goes on now, or what came of the last one. */
+export interface FindsNow { finds: FindRow[]; scan?: { now?: string; done: number; of: number; found: number; missed: string[] } }
 
 /** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
 export interface Plugin {
@@ -1223,6 +1233,18 @@ export interface Api {
     no(project: string, id: string): Promise<PartsNow>;
     drop(project: string, name: string): Promise<PartsNow>;
   };
+  /** What Cairvio found in the projects that could be of use again. */
+  finds: {
+    list(): Promise<FindsNow>;
+    /** Looks through every project that changed since the last time. */
+    scan(): Promise<void>;
+    stop(): Promise<void>;
+    /** Starts a session in its own project that makes a loose copy. */
+    save(id: string): Promise<FindsNow>;
+    /** It isn't brought up again. */
+    no(id: string): Promise<FindsNow>;
+    onChange(run: (now: FindsNow) => void): () => void;
+  };
   /** Each gives the plugins as they are after it. */
   plugins: {
     list(project: string): Promise<Plugin[]>;
@@ -1332,8 +1354,8 @@ export interface Api {
   concepts: {
     /** Draws three ways it can look. */
     draw(id: string): Promise<void>;
-    /** Has it built like this one. */
-    pick(id: string, version: string): Promise<void>;
+    /** Has it built like this one. `made`: of a video or music, the files that were made of it. */
+    pick(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<void>;
   };
   patch(id: string, tree: string, path: string): Promise<string>;
   picture(id: string, picture: string): Promise<string>;

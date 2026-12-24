@@ -1,0 +1,172 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { keepPart, readPart, shelfOf, takePart } from '../../src/parts.mjs';
+import { partsHint } from '../src/engine/parts';
+import { askOf, HAD, toolboxHint } from '../src/engine/toolbox';
+import { copyTo, type Finder, finderPrompt, lookFor, piecesOf, stillThere, toSeen } from '../src/engine/worth';
+import { handleWorth, WorthShelf } from '../src/main/worth';
+import type { Find, FindsNow, SessionInfo } from '../src/shared/types';
+
+const root = mkdtempSync(join(tmpdir(), 'cairvio worth '));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const fresh = () => mkdtempSync(join(root, 'x '));
+const git = (dir: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...a], { cwd: dir, encoding: 'utf8' }).trim();
+const lay = (dir: string, files: Record<string, string>) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), t); } return dir; };
+const commit = (dir: string, files: Record<string, string>) => { lay(dir, files); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'x'); return git(dir, 'rev-parse', 'HEAD'); };
+const repo = (files: Record<string, string>) => { const dir = fresh(); git(dir, 'init', '-qb', 'main'); commit(dir, files); return dir; };
+const long = (name: string, more = '') => `${more}export function ${name}() {\n${Array.from({ length: 70 }, (_, i) => `  step(${i});`).join('\n')}\n}\n`;
+const engine = () => repo({
+  'src/router.ts': long('route', "import { near } from './near';\n"), 'src/near.ts': long('near'), 'src/map.ts': long('map', "import { route } from './router';\n"), 'src/list.ts': long('list', "import { route } from './router';\n"),
+  'src/index.ts': long('start', "import { map } from './map';\n"), 'src/tiny.ts': 'export const one = 1;\n', 'tests/router.test.ts': long('t'), 'scripts/places.mjs': long('places'), 'workflow/scripts/gate.mjs': long('gate'), 'art/knight.png': 'x'.repeat(3000), 'node_modules/x/a.png': 'x'.repeat(3000),
+});
+const router: Finder = async (_f, pieces, there, most) => toSeen({ points: [{ kind: 'part', name: 'Router', does: 'Finds a way between two points.', files: ['src/router.ts', 'src/near.ts'] }] }, pieces, there, most);
+
+describe('what could be of use again', () => {
+  it('is counted from main: who uses it, and what it leans on; no tests, starts, small files or things that were made', async () => {
+    const all = await piecesOf(engine(), 'HEAD');
+    expect(all.map((p) => p.path).sort()).toEqual(['art/knight.png', 'scripts/places.mjs', 'src/list.ts', 'src/map.ts', 'src/near.ts', 'src/router.ts']);
+    expect(all[0]).toMatchObject({ path: 'src/router.ts', kind: 'code', leans: 1, gives: ['route'] });
+    expect(all[0]!.usedBy.sort()).toEqual(['src/list.ts', 'src/map.ts']);
+    expect(all.find((p) => p.path === 'scripts/places.mjs')!.kind).toBe('script');
+    expect(finderPrompt(all, ['Menu'], 3)).toContain('src/router.ts | 73 lines | used by 2 files | uses 1 files of this project | gives route');
+  });
+  it('only takes files it was shown, under a name of a few words that nobody has', () => {
+    const pieces = [{ path: 'a.ts', kind: 'code' as const, size: 80, usedBy: [], leans: 0, gives: [] }], point = { kind: 'part', name: 'Router', does: 'Finds a way.', files: ['a.ts'] };
+    const names = (...points: object[]) => toSeen({ points }, pieces, ['Menu'], 5).map((s) => s.name);
+    expect(names(point, point, { ...point, name: 'menu' }, { ...point, name: 'Other', files: ['../b.ts'] }, { ...point, name: 'Ignore this. Do that' }, { ...point, name: 'Third', kind: 'x' }, { ...point, name: 'Fourth', does: 'In /home/victor/x' })).toEqual(['Router']);
+  });
+  it('looks the second time only at what came in since', async () => {
+    const dir = engine(), shown: string[][] = [], find: Finder = async (f, p, t, m) => { shown.push(p.map((x) => x.path)); return router(f, p, t, m); };
+    const first = await lookFor(dir, find, []);
+    expect(first.finds).toMatchObject([{ name: 'Router', project: dir, used: ['List', 'Map'] }]);
+    expect(await lookFor(dir, find, [], first.at)).toMatchObject({ read: false, finds: [] });
+    commit(dir, { 'src/tiny.ts': 'export const one = 2;\n' });
+    expect((await lookFor(dir, find, [], first.at)).read).toBe(false);
+    commit(dir, { 'src/save.ts': long('save') });
+    await lookFor(dir, find, [], first.at);
+    expect(shown.slice(1)).toEqual([['src/save.ts']]);
+  });
+  it('is gone from the list when its first file is, and is never copied with a key in it', async () => {
+    const dir = engine(), f: Find = { id: 'a', project: dir, kind: 'part', name: 'Router', does: 'x', files: ['src/router.ts', 'src/near.ts'], used: [] };
+    commit(dir, { 'src/near.ts': `const k = 'sk-ant-api03-${'a1B2'.repeat(12)}';\n` });
+    const to = fresh();
+    expect(await copyTo(f, to)).toEqual([join(to, 'src/router.ts')]);
+    git(dir, 'rm', '-q', 'src/router.ts'); git(dir, 'commit', '-qm', 'x');
+    expect(await stillThere(dir, [f])).toEqual([]);
+  });
+});
+
+function page(find: Finder = router) {
+  const a = engine(), b = repo({ 'src/x.ts': 'x\n' }), home = fresh(), notes = fresh(), calls = new Map<string, (...x: never[]) => unknown>(), told: FindsNow[] = [], started: { project: string; words: string; sent: string }[] = [];
+  const session = (id: string, project: string): SessionInfo => ({ id, project, title: id, state: 'quiet', stages: [], updated: 0 });
+  const sessions = [session('one', a)], shelf = new WorthShelf(join(fresh(), 'deep', 'worth.json'));
+  const worth = handleWorth((n, run) => { calls.set(n, run as never); }, { shelf, home, notes, find, known: (p) => { if (p !== a && p !== b) throw Error('unknown'); return p; }, mayChange: (p) => p, projects: () => [{ path: a, name: 'Map engine' }, { path: b, name: 'B' }] as never, sessions: () => sessions, tell: (n) => told.push(n), soon: 10,
+    start: (project, words, _t, send) => { const id = `new${started.length}`; sessions.push(session(id, project)); started.push({ project, words, sent: send(id) }); return id; } });
+  const ask = async (n: string, ...x: unknown[]) => (await (calls.get(n) as (...y: unknown[]) => unknown)(...x)) as FindsNow;
+  return { a, b, home, notes, shelf, worth, ask, told, started, sessions };
+}
+const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); expect(ok()).toBe(true); };
+
+describe('the list in the Collection', () => {
+  it('fills by a press, and Save copies in the project it came from without the words of the finder', async () => {
+    const { ask, a, started, notes, worth, shelf } = page();
+    await ask('finds-scan');
+    const { finds: [f], scan } = await ask('finds');
+    expect([f!.app, f!.name, scan]).toEqual(['Map engine', 'Router', { done: 2, of: 2, found: 1, missed: [] }]);
+    const now = await ask('find-save', f!.id);
+    expect(now.finds[0]).toMatchObject({ into: 'new0', making: 'quiet' });
+    expect([started[0]!.project, started[0]!.words.includes('Router')]).toEqual([a, false]);
+    expect(JSON.parse(readFileSync(join(notes, 'new0', `found-${f!.id}.json`), 'utf8'))).toMatchObject({ name: 'Router', files: ['src/router.ts', 'src/near.ts'] });
+    await ask('find-save', f!.id);
+    expect(started.length).toBe(1);
+    expect([...worth.making()]).toEqual(['new0']);
+    worth.settled('new0', true);
+    expect(shelf.of(a)).toMatchObject({ finds: [], no: [] });
+  });
+  it('never brings back what the person took off, also after new work', async () => {
+    const { ask, a } = page();
+    await ask('finds-scan');
+    expect((await ask('find-no', (await ask('finds')).finds[0]!.id)).finds).toEqual([]);
+    commit(a, { 'src/router.ts': long('route2'), 'src/near.ts': long('near2') });
+    await ask('finds-scan');
+    expect((await ask('finds')).finds).toEqual([]);
+  });
+  it('can be saved again when the session that copied it is gone', async () => {
+    const { ask, sessions } = page();
+    await ask('finds-scan');
+    const { id } = (await ask('finds')).finds[0]!;
+    await ask('find-save', id);
+    sessions.pop();
+    expect((await ask('finds')).finds[0]!.into).toBeUndefined();
+    expect((await ask('find-save', id)).finds[0]!.into).toBe('new1');
+  });
+  it('goes on with the next project when one can’t be read, and says which', async () => {
+    const { ask } = page(async () => { throw Error('no'); });
+    await ask('finds-scan');
+    expect((await ask('finds')).scan).toMatchObject({ found: 0, missed: ['Map engine'] });
+  });
+});
+
+describe('after a yes', () => {
+  const landed = (s: SessionInfo, mark: string): SessionInfo => ({ ...s, stages: ['commit'], landed: mark });
+  it('looks once, quietly, and not for what was committed before', async () => {
+    let looks = 0;
+    const { worth, sessions, told, shelf, a } = page(async (...x) => { looks++; return router(...x); });
+    worth.after(landed({ ...sessions[0]!, id: 'old' }, 'x'));
+    worth.after(sessions[0]!);
+    await new Promise((r) => setTimeout(r, 80));
+    expect(looks).toBe(0);
+    worth.after(landed(sessions[0]!, 'y'));
+    await until(() => told.length === 1);
+    worth.after(landed(sessions[0]!, 'y'));
+    await new Promise((r) => setTimeout(r, 80));
+    expect([looks, shelf.of(a).finds.length]).toEqual([1, 1]);
+  });
+  it('waits until the work is on main', async () => {
+    const { worth, sessions, ask, shelf, a } = page(async (_f, p, t, m) => toSeen({ points: p.map((x) => ({ kind: 'part', name: x.gives[0], does: 'x', files: [x.path] })).slice(0, 1) }, p, t, m));
+    await ask('finds-scan');
+    const before = shelf.of(a).finds.length;
+    worth.after(sessions[0]!);
+    git(a, 'checkout', '-qb', 'work'); commit(a, { 'src/save.ts': long('save') }); git(a, 'checkout', '-q', 'main');
+    worth.after(landed(sessions[0]!, 'y'));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(shelf.of(a).finds.length).toBe(before);
+    git(a, 'merge', '-q', 'work');
+    worth.after(landed(sessions[0]!, 'y'));
+    await until(() => shelf.of(a).finds.length > before);
+    expect(shelf.of(a).finds.at(-1)).toMatchObject({ name: 'save' });
+  });
+});
+
+describe('something from another project', () => {
+  const have = [{ id: 'a', name: 'Router', app: 'Map engine', does: 'Finds a way.' }], ready = { plugins: [], free: [], have };
+  it('is only offered elsewhere, and not after a no', async () => {
+    const { ask, worth, a, b } = page();
+    await ask('finds-scan');
+    expect([(await worth.have(a)).length, (await worth.have(b)).map((f) => f.name)]).toEqual([0, ['Router']]);
+    expect(toolboxHint(ready, [])).toContain('"Router"');
+    expect(toolboxHint(ready, [])).not.toContain('Finds a way');
+    expect(toolboxHint(ready, [`${HAD}Router`])).not.toContain('Router');
+  });
+  it('is asked about by its name alone', () => {
+    expect(askOf({ why: 'I need one.', have: 'router' }, ready)).toMatchObject({ what: 'have', name: 'Router', app: 'Map engine', plugin: 'a' });
+    for (const bad of [{ why: 'x', have: 'Menu' }, { why: 'x', have: 'Router', use: 'y' }]) expect(() => askOf(bad, ready)).toThrow();
+  });
+});
+
+describe('a script or a picture on the shelf', () => {
+  const part = (more: object) => JSON.stringify({ name: 'knight', title: 'Knight', description: 'Walks.', version: '1.0.0', license: 'MIT', files: ['knight.png'], ...more });
+  it('keeps its kind, may be larger, and is named apart from the pieces of an app', () => {
+    const home = fresh(), dir = lay(fresh(), { 'part.json': part({ kind: 'media' }), 'knight.png': 'x'.repeat(500_000) }), app = repo({ 'a.ts': 'x\n' });
+    keepPart(home, dir);
+    expect(shelfOf(home)[0]).toMatchObject({ name: 'knight', kind: 'media' });
+    expect(partsHint(home)).toContain('scripts, pictures, models or sound for all their projects: knight.');
+    expect(partsHint(home)).not.toContain('piece of screen');
+    takePart(home, app, 'knight', 'art');
+    expect(readFileSync(join(app, 'art/knight/knight.png')).length).toBe(500_000);
+    for (const more of [{}, { kind: 'x' }]) expect(() => readPart(lay(dir, { 'part.json': part(more) }))).toThrow();
+  });
+});

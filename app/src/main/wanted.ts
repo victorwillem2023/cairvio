@@ -50,12 +50,14 @@ export class WantedShelf {
 const pluginsAt = (home: string) => { try { return readdirSync(join(home, 'plugins'), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name); } catch { return []; } };
 
 /** What a session needs for it. */
-export const wantedTools = (shelf: WantedShelf, home: string): NonNullable<Tools['wanted']> => ({
+export const wantedTools = (shelf: WantedShelf, home: string, /** Where a part goes that an agent suggests: on the list in the Collection, without a card. */ part?: (project: string, w: Wanted) => void): NonNullable<Tools['wanted']> => ({
   hint: (project, file) => (shelf.resting(project) ? '' : wantedHint(file, shelf.kinds.map((k) => k.name), shelf.refused(project))),
   take: (project, file) => {
     const w = takeWanted(file);
     if (!w || shelf.resting(project) || [...shelf.refused(project), ...(w.make === 'plugin' ? shelf.unwanted(project) : [])].some((n) => alikeName(n, w.name))) return null;
-    return isThere(w, { kinds: shelf.kinds.map((k) => k.name), plugins: pluginsAt(home), parts: shelfOf(home).flatMap((p) => [p.name, p.title]) }) ? null : w;
+    if (isThere(w, { kinds: shelf.kinds.map((k) => k.name), plugins: pluginsAt(home), parts: shelfOf(home).flatMap((p) => [p.name, p.title]) })) return null;
+    if (w.make === 'part' && part) { part(project, w); return null; }
+    return w;
   },
 });
 

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LaidPart, PartsNow, Project, ShelfPart } from '../shared/types';
+import type { FindsNow, LaidPart, PartsNow, Project, ShelfPart } from '../shared/types';
 import { Large } from './Collection';
 import { Composer } from './Composer';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
+import { Found } from './Worth';
 import './parts.css';
 
 const { cairvio } = window;
 const said = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
 
-function Shows({ part }: { part: Pick<ShelfPart, 'title' | 'shows'> }) {
-  if (!part.shows) return <Icon name="shape" size={26} />;
+function Shows({ part }: { part: Pick<ShelfPart, 'title' | 'shows' | 'kind'> }) {
+  if (!part.shows) return <Icon name={part.kind === 'script' ? 'run' : 'shape'} size={26} />;
   // the page of a part is somebody's text: it stands apart, and nothing in it can run
   return 'picture' in part.shows ? <img src={part.shows.picture} alt="" /> : <iframe srcDoc={part.shows.page} sandbox="" scrolling="no" tabIndex={-1} title={part.title} />;
 }
@@ -22,7 +23,7 @@ const Slots = ({ system }: { system: System }) => (system.slots.length > 0 ? <><
 const Guide = ({ system, whole }: { system: System; whole?: boolean }) => <details className="guide"><summary>{whole ? 'Read the guide your agents get' : 'How it works'}<Icon name="down" size={14} /></summary>{whole ? <pre>{system.guide}</pre> : <Markdown text={system.guide} />}</details>;
 
 /** The parts kept on this computer, for every app. */
-export function Parts({ project, onSession }: { project: Project; onSession: (id: string) => void }) {
+export function Parts({ project, onSession, found, onFound }: { found: FindsNow | undefined; onFound: (n: FindsNow) => void; project: Project; onSession: (id: string) => void }) {
   const [now, setNow] = useState<PartsNow>();
   const [open, setOpen] = useState<string>();
   const [sure, setSure] = useState(false);
@@ -49,7 +50,7 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [open]);
-  const act = async (run: () => Promise<PartsNow>) => { setBusy(true); setWhy(''); pressed.current++; try { setNow(await run()); } catch (e) { setWhy(said(e)); } pressed.current++; setBusy(false); };
+  const act = async (run: () => Promise<PartsNow>) => { setBusy(true); setWhy(''); pressed.current++; try { setNow(await run()); onFound(await cairvio.finds.list()); } catch (e) { setWhy(said(e)); } pressed.current++; setBusy(false); };
   // when it fails, the words come back in the box
   const go = (run: Promise<string>) => run.then(onSession, (e) => { setWhy(said(e)); throw e; });
   if (!now) return <p className="thinking soft"><span className="spin" />Looking on your shelf</p>;
@@ -58,7 +59,7 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
     <div className="parts">
       {why && !part && <p className="notice" role="alert">{why}</p>}
       {now.laid.length > 0 && <section className="shelf laid"><h2>Ready to keep</h2><ul>{now.laid.map((l) => <Laid key={l.id} l={l} busy={busy} onSession={onSession} onKeep={() => void act(() => cairvio.parts.keep(project.path, l.id, l.print))} onNo={() => void act(() => cairvio.parts.no(project.path, l.id))} />)}</ul></section>}
-      {([['Your systems', now.shelf.filter((p) => p.system)], ['Your parts', now.shelf.filter((p) => !p.system)]] as const).map(([name, list]) => list.length > 0 && (
+      {([['Your systems', now.shelf.filter((p) => p.system)], ['Your parts', now.shelf.filter((p) => !p.system && !p.kind)], ['Your scripts', now.shelf.filter((p) => p.kind === 'script')], ['Your pictures, models and sound', now.shelf.filter((p) => p.kind === 'media')]] as const).map(([name, list]) => list.length > 0 && (
         <section className="shelf made" key={name}>
           <h2>{name}</h2>
           <ul>{list.map((p) => {
@@ -67,6 +68,7 @@ export function Parts({ project, onSession }: { project: Project; onSession: (id
           })}</ul>
         </section>
       ))}
+      <Found now={found} onNow={onFound} onSession={onSession} />
       <section className="shelf">
         <h2>Keep something of {project.name}</h2>
         <div className="switch which" role="group" aria-label="What to keep"><button aria-pressed={!whole} onClick={() => setWhole(false)}>One part</button><button aria-pressed={whole} onClick={() => setWhole(true)}>A whole system</button></div>

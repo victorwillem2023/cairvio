@@ -6,6 +6,7 @@ import { Likes } from './Likes';
 import { Parts } from './Parts';
 import { IdeasShelf } from './Spike';
 import { Sheet } from './Studio';
+import { useFinds } from './Worth';
 import { versionsIn } from './versions';
 
 const { cairvio } = window;
@@ -24,6 +25,8 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const [kind, setKind] = useState<Kind | null>(null);
   const [open, setOpen] = useState<Open | 'looks' | null>(null);
   const [shared, setShared] = useState(false);
+  const [found, setFound] = useFinds();
+  const fresh = found?.finds.filter((f) => !f.into).length ?? 0;
   useEffect(() => {
     let here = true;
     void cairvio.made.list(project.path).then((l) => { if (here) setAll(l); });
@@ -50,9 +53,9 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   const now = looks.at(-1);
   return (
     <main className="main">
-      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1><div className="switch whose" role="group" aria-label="Of"><button aria-pressed={!shared} onClick={() => setShared(false)}>This project</button><button aria-pressed={shared} onClick={() => setShared(true)}>All my apps</button></div></header>
+      <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1><div className="switch whose" role="group" aria-label="Of"><button aria-pressed={!shared} onClick={() => setShared(false)}>This project</button><button aria-pressed={shared} onClick={() => setShared(true)}>All my apps{fresh > 0 && <span className="count" title={`${fresh} found to use again`}>{fresh}</span>}</button></div></header>
       <div className="scroll"><div className="column wide">
-        {shared ? <><div className="learned"><Likes /></div><Parts project={project} onSession={onSession} /></> : <>
+        {shared ? <><div className="learned"><Likes /></div><Parts project={project} onSession={onSession} found={found} onFound={setFound} /></> : <>
         {!all && <p className="thinking soft"><span className="spin" />Looking for what was made</p>}
         {all && !kinds.length && <p className="soft">Pictures, plans you approved, drawings and pages show up here as the work goes on.</p>}
         {kinds.length > 1 && (

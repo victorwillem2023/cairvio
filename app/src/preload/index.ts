@@ -173,6 +173,14 @@ const api: Api = {
     no: (project, id) => ipcRenderer.invoke('part-no', project, id),
     drop: (project, name) => ipcRenderer.invoke('part-drop', project, name),
   },
+  finds: {
+    list: () => ipcRenderer.invoke('finds'),
+    scan: () => ipcRenderer.invoke('finds-scan'),
+    stop: () => ipcRenderer.invoke('finds-stop'),
+    save: (id) => ipcRenderer.invoke('find-save', id),
+    no: (id) => ipcRenderer.invoke('find-no', id),
+    onChange: on('finds'),
+  },
   plugins: {
     list: (project) => ipcRenderer.invoke('plugins', project),
     add: (project) => ipcRenderer.invoke('plugin-add', project),
@@ -238,7 +246,7 @@ const api: Api = {
   promiseCode: (id, where) => ipcRenderer.invoke('promise-code', id, where),
   promiseMissed: (id, promise) => ipcRenderer.invoke('promise-missed', id, promise),
   promiseMine: (id, promise) => ipcRenderer.invoke('promise-mine', id, promise),
-  concepts: { draw: (id) => ipcRenderer.invoke('concepts-draw', id), pick: (id, version) => ipcRenderer.invoke('concepts-pick', id, version) },
+  concepts: { draw: (id) => ipcRenderer.invoke('concepts-draw', id), pick: (id, version, made) => ipcRenderer.invoke('concepts-pick', id, version, made) },
   patch: (id, tree, path) => ipcRenderer.invoke('patch', id, tree, path),
   picture: (id, picture) => ipcRenderer.invoke('picture', id, picture),
   seen: (id, look) => ipcRenderer.invoke('seen', id, look),

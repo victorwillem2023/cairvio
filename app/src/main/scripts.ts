@@ -6,7 +6,7 @@ import { keptIn, sortOut, type Keeper } from '../engine/reuse';
 import { launch, type Running } from '../engine/running';
 import { commandOf, scriptsHint, scriptsOf, usedIn, wordsOf } from '../engine/scripts';
 import type { Session, Tools } from '../engine/session';
-import type { Script, ScriptRun } from '../shared/types';
+import type { Handy, Script, ScriptRun } from '../shared/types';
 import { saveFile } from '../engine/save';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
@@ -29,7 +29,8 @@ export class ScriptShelf {
 }
 
 /** What a session needs for the project's scripts. `also`: what else an agent should know of that is there already. */
-export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, also: (project: string) => string = () => ''): NonNullable<Tools['scripts']> => ({
+export const scriptTools = (shelf: ScriptShelf, notes: string, keeper: Keeper, also: (project: string) => string = () => '', found?: (project: string, h: Handy, file: string) => void): NonNullable<Tools['scripts']> => ({
+  ...(found ? { found: (project, session, h) => found(project, h, join(notes, session, h.file)) } : {}),
   hint: (project) => [scriptsHint(project), also(project)].filter(Boolean).join('\n\n'),
   used: (project, commands) => shelf.used(project, usedIn(project, commands), 'agent'),
   sort: async (project, topic, session, found) => {

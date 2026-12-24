@@ -271,6 +271,9 @@ These come with Cairvio as plugins, ready to add: in the app under Settings, Plu
 A part is a piece of an app that works on its own, like a menu or a date picker. Keep it once, and use it in every app you make.
 
 - **Keep one**: in the app under Collection, All my apps, say which part you want. An agent makes a loose copy, and you look at it before it goes on your shelf. Only your press puts it there.
+- **Found in your projects**: under the same page, Cairvio lists what it thinks you could use again, with the project it is in. It looks quietly once a piece of work is on main, and when you press "Scan my projects". Everything stays in its project; only Save makes a loose copy, which you look at before it goes on your shelf. "Not needed" takes it off the list for good. A script that did the same job three times or more in one piece of work is still asked about there.
+- **You already have this**: when an agent is about to build something the list shows in another project, it asks first whether to use that one. It then gets a copy to build from.
+- **Scripts, pictures, models and sound** can stand on the shelf too: `"kind": "script"` or `"kind": "media"` in `part.json`.
 - **Use one**: open it there and say where you want it. Agents also see the names of your parts when they start, and can take one by themselves.
 - **The copy belongs to the app.** What an app changed in it is never overwritten. When a part gets a newer version, the Collection says which apps still have the older one.
 
@@ -279,6 +282,8 @@ cairvio parts                       # what is on the shelf
 cairvio parts take date-picker      # copies it into this project, with the parts it needs
 cairvio parts news                  # which parts here have a newer version
 ```
+
+When the work needs a new character, 3D scene, video or music, a Claude agent starts it in the sprite editor, the Studio or the timeline. You see it in the talk, change it and pick one. When nothing here fits, it looks for a free tool and asks you to add it as a plugin.
 
 The colours and sizes of all parts stand in one `look.css` beside them. Your shelf is on this computer, in `~/.cairvio/plugins/my-parts`; earlier versions stay in `~/.cairvio/parts-before`.
 

@@ -22,6 +22,7 @@ import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
 import { briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
+import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -410,6 +411,12 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
         yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('FAIL tests (6.1s)\nThe map is empty after a refresh'), true);
       }
       yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
+    } else if (DRAWS_ONE.test(text)) {
+      yield* drawsOne(options, talk);
+      yield done();
+    } else if (HAS_ONE.test(text)) {
+      yield* hasOne(options, { talk, use });
+      yield done();
     } else if (MISSES.test(text)) {
       yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
       yield done();

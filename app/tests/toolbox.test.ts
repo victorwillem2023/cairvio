@@ -5,7 +5,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { GO_ON, Session, type Tools } from '../src/engine/session';
-import { ASK_TOOL, type Asked, askOf, askThrough, keepCopy, patient, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
+import { ANEW, ASK_TOOL, type Asked, askOf, askThrough, DRAW_TOOL, drawThrough, HAD, keepCopy, patient, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
 import { WantedShelf } from '../src/main/wanted';
 import type { FreeTool, Plugin, SessionInfo } from '../src/shared/types';
 
@@ -42,8 +42,9 @@ async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
   const now: Ready & { wait?: Promise<void>; fails?: boolean } = structuredClone(start), did: string[] = [], given: string[][] = [], sent: string[] = [], refused: string[] = [];
   const set = (name: string, state: Plugin['state']) => { now.plugins = now.plugins.map((p) => (p.name === name ? { ...p, state } : p)); };
   const toolbox: Toolbox = {
-    ready: async () => { await now.wait; if (now.fails) throw Error('Later.'); return structuredClone({ plugins: now.plugins, free: now.free }); }, refused: () => refused, refuse: (_p, n) => { refused.push(n); },
+    ready: async () => { await now.wait; if (now.fails) throw Error('Later.'); return structuredClone({ plugins: now.plugins, free: now.free, ...(now.have ? { have: now.have } : {}) }); }, refused: () => refused, refuse: (_p, n) => { refused.push(n); },
     lay: async (_p, name) => { did.push(`lay ${name}`); now.plugins.push(plugin({ name, print: 'free', reach: ['Plays the game.'] })); now.free = now.free.map((f) => ({ ...f, added: 'yes' })); },
+    lend: async (id) => { did.push(`lend ${id}`); return { files: ['/notes/router.ts'], folder: '/notes' }; }, draw: (_p, session, kind, words) => { did.push(`draw ${session} ${kind} ${words}`); return 'd1'; },
     away: async (_p, name) => { did.push(`away ${name}`); now.plugins = now.plugins.filter((p) => p.name !== name); },
     on: async (_p, name, print) => { did.push(`on ${name} ${print}`); set(name, 'on'); },
   };
@@ -65,6 +66,39 @@ async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
   const press = async (key: string) => { await expect.poll(() => s.view().question?.kind).toBe('tool'); const q = s.view().question!; void s.answer(q.id, [key]); return q; };
   return { s, ask, press, now, did, given, refused, options, end, over, sent };
 }
+
+describe('something that is there already, or made in an editor', () => {
+  const start = () => talk({ plugins: [], free: [], have: [{ id: 'r', name: 'Router', app: 'Map engine', does: 'Finds a way.' }] });
+  it('asks to use the one from another project, and gives its files after a yes', async () => {
+    const { s, ask, press, did, end } = await start(), said = ask({ why: 'I need one.', have: 'Router' });
+    expect(await press('yes')).toMatchObject({ title: 'You already have “Router” in Map engine. Use that one?' });
+    expect(await said).toMatch(/They said yes[\s\S]*router\.ts/);
+    expect(did).toEqual(['lend r']);
+    end(); s.close();
+  });
+  it('builds a new one after a no, doesn’t ask again, and that counts for no plugin', async () => {
+    const { s, ask, press, refused, did, end } = await start(), said = ask({ why: 'I need one.', have: 'Router' });
+    await press('no');
+    expect(await said).toBe(ANEW);
+    expect(await ask({ why: 'Again.', have: 'router' })).toBe(ANEW);
+    expect([refused, did]).toEqual([[`${HAD}Router`], []]);
+    for (const name of ['Radio', 'Maps']) { const no = ask({ why: 'x', make: { ...NEW, name } }); await press('no'); expect(await no).toContain('They said no'); }
+    end(); s.close();
+  });
+  it('starts one drawing at a time, and the pick comes back in the same talk', async () => {
+    const { s, options, did, sent, end } = await start(), box = options.mcpServers!.toolbox;
+    expect(options.allowedTools).toContain(DRAW_TOOL);
+    expect(drawThrough(box, 'sprite', ' A knight ')).toContain('being drawn');
+    expect(() => drawThrough(box, 'scene', 'A cave')).toThrow('waits for the person');
+    expect([did, s.info.concepts]).toEqual([['draw one sprite A knight'], { drawing: 'd1', by: 'agent' }]);
+    s.drawn('v1', ['/notes/sheet.png']);
+    expect(s.info.concepts).toMatchObject({ picked: 'v1' });
+    expect(drawThrough(box, 'scene', 'A cave')).toContain('being drawn');
+    end();
+    await expect.poll(() => sent.at(-1)).toContain('/notes/sheet.png');
+    s.close();
+  });
+});
 
 describe('asking in the middle of the work', () => {
   it('switches on what the person was shown, and gives its tools to the same talk', async () => {

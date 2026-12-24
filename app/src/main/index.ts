@@ -121,6 +121,9 @@ import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
+import { handleWorth, type Worth, WorthShelf } from './worth';
+import { finder } from '../engine/worth';
+import { practiceFinder, practiceHave } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleChatCards } from './chatcards';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
@@ -262,6 +265,9 @@ const lookers: Partial<Record<Agent, SecondLook>> = demo ? { claude: practiceSec
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
+const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
+/** Set once the pages are answered; a session can only change after that. */
+let worth: Worth | undefined;
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
@@ -291,10 +297,10 @@ const tools: Tools = {
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: wantedTools(wantedShelf, home),
+  wanted: wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w)),
   likes: likesTools(likes),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
   spent: (agent, until) => reviewers.spent(agent, until),
@@ -327,7 +333,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -804,7 +810,8 @@ handleChatCards(handle, {
   put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); return n; },
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
-handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+worth = handleWorth(handle, { shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept) => worth!.settled(session, kept), home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -1039,12 +1046,12 @@ handle('concepts-draw', (id: string) => {
   s.info.concepts = { plan: s.plan, drawing: studio.make(s.info.project, 'screen', `The screen this plan changes most, as it will look once the plan is built.\n\n${s.info.title}\n\n${s.plan}`, undefined, { session: id, name: s.info.title }) };
   s.show();
 });
-handle('concepts-pick', async (id: string, version: string) => {
+handle('concepts-pick', async (id: string, version: string, made?: ReelFile[]) => {
   const s = sessionOf(id);
   if (!s.info.concepts) return;
   if (studio.get(s.info.concepts.drawing).state === 'drawing') throw Error('It is still being drawn.');
-  const { drawing } = s.info.concepts;
-  s.drawn(version, (await filesOf(drawing, version))(id));
+  const { drawing } = s.info.concepts, { shape } = studio.get(drawing);
+  s.drawn(version, (await filesOf(drawing, version, Array.isArray(made) ? made : []))(id), shape === 'video' || shape === 'music');
   if (s.info.concepts?.picked === version) likes.picked(studio.get(drawing), version);
 });
 handle('also', (id: string, tree: string) => {
@@ -1299,7 +1306,9 @@ const askPlugin = askPlugins(program);
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
 const askQuick = askPlugins(program, 8000);
 tools.toolbox = {
-  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free }; },
+  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : await worth!.have(project).catch(() => []) }; },
+  lend: (id, session) => (demo ? practiceHave.lend(join(notes, session)) : worth!.lend(id, session)),
+  draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: words.split(/[\n.:]/)[0]!.trim().slice(0, 70) || 'Drawing' }),
   lay: (project, name) => addFree(askPlugin, mayChange(project), name),
   away: async (project, name) => { const p = (await listPlugins(askPlugin, project)).find((x) => x.name === name); if (p?.state === 'off' && !p.everywhere && !p.elsewhere) await removePlugin(askPlugin, mayChange(project), name); },
   on: async (project, name, print, session) => {

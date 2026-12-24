@@ -37,7 +37,7 @@ import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, takeCards } from './chatcards';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
-import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
+import { alsoSaid, ANEW, ASK_TOOL, askOf, type Asked, DRAW_TOOL, type Draws, folderOf, HAD, holding, laid, letGo, MOST_NO, nowDraws, nowHave, nowMake, nowOn, patient, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
@@ -87,6 +87,8 @@ export interface Tools {
     hint: (project: string) => string; used: (project: string, commands: string[]) => void;
     sort: (project: string, topic: string, session: string, found: Found[]) => Promise<{ list: Reuse['list']; read: boolean }>;
     refuse: (project: string, list: Reuse['list']) => void; kept: (project: string, topic: string) => Promise<NonNullable<Reuse['kept']>>;
+    /** One that wasn't used often enough to ask about. */
+    found?: (project: string, session: string, script: Reuse['list'][number]) => void;
   };
   /** Breaks each promise in a copy, and looks whether its test notices. */
   guard?: (project: string, changes: Changes, list: Watched[]) => Promise<Guarded>;
@@ -147,8 +149,14 @@ const CHOSEN = 'The person already chose, in the settings of this window, which 
 /** Said when the person lets the other agent go on. Where the work stands is in a file, because the first agent's words are in it. */
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
 
+/** So many times in one piece of work, and it is worth a question. */
+const OFTEN = 3;
+
 /** Said by the button under a drawing. */
 const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to follow, ${NO_OTHERS}`;
+
+/** The same for a video or music, which is ready as it is. */
+const USE_THIS = `Use the one I made in the timeline and picked, where it belongs in this work, with its files as they are, ${NO_OTHERS}`;
 
 const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
 /** A yes that says itself what it is for. */
@@ -1272,7 +1280,10 @@ export class Session {
       const found = madeHere(ran).filter((f) => !was?.seen.includes(f.id));
       if (!found.length || was?.list.length || (was?.readings ?? 0) >= 2) return;
       // what failed isn't tried again: it costs some of the plan
-      const { list, read } = await scripts.sort(project, topic, this.info.id, found).catch(() => ({ list: [], read: true }));
+      const { list: all, read } = await scripts.sort(project, topic, this.info.id, found).catch(() => ({ list: [], read: true }));
+      // asked about only when it did the same job again and again; the rest goes on the list in the Collection, without a question
+      const list = scripts.found ? all.filter((h) => h.times >= OFTEN) : all;
+      for (const h of all) if (!list.includes(h)) scripts.found?.(project, this.info.id, h);
       this.info.reuse = { seen: [...(was?.seen ?? []), ...found.map((f) => f.id)], readings: (was?.readings ?? 0) + Number(read), list };
     } catch { /* it comes back at the next hand-over */ } finally { this.sorting = false; this.touch(); }
   }
@@ -1508,13 +1519,14 @@ export class Session {
   }
 
   /** Has it built like the drawing the person picked. The button that calls this says yes to an open plan too. */
-  drawn(version: string, files: string[]) {
+  drawn(version: string, files: string[], plays = false) {
     if (!this.info.concepts || this.t.stages.includes('commit')) return;
     const waits = this.t.items.some((it) => it.kind === 'plan' && it.state === 'open');
+    if (waits && this.info.concepts.by) throw Error('The plan waits for your answer first.');
     // it would be a yes to a plan the person didn't see drawn
     if (waits && this.info.concepts.plan !== this.plan) throw Error('The plan changed after this was drawn. Have it drawn again first.');
     this.info.concepts = { ...this.info.concepts, picked: version };
-    const words = waits ? LIKE_THIS : `${LIKE_THIS.slice(5, 6).toUpperCase()}${LIKE_THIS.slice(6)}`;
+    const words = plays ? USE_THIS : waits ? LIKE_THIS : `${LIKE_THIS.slice(5, 6).toUpperCase()}${LIKE_THIS.slice(6)}`;
     this.t = youSaid(this.t, words);
     this.send(withDrawing(words, files), true);
   }
@@ -1668,9 +1680,9 @@ export class Session {
       if (this.run !== run) return;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.briefs;
-      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.cardsFile && this.tools.cards && cardsHint(this.cardsFile, this.tools.cards(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.cardsFile && this.tools.cards && cardsHint(this.cardsFile, this.tools.cards(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
-      run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal)) } : {}) };
+      run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
@@ -1692,7 +1704,7 @@ export class Session {
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
           extraArgs: { ...extra?.extraArgs, 'replay-user-messages': null },
-          allowedTools: [...ownLooks(), ...(run.mine.toolbox ? [ASK_TOOL] : []), ...(extra?.allowedTools ?? [])],
+          allowedTools: [...ownLooks(), ...(run.mine.toolbox ? [ASK_TOOL, ...(toolbox?.draw ? [DRAW_TOOL] : [])] : []), ...(extra?.allowedTools ?? [])],
           ...(Object.keys({ ...own?.servers, ...run.mine }).length ? { mcpServers: { ...own?.servers, ...run.mine } } : {}),
         },
       });
@@ -2152,7 +2164,7 @@ export class Session {
   /** The agent misses something. A yes makes it or switches it on for this project, and the agent goes on in this talk. */
   private async askTool(run: Run, box: Toolbox, a: Asked, signal: AbortSignal): Promise<string> {
     // two helpers can miss the same thing at once: the person answers one time, for both
-    const key = a.use || folderOf(String(a.make?.name));
+    const key = a.use || (a.have ? `have ${a.have.toLowerCase()}` : folderOf(String(a.make?.name)));
     for (let first; (first = this.asking.get(key));) {
       const said = await first;
       if (signal.aborted || this.run !== run) throw Error('Cancelled.');
@@ -2162,6 +2174,17 @@ export class Session {
     const told = mine.then((said) => (signal.aborted ? null : said), () => null).finally(() => { this.asking.delete(key); });
     this.asking.set(key, told);
     return mine;
+  }
+  /** Starts a drawing for this work in the editor for it. The person picks one in the talk, like with the ways a card can look. */
+  private drawFor(run: Run, box: Toolbox, kind: Draws, words: string): string {
+    if (this.run !== run || this.t.stages.includes('commit')) throw Error('This work is over.');
+    const now = this.info.concepts;
+    if (now && !now.picked) throw Error('One drawing waits for the person already. Go on when they picked it.');
+    const asked = words.trim().slice(0, 4000);
+    if (!asked) throw Error('Say in "words" what to make.');
+    this.info.concepts = { drawing: box.draw!(this.info.project, this.info.id, kind, asked), by: 'agent' };
+    this.touch();
+    return nowDraws;
   }
   private async askOnce(run: Run, box: Toolbox, a: Asked, signal: AbortSignal): Promise<string> {
     const { project } = this.info, used = a.use && !a.make ? a.use : '';
@@ -2176,14 +2199,21 @@ export class Session {
       // only a copy, and still off: so the person sees what it can do before their yes
       if (ready.free.some((f) => f.name === used && f.added === 'no')) { laid(used); await box.lay(project, used); ready = await box.ready(project); still(); }
       const ask = askOf(a, ready);
-      if (ask.what !== 'use' && box.refused(project).some((n) => alikeName(n, ask.name))) return WITHOUT;
-      const title = ask.what === 'use' ? `Use “${ask.name}” in this project?` : `Make “${ask.name}” for this project?`;
-      const r = await this.askPerson({ kind: 'tool', id: this.nextId(), title, ask, choices: [{ key: 'no', label: 'Go on without it' }, { key: 'yes', label: ask.what === 'use' ? 'Use it' : 'Make it', main: true }] }, signal);
+      if (ask.what === 'have' ? box.refused(project).includes(`${HAD}${ask.name}`) : ask.what !== 'use' && box.refused(project).some((n) => alikeName(n, ask.name))) return ask.what === 'have' ? ANEW : WITHOUT;
+      const title = ask.what === 'have' ? `You already have “${ask.name}” in ${ask.app}. Use that one?` : ask.what === 'use' ? `Use “${ask.name}” in this project?` : `Make “${ask.name}” for this project?`;
+      const r = await this.askPerson({ kind: 'tool', id: this.nextId(), title, ask, choices: [{ key: 'no', label: ask.what === 'have' ? 'Make a new one' : 'Go on without it' }, { key: 'yes', label: ask.what === 'have' ? 'Use that one' : ask.what === 'use' ? 'Use it' : 'Make it', main: true }] }, signal);
       if (r.behavior !== 'allow') {
         if (r.message !== WITHOUT) return r.message;
+        // a no to this is a yes to building it here, so it doesn't count as one
+        if (ask.what === 'have') { box.refuse(project, `${HAD}${ask.name}`); return ANEW; }
         this.nos++;
         if (ask.what !== 'use') box.refuse(project, ask.name);
         return WITHOUT;
+      }
+      if (ask.what === 'have') {
+        const lent = await box.lend?.(ask.plugin!, this.info.id).catch(() => undefined);
+        still();
+        return lent?.files.length ? nowHave(ask, lent.files) : 'They said yes, but its files could not be read. Say so in one sentence, and build it here.';
       }
       if (ask.what !== 'use') return nowMake(ask, this.own(`plugin-${folderOf(ask.name)}`));
       still();

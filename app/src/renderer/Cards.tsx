@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type { Advice, Agent, Agents, Card, CardList, Linked, NewCard, PartCards, Pointed, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
-import { firstCards, groupOf, keyOf, layBoard, only, planned as isPlanned, together, type Spot } from './board';
+import { firstCards, groupOf, keyOf, layBoard, sideBySide, only, planned as isPlanned, together, type Spot } from './board';
 import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { Composer } from './Composer';
@@ -13,6 +13,7 @@ import { Shipped } from './Shipped';
 import { said } from './Studio';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
+import { Together } from './Together';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { PackageNews } from './Packages';
@@ -222,6 +223,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
+              {!words && !asking && <Together spots={sideBySide(board, advice)} start={async (card) => cairvio.begin({ project: await homeOf(card), card })} onWhy={setWhyNot} />}
               <div className="lanes">
                 <Column title="Next" tone="green" spots={seen(board.next)} {...on} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
                 <Column title="Working on it" tone="blue" spots={seen(board.doing)} {...on} empty={words ? 'No match' : 'Nothing is running'} />

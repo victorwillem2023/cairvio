@@ -52,7 +52,14 @@ export function readAdvice(next: string, room: string): Advice | null {
     }
     const today = /^today: .*? free(?: -> \/work ((?:(?:[\w.-]+#)?\d+ )+)|, but nothing can start)/.exec(line);
     // a card of a linked repo ("mobile#7") takes a place too, though it isn't on this board
-    if (today) a.start = (today[1] ?? '').split(' ').filter(Boolean).map((c) => (/^\d+$/.test(c) ? Number(c) : c));
+    if (today) {
+      a.start = (today[1] ?? '').split(' ').filter(Boolean).map((c) => (/^\d+$/.test(c) ? Number(c) : c));
+      // cards that go together change the same place, so of those only the first one starts
+      const joined = new Set([...line.matchAll(new RegExp(`${REF}(?: \\+ ${REF})+(?= in one session)`, 'g'))].flatMap((m) => cardsIn(m[0]).slice(1)));
+      if (/ sessions side by side/.test(line)) a.beside = a.start.filter((c) => !joined.has(c));
+    }
+    const blind = /^\((.*): no part on the app map, no "Touches" line/.exec(line);
+    if (blind && a.beside) { const all = cardsIn(blind[1]!); a.beside = a.beside.filter((c) => !all.includes(c)); }
   }
   a.order = a.order.map((c) => (after.has(c.number) ? { ...c, after: after.get(c.number)! } : c));
   const places = /(\d+) (?:pieces of work are )?in progress,? (?:and )?the limit is (\d+)/.exec(room);

@@ -1,0 +1,2 @@
+/* the cards that can start together, above the board */
+.fits-beside { margin-bottom: 18px; display: flex; align-items: center; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); } .fits-beside p { flex: 1; min-width: 0; display: grid; gap: 2px; margin: 0; } .fits-beside p > span { overflow-wrap: anywhere; } .fits-beside .button { flex: none; }

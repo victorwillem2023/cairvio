@@ -94,6 +94,13 @@ function point(board: Board, advice: Advice) {
   board.guide = full ? `All ${advice.places!.of} places are taken, so finish one before you start another.` : 'The next cards change the same files as the work that is running, so finish that first.';
 }
 
+/** The cards that can start together now, best first: none when it is only one. */
+export function sideBySide(board: Board, advice: Advice | null): Spot[] {
+  const free = advice?.places ? advice.places.of - advice.places.taken : Infinity;
+  const all = board.next.filter((s) => !s.session && advice?.beside?.includes(keyOf(s.card))).slice(0, Math.max(0, free));
+  return all.length > 1 ? all : [];
+}
+
 /** Whether the board covers more than this project, and the project whose Cairvio says what comes first: it plans for its parts too. */
 export function groupOf(project: string, linked: Linked[] | null, whole: boolean): { group: boolean; top: string } {
   const mine = linked?.find((l) => l.path === project);

@@ -7,7 +7,7 @@ import { chooseBoard } from '../../payload/workflow/tools/lib/boarduse.mjs';
 import { readAdvice, reasons } from '../src/engine/advice';
 import { addCard, boardRepo, cardsHere, listCards, toCards } from '../src/engine/cards';
 import { noticeFor } from '../src/engine/notice';
-import { keyOf, layBoard, only, together } from '../src/renderer/board';
+import { keyOf, layBoard, only, sideBySide, together } from '../src/renderer/board';
 import type { Card, PartCards, SessionInfo } from '../src/shared/types';
 
 // lines `cairvio board --next --brief` printed on a real board, shortened
@@ -57,6 +57,23 @@ after: route#1 after #2 (in progress), both change a.ts`;
     expect(b.later.map((s) => [keyOf(s.card), s.tag])).toEqual([[1, 'Waits for “Card 3”'], ['route#3', 'Waits for “Card 1”']]);
     const one = only(b, '/route-engine');
     expect([one.next, one.later].map((l) => l.map((s) => keyOf(s.card)))).toEqual([['route#1'], ['route#3']]);
+  });
+});
+
+describe('cards side by side', () => {
+  const order = [1, 2, 3, 4].map((n) => `#${n} Card ${n} | Ready | value high (score 0.${9 - n})`).join('\n');
+  const cards = [1, 2, 3, 4].map((n) => card(n, 'Ready'));
+  const start = (today: string, room = '', sessions: SessionInfo[] = []) => { const a = readAdvice(`${order}\n${today}`, room); return sideBySide(layBoard(cards, a, sessions), a).map((s) => s.card.number); };
+  it('starts one card of each piece of work, and none that nothing could compare', () => {
+    expect(start('today: 3 of 5 free -> /work 1 2 3 (3 sessions side by side)')).toEqual([1, 2, 3]);
+    expect(start('today: 3 of 5 free -> /work 1 2 3 4 (3 sessions side by side; #1 + #3 in one session)')).toEqual([1, 2, 4]);
+    expect(start('today: 3 of 5 free -> /work 1 2 3 (3 sessions side by side)\n(#2: no part on the app map, no "Touches" line and no area label, so nothing could check them against the others)')).toEqual([1, 3]);
+  });
+  it('offers nothing for one piece of work, and never more than there is room for', () => {
+    expect(start('today: 3 of 5 free -> /work 1 2 (one session; 2 places left: nothing else can start beside these)')).toEqual([]);
+    expect(start('today: 3 of 5 free -> /work 1 (one card)')).toEqual([]);
+    expect(start('today: 3 of 5 free -> /work 1 2 3 (3 sessions side by side)', 'board: 3 in progress, the limit is 5: room for 2 more')).toEqual([1, 2]);
+    expect(start('today: 2 of 5 free -> /work 1 2 (2 sessions side by side)', '', [session(1, 'working')])).toEqual([]);
   });
 });
 

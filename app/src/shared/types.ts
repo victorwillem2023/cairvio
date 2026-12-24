@@ -990,6 +990,8 @@ export interface Advice {
   order: { number: CardKey; reasons: string[]; equal?: boolean; after?: number | string }[];
   /** The cards that fit beside the work that is running, best first. Left out when Cairvio didn't say. */
   start?: (number | string)[];
+  /** Of those, one for each piece of work that can run next to the others. A card nothing could compare with the others isn't in it. */
+  beside?: CardKey[];
   /** Bugs of high value outside the goal. */
   urgent: CardKey[];
   /** Cards that can start because what they waited for is done. */

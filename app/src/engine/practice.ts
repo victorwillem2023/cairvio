@@ -67,13 +67,13 @@ export function practiceCard({ title, body }: { title: string; body: string }): 
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));
-  const doing = cards.filter((c) => c.column === 'In progress').map((c) => c.number);
+  const doing = cards.filter((c) => c.column === 'In progress').map((c) => c.number), free = [1, 2].filter((n) => !doing.includes(n));
   return {
     cards,
     advice: {
       goal: { name: 'Better routes in a city', done: 3 + PRACTICE_CARDS.length - cards.length, total: 8 },
       order: [{ number: 1, reasons: ['Opens 1 more', 'High value', 'Medium'] }, { number: 2, reasons: ['Bug', 'Small'] }].filter((o) => !doing.includes(o.number)),
-      urgent: [], unlocked: [], waits: { 8: [1] }, elsewhere: {}, places: { taken: doing.length, of: 3 },
+      urgent: [], unlocked: [], waits: { 8: [1] }, elsewhere: {}, places: { taken: doing.length, of: 3 }, ...(free.length > 1 ? { beside: free } : {}),
     },
   };
 }

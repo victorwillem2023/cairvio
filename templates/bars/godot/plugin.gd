@@ -106,7 +106,7 @@ func _beat() -> void:
 	var w := EditorInterface.get_base_control().get_window()
 	var top := EditorInterface.get_edited_scene_root()
 	var now := {
-		"pid": OS.get_process_id(), "x": w.position.x, "y": w.position.y, "width": w.size.x, "height": w.size.y, "min": w.mode == Window.MODE_MINIMIZED, "moving": _moving,
+		"pid": OS.get_process_id(), "x": w.position.x, "y": w.position.y, "width": w.size.x, "height": w.size.y, "min": w.mode == Window.MODE_MINIMIZED, "full": w.mode == Window.MODE_MAXIMIZED or w.mode == Window.MODE_FULLSCREEN, "moving": _moving,
 		"front": Array(DisplayServer.get_window_list()).any(func(id: int) -> bool: return DisplayServer.window_is_focused(id)),
 		"level": top.scene_file_path if top else "", "selected": _hands.selected(top),
 		# Godot knows this since 4.7

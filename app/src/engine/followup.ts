@@ -7,6 +7,8 @@ import { alikeName } from './wanted';
 export interface Around {
   sessions: SessionInfo[];
   onMain: (project: string, commit: string) => Promise<boolean>;
+  /** Everything in the folder of this open game is committed and on main. */
+  settled: (project: string, game: string) => Promise<boolean>;
   /** What Cairvio says about the order and the free places. Only asked when nothing else holds the card back. */
   advice: (project: string) => Promise<Advice | null>;
   cards: Card[];
@@ -24,7 +26,8 @@ const mayCome = (s: SessionInfo) => !s.closed || (Boolean(s.landed) && s.stages.
 const onlyTalk = (s: SessionInfo) => s.state === 'quiet' && s.card === undefined && !s.promises && !s.stages.length && !s.changes?.length && !s.loose && !s.ran;
 
 /** Why this card can't start yet, null when it can, or 'never' when what it builds on was closed or thrown away without coming on main. */
-export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, advice, cards, tight }: Around): Promise<CardWait | 'never' | null> {
+export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, settled, advice, cards, tight }: Around): Promise<CardWait | 'never' | null> {
+  if (card.asked?.game && !(await settled(from.project, card.asked.game))) return { for: 'work', name: from.title };
   const on = card.asked?.on;
   if (on) {
     const other = on === 'this' ? undefined : from.cards?.find((c) => c.id !== card.id && c.button === 'board' && alikeName(c.title, on));

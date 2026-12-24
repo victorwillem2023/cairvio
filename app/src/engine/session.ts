@@ -902,6 +902,7 @@ export class Session {
   askInWords() { return this.offers.askInWords(); }
   settleIdea(id: string, how: Partial<NonNullable<ChatCard['idea']>>) { return this.offers.settleIdea(id, how); }
   addWanted(w: Wanted) { return this.offers.addWanted(w); }
+  askCard(card: ChatCard) { this.offers.askCard(card); }
   settleCard(id: string, how: Parameters<Offers['settleCard']>[1]) { return this.offers.settleCard(id, how); }
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') { return this.offers.keepScripts(ids, choice); }
   test(n: number): { key: string; test: TryTest } | null { return this.runs.test(n); }

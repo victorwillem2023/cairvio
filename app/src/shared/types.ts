@@ -415,7 +415,7 @@ export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: st
  */
 /** Where a new system of a game would live: only there, on the shelf for other games as well, or as a skill for the agent. */
 export type LivesIn = 'game' | 'shelf' | 'skill';
-export interface ChatCard { /** An idea of the agent itself. `why`: what in this game asks for it; `lives`: where the agent would put it. */ idea?: { why: string; lives: LivesIn; /** The session that tries it out. */ tried?: string; /** Built and on main: under this id it stands on "Found in your projects". */ found?: string }; id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string; /** The person asked for this themselves, so it starts without a press. `on`: what it builds on, 'this' for the work of its own talk, or the title of another card there. */ asked?: { on?: string }; /** Why it hasn't started yet. */ waits?: CardWait; /** Cairvio made the card on the board for it. */ made?: true; /** The person wanted it in the talk after all. */ kept?: true }
+export interface ChatCard { /** An idea of the agent itself. `why`: what in this game asks for it; `lives`: where the agent would put it. */ idea?: { why: string; lives: LivesIn; /** The session that tries it out. */ tried?: string; /** Built and on main: under this id it stands on "Found in your projects". */ found?: string }; id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string; /** The person asked for this themselves, so it starts without a press. `on`: what it builds on, 'this' for the work of its own talk, or the title of another card there. */ asked?: { on?: string; /** Asked in the bar on this open game: a copy only has what is committed and on main. */ game?: string }; /** Why it hasn't started yet. */ waits?: CardWait; /** Cairvio made the card on the board for it. */ made?: true; /** The person wanted it in the talk after all. */ kept?: true }
 /** What a card that starts by itself waits for: work that isn't on main yet, a free place, or room in the person's plan. */
 export interface CardWait { for: 'work' | 'room' | 'plan'; name?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
@@ -646,10 +646,13 @@ export interface AppState { url: string; loading: boolean; canBack: boolean; err
 export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true; /** Why it isn't open after all. */ why?: string; /** The level couldn't be saved by itself. `beside`: this one was changed outside Godot too. */ stays?: { why: string; beside?: string }; /** It was saved just now. */ kept?: true }
 /** `runs`: what in this game runs by itself as soon as Godot opens it, for the person to say yes to first. */
 export type AtopOpened = { ok: true } | { ok: false; runs: string[]; print: string };
+/** Something big they asked for in the bar. `offer`: it waits for their yes; `into`: the talk that makes it. */
+export interface BarCard { id: string; state: 'offer' | 'waits' | 'busy' | 'plan' | 'asks' | 'ready'; text: string; into?: string }
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
-  say(words: string): void; stop(): void; undo(): void; job(what: 'stop' | 'put' | 'away'): void;
+  say(words: string): void; stop(): void; undo(): void; job(what: 'stop' | 'put' | 'away'): void; card(what: 'yes' | 'here' | 'later' | 'see' | 'open' | 'swap'): void;
+  onCard(cb: (c: BarCard | null) => void): () => void; /** Which version of the game this is, while more than one is open. */ onWhich(cb: (name: string) => void): () => void;
   /** What the agent in the chat makes for this level. */
   onJob(cb: (j: { text: string; state: 'busy' | 'wait' | 'asks' | 'put' } | null) => void): () => void;
   onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onMoving(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;

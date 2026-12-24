@@ -9,6 +9,6 @@ const api: BarApi = {
   draw: () => ipcRenderer.send('bar-draw'), undraw: () => ipcRenderer.send('bar-undraw'), unmark: () => ipcRenderer.send('bar-unmark'),
   drawn: (line) => ipcRenderer.send('bar-drawn', line), picture: (full, thumb) => ipcRenderer.send('bar-picture', full, thumb),
   say: (words) => ipcRenderer.send('bar-say', words), stop: () => ipcRenderer.send('bar-stop'), undo: () => ipcRenderer.send('bar-undo'),
-  job: (what) => ipcRenderer.send('bar-job', what), onJob: on('job'), onNow: on('now'), onDrawing: on('drawing'), onMoving: on('moving'), onBusy: on('busy'), onPicture: on('picture'), onSaid: on('said'),
+  job: (what) => ipcRenderer.send('bar-job', what), card: (what) => ipcRenderer.send('bar-card', what), onCard: on('card'), onWhich: on('which'), onJob: on('job'), onNow: on('now'), onDrawing: on('drawing'), onMoving: on('moving'), onBusy: on('busy'), onPicture: on('picture'), onSaid: on('said'),
 };
 contextBridge.exposeInMainWorld('bar', api);

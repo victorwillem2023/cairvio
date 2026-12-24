@@ -149,6 +149,8 @@ export class Offers extends Part {
   }
   /** A plugin the person said yes to on a card shows how far it is, like one that was suggested as a plugin. */
   addWanted(w: Wanted) { this.info.missing = [...(this.info.missing ?? []), w]; this.touch(); }
+  /** One the person said yes to somewhere else. */
+  askCard(card: ChatCard) { this.info.cards = [...(this.info.cards ?? []), card].slice(-MOST_KEPT_CARDS); this.touch(); }
   settleCard(id: string, how: Partial<Pick<ChatCard, 'choice' | 'number' | 'into' | 'made' | 'kept' | 'asked' | 'waits'>>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone

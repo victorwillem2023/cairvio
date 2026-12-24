@@ -15,6 +15,7 @@ interface Needs {
   put: (project: string, card: NewCard & { body: string }) => Promise<number>;
   start: (project: string, card: Card, from: string) => Promise<string>;
   onMain: Around['onMain'];
+  settled: Around['settled'];
   advice: Around['advice'];
   tight: () => boolean;
   /** So long after something changed it looks, and so often while a card waits. */
@@ -38,7 +39,7 @@ export async function broughtAlong(notes: string, from: Session, title: string):
 const waiting = (s: SessionInfo) => (s.cards ?? []).filter((c) => c.asked && !c.into && c.choice !== 'no');
 
 /** Puts what the person asked for on the board, and starts each once nothing holds it back. One look at a time, so nothing starts twice. */
-export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, advice, tight, soon = 300, every = 60_000 }: Needs) {
+export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, settled, advice, tight, soon = 300, every = 60_000 }: Needs) {
   let looking: Promise<void> | null = null, again = false, timer: ReturnType<typeof setTimeout> | undefined, due = Infinity;
   const one = async (info: SessionInfo, id: string) => {
     const s = sessionOf(info.id), now = () => s.info.cards?.find((c) => c.id === id && c.asked && !c.into && c.choice !== 'no');
@@ -55,7 +56,7 @@ export function followUps({ sessions, sessionOf, mayChange, list, put, start, on
       if (!there) all.cards.push({ number, title: card.title, labels: [], summary: '' });
     }
     if (!(card = now())) return;
-    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, advice, cards: all.cards, tight: tight() });
+    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight() });
     if (!(card = now())) return;
     const on = all.cards.find((c) => c.number === card!.number);
     // closed on the board, or what it builds on never came: it doesn't start by itself anymore

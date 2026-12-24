@@ -31,7 +31,22 @@ func do(asked: Dictionary, at: String) -> Dictionary:
 		"undo": return undo()
 		"front": return front()
 		"take": return take(asked)
+		"place": return place(asked)
+		"aside": return aside()
 	return _fail("Cairvio asked something this doesn't know.")
+
+## Another version of the game takes the place of this window, or the other way round.
+func place(asked: Dictionary) -> Dictionary:
+	var w := EditorInterface.get_base_control().get_window()
+	if w.mode != Window.MODE_WINDOWED: w.mode = Window.MODE_WINDOWED
+	w.position = Vector2i(int(asked.get("x", w.position.x)), int(asked.get("y", w.position.y)))
+	if asked.get("full"): w.mode = Window.MODE_MAXIMIZED
+	else: w.size = Vector2i(int(asked.get("width", w.size.x)), int(asked.get("height", w.size.y)))
+	return { "done": 1 }
+
+func aside() -> Dictionary:
+	EditorInterface.get_base_control().get_window().mode = Window.MODE_MINIMIZED
+	return { "done": 1 }
 
 ## Has Godot look for new files, and says whether it took them all in.
 func take(asked: Dictionary) -> Dictionary:

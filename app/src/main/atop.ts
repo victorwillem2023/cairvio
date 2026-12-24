@@ -5,7 +5,10 @@ import { basename, join, relative } from 'node:path';
 import { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
 import { carryOut, firstLevel, heldBy, howFor, isOf, levelsIn, Line, markOpen, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, readyIn, undidIt, type Before, type Level, type Planner, type Ready } from '../engine/atop';
 import { godotIn } from '../engine/engine';
-import type { AtopNow, AtopOpened } from '../shared/types';
+import { bigIn } from '../engine/barcards';
+import { barCards } from './barcards';
+import { swapping } from './swap';
+import type { AtopNow, AtopOpened, BarCard, ChatCard } from '../shared/types';
 import { inDips } from './aside';
 import type { PointedAt } from './live';
 
@@ -33,6 +36,11 @@ interface With {
   /** What the agent made is in the open level now. */
   arrived: (session: string, say: string, pictures: { name: string; src: string }[]) => void;
   /** Cairvio's window goes out of the way of this one, given in real pixels. */
+  /** The line about what they asked for here that is made in a copy. */
+  cardIn: (session: string, away: (key: string) => boolean) => BarCard | null;
+  /** They said yes to a card for it. */
+  ask: (session: string, card: ChatCard) => void;
+  title: (session: string) => string;
   aside: (where?: Electron.Rectangle) => void;
   /** Brings the person back to the talk. */
   back: (session: string) => void;
@@ -48,7 +56,7 @@ interface Job { session: string; words: string; say: string; level: string; send
 /** A change that went in. `gone`: they took it back, `heard` from the bar only or `seen` in Godot too. */
 interface Done extends Before { id: string; session: string; gone?: 'heard' | 'seen'; /** The agent knows that it is gone. */ knows?: boolean }
 /** One program with the bar on top of it. */
-interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Done[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; /** The bar itself takes something back now. */ taking?: boolean; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
+interface Open { root: string; name: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Done[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** This one stepped aside for the other version of the game, and comes back when that closes. */ instead?: Open; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; /** The bar itself takes something back now. */ taking?: boolean; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
 
 /** Open in Godot: the real editor, with Cairvio's bar on top of it. */
 export function handleAtop(handle: Handle, w: With) {
@@ -107,9 +115,10 @@ export function handleAtop(handle: Handle, w: With) {
     clearInterval(o.timer); clearTimeout(o.looking);
     markOpen(o.root, 0, null);
     o.busy?.abort();
-    unasked(o);
+    unasked(o); cards.gone(o);
     for (const x of windowsOf(o)) x.destroy();
     all.delete(o.root);
+    if (o.instead && !o.instead.shut) void swaps.comes(o.instead, o.line.now ?? undefined).catch(() => undefined);
     o.settled();
     takeOut(o.root);
     try { rmSync(o.line.folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the next start of Cairvio takes it away */ }
@@ -354,6 +363,7 @@ export function handleAtop(handle: Handle, w: With) {
       if (!o.stepped && (!typing || windowsOf(o).includes(typing)) && o.bar?.isVisible() && o.line.now?.front && !o.line.now.moving) stepAside(o);
       if (!o.taking) undone(o);
       lay(o);
+      cards.show(o);
       // what they opened may hold changes of theirs from now on
       if (news && o.line.now && o.line.now.level !== level) { level = o.line.now.level; if (o.jobs[0]?.level === level) offer(o); }
       if (news && o.line.now?.level) mine.delete(keyOf(join(o.root, o.line.now.level.replace('res://', ''))));
@@ -406,14 +416,14 @@ export function handleAtop(handle: Handle, w: With) {
       trust(runs);
     }
     const line = new Line(join(w.keeps, createHash('sha256').update(root).digest('hex').slice(0, 16)));
-    const o: Open = { root, session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, moving: false, drawn: null, before: [], busy: null, jobs: [], timer: undefined as never, shut: false, away: 0, levels: new Map(), ran: runs.each, stepped: false, stays: null };
+    const o: Open = { root, name: nameOf(root), session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, moving: false, drawn: null, before: [], busy: null, jobs: [], timer: undefined as never, shut: false, away: 0, levels: new Map(), ran: runs.each, stepped: false, stays: null };
     seen(o);
     // Cairvio closed and Godot stayed: the bar comes back on the one that is open
     line.read();
     if (line.open && await line.ask('front', {}, 3000).then(() => true, () => false)) { line.now = null; line.again(); all.set(root, o); goOn(o); resume(o); watch(o, null); return { ok: true }; }
-    const name = nameOf(root);
+    const { name } = o;
     const theirs = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
-    if (![...all.values()].some((x) => nameOf(x.root) === name) && theirs.some((s) => s.name === `${name} - Godot Engine` || s.name.endsWith(`- ${name} - Godot Engine`))) throw Error('This game is open in Godot already, without Cairvio’s bar. Save and close it there, and try again.');
+    if (![...all.values()].some((x) => x.name === name) && theirs.some((s) => s.name === `${name} - Godot Engine` || s.name.endsWith(`- ${name} - Godot Engine`))) throw Error('This game is open in Godot already, without Cairvio’s bar. Save and close it there, and try again.');
     const program = await w.godot();
     if (all.has(root)) return { ok: true }; // pressed twice
     all.set(root, o);
@@ -435,6 +445,9 @@ export function handleAtop(handle: Handle, w: With) {
     w.tell(state(o));
     return { ok: true };
   }
+
+  const swaps = swapping<Open>({ all, open, front, say, keep, folder: w.folder });
+  const cards = barCards<Open>({ all: () => all.values(), say, keep, passOn, ...w, swap: swaps.swap });
 
   handle('atop-open', (session: string, sure?: string) => open(session, typeof sure === 'string' ? sure : ''));
   handle('atop-now', async (session: string): Promise<AtopNow | null> => {
@@ -487,6 +500,7 @@ export function handleAtop(handle: Handle, w: With) {
       say(o, 'said', { text: began ? 'Stopped. What was made so far is still in the game.' : 'Stopped.', see: began });
     }
   });
+  on('bar-card', (o, what) => cards.press(o, what));
   on('bar-stop', (o) => { o.busy?.abort(); });
   on('bar-undo', async (o) => {
     if (o.taking) return;
@@ -510,6 +524,8 @@ export function handleAtop(handle: Handle, w: With) {
       await keep(o);
       const id = randomUUID(), before = o.before.filter((d) => !d.gone).slice(-5).map(({ words, say, changes }) => ({ words, say, changes }));
       const did = await carryOut(o.line, w.plan, { id, words, before, ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
+      const big = bigIn(did);
+      if (big) { cards.offer(o, { ...big, words, say: did.say }); o.drawn = null; say(o, 'said', { text: '' }); return; }
       if (did.chat === true && !did.changes.length) { await passOn(o, words, did.say); o.drawn = null; say(o, 'said', { text: '' }); return; }
       const note = drawn ? noteOf(o, words) : null;
       w.heard(o.session, words, did.say, note);
@@ -545,6 +561,6 @@ export function handleAtop(handle: Handle, w: With) {
       return [file];
     },
     /** The window of Cairvio closes. Godot stays: there can be work in it that isn't saved. */
-    close: () => { for (const o of all.values()) { o.shut = true; unasked(o); clearInterval(o.timer); clearTimeout(o.looking); o.busy?.abort(); o.settled(); for (const x of windowsOf(o)) x.destroy(); } all.clear(); },
+    close: () => { for (const o of all.values()) { o.shut = true; unasked(o); cards.gone(o); clearInterval(o.timer); clearTimeout(o.looking); o.busy?.abort(); o.settled(); for (const x of windowsOf(o)) x.destroy(); } all.clear(); },
   };
 }

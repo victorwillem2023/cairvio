@@ -1,5 +1,5 @@
 import '@fontsource-variable/inter';
-import type { BarApi } from '../shared/types';
+import type { BarApi, BarCard } from '../shared/types';
 import './bar.css';
 
 // The bar on top of a real program, and the clear layer one draws on. Two small windows, each with this page.
@@ -26,6 +26,23 @@ function layer() {
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { clear(); bar.undraw(); } });
 }
 
+/** What is made in a copy of the game: its line, and which version this is. `free`: the line for this level itself is empty. */
+function bigger(free: () => boolean) {
+  const about = make('p', { role: 'status' }), working = make('span', { className: 'dot' }), press = (text: string, what: Parameters<BarApi['card']>[0], main = false) => make('button', { textContent: text, className: main ? 'main' : '', onclick: () => bar.card(what) });
+  const ways: Record<BarCard['state'], HTMLButtonElement[]> = {
+    offer: [press('Do it here', 'here'), press('Yes, make the card', 'yes', true)], waits: [press('Go to the chat', 'see'), press('Later', 'later')], busy: [press('See it', 'see'), press('Later', 'later')],
+    plan: [press('Later', 'later'), press('See the plan', 'see', true)], asks: [press('Later', 'later'), press('Go to the chat', 'see', true)], ready: [press('Later', 'later'), press('Switch to it', 'open', true)],
+  };
+  const does = make('span', { className: 'does' }), big = make('div', { className: 'box said', hidden: true }, working, about, does), name = make('span', { id: 'which', title: 'Which version of your game this is' }), which = make('div', { className: 'does', hidden: true }, name, press('Switch', 'swap'));
+  which.style.alignItems = 'center';
+  // one line at a time: a card that only waits or works makes room for what goes in this level
+  let card: BarCard | null = null;
+  const lines = () => { big.hidden = !card || (!free() && (card.state === 'busy' || card.state === 'waits')); };
+  bar.onCard((c) => { card = c; if (c) { about.textContent = c.text; working.hidden = c.state !== 'busy'; does.replaceChildren(...ways[c.state]); } lines(); });
+  bar.onWhich((title) => { name.textContent = title; which.hidden = !title; });
+  return { big, which, card: lines };
+}
+
 function row() {
   const said = make('p', { role: 'status' }), undo = make('button', { textContent: 'Take it back', hidden: true, onclick: () => { undo.hidden = true; bar.undo(); } });
   const see = make('button', { textContent: 'See it in the chat', hidden: true, onclick: () => { box.hidden = true; bar.back(); } });
@@ -33,11 +50,12 @@ function row() {
   const box = make('div', { className: 'box said', hidden: true }, said, saved, undo, see);
   const doing = make('p', { role: 'status' }), dot = make('span', { className: 'dot' }), stop = make('button', { textContent: 'Stop', onclick: () => bar.job('stop') }), look = make('button', { onclick: () => bar.back() }), put = make('button', { textContent: 'Put it in', className: 'main', onclick: () => bar.job('put') });
   const job = make('div', { className: 'box said', hidden: true }, dot, doing, look, stop, put, make('button', { textContent: '×', className: 'x', title: 'Put this line away. It goes on.', ariaLabel: 'Put this line away', onclick: () => bar.job('away') }));
+  const { big, which, card } = bigger(() => job.hidden === true);
   const selected = make('span', { id: 'selected', title: 'What you selected in Godot' }), picture = make('img', { alt: 'What you drew' });
   const mark = make('button', { id: 'mark', title: 'Take the drawing away', hidden: true, onclick: () => { mark.hidden = true; bar.unmark(); words.focus(); } }, picture);
   const words = make('input', { placeholder: 'Say what should change', ariaLabel: 'Say what should change', onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) go(); } });
   const draw = make('button', { textContent: 'Draw', title: 'Circle a spot in your level', ariaPressed: 'false', onclick: () => bar.draw() }), send = make('button', { textContent: 'Send', className: 'main', onclick: () => go() });
-  const all = make('div', { id: 'all' }, job, box, make('div', { className: 'box' }, make('button', { textContent: '‹ Back to Cairvio', onclick: () => bar.back() }), selected, mark, words, draw, send));
+  const all = make('div', { id: 'all' }, big, job, box, make('div', { className: 'box' }, make('button', { textContent: '‹ Back to Cairvio', onclick: () => bar.back() }), which, selected, mark, words, draw, send));
   let busy = false;
   const go = () => { if (busy) { bar.stop(); return; } if (!words.value.trim()) return; bar.say(words.value); words.value = ''; };
   const tell = (text: string, wrong = false) => { said.textContent = text; box.hidden = false; box.classList.toggle('wrong', wrong); };
@@ -49,7 +67,7 @@ function row() {
   bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = see.hidden = saved.hidden = true; tell('Working on it'); } });
   bar.onSaid((s) => { tell(s.text, s.wrong); box.hidden = !s.text; saved.hidden = !s.saved; undo.hidden = !s.undo; see.hidden = !s.see; if (!s.wrong) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
   bar.onJob((j) => {
-    job.hidden = !j;
+    job.hidden = !j; card();
     if (!j) return;
     doing.textContent = j.text; dot.hidden = j.state !== 'busy'; stop.hidden = j.state !== 'busy' && j.state !== 'wait'; put.hidden = j.state !== 'put'; look.hidden = j.state === 'put' || j.state === 'wait';
     look.textContent = j.state === 'asks' ? 'Go to the chat' : 'See it'; look.classList.toggle('main', j.state === 'asks');

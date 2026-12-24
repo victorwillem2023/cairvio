@@ -5,9 +5,11 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { CARDS_FILE, toCard } from '../src/engine/chatcards';
+import { barCard, bigIn, cardOf } from '../src/engine/barcards';
 import { holdsBack, keepHere } from '../src/engine/followup';
 import { withCame, withoutPointed } from '../src/engine/pointed';
 import { Session, type Tools } from '../src/engine/session';
+import { barCards } from '../src/main/barcards';
 import { handleChatCards } from '../src/main/chatcards';
 import { broughtAlong, followUps } from '../src/main/followup';
 import { comingUp } from '../src/shared/followup';
@@ -21,7 +23,7 @@ const ALONE = card('A dark look', { asked: true });
 /** House Twin: one floor is being built in the talk "floor", and its agent writes `writes` in each turn. */
 function twin(writes: (unknown[] | null)[]) {
   const notes = mkdtempSync(join(tmpdir(), 'cairvio follow ')), sent: string[] = [], main = new Set<string>(), board: Card[] = [], bodies: string[] = [], dropped: number[] = [], shut: string[] = [];
-  const on = { down: false, tight: false, advice: null as Advice | null, says: 'Fine.' };
+  const on = { down: false, tight: false, advice: null as Advice | null, says: 'Fine.', clean: false };
   let after = () => {};
   const tools = {
     query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => Object.assign((async function* () {
@@ -50,7 +52,7 @@ function twin(writes: (unknown[] | null)[]) {
     all.push({ id, project, title: c.title, card: c.number, state: 'working', stages: [], updated: 0 });
     return id;
   };
-  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, advice: async () => on.advice, tight: () => on.tight, soon: 5, every: 20 });
+  const runner = followUps({ sessions: () => all, sessionOf: () => s, mayChange: (p) => p, list, put, start, onMain, settled: async () => on.clean, advice: async () => on.advice, tight: () => on.tight, soon: 5, every: 20 });
   after = runner.after;
   const calls = new Map<string, (...a: never[]) => unknown>();
   handleChatCards((name, run) => { calls.set(name, run as never); }, {
@@ -173,10 +175,63 @@ describe('something new the person asks for in a talk', () => {
   });
   it('stops waiting for work that was closed without coming on main', async () => {
     const from: SessionInfo = { id: 'a', project: '/a', title: 'A', state: 'quiet', stages: ['plan'], loose: true, closed: 1, updated: 0 };
-    const c = toCard(BOX, '/n')!, around = { sessions: [from], onMain: async () => false, advice: async () => null, cards: [], tight: false };
+    const c = toCard(BOX, '/n')!, around = { sessions: [from], onMain: async () => false, settled: async () => true, advice: async () => null, cards: [], tight: false };
     expect(await holdsBack(from, c, around)).toBe('never');
     // committed and closed: it can still come on main through GitHub
     expect(await holdsBack({ ...from, stages: ['commit'], landed: 'x', loose: undefined } as unknown as SessionInfo, c, around)).toEqual({ for: 'work', name: 'A' });
     expect(withoutPointed(withCame('/work 3', '/n/came-1.md'))).toBe('/work 3');
+  });
+});
+
+describe('something big asked in the bar on top of Godot', () => {
+  const big = { title: 'Make the game in 3D', make: 'You walk through the same levels in 3D.' };
+  it('is only a card when the quick one says so and did nothing itself', () => {
+    expect(bigIn({ card: big, changes: [] })).toEqual(big);
+    expect(bigIn({ card: big, changes: [{ do: 'remove', node: 'Coin' }] })).toBeNull();
+    for (const card of [undefined, {}, { title: 'x' }, { title: 3, make: 'y' }]) expect(bigIn({ card, changes: [] })).toBeNull();
+  });
+  it('waits until the open game is committed, and then starts with their words on the card', async () => {
+    const t = twin([]);
+    t.s.askCard(cardOf('c1', big, 'make the game in 3D', '/twin/game'));
+    await vi.waitFor(() => expect(t.of(big.title)?.waits).toEqual({ for: 'work', name: 'One floor from a scan' }));
+    expect(barCard(t.s.info, t.all, () => false)).toMatchObject({ state: 'waits', text: expect.stringContaining('is committed') });
+    expect(t.bodies[0]).toContain('make the game in 3D');
+    await still();
+    expect(t.started).toEqual([]);
+    t.on.clean = true;
+    await vi.waitFor(() => expect(t.started).toHaveLength(1));
+    const its = t.all.find((x) => x.id === 's13')!, now = (plan = false, away?: (k: string) => boolean) => barCard(t.s.info, t.all, () => plan, away);
+    expect(now()).toMatchObject({ state: 'busy', into: 's13' });
+    its.state = 'needs-you';
+    expect(now(true)?.state).toBe('plan');
+    expect(now()?.state).toBe('asks');
+    its.due = 'commit';
+    expect(now()?.state).toBe('ready');
+    expect(now(false, (k) => k === 'c1 ready')).toBeNull();
+    its.stages = ['commit'];
+    expect(now()).toBeNull();
+    t.s.close();
+  });
+  it('starts nothing before the yes, and keeps what got no answer in the talk', async () => {
+    const said: [string, unknown][] = [], heard: string[] = [], asked: string[] = [], passed: string[] = [], o = { root: '/g', session: 'a', name: 'Game', bar: {} };
+    let note: string | undefined;
+    const cards = barCards({ all: () => [o], say: (_o, name, v) => { said.push([name, v]); }, keep: async () => (note ? { note } : {}), swap: async () => ({ ok: true }), passOn: async (_o, w) => { passed.push(w); }, cardIn: () => null, ask: (_s, c) => { asked.push(c.title); }, title: () => '', heard: (_s, w) => { heard.push(w); }, back: () => {} });
+    const offer = (words: string) => cards.offer(o, { ...big, words, say: 'That is big.' });
+    offer('make it 3D');
+    expect(said.at(-1)).toEqual(['card', { id: '', state: 'offer', text: '“Make the game in 3D” is big. Make it a card of its own?' }]);
+    await cards.press(o, 'open');
+    expect(asked).toEqual([]);
+    offer('make it 3D please');
+    expect(heard).toEqual(['make it 3D']);
+    await cards.press(o, 'here');
+    expect([passed, asked]).toEqual([['make it 3D please'], []]);
+    offer('3D');
+    note = 'The level could not be saved.';
+    await expect(cards.press(o, 'yes')).rejects.toThrow(note);
+    note = undefined;
+    await cards.press(o, 'yes');
+    expect(asked).toEqual([big.title]);
+    await cards.press(o, 'yes');
+    expect(asked).toHaveLength(1);
   });
 });

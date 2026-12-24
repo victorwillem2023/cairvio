@@ -110,6 +110,7 @@ import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
+import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
@@ -935,13 +936,15 @@ const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
 // without it the cards still work, with pictures
 try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
 const onMain = async (project: string, at: string) => at === 'main' || (demo && at === '?') || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false);
+/** The bar's own files stand in an open game, and go again with it. A folder that is gone is finished work. */
+const settled = async (project: string, game: string) => !existsSync(game) || (!(await git(game, ['status', '--porcelain', '--', '.', ':(exclude)addons/cairvio_bar', ':(exclude).godot'])).trim() && await onMain(project, (await git(game, ['rev-parse', 'HEAD'])).trim()));
 const putCard = async (project: string, card: NewCard & { body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; };
 /** The work on a card that came up in a talk, with what was said there. */
 const startFrom = async (project: string, card: Card, from: string) => {
   const along = await broughtAlong(notes, sessionOf(from), card.title), has = store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(project)), words = `/work ${card.number}`;
   return has?.id ?? start(project, words, card, undefined, (id) => along(words, id));
 };
-follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, advice: adviceOf, tight: () => room.tight });
+follows = followUps({ sessions: () => store.sessions, sessionOf, mayChange, list: cardsOf, put: putCard, start: startFrom, onMain, settled, advice: adviceOf, tight: () => room.tight });
 chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: startFrom, shut: (id) => shutNow(id), drop: async (project, n, why) => { if (demo) practiceUncard(n); else await dropCard(project, program, n, why); advising.clear(); },
@@ -2045,6 +2048,7 @@ const atop = handleAtop(handle, {
     return true;
   },
   work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
+  cardIn: (id, away) => barCard(sessionOf(id).info, store.sessions, (s) => sessionOf(s).question?.kind === 'plan', away), ask: (id, card) => sessionOf(id).askCard(card), title: (id) => sessionOf(id).info.title,
   aside: (where) => stepAside(win, where),
   back: (id) => {
     if (win?.isMinimized()) win.restore();

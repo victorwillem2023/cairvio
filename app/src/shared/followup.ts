@@ -1,15 +1,15 @@
 import type { CardWait, ChatCard, SessionInfo } from './types';
 
 /** A long title, cut for inside another sentence. */
-const short = (title: string) => (title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title);
+export const shortTitle = (title: string) => (title.length > 40 ? `${title.slice(0, 39).trimEnd()}…` : title);
 
 /** When a card that starts by itself does so, for under its title in the talk. */
 export const startsWhen = (w: CardWait, here: string): string =>
   w.for === 'plan' ? 'It starts by itself once your plan has room again.'
     : w.for === 'room' ? 'It starts by itself once there is room beside your other work.'
-      : w.name === here ? 'It builds on this work, so it starts by itself once this is on main.' : `It starts by itself once “${short(w.name ?? 'the work before it')}” is on main.`;
+      : w.name === here ? 'It builds on this work, so it starts by itself once this is on main.' : `It starts by itself once “${shortTitle(w.name ?? 'the work before it')}” is on main.`;
 /** The same, for in the list of sessions. */
-export const waitsNote = (w: CardWait): string => (w.for === 'plan' ? 'Waits for your plan' : w.for === 'room' ? 'Waits for a free place' : `After “${short(w.name ?? 'other work')}”`);
+export const waitsNote = (w: CardWait): string => (w.for === 'plan' ? 'Waits for your plan' : w.for === 'room' ? 'Waits for a free place' : `After “${shortTitle(w.name ?? 'other work')}”`);
 
 /** The cards that start by themselves later, each with the talk it came from. */
 export const comingUp = (sessions: SessionInfo[]): { from: SessionInfo; card: ChatCard & { waits: CardWait } }[] =>

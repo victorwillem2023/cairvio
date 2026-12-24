@@ -94,6 +94,14 @@ describe('Codex as the agent', () => {
     s.close();
   });
 
+  it('knows how much its talk holds, which Codex says beside it', async () => {
+    const { s, until } = session({ turns: [[{ note: { method: 'thread/tokenUsage/updated', params: { tokenUsage: { total: { totalTokens: 900_000 }, last: { totalTokens: 120_000 }, modelContextWindow: 272_000 } } } }, { say: 'Hi.' }]] });
+    s.say('one');
+    await until(null);
+    expect(s.info.holds).toMatchObject({ tokens: 120_000 });
+    s.close();
+  });
+
   it('asks before each step when the person wants that, also from the next words on', async () => {
     let asks = true;
     const { s, until, heard } = session({ turns: [[{ say: 'Hi.' }], [{ say: 'Bye.' }]] }, false, {}, { asks: () => asks });

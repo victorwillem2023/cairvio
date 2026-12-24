@@ -88,6 +88,8 @@ export interface Tools<S> {
   reach?: { of: (project: string, changes: Changes) => Promise<Omit<Reach, 'key'>>; loose: (project: string, topic: string) => Promise<LooseRule[] | null>; /** Whether what is only for building is in the last release build. */ left?: (project: string, changes: Changes) => Promise<Reach['left']>; type: (project: string, topic: string) => Promise<void>; yes: (project: string, host: string) => void };
   /** The folder with what the person pointed at in their app. The agent may read the part of its own session. */
   notes?: string;
+  /** Where the parts of a talk stay that are over, with a folder for each session. */
+  talks?: string;
   /**
    * How the app looks after a change that can be seen. `before`: remembers how it is now, as the person says something; `after`: a picture
    * when something new can be seen, and null otherwise. `url`: where the agent handed it over; `known`: pictures it looked at already; `shot`: when the newest picture was made that it took and looked at by itself.

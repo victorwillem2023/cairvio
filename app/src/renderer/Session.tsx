@@ -247,7 +247,7 @@ const Row = memo(function Row({ session, item, last, busy, agent, other, view, l
     case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(NAMES[item.by ?? agent].short)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
     case 'back': return <li className="stage"><Icon name="reload" />{item.repair ? 'Cairvio sent it back to repair' : 'Cairvio sent it back once to tidy up'}<span className="dim">{item.facts.join(', ')}</span></li>;
-    case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
+    case 'hands': return <li className="stage"><Icon name="start" />{item.to === item.from ? 'Continued with a fresh memory' : `${NAMES[item.to].short} goes on where ${NAMES[item.from].short} stopped`}</li>;
     case 'work': return <Work steps={item.steps} />;
   }
 });

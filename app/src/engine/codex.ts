@@ -368,6 +368,8 @@ class Run {
         return;
       }
       case 'account/rateLimits/updated': this.limits = { ...this.limits, ...Object.fromEntries(Object.entries(p.rateLimits as Json).filter(([, v]) => v !== null)) }; return;
+      // how much the talk holds now, so Cairvio can go on with a fresh one in time
+      case 'thread/tokenUsage/updated': { const last = (p.tokenUsage as { last?: { totalTokens?: number } } | undefined)?.last; if (last?.totalTokens) this.give({ type: 'system', subtype: 'holds', tokens: last.totalTokens, uuid: `codex-${++this.said}`, session_id: this.thread }); return; }
       case 'serverRequest/resolved': this.asking.get(String(p.requestId))?.abort(); return;
       case 'turn/completed': await this.over(p.turn as Turn); return;
       default:

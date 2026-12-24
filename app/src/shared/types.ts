@@ -717,6 +717,12 @@ export interface SessionInfo {
   agentId?: string;
   /** The agents that worked on it before, first one first, with the sessions they keep themselves. */
   earlier?: { agent: Agent; agentId: string }[];
+  /** How much the agent's own session held at its last request, in tokens, and when that was. Left out: it doesn't say. */
+  holds?: { tokens: number; at: number };
+  /** The notes for a fresh session of the same agent, until it has read them. */
+  onward?: string;
+  /** What the person chose when the agent asked with a list. The agent's own talk keeps the question, and a fresh one doesn't. */
+  picked?: { asked: string; said: string }[];
   /** The engines that have to change first for this work. */
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */

@@ -10,7 +10,8 @@ import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
 import { confirming, isAsking } from './confirming';
-import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withDrawing, withMusts, withPointed, isPointed } from './pointed';
+import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
+import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { afterRepair, FIX, repairIn } from './second';
 import { repoAt } from './shut';
@@ -144,6 +145,8 @@ const MOST_LOOKS = 3;
 const KEPT_LOOKS = 20;
 /** So many words from the middle of the work stay with a session. */
 const MOST_MIDWAY = 60;
+/** So many answers from a list of the agent. */
+const MOST_PICKED = 100;
 
 const wait = (ms: number) => Math.min(ms, 2 ** 31 - 1);
 /** Words the stop points take as a yes to just that. */
@@ -389,6 +392,21 @@ export class Session {
     this.offerLate();
     this.touch();
   }
+  private async linesOf(agentId: string, history: Tools['history'] | undefined) {
+    const { cwd } = this, first = this.info.beside?.folder ?? cwd;
+    const lines = await history?.(agentId, cwd).catch(() => []) ?? [];
+    // the talk is kept by the folder it began in, also once that folder is gone
+    return lines.length || first === cwd ? lines : await history?.(agentId, first).catch(() => []) ?? [];
+  }
+  /** What its agent has of the talk until now becomes an earlier part. */
+  private endPart() {
+    const { info } = this, { talks } = this.tools;
+    if (!info.agentId) return;
+    if (talks) keepPart(join(talks, info.id), info.earlier?.length ?? 0, this.linesOf(info.agentId, this.tools.history));
+    info.earlier = [...(info.earlier ?? []), { agent: info.agent ?? 'claude', agentId: info.agentId }];
+    delete info.agentId;
+    delete info.holds;
+  }
   private async readBack() {
     if (this.loaded) return;
     this.loaded = true;
@@ -398,12 +416,10 @@ export class Session {
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
     const other = this.tools.other?.();
-    const { cwd } = this, first = this.info.beside?.folder ?? cwd;
-    const read = await Promise.all(parts.map(async (p) => {
+    const read = await Promise.all(parts.map(async (p, i) => {
       const history = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined);
-      const lines = await history?.(p.agentId, cwd).catch(() => []) ?? [];
-      // the talk is kept by the folder it began in, also once that folder is gone
-      return lines.length || first === cwd ? lines : await history?.(p.agentId, first).catch(() => []) ?? [];
+      const lines = await this.linesOf(p.agentId, history);
+      return lines.length || i >= earlier.length || !this.tools.talks ? lines : keptPart(join(this.tools.talks, this.info.id), i);
     }));
     this.unknown = read.some((part) => !part.length);
     if (this.run || this.t.items.length) return;
@@ -909,8 +925,37 @@ export class Session {
   /** The hand-over that came back, and the code it was about. */
   private restored: { id: string; key: string } | null = null;
 
+  /** The agent waits for an answer. Finished work that waits for a "done" asks nothing, and nor does a button that Cairvio added. */
+  private get asksNow() { return Boolean(this.closing && (this.closing.id === this.added ? this.ownAsk : !this.handsOver || this.asksOwn)); }
+
+  /** Its agent can begin again from notes: nothing runs, nothing waits for an answer, and the talk was read back. Of the other agents nobody knows what still runs beside a talk, so with those it has to have ended. */
+  private get settled(): boolean {
+    const { run, info } = this;
+    return Boolean(info.agentId && this.tools.notes) && !this.unknown && this.t.items.some((it) => it.kind === 'say' || it.kind === 'plan')
+      && !this.asksNow && !this.offers.asksOnCard && !this.pending.length && !this.trouble && !this.spiking && !this.unheard && !info.unheard && !this.untold && !this.takenBack && !info.alarm && !info.wakeAt && !this.work.waits && !this.helped.length && !this.looks.checking
+      && (!run || (this.idleSince !== null && !this.serving.length));
+  }
+
+  /** The notes went along with the last words. */
+  private briefed = false;
+
+  /** The same agent goes on in a session of its own that holds only the notes. The old one keeps its part of the talk. */
+  private startOver() {
+    const { run, info } = this, agent = info.agent ?? 'claude';
+    const at = this.t.items.findLastIndex((it) => it.kind === 'you'), items = this.t.items.slice(0, at);
+    const file = writeNotes(join(this.tools.notes!, info.id), { items, info, plan: this.work.plan, topic: this.topic }, this.now());
+    if (!file) return;
+    if (run) this.part(run, 2000);
+    this.running = new Map();
+    this.endPart();
+    info.onward = file;
+    this.t = { ...this.t, items: [...items, { id: this.nextId(), kind: 'hands', from: agent, to: agent }, ...this.t.items.slice(at)] };
+  }
+
   private send(text: string, person: boolean) {
     if (this.left) return;
+    // a yes goes to the one that asked for it, and a command takes everything behind it for its subject
+    const over = person && !holdsYes(text) && !text.startsWith('/') && tooFull(this.info.holds, this.now()) && this.settled;
     const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
     const midway = person && (this.info.state === 'working' || (this.pending.length > 0 && this.under === 'working')) && !this.glancing && this.run !== null;
     // what was said before a stop is no hand-over of what comes after it
@@ -957,6 +1002,7 @@ export class Session {
       this.touch();
       return;
     }
+    if (over) this.startOver();
     this.unheard = { text, person };
     const again = text === this.info.unheard?.text;
     this.opening = person || again ? text : '';
@@ -965,7 +1011,9 @@ export class Session {
     if (this.run && this.run === this.dated && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     this.run ??= this.start();
     this.moved = this.now();
-    this.push(text, person);
+    // until it has read them: what it was told first can have been lost with its start
+    this.briefed = Boolean(this.info.onward) && !text.startsWith('/');
+    this.push(this.briefed ? withOnward(text, this.info.onward!) : text, person);
     this.touch();
   }
 
@@ -1118,6 +1166,8 @@ export class Session {
       this.touch();
     }
     if (m.type !== 'tool_progress') this.moved = this.now();
+    const tokens = heldBy(m);
+    if (tokens) this.info.holds = { tokens, at: this.now() };
     if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;
     // a long thought sends nothing to show, but it is a sign of life
     if (this.moved - this.shownAt > 10_000) { this.shownAt = this.moved; this.touch(); }
@@ -1184,6 +1234,7 @@ export class Session {
                 : { kind: 'stopped', detail: saidBy(m) };
           return; // shown as the question above the chat, not as something the agent said
         }
+        if (!m.parent_tool_use_id && !('unheard' in m) && this.briefed) delete this.info.onward;
         this.t = applyLine(this.t, m, this.running);
         if (!m.parent_tool_use_id) this.lastSaid = saidBy(m) || this.lastSaid;
         break;
@@ -1387,9 +1438,9 @@ export class Session {
     run?.inbox.close();
     run?.abort.abort();
     this.running = new Map();
+    this.endPart();
     this.tools = next.tools;
-    if (this.info.agentId) this.info.earlier = [...(this.info.earlier ?? []), { agent: from, agentId: this.info.agentId }];
-    delete this.info.agentId;
+    delete this.info.onward;
     // the model of the first one means nothing to the other
     if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
@@ -1641,6 +1692,7 @@ export class Session {
       p.answers[q.title] = keys.join(', ');
       if (q.nth < q.of) { p.question = this.questionFor(p.tool, p.input, false, q.nth); this.touch(); return; }
       this.t = youSaid(this.t, Object.values(p.answers).join('\n'));
+      this.info.picked = [...(this.info.picked ?? []), ...Object.entries(p.answers).map(([asked, said]) => ({ asked, said }))].slice(-MOST_PICKED);
       this.finish(p, { behavior: 'allow', updatedInput: { ...p.input, answers: p.answers } });
       return;
     }

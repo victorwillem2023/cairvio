@@ -136,3 +136,26 @@ it('waits for the answer about a plugin, however short tools may take on this co
   expect(heard.at(-1)).toContain('They said yes: make it here and now');
   s.close();
 });
+
+it('goes on in a fresh talk once the old one holds too much: the model reads the notes, and the person one talk', async () => {
+  const notes = mkdtempSync(join(tmpdir(), 'notes-')), s = begin({}, { notes });
+  s.say('Show the seconds, not the minutes');
+  await until(s, (v) => v.state === 'quiet' && v.items.at(-1)?.kind === 'say');
+  const first = s.info.agentId;
+  // what Claude Code said it holds
+  expect(s.info.holds?.tokens).toBeGreaterThan(0);
+  s.info.holds = { tokens: 150_000, at: Date.now() - 2 * 60 * 60_000 };
+  s.say('and a bit bigger');
+  await until(s, (v) => v.state === 'quiet' && v.items.at(-1)?.kind === 'say');
+  expect(s.info).toMatchObject({ earlier: [{ agentId: first }] });
+  expect(s.info.agentId).not.toBe(first);
+  expect(heard.at(-1)).toContain('onward-');
+  expect(heard.at(-1)).not.toContain('Show the seconds');
+  const was = ['you: Show the seconds, not the minutes', 'say: I heard you.', 'hands', 'you: and a bit bigger', 'say: I heard you.'];
+  expect(lines(s)).toEqual(was);
+  s.close();
+  const again = begin(JSON.parse(JSON.stringify(s.info)) as SessionInfo, { notes });
+  await again.load();
+  expect(lines(again)).toEqual(was);
+  again.close();
+});

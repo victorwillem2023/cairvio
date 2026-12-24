@@ -326,7 +326,7 @@ const tools: Tools = {
   listed: () => demo || hasOwnList(rolesFile),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
-  notes,
+  notes, talks: join(app.getPath('userData'), 'talks'),
   look: readChanges,
   spike: lookAtSpike,
   facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
@@ -661,7 +661,7 @@ const thrownAway = handleBin(handle, {
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
-    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
+    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).flatMap((id) => [join(data, 'collection', id), join(data, 'talks', id)])].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
     sendNews();
   },
 });

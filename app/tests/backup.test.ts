@@ -395,3 +395,16 @@ test('files of a drawing that can’t be read are said, and never cost the copy 
   expect(await b.on(() => putBack(join(all, dated[0]!), b.around(), (k) => b.store.takeBack(k)))).not.toContain('Not all pictures, films and sounds could be put back in “The cave”.');
   expect(readFileSync(join(b.data, film), 'utf8')).toBe('a long film');
 });
+
+test('the address of a page on claude.ai comes along to where the project stands now, and the page itself does not', async () => {
+  const a = computer(), folder = temp(), stamp = (p: string) => createHash('sha256').update(p).digest('hex').slice(0, 16);
+  const at = join(a.data, 'shared', stamp(a.project)), link = 'https://claude.ai/artifact/abc';
+  put(join(at, 'link.txt'), link); put(join(at, 'index.html'), 'big'); put(join(at, 'sent.txt'), '1 x'); put(join(a.data, 'shared/look/index.html'), 'big');
+  await a.on(() => backUp(folder, 'PC a1b2', a.around()));
+  const from = (await backupsIn(folder))[0]!.from;
+  expect((readdirSync(join(from, 'app/shared'), { recursive: true }) as string[]).filter((f) => /\./.test(f)).map((f) => f.replaceAll('\\', '/'))).toEqual([`${stamp(a.project)}/link.txt`]);
+  rmSync(a.home, { recursive: true });
+  const b = computer();
+  await b.on(() => putBack(from, b.around(), (k) => b.store.takeBack(k)));
+  expect(readFileSync(join(b.data, 'shared', stamp(b.project), 'link.txt'), 'utf8')).toBe(link);
+});

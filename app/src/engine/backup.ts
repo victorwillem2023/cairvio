@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { NAMES } from '../shared/agents';
 import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
@@ -11,6 +11,7 @@ import { LikesShelf } from './likes';
 import { readStyles, withStyles } from './style-words';
 import { bringKeys, carryKeys, keysOf, plainly } from './apk-key';
 import { renamed } from './rename';
+import { LINK_FILES } from './share';
 
 // A copy of what git doesn't keep: the sessions and what was said in them, the drawings, and of each project its plan history and the cards on
 // this computer. It goes to a folder the person picks. Putting one back only adds what is missing here: nothing is ever written over.
@@ -24,8 +25,10 @@ const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 1
 const KNOWN = 'kinds.json', LIKES = 'likes.json', STYLES = 'styles.json';
 /** One file for all projects, so what is missing in it is added. */
 const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)), [STYLES]: (a, b) => withStyles(readStyles(a), readStyles(b)) };
+/** Where the pages on claude.ai stand, with a folder for each project (share.ts). */
+const SHARED = 'shared';
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'brand', 'storm', 'earlier', 'apk', KNOWN, LIKES, STYLES, 'kept'];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'brand', 'storm', 'earlier', 'apk', KNOWN, LIKES, STYLES, 'kept', SHARED];
 
 /** Something comes to stand there whole or not at all: half of it under its own name would count as here, and never be made whole. */
 async function whole(to: string, fill: (next: string) => Promise<unknown>, next = `${to}.next`) {
@@ -173,7 +176,7 @@ export async function backUp(folder: string, as: string, { data, kept, cairvio, 
   const made: Made = { cairvio: 1, at, projects: [], missed: [] };
   await mkdir(join(next, 'app'), { recursive: true });
   const studio = join(data, 'studio'), withFiles = await besideOf(studio), besides = new Set(withFiles.map((id) => join(studio, id, 'a')));
-  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true, filter: (f) => (name === 'studio' ? !besides.has(f) : name !== 'apk' || !f.endsWith('.next')) });
+  for (const name of OWN) if (existsSync(join(data, name))) await cp(join(data, name), join(next, 'app', name), { recursive: true, filter: (f) => (name === 'studio' ? !besides.has(f) : name === SHARED ? !extname(f) || LINK_FILES.some((l) => l === basename(f)) : name !== 'apk' || !f.endsWith('.next')) });
   // after the drawings: what they name was there before them
   const beside = await keepFiles(studio, withFiles, join(all, FILES));
   if (withFiles.length) made.files = beside.files;
@@ -262,8 +265,8 @@ async function addOwn(from: string, data: string, moved: [string, string][]) {
   for (const name of OWN.filter((n) => n !== 'cairvio.json' && n !== 'apk')) {
     const files = existsSync(join(from, name)) ? (await stat(join(from, name))).isFile() ? [''] : (await filesIn(join(from, name))).map((f) => f.slice(join(from, name).length + 1)) : [];
     for (const f of files) {
-      const own = moved.find(([was]) => basename(f) === `${stampOf(was)}.json`);
-      const to = join(data, name, own ? join(dirname(f), `${stampOf(own[1])}.json`) : f);
+      const own = moved.find(([was]) => basename(f) === `${stampOf(was)}.json` || (name === SHARED && dirname(f) === stampOf(was)));
+      const to = join(data, name, !own ? f : name === SHARED ? join(stampOf(own[1]), basename(f)) : join(dirname(f), `${stampOf(own[1])}.json`));
       if (name === LIKES) {
         // the program can keep something in it meanwhile, so it is read and written in one step
         let text = await readFile(join(from, name, f), 'utf8');

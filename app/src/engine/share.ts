@@ -16,7 +16,10 @@ import { isPlain } from './wanted';
 export const SHARE_FILE = 'share.html';
 /** What Claude takes as one page. */
 export const MOST_PAGE = 16 << 20;
-const LINK_FILE = 'link.txt', EARLIER_FILE = 'link-earlier.txt', PAGE_FILE = 'index.html', SENT_FILE = 'sent.txt';
+/** The addresses of a project's page. Only these go into a backup: the page itself is made again. */
+export const LINK_FILES = ['link.txt', 'link-earlier.txt'] as const;
+const [LINK_FILE, EARLIER_FILE] = LINK_FILES;
+const PAGE_FILE = 'index.html', SENT_FILE = 'sent.txt';
 const LINK = /^https:\/\/claude\.ai\/(?:code\/)?(?:public\/)?artifacts?\/[\w-]+$/;
 
 export const ASK = 'Make one page of this app that can go on claude.ai.';
@@ -37,8 +40,37 @@ export const repairFor = (file: string, stops: string[]) => withBrief(REPAIR, `-
 const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;
 const ATTRIBUTE = /<(?:script|img|iframe|audio|video|source|link)\b[^>]{0,2000}?\s(?:src|href)\s*=\s*["']?([^"'\s>]+)/gi;
 const IMPORT = /(?:^|[;}\n])[ \t]*import\s*(?:[\w$\s{},*]{0,500}?\bfrom\s*)?["']((?:https?:)?\/\/[^"']+|\.{0,2}\/[^"']+)["']/g;
-/** Keys by their real shape. The built code of an app is full of words like "key", so those say nothing here. */
-const KEYS = /\bsk-(?=[\w-]*\d)[\w-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{20,}|\bAKIA[A-Z0-9]{16}\b|\bAIza[\w-]{35}|\bxox[abprs]-[\w-]{10,}|\b[sr]k_live_\w{16,}|\bglpat-[\w-]{20}|\beyJ[\w-]{10,}\.eyJ[\w-]{10,}|-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----|^[A-Z_]{0,40}(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z_]{0,40}=\S{8,}/m;
+/** Keys by their real shape. Those of letters only can't begin inside a picture or model: there a letter, + or / stands before them. */
+const KEYS = new RegExp([
+  /(?<![\w-])sk-(?=[\w-]*\d)(?=[\w-]*[A-Z])[\w-]{20,}/, /(?<![\w-])sk-(?:[a-z]{1,10}-)?(?:v\d-)?(?=[a-z]*\d)[a-z0-9]{32,}/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_\w{20,}/, /(?<![\w+/])AKIA[A-Z0-9]{16}\b/, /(?<![\w+/])AIza[\w-]{35}/, /(?<![\w-])xox[abprs]-[\w-]{10,}/,
+  /\b[sr]k_(?:live|test)_\w{16,}/, /(?<![\w-])glpat-[\w-]{20}/, /(?<![\w-])(?:whsec|hf|npm|sbp|sb_secret|shpat|dop_v1)_(?=[\w-]*\d)[\w-]{24,}/,
+  /(?<![\w-])eyJ[\w-]{10,}\.eyJ[\w-]{10,}/, /\bBearer (?=[\w.~+/-]*\d)[\w.~+/-]{20,}/, /-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----/,
+  // a line of an .env file
+  /(?:^|>)[ \t]{0,20}(?:export )?[A-Z0-9_]{0,40}(?:(?:KEY|TOKEN|SECRET)[A-Z0-9_]{0,40}=(?=[^\s"'`;,(){}<]*\d)|PASSWORD=)[^\s"'`;,(){}<]{8,}/,
+  // a password in an address. That of http is often only an example
+  /(?<!\bhttps?):\/\/[^\s:/?#@"'`$<{]{0,100}:[^\s@/?#"'`$<{]{3,200}@[\w[]/, /(?<=\bhttps?):\/\/(?!user(?:name)?:pass(?:word)?@)[^\s:/?#@"'`$<{]{0,100}:[^\s@/?#"'`$<{]{3,200}@[\w[]/,
+].map((r) => r.source).join('|'), 'm');
+/** Something in quotes under a name like apiKey or password. `key` alone says nothing: the built code of an app is full of it. */
+const NAMED = /(?:((?:api|access|private|secret|signing|encryption|role|auth|_)[_-]?key|token|secret)|(passw(?:or)?d|passphrase|pwd|_pass))(\w{0,20})\\{0,3}["'`]?\s{0,5}(?::|!?={1,3})\s{0,5}\\{0,3}(["'`])([^"'`\s\\]{8,4000})\\{0,3}\4/gi;
+/** Words, versions and small numbers with something between them, like todo-app-state-v1 or color-blue-500: a name, no key. */
+const WORDS = /^[-#./_]*[a-z]+\d{0,4}(?:[-_./:]+(?:[a-z]+\d{0,4}|\d{1,4}))*$/i;
+/** An address, a pattern, something filled in later, or dots where a password will stand. */
+const NOTHING = /^(?:https?:\/\/|\/[a-z]+(?:[/?-]|$)|\^|var\(|<[^>]*>$)|\$\{|\{\{|^[*•.x]+$/i;
+/** `is`: where it stands, so the agent can find it. Not `sure`: a password of only letters, which the person has to judge. */
+function secretIn(text: string): { sure: boolean; is: string } | null {
+  const key = KEYS.exec(text)?.[0].trim();
+  // only its start: what stands here goes to the screen and to the agent
+  if (key) return { sure: true, is: `it starts with ${key.replace(/^>\s*/, '').slice(0, 6)}` };
+  let maybe: string | null = null;
+  for (const [, name, pass, more, , value] of text.matchAll(NAMED)) {
+    if (NOTHING.test(value!)) continue;
+    const digit = /\d/.test(value!), is = `behind ${`${name ?? ''}${pass ?? ''}${more}`.slice(0, 40)}`;
+    if (pass ? !more && digit : value!.length >= 16 && digit && /[a-z]/i.test(value!) && !WORDS.test(value!)) return { sure: true, is };
+    if (pass) maybe ??= is;
+  }
+  return maybe ? { sure: false, is: maybe } : null;
+}
 /** An address in the app, like /users/12, is no folder of a computer. */
 const HOMES = /\b[A-Z]:[\\/]{1,4}Users[\\/]{1,4}[^\\/\s"'%$<]+|(?<![\w.-])\/(?:home|Users)\/[\w.-]+\//;
 
@@ -63,9 +95,10 @@ export function checkPage(html: string, bytes = Buffer.byteLength(html), home = 
   const stops: string[] = [], notes: string[] = [];
   if (!/<(?:!doctype html|html|body|script|div|canvas|main)\b/i.test(html)) stops.push('This is not a page yet.');
   if (bytes > MOST_PAGE) { stops.push(`It is ${mb(bytes)}, and a page may be ${mb(MOST_PAGE)}.`); return { stops, notes }; }
-  // pictures and models inside the page are long rows of letters that can look like anything
-  const text = html.replace(/[\w+/]{200,}={0,2}/g, '');
-  if (KEYS.test(text)) stops.push('It holds something that looks like a password or a key.');
+  // nothing is taken out first: a key can be a long row of letters too
+  const text = html, secret = secretIn(text);
+  if (secret?.sure) stops.push(`It holds something that looks like a password or a key (${secret.is}).`);
+  else if (secret) notes.push(`It may hold a password (${secret.is}). Look whether that is a real one.`);
   if (HOMES.test(text) || (home.length > 5 && text.includes(home))) stops.push('It names a folder of your computer.');
   // what a script writes can look like a tag, so only the page itself is read for these
   const { rest, parts } = cutOut(text, /<script\b[^>]{0,2000}>/gi, '</script'), tags = cutOut(rest, /<!--/g, '-->').rest;
@@ -164,6 +197,9 @@ export class Sharing {
     saveFile(join(folder, SENT_FILE), `${this.now()} ${mark}${anew ? ' new' : ''}`);
     return { folder, words: wordsFor(anew ? null : link?.url ?? null) };
   }
+
+  /** The project is thrown away: a new one in the same place starts without its page. What stands on claude.ai stays there. */
+  forget(project: string) { rmSync(this.folder(project), { recursive: true, force: true, maxRetries: 3 }); }
 
   /** The window didn't open, or the person waits for it no longer. */
   stop(project: string) { rmSync(join(this.folder(project), SENT_FILE), { force: true }); }

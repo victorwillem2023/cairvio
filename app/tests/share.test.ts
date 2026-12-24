@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,23 @@ describe('what a page may hold', () => {
     const model = randomBytes(60_000).toString('base64');
     expect(checkPage(page(`<script>${react.replaceAll('</script', '<\\/script')}</script><script>const key=e.key.toLowerCase();const GLB="${model}";const r={path:"/users/:id"}</script><a href="/home/index">home</a>`)).stops).toEqual([]);
   });
+  it('stops keys however long they are, and passwords in quotes or in an address', () => {
+    const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url'), long = randomBytes(300).toString('base64url');
+    const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role: 'service_role', ref: 'x'.repeat(300) })}.${long}`;
+    const hex = 'a8f3k2l9q0z7x5c4'.repeat(4);
+    for (const key of [jwt, `sk-proj-A1${long}`, `sk-or-v1-${hex}`, `sk-${hex.slice(0, 32)}`, `Bearer ${hex}`]) expect(checkPage(page(`<script>go("${key}")</script>`)).stops.join(), key.slice(0, 12)).toMatch(/password or a key/);
+    for (const code of ['const API_KEY="a8f3k2l9q0z7x5c4";', '{"service_role_key": "a8f3k2l9q0z7x5c4"}', 'JSON.parse("{\\"apiKey\\":\\"a8f3k2l9q0z7x5c4\\"}")', "login({password:'hunter2hunter'})", 'x={password:"Pa$$w0rd{123"}', 'if(p.password==="Summer2024!")go()', 'DB_PASS="Summer2024!"',
+      'open("postgres://app:s3cretpass@db.example.com/x")', 'open("redis://:s3cretpass@db.example.com")', '\n  S3_API_KEY=a8f3k2l9q0z7x5c4\n', '\nexport DB_PASSWORD=correcthorse\n'])
+      expect(checkPage(page(`<script>${code}</script>`)).stops.join(), code).toMatch(/password or a key/);
+    // the agent hears where it stands, and not the whole of it
+    expect(checkPage(page('<script>const API_KEY="a8f3k2l9q0z7x5c4"</script>')).stops).toEqual(['It holds something that looks like a password or a key (behind API_KEY).']);
+    expect(checkPage(page('<script>login({password:"correcthorsebattery"})</script>'))).toEqual({ stops: [], notes: [expect.stringMatching(/may hold a password/)] });
+  });
+  it('takes names and settings for no key', () => {
+    for (const code of ['x={token:"color-blue-500",key:"route-item-12345678"}', 'a={autoComplete:"password",token:"punctuation"}', 'const password="${typed}12345"', 'at="https://example.com:8080/@sam"', 'const STORAGE_KEY="todo-app-state-v1"', 'const SAVE_KEY="snakeGameHighScore2024"', 'const TOKEN_KEY="myApp.auth.token.v2"',
+      'a={"password":"********",tokenUrl:"https://auth.example.com/oauth2/token",passwordResetUrl:"/auth/reset?step=1",passwordPattern:"^(?=.*[0-9]).+"}', 'a={"password":"Passwort!",passwordHint:"Minstens-8-tekens",passwordField:"_passwordField_1x9zq_12"}', '// http://user:pass@example.com', 'go("https://fonts.example.com?family=Inter:wght@400")', '.sk-folding-cube-animation-delay-100{}'])
+      expect(checkPage(page(`<script>${code}</script>`)).stops, code).toEqual([]);
+  });
   it('sees what styles and scripts load, and not what is only a remark', () => {
     expect(checkPage(page('<style>@font-face{src:url(./font.woff2)} a{fill:url(#x)}</style>')).stops.join()).toContain('./font.woff2');
     expect(checkPage(page('<script type="importmap">{"imports":{"three":"https://unpkg.com/three"}}</script><script type="module">import * as T from "three"; import "./main.js"</script>')).notes.join()).toMatch(/unpkg\.com, \.\/main\.js/);
@@ -32,6 +49,7 @@ describe('what a page may hold', () => {
   });
   it('is quick on marks that never close', () => {
     const from = performance.now();
+    for (const t of ['-hf_a', '-sk-a', '-eyJ', 'xoxb-', 'password="', '://a', '_key']) checkPage(page(t.repeat(200_000)));
     checkPage(page('<script '.repeat(20_000) + '<!-- '.repeat(20_000)));
     expect(performance.now() - from).toBeLessThan(2000);
   });
@@ -116,6 +134,16 @@ describe('sharing a page', () => {
     expect(s.ready(project, file, mark).words).toMatch(/as a new artifact/);
     online(`${LINK}2`);
     expect(s.look(project, file)).toMatchObject({ sent: false, link: { url: `${LINK}2` } });
+  });
+  it('leaves nothing of a project that is thrown away for a new one in the same place', () => {
+    writeFileSync(file, page());
+    online();
+    s.show(file);
+    s.ready(project, file, s.page(file)!.mark);
+    s.forget(project);
+    expect(existsSync(s.folder(project))).toBe(false);
+    expect(s.look(project, file)).toMatchObject({ link: null, sent: false });
+    expect(s.ready(project, file, s.page(file)!.mark).words).toMatch(/as a new artifact/);
   });
   it('takes only an address on claude.ai, and follows no link to another file', () => {
     for (const bad of ['https://claude.ai.example.com/artifact/a', 'http://claude.ai/artifact/a', `${LINK} & calc`, 'file:///etc/passwd']) { online(bad); expect(s.link(project)).toBe(null); }

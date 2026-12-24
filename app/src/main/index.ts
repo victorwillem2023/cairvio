@@ -301,6 +301,7 @@ const lookers: Partial<Record<Agent, SecondLook>> = demo ? { claude: practiceSec
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
+const sharing = new Sharing(join(app.getPath('userData'), 'shared'));
 const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 /** Set once the pages are answered; a session can only change after that. */
 let worth: Worth | undefined;
@@ -654,6 +655,7 @@ const thrownAway = handleBin(handle, {
     try { habits?.forget(project); } catch { /* the same */ }
     try { fitting?.forget(project); } catch { /* the same */ }
     try { panes?.forget(project); } catch { /* it says nothing without its project */ }
+    try { sharing.forget(project); } catch { /* a file is held now; the page itself stays on claude.ai */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
@@ -2040,7 +2042,7 @@ async function solve(id: string, found: PointedAt | null, words: string) {
   return null;
 }
 handleShare(handle, {
-  demo, sharing: new Sharing(join(app.getPath('userData'), 'shared')), window: () => win, notes: (id) => join(notes, id), mayChange, claude: claudeProgram, terminal: terminalWith,
+  demo, sharing, window: () => win, notes: (id) => join(notes, id), mayChange, claude: claudeProgram, terminal: terminalWith,
   of: (id) => { const s = sessionOf(id); return { project: s.info.project, held: heldBy(s.info.state, s.view().question?.kind) }; },
   say: (id, words) => say(id, words, []),
 });

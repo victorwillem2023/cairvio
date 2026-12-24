@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { askFrom } from '../src/engine/ask';
+import { askFrom, asksMore } from '../src/engine/ask';
 import { readChanges, readSince } from '../src/engine/changes';
 import { withMusts, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceSignIn, practiceSturdy } from '../src/engine/practice';
@@ -89,6 +89,13 @@ it('says plainly what is left of a look', () => {
   expect(line([small('a')])).toMatchObject({ tone: 'good', more: '1 small thing for later' });
   expect(line([bad('a')])).toMatchObject({ tone: 'look' });
   expect(line([bad('a')], [0])).toMatchObject({ tone: 'note', more: 'The chat says why' });
+});
+
+it('knows which hand-over asks something of its own', () => {
+  const more = (ask: string, answered?: string[]) => { const said = `Built.\n\nNeeded from you: ${ask}`; return asksMore(askFrom(said, 'q')!, said, answered); };
+  for (const ask of ['say "done" when it works, or tell me what is wrong.', 'does it work for you? Say done.', '\n1. Does it work? Say done.\n2. Shall I also send it to GitHub? Say push.', '\n1. Open the list and try it.\n2. Say done when it works.']) expect(more(ask), ask).toBe(false);
+  for (const ask of ['\n1. Does it work? Say done.\n2. Shall I keep the short names?', '\n1. Does it work? Say done.\n2. Tell me which city you want first.', 'shall I keep the short names? Say done when it works.', '\n- Which city comes first?\n- Say done when it works.']) expect(more(ask), ask).toBe(true);
+  expect(more('\n1. Does it work? Say done.\n2. Shall I keep the short names?', ['Shall I keep the short names?'])).toBe(false);
 });
 
 describe('the look that starts by itself', () => {
@@ -370,7 +377,7 @@ describe('the look that starts by itself', () => {
     own.closing = null;
     await own.judge(); await pause();
     expect(seen).toHaveLength(1);
-    own.lastSaid = 'Built.\n\nNeeded from you:\n1. Does it work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names?\n3. Which city do you want to see first?';
+    const three = own.lastSaid = 'Built.\n\nNeeded from you:\n1. Does it work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names?\n3. Which city do you want to see first?';
     own.closing = askFrom(own.lastSaid, 'three') as never;
     await own.judge(); await pause();
     expect(seen).toHaveLength(1);
@@ -383,6 +390,17 @@ describe('the look that starts by itself', () => {
     own.t = { ...own.t, items };
     await own.judge();
     await vi.waitFor(() => { expect(seen).toHaveLength(2); });
+    // answered, and the agent changed nothing: the hand-over stands again, and now it is looked at
+    at.code = 2;
+    own.lastSaid = three; own.closing = askFrom(three, 'three') as never;
+    await own.look(); await pause();
+    expect(seen).toHaveLength(2);
+    const say = vi.spyOn(s, 'say').mockImplementation(() => {});
+    await s.answer('three', ['1:yes', '2=Bruges']);
+    expect(say).toHaveBeenCalledOnce();
+    say.mockRestore();
+    await own.judge();
+    await vi.waitFor(() => { expect(seen).toHaveLength(3); });
     s.close();
   });
 

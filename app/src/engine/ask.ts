@@ -74,6 +74,16 @@ export function answersTo(each: Asks[], keys: string[]): string {
   }).join('\n');
 }
 
+/** Whether the hand-over asks something of its own beside "say done": then that waits for the person first. `answered`: what they answered already. */
+export function asksMore(q: Question, said: string, answered: string[] = []): boolean {
+  if (q.kind !== 'reply') return false;
+  // "Does it work?" and "Shall I send it on?" are the hand-over itself
+  const own = (text: string) => !approvals(text.toLowerCase()).some((c) => c.key === 'done' || c.key === 'push');
+  if (q.each) return q.each.some((e) => !answered.includes(e.text) && !e.choices.some((c) => c.key === 'done' || c.key === 'push') && (e.text.includes('?') || /^(?:tell|send|give|answer|let me know)\b/i.test(e.text)));
+  const clean = plain(said), at = clean.toLowerCase().lastIndexOf('needed from you:');
+  return (at < 0 ? [] : clean.slice(at + 'needed from you:'.length).match(/[^.!?\n]+\?/g) ?? []).some((l) => own(l) && !/\b(?:works?|right|good|ok(?:ay)?|fine|looks?|commit|push|github)\b/i.test(l));
+}
+
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */
 export function withoutAsk(text: string): string {
   const at = [...text.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);

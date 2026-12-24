@@ -66,3 +66,13 @@ export function shellTokens(seg) {
   if (inTok) out.push(cur);
   return out;
 }
+
+/**
+ * "cd there first", to put before a command that ran in another folder. A folder like C:\ would end the quotes with an escaped one, and
+ * then the command behind it is read as part of the name. A name that can't be written safely throws, so the step is refused.
+ */
+export function cdTo(folder) {
+  const to = process.platform === 'win32' ? folder.replaceAll('\\', '/') : folder;
+  if (/["`$\\\n\r]/.test(to)) throw Error(`Stop point: this step runs in a folder whose name can't be checked: ${folder}`);
+  return `cd "${to}" && `;
+}

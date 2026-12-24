@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { joined } from '../payload/workflow/scripts/shell-words.mjs';
+import { cdTo, joined } from '../payload/workflow/scripts/shell-words.mjs';
 import { needsWord } from '../payload/workflow/scripts/stop-shell.mjs';
 import { createContext } from './project.mjs';
 
@@ -55,7 +55,7 @@ export function everywhereEvent(start, text = readFileSync(0, 'utf8')) {
   const commandKey = agy ? ['CommandLine', 'command', 'Input'].find(k => tool[k] != null) : 'command';
   let command = typeof tool[commandKey] === 'string' ? tool[commandKey] : '';
   // where Antigravity runs it counts too, as if the agent had typed the cd itself
-  if (agy && command && typeof tool.Cwd === 'string' && resolve(cwd, tool.Cwd) !== resolve(cwd)) command = `cd "${resolve(cwd, tool.Cwd)}" && ${command}`;
+  if (agy && command && typeof tool.Cwd === 'string' && resolve(cwd, tool.Cwd) !== resolve(cwd)) command = cdTo(resolve(cwd, tool.Cwd)) + command;
   if (agy) text = JSON.stringify({ ...input, cwd, ...(command ? { toolCall: { ...input.toolCall, args: { ...tool, [commandKey]: command } } } : {}) });
   const patched = input.tool_name === 'apply_patch' ? [...command.matchAll(PATCH_PATH)].map(m => resolve(cwd, m[2].trim())) : [];
   const here = projectOf(cwd);
@@ -87,13 +87,12 @@ export function outsideEvent(mode, start, from, text) {
   const input = JSON.parse(text);
   const cwd = resolve(typeof input?.cwd === 'string' && input.cwd ? input.cwd : start);
   const root = from && existsSync(from) && projectOf(from);
-  // a name that a shell reads as more than a name can't be put in front of a command
-  if (!root || !['--prompt', '--tool', '--edit'].includes(mode) || !existsSync(cwd) || projectOf(cwd) || /["'`$\n\r]/.test(cwd)) return null;
+  if (!root || !['--prompt', '--tool', '--edit'].includes(mode) || !existsSync(cwd) || projectOf(cwd)) return null;
   const tool = input.tool_input ?? {}, moved = { ...tool };
   if (mode === '--tool') {
     if (typeof tool.command !== 'string') return null;
     if (needsWord(tool.command)) throw Error(`Stop point: a commit or push is made from the project's folder. Go there first: cd "${root}".`);
-    moved.command = `cd "${cwd}" && ${tool.command}`;
+    moved.command = cdTo(cwd) + tool.command;
   }
   const key = ['file_path', 'notebook_path'].find(k => typeof tool[k] === 'string' && tool[k]);
   if (mode === '--edit' && !key) return null;

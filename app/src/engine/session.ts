@@ -10,7 +10,7 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { isPromise } from '../shared/flow';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { answersTo, askFrom, agreed, plainYes } from './ask';
+import { answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
 import { confirming, isAsking } from './confirming';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
 import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withMusts, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
@@ -618,7 +618,7 @@ export class Session {
     if (q.kind === 'reach') return this.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.failing.map((c) => c.label)), [], true); return; }
-    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) this.say(said); return; }
+    if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { this.answered = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); } return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
@@ -1308,7 +1308,7 @@ export class Session {
   /** Its last words are the hand-over itself, or ask nothing: a question of the agent goes before any look. */
   private get asksNothing() {
     // beside "say done" the hand-over can hold questions of its own, and a repair would take them away unanswered
-    if (this.closing?.kind === 'reply' && this.closing.each?.some((q) => q.text.includes('?') && !q.choices.some((c) => c.key === 'done'))) return false;
+    if (this.closing && asksMore(this.closing, this.lastSaid, this.answered)) return false;
     if (this.handsOver) return true;
     // the commit that Cairvio offers by itself is no question of the agent
     if (this.closing ? !(this.closing.kind === 'reply' && this.closing.title === UNKEPT) : !this.changedSince) return false;
@@ -1866,6 +1866,8 @@ export class Session {
   private dated: Run | null = null;
   /** A hand-over the person said something else to. When nothing changes by that, it still stands. */
   private standing: { said: string; edits: number; key: string; stages: number } | null = null;
+  /** The questions of that hand-over they answered: when it stands again, those ask nothing anymore. */
+  private answered: string[] = [];
   /** A command ran since they said it, and a command can change code too. */
   private ranSince = false;
   /** The hand-over that came back, and the code it was about. */
@@ -2280,6 +2282,7 @@ export class Session {
     const back = standing && !askFrom(this.lastSaid, '') && standing.edits === this.t.edits && standing.key === this.changeKey() && (standing.key || !this.ranSince) && standing.stages === this.t.stages.length;
     if (back) this.lastSaid = standing.said;
     if (back) this.info.stands = { said: standing.said, key: standing.key }; else delete this.info.stands;
+    if (!back) this.answered = [];
     this.standing = null;
     this.more = false;
     const left = lookingAt(this.t);

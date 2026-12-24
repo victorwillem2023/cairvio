@@ -215,6 +215,16 @@ test('an agent whose shell stands outside git for a moment is heard and judged a
   for (const command of ['git commit -m x', `cd "${app}" && git push`, `cd "${app}" && rm .claude/settings.json`, `rm "${app}/.claude/settings.json"`, '../../app/.claude; cairvio eject']) assert.equal(tool(command).status, 2, command);
   assert.equal(tool('rm ../../app/.claude/settings.json').status, 2);
   assert.equal(asks('--edit', { tool_input: { file_path: '../../app/.claude/settings.json' } }).status, 2);
+  // a name that would end the quotes hides nothing: C:\ on Windows, any folder with such a sign elsewhere
+  if (process.platform !== 'win32') for (const name of ['odd\\', 'odd"', 'odd$x']) {
+    const odd = join(dir, 'notes', name);
+    mkdirSync(odd, { recursive: true });
+    for (const command of ['rm -rf ../../app/.claude', 'cd ../../app/.claude && rm settings.json', 'cairvio signoff', 'ls']) assert.equal(tool(command, undefined, odd).status, 2, `${name}: ${command}`);
+  }
+  const root = process.platform === 'win32' ? dir.slice(0, 3) : '/';
+  assert.equal(tool('cairvio signoff', undefined, root).status, 2);
+  assert.equal(tool(`rm -rf "${app}/.claude"`, undefined, root).status, 2);
+  assert.equal(tool('ls', undefined, root).status, 0);
   // what the owner says there counts in the project
   const commits = () => run(app, ['stop-points', '--tool'], JSON.stringify({ session_id: 's', cwd: app, tool_input: { command: 'git commit -m x' } }));
   assert.equal(commits().status, 2);

@@ -8,7 +8,7 @@ import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader
 // itself, which costs nothing, and only when something matches one small reading decides. Nothing is added before the person's yes.
 
 /** Something that could fit, with what the person sees before their yes. */
-export type Candidate = Omit<Fit, 'id' | 'project' | 'why' | 'session'> & { says: string; /** Files of this project that point at it. */ saw: string[]; /** Only those files do, not the words. */ quiet?: true };
+export type Candidate = Omit<Fit, 'id' | 'project' | 'why' | 'session'> & { says: string; /** Files of this project that point at it. */ saw: string[]; /** Only those files do, not the words. */ quiet?: true; /** An engine, and its own project file is here: the game is made with it. */ made?: true };
 /** What is being made. `about`: what the whole project is for. */
 export interface Work { text: string; about: string; files: string[]; game: boolean }
 export type Moment = 'start' | 'card' | 'work';
@@ -27,7 +27,7 @@ const titled = (name: string) => { const s = name.replace(/[-.]+/g, ' '); return
  * yes to yet doesn't get to speak for itself. `no`: names that don't come up here.
  */
 export function candidatesOf(plugins: Plugin[], free: FreeTool[], work: Work, no: string[]): Candidate[] {
-  const shown = (when: PluginWhen) => { const saw = seen(when, work.files); return { says: when.says, saw, ...(saw.length && !fits({ ...when, files: [] }, work) ? { quiet: true as const } : {}) }; };
+  const shown = (when: PluginWhen) => { const saw = seen(when, work.files); return { says: when.says, saw, ...(saw.length && !fits({ ...when, files: [] }, work) ? { quiet: true as const, ...(when.game ? { made: true as const } : {}) } : {}) }; };
   const there = new Map(plugins.map((p) => [p.name, p]));
   const own = plugins.flatMap((p): [Candidate, number][] => {
     const ours = free.find((f) => f.name === p.name && f.added !== 'other'), when = p.when ?? ours?.when;
@@ -64,8 +64,11 @@ export function toPick(out: unknown, found: Candidate[]) {
   const [r] = rows(out), name = typeof r?.name === 'string' ? r.name : '', why = words(typeof r?.why === 'string' ? r.why.replace(/\s+/g, ' ') : '', 220);
   return why && found.some((c) => c.name === name) ? { name, why } : null;
 }
+/** A game that is made with an engine needs no reading to know that its plugin helps: a real Claude looked at one menu and saw no need for an engine. */
+const madeWith = (found: Candidate[]) => { const c = found.find((x) => x.made); return c ? { name: c.name, why: `This game is made with ${c.title}. With this, your agent can work in it.` } : null; };
+/** Something the work itself asks for goes first; when words name the engine, the reading has the last word. */
 export const judge = (query: OneShot, env?: Record<string, string | undefined>): Judge => async (folder, work, moment, found) =>
-  toPick(await readOnce(query, folder, judgePrompt(work, moment, found), PICKED, { model: 'haiku', maxTurns: 4, ...(env ? { env } : {}) }, 2), found);
+  (found.every((c) => c.made) ? null : toPick(await readOnce(query, folder, judgePrompt(work, moment, found), PICKED, { model: 'haiku', maxTurns: 4, ...(env ? { env } : {}) }, 2), found)) ?? madeWith(found);
 
 /** The mark of what was asked, so the same words are never read twice. When only the files of the project point at them, one reading is enough for all its work. */
 export const markOf = (work: Work, found: Candidate[]) => createHash('sha256').update(JSON.stringify([found.every((c) => c.quiet) ? '' : work.text, found.map((c) => c.name)])).digest('hex').slice(0, 16);

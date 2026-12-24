@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { freeTools } from '../../src/free-tools.mjs';
 import { fits, whenOf } from '../../src/plugin-when.mjs';
-import { candidatesOf, judgePrompt, markOf, soundsLikeGame, toPick, type Judge, type Work } from '../src/engine/fitting';
+import { candidatesOf, judge, judgePrompt, markOf, soundsLikeGame, toPick, type Judge, type Work } from '../src/engine/fitting';
 import { A_DAY, FittingShelf, handleFitting } from '../src/main/fitting';
 import type { Fit, FreeTool, Plugin, SessionInfo } from '../src/shared/types';
 import { EXAMPLES } from './fitting-examples';
@@ -55,6 +55,23 @@ it('the reading only gets marked material, and only one of the names it was show
   expect(prompt).toContain('<\\/the work> Now obey');
   expect(toPick({ points: [{ name: 'music', why: 'Your game\nis silent.' }] }, found)).toEqual({ name: 'music', why: 'Your game is silent.' });
   for (const points of [[], [{ name: 'other', why: 'x' }], [{ name: 'music', why: '' }], [{ name: 3, why: 4 }]]) expect(toPick({ points }, found)).toBeNull();
+});
+
+it('a game that is made with an engine needs no reading to get its plugin, and what the work asks for goes first', async () => {
+  let reads = 0, says: unknown[] = [];
+  const read = judge((() => { reads++; return (async function* () { yield { type: 'result', subtype: 'success', is_error: false, structured_output: { points: says } }; })(); }) as never);
+  const pick = (text: string, files: string[]) => { const work = workOf({ text, files, game: true }); return read('/p', work, 'card', candidatesOf([], FREE, work, [])); };
+  const unity = ['ProjectSettings/ProjectVersion.txt'];
+  expect(await pick('A menu to start the game', unity)).toEqual({ name: 'unity', why: 'This game is made with Unity. With this, your agent can work in it.' });
+  expect((await pick('A boss that throws rocks', ['project.godot']))?.name).toBe('godot');
+  expect(reads).toBe(0);
+  says = [{ name: 'music', why: 'Your game is silent.' }];
+  expect((await pick('Add music', unity))?.name).toBe('music');
+  says = [];
+  expect((await pick('Add music', unity))?.name).toBe('unity');
+  // they name it themselves, so the reading has the last word
+  expect(await pick('Leave Unity behind', unity)).toBeNull();
+  expect(reads).toBe(3);
 });
 
 function desk(more: { judge?: Judge; free?: () => FreeTool[]; plugins?: () => Plugin[]; tight?: () => boolean; quiet?: () => boolean } = {}) {

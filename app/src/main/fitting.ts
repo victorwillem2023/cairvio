@@ -101,7 +101,7 @@ export function handleFitting(handle: Handle, { shelf, judge, known, mayChange, 
       shelf.change(project, (was) => {
         const read = [...was.read, mark].slice(-MARKS);
         if (!add) return { ...was, read };
-        const { says: _says, saw: _saw, quiet: _quiet, ...shown } = one;
+        const { says: _says, saw: _saw, quiet: _quiet, made: _made, ...shown } = one;
         return { ...was, read, open: { id: randomUUID(), project, ...shown, why: pick.why, ...(session ? { session } : {}) } };
       });
       if (add) tell(project);

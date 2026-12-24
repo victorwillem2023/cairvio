@@ -62,7 +62,9 @@ describe('the way from a phone to the desk', () => {
     later(11 * 60_000);
     await vi.waitFor(async () => expect(await fetch(url).then(() => true, () => false)).toBe(false));
     expect(changed).toHaveBeenLastCalledWith(true);
-    expect((await fetch((await way.open(desk)).url)).status).toBe(200);
+    const again = (await way.open(desk)).url;
+    // the first try can still go over the line that was just cut
+    await vi.waitFor(async () => expect((await fetch(again)).status).toBe(200));
   });
   it('shuts soon after the page on the phone closed, but not when that only loads again', async () => {
     const { desk, way, later, changed } = start(20), { url } = await way.open(desk);

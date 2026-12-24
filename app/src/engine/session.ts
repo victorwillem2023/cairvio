@@ -36,6 +36,7 @@ import type { Desk } from './desk';
 import { Handover } from './handover';
 import { Heeds, styleKey } from './heeds';
 import { Looks } from './looks';
+import { AGAIN, endedBy, unreached } from './offline';
 import { markOf, Offers, oneLine } from './offers';
 import { Runs } from './runs';
 import type { AgentQuery, Tools as AllTools } from './tools';
@@ -134,7 +135,6 @@ function unanswered(q: Question): Question {
   return { ...q, choices: open(q.choices), ...(q.kind === 'reply' && q.each ? { each: q.each.map((e) => ({ ...e, choices: open(e.choices) })) } : {}) } as Question;
 }
 const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
-const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|fetch failed|Connection error|Unable to connect/i;
 /** "02:00", with the day in front when it is not within the next day. */
 export function clock(at: number, now: number): string {
   const time = { hour: '2-digit', minute: '2-digit' } as const;
@@ -185,7 +185,7 @@ export class Session {
   private afterStop: Waiting[] | null = null;
   /** The last line of the agent's own talk, when something last came in, and when the person last saw that. */
   private lastLine = '';
-  private moved = 0;
+  private moved = 0; private away = false; // away: its program can't reach the agent now, and keeps trying
   private shownAt = 0;
   /** What goes on behind the talk. */
   private behind = new Map<string, { name: string; steps: number; helper: boolean }>();
@@ -373,7 +373,7 @@ export class Session {
     const steps = this.t.items.flatMap((it) => (it.kind === 'work' ? it.steps.filter((s) => s.state === 'busy') : []));
     const step = steps.findLast((s) => s.kind !== 'helper') ?? steps.at(-1);
     const helpers = [...steps.filter((s) => s.kind === 'helper' && s !== step || s === step && s.inner).map((s) => ({ name: s.label, steps: s.inner ?? 0, ...(s.doing ? { what: s.doing } : {}) })), ...(this.info.state === 'working' ? [...this.behind.values()] : this.helped).map(({ name, steps }) => ({ name, steps }))];
-    return { what: step ? doingNow(step) : '', since: (step && this.running.get(step.id)?.at) || this.moved, moved: this.moved, ...(helpers.length ? { helpers: helpers.slice(0, 4) } : {}) };
+    return { what: this.away && this.info.state === 'working' && !this.info.halted ? AGAIN : step ? doingNow(step) : '', since: (step && this.running.get(step.id)?.at) || this.moved, moved: this.moved, ...(helpers.length ? { helpers: helpers.slice(0, 4) } : {}) };
   }
 
   /** The timeline as the person reads it: what a button said to the agent stands there in everyday words, and what they typed stays theirs. */
@@ -1027,7 +1027,7 @@ export class Session {
     // what it is in the middle of would end with it: then the new plugins count from the first words after that
     if (this.run && this.run === this.dated && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     this.run ??= this.start();
-    this.moved = this.now();
+    this.moved = this.now(); this.away = false;
     // until it has read them: what it was told first can have been lost with its start
     this.briefed = Boolean(this.info.onward) && !text.startsWith('/');
     this.push(this.briefed ? withOnward(text, this.info.onward!) : text, person);
@@ -1161,7 +1161,7 @@ export class Session {
     run.inbox.close();
     if (this.info.state === 'working' || this.pending.length) {
       const why = error || stderr.trim();
-      this.halt(this.failure ?? (OFFLINE.test(why) ? { kind: 'offline' } : { kind: 'stopped', ...(why ? { detail: why } : {}) }));
+      this.halt(this.failure ?? endedBy(why));
     }
     this.touch();
   }
@@ -1191,7 +1191,8 @@ export class Session {
       this.trouble = null;
       this.touch();
     }
-    if (m.type !== 'tool_progress') this.moved = this.now();
+    if (this.away !== unreached(m)) { this.away = !this.away; this.touch(); }
+    if (m.type !== 'tool_progress' && !this.away) this.moved = this.now();
     const tokens = heldBy(m);
     if (tokens) this.info.holds = { tokens, at: this.now() };
     if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;
@@ -1257,7 +1258,7 @@ export class Session {
           this.failure = m.error === 'rate_limit' ? this.limit()
             : m.error === 'authentication_failed' ? { kind: 'signin' }
               : (m.error as string) === 'hooks' ? { kind: 'hooks' }
-                : { kind: 'stopped', detail: saidBy(m) };
+                : endedBy(saidBy(m));
           return; // shown as the question above the chat, not as something the agent said
         }
         if (!m.parent_tool_use_id && !('unheard' in m) && this.briefed) delete this.info.onward;
@@ -1325,8 +1326,7 @@ export class Session {
     // the talk had stopped already, and this is only a helper that ends: why it stopped, and the way out, stay
     if (this.trouble && !this.failure) return;
     if (m.is_error && this.failure === null && m.subtype !== 'success') {
-      const why = m.errors.join('\n');
-      this.failure = OFFLINE.test(why) ? { kind: 'offline' } : { kind: 'stopped', ...(why ? { detail: why } : {}) };
+      this.failure = endedBy(m.errors.join('\n'));
     }
     if ((m.is_error || this.failure?.kind === 'stuck') && this.failure) { const { failure } = this; this.failure = null; this.halt(failure); return; }
     this.failure = null;

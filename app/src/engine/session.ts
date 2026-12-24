@@ -35,7 +35,7 @@ import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
-import { ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
+import { alsoSaid, ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
@@ -142,6 +142,9 @@ const TAKE = (from: string) => `Go on with this work where ${from} stopped. Chec
 const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to follow, ${NO_OTHERS}`;
 
 const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
+/** A yes that says itself what it is for. */
+const NAMED = /\b(?:commit|push|ship|land|merge|done|finish)/i;
+const LOOSE_YES = 'I typed a short “yes” while the card about a plugin was open. Nothing is switched on or agreed to by that. Ask again what you need my answer for.';
 /**
  * A yes in what was never heard has to be given again when the program itself says it once more. The stop points take whatever
  * reaches an agent as typed, so it gets these words in a file.
@@ -254,6 +257,10 @@ export class Session {
   private get helped() { return [...this.behind.values()].filter((b) => b.helper); }
   /** How often they said no to a tool in this talk. */
   private nos = 0;
+  /** What is being asked for now, with what the person answers to it. */
+  private asking = new Map<string, Promise<string | null>>();
+  /** What it was before the open question, and is again after the answer. A helper can ask when the work is handed over already. */
+  private under: SessionInfo['state'] = 'working';
   private limitAt: number | undefined;
   private lastSaid = '';
   private failure: Trouble | null = null;
@@ -451,6 +458,8 @@ export class Session {
       this.touch();
       return;
     }
+    // the card of a plugin can lie over "Say yes to commit it?", so a short yes says too little here for either of them
+    if (!button && this.question?.kind === 'tool' && holdsYes(words) && !NAMED.test(words)) { this.send(LOOSE_YES, true); return; }
     this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
@@ -487,6 +496,7 @@ export class Session {
   async stop() {
     // stopped already: what it offers then stays
     if (this.trouble?.kind === 'stopped' && !this.busy) return;
+    this.uncover();
     this.dropPending('The person stopped the session.');
     this.trouble = null;
     this.takenBack = true;
@@ -538,6 +548,7 @@ export class Session {
   close() {
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
+    this.uncover();
     // its work was handed over: only the picture is missing
     if (this.glancing) { this.unglance(); this.info.state = 'needs-you'; }
     this.dropPending('The window closed.');
@@ -630,7 +641,7 @@ export class Session {
       this.looking = false;
     }
     // a command changed something after all: that question was about other code
-    if (this.restored && this.closing?.id === this.restored.id && this.changeKey() !== this.restored.key) { delete this.info.stands; this.closing = null; this.lastSaid = ''; if (this.info.state === 'needs-you') this.info.state = 'quiet'; }
+    if (this.restored && this.closing?.id === this.restored.id && this.changeKey() !== this.restored.key) { delete this.info.stands; this.closing = null; this.lastSaid = ''; if (this.info.state === 'needs-you') this.becomes('quiet'); }
     this.touch();
     if (this.info.state !== 'working') {
       // The agent stopped while this look was busy, so it may have missed the last edit.
@@ -1408,7 +1419,7 @@ export class Session {
   private send(text: string, person: boolean) {
     if (this.left) return;
     const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
-    const midway = person && (this.info.state === 'working' || this.pending.length > 0) && !this.glancing && this.run !== null;
+    const midway = person && (this.info.state === 'working' || (this.pending.length > 0 && this.under === 'working')) && !this.glancing && this.run !== null;
     if (person && holdsYes(text)) this.standing = null;
     else if (person && this.closing?.kind === 'reply') {
       const offers = this.closing.choices.some((c) => c.key === 'done' || c.key === 'push');
@@ -1436,8 +1447,8 @@ export class Session {
     this.failure = null;
     this.t = { ...this.t, fails: {} };
     // Typing instead of choosing: the open question is withdrawn, and the words go to the agent.
-    this.dropPending('The person answered in their own words. Read their message.');
-    this.info.state = 'working';
+    this.dropPending('The person answered in their own words. Read their message.', !person);
+    this.becomes('working');
     const said = this.t.items.findLast((it) => it.kind === 'you');
     if (midway && said?.kind === 'you') {
       const calm = text.startsWith('/') || holdsYes(text);
@@ -1595,8 +1606,8 @@ export class Session {
     if (this.glancing && (m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) this.unglance();
     if ('session_id' in m && m.session_id) this.info.agentId = m.session_id;
     // it goes on by itself: something it had running is done, or it had the person's words after all
-    if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !this.pending.length) {
-      this.info.state = 'working';
+    if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !(this.pending.length && this.under === 'working')) {
+      this.becomes('working');
       this.closing = null;
       this.trouble = null;
       this.touch();
@@ -1710,7 +1721,8 @@ export class Session {
   }
 
   private ended(m: Extract<SDKMessage, { type: 'result' }>) {
-    this.dropPending('The turn ended.');
+    // a helper works on after it, and still waits for its answer
+    this.dropPending('The turn ended.', true);
     const { afterStop } = this;
     this.afterStop = null;
     if (afterStop?.length) {
@@ -1803,7 +1815,7 @@ export class Session {
     this.keepLooks();
     this.closing = askFrom(this.lastSaid, this.nextId());
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
-    this.info.state = this.closing ? 'needs-you' : 'quiet';
+    this.becomes(this.closing ? 'needs-you' : 'quiet');
     this.handed = true;
     this.takeWanted();
     this.takeBrief();
@@ -1952,6 +1964,7 @@ export class Session {
         settle({ behavior: 'deny', message: 'Cancelled.' });
         this.afterPending();
       });
+      if (this.pending.length === 1) this.under = this.info.state;
       this.info.state = 'needs-you';
       this.touch();
     });
@@ -1963,6 +1976,7 @@ export class Session {
       const p: Pending = { tool: ASK_TOOL, input: {}, settle, answers: {}, question };
       this.pending.push(p);
       signal.addEventListener('abort', () => { if (this.pending.includes(p)) this.finish(p, { behavior: 'deny', message: 'Cancelled.' }); });
+      if (this.pending.length === 1) this.under = this.info.state;
       this.info.state = 'needs-you';
       this.touch();
     });
@@ -1970,6 +1984,19 @@ export class Session {
 
   /** The agent misses something. A yes makes it or switches it on for this project, and the agent goes on in this talk. */
   private async askTool(run: Run, box: Toolbox, a: Asked, signal: AbortSignal): Promise<string> {
+    // two helpers can miss the same thing at once: the person answers one time, for both
+    const key = a.use || folderOf(String(a.make?.name));
+    for (let first; (first = this.asking.get(key));) {
+      const said = await first;
+      if (signal.aborted || this.run !== run) throw Error('Cancelled.');
+      if (said !== null) return alsoSaid(said);
+    }
+    const mine = this.askOnce(run, box, a, signal);
+    const told = mine.then((said) => (signal.aborted ? null : said), () => null).finally(() => { this.asking.delete(key); });
+    this.asking.set(key, told);
+    return mine;
+  }
+  private async askOnce(run: Run, box: Toolbox, a: Asked, signal: AbortSignal): Promise<string> {
     const { project } = this.info, used = a.use && !a.make ? a.use : '';
     // looking takes a moment, and the person can have pressed Stop or closed the talk in it
     const still = () => { if (signal.aborted || this.run !== run) throw Error('Cancelled.'); };
@@ -2064,13 +2091,23 @@ export class Session {
   }
 
   private afterPending() {
-    if (!this.pending.length && this.info.state === 'needs-you') this.info.state = 'working';
+    if (!this.pending.length && this.info.state === 'needs-you') this.info.state = this.under;
+    // an engine that came in meanwhile waited for the answer
+    if (!this.pending.length && this.under !== 'working') this.takeLegs();
     this.touch();
   }
+  /** The open question goes away unanswered. When it was a helper's, the talk itself stood still already. */
+  private uncover() { if (this.pending.length && this.under !== 'working') this.info.state = this.under; }
+  /** What it is now, or once the open question is answered. */
+  private becomes(state: SessionInfo['state']) {
+    this.under = state;
+    this.info.state = this.pending.length ? 'needs-you' : state;
+  }
 
-  private dropPending(message: string) {
-    const all = this.pending;
-    this.pending = [];
+  /** `asks`: a question for a plugin stays. Its agent takes it back itself when it stops. */
+  private dropPending(message: string, asks = false) {
+    const all = this.pending.filter((p) => !asks || p.tool !== ASK_TOOL);
+    this.pending = this.pending.filter((p) => !all.includes(p));
     for (const p of all) p.settle({ behavior: 'deny', message });
   }
 

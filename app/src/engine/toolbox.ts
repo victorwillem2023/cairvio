@@ -29,6 +29,8 @@ export interface Toolbox {
 const open = new Map<string, number>(), copies = new Set<string>();
 export const holding = (name: string) => { open.set(name, (open.get(name) ?? 0) + 1); };
 export const laid = (name: string) => { copies.add(name); };
+/** The person added it themselves meanwhile, so it stays. */
+export const keepCopy = (name: string) => { copies.delete(name); };
 /** True when nobody asks for it anymore and it was laid ready only to be shown. */
 export function letGo(name: string): boolean {
   const left = (open.get(name) ?? 1) - 1;
@@ -66,9 +68,11 @@ const INPUT = {
 export interface Asked { why: string; use?: string; make?: { name: string; as: 'skill' | 'code'; gives: string } }
 
 const answers = new WeakMap<object, (a: Asked, signal: AbortSignal) => Promise<string>>();
+/** The longest a timer can take, about 24 days. Without it MCP_TOOL_TIMEOUT on the person's computer ends the question while they think. */
+const NO_END = 2 ** 31 - 1;
 /** The tool an agent asks with. It waits for the person, however long that takes. */
 export function toolServer(ask: (a: Asked, signal: AbortSignal) => Promise<string>): McpSdkServerConfigWithInstance {
-  const server = createSdkMcpServer({ name: 'toolbox', alwaysLoad: true, tools: [
+  const server = createSdkMcpServer({ name: 'toolbox', alwaysLoad: true, timeout: NO_END, tools: [
     tool('ask', 'Asks the person for a skill or tool this work misses: one that is there but off ("use"), or a new one ("make"). Give one of the two. Waits for their answer.', INPUT, async (a, extra) => {
       const text = (t: string) => [{ type: 'text' as const, text: t }];
       try { return { content: text(await ask(a as Asked, (extra as { signal: AbortSignal }).signal)) }; } catch (e) { return { isError: true, content: text(e instanceof Error ? e.message : 'That did not work.') }; }
@@ -114,9 +118,12 @@ export const nowOn = (p: Plugin, tools: string[], failed: string[], needs: strin
   ...(failed.length ? [`This didn't start: ${failed.join('; ')}. Say so in one sentence and go on without it.`] : []),
   ...(needs.length ? [`Not found on this computer: ${needs.join(', ')}. Tell the person when you can't do without.`] : []),
 ].join('\n');
-export const nowMake = (a: ToolAsk, folder: string) => `They said yes: make it here and now, as small as it can be, and then go on with the work.
+const MAKE = 'They said yes: make it here and now';
+export const nowMake = (a: ToolAsk, folder: string) => `${MAKE}, as small as it can be, and then go on with the work.
 1. \`cairvio plugin new ${folderOf(a.name)} ${JSON.stringify(folder)}\` makes an empty one. Keep that name.
 2. Fill it in, as the plugin skill of this project says when it has one.${a.what === 'skill' ? ' They said yes to a skill: no program of its own (no mcp.json).' : ''} No key or password in it, and change nothing in the app for it.
 3. \`cairvio plugin check ${JSON.stringify(folder)}\` until nothing is left under "Not right yet". Try what it runs once.
 4. \`cairvio plugin add ${JSON.stringify(folder)}\`, and ask with this tool again: "use": "${folderOf(a.name)}". They then see what it can do, and switch it on.`;
+/** For who asked for the same thing at the same time: the yes, but no second one of it. */
+export const alsoSaid = (said: string) => (said.startsWith(MAKE) ? 'They said yes, and another agent in this talk is making it now. Do not make it too: go on with what you can do without it.' : said);
 export const WITHOUT = 'They said no. Go on with what is there, and do not ask for it again.';

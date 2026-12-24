@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { Session, type Tools } from '../src/engine/session';
-import { ASK_TOOL, type Asked, askOf, askThrough, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
+import { ASK_TOOL, type Asked, askOf, askThrough, keepCopy, type Ready, type Toolbox, toolboxHint } from '../src/engine/toolbox';
 import { WantedShelf } from '../src/main/wanted';
 import type { FreeTool, Plugin, SessionInfo } from '../src/shared/types';
 
@@ -38,7 +39,7 @@ describe('what an agent hears about what is there', () => {
 
 /** A session whose agent waits in its first turn, so the test can ask in its name. */
 async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
-  const now: Ready & { wait?: Promise<void>; fails?: boolean } = structuredClone(start), did: string[] = [], given: string[][] = [], refused: string[] = [];
+  const now: Ready & { wait?: Promise<void>; fails?: boolean } = structuredClone(start), did: string[] = [], given: string[][] = [], sent: string[] = [], refused: string[] = [];
   const set = (name: string, state: Plugin['state']) => { now.plugins = now.plugins.map((p) => (p.name === name ? { ...p, state } : p)); };
   const toolbox: Toolbox = {
     ready: async () => { await now.wait; if (now.fails) throw Error('Later.'); return structuredClone({ plugins: now.plugins, free: now.free }); }, refused: () => refused, refuse: (_p, n) => { refused.push(n); },
@@ -46,10 +47,12 @@ async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
     away: async (_p, name) => { did.push(`away ${name}`); now.plugins = now.plugins.filter((p) => p.name !== name); },
     on: async (_p, name, print) => { did.push(`on ${name} ${print}`); set(name, 'on'); },
   };
-  let options!: Options, end!: () => void;
+  let options!: Options, end!: () => void, last = '';
   const ended = new Promise<void>((r) => { end = r; });
+  /** The main agent hands its work over; a helper of it can still be busy. */
+  const over = (said: string) => { last = said; end(); };
   const tools = {
-    query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => { options = p.options; return Object.assign((async function* () { for await (const _ of p.prompt) { await ended; yield { type: 'result', subtype: 'success', is_error: false }; } })(), {
+    query: (p: { options: Options; prompt: AsyncIterable<unknown> }) => { options = p.options; return Object.assign((async function* () { for await (const m of p.prompt) { sent.push(String((m as { message: { content: string } }).message.content)); await ended; if (last) yield { type: 'assistant', uuid: 'u1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: last }] } }; yield { type: 'result', subtype: 'success', is_error: false }; } })(), {
       interrupt: async () => {}, setMcpServers: async (s: object) => { given.push(Object.keys(s)); return { added: [], removed: [], errors: {} }; } }); },
     history: async () => [], signIn: async () => true, notes: fresh(), changed: () => {}, asks: () => true, toolbox,
     plugins: async () => ({ hint: '', servers: Object.fromEntries(now.plugins.filter((p) => p.state === 'on').map((p) => [`${p.name}-one`, { command: 'x' }])) }),
@@ -60,7 +63,7 @@ async function talk(start: Ready = { plugins: [plugin()], free: [free()] }) {
   await expect.poll(() => options).toBeTruthy();
   const ask = (a: Asked) => askThrough(options.mcpServers!.toolbox, a)!;
   const press = async (key: string) => { await expect.poll(() => s.view().question?.kind).toBe('tool'); const q = s.view().question!; void s.answer(q.id, [key]); return q; };
-  return { s, ask, press, now, did, given, refused, options, end };
+  return { s, ask, press, now, did, given, refused, options, end, over, sent };
 }
 
 describe('asking in the middle of the work', () => {
@@ -136,6 +139,111 @@ describe('asking in the middle of the work', () => {
     s.say('Do the map first');
     expect(await said).toContain('own words');
     expect([did, s.view().question]).toEqual([[], null]);
+    end(); s.close();
+  });
+  it('keeps the question of a helper when the main agent hands its work over, and shows the hand-over again after it', async () => {
+    const { s, ask, press, did, over } = await talk();
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    over('The map is there.\n\nSay yes to commit it?');
+    await expect.poll(() => s.view().items.some((it) => it.kind === 'say')).toBe(true);
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect([s.view().question?.kind, s.info.state]).toEqual(['tool', 'needs-you']);
+    await press('yes');
+    expect(await said).toContain('They said yes');
+    expect(did).toEqual(['on recipe-check p1']);
+    expect([s.view().question?.kind, s.info.state]).toEqual(['reply', 'needs-you']);
+    // and one that asks after it
+    const late = ask({ why: 'I miss it.', make: NEW });
+    await press('no');
+    await late;
+    expect([s.view().question?.kind, s.info.state]).toEqual(['reply', 'needs-you']);
+    s.close();
+  });
+  it('takes a short yes that is typed over the card for no yes at all, and a whole one for what it says', async () => {
+    for (const [typed, counts] of [['yes', false], ['ok', false], ['yes, commit it', true]] as const) {
+      const { s, ask, did, sent, over } = await talk();
+      const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+      await expect.poll(() => s.view().question?.kind).toBe('tool');
+      over('Say yes to commit it?');
+      await expect.poll(() => s.view().items.some((it) => it.kind === 'say')).toBe(true);
+      s.say(typed);
+      expect(await said).toContain('own words');
+      await expect.poll(() => sent.length).toBe(2);
+      expect([saidInPrompt(sent[1]).commit, did]).toEqual([counts, []]);
+      s.close();
+    }
+  });
+  it('hears of an engine that came in while the question of a helper was open', async () => {
+    const { s, ask, press, sent, over } = await talk();
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    s.info.legs = [{ name: 'Godot', state: 'ready' }] as unknown as SessionInfo['legs'];
+    over('The map is there.');
+    await expect.poll(() => s.view().items.some((it) => it.kind === 'say')).toBe(true);
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(sent).toHaveLength(1);
+    await press('no');
+    await said;
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[1]).toContain('What this work waited for');
+    s.close();
+  });
+  it('closes as it stood under the question of a helper', async () => {
+    const { s, ask, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    const said = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.info.state).toBe('needs-you');
+    s.close();
+    await said;
+    expect(s.info.state).toBe('quiet');
+  });
+  it('stands still again when a helper got its answer after a turn that asked nothing', async () => {
+    const { s, ask, press, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    const said = ask({ why: 'I miss it.', make: NEW });
+    await press('no');
+    await said;
+    expect([s.view().question, s.info.state]).toEqual([null, 'quiet']);
+    const stopped = ask({ why: 'I miss it.', use: 'recipe-check' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    await s.stop();
+    expect(await stopped).toContain('stopped the session');
+    expect([s.view().question, s.info.state]).toEqual([null, 'quiet']);
+    s.close();
+  });
+  it('asks one time for two agents that miss the same, and both hear the answer', async () => {
+    const { s, ask, press, did, end } = await talk();
+    const two = (a: Asked) => [ask(a), ask(a)];
+    const use = two({ why: 'I miss it.', use: 'recipe-check' });
+    await press('yes');
+    for (const said of await Promise.all(use)) expect(said).toContain('They said yes');
+    expect(did).toEqual(['on recipe-check p1']);
+    const make = two({ why: 'I miss it.', make: NEW });
+    await press('yes');
+    const [first, second] = await Promise.all(make);
+    expect(first).toContain('cairvio plugin new');
+    expect(second).toContain('Do not make it too');
+    const no = two({ why: 'I miss it.', make: { ...NEW, name: 'Radio' } });
+    await press('no');
+    for (const said of await Promise.all(no)) expect(said).toContain('They said no');
+    // that was one no, so another question may still come
+    const more = ask({ why: 'I miss it.', make: { ...NEW, name: 'Maps' } });
+    await press('no');
+    await more;
+    expect(s.view().question).toBeNull();
+    end(); s.close();
+  });
+  it('leaves a free tool that the person added themselves while the question was open', async () => {
+    const { s, ask, press, did, end } = await talk();
+    const said = ask({ why: 'I can’t play it.', use: 'godot' });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    keepCopy('godot');
+    await press('no');
+    await said;
+    expect(did).toEqual(['lay godot']);
     end(); s.close();
   });
 });

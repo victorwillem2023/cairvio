@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { Session, type Tools } from '../src/engine/session';
+import { ASK_TOOL } from '../src/engine/toolbox';
 import type { SessionInfo } from '../src/shared/types';
 
 /**
@@ -18,13 +19,14 @@ const heard: string[] = [];
 let server: Server, env: Record<string, string | undefined>;
 
 const run = (code: string) => ({ command: `node -e "${code}"`, description: 'Runs it' });
-function answer(messages: Said[]): { text: string } | { bash: object } {
+function answer(messages: Said[]): { text: string } | { bash: object } | { ask: object } {
   // Claude Code adds messages of its own around the person's, so all that is new counts
   const blocks = messages.slice(messages.findLastIndex((m) => m.role === 'assistant') + 1).flatMap((m) => (typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content));
   const words = blocks.map((b) => b.text ?? '').join('\n');
   if (words.includes('write it down')) return { bash: run("require('fs').writeFileSync('note.txt','x')") };
   if (words.includes('take your time')) return { bash: run("require('fs').writeFileSync('began.txt','x');setTimeout(()=>{},4000)") };
   if (words.includes('take an hour')) return { bash: run("require('fs').writeFileSync('began.txt','x');setTimeout(()=>{},40000)") };
+  if (words.includes('check the recipe')) return { ask: { why: 'I miss it.', make: { name: 'Recipe check', as: 'skill', gives: 'You see what is missing.' } } };
   return { text: blocks.some((b) => b.type === 'tool_result') ? 'It is written down.' : 'I heard you.' };
 }
 
@@ -40,8 +42,8 @@ beforeAll(async () => {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       const send = (type: string, more: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`);
       send('message_start', { message: { id, type: 'message', role: 'assistant', model, content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } });
-      send('content_block_start', { index: 0, content_block: 'text' in a ? { type: 'text', text: '' } : { type: 'tool_use', id, name: 'Bash', input: {} } });
-      send('content_block_delta', { index: 0, delta: 'text' in a ? { type: 'text_delta', text: a.text } : { type: 'input_json_delta', partial_json: JSON.stringify(a.bash) } });
+      send('content_block_start', { index: 0, content_block: 'text' in a ? { type: 'text', text: '' } : { type: 'tool_use', id, name: 'ask' in a ? ASK_TOOL : 'Bash', input: {} } });
+      send('content_block_delta', { index: 0, delta: 'text' in a ? { type: 'text_delta', text: a.text } : { type: 'input_json_delta', partial_json: JSON.stringify('ask' in a ? a.ask : a.bash) } });
       send('content_block_stop', { index: 0 });
       send('message_delta', { delta: { stop_reason: 'text' in a ? 'end_turn' : 'tool_use' }, usage: { output_tokens: 1 } });
       send('message_stop', {});
@@ -60,9 +62,10 @@ beforeAll(async () => {
 afterAll(() => { vi.unstubAllEnvs(); server.closeAllConnections(); server.close(); });
 vi.setConfig({ testTimeout: 90_000 });
 
-const begin = (more: Partial<SessionInfo> = {}) => new Session({ id: 's', project: mkdtempSync(join(tmpdir(), 'work-')), title: 'T', state: 'quiet', stages: [], updated: 0, ...more }, {
+const begin = (more: Partial<SessionInfo> = {}, tools: Partial<Tools> = {}) => new Session({ id: 's', project: mkdtempSync(join(tmpdir(), 'work-')), title: 'T', state: 'quiet', stages: [], updated: 0, ...more }, {
   query: query as Tools['query'], env, asks: () => true, signIn: async () => false, changed: () => {},
   history: async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
+  ...tools,
 });
 const until = (s: Session, ok: (v: ReturnType<Session['view']>) => boolean) => vi.waitFor(() => { const v = s.view(); if (!ok(v)) throw Error(`${v.state} ${JSON.stringify(v.question)} ${JSON.stringify(v.items).slice(-600)}`); }, { timeout: 20_000, interval: 20 });
 const lines = (s: Session) => s.view().items.map((it) => (it.kind === 'you' || it.kind === 'say' ? `${it.kind}: ${it.text}` : it.kind === 'work' ? `work: ${it.steps.map((x) => x.state).join(' ')}` : it.kind));
@@ -118,5 +121,18 @@ it('stops in the middle of a step, and hears the next words', async () => {
   s.say('make it red');
   await until(s, (v) => v.state === 'quiet' && v.items.at(-1)?.kind === 'say');
   expect(heard.at(-1)).toContain('make it red');
+  s.close();
+});
+
+it('waits for the answer about a plugin, however short tools may take on this computer', async () => {
+  const toolbox = { ready: async () => ({ plugins: [], free: [] }), refused: () => [], refuse: () => {}, lay: async () => {}, away: async () => {}, on: async () => {} };
+  const s = begin({}, { env: { ...env, MCP_TOOL_TIMEOUT: '2000' }, notes: mkdtempSync(join(tmpdir(), 'notes-')), toolbox });
+  s.say('check the recipe');
+  await until(s, (v) => v.question?.kind === 'tool');
+  await new Promise((r) => { setTimeout(r, 5000); });
+  expect(s.view().question?.kind).toBe('tool');
+  await s.answer(s.view().question!.id, ['yes']);
+  await until(s, (v) => v.state === 'quiet');
+  expect(heard.at(-1)).toContain('They said yes: make it here and now');
   s.close();
 });

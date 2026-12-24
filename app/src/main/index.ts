@@ -110,6 +110,7 @@ import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import type { PluginWhere } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
+import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
@@ -1142,7 +1143,7 @@ handle('plugin-add', async (project: string) => {
   return listPlugins(askPlugin, project);
 });
 handle('plugins-free', async (project: string) => ({ tools: await listFree(askPlugin, known(project)), game: await isForGame(project).catch(() => false) }));
-handle('plugin-free', async (project: string, name: string) => { await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
+handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); return renewed(project, where === 'here'); });
 handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
 handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return renewed(project); });

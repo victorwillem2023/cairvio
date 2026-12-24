@@ -54,7 +54,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
   /** Everything beside each other, the newest first, each as high as it is. */
   const wall = [
     ...shelves.flatMap(({ by, groups }) => groups.map((g) => ({ key: g.at(-1)!.id + by.session, at: by.at, tile: <Tile by={by} things={g} onPress={press} from /> })).reverse()),
-    ...drawings.map((d) => ({ key: d.id, at: d.at, tile: <button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet d={d} v={d.rounds.findLast((r) => r.versions.length)!.versions[0]!} /></span><span className="name">{d.name}<small>From the Studio</small></span></button> })),
+    ...drawings.map((d) => ({ key: d.id, at: d.at, tile: <button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={d.rounds.findLast((r) => r.versions.length)!.versions[0]!} /></span><span className="name">{d.name}<small>From the Studio</small></span></button> })),
   ].sort((a, b) => b.at - a.at);
   return (
     <main className="main">
@@ -85,7 +85,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
             <h2>From the Studio</h2>
             <ul>{drawings.map((d) => {
               const round = d.rounds.findLast((r) => r.versions.length)!;
-              return <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet d={d} v={round.versions[0]!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>;
+              return <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet near d={d} v={round.versions[0]!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>;
             })}</ul>
           </section>
         )}
@@ -141,16 +141,17 @@ function useThing(by: MadeBy, thing: Made) {
   useEffect(() => {
     if (!inside) return;
     let here = true;
-    void cairvio.made.open(by.session, thing.id).then((s) => { if (here) setSrc(s); });
+    void cairvio.made.open(by.session, thing.id).catch(() => '').then((s) => { if (here) setSrc(s); });
     return () => { here = false; };
   }, [by.session, thing.id, inside]);
   return { src, inside };
 }
 
 /** A picture small, without its name. Nothing while it isn't there. */
-export function Thumb({ by, thing, onLoad }: { by: MadeBy; thing: Made; onLoad?: (e: SyntheticEvent<HTMLImageElement>) => void }) {
+export function Thumb({ by, thing, onGone, onLoad }: { by: MadeBy; thing: Made; /** It isn’t saved anymore. */ onGone?: () => void; onLoad?: (e: SyntheticEvent<HTMLImageElement>) => void }) {
   const { src } = useThing(by, thing);
-  return src ? <img src={src} alt="" onLoad={onLoad} /> : null;
+  useEffect(() => { if (src === '') onGone?.(); }, [src]);
+  return src ? <img src={src} alt="" onLoad={onLoad} onError={onGone} /> : null;
 }
 
 function Whole({ by, thing }: { by: MadeBy; thing: Made }) {

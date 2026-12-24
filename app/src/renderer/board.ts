@@ -1,4 +1,4 @@
-import type { Advice, Card, CardKey, PartCards, SessionInfo } from '../shared/types';
+import type { Advice, Card, CardKey, CardList, Linked, PartCards, SessionInfo, Start } from '../shared/types';
 
 /** What a card goes by here. Two parts of a group can both have a card 12. */
 export const keyOf = (card: Card): CardKey => card.key ?? card.number;
@@ -93,3 +93,21 @@ function point(board: Board, advice: Advice) {
   finish.tag = 'Finish this first';
   board.guide = full ? `All ${advice.places!.of} places are taken, so finish one before you start another.` : 'The next cards change the same files as the work that is running, so finish that first.';
 }
+
+/** Whether the board covers more than this project, and the project whose Cairvio says what comes first: it plans for its parts too. */
+export function groupOf(project: string, linked: Linked[] | null, whole: boolean): { group: boolean; top: string } {
+  const mine = linked?.find((l) => l.path === project);
+  // a part its app doesn't plan for has an order of its own
+  const group = (linked?.filter((l) => l.path).length ?? 0) > 1 && (whole || Boolean(mine?.root || mine?.key));
+  return { group, top: (group && linked!.find((l) => l.root)?.path) || project };
+}
+
+/** The cards a project started with. `next`: the one to start now, which waits until the ones before it are committed. */
+export function firstCards(start: Start, sessions: SessionInfo[]) {
+  const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') }; });
+  const half = cards.find((c) => c.session && !c.done);
+  return { cards, half, next: half ? undefined : cards.find((c) => !c.session) };
+}
+
+/** The first cards still count: until they are all built, and only as long as the board is on this computer or can't be read. */
+export const planned = (start: Start | undefined, list: CardList | null, sessions: SessionInfo[]): start is Start => !!start?.cards && (!list?.ok || (!!list.here && firstCards(start, sessions).cards.some((c) => !c.done)));

@@ -92,11 +92,12 @@ function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; d
 
 /** How much of the room the browser gets, with the phone beside it. */
 export const SHARE = 0.755;
-/** A drawing that only stands there, as big as the room it gets. */
 /** How wide a drawing stands for its height, with the phone beside it when it is a screen. */
 export const ratio = (d: Pick<Drawing, 'shape' | 'own'>) => { const s = mainSize(d); return s.width / (s.height * (d.shape === 'screen' ? SHARE : 1)); };
 
-export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: boolean }) {
+/** A drawing that only stands there, as big as the room it gets. `near`: drawn only while it is in sight or almost, for a long list. */
+export function Sheet({ d, v, dark = false, near = false }: { d: Drawing; v: Version; dark?: boolean; near?: boolean }) {
+  const [sight, setSight] = useState(!near);
   const room = useRef<HTMLSpanElement>(null);
   const [wide, setWide] = useState(0);
   useLayoutEffect(() => {
@@ -105,13 +106,19 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  useEffect(() => {
+    if (!near) return;
+    const look = new IntersectionObserver((l) => setSight(l.at(-1)!.isIntersecting), { root: room.current!.closest('.scroll'), rootMargin: '500px 0px' });
+    look.observe(room.current!);
+    return () => look.disconnect();
+  }, [near]);
   const size = mainSize(d);
   const scene = d.shape === 'scene';
   const src = `cairvio-drawing://${d.id}/${v.id}?${scene ? 'picture' : 'still'}&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
     <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: ratio(d) }}>
-      {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
+      {sight && wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
         return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}>{scene ? <Still src={src} name={v.name} /> : <iframe src={src} sandbox={TIDY[d.shape] ? 'allow-scripts' : ''} scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} />}</i>;

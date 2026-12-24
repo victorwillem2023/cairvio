@@ -152,6 +152,7 @@ describe('a talk beside the open app', () => {
   });
   it('works in its own folder, and what comes along is never taken for the person’s words', async () => {
     const own = mkdtempSync(join(tmpdir(), 'cairvio-live-'));
+    writeFileSync(join(own, '.git'), 'gitdir: elsewhere');
     let seen: { cwd?: string | undefined; words: string; extra?: unknown } | null = null;
     const query: AgentQuery = ({ prompt, options }) => Object.assign((async function* () {
       for await (const m of prompt) { seen = { cwd: options?.cwd, words: String(m.message.content), extra: options?.allowedTools }; return; }

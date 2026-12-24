@@ -23,7 +23,7 @@ export interface Process { pid: number; above: number; name: string; command: st
 export type Whose = 'mine' | 'other' | 'unknown';
 
 /** The runners that can stand above an app; anything else there, such as an editor or an agent, says nothing about it. */
-const RUNNER = /^(?:node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|py|uvicorn|php|ruby|cargo|go|dotnet|cmd|sh|bash|dash)(?:\.exe|\.cmd)?$/i;
+export const RUNNER = /^(?:node|npm|npx|pnpm|yarn|bun|deno|tsx|vite|esbuild|python3?|py|uvicorn|php|ruby|cargo|go|dotnet|cmd|sh|bash|dash)(?:\.exe|\.cmd)?$/i;
 const AGENT = /claude-code|[\\/]codex|pi-coding-agent/i;
 /** The folder in the command of Cairvio's own launcher (payload/workflow/tools/lib/hidden.mjs): Windows writes the quotes in it as \". */
 export const launchedIn = (command: string) => (/hidden\.mjs/.test(command) ? /\\?"cwd\\?":\\?"(.*?)\\?"[,}]/.exec(command)?.[1]?.replaceAll('\\\\', '\\') : undefined);

@@ -100,6 +100,7 @@ import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
+import { clearAway, isOver, letGoOf } from '../engine/finished';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -1757,6 +1758,7 @@ const closing = new Set<string>();
 function finishing(s: Session) {
   const { id, stages } = s.info;
   void untilGone(id);
+  if (s.info.beside && isOver(s.info.beside.folder)) letGoFolder(id, s.info.beside.folder);
   if (!stages.includes('commit')) { closing.delete(id); return; }
   if (closing.has(id)) return;
   closing.add(id);
@@ -1764,6 +1766,15 @@ function finishing(s: Session) {
   seen.letGo(id);
   using.letGo(id);
 }
+const emptying = new Set<string>();
+/** The work of a talk beside the app is finished: its app stops at once, and the agent lets go of the folder once it is done. */
+function letGoFolder(id: string, folder: string) {
+  shop.stopIn(id, folder);
+  if (!existsSync(folder) || emptying.has(id)) return;
+  emptying.add(id);
+  void letGoOf(folder, () => open.get(id)).finally(() => emptying.delete(id));
+}
+const endApps = () => shop.quit(() => { for (const s of open.values()) s.close(); });
 let watching = '';
 /** Words that aren't sent yet stand in a panel beside the app. */
 const writesBeside = () => win?.webContents.executeJavaScript("[...document.querySelectorAll('section.live textarea, section.live input:not([type]), section.live input[type=text]')].some((e) => e.value !== '')").then(Boolean, () => false) ?? Promise.resolve(false);
@@ -1784,6 +1795,9 @@ async function untilGone(id: string) {
   while (still()) {
     await new Promise((r) => { setTimeout(r, since ? 500 : 1000).unref(); });
     // on Windows it takes two seconds to hear that nothing is there
+    if (!still()) break;
+    const over = openedIn !== sessionOf(id).info.project && isOver(openedIn);
+    if (over && sessionOf(id).info.beside) letGoFolder(id, openedIn);
     const asked = Date.now(), on = await listens(url);
     if (!still()) break;
     const s = sessionOf(id), by = closedBy(s.view().items);
@@ -1791,7 +1805,7 @@ async function untilGone(id: string) {
     since ||= asked;
     const how = closer.gone(by, s.info.state === 'working');
     // finishing work ends the app of its own folder, never the one of the project
-    const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
+    const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || over));
     if (comesBack({ down: Date.now() - since, meant, watched: shop.url(id) !== null, committed: s.info.stages.includes('commit'), working: s.busy, starting: Boolean(s.info.beside) && (waking.has(id) || shop.comes(id)) })) continue;
     // what the person does there comes first, and it can have come up while the answer was on its way
     if (live!.marked || live!.typing || game.going() || await writesBeside() || await listens(url) || !still()) continue;
@@ -1802,7 +1816,7 @@ async function untilGone(id: string) {
 }
 
 /** The session's own folder. Finishing takes that one away, and then its work is in the project itself. */
-const folderOfApp = async (s: Session) => { const topic = await topicOf(s); return [s.info.beside?.folder, topic ? await folderOf(s.info.project, topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project; };
+const folderOfApp = async (s: Session) => { const topic = await topicOf(s); return [s.info.beside?.folder, topic ? await folderOf(s.info.project, topic).catch(() => null) : null].find((f) => f && !isOver(f)) ?? s.info.project; };
 /** Its name in Cairvio, as its folder has it. */
 const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics).catch(() => undefined)) ?? s.topic;
 /**
@@ -1993,7 +2007,7 @@ function tryQuietly(s: Session) {
 let turned: { at: string | undefined } | null = null;
 const game = handleGame(handle, {
   live: (id) => (wanted === id ? live : null),
-  folder: async (id) => { const s = sessionOf(id); const own = s.info.beside?.folder; return own && existsSync(own) ? own : (s.topic ? await folderOf(s.info.project, s.topic) : null); },
+  folder: async (id) => { const s = sessionOf(id); const own = s.info.beside?.folder; return own && !isOver(own) ? own : (s.topic ? await folderOf(s.info.project, s.topic) : null); },
   mayChange: (id) => { mayChange(sessionOf(id).info.project); },
   project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
@@ -2206,8 +2220,8 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
-  app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopGuards(); apk.stopNow(); });
+  app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
@@ -2239,6 +2253,8 @@ function run(): Promise<void> {
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);
     if (demo) store.addProject(practiceGame(join(app.getPath('userData'), 'Moon hopper')), true);
     for (const s of store.sessions) states.set(s.id, s.state);
+    // what a finished folder left, when an agent still held it
+    for (const s of store.sessions) if (s.beside) clearAway(s.beside.folder);
     // packages that were being fetched when the program closed
     for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // a session can have stopped or gone while the program was closed

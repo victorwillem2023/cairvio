@@ -4,6 +4,7 @@ import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, BuildJob, Changes, Choice, Doing, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import { isOver } from './finished';
 import { Builders } from './builders';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
@@ -107,6 +108,7 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 
 interface Run {
   inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null;
+  /** The folder it was started in. */ at?: string;
   /** When something last came from it or went to it. */ heard: number;
   /** It said something: until then nothing was done with what it was told. */ began?: true;
   /** It is in the middle of something, also when it began that by itself. */ turn: boolean;
@@ -487,7 +489,7 @@ export class Session {
   }
 
   /** Where the agent works. A talk beside the open app has a folder of its own from the start, until the work is finished; otherwise the agent makes one. */
-  get cwd() { const own = this.info.beside?.folder; return own && existsSync(own) ? own : this.info.project; }
+  get cwd() { const own = this.info.beside?.folder; return own && !isOver(own) ? own : this.info.project; }
   private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
 
   /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. */
@@ -660,6 +662,7 @@ export class Session {
     return run.heard;
   }
 
+  get startedIn(): string | undefined { return this.run?.at; }
   /** Its agent keeps an app running, which ends with it: the folders it went to for that, where it said one. */
   get serving(): (string | undefined)[] { const { run } = this; return run ? run.aside.flatMap((t) => (run.servers.has(t) ? [run.servers.get(t)] : [])) : []; }
   /** Until the agent that was put to sleep is gone, with what it kept running. */
@@ -1118,10 +1121,11 @@ export class Session {
       const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.builders.hint(), this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
+      run.at = this.cwd;
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
-          cwd: this.cwd,
+          cwd: run.at,
           abortController: run.abort,
           systemPrompt: { type: 'preset', preset: 'claude_code', ...(hint ? { append: hint } : {}) },
           settingSources: ['user', 'project', 'local'],

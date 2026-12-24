@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { isOver } from '../engine/finished';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeImage } from 'electron';
@@ -71,7 +72,7 @@ export function handleSeen(w: With) {
   };
 
   const folderFor = async (info: SessionInfo, topic?: string) => {
-    if (info.beside) return existsSync(info.beside.folder) ? info.beside.folder : null;
+    if (info.beside) return !isOver(info.beside.folder) ? info.beside.folder : null;
     return topic ? folderOf(info.project, topic).catch(() => null) : info.project;
   };
   const now = async (info: SessionInfo, topic?: string): Promise<Known | null> => {

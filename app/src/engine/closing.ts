@@ -25,8 +25,9 @@ export class Closer {
   /** The app answers. */
   up(by: ReturnType<typeof closedBy>, now: number, back = false) {
     if (!by || by.step === this.spent) return;
-    if (back) { this.spent = by.step; return; }
+    // while it finishes work the app can start anew, because main comes into its folder first
     if (!by.over) return;
+    if (back) { this.spent = by.step; return; }
     if (this.seen.step !== by.step) this.seen = { step: by.step, at: now };
     else if (now - this.seen.at >= CLOSES) this.spent = by.step;
   }

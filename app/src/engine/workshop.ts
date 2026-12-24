@@ -7,6 +7,8 @@ import { NO_COMMIT } from '../shared/first';
 import { git, mainOf } from './changes';
 import { unborn } from './first';
 import { answers, localAddress } from './live';
+import { EARLY, Family, stopped } from './apk-family';
+import { endAll, note } from './ending';
 import type { Leftover } from './leftover';
 import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
@@ -96,7 +98,7 @@ export function saidAddresses(text: string): string[] {
   return [...all];
 }
 
-interface Running { /** It was put to sleep and is ending. */ leaving?: Promise<unknown>; /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
+interface Running { folder: string; /** It was put to sleep and is ending. */ leaving?: Promise<unknown>; /** Left out: it ran already, from before this program was closed. */ child?: ChildProcess; /** When it started. */ since: number; port: number; said: string; url: string | null; over: boolean; /** It stays off the port the folder has for itself. */ apart?: boolean; /** Its port was free and picked by chance, so no other app is there. */ sure?: boolean; starting: Promise<{ url: string } | { why: string }> }
 /** It answers, and it is the app of this folder. */
 export const here = async (url: string, folder: string, inside = false) => await answers(url) && await runsIn(url, folder, { inside });
 /** The same page of another copy of the app. */
@@ -109,6 +111,9 @@ const END = 'It ended by itself.';
 /** The apps that run beside a talk. They belong to this program and end with it. */
 export class Workshop {
   private readonly all = new Map<string, Running>();
+  private readonly family = new Family();
+  private shut = false;
+  private looks: Promise<unknown> = Promise.resolve();
   constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined, private readonly left?: Leftover) {}
 
   url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
@@ -157,7 +162,8 @@ export class Workshop {
     const port = own && (runs || !taken) ? own : was && opens(was) && !(await answers(`http://127.0.0.1:${was}/`)) ? was : await freePort('127.0.0.1');
     const known = this.all.get(id);
     if (known && !known.over) return known.starting;
-    if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { since: 0, port, said: '', url: there, over: false, starting }); return starting; }
+    if (this.shut) return { why: END };
+    if (runs) { const starting = Promise.resolve({ url: there }); this.all.set(id, { folder, since: 0, port, said: '', url: there, over: false, starting }); return starting; }
     // On Windows a program and the one that watches it can't share an open line in: the watcher waits on it for a key, and the app stands still
     // at its first look at it (tsx watch with Vite). Only Cairvio's own copy needs the line, to hear that this program is gone.
     const deaf = process.platform === 'win32' && !isCairvio(folder);
@@ -165,14 +171,14 @@ export class Workshop {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
-    const ended = this.left?.add(child.pid, from);
-    const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, starting: Promise.resolve({ why: END }) };
+    const ended = this.left?.add(child.pid, from), gone = child.pid ? this.family.root(child.pid, from - EARLY) : undefined;
+    const r: Running = { folder, child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
     child.stdin?.on('error', () => undefined);
     child.on('error', (e) => { r.said += e.message; r.over = true; });
-    child.on('exit', () => { ended?.(); r.over = true; if (r.url) this.ended(r.url); });
+    child.on('exit', () => { ended?.(); gone?.(Date.now()); r.over = true; if (r.url) this.ended(r.url); });
     this.all.set(id, r);
     /** When an address that wasn't its own is looked at again. */
     const later = new Map<string, { at: number; wait: number }>();
@@ -181,7 +187,12 @@ export class Workshop {
         for (const at of [...saidAddresses(r.said), `http://127.0.0.1:${port}/`]) {
           if (r.over || (later.get(at)?.at ?? 0) > Date.now() || !(await answers(at))) continue;
           // it can print an address that it only talks to, or one that another project has already. Only a port picked by chance is surely its own
-          if ((r.sure && Number(new URL(at).port) === port) || await runsIn(at, folder, { under: child.pid })) { r.url = at; return { url: at }; }
+          if ((r.sure && Number(new URL(at).port) === port) || await runsIn(at, folder, { under: child.pid })) {
+            r.url = at;
+            // what runs for it now is still known when a program in between is gone
+            this.looks = this.looks.then(async () => { const look = await stopped([]); if (!this.shut) note(this.family, look); });
+            return { url: at };
+          }
           const wait = Math.min((later.get(at)?.wait ?? 500) * 2, 10_000);
           later.set(at, { at: Date.now() + wait, wait });
           // another app came first on the port this folder has for itself, or nobody can tell: a port of its own then
@@ -245,13 +256,17 @@ export class Workshop {
   }
 
   /** An app that ran elsewhere on this port comes back there when it is started here. */
-  placed(id: string, port: number) { const r = this.all.get(id); if (!r || r.over) this.all.set(id, { since: 0, port, said: '', url: null, over: true, sure: true, starting: Promise.resolve({ why: END }) }); }
+  placed(id: string, port: number) { const r = this.all.get(id); if (!r || r.over) this.all.set(id, { folder: '', since: 0, port, said: '', url: null, over: true, sure: true, starting: Promise.resolve({ why: END }) }); }
   /** Whether one is there that was started here. */
   has(id: string): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over); }
+  /** Ends it when it runs in this folder; one from elsewhere stays. */
+  stopIn(id: string, folder: string) { if (this.all.get(id)?.folder === folder) this.stop(id); }
   stop(id: string) { const r = this.all.get(id); if (r) { this.end(r); this.all.delete(id); } }
   /** Ends it and remembers its place, because what the person saved in the app belongs to that address. */
   rest(id: string) { const r = this.all.get(id); if (r?.child && !r.over) { this.end(r); r.leaving = this.goes(r, true); } }
   stopAll() { for (const id of [...this.all.keys()]) this.stop(id); }
+  /** This program closes: nothing starts anymore, and nothing that came from it goes on. `also` ends the rest. */
+  quit(also: () => void) { if (this.shut) return; this.shut = true; endAll(this.family, () => { this.stopAll(); also(); }); }
 
   /** With all it started: a shell in between would leave the app running. */
   private end(r: Running) {

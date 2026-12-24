@@ -97,6 +97,8 @@ describe('one card, from plan to done', () => {
     expect(words).toContain('done, push it');
     expect(words.endsWith('make the title smaller')).toBe(true);
     expect(saidInPrompt(words)).toEqual({ commit: false, push: false, clear: true });
+    // words during the first turn would come with a line about that
+    await until(s, (v) => v.state !== 'working');
     s.say('and the footer');
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     // on a slow computer it still works then, and Cairvio says so under the words

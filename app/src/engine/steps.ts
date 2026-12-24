@@ -117,7 +117,8 @@ export function wentTo(command: string, went: string[] = []): { places: string[]
     else if (to !== '.') now = [...new Set([...(now.includes(UNSURE) && !ABSOLUTE.test(to) ? [UNSURE] : []), ...from(now, to)])];
     seen.push(...now);
   }
-  const named = pathsIn(words).flatMap((p) => from(went, p));
+  // a script that is fed to another program, or written to run later, says where it writes too
+  const named = [...new Set([...pathsIn(words), ...pathsIn(command)])].flatMap((p) => from(went, p));
   // only a command that goes to one named folder first, and does nothing when that fails, surely does nothing here
   const away = goes.length === 1 && goes[0]!.index === 0 && /^\s*[a-zA-Z]/.test(words) && now.length === 1 && now[0] !== UNSURE && ABSOLUTE.test(now[0]!) && /^[ \t]*&&(?:[^;&|\n()]|&&|\|(?!\|)|\d?>&\d)*$/.test(bare(words.slice(goes[0]![0].length)));
   return { places: [...new Set(away ? [...now, ...named] : ['.', ...seen, ...named])], went: goes.length ? now : went };

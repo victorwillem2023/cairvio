@@ -318,3 +318,29 @@ it('looks again where its work is, because a folder can have become a repo since
   s.placesNow();
   expect(s.info.places).toEqual([other]);
 });
+
+it('finds where a script writes that is fed to another program or written first', () => {
+  for (const c of ["python3 - <<'EOF'\nopen('/q/x.txt','w').write('1')\nEOF", "cat > /tmp/x.py <<EOF\nopen('/q/x.txt','w')\nEOF\npython3 /tmp/x.py"]) expect(wentTo(c).places, c).toEqual(expect.arrayContaining(['.', '/q/x.txt']));
+});
+
+it('counts a command from its start, because a program that stops halfway never says how it ended', () => {
+  const begins = (name: string, input: object) => applyLine(empty(), { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: '1', name, input }] } } as Line, new Map());
+  const { ran, places } = begins('Bash', { command: 'cd /q && npm run make' });
+  expect([ran, places]).toEqual([true, ['/q']]);
+  expect(begins('Edit', { file_path: '/q/x.ts' }).places).toEqual(['/q/x.ts']);
+  expect([begins('Bash', { command: 'ls' }).ran, begins('Read', { file_path: '/q/x' }).places]).toEqual([undefined, undefined]);
+});
+
+it('keeps apart what several calls in one message change', () => {
+  const calls = { edit: ['Edit', { file_path: '/p/a.ts' }, 'ok'], make: ['Bash', { command: 'npm run make' }, 'ok'], commit: ['Bash', { command: 'git commit -am x' }, '[main 1234567] x'], spike: ['Bash', { command: 'npx cairvio session spike-x' }, 'ok'], enter: ['EnterWorktree', {}, 'Created worktree at /p/.claude/worktrees/x on branch x'] } as const;
+  type Name = keyof typeof calls;
+  const beside = (names: Name[], ended: Name[] = names) => {
+    const running: Running = new Map(), line = (type: string, content: object[]) => ({ type, parent_tool_use_id: null, message: { content } }) as Line;
+    const t = applyLine(empty(), line('assistant', names.map((n) => ({ type: 'tool_use', id: n, name: calls[n][0], input: calls[n][1] }))), running);
+    return ended.reduce((u, n) => applyLine(u, line('user', [{ type: 'tool_result', tool_use_id: n, content: calls[n][2] }]), running), t);
+  };
+  expect([beside(['edit', 'spike']).before, beside(['make', 'spike']).before, beside(['make', 'commit', 'spike']).before]).toEqual([{ loose: true, ran: false }, { loose: false, ran: true }, { loose: false, ran: false }]);
+  // the commit ended, and the command beside it was cut off
+  expect([beside(['commit', 'make'], ['commit']).ran, beside(['commit']).ran]).toEqual([true, false]);
+  expect(beside(['enter', 'make']).places).toEqual(['.', '/p/.claude/worktrees/x']);
+});

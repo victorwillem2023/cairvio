@@ -26,7 +26,7 @@ function Fact({ fact, was }: { fact: InsideFact; was: number[] }) {
 }
 
 /** What goes on inside the app, beside it: its own switches and jumps, its state as it moves, and a line to say what feels wrong. */
-export function InsidePanel({ onSay }: { onSay?: ((text: string, moment: Pointed | null) => void) | undefined }) {
+export function InsidePanel({ onSay }: { onSay?: ((text: string, moment: Pointed | null, typed?: boolean) => void) | undefined }) {
   const [now, setNow] = useState<Inside | null>(null);
   const [why, setWhy] = useState('');
   const [text, setText] = useState('');
@@ -53,7 +53,7 @@ export function InsidePanel({ onSay }: { onSay?: ((text: string, moment: Pointed
     if (!said || !onSay || sending) return;
     setSending(true);
     const moment = await cairvio.app.moment().catch(() => null);
-    onSay(said, moment);
+    onSay(said, moment, true);
     setText(''); setSending(false);
   };
   const switches = now?.actions.filter((a) => a.on !== undefined) ?? [], jumps = now?.actions.filter((a) => a.on === undefined) ?? [];

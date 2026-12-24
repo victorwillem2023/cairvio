@@ -110,7 +110,7 @@ export function Architecture({ project, start, linked, onLinked, onSession, onBa
         {!whole && !failed && <p className="thinking soft"><span className="spin" />Reading how your app hangs together</p>}
         {failed && <p className="notice">Cairvio couldn’t read the code from git in this folder.</p>}
         {whole && !whole.small.parts.length && <p className="soft">This project has no code yet. Its parts show up here as they are built.</p>}
-        {whole && start && whole.small.parts.length < 2 && <section className="agreed"><h2>What you agreed at the start</h2><Fits s={start} /></section>}
+        {whole && start && !start.quick && whole.small.parts.length < 2 && <section className="agreed"><h2>What you agreed at the start</h2><Fits s={start} /></section>}
         {whole && level && level.parts.length > 0 && <>
           {at === null ? <Moved since={whole.since} level={level} /> : <Then level={then && shown} />}
           {last > 0 && (

@@ -25,6 +25,7 @@ import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
+import { firstTurn } from './practice-first';
 import type { Asked } from './grow';
 import type { Promiser, Sturdy } from './promises';
 import type { Reader } from './reader';
@@ -379,10 +380,14 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     await rest();
 
     stop.now = false;
-    if (turn === 1 && !card && /\bnew\b/i.test(text)) briefInPractice(options);
-    if (turn === 1 && !card && /\brecipes?\b/i.test(text)) becomesInPractice(options);
-    const spike = spikeTurn(id, text, options.cwd ?? '', { talk, use, mine: (p) => made.has(p) });
-    if (spike) {
+    const first = firstTurn(id, text, options.cwd ?? '', { talk, use });
+    if (turn === 1 && !first && !card && /\bnew\b/i.test(text)) briefInPractice(options);
+    if (turn === 1 && !first && !card && /\brecipes?\b/i.test(text)) becomesInPractice(options);
+    const spike = first ? null : spikeTurn(id, text, options.cwd ?? '', { talk, use, mine: (p) => made.has(p) });
+    if (first) {
+      for await (const m of first) { if (stop.now) break; yield m; }
+      yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
+    } else if (spike) {
       yield* spike;
       yield done();
     } else if (/make a new version of this package/.test(text)) {

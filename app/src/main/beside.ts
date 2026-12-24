@@ -5,6 +5,7 @@ import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-age
 import { z } from 'zod';
 import { theirs as notMine } from '../engine/trying';
 import { treeOf } from '../engine/changes';
+import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
 import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
@@ -24,6 +25,8 @@ interface With {
   add: (project: string, title: string, id: string, beside: NonNullable<SessionInfo['beside']>) => void;
   /** Has the project's own Cairvio make the folder; null where it isn't on. */
   folder: (project: string) => ((topic: string) => Promise<unknown>) | null;
+  /** The folders of the other versions, for a talk that makes a first version of an app. */
+  others: (info: SessionInfo) => string[];
   /** The app of this session, when that is what the window shows. */
   live: (session: string) => LiveApp | null;
   /** The app that slept is starting again for this session. */
@@ -135,10 +138,13 @@ export function handleBeside(handle: Handle, w: With) {
     const folder = join(w.notes, id);
     await mkdir(folder, { recursive: true });
     const files: string[] = [];
-    if (!told.has(id)) {
-      told.add(id);
+    // once a first version is built on, the rules for making one are over
+    const playing = info.first && !info.first.over, rules = playing ? `${id} first` : id;
+    if (!told.has(rules)) {
+      told.add(rules);
       const file = join(folder, 'how-we-work.md');
-      await writeFile(file, houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees: (info.agent ?? 'claude') === 'claude' }));
+      const sees = (info.agent ?? 'claude') === 'claude';
+      await writeFile(file, playing ? firstRules({ ...info.beside, sees, others: w.others(info) }) : houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees }));
       files.push(file);
     }
     const now = await (w.sure(id) ? w.live(id) : null)?.now().catch(() => null);

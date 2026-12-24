@@ -11,10 +11,12 @@ import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Start, Taste, Version, Wish } from '../shared/types';
+import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
+import { MOST_VERSIONS, wayOfLook } from '../shared/quick';
+import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeVersion, type Judge, type Talked } from './quick';
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
-import { git } from './changes';
+import { git, treeOf } from './changes';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
@@ -145,6 +147,11 @@ Each rule of the app has one home, in ${cell(pieces.find((p) => p.id === 'rules'
 ${choicesPart(s, new Date().toISOString().slice(0, 10))}`;
 }
 
+/** What a new project says about itself. A first version in one go decided nothing yet, so then there is only the wish. */
+export const pagesOf = (s: Start): Record<string, string> => (s.quick
+  ? { 'docs/PRODUCT.md': `# ${cell(s.name)}: the product\n\n## What it is\n${s.words.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n\nNothing is decided yet. The first version is being made, and what it has to keep doing comes here once the owner builds on it.\n` }
+  : { 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) });
+
 /** What the big choices are looked for in: what the app is, and the parts its answers already gave it. */
 export const weighedOn = (s: Start) => `${productPage(s)}
 ## How it fits together, settled by those answers
@@ -188,6 +195,18 @@ export const ownCairvio = own('cairvio');
 /** Fetches the packages a new project names, so its first session can check its work and the list of exact versions is in the first commit. */
 export const ownPackages = (cwd: string) => own('npm')(cwd, ['install', '--no-audit', '--no-fund']);
 
+/** The marker of a project that is still being made. */
+const markerIn = (path: string) => join(path, '.cairvio', 'starting');
+const isOurs = (path: string, id: string) => existsSync(markerIn(path)) && readFileSync(markerIn(path), 'utf8').trim() === id;
+/** The same name with a number behind it when its folder is taken. Nobody is asked for a name, so a taken one can't stop it. */
+export function freeName(name: string, parent: string, id: string): string {
+  const base = !folderFor(name) || TAKEN_NAME.test(folderFor(name)) ? 'First version' : name;
+  for (let n = 1; ; n++) {
+    const to = n === 1 ? base : `${base} ${n}`, path = join(parent, folderFor(to));
+    if (!existsSync(path) || isOurs(path, id)) return to;
+  }
+}
+
 const TAKEN_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string | Buffer>, says: string): Promise<void> }
 
@@ -218,9 +237,9 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
       if (!folder) throw Error('Put a letter from a to z or a number in the name. Its folder is called after it.');
       if (TAKEN_NAME.test(folder)) throw Error(`Windows keeps the name “${folder}” for itself. Give it another name.`);
       const path = join(parent, folder);
-      const marker = join(path, '.cairvio', 'starting');
+      const marker = markerIn(path);
       // a first try that stopped halfway is ours to finish; anything else with this name is not
-      const ours = existsSync(marker) && readFileSync(marker, 'utf8').trim() === s.id;
+      const ours = isOurs(path, s.id);
       if (existsSync(path) && !ours) throw Error(`There is already a folder “${folder}” there. Give it another name.`);
       if (!ours) {
         try { await cairvio(parent, ['--version']); } catch { throw Error('The command “cairvio” isn’t on this computer yet, and the stop points of a project need it. Install it once from your Cairvio folder (the README says how), then try again.'); }
@@ -233,7 +252,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
         writeFileSync(marker, s.id);
       }
       try { await cairvio(path, ['module', 'add', 'ui']); } catch (e) { throw Error(`Cairvio couldn’t finish the project: ${lastLine(e)}`); }
-      write(path, { '.cairvio/levels.json': '{\n  "phase": "prototype"\n}\n', 'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s) });
+      write(path, { '.cairvio/levels.json': '{\n  "phase": "prototype"\n}\n', ...pagesOf(s) });
       // without internet the project is still fine: the first session fetches them
       if (existsSync(join(path, 'package.json'))) await packages(path).catch(() => undefined);
       await commit(path, ['.', ':(exclude).cairvio/starting'], `Start ${s.name}`);
@@ -258,12 +277,31 @@ interface Tools {
   /** The project exists now. */
   made(path: string): void | Promise<void>;
   changed(all: Start[]): void;
+  first: First;
 }
+/** What a first version in one go needs. */
+export interface First {
+  /** Starts the talk that makes one, in a folder of its own. */
+  make(s: Start, nth: number, asked?: string): Promise<QuickVersion>;
+  /** What was said in the talk of a version. */
+  talked(session: string): Promise<Talked>;
+  busy(session: string): boolean;
+  judge: Judge;
+  /** These versions are done with: their apps stop and their talks leave the list. */
+  over(sessions: string[]): void;
+  /** Fetches the packages the version brought into the project. */
+  packages(path: string): Promise<unknown>;
+  /** Who git says it is from, when that isn't the person themselves. */
+  by?: Record<string, string>;
+}
+const BUSY = 'The agent is still working on this version. Wait until it stops.';
 
 const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${ideaOf(s)}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
 
 /** A search that was going on when the program closed. */
 const ended = ({ busy, ...s }: NonNullable<Start['scout']>): NonNullable<Start['scout']> => (busy ? { ...s, failed: 'It stopped when Cairvio closed.' } : s);
+
+const unbusy = ({ busy: _busy, ...l }: QuickLook): QuickLook => l;
 
 /** So many things the person said and did stay with a start. */
 const MOST_KEPT = 500;
@@ -276,7 +314,9 @@ export class Starts {
   constructor(private readonly file: string, private readonly tools: Tools) {
     const text = readKept(file);
     if (text !== null) try { this.all = (JSON.parse(text) as Start[]).map(({ doing: _doing, scout, ...rest }) => { const s: Start = scout ? { ...rest, scout: ended(scout) } : rest; if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { moveHeld(file, `${file}.unreadable`); /* set aside, so the next save doesn't write over it */ }
-    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.again && !s.path) void this.before(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
+    // a look that was cut off when the program closed found nothing: the person asks for it again
+    this.all = this.all.map((s) => { if (!s.quick?.look?.busy) return s; const { look: _look, ...quick } = s.quick; return { ...s, quick }; });
+    for (const s of this.all) { if (s.quick) continue; if (!s.wishes && !s.path) void this.wish(s.id); if (!s.again && !s.path) void this.before(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 
   list(): Start[] { return this.all; }
@@ -425,6 +465,148 @@ export class Starts {
     this.reweigh(id);
     if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
   }
+
+  /** Makes a project and a first version in it, without asking anything. */
+  quick(wanted: string, parent: string): string {
+    const words = String(wanted).trim().slice(0, 4000);
+    if (!words) throw Error('Say what you want to make first.');
+    const s: Start = { id: randomUUID(), at: Date.now(), words, name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
+    this.all = [s, ...this.all];
+    this.save();
+    void this.quickOn(s.id);
+    return s.id;
+  }
+  private quickOf(id: string): Quick {
+    const { quick } = this.get(id);
+    if (!quick) throw Error('This project didn’t begin with a first version.');
+    if (quick.end) throw Error('You built on this version already. Say in a session what should be different.');
+    return quick;
+  }
+  /** Their yes is being carried out, or was cut off: what is said to one of its versions now would be lost. */
+  saving(id: string): boolean { const s = this.all.find((x) => x.id === id), q = s?.quick; return Boolean(q && !q.end && (q.going || (s.doing && q.look?.open))); }
+  /** Still free to play and to choose: no yes was given yet. */
+  private freeOf(id: string): Quick {
+    const quick = this.quickOf(id);
+    if (quick.going) throw Error('Your yes is still being carried out. Finish that first.');
+    return quick;
+  }
+  private setQuick(id: string, more: Partial<Quick>) { this.set(id, { quick: { ...this.get(id).quick!, ...more } }); }
+  private setLook(id: string, more: Partial<QuickLook>) { const { look } = this.get(id).quick!; if (look) this.setQuick(id, { look: { ...look, ...more } }); }
+  /** Everything up to the first version. Each part that is done already is left alone, so it also goes on after a stop halfway. */
+  async quickOn(id: string) {
+    const quick = this.quickOf(id);
+    if (quick.versions.length) return;
+    await this.busy(id, 'Making a place for it', async () => {
+      if (!this.get(id).path) {
+        const { words, name } = this.get(id);
+        const [known, found] = await Promise.all([name || this.tools.think.wishes(words).then((w) => w.name.replace(/\s+/g, ' ').trim().slice(0, 40), () => ''), this.ownFits(words)]);
+        this.set(id, { wishes: [], name: freeName(known || nameFrom(words), quick.parent, id), ...(found.length ? { again: { settled: true, found } } : {}) });
+        const path = await this.tools.maker.make(this.get(id), quick.parent);
+        await this.tools.made(path);
+        this.set(id, { path });
+      }
+      this.set(id, { doing: 'Starting on your first version' });
+      const one = await this.tools.first.make(this.get(id), 1);
+      this.setQuick(id, { versions: [one] });
+    });
+  }
+  /**
+   * What their other projects have for a first version. Nobody is asked, so only what is plainly theirs and can be used as it is comes along:
+   * nothing with a licence of someone else, and nothing that hangs on much of its own project. When it takes long, the version starts without it.
+   */
+  private async ownFits(words: string): Promise<Again[]> {
+    const { again } = this.tools;
+    if (!again) return [];
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const found = await Promise.race([again.fits(words).catch(() => []), new Promise<Again[]>((r) => { late = setTimeout(() => r([]), 45_000); })]).finally(() => clearTimeout(late));
+    return found.filter((a) => !a.licence && !a.loose).map((a) => ({ ...a, use: true }));
+  }
+  /** Another version from the same wish. The ones that are there stay as they are. */
+  async another(id: string, asked: string): Promise<string> {
+    const { versions } = this.freeOf(id), more = String(asked).trim().slice(0, 4000);
+    if (!more) throw Error('Say first what the next one should do differently.');
+    if (versions.length >= MOST_VERSIONS) throw Error(`There are ${versions.length} versions already. Go on with the one that comes closest.`);
+    let why = '';
+    await this.busy(id, 'Starting on another version', async () => {
+      const one = await this.tools.first.make(this.get(id), versions.length + 1, more).catch((e: Error) => { why = e.message; throw e; });
+      this.setQuick(id, { versions: [...versions, { ...one, asked: more }] });
+    });
+    if (why) throw Error(why);
+    return this.get(id).quick!.versions.at(-1)!.session;
+  }
+  private versionOf(id: string, session: string): QuickVersion {
+    const one = this.quickOf(id).versions.find((v) => v.session === session);
+    if (!one) throw Error('This version isn’t there anymore.');
+    return one;
+  }
+  private async keyOf(id: string, one: QuickVersion) {
+    const talked = await this.tools.first.talked(one.session), said = talked.said.length ? talked.said : [this.get(id).words, ...(one.asked ? [one.asked] : [])];
+    return { key: lookKey(await treeOf(one.folder), said), talked: { said, told: talked.told } };
+  }
+  /** Looks at a version before it is built on. Nothing is saved or changed by it. */
+  async buildOn(id: string, session: string) {
+    this.freeOf(id);
+    const one = this.versionOf(id, session), before = this.get(id).quick!.look;
+    if (before?.busy && before.open && before.session === session) return;
+    if (this.tools.first.busy(session)) throw Error(BUSY);
+    const { key, talked } = await this.keyOf(id, one);
+    // nothing changed since: what was found and chosen still counts
+    if (before?.session === session && before.key === key && !before.why && !before.unread) { this.setLook(id, { open: true }); if (!before.busy) return; }
+    if (before?.busy && before.session === session && before.key === key) return;
+    this.setQuick(id, { look: { session, key, open: true, busy: true, keeps: [], extras: [], weak: [], advice: 'repair', because: '' } });
+    const found = await this.tools.first.judge(one.folder, talked).catch(() => null);
+    const now = this.all.find((s) => s.id === id)?.quick?.look;
+    if (now?.session !== session || now.key !== key || !now.busy) return;
+    this.setQuick(id, { look: found ? { ...unbusy(now), ...found } : { ...unbusy(now), why: 'Cairvio couldn’t look at this version just now. Nothing changed, so you can try it again.' } });
+  }
+  unlooked(id: string) {
+    const { look } = this.freeOf(id);
+    if (!look?.why) return;
+    const { why: _why, ...rest } = look;
+    this.setQuick(id, { look: { ...rest, unread: true } });
+  }
+  playOn(id: string) { this.freeOf(id); this.setLook(id, { open: false }); }
+  settle(id: string, item: string, choice: unknown) {
+    const { look } = this.freeOf(id);
+    if (!look || look.busy) return;
+    this.setLook(id, {
+      keeps: look.keeps.map(({ off, ...k }) => (k.id !== item ? { ...k, ...(off ? { off } : {}) } : { ...k, ...(choice === 'off' ? { off: true as const } : {}) })),
+      extras: look.extras.map(({ choice: was, ...e }) => { const to = e.id === item ? (choice === 'keep' || choice === 'out' ? choice : undefined) : was; return { ...e, ...(to ? { choice: to } : {}) }; }),
+    });
+  }
+  way(id: string, way: QuickWay) { this.freeOf(id); if (way === 'repair' || way === 'again') this.setLook(id, { way }); }
+  /** The person's yes. The version becomes the start of the project, or stays beside it as the example. */
+  async goOn(id: string) {
+    const { look, versions, going } = this.quickOf(id);
+    if (!look || look.busy || look.why) throw Error('Look at the version first.');
+    const one = this.versionOf(id, look.session), { first } = this.tools;
+    if (!going && (await this.keyOf(id, one)).key !== look.key) throw Error('This version changed since Cairvio looked at it. Go back to playing, and press “Build on this” again.');
+    // the last thing before nobody can say anything to them anymore
+    const working = versions.findIndex((v) => first.busy(v.session));
+    if (working >= 0) throw Error(`The agent is still working on version ${working + 1}. Wait until it stops, or stop it yourself.`);
+    await this.busy(id, 'Saving your version', async () => {
+      const s = this.get(id), way = wayOfLook(look), page = firstPage(s, look, one.topic);
+      // from the moment the project changes there is no other choice anymore, also when the program closes halfway
+      this.setQuick(id, { going: { session: one.session, way } });
+      try {
+        await saveVersion(one.folder, `The first version of ${s.name}`, first.by);
+        if (way === 'repair') await takeVersion(s.path!, one.topic, first.by);
+      } catch (e) {
+        // the try before this one can have changed the project already: then it can only be finished
+        if (!going) { const { going: _going, ...free } = this.get(id).quick!; this.set(id, { quick: free }); }
+        throw refused(e);
+      }
+      if (way === 'repair') await takeData(one.folder, s.path!);
+      await this.tools.maker.keep(s, { 'docs/PRODUCT.md': page }, 'What it must keep doing');
+      // without internet the first session fetches them
+      if (way === 'repair') { this.set(id, { doing: 'Fetching its packages' }); await first.packages(s.path!).catch(() => undefined); }
+      this.set(id, { doing: 'Planning the first cards' });
+      const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
+      this.set(id, { cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version, and what you fill in is still there tomorrow.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
+      first.over(versions.map((v) => v.session));
+    });
+  }
+
   private once(key: string, run: () => Promise<void>): Promise<void> {
     const asked = this.thinking.get(key) ?? run().finally(() => this.thinking.delete(key));
     this.thinking.set(key, asked);
@@ -536,6 +718,7 @@ export class Starts {
     return mine;
   }
   private async hear(id: string, text: string, kept?: string) {
+    if (this.get(id).quick) throw Error('Say this in the talk of your version.');
     const more = String(text).trim();
     if (!more) throw Error('Say something first.');
     const free = () => {

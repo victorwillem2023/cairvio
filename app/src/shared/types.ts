@@ -543,6 +543,47 @@ export interface Start {
   why?: string;
   /** The first card was started, so from here it is a project like the others. */
   done?: true;
+  /** It began with a first version, made in one go. */
+  quick?: Quick;
+}
+
+/** A first version of an app, made in one go without questions. Each one has a talk and a folder of its own. */
+export interface QuickVersion { session: string; folder: string; topic: string; /** What had to be different from the ones before it. */ asked?: string }
+/** `said`: the person asked for it; `liked`: they said it is good as it is; `kept`: they never asked for it, and want to keep it. */
+export interface QuickKeep { id: string; say: string; from: 'said' | 'liked' | 'kept'; /** The person's own words it comes from. */ quote?: string; /** The person said this is no promise. */ off?: true }
+export interface QuickExtra { id: string; say: string; choice?: 'keep' | 'out' }
+/** `fix`: the piece of work that repairs it. */
+export interface QuickWeak { say: string; why: string; fix: string; size: FirstCard['size'] }
+export type QuickWay = 'repair' | 'again';
+/** What has to be known before a version is built on. */
+export interface QuickLook {
+  session: string;
+  /** The code and the words it was about. */
+  key: string;
+  /** It is on the screen now; else the person went back to playing. */
+  open: boolean;
+  busy?: true;
+  why?: string;
+  /** Nobody read it: the person goes on without. */
+  unread?: true;
+  keeps: QuickKeep[];
+  extras: QuickExtra[];
+  weak: QuickWeak[];
+  next?: FirstCard;
+  advice: QuickWay;
+  because: string;
+  /** What the person chose instead of the advice. */
+  way?: QuickWay;
+}
+export interface Quick {
+  /** The folder the project is made in. */
+  parent: string;
+  versions: QuickVersion[];
+  look?: QuickLook;
+  /** The yes was given and is being carried out. Until that is done, only the same can be done again. */
+  going?: { session: string; way: QuickWay };
+  /** The yes of the person: the version it goes on from, and how. */
+  end?: { session: string; way: QuickWay };
 }
 
 /** A page of the project's docs. */
@@ -809,6 +850,8 @@ export interface SessionInfo {
   glancing?: true;
   /** The app is open beside it from the start: the folder that app runs from, and its branch. */
   beside?: { folder: string; topic: string };
+  /** It makes a first version of an app in one go: the start it belongs to, and which version it is, from 1. */
+  first?: { start: string; nth: number; /** The person built on one of them, so from here this is a talk like any other. */ over?: true };
   updated: number;
 }
 
@@ -1283,6 +1326,23 @@ export interface Api {
   starting: {
     list(): Promise<Start[]>;
     begin(words: string): Promise<string>;
+    /** Makes a first version in one go, without questions. */
+    quick(words: string): Promise<string>;
+    /** Goes on with one that stopped before there was a version. */
+    quickOn(id: string): Promise<void>;
+    /** Makes another version beside the ones there are. Gives its session. */
+    another(id: string, asked: string): Promise<string>;
+    /** Looks at a version before it is built on, or shows what was found when nothing changed since. */
+    buildOn(id: string, session: string): Promise<void>;
+    /** Goes on without a look that didn't work: nothing is promised then, and nothing is known to be weak. */
+    unlooked(id: string): Promise<void>;
+    /** Back to playing with it. */
+    playOn(id: string): Promise<void>;
+    /** `choice` for something nobody asked for: keep it or take it out. For a promise: `off` when it is none. `null` takes it back. */
+    settle(id: string, item: string, choice: 'keep' | 'out' | 'off' | null): Promise<void>;
+    way(id: string, way: QuickWay): Promise<void>;
+    /** The yes: saves the version as the start of the project, or as its example. */
+    goOn(id: string): Promise<void>;
     /** `null` takes the answer back. */
     answer(id: string, q: About, answer: string | null): Promise<void>;
     /** Answers a big choice: a way, own words or `unsure`. `null` takes it back. */

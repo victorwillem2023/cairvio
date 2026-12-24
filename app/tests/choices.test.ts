@@ -25,7 +25,7 @@ function begun(weigh: Thinker['weigh']) {
   const dir = temp(), file = join(dir, 'starts.json');
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   const tools = {
-    think: { ...practiceThinker(0), weigh }, maker: practiceMaker(), place: async () => undefined, made: () => undefined, changed: () => undefined,
+    think: { ...practiceThinker(0), weigh }, maker: practiceMaker(), first: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
     draw: { make: (p: string, w: string) => studio.make(p, 'screen' as const, w, 'x'), others: (id: string, w: string) => studio.others(id, w), change: (id: string, v: string, w: string) => studio.again(id, v, w, false), halt: (id: string) => studio.halt(id), get: (id: string) => studio.get(id), html: (id: string, v: string) => studio.html(id, v), beside: async (id: string, name: string) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },
   };
   const all = new Starts(file, tools), id = all.begin('An app for dinners');

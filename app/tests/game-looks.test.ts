@@ -126,7 +126,7 @@ test('the look that was picked brings its picture and its scene into the project
   writeFileSync(file, JSON.stringify([{ id: 's', at: 0, words: 'A game', name: 'Game', wishes: [], cards: [{ title: 'Drive', what: 'x', size: 'Small' }], answers: { who: 'me', where: 'computer', offline: 'no', first: 'Drive' }, path: '/p', drawing: 'd', picked: { version: 'v' } }]));
   const version = { id: 'v', letter: 'A', name: 'Pine light', idea: 'x', stamp: 1 };
   const all = new Starts(file, {
-    think: { wishes: vi.fn(), cards: vi.fn() } as never, made: () => undefined, changed: () => undefined, place: async () => undefined,
+    think: { wishes: vi.fn(), cards: vi.fn() } as never, made: () => undefined, changed: () => undefined, place: async () => undefined, first: {} as never,
     maker: { make: vi.fn(), keep: async (_s: unknown, files: Record<string, string | Buffer>) => { Object.assign(kept, files); } } as never,
     draw: { get: () => ({ rounds: [{ id: 'r', versions: [version] }] }), html: async () => page(`a/${name}`), beside: async () => ({ bytes: Buffer.from([1, 2]), scene: '{"nodes":[]}' }) } as never,
   });

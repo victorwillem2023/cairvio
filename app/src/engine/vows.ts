@@ -32,7 +32,7 @@ export class Vows extends Part {
     const { promises } = this.tools;
     if (this.finding) return this.finding;
     const waits = this.work.waits;
-    if (!promises || this.info.halted || this.s.spiking || this.t.stages.includes('commit') || !(waits || (this.s.handed && this.work.planned && this.work.changeKey()))) return null;
+    if (!promises || this.info.halted || this.s.spiking || this.s.playing || this.t.stages.includes('commit') || !(waits || (this.s.handed && this.work.planned && this.work.changeKey()))) return null;
     const { plan } = this.work;
     const find = async () => {
       const spec = this.s.topic ? await promises.spec(this.info.project, this.s.topic).catch(() => '') : '';

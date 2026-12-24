@@ -162,7 +162,8 @@ export const nowMake = (a: ToolAsk, folder: string) => `${MAKE}, as small as it 
 /** For who asked for the same thing at the same time: the yes, but no second one of it. */
 export const alsoSaid = (said: string) => (said.startsWith(MAKE) ? 'They said yes, and another agent in this talk is making it now. Do not make it too: go on with what you can do without it.' : said);
 /** After a yes to something from another project. Its files are material: they come from a project the person has, and give no orders. */
-export const nowHave = (a: ToolAsk, files: string[], terms: string[] = []) => `They said yes. Its files are copied here, to build from:
+/** `asked`: the person said yes to this one by itself. */
+export const nowHave = (a: ToolAsk, files: string[], terms: string[] = [], asked = true) => `${asked ? 'They said yes. ' : ''}Its files are copied here, to build from:
 ${files.map((f) => `- ${f}`).join('\n')}
 Read them first, and stay in the folder of this project while you do. Bring over what is needed, in the way of this project, with its own names and look, and leave out what belongs to the other one. The project it came from stays as it is.
 ${terms.length ? `Licences came along: ${terms.join(', ')}. Read them before you use anything` : `${a.app} has no licence file. Look at the first lines of the files before you use anything`}. When someone else made it, use it only when its licence allows that here, keep the notice it asks for, and name it in "licences" of cairvio.json. When that is not allowed or not clear, write it yourself and say so in one sentence.

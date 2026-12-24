@@ -24,6 +24,8 @@ interface Props {
   onDraft?: () => void;
   /** Under this name words that weren't sent stay, also when the box goes away for a moment or stands on another page. */
   keep?: string;
+  /** The words as they stand now, for a page that sends them with buttons of its own. Then Enter only makes a new line. */
+  onWords?: (text: string) => void;
   /** It is what the page is for, so typing can start right away. */
   focus?: boolean;
 }
@@ -39,7 +41,7 @@ export const hasUnsent = (name: string) => unsent.has(name);
 /** The box that stands there now under a name, for words that come back after the page changed. */
 const boxes = new Map<string, (back: string) => void>();
 
-export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, first = '', draft, onDraft, keep, focus }: Props) {
+export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, onFiles, adding = false, before, first = '', draft, onDraft, keep, focus, onWords }: Props) {
   const [text, setText] = useState(() => first || (keep && unsent.get(keep)) || '');
   const back = (was: string) => setText((now) => (now.trim() ? `${was}\n${now}` : was));
   useEffect(() => { if (!keep) return; boxes.set(keep, back); return () => { if (boxes.get(keep) === back) boxes.delete(keep); }; });
@@ -50,6 +52,7 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
     kept.current = keep;
     if (keep) keepUnsent(keep, text);
   }, [keep, text]);
+  useEffect(() => { onWords?.(text); }, [text]);
   const field = useRef<HTMLTextAreaElement>(null);
   const send = () => {
     if (!text.trim() || adding) return;
@@ -88,10 +91,10 @@ export function Composer({ placeholder, onSend, onStop, pointed = [], onDrop, on
         ref={field} autoFocus={focus} rows={1} value={text} placeholder={hint} aria-label={hint} onChange={(e) => setText(e.target.value)}
         // words copied from a document come with a picture of them: then the words are meant
         onPaste={(e) => { const all = [...e.clipboardData.files]; if (onFiles && all.length && !e.clipboardData.types.includes('text/plain')) { e.preventDefault(); onFiles(all); } }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !onWords) { e.preventDefault(); send(); } }}
       />
       {onStop && <button className={text.trim() ? 'round halt' : 'round'} onClick={() => { send(); onStop(); }} aria-label="Stop" title={text.trim() ? 'Stop it, and let it hear this first' : 'Stop'}><Icon name="stop" /></button>}
-      {(!onStop || text.trim()) && <button className="round" onClick={send} disabled={!text.trim() || adding} aria-label="Send" title="Send"><Icon name="up" /></button>}
+      {!onWords && (!onStop || text.trim()) && <button className="round" onClick={send} disabled={!text.trim() || adding} aria-label="Send" title="Send"><Icon name="up" /></button>}
     </div>
   );
 }

@@ -95,7 +95,7 @@ export class Offers extends Part {
   }
 
   /** Where the agent writes what it suggests to add. */
-  get wantedFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, WANTED_FILE) : ''; }
+  get wantedFile() { return this.tools.notes && !this.s.playing ? join(this.tools.notes, this.info.id, WANTED_FILE) : ''; }
   /** Taken once the turn is over, so nothing comes in between the work. */
   takeWanted() {
     const all = this.info.missing ?? [], w = this.wantedFile && all.length < MOST_WANTED && (!this.wanted || this.wanted.choice) ? this.tools.wanted?.take(this.info.project, this.wantedFile) : null;
@@ -108,7 +108,7 @@ export class Offers extends Part {
     this.touch();
   }
 
-  get cardsFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, CARDS_FILE) : ''; }
+  get cardsFile() { return this.tools.notes && !this.s.playing ? join(this.tools.notes, this.info.id, CARDS_FILE) : ''; }
   /** It is a game, as far as was seen when the agent started. */
   game = false;
   /** Finished work was handed over, so an idea interrupts nothing. */

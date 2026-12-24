@@ -1,0 +1,12 @@
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ways button { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); text-align: left; transition: border-color 160ms; }
+.ways button:not(:disabled):hover { border-color: var(--blue); } .ways strong { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; } .ways .tag { margin-left: auto; font-size: 12px; font-weight: 400; }
+.ways [aria-checked='true'] { border-color: var(--text); background: var(--hover); }
+.building { display: grid; gap: 30px; align-content: start; padding-top: 24px; padding-bottom: 32px; } .building > .button { justify-self: start; } .building section { display: grid; gap: 10px; }
+.building h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 15px; font-weight: 600; } .building h2 span { color: var(--dim); font-size: 12px; font-weight: 400; }
+.building .lines { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); } .building .lines li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 44px; padding: 7px 14px; } .building .lines li + li { border-top: 1px solid var(--line); }
+.building .lines .grow { flex: 1 1 200px; min-width: 0; } .building .lines svg { color: var(--green); } .building .lines.weak svg { color: var(--amber); } .building .weak li { flex-wrap: nowrap; align-items: flex-start; } .building .weak svg { margin-top: 2px; } .building .weak .grow { display: grid; } .building .weak strong { font-weight: 500; }
+.building .lines .off .grow { color: var(--dim); text-decoration: line-through; } .building .lines .off svg { color: var(--dim); } .building .lines .switch { background: var(--bg); }
+.building .firsts { margin: 0; } .kept-as { display: flex; align-items: flex-start; gap: 10px; } .kept-as svg { margin-top: 2px; color: var(--green); }
+.play-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; } .play-bar .soft { flex: 1 1 200px; }
+.ask.tall > .button.quiet { align-self: flex-end; }

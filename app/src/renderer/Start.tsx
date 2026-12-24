@@ -19,21 +19,6 @@ import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
 
-/** The first sentence about a new project. */
-export function Begin({ onBegun }: { onBegun: (id: string) => void }) {
-  const [why, setWhy] = useState('');
-  return (
-    <main className="main">
-      <header className="top"><h1>New project</h1></header>
-      <div className="scroll"><div className="column"><section className="begin">
-        <h2>What do you want to make?</h2>
-        <Composer focus placeholder="I want an app that plans our dinners for the week" onSend={(t) => { cairvio.starting.begin(t).then(onBegun, (e) => setWhy(said(e))); }} />
-        <p className="soft">{why || 'One sentence is enough. Four short questions follow, and a choice that is hard to undo when there is one. Nothing is made until you say yes.'}</p>
-      </section></div></div>
-    </main>
-  );
-}
-
 const AT: Record<Place, [x: number, y: number]> = { screens: [10, 34], rules: [262, 34], data: [514, 34], copy: [262, 146], people: [514, 146] };
 const [WIDE, TALL] = [196, 58];
 /** The parts of an app that isn't there yet. It grows with the answers. */

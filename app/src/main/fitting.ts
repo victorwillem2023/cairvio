@@ -142,7 +142,7 @@ export function handleFitting(handle: Handle, { shelf, judge, known, mayChange, 
     after: (info: SessionInfo) => {
       const landed = info.stages.includes('commit') ? info.landed ?? '?' : undefined, first = !seen.has(info.id), was = seen.get(info.id);
       seen.set(info.id, landed);
-      if (first || !landed || landed === was || info.cards?.some((c) => !c.choice) || (info.missing?.length && !info.missing.at(-1)!.choice)) return;
+      if (first || !landed || landed === was || (info.first && !info.first.over) || info.cards?.some((c) => !c.choice) || (info.missing?.length && !info.missing.at(-1)!.choice)) return;
       void look(info.project, 'work', [info.title, info.brief?.for].filter(Boolean).join('. '), info.id);
     },
     /** They said no to it when an agent asked for it, so it doesn't come back from here either. */

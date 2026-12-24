@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { folderFor } from '../shared/starting';
 import { toFound } from './choices';
-import { architecturePage, productPage, type Maker, type Thinker } from './starting';
+import { pagesOf, type Maker, type Thinker } from './starting';
 
 /** Settings of an agent with Cairvio's stop points in them. */
 export const STOP = '{ "hooks": { "PreToolUse": [{ "hooks": [{ "type": "command", "command": "cairvio stop-points" }] }] } }\n';
@@ -56,12 +56,16 @@ export function practiceMaker(): Maker {
       write(path, {
         '.claude/settings.json': STOP,
         '.codex/hooks.json': STOP, '.cairvio/levels.json': '{\n  "phase": "prototype"\n}\n', 'cairvio.json': '{ "schemaVersion": 1, "version": "6.7.0" }\n',
-        'docs/PRODUCT.md': productPage(s), 'docs/ARCHITECTURE.md': architecturePage(s),
+        ...pagesOf(s),
       });
       git(path, 'init', '-b', 'main'); git(path, 'add', '-A'); git(path, 'commit', '-m', `Start ${s.name}`);
       return path;
     },
-    async keep(s, files, says) { write(s.path!, files); git(s.path!, 'add', '-A'); git(s.path!, 'commit', '-m', says); },
+    async keep(s, files, says) {
+      write(s.path!, files); git(s.path!, 'add', '-A');
+      // what was kept before a stop halfway isn't kept twice
+      try { git(s.path!, 'diff', '--cached', '--quiet'); } catch { git(s.path!, 'commit', '-m', says); }
+    },
   };
 }
 

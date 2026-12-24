@@ -46,13 +46,13 @@ export function againTools({ home, notes, worth, match }: Needs) {
         if (!lent?.files.length) { const p = shelf.find((x) => alikeName(x.name, a.name) || alikeName(x.title, a.name)); return p ? take(p) : gone; }
         return (session) => {
           const there = (f: string) => join(notes, session, relative(join(notes, waiting), f));
-          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there))}${a.into && worth().copying(a.into) !== 'stopped' ? '\nA loose copy of it is being made in the other project, and goes on the shelf when I keep it. Look with `cairvio parts` whether it is there when you need it, and take that one instead. When it isn\'t there, go on from these files and don\'t wait for it.' : ''}`;
+          return `“${a.name}”:\n${nowHave({ what: 'have', name: a.name, app: a.app, why: a.why, gives: a.does, reach: [], needs: [] }, lent.files.map(there), lent.terms.map(there), !s.quick)}${a.into && worth().copying(a.into) !== 'stopped' ? '\nA loose copy of it is being made in the other project, and goes on the shelf when I keep it. Look with `cairvio parts` whether it is there when you need it, and take that one instead. When it isn\'t there, go on from these files and don\'t wait for it.' : ''}`;
         };
       }));
       if (!how.length) return null;
       return (session) => {
         if (existsSync(join(notes, waiting))) { cpSync(join(notes, waiting), join(notes, session), { recursive: true }); rmSync(join(notes, waiting), { recursive: true, force: true }); }
-        return `- I picked these for this project when I started it, so I said yes to them already. Take only what this work needs, name it in the plan, and leave one that stands in this project already as it is.\n- When one doesn't fit after all, say so in one sentence and build it here.\n\n${how.map((h) => h(session)).join('\n\n')}`;
+        return `${s.quick ? '- Cairvio found these in what I made before. I didn\'t pick them, but you may use them without asking me. Use one only when it really saves work here, and leave the rest.\n- Say at the end, in one line, which one you used and which project it came from. When you used none, say nothing about it.' : '- I picked these for this project when I started it, so I said yes to them already. Take only what this work needs, name it in the plan, and leave one that stands in this project already as it is.\n- When one doesn\'t fit after all, say so in one sentence and build it here.'}\n\n${how.map((h) => h(session)).join('\n\n')}`;
       };
     },
   };

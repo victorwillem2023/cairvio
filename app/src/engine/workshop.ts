@@ -43,9 +43,9 @@ export interface Folder { folder: string; topic: string }
 
 /**
  * A folder of its own for one talk, on a branch of its own, so the person's own folder stays as it is. Where Cairvio is on, Cairvio makes
- * it (`own`), and its stop points know it. The packages are those of the main folder.
+ * it (`own`), and its stop points know it. The packages are those of the main folder, unless it gets its own (`apart`).
  */
-export async function makeFolder(project: string, id: string, own?: (topic: string) => Promise<unknown>): Promise<Folder> {
+export async function makeFolder(project: string, id: string, own?: (topic: string) => Promise<unknown>, apart = false): Promise<Folder> {
   if (await unborn(project)) throw Error(NO_COMMIT);
   const topic = `live-${id.replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}`;
   const listed = async () => {
@@ -59,17 +59,17 @@ export async function makeFolder(project: string, id: string, own?: (topic: stri
     await git(project, ['worktree', 'add', '-b', topic, join(dirname(project), `${basename(project)}-${topic}`), 'HEAD']);
     folder = await listed();
     if (!folder) throw Error('The folder for this could not be made.');
-    await furnish(project, folder);
+    await furnish(project, folder, apart);
   }
   return { folder, topic };
 }
 
 /** What git leaves out and the app needs: the packages, and the settings of this computer. */
-async function furnish(project: string, folder: string) {
+async function furnish(project: string, folder: string, apart: boolean) {
   // a link is a file to git, so "node_modules/" in .gitignore doesn't cover it
   const exclude = (await git(folder, ['rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'])).trim();
   if (!(existsSync(exclude) ? readFileSync(exclude, 'utf8') : '').split(/\r?\n/).includes('node_modules')) { await mkdir(dirname(exclude), { recursive: true }); await appendFile(exclude, '\nnode_modules\n'); }
-  await linkPackages(project, folder);
+  if (!apart) await linkPackages(project, folder);
   // its port is left out: that is where the main one runs
   for (const env of ['.env', '.env.local']) if (existsSync(join(project, env)) && !existsSync(join(folder, env))) await writeFile(join(folder, env), (await readFile(join(project, env), 'utf8')).replace(/^[ \t]*(?:export[ \t]+)?PORT[ \t]*=.*(?:\r?\n|$)/gm, ''), { mode: 0o600 });
 }

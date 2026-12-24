@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, memo } from 'react';
-import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
+import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Start, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
 import { ModelNow } from './ModelNow';
@@ -40,7 +40,9 @@ import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
 import { agentSaid } from '../shared/plain';
-import { Easel } from './Studio';
+import { Easel, said as saidWhy } from './Studio';
+import { PlayBar, Versions } from './First';
+import { isPlaying } from '../shared/quick';
 
 const { cairvio } = window;
 /** So many rows of a long talk are drawn at once. */
@@ -50,7 +52,7 @@ const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, onShut }: { /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut }: { /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -58,7 +60,13 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const toEnd = () => { if (follow.current) end.current?.scrollIntoView({ block: 'end' }); };
   useEffect(toEnd, [view]);
   const busy = view.state === 'working';
+  const first = view.first && start;
+  /** Their yes is being carried out: nothing can be said to a version anymore. */
+  const saving = Boolean(first && isPlaying(first) && (first.quick!.going || (first.doing && first.quick!.look?.open)));
+  const [again, setAgain] = useState(false);
   const q = view.question;
+  /** Also after a stop halfway: what is there can be good enough to go on with. */
+  const bar = first && (!q || q.kind === 'trouble') ? first : null;
   const newestChecks = view.items.findLast((it) => it.kind === 'checks');
   const lastChange = view.items.findLast((it) => it.kind === 'changes');
 
@@ -151,7 +159,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   return (
     <main className="main">
       <header className="top">
-        <h1>{view.spike ? 'Trying an idea first' : view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
+        <h1>{view.spike ? 'Trying an idea first' : first?.name || view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
+        {first && <Versions s={first} at={view.id} onSession={onSession} />}
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
         {flow && (app || panel) ? <div className="switch sidetabs" role="group" aria-label="Beside the talk">
           {(view.app || live) && <button aria-pressed={app && !panel} onClick={watch}>Your app</button>}
@@ -159,7 +168,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         </div> : (view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => { setAsked(turn); setApp(true); }}><Icon name="app" />Open the app</button>}
         {atop.now && !view.spike && <button className="button quiet" disabled={atop.opening} title="The real level editor, with Cairvio’s bar on top" onClick={() => void atop.open()}>{atop.opening ? <span className="spin" /> : <Icon name="pad" />}<span className="cut">{atop.now.open && !atop.opening ? 'Back to Godot' : 'Open in Godot'}</span></button>}
         <Menu label="More" className="tool" onPick={(v) => (v === 'engine' ? setAdding(!adding) : void cairvio.terminal(view.id))} items={[...(engines.length ? [{ value: 'engine', label: 'Change an engine first', act: true }] : []), { value: 'terminal', label: 'Go on in your terminal', act: true, off: !view.agentId || busy }]}><Icon name="more" /></Menu>
-        <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>
+        {first && isPlaying(first) ? <button className="button quiet" onClick={onThrow}>Throw it away</button> : <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>}
       </header>
       <AtopHint {...atop} />
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
@@ -193,7 +202,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {view.card !== undefined && !busy && sessions.filter((s) => s.project === view.project).flatMap((s) => (s.cards ?? []).filter((c) => c.number === view.card && c.idea?.found).map((c) => <KeepSystem key={c.id} card={c} onSession={onSession} />))}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
-          {!busy && !q && !view.wanted && !view.handy && !view.cardLost && !view.spike?.note && !view.chatCards?.some((c) => !c.choice) && view.stages.includes('commit') && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
+          {!busy && !q && !(first && isPlaying(first)) && !view.wanted && !view.handy && !view.cardLost && !view.spike?.note && !view.chatCards?.some((c) => !c.choice) && view.stages.includes('commit') && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
@@ -205,13 +214,14 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
       <footer className="dock"><div className="column">
         {q && <Ask key={q.id} q={q} session={view.id} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
-        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
-          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
+        {bar && <PlayBar s={bar} view={view} asking={again} setAsking={setAgain} onStart={onStart} onSession={onSession} />}
+        {!(again && bar) && !saving && <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : view.first ? 'What should be different?' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />}
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
       {(app || panel) && <Divider />}
-      {app && <Live away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} asked={asked === turn} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {app && <Live growing={Boolean(view.first)} away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} asked={asked === turn} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now, typed) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id), typed).catch((e: Error) => setWhy(saidWhy(e))); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
       {panel && <ProofPanel view={view} at={panel} busy={busy} row={opened} onRow={setOpened} onAct={onAct} onWatch={watchThese} onSession={onSession} onClose={() => setPanel(null)} />}
       </div>
     </main>

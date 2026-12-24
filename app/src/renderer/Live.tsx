@@ -17,7 +17,7 @@ const { cairvio } = window;
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
 /** `own`: it runs only for this talk, so it starts by itself. */
-export function Live({ session, turn, page, own = false, asked = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; /** The person pressed to open it, so it starts when it isn't running. */ asked?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
+export function Live({ session, turn, page, own = false, asked = false, growing = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null, typed?: boolean) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; /** The person pressed to open it, so it starts when it isn't running. */ asked?: boolean; /** The agent is still making its first screens, so it opens as soon as there is one. */ growing?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
@@ -68,6 +68,16 @@ export function Live({ session, turn, page, own = false, asked = false, busy = f
     if (gone.meant) shut.current(); else setOpened({ ok: false, start: true });
   }), [session]);
   useEffect(() => { if (opened && !opened.ok && (own || asked || opened.asleep) && opened.start && !opened.why && !tried.current) { tried.current = true; void start(); } }, [own, asked, opened]);
+  // while it grows, one that doesn't start yet is no news: it is tried again a moment later, and once more when the agent is done
+  const grows = growing && busy, grew = useRef(false);
+  useEffect(() => {
+    if (!growing || starting || opened?.ok !== false) return;
+    const again = () => { void cairvio.app.open(session, page?.url).then((o) => { tried.current = false; setOpened((was) => (was?.ok ? was : o)); }, () => undefined); };
+    if (!grows) { if (grew.current) { grew.current = false; again(); } return; }
+    grew.current = true;
+    const soon = setTimeout(again, 2500);
+    return () => clearTimeout(soon);
+  }, [grows, opened, starting]);
   const toPhone = async () => { const asked: Side = { is: 'phone', opened: null }; setSide(asked); const o = await cairvio.phone.open(session).catch(() => ({ ok: false, why: 'failed' }) as const); setSide((now) => answered(now, asked, o)); };
   /** The phone's door is open only while its panel is. */
   const toSide = (next: Side) => { if (side?.is === 'phone' || side?.is === 'apk') void cairvio.phone.stop(); setSide(next); };
@@ -127,9 +137,9 @@ export function Live({ session, turn, page, own = false, asked = false, busy = f
           <div className="empty">
             {starting ? <span className="soft thinking"><span className="spin" />Starting your app, this can take a minute</span> : (
               <>
-                <strong>{opened.why ? 'Your app didn’t start' : 'Your app isn’t running'}</strong>
-                {opened.why && <pre>{opened.why}</pre>}
-                {opened.start ? <button className="button main" onClick={start}>{opened.why ? 'Try again' : 'Start it'}</button>
+                <strong>{grows ? 'Your app appears here as it grows' : opened.why ? 'Your app didn’t start' : 'Your app isn’t running'}</strong>
+                {!grows && opened.why && <pre>{opened.why}</pre>}
+                {grows ? null : opened.start ? <button className="button main" onClick={start}>{opened.why ? 'Try again' : 'Start it'}</button>
                   : <span className="soft">It opens here as soon as the agent has something to try.</span>}
               </>
             )}

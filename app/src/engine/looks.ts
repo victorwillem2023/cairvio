@@ -109,7 +109,7 @@ export class Looks extends Part {
     return !/\?(?=[\s"'”’)*_]|$)/.test(this.s.lastSaid.trim().split(/\n\s*\n/).at(-1)!);
   }
   /** Handed-over work that stands still, with nothing the person has to answer first. After Stop nothing starts by itself. */
-  private get still() { return this.work.planned && this.s.delivered && !this.info.halted && !this.work.halfway && !this.work.waits && this.asksNothing && !this.s.spiking && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.s.pending.length && !this.s.trouble && !this.info.wakeAt; }
+  private get still() { return this.work.planned && this.s.delivered && !this.info.halted && !this.work.halfway && !this.work.waits && this.asksNothing && !this.s.spiking && !this.s.playing && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.s.pending.length && !this.s.trouble && !this.info.wakeAt; }
   combs() {
     const key = this.combKey();
     return Boolean(this.tools.second && key) && this.still && !this.work.failing.length && (this.combing || this.due === key || (this.glass?.code !== key && !this.work.seenNow && this.uncombed !== key));

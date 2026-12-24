@@ -270,6 +270,7 @@ export class Session {
       get tools() { return s.tools; },
       get topic() { return s.topic; },
       get spiking() { return s.spiking; },
+      get playing() { return s.playing; },
       get question() { return s.question; },
       get closing() { return s.closing; },
       get pending() { return s.pending; },
@@ -301,6 +302,8 @@ export class Session {
   private withCommit(q: Question | null, was?: string): Question | null {
     this.ownAsk = q;
     this.added = '';
+    // a first version is only played with: nothing of it is asked for a yes yet
+    if (this.playing) return null;
     if (this.spiking || this.trouble || this.helped.length || this.info.wakeAt || (q && (q.kind !== 'reply' || q.choices.some((c) => c.key !== 'yes')))) return q;
     const { stages } = this.t, { due } = this.info;
     const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
@@ -358,7 +361,7 @@ export class Session {
       ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
       ...(this.handover.wasShown ? { wasShown: true as const } : {}), ...(this.looks.other ? { other: this.looks.other } : {}), ...(this.handover.verdict ? { verdict: this.handover.verdict } : {}), ...(this.runs.tests.length ? { trying: { tests: this.runs.tests, ...(this.runs.tryNow ? { now: this.runs.tryNow } : {}) } } : {}),
       ...(this.vows.promised ? { promised: this.vows.promised } : {}), ...(this.runs.replayed ? { replayed: this.runs.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
-      ...(this.offers.chatCards.length ? { chatCards: this.offers.chatCards } : {}), ...(this.offers.wanted && !this.offers.showing ? { wanted: this.offers.wanted } : {}), ...(this.offers.handy && !this.offers.showing && (!this.offers.wanted || this.offers.wanted.choice) ? { handy: this.offers.handy } : {}),
+      ...(this.playing ? {} : { ...(this.offers.chatCards.length ? { chatCards: this.offers.chatCards } : {}), ...(this.offers.wanted && !this.offers.showing ? { wanted: this.offers.wanted } : {}), ...(this.offers.handy && !this.offers.showing && (!this.offers.wanted || this.offers.wanted.choice) ? { handy: this.offers.handy } : {}) }),
     };
   }
 
@@ -698,7 +701,7 @@ export class Session {
 
   /** Looks at what changed, at most once every few seconds, until the work is committed. */
   private async look(again = 3000) {
-    if (this.left) return;
+    if (this.left || this.playing) return;
     if (this.spiking) { if (this.info.state !== 'working') await this.learn(); return; }
     const { look } = this.tools;
     if (this.looking) { this.lookOnce = true; return; }
@@ -744,6 +747,8 @@ export class Session {
 
   /** It only tries an idea out. Its code is thrown away, so nothing about it is measured, read back or offered for a yes. */
   private get spiking() { return this.topic ? isSpike(this.topic) : this.info.spike !== undefined; }
+  /** It makes a first version to play with: no plan, no promises and no commit yet. */
+  private get playing() { return Boolean(this.info.first && !this.info.first.over); }
 
   /** Reads what the spike taught so far. */
   private async learn() {
@@ -891,6 +896,10 @@ export class Session {
   unfilmed(n: number) { return this.runs.unfilmed(n); }
   missed(id: string) { return this.vows.missed(id); }
   looked(id: string) { return this.vows.looked(id); }
+  /** What the person said here in their own words, and what the agent told them. */
+  get talked(): { said: string[]; told: string } {
+    return { said: this.offers.typed, told: this.t.items.flatMap((it) => (it.kind === 'say' ? [it.text.trim()] : [])).join('\n\n').slice(-6000) };
+  }
   get request(): string { return this.work.request; }
   fix(picked: number[]) { return this.looks.fix(picked); }
   get plan(): string { return this.work.plan; }
@@ -1316,6 +1325,8 @@ export class Session {
     if (at) this.handedAt = { url: at, topic: this.topic };
     // while it waits for its time nothing is said to it, so the picture comes after that
     if (!see || !this.stirred || this.info.wakeAt || this.info.halted || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
+    // the app stands beside a first version, and Claude looks at it itself before it is done
+    if (this.playing && (this.info.agent ?? 'claude') === 'claude') return false;
     this.stirred = false;
     const stop = this.glancing = new AbortController();
     this.info.glancing = true;

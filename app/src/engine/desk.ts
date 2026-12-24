@@ -12,6 +12,8 @@ export interface Desk {
   t: Timeline;
   readonly topic: string | undefined;
   readonly spiking: boolean;
+  /** It makes a first version to play with. */
+  readonly playing: boolean;
   readonly question: Question | null;
   readonly closing: Question | null;
   readonly pending: readonly unknown[];

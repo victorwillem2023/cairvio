@@ -21,7 +21,7 @@ function page(fits: (idea: string) => Promise<Again[]>, more: { unseen?: () => n
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   if (kept) writeFileSync(join(dir, 'starts.json'), kept);
   const all = new Starts(join(dir, 'starts.json'), {
-    think: { ...think, weigh: async (about, as, kept) => { weighed.push(about); return { ...await think.weigh(about, as, kept), big: [] }; } }, maker: practiceMaker(), place: async () => undefined, made: () => undefined, changed: () => undefined,
+    think: { ...think, weigh: async (about, as, kept) => { weighed.push(about); return { ...await think.weigh(about, as, kept), big: [] }; } }, maker: practiceMaker(), first: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
     again: { fits, unseen: more.unseen ?? (() => 0), look: more.look ?? (async () => undefined) },
     draw: { make: (p, w) => studio.make(p, 'screen', w, 'The first screen'), others: () => undefined, change: async () => undefined, halt: async () => undefined, get: (id) => studio.get(id), html: (id, v) => studio.html(id, v), beside: async () => ({ bytes: Buffer.from(''), scene: null }) },
   });

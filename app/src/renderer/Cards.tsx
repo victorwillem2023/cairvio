@@ -14,6 +14,7 @@ import { said } from './Studio';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
 import { Together } from './Together';
+import { isPlaying, isSettled } from '../shared/quick';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { PackageNews } from './Packages';
@@ -218,9 +219,9 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {!words && <FitCard project={project.path} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
-          {list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}
+          {start && isPlaying(start) ? <p className="soft">{start.quick!.versions.length ? <>You are still trying out your first version. <button className="link" onClick={() => onOpen((start.quick!.versions.find((v) => v.session === start.quick!.look?.session) ?? start.quick!.versions.at(-1)!).session)}>Go on with it</button></> : 'Your first version isn’t made yet.'}</p> : list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}
           {unread.map((p) => list?.ok && <p key={p.part.repo} className="notice">{p.part.name}: {!p.list.ok && p.list.why}</p>)}
-          {list?.ok && !shownCards && !planned && <p className="soft">No open cards. Say below what you want to make.</p>}
+          {list?.ok && !shownCards && !planned && !(start && isPlaying(start)) && <p className="soft">No open cards. Say below what you want to make.</p>}
           {list?.ok && shownCards > 0 && (
             <>
               <div className="state">
@@ -259,7 +260,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
       }} />}
       {first && <TryCard project={first.part?.path ?? project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
-        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} onAgents={onAgents} />}
+        {start && isPlaying(start) ? null : start && !start.done && !isSettled(start) ? <Along s={start} /> : <Say project={project} onOpen={onOpen} onAgents={onAgents} />}
       </div></footer>
     </main>
   );

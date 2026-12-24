@@ -50,6 +50,9 @@ import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
 import { aboutApp, dreamer, StormShelf } from '../engine/storm';
 import { practiceMaker, practiceThinker } from '../engine/practice-start';
+import { PRACTICE_NAME, practiceVersion } from '../engine/practice-first';
+import { firstCardWords, judgeVersion } from '../engine/quick';
+import { isSettled } from '../shared/quick';
 import { findExpo } from '../engine/expo';
 import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
@@ -113,7 +116,7 @@ import makeSource from '../scene/make.ts?raw';
 import sceneSource from '../shared/scene.ts?raw';
 import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
-import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
+import { besideOf, hasHistory, isCairvio, makeFolder, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { lookAtFirst, makeFirst } from '../engine/first';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
@@ -168,7 +171,7 @@ import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -538,6 +541,18 @@ function start(project: string, text: string, card: Card | null, title = card?.t
   habits?.began(id, typed ? text : '');
   sessionOf(info.id).say(send(info.id), files, button, [], typed);
   return info.id;
+}
+
+/** A talk that makes a first version of an app. Its folder is its own, with packages of its own: there is nothing in the project yet to share. */
+async function makeVersion(s: Start, nth: number, asked?: string): Promise<QuickVersion> {
+  const project = mayChange(s.path!), id = randomUUID(), at = await makeFolder(project, id, undefined, true);
+  // without what they have already it is a first version just the same
+  const words = asked ? `${s.words}\n\n${asked}` : s.words, have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
+  const info = add(project, `Version ${nth}`, null, id, at);
+  info.first = { start: s.id, nth };
+  sendNews();
+  await say(id, have ? withShelf(words, have) : words, [], true);
+  return { session: id, ...at };
 }
 
 function add(project: string, title: string, card: Card | null, id: string = randomUUID(), beside?: SessionInfo['beside']): SessionInfo {
@@ -1214,6 +1229,19 @@ handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!i
 handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
 handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
+handle('starting-quick', (words: string) => starts.quick(words, newIn()));
+handle('starting-quick-on', (id: string) => starts.quickOn(id));
+handle('starting-another', (id: string, asked: string) => starts.another(id, asked));
+handle('starting-build-on', (id: string, session: string) => starts.buildOn(id, session));
+handle('starting-unlooked', (id: string) => starts.unlooked(id));
+handle('starting-play-on', (id: string) => starts.playOn(id));
+handle('starting-settle', (id: string, item: string, choice: unknown) => starts.settle(id, String(item), choice));
+handle('starting-way', (id: string, way: QuickWay) => starts.way(id, way));
+handle('starting-go-on', async (id: string) => {
+  await starts.goOn(id);
+  const s = starts.get(id);
+  if (s.path && s.quick?.end) void fitting?.look(s.path, 'start', s.words);
+});
 handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
 /** Beside the project the person worked on last, unless they choose another folder. */
 const newIn = () => store.newIn ?? (store.projects[0] ? dirname(store.projects[0].path) : app.getPath('documents'));
@@ -1241,13 +1269,15 @@ handle('starting-agree', (id: string) => starts.agree(id));
 handle('starting-build', async (id: string, card: number) => {
   const s = starts.get(id);
   const c = s.cards?.[card];
-  if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
+  if (!s.path || !isSettled(s) || !c) throw Error('This card isn’t there anymore.');
   if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  const bring = await again.bring(s);
+  // a version that was kept has in it what it used of their other projects
+  const bring = s.quick?.end?.way === 'repair' ? null : await again.bring(s);
   // it could be pressed twice while that was laid ready
   const twice = starts.get(id).cards?.[card]?.session;
   if (twice && store.sessions.some((x) => x.id === twice)) return twice;
-  const words = `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
+  const { end, versions = [] } = s.quick ?? {}, example = versions.find((v) => v.session === end?.session);
+  const words = end && example ? firstCardWords(c.title, end.way, example) : `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
   const session = start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
   starts.started(id, card, session);
   return session;
@@ -1405,6 +1435,7 @@ const beside = handleBeside(handle, {
   shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
   folder: (project) => (!demo && projectAt(project).cairvio ? (topic) => askCairvio(project, ['session', topic], 120) : null),
+  others: ({ first, id }) => (first ? starts.get(first.start).quick?.versions.flatMap((v) => (v.session === id ? [] : [v.folder])) ?? [] : []),
   live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely,
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
@@ -1547,11 +1578,15 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   }
   s.say(text, found, false, files, typed);
 }
+/** What is said to a version while it is being saved would be lost: it ends when that is done. */
+function notSaving(id: string) { const { first } = sessionOf(id).info; if (first && !first.over && starts.saving(first.start)) throw Error('Your yes is being carried out. When it is done, you say it in the project.'); }
 handle('say', async (id: string, text: string, ids: string[], typed: boolean) => {
   sessionOf(id); // one that is gone takes no scans with it
+  notSaving(id);
   await say(id, text, along(id, ids), typed === true);
 });
 handle('answer', (id: string, q: string, keys: string[]) => {
+  notSaving(id);
   const s = sessionOf(id), asked = s.view().question;
   if (asked?.id === q && asked.kind === 'tool' && asked.ask.what === 'use' && asked.ask.plugin && keys.includes('no')) fitting?.refused(s.info.project, asked.ask.plugin);
   return s.answer(q, keys);
@@ -1754,6 +1789,8 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   const s = sessionOf(id);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   const { project } = s.info, folder = await folderOfApp(s), topic = await topicOf(s), way = folder === project && !s.info.beside ? mainWay(folder) : wayOf(folder);
+  // a first version has nothing to open until the agent made its first screen
+  if (s.info.first && !s.info.first.over && !way) return { ok: false, start: false };
   if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
   if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
@@ -1820,7 +1857,7 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
 handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
   const topic = await topicOf(s);
-  if (!topic && !mainWay(s.info.project)) return { ok: false, start: false };
+  if (s.info.first ? !wayOf(await folderOfApp(s)) : !topic && !mainWay(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   napping.delete(id);
@@ -2160,6 +2197,14 @@ function run(): Promise<void> {
       likes,
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: async (path) => { await thrownAway.open(path); },
+      first: {
+        make: makeVersion, judge: demo ? practiceVersion() : judgeVersion(query, cleanEnv()),
+        talked: async (id) => { const s = sessionOf(id); await s.load(); return s.talked; },
+        // also one that waits for a yes on the way, or until the plan opens again
+        busy: (id) => store.sessions.some((s) => s.id === id && (s.state === 'working' || Boolean(s.wakeAt))) || Boolean(open.get(id)?.busy),
+        over: (all) => { for (const s of store.sessions) if (all.includes(s.id)) { if (s.first) s.first.over = true; void shutNow(s.id).catch(() => undefined); } store.save(); },
+        packages: async (path) => { if (!demo && existsSync(join(path, 'package.json'))) await ownPackages(path); }, ...(demo ? { by: PRACTICE_NAME } : {}),
+      },
       changed: (all) => win?.webContents.send('starting', all),
     });
     if (demo) void practiceApp(store.addProject(practiceProject(join(app.getPath('userData'), 'Practice'), true)).path);

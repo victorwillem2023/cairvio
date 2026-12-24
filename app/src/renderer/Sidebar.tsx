@@ -2,6 +2,7 @@ import type { Linked, Project, SessionInfo, SessionState, Start } from '../share
 import { toChoose } from '../shared/again';
 import { nextBig } from '../shared/choices';
 import { nextQuestion, QUESTIONS } from '../shared/starting';
+import { isSettled, whereQuick } from '../shared/quick';
 import logo from './brand/logo-small.svg';
 import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
@@ -36,9 +37,10 @@ export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planne
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
-export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && start.taste)) : project.path && from !== 'found')).map(([to]) => to);
+export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && isSettled(start))) : project.path && from !== 'found')).map(([to]) => to);
 
-const whereIn = (s: Start) => {
+const whereIn = (s: Start, busy: boolean) => {
+  if (s.quick) return s.doing ?? whereQuick(s.quick, busy);
   const q = nextQuestion(s);
   return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? 'How it fits together' : !s.taste ? 'The look' : 'The first cards');
 };
@@ -142,7 +144,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
         {places.includes('settings') && <button className="tool" aria-label="Settings" title="Settings" aria-pressed={at === 'settings'} onClick={() => onPlace('settings')}><Icon name="settings" /></button>}
       </div>
       {linked.length > 1 && <Tree {...{ linked, project, sessions, whole, onWhole, onLinked }} />}
-      {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start)}</small></span></button>}
+      {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start, sessions.some((s) => s.first?.start === start.id && s.state === 'working'))}</small></span></button>}
       {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       <Waiting sessions={sessions} near={near} onOpen={onOpen} />

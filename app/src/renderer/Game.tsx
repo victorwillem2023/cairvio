@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 import './game.css';
 
 const { cairvio } = window;
-type Say = (text: string, moment: Pointed | null) => void;
+type Say = (text: string, moment: Pointed | null, /** They typed it themselves. */ typed?: boolean) => void;
 
 /** A moment the person went back to. `picture`: that picture, once it is there; `spot`: where they pointed in it. */
 interface Back { tape: Tape; at: number; n: number; picture: string; spot: { x: number; y: number } | null; onSpot: (s: Back['spot']) => void }
@@ -113,7 +113,7 @@ export function GameBar({ game, side, onSide, onPlay, onSay }: { game: Game; sid
     const moment = await cairvio.game.moment(back.tape.whose, back.n, back.spot).catch(() => null);
     setSending(false);
     if (!moment) return;
-    onSay(words || 'Look at this moment in my game, where I pointed. Something is wrong there.', moment);
+    onSay(words || 'Look at this moment in my game, where I pointed. Something is wrong there.', moment, Boolean(words));
     setText('');
     game.on();
   };

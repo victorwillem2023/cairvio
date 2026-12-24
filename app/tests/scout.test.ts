@@ -83,7 +83,7 @@ function page(look?: Scout, file = join(temp(), 'starts.json')) {
   const dir = temp(), weighed: string[] = [], wished: string[] = [], think = practiceThinker(0);
   const studio = new Studio(join(dir, 'studio'), practiceDrawer(0), async () => [], () => undefined);
   const all = new Starts(file, {
-    think: { ...think, wishes: async (w) => { wished.push(w); return think.wishes(w); }, weigh: async (about, as, kept) => { weighed.push(about); return { ...await think.weigh(about, as, kept), big: [] }; } }, maker: practiceMaker(), place: async () => undefined, made: () => undefined, changed: () => undefined,
+    think: { ...think, wishes: async (w) => { wished.push(w); return think.wishes(w); }, weigh: async (about, as, kept) => { weighed.push(about); return { ...await think.weigh(about, as, kept), big: [] }; } }, maker: practiceMaker(), first: {} as never, place: async () => undefined, made: () => undefined, changed: () => undefined,
     ...(look ? { scout: look } : {}),
     draw: { make: (p, w) => studio.make(p, 'screen', w, 'The first screen'), others: () => undefined, change: async () => undefined, halt: async () => undefined, get: (id) => studio.get(id), html: (id, v) => studio.html(id, v), beside: async () => ({ bytes: Buffer.from(''), scene: null }) },
   });

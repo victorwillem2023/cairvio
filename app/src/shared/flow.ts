@@ -87,7 +87,7 @@ const asking = (q: Question): FlowStop => ({ tone: 'look', say: 'It needs an ans
 /** The way of one piece of work, from the plan to the person's yes. Null when there is no such way: a talk, or an idea that is only tried. */
 export function flowOf(view: SessionView): Flow | null {
   const { stages, verdict, promised, question: q, trying } = view;
-  if (view.spike || !(view.card || promised || verdict)) return null;
+  if (view.spike || view.first || !(view.card || promised || verdict)) return null;
   const working = view.state === 'working', kept = stages.includes('commit');
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
   const waits = plan?.kind === 'plan' && plan.state === 'open', built = stages.includes('build') || stages.includes('check') || Boolean(view.changes?.length);

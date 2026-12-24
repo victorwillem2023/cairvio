@@ -19,6 +19,7 @@ const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', comm
 
 /** The few words under a session in the list. */
 export function note(s: SessionInfo): string {
+  if (s.first && s.state !== 'waiting') return s.state === 'working' ? 'Being made' : 'To play with';
   if (s.spike && s.state !== 'waiting') return s.spike.end === 'built' ? 'Being built' : s.spike.end === 'dropped' ? 'Tried, not built' : s.spike.end ? 'Tried' : s.spike.note ? 'You decide' : 'Trying an idea';
   if (s.state === 'waiting') return 'Waits for your plan';
   const at = s.stages.at(-1);

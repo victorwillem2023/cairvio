@@ -6,6 +6,7 @@ import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
 import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
+import { RULES_FILE } from '../engine/onward';
 import type { SessionInfo } from '../shared/types';
 import type { LiveApp, PointedAt } from './live';
 import { small } from './shoot';
@@ -138,7 +139,7 @@ export function handleBeside(handle: Handle, w: With) {
     const playing = info.first && !info.first.over, rules = playing ? `${id} first` : id;
     if (!told.has(rules)) {
       told.add(rules);
-      const file = join(folder, 'how-we-work.md');
+      const file = join(folder, RULES_FILE);
       const sees = canLook(info);
       await writeFile(file, playing ? firstRules({ ...info.beside, sees, others: w.others(info) }) : houseRules({ ...info.beside, cairvio: isCairvio(info.beside.folder), sees }));
       files.push(file);

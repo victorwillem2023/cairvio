@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -183,6 +183,19 @@ describe('one long talk', () => {
     const read = readFileSync(file()!, 'utf8');
     for (const words of [join(notes, 's', 'file-0011aabb.png'), '1. ', 'make it like this', 'Only the errors count.', 'And fix them.']) expect(read).toContain(words);
     expect(read).not.toMatch(/- .*onward-/);
+    s.close();
+  });
+  it('always names how to work here and what the person chose, however many messages came after', async () => {
+    const decided = [{ id: 'a', about: 'Colour of the button', chose: 'Blue', instead: ['Green'], to: 'Green' }, { id: 'b', about: 'Name of the list', chose: 'Runs', instead: ['Loops'] }];
+    const { s, tell, notes, file, later } = long([{ tokens: 150_000 }], { decided });
+    const at = join(notes, 's'), put = (name: string, sec: number) => { writeFileSync(join(at, name), ''); utimesSync(join(at, name), sec, sec); };
+    mkdirSync(at); put('how-we-work.md', 1); put('choices-1.json', 2);
+    for (let i = 0; i < 70; i++) { put(`now-${i}.json`, 100 + i); put(`now-${i}.png`, 100 + i); put(`measured-${i}.json`, 100 + i); }
+    await tell('Just build it'); later(HOUR); await tell('bigger');
+    const read = readFileSync(file()!, 'utf8');
+    expect(read).toContain(`Read it before you do anything:\n- ${join(at, 'how-we-work.md')}\n`);
+    for (const words of [join(at, 'choices-1.json'), join(at, 'measured-69.json'), 'Colour of the button: Blue → Green']) expect(read).toContain(words);
+    for (const words of ['now-', 'measured-9.json', 'Name of the list']) expect(read).not.toContain(words);
     s.close();
   });
   it('takes no old yes along in what the person says now', async () => {

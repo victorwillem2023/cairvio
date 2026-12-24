@@ -2,7 +2,8 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Item, SessionInfo } from '../shared/types';
-import { ONWARD_FILE } from './pointed';
+import { ownWay } from './decided';
+import { CHOICES_FILE, ONWARD_FILE } from './pointed';
 import type { Line } from './timeline';
 
 /**
@@ -36,8 +37,8 @@ export function heldBy(m: SDKMessage): number {
   return (u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.output_tokens ?? 0);
 }
 
-/** `given`: the files that went along with what the person said, the oldest first. */
-export interface Known { items: Item[]; info: SessionInfo; plan: string; topic?: string | undefined; given?: string[] }
+/** `given`: the files that went along with what the person said, the oldest first; `rules`: the one that says how to work here. */
+export interface Known { items: Item[]; info: SessionInfo; plan: string; topic?: string | undefined; given?: string[]; rules?: string | undefined }
 
 /** So many characters of the person's own words go along; the rest stands in the whole talk. */
 const MOST_WORDS = 30_000;
@@ -45,6 +46,10 @@ const MOST_WORDS = 30_000;
 const MOST_BEGIN = 6000;
 const MOST_END = 2000;
 const MOST_GIVEN = 60;
+/** How the agent works beside an open app: it goes along once, with the first words. */
+export const RULES_FILE = 'how-we-work.md';
+/** How the app looked at each message: that moment is over, and there are two for every message. */
+const NOW_FILE = /^now-\d+\.(?:json|png)$/;
 const MOST_ANSWER = 4000;
 const LAST = 3;
 const some = <T>(title: string, all: T[] | undefined, line: (x: T) => string) => (all?.length ? `\n## ${title}\n${all.map(line).join('\n')}\n` : '');
@@ -57,7 +62,7 @@ const clip = (text: string) => (text.length > MOST_BEGIN + MOST_END ? `${text.sl
 export const wholeTalk = (items: Item[]) => items.flatMap((it) => (it.kind === 'you' ? [`## The person\n${it.text}`] : it.kind === 'say' ? [`## You\n${it.text}`] : it.kind === 'plan' ? [`## You, the plan\n${it.text}`] : [])).join('\n\n');
 
 /** What a fresh session has to know, out of what Cairvio keeps already: no model is asked for it. `talk`: the file with the whole talk. */
-export function notesFor({ items, info, plan, topic, given }: Known, talk: string): string {
+export function notesFor({ items, info, plan, topic, given, rules }: Known, talk: string): string {
   const said: { text: string; after: string; answer: string }[] = [];
   let before = '';
   for (const it of items) {
@@ -72,11 +77,11 @@ export function notesFor({ items, info, plan, topic, given }: Known, talk: strin
   return `# Where this work stands
 You worked on this already and go on with it. To the person it is one talk: don’t greet them, don’t sum this up and don’t mention it.
 A yes in here was for that moment. A commit, a push or anything else that needs a yes needs a new one.
-
+${rules ? `How you work here stands in this file, and it still counts. Read it before you do anything:\n- ${rules}\n` : ''}
 ## Everything the person said, word for word
 A later one counts over an earlier one.${from ? ` The first ${from} stand only in the whole talk.` : ''}
 ${words.join('\n')}
-${some('Files that went along with those words, the oldest first. Read the ones you need', given, (f) => `- ${f}`)}${some('What they chose', info.picked, (p) => `- ${oneLine(p.asked)} → ${oneLine(p.said)}`)}${plan ? `\n## The plan\n${plan}\n` : ''}${some('What they changed in it', info.swaps, (s) => `- ${oneLine(s.point)} → ${oneLine(s.to)}`)}${some('What it promises them', info.promises?.list, (p) => `- ${oneLine(p.say)}`)}
+${some('Files that went along with those words, the oldest first. Read the ones you need', given, (f) => `- ${f}`)}${some('What they chose', info.picked, (p) => `- ${oneLine(p.asked)} → ${oneLine(p.said)}`)}${plan ? `\n## The plan\n${plan}\n` : ''}${some('What they changed in it', info.swaps, (s) => `- ${oneLine(s.point)} → ${oneLine(s.to)}`)}${some('Small choices of yours that they want differently', ownWay(info.decided), (s) => `- ${oneLine(s.point)} → ${oneLine(s.to)}`)}${some('What it promises them', info.promises?.list, (p) => `- ${oneLine(p.say)}`)}
 ## The work
 Session folder: ${topic ?? 'none yet'}. Reached: ${info.stages.join(', ') || 'nothing yet'}.
 ${files.length ? `Changed files:\n${files.map((f) => `- ${f}`).join('\n')}` : 'No changed files known.'}
@@ -103,7 +108,12 @@ export function keptPart(folder: string, nth: number): Line[] {
 const partFile = (folder: string, nth: number) => join(folder, `part-${nth}.json`);
 
 /** What the person pointed at, added, drew or chose stands in the session's folder, and their words in the talk leave it out. */
-const givenIn = (folder: string) => readdirSync(folder).filter((f) => !ONWARD_FILE.test(f)).map((f) => join(folder, f)).map((f) => ({ f, at: statSync(f).mtimeMs })).sort((a, b) => a.at - b.at).slice(-MOST_GIVEN).map((x) => x.f);
+function givenIn(folder: string): Pick<Known, 'given' | 'rules'> {
+  const all = readdirSync(folder), rules = all.includes(RULES_FILE) ? join(folder, RULES_FILE) : undefined;
+  const files = all.filter((f) => f !== RULES_FILE && !ONWARD_FILE.test(f) && !NOW_FILE.test(f)).map((f) => ({ f, at: statSync(join(folder, f)).mtimeMs })).sort((a, b) => a.at - b.at);
+  // what the person chose always goes along, however much came after it
+  return { rules, given: files.filter((x, i) => i >= files.length - MOST_GIVEN || CHOICES_FILE.test(x.f)).map((x) => join(folder, x.f)) };
+}
 
 /** Writes both files, and gives back the one to read; null when that didn't work, like on a full disk. Then the old session goes on. */
 export function writeNotes(folder: string, known: Known, at: number): string | null {
@@ -111,7 +121,7 @@ export function writeNotes(folder: string, known: Known, at: number): string | n
   try {
     mkdirSync(folder, { recursive: true });
     writeFileSync(talk, wholeTalk(known.items));
-    writeFileSync(file, notesFor({ ...known, given: givenIn(folder) }, talk));
+    writeFileSync(file, notesFor({ ...known, ...givenIn(folder) }, talk));
     return file;
   } catch (e) {
     console.error('Cairvio could not write the notes for a fresh session:', e instanceof Error ? e.message : e);

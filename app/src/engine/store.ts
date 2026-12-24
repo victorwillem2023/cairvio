@@ -1,11 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { AGENTS } from '../shared/agents';
 import { buttonSaid } from '../shared/plain';
 import type { Agent, Backup, Model, PageCheck, Project, SessionInfo } from '../shared/types';
 import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
+import { saveFile } from './save';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup }
 type Aside = { kind: string; weight: number; at?: number };
@@ -88,10 +89,7 @@ export class Store {
   setAside(project: string, part: string, { kind, weight }: Aside) { this.data.aside[`${project}\n${part}`] = { kind, weight, at: Date.now() }; this.save(); }
 
   save() {
-    mkdirSync(dirname(this.file), { recursive: true });
-    const next = `${this.file}.next`;
-    writeFileSync(next, JSON.stringify(this.data, null, 2));
-    renameSync(next, this.file);
+    saveFile(this.file, JSON.stringify(this.data, null, 2));
   }
 }
 

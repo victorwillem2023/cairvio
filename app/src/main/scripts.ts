@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { folderOf, git } from '../engine/changes';
 import { keptIn, sortOut, type Keeper } from '../engine/reuse';
@@ -7,6 +7,7 @@ import { launch, type Running } from '../engine/running';
 import { commandOf, scriptsHint, scriptsOf, usedIn, wordsOf } from '../engine/scripts';
 import type { Session, Tools } from '../engine/session';
 import type { Script, ScriptRun } from '../shared/types';
+import { saveFile } from '../engine/save';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface Known { used: Record<string, NonNullable<Script['last']>>; refused: { ids: string[]; names: string[] } }
@@ -21,8 +22,7 @@ export class ScriptShelf {
   private keep(project: string, known: Known) {
     mkdirSync(this.folder, { recursive: true });
     const file = this.file(project);
-    writeFileSync(`${file}.next`, JSON.stringify(known));
-    renameSync(`${file}.next`, file);
+    saveFile(file, JSON.stringify(known));
   }
   used(project: string, ids: string[], by: 'you' | 'agent') { if (!ids.length) return; const k = this.get(project); this.keep(project, { ...k, used: { ...k.used, ...Object.fromEntries(ids.map((id) => [id, { at: Date.now(), by }])) } }); }
   refuse(project: string, list: { id: string; name: string }[]) { const k = this.get(project); this.keep(project, { ...k, refused: { ids: [...k.refused.ids, ...list.map((h) => h.id)].slice(-200), names: [...k.refused.names, ...list.map((h) => h.name)].slice(-100) } }); }

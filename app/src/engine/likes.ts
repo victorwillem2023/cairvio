@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import type { Asked, Drawing, LikedLine, LikedPick, Likes, LikeKind, Shape } from '../shared/types';
 import { holdsKey } from './scripts';
+import { saveFile } from './save';
 
 // What this person likes, over all their projects: which drawings they picked and turned down, what they pointed at, and what they said about it. It
 // stands in the program's own folder and never in a project, so it can't come along when one goes public. Only the person's own words count as a wish:
@@ -84,10 +84,8 @@ export class LikesShelf {
   }
   private look(): Saved { try { return this.get(); } catch { return { lines: [], picks: [], gone: [] }; } }
   private keep(k: Saved) {
-    mkdirSync(dirname(this.file), { recursive: true });
     const text = JSON.stringify({ lines: k.lines.slice(0, MOST_LINES), picks: k.picks.slice(0, MOST_PICKS), gone: k.gone.slice(-MOST_GONE) }, null, 2);
-    writeFileSync(`${this.file}.next`, text);
-    renameSync(`${this.file}.next`, this.file);
+    saveFile(this.file, text);
   }
   /** Adds what a backup has and isn't here, in one step, so nothing kept meanwhile is lost. A damaged one, here or there, changes nothing. */
   merge(text: string) {

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Found } from '../shared/found';
 import { alone, lookOf, onBall, readScene, writeScene, type Scene } from '../shared/scene';
 import type { KeptPiece } from '../shared/types';
+import { saveFile } from './save';
 
 const ID = /^[\da-f-]{36}$/;
 
@@ -35,9 +36,7 @@ export class Keep {
     if (this.list().some((k) => k.what === what && lookOf(k.scene) === lookOf(scene))) return;
     const id = randomUUID(), file = join(this.folder, `${id}.json`);
     const kept: KeptPiece = { id, name: scene.blueprints[scene.things[0]!.blueprint]!.name, what, at: Date.now(), scene };
-    mkdirSync(this.folder, { recursive: true });
-    writeFileSync(`${file}.next`, JSON.stringify(kept, null, 1));
-    renameSync(`${file}.next`, file);
+    saveFile(file, JSON.stringify(kept, null, 1));
   }
 
   drop(id: string): void { if (ID.test(id)) rmSync(join(this.folder, `${id}.json`), { force: true }); }

@@ -1,8 +1,9 @@
 import { execFile, execFileSync, type ExecFileException } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
+import { saveFile } from './save';
 
 // What the program puts on the computer, so that installing the exe is all there is to do: the `cairvio` command the agents call, and
 // the stop points and skills in each agent's own folder. Git and Node.js are other people's programs: missing ones are fetched after a yes.
@@ -92,10 +93,7 @@ export function putModels(env = process.env): boolean {
     if (typeof own !== 'object' || own === null || Array.isArray(own) || ['models', 'assignments', 'overrides', 'profiles', 'defaultProfile'].some((k) => k in own)) return false;
   }
   const models = Object.fromEntries(Object.entries(CLAUDES).map(([role, model]) => [role, { model, agent: 'claude', effort: 'medium' }]));
-  mkdirSync(dirname(file), { recursive: true });
-  // in one go, so nobody ever reads half of it
-  writeFileSync(`${file}.new`, `${JSON.stringify({ ...own, models, assignments: { build: 'primary', review: 'opposite' } }, null, 2)}\n`);
-  renameSync(`${file}.new`, file);
+  saveFile(file, `${JSON.stringify({ ...own, models, assignments: { build: 'primary', review: 'opposite' } }, null, 2)}\n`);
   return true;
 }
 

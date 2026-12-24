@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { BrowserWindow, session, type NativeImage, type WebContents } from 'electron';
 import { CLOCK, clockSource } from '../engine/clock';
 import { insideNote, lookInside, readInside } from '../engine/inside';
-import { heldName, maySend, mayStream, viteWord, type Outline } from '../engine/using';
+import { Gate, heldName, mayOpen, mayStream, viteWord, type Outline } from '../engine/using';
 import { keyOf } from '../shared/keys';
 import { useSays, type Near, type UsedStep, type UseStep } from '../shared/using';
 import { BARS } from './bars';
@@ -112,6 +112,8 @@ const SHELVES = `(async (shelves) => { for (const s of shelves) await new Promis
 export interface From {
   /** Where the app answers, and the page to open. */
   url: string; page: string;
+  /** A page to go to from there, the way a link inside the app does: without asking the server for it. */
+  to?: string | undefined;
   /** The person's own page, when it is open. Only read. */
   theirs?: { page: WebContents; shot: NativeImage | null } | undefined;
   /** Where the project's app keeps its sign-in. */
@@ -123,7 +125,7 @@ export interface From {
 /**
  * A copy of the app that nobody sees, for an agent to try things in. It begins as the person's screen is: with what the app keeps in the
  * browser, and when that isn't enough by doing again what the person did since the page opened. It has a memory of its own that goes with
- * it, and nothing in it can send or save outside: requests that do more than read stop here.
+ * it, and it asks the internet only what the page asks by itself while it opens: see `Gate`.
  */
 export class Copy {
   readonly errors: string[] = [];
@@ -143,7 +145,9 @@ export class Copy {
   private sent = 0;
   private hand = { x: 24, y: 24 };
 
-  private opening = '';
+  private readonly gate = new Gate();
+  /** The empty page that takes in what the app keeps. We answer it ourselves, so it goes nowhere. */
+  private filling = '';
 
   private constructor(private readonly win: BrowserWindow, private readonly name: string, private readonly from: From, readonly size: { width: number; height: number }) {}
   get page(): WebContents { return this.win.webContents; }
@@ -163,6 +167,7 @@ export class Copy {
   loaded(): number { const n = this.loads; this.loads = 0; return n; }
 
   static async begin(from: From, signal: AbortSignal): Promise<Copy> {
+    if (!mayOpen(from.page)) throw Error('This page can’t be opened a second time: its address looks like one that does something when it is opened. Use `look` to see it.');
     const name = empty.pop() ?? `use-${randomUUID()}`, own = session.fromPartition(name), theirs = session.fromPartition(from.place);
     const page = from.theirs?.page, bounds = page ? ((await ask<[number, number]>(page, '[innerWidth, innerHeight]')) ?? null) : null, zoom = page?.getZoomFactor() ?? 1;
     const size = bounds ? { width: Math.max(200, Math.round(bounds[0] * zoom)), height: Math.max(200, Math.round(bounds[1] * zoom)) } : from.size;
@@ -177,6 +182,7 @@ export class Copy {
       await c.loadURL('about:blank');
       await c.debugger.sendCommand('Page.enable');
       await c.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
+      await guard(c.debugger);
       if (from.game) await c.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: clockSource() });
       const kept = page ? await within(page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: `(${keptIn.toString()})(${JSON.stringify({ rows: MOST_ROWS, bytes: MOST_KEPT })})` }]) as Promise<Kept>, 8000) : null;
       const stopped = () => { if (signal.aborted) throw Error('Stopped.'); };
@@ -188,6 +194,7 @@ export class Copy {
         await copy.open(at, zoom, signal);
       };
       await start(from.page, null);
+      if (from.to && !await copy.to(from.to)) copy.lacks.push('the page you asked for, because only the server can give it (ask the person to open it, and then use `look`)');
       if (from.theirs) {
         if (kept?.scroll.some(Boolean)) { await ask(c, `scrollTo(${kept.scroll.map(Number).join(', ')})`); await rest(200); }
         const off = async () => { const shot = from.theirs!.shot && await copy.shot(); return shot && from.theirs!.shot ? differs(from.theirs!.shot, shot) : Infinity; };
@@ -211,12 +218,12 @@ export class Copy {
     } catch (e) { copy.close(); throw e; }
   }
 
-  /** Nothing goes out of it but questions. */
+  /** Nothing goes out of it but what the gate lets through. */
   private shut(own: Electron.Session, word: string | null) {
     const c = this.page, home = new URL(this.from.url).origin;
     const hold = (method: string, url: string) => { this.sent++; if (!this.sends) { this.sends = true; this.onSend(); } const n = heldName(method, url); if (!this.held.includes(n) && this.held.length < 12) this.held.push(n); };
     own.webRequest.onBeforeRequest((r, go) => {
-      const line = r.resourceType === 'webSocket', no = line ? !mayStream(r.url, word) : !maySend(r) && !(r.resourceType === 'mainFrame' && r.method === 'GET' && r.url === this.opening);
+      const line = r.resourceType === 'webSocket', no = line ? !mayStream(r.url, word) : !this.gate.may(r) && !(this.filling && r.url === this.filling && r.resourceType === 'mainFrame');
       if (no) hold(line ? 'A live line to' : r.method, r.url);
       go({ cancel: no });
     });
@@ -226,8 +233,8 @@ export class Copy {
     own.on('will-download', (e) => e.preventDefault());
     c.setAudioMuted(true);
     c.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
-    c.setWindowOpenHandler(({ url }) => { if (URL.canParse(url) && new URL(url).origin === home) void c.loadURL(url).catch(() => undefined); return { action: 'deny' }; });
-    const stay = (e: { preventDefault: () => void; url: string }) => { if (!URL.canParse(e.url) || new URL(e.url).origin !== home) e.preventDefault(); };
+    c.setWindowOpenHandler(({ url }) => { if (URL.canParse(url) && new URL(url).origin === home) { if (this.gate.may({ method: 'GET', url, resourceType: 'mainFrame' })) void c.loadURL(url).catch(() => undefined); else hold('GET', url); } return { action: 'deny' }; });
+    const stay = (e: { preventDefault: () => void; url: string }) => { if (!URL.canParse(e.url) || new URL(e.url).origin !== home) return e.preventDefault(); if (!this.gate.may({ method: 'GET', url: e.url, resourceType: 'mainFrame' })) { e.preventDefault(); hold('GET', e.url); } };
     c.on('will-navigate', stay);
     c.on('will-redirect', stay);
     c.on('will-prevent-unload', (e) => e.preventDefault());
@@ -243,10 +250,12 @@ export class Copy {
     const scheme = new URL(home).protocol.slice(0, -1);
     own.protocol.handle(scheme, () => new Response('<!doctype html><title></title>', { headers: { 'content-type': 'text/html' } }));
     try {
-      await within(this.page.loadURL(`${home}/`), 5000);
+      this.filling = `${home}/`;
+      await within(this.page.loadURL(this.filling), 5000);
+      this.filling = '';
       await call(this.page, putIn, { local: kept.local, own: kept.own });
       if (kept.shelves.length) await this.give(kept.shelves);
-    } finally { own.protocol.unhandle(scheme); }
+    } finally { this.filling = ''; own.protocol.unhandle(scheme); }
   }
   private async give(shelves: Shelf[]) {
     const text = JSON.stringify(shelves, packed);
@@ -258,14 +267,23 @@ export class Copy {
     this.errors.length = 0; this.failed.length = 0;
     // from the empty page to an address with only another # nothing would load
     await within(c.loadURL('about:blank'), ASK);
-    // the page the person is on may be called anything
-    this.opening = at.replace(/#.*$/, '');
-    const loaded = await within(c.loadURL(at).then(() => true, (e: { code?: string }) => e.code === 'ERR_ABORTED'), OPENS);
-    this.opening = '';
-    if (loaded !== true) throw Error('The app didn’t answer.');
-    c.setZoomFactor(zoom);
-    for (const from = Date.now(); Date.now() - from < LOADS && !signal.aborted && await ask<boolean>(c, LOADING);) await rest(250);
-    await rest(700);
+    this.gate.opening = true;
+    try {
+      const loaded = await within(c.loadURL(at).then(() => true, (e: { code?: string }) => e.code === 'ERR_ABORTED'), OPENS);
+      if (loaded !== true) throw Error('The app didn’t answer.');
+      c.setZoomFactor(zoom);
+      for (const from = Date.now(); Date.now() - from < LOADS && !signal.aborted && await ask<boolean>(c, LOADING);) await rest(250);
+      await rest(700);
+    } finally { this.gate.opening = false; }
+  }
+
+  /** Goes to another page of the app inside the page that is open. Says whether anything came of it. */
+  private async to(at: string): Promise<boolean> {
+    const before = await this.shot();
+    await call(this.page, goTo, at);
+    await rest(900);
+    const after = await this.shot();
+    return Boolean(before && after && differs(before, after) >= 24);
   }
 
   /** The person's own moves once more: the drags at their own pace, the waiting in between cut short. */
@@ -328,6 +346,34 @@ function sendKey(page: WebContents, way: 'down' | 'up', key: string, text?: stri
     if (way === 'down' && (text ?? known?.text)) page.sendInputEvent({ type: 'char', keyCode: text ?? known!.text! });
   } catch { /* a key this keyboard doesn't have */ }
 }
+
+/** Runs in every page of the copy before its own code: takes away what goes around the gate, and the way to the clipboard. */
+function without(): void {
+  for (const name of ['SharedWorker', 'WebTransport']) Object.defineProperty(window, name, { value: undefined, configurable: false, writable: false });
+  Reflect.deleteProperty(Navigator.prototype, 'serviceWorker');
+  const plain = document.execCommand;
+  Document.prototype.execCommand = function (this: Document, what: string, ...more: [boolean?, string?]) { return /^(?:copy|cut|paste)$/i.test(what) ? false : plain.call(this, what, ...more); };
+}
+/** Locked, because a worker gets what was only deleted back when its own code starts. */
+const GONE = (name: string) => `Object.defineProperty(self, '${name}', { value: undefined, configurable: false, writable: false })`;
+/** The same for its workers and for frames of another site, each before it runs a line. One that can't be guarded never starts. */
+async function guard(d: Electron.Debugger) {
+  const page = { source: `(${without.toString()})()` }, follow = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+  d.on('message', (_e, method, p: { sessionId: string; targetInfo: { type: string } }) => {
+    if (method !== 'Target.attachedToTarget') return;
+    const tell = (what: string, how: object = {}) => d.sendCommand(what, how, p.sessionId) as Promise<{ result?: { value?: unknown } }>;
+    void (async () => {
+      await tell('Target.setAutoAttach', follow);
+      if (p.targetInfo.type === 'iframe') { await tell('Page.enable'); await tell('Page.addScriptToEvaluateOnNewDocument', page); }
+      else if ((await tell('Runtime.evaluate', { expression: `${GONE('WebTransport')}; typeof WebTransport`, returnByValue: true })).result?.value !== 'undefined') return;
+      await tell('Runtime.runIfWaitingForDebugger');
+    })().catch(() => undefined);
+  });
+  await d.sendCommand('Page.addScriptToEvaluateOnNewDocument', page);
+  await d.sendCommand('Target.setAutoAttach', follow);
+}
+/** Runs in the page: the routers of apps listen to this, as when somebody goes back. */
+function goTo(at: string): void { history.pushState(null, '', at); dispatchEvent(new PopStateEvent('popstate', { state: null })); if (location.hash) dispatchEvent(new HashChangeEvent('hashchange')); }
 
 /** What is the person's own to press in their app. */
 export const OWN = 'That one is yours to press.';

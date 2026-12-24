@@ -5,23 +5,33 @@ import { join } from 'node:path';
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 import { stepFor } from '../src/engine/steps';
-import { heldName, maySend, mayStream, report, viteWord } from '../src/engine/using';
+import { Gate, heldName, mayOpen, mayStream, report, viteWord } from '../src/engine/using';
 import { Bridge } from '../src/main/bridge';
 import { appTool, markUsed, usedIn, useFault, useSays } from '../src/shared/using';
 
 describe('what the copy of the app may send', () => {
-  const at = (url: string, method = 'GET') => maySend({ method, url: `http://localhost:3000${url}` });
-  it('lets it read and holds back whatever could save or send', () => {
-    expect(at('/api/rooms')).toBe(true);
-    expect(at('/')).toBe(true);
-    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(at('/api/rooms', m)).toBe(false);
-    expect(at('/collect', 'POST')).toBe(false);
+  const HOME = 'http://localhost:3000', ask = (g: Gate, url: string, resourceType = 'xhr', method = 'GET') => g.may({ method, url: HOME + url, resourceType });
+  it('gets what the page asks for while it opens, and after that only the same again', () => {
+    const g = new Gate();
+    expect(ask(g, '/', 'mainFrame')).toBe(false);
+    g.opening = true;
+    expect(ask(g, '/plan#walls', 'mainFrame')).toBe(true);
+    expect(ask(g, '/api/rooms?floor=1')).toBe(true);
+    for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) expect(ask(g, '/api/rooms', 'xhr', m)).toBe(false);
+    g.opening = false;
+    for (const url of ['/plan', '/api/rooms?floor=1']) expect(ask(g, url)).toBe(true);
+    for (const url of ['/api/buy?item=3', '/items/3/archive', '/removeall', '/save?text=a', '/do?x=3', '/api/rooms?floor=2', '/items/3/drop.json']) expect(ask(g, url)).toBe(false);
+    expect(ask(g, '/plan', 'xhr', 'POST')).toBe(false);
   });
-  it('doesn’t open an address that acts by being opened, and leaves pictures and code alone', () => {
-    for (const url of ['/logout', '/rooms/4/delete', '/api/sign-out?now=1', '/api/%64elete/3', '/index.php?action=delete&id=4', '/cart?remove=3', '/api/deleteItem?id=4', '/logoutUser']) expect(at(url)).toBe(false);
-    expect(at('/icons/delete.svg')).toBe(true);
-    expect(at('/src/deleteRoom.ts?t=17')).toBe(true);
-    expect(at('/payments-explained')).toBe(true);
+  it('always gets pictures and code, but nothing that is asked like a question', () => {
+    const g = new Gate();
+    for (const url of ['/icons/delete.svg', '/src/deleteRoom.ts?t=17', '/node_modules/.vite/deps/three.js?v=1a2b']) expect(ask(g, url, 'script')).toBe(true);
+    for (const url of ['/save.js?text=a', '/api/image?item=3']) expect(ask(g, url, 'image')).toBe(false);
+    expect(ask(g, '/buy.svg', 'mainFrame')).toBe(false);
+  });
+  it('doesn’t open a page a second time when its address is what was done', () => {
+    for (const url of ['/logout', '/rooms/4/delete', '/api/sign-out?now=1', '/api/%64elete/3', '/index.php?action=delete&id=4', '/cart?remove=3', '/api/deleteItem?id=4', '/logoutUser', '/api/buy?item=3', '/removeall']) expect(mayOpen(HOME + url)).toBe(false);
+    for (const url of ['/', '/payments-explained', '/plan?floor=2']) expect(mayOpen(HOME + url)).toBe(true);
   });
   it('lets through only the line that brings changed code', () => {
     const word = viteWord('const wsToken = "aB3_-xyz90";');

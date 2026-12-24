@@ -120,11 +120,13 @@ export function handleUsing(handle: Handle, w: With) {
       const gone = left.get(id), url = await w.address(info);
       stopped();
       if (!url) throw away(id);
-      const fresh = a.page !== undefined || a.screen !== undefined, open = fresh ? null : await theirsNow(id);
+      const fresh = a.page !== undefined || a.screen !== undefined, now = await theirsNow(id), open = fresh ? null : now;
       const start = new URL(a.page ?? '/', url);
       if (start.origin !== new URL(url).origin) throw Error('That page isn’t in this app.');
+      // only the start and the page the person has open are asked of the server: any other address could do something by being opened
+      const bare = (u: string) => u.replace(/#.*$/, ''), home = new URL('/', url).href, asks = now && bare(now.now.url) === bare(start.href) || bare(start.href) === home;
       copy = await Copy.begin({
-        url, page: open && new URL(open.now.url).origin === new URL(url).origin ? open.now.url : start.href, place: placeOf(info.project), size: SIZE[a.screen ?? 'browser'], game: await w.isGame(await w.folder(id)).catch(() => false),
+        url, page: open && new URL(open.now.url).origin === new URL(url).origin ? open.now.url : asks ? start.href : home, ...(asks || open ? {} : { to: pathOf(start.href) }), place: placeOf(info.project), size: SIZE[a.screen ?? 'browser'], game: await w.isGame(await w.folder(id)).catch(() => false),
         ...(open ? { theirs: { page: open.page, shot: open.now.shot } } : {}),
       }, signal);
       if (left.get(id) !== gone) { copy.close(); throw Error('The work was closed meanwhile.'); }
@@ -167,10 +169,10 @@ export function handleUsing(handle: Handle, w: With) {
   const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
   const serve = (id: string) => createSdkMcpServer({ name: 'cairvio', alwaysLoad: true, instructions: USE_HINT, tools: [
     tool('look', 'Shows what the person has on their screen in the app right now: a picture, the errors on the page, and what is on it. Use it first when they ask about something they see.', {}, (_a, extra) => answered(() => inTurn(id, () => look(id, signalOf(extra)))), { annotations }),
-    tool('use', 'Uses the app to find something out: presses, types, scrolls, holds keys, drags to turn a 3D view or move a map. It happens in a copy that begins as the person\'s screen is now, so theirs stays as it is. The copy can\'t send or save anything outside itself. Gives a picture and what is on the screen afterwards. The person sees in the chat what you did.', {
+    tool('use', 'Uses the app to find something out: presses, types, scrolls, holds keys, drags to turn a 3D view or move a map. It happens in a copy that begins as the person\'s screen is now, so theirs stays as it is. The copy only gets from the server what the page asks for by itself while it opens; anything more is held back, and you hear that. Gives a picture and what is on the screen afterwards. The person sees in the chat what you did.', {
       steps: z.array(STEP).max(12).describe('What to do, in order. It stops at the first step that can\'t be done'),
       go_on: z.boolean().optional().describe('Go on in the copy as the last call left it'),
-      page: z.string().optional().describe('Begin at the start of this page instead, like /plan'),
+      page: z.string().optional().describe('Begin at the start of this page instead, like /plan. For a page that only the server can give, ask the person to open it'),
       screen: z.enum(['browser', 'phone']).optional().describe('Begin at the start of the page on a screen of this size'),
       pictures: z.enum(['last', 'each']).optional().describe('"each" gives a picture after every step, at most 6'),
     }, (a, extra) => answered(() => inTurn(id, () => use(id, a, signalOf(extra)))), { annotations }),
@@ -199,7 +201,7 @@ export function handleUsing(handle: Handle, w: With) {
     // time for an app that saves by itself to have tried that in the copy
     if (done) await new Promise((r) => setTimeout(r, Math.max(0, Math.min(3000, done.mtimeMs + 3000 - Date.now()))));
     const got = await read(w.info(session).id, String(id)), live = w.live(session), page = live?.web;
-    if (!got?.can || !got.began) return got ? 'In the copy your app wanted to save or send something after this, so try it yourself.' : 'This isn’t kept anymore.';
+    if (!got?.can || !got.began) return got ? 'In the copy your app asked for something that can save or send, so try it yourself.' : 'This isn’t kept anymore.';
     if (!live?.shown || !page) return 'Open your app beside the talk first.';
     if (w.busy() || live.marked) return 'Something else is busy in your app. Try it again in a moment.';
     const [width, height] = await page.executeJavaScript('[innerWidth, innerHeight]').catch(() => [0, 0]) as [number, number], zoom = page.getZoomFactor(), size = got.began.size;

@@ -45,6 +45,8 @@ import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { BrandShelf, designer } from '../engine/brand';
 import { checker } from '../engine/names';
 import { practiceBrand, practiceCheck } from '../engine/practice-brand';
+import { practiceWriter } from '../engine/practice-tale';
+import { writer } from '../engine/tale';
 import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
@@ -127,6 +129,7 @@ import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
+import { handleTale } from './tale';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
@@ -881,6 +884,7 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
+handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; } });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
@@ -1523,8 +1527,9 @@ fitting = handleFitting(handle, {
   tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
 });
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
+handle('pages', async (project: string) => (await listPlugins(askQuick, known(project))).flatMap((p) => (p.state === 'on' && p.page) || []));
 /** What is on now also counts in talks that are open already. */
-const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); return listPlugins(askPlugin, project); };
+const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); win?.webContents.send('pages'); return listPlugins(askPlugin, project); };
 handle('plugin-add', async (project: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choose the folder of the plugin' });
   if (!picked || !picked.filePaths[0]) return null;

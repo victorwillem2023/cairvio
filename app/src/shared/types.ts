@@ -12,6 +12,7 @@ import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
 import type { StormApi } from './storm';
+import type { TaleApi } from './tale';
 import type { BrandApi } from './brand';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
@@ -1031,6 +1032,8 @@ export interface Plugin {
   reach: string[]; unused: string[]; problems: string[];
   /** When it is worth suggesting, as it says itself. */
   when?: PluginWhen | null;
+  /** A page of Cairvio that it switches on. */
+  page?: string;
 }
 export interface PluginWhen { says: string; words: string[]; files: string[]; not: string[]; notFiles: string[]; game?: true }
 
@@ -1237,6 +1240,10 @@ export interface Api {
   };
   /** The name, the logo and the way the project talks. */
   brand: BrandApi;
+  /** The story of a game, on the page that the Story plugin brings. */
+  tale: TaleApi;
+  /** The pages that the plugins of this project bring. */
+  pages: { list(project: string): Promise<string[]>; onChange(cb: () => void): () => void };
   /** The board to brainstorm on. */
   storm: StormApi;
   allow: {

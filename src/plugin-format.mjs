@@ -18,6 +18,9 @@ const SKILL = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
 const TOOL = /^[\w.-]{1,64}$/;
 const MOST_FILES = 20_000, MOST_BYTES = 200 * 1024 * 1024;
 
+/** The pages Cairvio has ready for a plugin. A plugin only names one: it never brings a page of its own. */
+const PAGES = ['story'];
+
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = v => typeof v === 'string';
 const texts = (v, name) => isObject(v) && Object.values(v).every(isText) && Object.keys(v).every(k => name.test(k));
@@ -169,7 +172,7 @@ export function readPlugin(root, how) {
   // hooks, commands and settings of any agent could work around the stop points: Cairvio never hands them on
   const unused = [...new Set(files.map(f => f.split('/')[0]))].filter(t => !TOP.test(t) && (!local || /^(?:\.|hooks$|commands$|agents$)/i.test(t))).map(t => line(t, 80));
   return {
-    name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80), when: whenOf(m),
+    name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80), when: whenOf(m), ...(PAGES.includes(m.extensions?.[OURS]?.page) ? { page: m.extensions[OURS].page } : {}),
     skills, tools, parts, unused, problems, starts: files.filter(f => f.startsWith('skills/') && (STARTS.test(f) || startsItself(join(root, f)))).map(f => line(f)), print: printOf(root, files),
   };
 }
@@ -186,6 +189,7 @@ export function reach(p) {
     } else out.push(`Connects to ${new URL(t.url).host}, at “${t.url}”${t.headers && Object.keys(t.headers).length ? ` (and sends along ${pairs(t.headers)})` : ''}. What the agent asks it goes there.${t.type === 'sse' ? ' This is an older kind of connection that Codex cannot use.' : ''}`);
   }
   if (p.starts.length) out.push(`The agent can start ${p.starts.length === 1 ? 'a script' : `${p.starts.length} scripts`} in it: ${p.starts.slice(0, 5).join(', ')}${p.starts.length > 5 ? ' and more' : ''}.`);
+  if (p.page) out.push('Adds a page to this project in Cairvio, which saves what you make there in the project.');
   if (p.skills.length) out.push(`Gives the agent instructions: ${p.skills.map(s => s.name).join(', ')}.`);
   return out;
 }

@@ -78,6 +78,17 @@ const api: Api = {
     letters: (project) => ipcRenderer.invoke('brand-letters', project),
     use: (project) => ipcRenderer.invoke('brand-use', project),
   },
+  tale: {
+    get: (project) => ipcRenderer.invoke('tale', project),
+    save: (project, tale) => ipcRenderer.invoke('tale-save', project, tale),
+    three: (project, key, after, wish) => ipcRenderer.invoke('tale-three', project, key, after, wish),
+    mix: (project, key, after, two) => ipcRenderer.invoke('tale-mix', project, key, after, two),
+    read: (project) => ipcRenderer.invoke('tale-read', project),
+    draw: (project, key) => ipcRenderer.invoke('tale-draw', project, key),
+    card: (project, key) => ipcRenderer.invoke('tale-card', project, key),
+    leave: (project) => ipcRenderer.invoke('tale-leave', project),
+  },
+  pages: { list: (project) => ipcRenderer.invoke('pages', project), onChange: on('pages') },
   storm: {
     get: (project) => ipcRenderer.invoke('storm', project),
     add: (project, text, at) => ipcRenderer.invoke('storm-add', project, text, at),

@@ -17,6 +17,12 @@ export const EXAMPLES: Example[] = [
   { name: 'a puzzle game', moment: 'start', text: 'A puzzle game where you slide blocks until the colours match', not: ['story', 'unity', 'unreal', 'scans', 'blender'] },
   { name: 'a recipe app with stories in its name', moment: 'card', text: 'Show the story behind each recipe', about: 'A recipe app', not: 'all' },
   { name: 'a game without a story, said so', moment: 'start', text: 'A quick racing game, no story, just one track', not: ['story'] },
+  { name: 'a villager who gives a quest', moment: 'card', text: 'A fisherman who asks you to find his net, with a dialogue', about: 'A 3D sailing game', files: GODOT, game: true, must: 'story' },
+  { name: 'a Dutch conversation', moment: 'card', text: 'Dialoog met de vuurtorenwachter', about: 'Een zeilspel', game: true, must: 'story' },
+  { name: 'user stories of an app', moment: 'card', text: 'Write user stories for the checkout', about: 'A shop', not: 'all' },
+  { name: 'a dialog in an app', moment: 'card', text: 'A dialog that asks before you delete', about: 'A planner', not: 'all' },
+  { name: 'a plot that is a chart', moment: 'start', text: 'An app that makes a plot of my running times', not: 'all' },
+  { name: 'a game that says it has none', moment: 'start', text: 'Een spelletje zonder verhaal, alleen blokjes stapelen', not: ['story'] },
   // Music and sounds
   { name: 'a game that is still silent', moment: 'card', text: 'Add music and sound effects', about: 'A jumping game', game: true, must: 'music' },
   { name: 'Dutch sounds', moment: 'card', text: 'Geluiden bij het springen', about: 'Een springspel', game: true, must: 'music' },

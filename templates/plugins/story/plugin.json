@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "story",
+  "version": "1.0.0",
+  "description": "A storyboard for the story of your game, with a page for its characters. Your agent reads both, and the dialogue goes into your game with Ink.",
+  "license": "MIT",
+  "extensions": {
+    "com.cairvio": {
+      "title": "Story",
+      "use": "Stories and dialogue for games",
+      "by": "Cairvio",
+      "page": "story",
+      "needs": [],
+      "untried": "On Windows, and in a game that is exported.",
+      "also": "Ink is free and made by inkle. Inky is its own editor, and opens the same story: https://www.inklestudios.com/ink/",
+      "when": {
+        "says": "A game has a story, with people who talk, quests or choices.",
+        "words": ["story", "stories", "storyboard", "dialogue", "dialog", "quest", "character*", "npc", "villager", "plot", "adventure", "choices", "verhaal", "personage*", "dialoog", "avontuur*"],
+        "not": ["no story", "without a story", "zonder verhaal", "geen verhaal"],
+        "game": true
+      }
+    }
+  }
+}

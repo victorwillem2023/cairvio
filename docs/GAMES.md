@@ -55,6 +55,19 @@ This fuel stop was designed in the Studio from free 3D models, and then built in
 
 The Studio also makes [music](CONTENT.md#make-music).
 
+## Write the story
+
+Add **Story** under Settings, Plugins. Your project then has a Story page.
+
+1. Answer three questions, such as what the player should feel at the end.
+2. Make scenes as cards and drag them around. Lines show where a choice splits the story.
+3. Stuck? Press "Three directions". Your agent gives three, and nothing changes until you take one.
+4. Write who your characters are and how they talk in the story book. Your agent reads it before it writes.
+5. Press "Read it" to go through the story as a player, and "Check the story" to find dead ends.
+6. Press "Add to What's next" to have a scene built.
+
+The story stands in your project, in `story/` and `characters/`. When you leave the page, Cairvio commits those files and nothing else, if your project folder is on main. A scene written by hand with more in it than a card can show stays exactly as it is.
+
 ## Work with the real programs
 
 ![Settings, Plugins: the seven free tools, each with an Add button.](assets/app-tools.webp)
@@ -70,6 +83,7 @@ For levels, models and animation you use the real program, and your agent works 
 | `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | Yes |
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
+| `story` | The story of a game on a storyboard, for [Ink](https://www.inklestudios.com/ink/) | On Linux, with the dialogue in a small Godot game |
 
 > [!WARNING]
 > **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.

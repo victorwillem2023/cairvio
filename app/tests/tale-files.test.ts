@@ -1,0 +1,142 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { cardOf, keepTale, putPicture, readTale, saveTale, toDirections, toLoose, toPicture } from '../src/engine/tale';
+import type { Placed, Tale } from '../src/shared/tale';
+
+let dir = '';
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'cairvio tale ')); });
+afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+const at = (path: string) => join(dir, path), text = (path: string) => readFileSync(at(path), 'utf8');
+const put = (path: string, body: string) => { mkdirSync(join(at(path), '..'), { recursive: true }); writeFileSync(at(path), body); };
+const scene = (key: string, more: Partial<Placed> = {}): Placed => ({ key, title: key, place: '', hear: '', sound: '', under: '', text: '', say: [], go: [], end: false, x: 30, y: 30, mood: 3, ...more });
+const bram = { key: 'bram', name: 'Bram', who: 'Alone on the rocks.', talk: 'Short.\n## not a heading', like: 'Evening!' };
+const full = (t: Tale): Tale => ({ ...t, told: ['Warm', '', 'Almost everything'], rules: ['Nobody sails twice.'], people: [bram], scenes: [scene('start', { text: 'You sail.', say: [{ who: 'bram', line: 'Hi' }], go: [{ label: '', to: 'home' }] }), scene('home', { x: 400, end: true })] });
+
+test('a story comes back from its files as it was written', () => {
+  const none = readTale(dir);
+  expect(none).toMatchObject({ scenes: [], people: [], rules: [], fresh: true });
+  const t = saveTale(dir, full(none));
+  const { fresh, ...was } = full(none);
+  expect([fresh, t.fresh]).toEqual([true, undefined]);
+  expect(t).toEqual({ ...was, mark: t.mark });
+  expect(readTale(dir)).toEqual(t);
+  expect(saveTale(dir, t).mark).toBe(t.mark);
+});
+
+test('what somebody else wrote meanwhile is never written over', () => {
+  const t = saveTale(dir, full(readTale(dir)));
+  put('story/story.ink', text('story/story.ink').replace('You sail.', 'You row.'));
+  expect(() => saveTale(dir, { ...t, rules: [] })).toThrow(/changed somewhere else/);
+  expect(text('story/story.ink')).toContain('You row.');
+  expect(readTale(dir).rules).toEqual(['Nobody sails twice.']);
+});
+
+test('the page of a character keeps what other tools wrote on it', () => {
+  put('characters/bram.md', '# Bram\n\nMade in the studio.\n\n## Looks\n\n```yaml\nheight_cm: 180\n## no heading\n```\n\nA red cap.\n\n## Notes\n\nMine.\n');
+  const t = readTale(dir);
+  expect(t.people).toEqual([{ key: 'bram', name: 'Bram', who: '', talk: '', like: '', looks: true }]);
+  saveTale(dir, { ...t, people: [{ ...t.people[0]!, name: 'Old Bram', who: 'A keeper.' }] });
+  const page = text('characters/bram.md');
+  expect(page).toMatch(/^# Old Bram\n\nMade in the studio\.\n\n## Who\n\nA keeper\.\n\n## Looks\n\n```yaml\nheight_cm: 180\n## no heading\n```\n\nA red cap\.\n\n## Notes\n\nMine\.\n$/);
+  expect(() => saveTale(dir, { ...readTale(dir), people: [] })).toThrow(/such as how they look/);
+  expect(existsSync(at('characters/bram.md'))).toBe(true);
+});
+
+test('line ends of Windows stay, and a file nobody touched is not rewritten', () => {
+  put('story/story.ink', '-> a\r\n\r\n=== a ===\r\n# scene: A\r\nHello.\r\n-> END\r\n');
+  const t = readTale(dir);
+  expect(t.scenes[0]).toMatchObject({ key: 'a', text: 'Hello.', end: true });
+  saveTale(dir, { ...t, scenes: [{ ...t.scenes[0]!, x: 90 }] });
+  expect(text('story/story.ink')).toBe('-> a\r\n\r\n=== a ===\r\n# scene: A\r\nHello.\r\n-> END\r\n');
+  const u = readTale(dir);
+  saveTale(dir, { ...u, scenes: [{ ...u.scenes[0]!, text: 'Bye.' }] });
+  expect(text('story/story.ink')).toMatch(/Bye\.\r\n/);
+  expect(text('story/story.ink').replaceAll('\r\n', '')).not.toContain('\n');
+});
+
+test('names that lead out of the folder are refused', () => {
+  const t = readTale(dir);
+  expect(() => saveTale(dir, { ...t, people: [{ ...bram, key: '../x' }] })).toThrow();
+  expect(() => saveTale(dir, { ...t, scenes: [scene('../x')] })).toThrow();
+  expect(() => putPicture(dir, '../x', '<svg/>')).toThrow();
+  expect(existsSync(at('story'))).toBe(false);
+});
+
+test('a broken board file only loses the places', () => {
+  saveTale(dir, full(readTale(dir)));
+  put('story/board.json', '{ broken');
+  expect(readTale(dir).scenes.map((s) => s.key)).toEqual(['start', 'home']);
+});
+
+test('only the story is committed, also what was removed, and nothing when nothing changed', async () => {
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main'); git('config', 'user.name', 'T'); git('config', 'user.email', 't@example.com'); git('commit', '-q', '--allow-empty', '-m', 'first');
+  put('other.txt', 'mine'); git('add', 'other.txt'); put('characters/concept/bram/notes.md', 'x'); put('story/drafts/secret.txt', 'x'); put('story/pictures/map.svg', '<svg/>');
+  const t = saveTale(dir, full(readTale(dir)));
+  await keepTale(dir);
+  expect(git('show', '--name-only', '--format=%s').split('\n').filter(Boolean)).toEqual(['Story: 2 scenes', 'characters/bram.md', 'story/board.json', 'story/book.md', 'story/story.ink']);
+  expect(git('status', '--porcelain', 'other.txt')).toBe('A  other.txt');
+  await keepTale(dir);
+  expect(git('rev-list', '--count', 'HEAD')).toBe('2');
+  saveTale(dir, { ...t, people: [] });
+  await keepTale(dir);
+  expect(git('ls-files', 'characters')).toBe('');
+  expect(existsSync(at('story/pictures/map.svg'))).toBe(true);
+  git('checkout', '-q', '-b', 'side');
+  saveTale(dir, { ...readTale(dir), rules: [] });
+  await keepTale(dir);
+  expect(git('rev-list', '--count', 'HEAD')).toBe('3');
+});
+
+test('a scene becomes a card with everything a session needs', () => {
+  const { title, body } = cardOf(full(readTale(dir)), 'start');
+  expect(title).toBe('Build the scene “start”');
+  expect(body).toContain('Bram (`characters/bram.md`)');
+  expect(body).toContain('`start` in `story/story.ink`');
+});
+
+test('what an agent gives is only taken in the shape it should have', () => {
+  const [d] = toDirections({ points: [{ title: 'A', text: 'B', feel: 'c', say: [{ who: 'Bram', as: 'A man', line: 'Hi' }, { who: 'Old Ann', as: '', line: 'Yo' }, { who: '', as: '', line: 'Wind.' }, { who: 'bram', as: '', line: '' }] }, { title: '', text: 'x' }] }, [bram]);
+  expect(d!.say).toEqual([{ who: 'bram', line: 'Hi', as: 'A man' }, { who: 'old_ann', line: 'Yo', as: 'Old Ann' }, { who: '', line: 'Wind.' }]);
+  const box = { d: 'M0 0H320V180H0Z', fill: '#101020' };
+  expect(toPicture({ points: [box, box, box, { d: 'M0 0" onload="x', fill: '#ffffff' }, { d: 'M0 0H1', fill: 'url(x)' }] }).match(/<path/g)).toHaveLength(3);
+  expect(() => toPicture({ points: [box] })).toThrow();
+  expect(toLoose({ points: [{ scene: 'start', title: 'T', text: 'x' }, { scene: 'nowhere', title: 'T', text: 'x' }] }, full(readTale(dir)))).toEqual([{ kind: 'read', at: 'start', title: 'T', text: 'x' }]);
+});
+
+test('moving a card changes nothing that was written by hand', () => {
+  const book = '# My story\n\nIntro.\n\n## Rules of the world\n\nMagic always costs something.\n\n- Nobody sails\n  in the storm.\n1. One\n\n## What you want\n\nA free thought.\n';
+  const who = 'w'.repeat(5000), ink = `-> a\n\n=== a ===\n# sound: Bell-1\n${'bram: Hi\n'.repeat(230)}-> END\n`;
+  put('story/book.md', book); put('story/story.ink', ink); put('characters/bram.md', `# Bram\n\n## Who\n\n${who}\n`);
+  for (let i = 0; i < 205; i++) put(`characters/p${i}.md`, `# P${i}\n`);
+  const t = readTale(dir);
+  saveTale(dir, { ...t, scenes: t.scenes.map((s) => ({ ...s, x: s.x + 10 })) });
+  expect([text('story/book.md'), text('story/story.ink'), text('characters/bram.md')]).toEqual([book, ink, `# Bram\n\n## Who\n\n${who}\n`]);
+  expect(readTale(dir).people).toHaveLength(206);
+  const u = readTale(dir);
+  expect(u.rules).toEqual(['Nobody sails in the storm.']);
+  saveTale(dir, { ...u, rules: [...u.rules, 'Bells ring twice.'], told: ['Proud', '', ''] });
+  expect(text('story/book.md')).toBe('# My story\n\nIntro.\n\n## Rules of the world\n\nMagic always costs something.\n\n- Nobody sails\n  in the storm.\n1. One\n\n- Bells ring twice.\n\n## What you want\n\nA free thought.\n- What should the player feel at the end? Proud\n'.replace('1. One\n\n- Bells', '1. One\n- Bells'));
+});
+
+test('a drawing goes only with a scene that was taken away here, and only on leaving', async () => {
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir }); for (const [k, v] of [['user.name', 'T'], ['user.email', 't@example.com']]) execFileSync('git', ['config', k!, v!], { cwd: dir });
+  const t = saveTale(dir, full(readTale(dir)));
+  putPicture(dir, 'home', '<svg/>'); putPicture(dir, 'start', '<svg/>');
+  const u = saveTale(dir, { ...t, scenes: [t.scenes[0]!] });
+  expect(existsSync(at('story/pictures/home.svg'))).toBe(true);
+  expect(u.scenes[0]!.pic).toContain('data:image/svg');
+  await keepTale(dir);
+  expect([existsSync(at('story/pictures/home.svg')), existsSync(at('story/pictures/start.svg'))]).toEqual([false, true]);
+});
+
+test('two lines that sound right both stay, in their order', () => {
+  put('characters/bram.md', '# Bram\n\n## How they talk\n\nShort.\n\n> One\n\n> Two\n');
+  const t = readTale(dir);
+  expect(t.people[0]).toMatchObject({ talk: 'Short.\n\n> One', like: 'Two' });
+  const u = saveTale(dir, { ...t, people: [{ ...t.people[0]!, who: 'A keeper.' }] });
+  expect(saveTale(dir, { ...u, people: [{ ...u.people[0]!, who: 'x' }] }).people[0]).toMatchObject({ talk: 'Short.\n\n> One', like: 'Two' });
+});

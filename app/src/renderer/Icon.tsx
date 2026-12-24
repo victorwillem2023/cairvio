@@ -25,6 +25,7 @@ const PATHS = {
   shape: 'M4 5h6v5H4zM14 5h6v5h-6zM9 15h6v5H9zM7 10v2.500h10V10M12 12.500V15',
   collection: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   pen: 'M4 17c3.500-9 7-10 6.500-4s2.500 5.500 4.500 0 4-5 5-2.500',
+  tale: 'M5 5h14v10h-7l-4 4v-4H5zM8.500 9h7M8.500 12h4',
   studio: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3M4 21h16',
   phone: 'M8 3h8v18H8zM11 18h2',
   pause: 'M9 6v12M15 6v12',

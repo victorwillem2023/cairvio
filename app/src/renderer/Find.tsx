@@ -10,8 +10,8 @@ const FIRST = ['next', 'idea', 'debug', 'advise', 'docs'];
 interface Found { key: string; icon: IconName; title: string; more: string; go: () => void; /** It asks something first. */ stays?: boolean }
 
 /** Everything of the project by name: sessions, cards, pages and places. Of the other projects only their names. Opens with Ctrl K. */
-export function Find({ project, projects, linked, sessions, onClose, onSession, onPlace, onPage, onProject }: {
-  project: Project; projects: Project[]; linked: Linked[]; sessions: SessionInfo[]; onClose: () => void; onSession: (id: string) => void; onPlace: (p: Where) => void; onPage: (path: string) => void; onProject: (path: string) => void;
+export function Find({ project, projects, linked, sessions, pages, onClose, onSession, onPlace, onPage, onProject }: {
+  project: Project; projects: Project[]; linked: Linked[]; sessions: SessionInfo[]; pages: string[]; onClose: () => void; onSession: (id: string) => void; onPlace: (p: Where) => void; onPage: (path: string) => void; onProject: (path: string) => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -33,12 +33,12 @@ export function Find({ project, projects, linked, sessions, onClose, onSession, 
   }, []);
   const all = useMemo((): Found[] => [
     ...inSight(sessions, project.path, linked).sort((a, b) => Number(Boolean(a.closed)) - Number(Boolean(b.closed))).map((s): Found => ({ key: `s${s.id}`, icon: 'talk', title: s.title, more: s.project === project.path ? (s.closed ? 'Closed session' : 'Session') : `${s.closed ? 'Closed session' : 'Session'} in ${linked.find((l) => l.path === s.project)?.name}`, go: () => onSession(s.id) })),
-    ...(project.path ? MENUS.map(([to, icon, label]): Found => ({ key: `p${to}`, icon, title: label, more: 'Go to', go: () => onPlace(to) })) : []),
+    ...(project.path ? MENUS.filter(([to, , , from]) => from !== 'plugin' || pages.includes(to)).map(([to, icon, label]): Found => ({ key: `p${to}`, icon, title: label, more: 'Go to', go: () => onPlace(to) })) : []),
     ...projects.filter((p) => p.path !== project.path).map((p): Found => ({ key: `r${p.path}`, icon: 'app', title: p.name, more: 'Project', go: () => onProject(p.path) })),
     ...more,
     ...(project.path && project.cairvio ? SKILLS.map((s): Found => ({ key: `k${s.name}`, icon: 'start', title: s.about, more: 'Your agent does it', stays: Boolean(s.needs), go: () => { if (s.needs) { setWaits(s); setWords(''); setAt(0); field.current?.focus(); } else start(s); } })) : []),
     ...(project.path && project.cairvio ? ERRANDS.map((e): Found => ({ key: `e${e.about}`, icon: 'start', title: e.about, more: 'Your agent does it', go: () => void cairvio.begin({ project: project.path, text: e.text, title: e.about }).then(onSession) })) : []),
-  ], [sessions, project, projects, linked, more]);
+  ], [sessions, project, projects, linked, more, pages]);
   const asked = words.trim().toLowerCase().replace(/^#(?=\d)/, 'card #').split(/\s+/).filter(Boolean);
   // before the first letter: where you were, and what can be done from here
   const first = [...all.filter((f) => f.key.startsWith('s')).slice(0, 4), ...FIRST.flatMap((n) => all.filter((f) => f.key === `k${n}`))];

@@ -8,11 +8,10 @@ import { candidatesOf, judgePrompt, markOf, soundsLikeGame, toPick, type Judge, 
 import { A_DAY, FittingShelf, handleFitting } from '../src/main/fitting';
 import type { Fit, FreeTool, Plugin, SessionInfo } from '../src/shared/types';
 import { EXAMPLES } from './fitting-examples';
-import { STORY } from './fitting-story';
 
 const root = mkdtempSync(join(tmpdir(), 'cairvio fitting '));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
-const FREE = [STORY, ...(freeTools({ copyOf: () => join(root, 'nothing'), oursOf: () => false }) as FreeTool[])];
+const FREE = (freeTools({ copyOf: () => join(root, 'nothing'), oursOf: () => false }) as FreeTool[]);
 const workOf = (w: Partial<Work> & { text: string }): Work => ({ about: '', files: [], game: false, ...w });
 const own = (more: Partial<Plugin> = {}): Plugin => ({ name: 'recipe-check', version: '1', description: 'Checks recipes.', state: 'off', everywhere: false, print: 'a'.repeat(64), here: false, elsewhere: 1, project: true, skills: [], tools: [], parts: [], reach: ['Gives the agent instructions: check.'], unused: [], problems: [], when: { says: 'Recipes have to add up.', words: ['recipe*'], files: [], not: [], notFiles: [] }, ...more });
 

@@ -28,16 +28,16 @@ export function Mark({ state }: { state: SessionState }) {
 }
 
 /** What the window shows while no session is open. */
-export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
+export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'brand' | 'architecture' | 'collection' | 'goes' | 'studio' | 'story' | 'storm' | 'scripts' | 'allow' | 'settings' | 'project';
 
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
- * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search. */
-export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found'][] = [
-  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
+ * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search; `plugin`: while a plugin that brings it is on. */
+export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found' | 'plugin'][] = [
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['story', 'tale', 'Story', 'plugin'], ['ideas', 'light', 'How it works', 'later'], ['brand', 'pen', 'Brand', 'made'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
-export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filter(([, , , from]) => (start ? start.path && (from === 'made' || (from === 'planned' && isSettled(start))) : project.path && from !== 'found')).map(([to]) => to);
+export const placesIn = (project: Project, start?: Start, pages: string[] = []): Where[] => MENUS.filter(([to, , , from]) => (from === 'plugin' ? pages.includes(to) : start ? start.path && (from === 'made' || (from === 'planned' && isSettled(start))) : project.path && from !== 'found')).map(([to]) => to);
 
 const whereIn = (s: Start, busy: boolean) => {
   if (s.quick) return s.doing ?? whereQuick(s.quick, busy);
@@ -74,6 +74,8 @@ interface Props {
   /** Takes a session out of the list. */
   onShut: (id: string) => void;
   place: Where;
+  /** The pages that plugins bring here. */
+  pages?: string[];
   onPlace: (place: Where) => void;
   onFind: () => void;
   /** Change Cairvio itself while it is open. */
@@ -104,7 +106,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
   );
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onShut, place, onPlace, onFind, onOwn }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onShut, place, pages, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
   const near = inSight(sessions, project.path, linked), seen = near.filter((s) => !s.closed), shut = near.filter((s) => s.closed).sort((a, b) => b.closed! - a.closed!);
   // what waits in another project is only said in this list, and a dot on its button says that there is something
@@ -130,7 +132,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
     </button>
   );
   // menus appear once there is something in them
-  const places = placesIn(project, start);
+  const places = placesIn(project, start, pages);
   const at = openId !== null ? null : place === 'storm' ? 'board' : (BEHIND as readonly Where[]).includes(place) ? 'project' : place;
   return (
     <nav className="sidebar" aria-label="Sessions">
@@ -145,7 +147,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       </div>
       {linked.length > 1 && <Tree {...{ linked, project, sessions, whole, onWhole, onLinked }} />}
       {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start, sessions.some((s) => s.first?.start === start.id && s.state === 'working'))}</small></span></button>}
-      {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
+      {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'story' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
       <Waiting sessions={sessions} near={near} onOpen={onOpen} />
       {GROUPS.map(([title, states]) => {

@@ -8,6 +8,7 @@ import { Menu, type Item } from './Menu';
 import { BEHIND } from './ProjectPage';
 import { Turns } from './Turns';
 import { inSight, waitElsewhere, waitWords } from './sight';
+import { Waiting } from './Waiting';
 
 const GROUPS: [title: string, states: SessionState[]][] = [
   ['Needs you', ['needs-you']],
@@ -153,6 +154,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
       {start && <button className="row" aria-current={at === 'start'} onClick={() => onPlace('start')}><Icon name="start" /><span className="name">Start the project<small className={start.doing ? '' : 'amber'}>{whereIn(start)}</small></span></button>}
       {MENUS.filter(([to]) => (to === 'board' || to === 'studio' || to === 'project') && places.includes(to)).map(([to, icon, label]) => <button key={to} className="row" aria-current={at === to} onClick={() => (to === 'board' ? onOpen(null) : onPlace(to))}><Icon name={icon} /><span className="name">{label}</span></button>)}
       {!places.length && <p className="dim menus">Menus appear once there is something in them.</p>}
+      <Waiting sessions={sessions} near={near} onOpen={onOpen} />
       {GROUPS.map(([title, states]) => {
         const list = seen.filter((s) => states.includes(s.state));
         return list.length > 0 && (

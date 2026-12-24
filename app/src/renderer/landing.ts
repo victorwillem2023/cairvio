@@ -1,5 +1,6 @@
 import type { Card, CardList, Drawing, Made, MadeBy, SessionInfo, Start } from '../shared/types';
 import { firstCards, planned, type Board, type Spot } from './board';
+import { heldUp, mostFirst } from '../shared/waiting';
 import { versionsIn } from './versions';
 
 /** The one thing to go on with, with what its button does: open a session, start a card of the board, or build one of the first cards. */
@@ -12,8 +13,8 @@ const leftOff = (s: SessionInfo): Next => ({ tone: 'plain', tag: 'Where you left
 
 /** What waits for the person goes first, then what runs, then what comes next, then what they left. `list`: the cards the board was laid from, null as long as they are read. */
 export function goOn(sessions: SessionInfo[], list: CardList | null, board: Board | null, start?: Start): Next | null {
-  const waits = sessions.filter((s) => open(s) && s.state === 'needs-you');
-  if (waits[0]) return { tone: 'amber', tag: 'Needs you', title: waits[0].title, says: more(waits.length) || 'It waits for your answer.', button: 'Go on', session: waits[0].id };
+  const waits = mostFirst(sessions.filter((s) => open(s) && s.state === 'needs-you').map((s) => ({ s, holds: heldUp(s, sessions, list?.ok ? list.cards : []), since: s.updated })));
+  if (waits[0]) return { tone: 'amber', tag: 'Needs you', title: waits[0].s.title, says: more(waits.length) || 'It waits for your answer.', button: 'Go on', session: waits[0].s.id };
   const runs = sessions.filter((s) => open(s) && s.state === 'working');
   if (runs[0]) return { tone: 'blue', tag: 'Working on it', title: runs[0].title, says: runs.length > 1 ? `${runs.length - 1} more ${runs.length === 2 ? 'runs' : 'run'} beside it.` : 'You hear it when it needs you.', button: 'Look', session: runs[0].id };
   if (list && planned(start, list, sessions)) {

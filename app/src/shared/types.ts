@@ -1639,9 +1639,13 @@ export interface Api {
     go(id: string): Promise<void>;
     onChange(cb: (all: TurnNow[]) => void): () => void;
   };
+  /** Everything that waits for the person, over all projects, what holds up the most work first. */
+  openQuestions(): Promise<OpenQuestion[]>;
   /** The person clicked a notice on their desktop. */
   onShow(cb: (id: string) => void): () => void;
 }
 
 /** Work that has this computer, or waits for it. `you`: it waits until the person is away. `since`: when it started that. `screen`: it opens windows or uses the graphics card. */
 export interface TurnNow { id: string; what: string; where: string; screen: boolean; since: number; state: 'busy' | 'waits' | 'you' }
+/** A session that waits for the person. `question`: null when it asks on a card or can't be read. `holds`: the work that can't go on before it. */
+export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }

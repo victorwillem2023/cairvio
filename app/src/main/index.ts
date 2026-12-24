@@ -57,6 +57,7 @@ import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { handleTurns } from './turns';
 import { practiceTurns } from '../engine/practice-turns';
+import { handleWaiting } from './waiting';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { FIX_SMALL, second, type SecondLook } from '../engine/second';
@@ -707,6 +708,7 @@ handle('want-model', (which: Agent, model: string | null) => {
 });
 const cardsOf = async (project: string): Promise<CardList> => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: basename(project) === 'loop-engine' ? practiceEngineCards : practiceBoard(store.sessions).cards } : listCards(project, program));
 handle('cards', (project: string) => cardsOf(known(project)));
+handleWaiting(handle, { sessions: () => store.sessions, sessionOf, cardsOf, nameOf: (project) => starts.list().find((x) => x.path === project)?.name || basename(project) });
 handle('add-card', async (project: string, card: NewCard) => {
   const title = String(card.title);
   if (demo) practiceCard({ title, body: '' }); else await addCard(mayChange(project), program, { title, kind: card.kind });

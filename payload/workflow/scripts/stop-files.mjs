@@ -87,7 +87,7 @@ function guardNamed(command) {
 // a segment that takes its paths away or puts others in their place, by its first word (git's by its subcommand)
 const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
 // what only looks at a file, for the folder where nothing but the app writes
-const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi|jq)$/i;
+export const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi|jq)$/i;
 // a program that can write what its text says
 const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|py|perl|ruby|php|osascript)$/i;
 const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|rsync|scp|cpi|mi|(?:Copy|Move)-Item)$/i;
@@ -98,7 +98,7 @@ const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
  * The hook files a command reaches without naming one in full: it removes or moves the folder that holds them (`rm -rf .claude`),
  * copies one into that folder, or names one from inside it (`cd .claude && rm settings.json`).
  */
-function guardReachedAsRead(command, cwd = '') {
+function guardReachedAsRead(command, cwd = '', roots = []) {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
@@ -126,12 +126,13 @@ function guardReachedAsRead(command, cwd = '') {
     if (!/^(?:\/|[a-z]:)/.test(g)) {
       // one of the project's own: only the last name may be a wildcard, and * leaves out a folder that starts with a dot
       const last = posix.basename(path), names = above ? posix.dirname(g).split('/').map((_, i, all) => all.slice(0, i + 1).join('/')) : [g];
-      return names.some((n) => (posix.dirname(n) === '.' ? last.startsWith('.') : same(posix.dirname(path), posix.dirname(n))) && new RegExp(`^${segRe(last)}$`, 'i').test(posix.basename(n)));
+      return names.some((n) => (posix.dirname(n) === '.' ? last.startsWith('.') && tops.includes(posix.dirname(path)) : same(posix.dirname(path), posix.dirname(n))) && new RegExp(`^${segRe(last)}$`, 'i').test(posix.basename(n)));
     }
     const segs = path.split('/'), file = g.split('/');
     return (above ? segs.length <= file.length : segs.length === file.length) && segs.every((s, i) => new RegExp(`^${segRe(s)}$`, 'i').test(file[i]));
   };
   if (cwd) at = from(cwd);
+  const tops = (roots.length ? roots : cwd ? [cwd] : ['.']).map(from);
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
   const shell = standing(at, (from0, to) => { at = from0; return from(to); });
@@ -167,20 +168,21 @@ function guardReachedAsRead(command, cwd = '') {
   return [...found];
 }
 /** Read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell. */
-const guardReached = (command, cwd) => [...new Set([joined(command), command].flatMap((c) => guardReachedAsRead(c, cwd)))];
+const guardReached = (command, cwd, roots) => [...new Set([joined(command), command].flatMap((c) => guardReachedAsRead(c, cwd, roots)))];
 
 /**
  * The owner's own files, which no agent writes whatever the owner said: a shell command that writes the sign-off record, its
- * signers or this script's note (the settings deny only the Edit and Write tools there). `cwd`: where the shell stands.
+ * signers or this script's note (the settings deny only the Edit and Write tools there). `cwd`: where the shell stands;
+ * `roots`: the project's folder and those of its sessions.
  * Its reason, or null.
  */
-export function ownersOnly(command, { standalone = false, cwd = '' } = {}) {
+export function ownersOnly(command, { standalone = false, cwd = '', roots = [] } = {}) {
   const c = String(command ?? '');
   // where each redirect writes: refused when that is one of the owner's files (`grep done SIGNOFFS.md > /tmp/o` only reads it)
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
   const intoGuard = guardNamed(redirected.join(' '));
   const byName = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
-  const guards = byName.length ? byName : guardReached(c, cwd);
+  const guards = byName.length ? byName : guardReached(c, cwd, roots);
   const ofPlugins = [homeGuards().at(-2), pluginFolder()];
   if (guards.length && guards.every((g) => ofPlugins.includes(g))) return `${guards.join(' and ')} ${guards.length === 1 ? 'is' : 'are'} the owner's: only they switch a plugin on or take one away, in the app under Settings, Plugins, or in their own terminal`;
   if (guards.length) {

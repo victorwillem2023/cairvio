@@ -67,6 +67,8 @@ export function shellTokens(seg) {
   return out;
 }
 
+// what can stand before a command and still runs it in this same shell, or in one of its own
+const BEFORE = /^(?:sudo|command|builtin|env|nohup|time|xargs|!)$/i;
 const MOVES = /^(?:cd|chdir|(?:Set|Push|Pop)-Location|sl|pushd|popd)$/i;
 /**
  * Follows where a shell stands, one segment after the other: `to(at, folder)` says where a cd ends. What a (...) does to it is over
@@ -84,7 +86,9 @@ export function standing(start, to) {
       const signs = bare.replace(/[^()\x01\x02]/g, '');
       for (const s of signs) if (s === '(' || s === '\x01') outer.push([at, before]);
       const seg = segment.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
-      const [verb = '', ...rest] = shellTokens(seg);
+      const words = shellTokens(seg.replace(/^\\(?=\w)/, ''));
+      while (words.length > 1 && BEFORE.test(words[0])) words.shift();
+      const [verb = '', ...rest] = words.map((w) => w.replace(/^-(?:Literal)?Path:/i, ''));
       if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
         const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
         if (/^pop/i.test(name)) { if (pushed.length) go(pushed.pop()); }

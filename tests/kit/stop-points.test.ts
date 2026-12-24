@@ -1,6 +1,6 @@
 // The stop points held by hooks (workflow/scripts/stop-points.mjs): the owner's own words allow a commit or a push for a few hours; an
 // agent's command that commits or pushes without them is refused with a reason.
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -295,9 +295,16 @@ describe('PR waiver labels and sibling session worktrees', () => {
     assert.equal(siblingShell('cat ../app-beta/src/a.ts', { main, worktree: wtA, worktrees: wts }), null, 'read-only allowed');
     assert.equal(siblingShell('git merge ../app-beta', { main, worktree: main, worktrees: wts }), null, 'from main allowed');
     // a relative path counts from where the command went, or from where its shell stands
-    for (const c of ['cd .. && rm -rf app-beta/src', 'cd ../app-beta && git commit -m x', 'cd src; cd ../..; cp a.ts app-beta/a.ts', '(cd ../app-beta; rm a.ts)', '(cd ..; ls) && rm ../app-beta/a.ts', 'cd ../app-beta && echo x > a.ts', 'echo x > ../app-beta/a.ts', 'cd ../app-beta && (cd ../app-alpha; ls) && rm a.ts']) assert.match(siblingShell(c, { main, worktree: wtA, worktrees: wts }) ?? '', /app-beta/, c);
+    for (const c of ['cd .. && rm -rf app-beta/src', 'cd ../app-beta && git commit -m x', 'cd src; cd ../..; cp a.ts app-beta/a.ts', '(cd ../app-beta; rm a.ts)', '(cd ..; ls) && rm ../app-beta/a.ts', 'cd ../app-beta && echo x > a.ts', 'echo x > ../app-beta/a.ts', 'cd ../app-beta && (cd ../app-alpha; ls) && rm a.ts', 'if [ -d ../app-beta ]; then cd ../app-beta; git reset --hard; fi', 'if ($?) { cd ../app-beta; git reset --hard }']) assert.match(siblingShell(c, { main, worktree: wtA, worktrees: wts }) ?? '', /app-beta/, c);
     assert.match(siblingShell('rm ../../app-beta/a.ts', { main, worktree: wtA, worktrees: wts, cwd: join(wtA, 'src') }) ?? '', /app-beta/);
-    for (const c of ['cd src && rm ../a.ts', 'cd .. && ls app-beta', 'cd ../app-beta && git status', 'cd ../app && git merge alpha', 'cd ../app-beta && git diff > /tmp/x.patch', 'cd ../app-beta && npm test > /dev/null 2>&1', '(cd ../app-beta && git log -1) && rm a.ts', '(cd ../app-beta); rm a.ts', 'cd ../app-beta; git log; cd -; rm a.ts', 'pushd ../app-beta; ls; popd; rm x', 'cd "$(git rev-parse --show-toplevel)" && rm x', 'cat ../app-beta/a.ts > a.ts']) assert.equal(siblingShell(c, { main, worktree: wtA, worktrees: wts }), null, c);
+    for (const c of ['cd src && rm ../a.ts', 'cd .. && ls app-beta', 'cd ../app-beta && git status', 'cd ../app && git merge alpha', 'cd ../app-beta && git diff > /tmp/x.patch', 'cd ../app-beta && npm test > /dev/null 2>&1', '(cd ../app-beta && git log -1) && rm a.ts', '(cd ../app-beta); rm a.ts', 'cd ../app-beta; git log; cd -; rm a.ts', 'pushd ../app-beta; ls; popd; rm x', 'cd "$(git rev-parse --show-toplevel)" && rm x', 'cat ../app-beta/a.ts > a.ts', 'cd ../app-beta && cat scripts/install.mjs', 'cd ../app-beta && grep -rn "cp " src', 'cd ../app-beta && rm -rf /tmp/x']) assert.equal(siblingShell(c, { main, worktree: wtA, worktrees: wts }), null, c);
+    // not known which session is its own: it may go back there, and still not reach into another from where it stands
+    const lost = { main, worktree: wtB, worktrees: wts, cwd: wtB, sure: false };
+    for (const c of ['cd ../app-alpha && rm -rf dist', 'cd ../app-alpha && git commit -m x']) assert.equal(siblingShell(c, lost), null, c);
+    for (const c of ['rm -rf ../app-alpha/dist', 'cd .. && rm -rf app-alpha/dist', 'git merge ../app-alpha']) assert.match(siblingShell(c, lost) ?? '', /app-alpha/, c);
+    const home = join(homedir(), 'app'), beta = join(homedir(), 'app-beta'), own = join(homedir(), 'app-alpha'), at = { main: home, worktree: own, worktrees: [home, own, beta] };
+    for (const c of ['cd ~/app-beta && rm -rf dist', 'cd "$HOME/app-beta" && git reset --hard', 'rm -rf ~/app-beta/dist']) assert.match(siblingShell(c, at) ?? '', /app-beta/, c);
+    assert.equal(siblingShell('cd ../app-beta && git log && cd ~/app-alpha && git commit -m x', at), null);
     assert.equal(siblingShell('rm ../app-beta/a.ts', { main, worktree: wtA, worktrees: wts, cwd: join(wtA, 'src') }), null, 'a folder of that name in its own folder');
   });
 });

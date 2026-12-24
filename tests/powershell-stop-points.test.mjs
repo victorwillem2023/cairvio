@@ -113,8 +113,8 @@ test('the hook files stay safe from a shell that stands in their folder', () => 
   }
   for (const c of ['rm settings.json', 'echo {} > settings.json']) assert.equal(at('/work/app/src')(c), null, c);
   for (const [cwd, c] of [['/work/app/.claude/skills', 'rm ../settings.json'], ['/work/app/.claude/skills', 'rm -rf ..'], ['/work/app/.claude', 'rm *'], ['/work/app/.claude', 'rm -rf ./*'], ['/work/app/.claude', 'pushd skills; popd; rm settings.json'],
-    ['/work/app/.claude', '(cd ..); rm settings.json'], ['/work/app', 'cd .claude && rm *'], ['/work/app', 'rm -rf .c*'], ['/work/app/src', 'rm -rf ../.claude']]) assert.match(at(cwd)(c) ?? '', /\.claude\/settings\.json/, `${cwd}: ${c}`);
-  for (const [cwd, c] of [['/work/app', 'rm -rf *'], ['/work/app', 'rm -rf dist/* src/*.js'], ['/work/app/.claude/worktrees/one', 'rm -rf dist && rm settings.json'], ['/work/app/.claude/worktrees/one', 'rm -rf *'], ['/work/app/.claude/skills', 'rm *'],
+    ['/work/app/.claude', '(cd ..); rm settings.json'], ['/work/app', 'cd .claude && rm *'], ['/work/app', 'rm -rf .c*'], ['/work/app', 'command cd .claude; rm settings.json'], ['/work/app', '\\cd .claude; rm settings.json'], ['/work/app', 'builtin cd .claude && rm settings.json'], ['/work/app', 'Set-Location -Path:.claude; Remove-Item settings.json'], ['/work/app/src', 'rm -rf ../.claude']]) assert.match(at(cwd)(c) ?? '', /\.claude\/settings\.json/, `${cwd}: ${c}`);
+  for (const [cwd, c] of [['/work/app', 'rm -rf *'], ['/work/app', 'rm -rf dist/* dist/.*'], ['/work/app', 'mv tmp/* tmp/.* .'], ['/work/app', 'rm -rf node_modules/.*'], ['/work/app', 'rm -rf packages/web/.c*'], ['/work/app', 'Remove-Item -Recurse dist\\.*'], ['/work/app', 'rm -rf dist/* src/*.js'], ['/work/app/.claude/worktrees/one', 'rm -rf dist && rm settings.json'], ['/work/app/.claude/worktrees/one', 'rm -rf *'], ['/work/app/.claude/skills', 'rm *'],
     ['/work/app', 'cd .claude && ls && cd .. && rm notes.md'], ['/work/app', '(cd .claude && ls); rm settings.json']]) assert.equal(at(cwd)(c), null, `${cwd}: ${c}`);
 });
 

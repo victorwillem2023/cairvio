@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readConfig } from './lib/config.mjs';
+import { MAIN } from './lib/branch.mjs';
 import { shippedFile, shippedRecords } from './lib/codestate.mjs';
 import { recordsText } from './lib/shipped.mjs';
 import { pilotReport, qualityLines } from './lib/qualitytrends.mjs';
@@ -28,13 +28,11 @@ function healthSnapshot(cwd) {
 }
 // The landed commit is on the main branch; the main folder may be checked out on another branch or detached.
 function snapshotOf(root) {
-  let main = 'main';
-  try { main = readConfig(root).git?.main || 'main'; } catch { /* default branch name */ }
   const branch = execFileSync('git',['branch','--show-current'],{cwd:root,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe']}).trim();
-  if (branch === main) return healthSnapshot(root);
+  if (branch === MAIN) return healthSnapshot(root);
   const base = mkdtempSync(join(tmpdir(),'kit-landed-')), tmp = join(base,'tree');
   try {
-    execFileSync('git',['worktree','add','--detach','--quiet',tmp,main],{cwd:root,windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+    execFileSync('git',['worktree','add','--detach','--quiet',tmp,MAIN],{cwd:root,windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe']});
     return healthSnapshot(tmp);
   } finally {
     try { execFileSync('git',['worktree','remove','--force',tmp],{cwd:root,windowsHide:true,stdio:'ignore'}); } catch { /* removed below */ }

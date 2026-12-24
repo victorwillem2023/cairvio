@@ -32,7 +32,7 @@ export const HOLDS_MS = 3 * 60 * 60 * 1000;
 /** The verdict on a command, given what the owner said and when: { ok, why }. */
 export function verdict(command, noted, now = Date.now(), ctx = {}) {
   const isStandalone = Boolean(ctx.standalone);
-  const mine = ownersOnly(command, { standalone: isStandalone, cwd: ctx.cwd });
+  const mine = ownersOnly(command, { standalone: isStandalone, cwd: ctx.cwd, roots: ctx.worktrees });
   if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: ${isStandalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}). (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
   const denied = deniedShell(command, { standalone: isStandalone });
   if (denied) return { ok: false, why: `Refused: ${denied}. (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
@@ -263,8 +263,11 @@ export function runHook(mode, input, strict = false, asked = null) {
     }
     const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);
     const cwdN = realExisting(cwd).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-    const curWt = wts.find((w) => { const n = w.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), real: (p) => followPath(cwd, p), standalone: strict });
+    const plainly = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+    // the session's own folder: the one the agent was opened in, else the one its shell stands in, which it may have walked to
+    const from = process.env.CLAUDE_PROJECT_DIR ? plainly(realExisting(process.env.CLAUDE_PROJECT_DIR)) : '';
+    const opened = wts.slice(1).find((w) => plainly(w) === from), curWt = opened ?? wts.find((w) => { const n = plainly(w); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict });
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);

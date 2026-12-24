@@ -1,5 +1,5 @@
-// The project's main branch: `git.main` in workflow/config/project.json ("trunk", "master", "develop"), else main when there is one,
-// else what GitHub calls the default, or master. The gate, the sessions,
+// The project's main branch: `git.main` in workflow/config/project.json ("trunk", "master", "develop"), else the one the
+// project's address calls its default, else main or master, whichever it has. The gate, the sessions,
 // the retro and the stage read it from here, so a project whose main branch has another name works the same way.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -11,10 +11,14 @@ function mainBranch() {
   const root = ask('rev-parse', '--show-toplevel');
   if (!root) return 'main';
   try { const named = readConfig(root).git?.main; if (named) return named; } catch { /* no settings that read: the branches say it */ }
-  const refs = new Set(ask('for-each-ref', '--format=%(refname)', 'refs/heads/main', 'refs/heads/master', 'refs/remotes/origin/main', 'refs/remotes/origin/master').split('\n'));
-  const has = (name) => refs.has(`refs/heads/${name}`) || refs.has(`refs/remotes/origin/${name}`);
-  if (has('main')) return 'main';
-  return ask('symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '') || (has('master') ? 'master' : 'main');
+  const refs = new Set(ask('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n'));
+  const has = (name) => Boolean(name) && (refs.has(`refs/heads/${name}`) || refs.has(`refs/remotes/origin/${name}`));
+  const online = ask('symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
+  if (has(online)) return online;
+  if (!has('master')) return 'main';
+  // both are there: the one the project's own folder is on
+  const at = /^branch refs\/heads\/(.+)$/m.exec(ask('worktree', 'list', '--porcelain').split(/\r?\n\r?\n/)[0])?.[1];
+  return has('main') && at !== 'master' ? 'main' : 'master';
 }
 
 /** The main branch's name, and its copy on origin. */

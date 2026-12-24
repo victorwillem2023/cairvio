@@ -493,7 +493,7 @@ export async function session(context, project, topic) {
     return;
   }
   if (ctx.main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
-  if (git(ctx.main, 'branch', '--show-current') !== MAIN) throw Error('Start a session on the main branch.');
+  if (git(ctx.main, 'branch', '--show-current') !== MAIN) throw Error(`Start a session on the main branch${MAIN === 'main' ? '' : `, ${MAIN}`}.`);
   const settings = ['cairvio.json'];
   if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
   if (project.agents?.length) {

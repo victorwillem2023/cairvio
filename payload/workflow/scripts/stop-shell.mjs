@@ -3,7 +3,7 @@
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
 import { blocksOf, ENV_PRE, insides, joined, shellSegments, shellTokens, standing } from './shell-words.mjs';
-import { WRITES } from './stop-files.mjs';
+import { LOOKS, WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
 
@@ -180,9 +180,10 @@ const GIT_MUT_SUBS = new Set(['merge', 'cherry-pick', 'apply', 'am', 'checkout',
 /**
  * Whether a shell command from inside a session worktree tries to mutate or pull from a sibling session worktree.
  * Only applies when `worktree` is a session folder (different from `main`). `real` gives a path's own name behind a link or a
- * short Windows name; `cwd` is where the shell stands, when that is deeper than `worktree`. Returns the reason, or null.
+ * short Windows name; `cwd` is where the shell stands, when that is deeper than `worktree`.
+ * Not `sure` which session is its own: it may go to another and work there, as when it goes back to its own. Returns the reason, or null.
  */
-export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p, cwd = '' } = {}) {
+export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p, cwd = '', sure = true } = {}) {
   if (!worktree || !main || !worktrees.length) return null;
   const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const m = norm(main), cur = norm(worktree);
@@ -194,16 +195,23 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     return t === d || t.startsWith(`${d}/`);
   };
   // Git Bash writes C:\\ as /c/
-  const drive = (p) => (process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p);
-  const hit = (path) => siblings.find((s) => inDir(path, s));
+  const drive = (t) => {
+    const p = t.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => homedir());
+    return process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p;
+  };
+  const hit = (path) => siblings.find((s) => inDir(path, s) && (sure || !inDir(real(shell.at), s)));
   const refused = (s) => `this command targets another session folder (${basename(s.replace(/\\/g, '/').replace(/\/+$/, ''))}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
-  const shell = standing(cwd || worktree, (at, to) => (to === '~' ? homedir() : /^\$/.test(to) ? at : resolve(at, drive(to))));
+  const shell = standing(cwd || worktree, (at, to) => { const p = drive(to); return /^\$/.test(p) ? at : resolve(at, p); });
   let why = null;
   const look = (seg) => {
     if (!seg || why) return;
     // a redirect writes only where it points: reading another session into a file of your own is fine
     const into = [...seg.matchAll(/(?<![\d&])>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => m[1].replace(/["']/g, ''));
-    let isMut = WRITES.test(seg);
+    const words = shellTokens(seg);
+    while (words.length > 1 && /^(?:sudo|command|env|nohup|time|xargs)$/i.test(words[0])) words.shift();
+    const verb = basename((words[0] ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
+    // what only looks may name a file or a text with such a word in it
+    let isMut = WRITES.test(seg) && (!LOOKS.test(verb) || (/^find$/i.test(verb) && /\s-(?:delete|exec|ok)/.test(seg))), inPlace = false;
     if (!isMut && GIT_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
       let i = 0;
@@ -211,11 +219,12 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
         const f = toks[i++];
         if ((f === '-C' || f === '-c' || f === '--git-dir' || f === '--work-tree') && i < toks.length) i++;
       }
-      if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = true;
+      if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = inPlace = true;
     }
-    const here = isMut && hit(real(shell.at));
+    // git works on the folder it stands in, whatever it names
+    const here = inPlace && hit(real(shell.at));
     if (here) { why = refused(here); return; }
-    const toks = !isMut ? into : shellTokens(seg).flatMap((t) => {
+    const toks = !isMut ? into : words.slice(1).flatMap((t) => {
       const eq = t.indexOf('=');
       return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
     });
@@ -226,6 +235,6 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
       if (s) { why = refused(s); return; }
     }
   };
-  for (const raw of shellSegments(command)) shell.step(raw, look);
+  for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) shell.step(raw, look);
   return why;
 }

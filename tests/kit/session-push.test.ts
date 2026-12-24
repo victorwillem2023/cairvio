@@ -3,6 +3,7 @@
 // Run in throwaway git repos: a bare "origin" and a clone in the shape of the project (workflow/tests/session-repo.ts).
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addFile, commitIn, fileMap, git, makeRepo, originHas, originMain, roots, run } from './session-repo';
@@ -42,6 +43,19 @@ describe('pushing the finished features', () => {
       assert.equal(git(r.origin, 'rev-parse', 'master'), git(r.main, 'rev-parse', 'master'));
     }
     assert.equal(git(r.origin, 'branch', '--format=%(refname:short)'), 'master', 'no second branch called main');
+  });
+
+  it('takes the branch the project calls its own when there is a main and a master', () => {
+    const name = (r: ReturnType<typeof setup>) => execFileSync(process.execPath, ['--input-type=module', '-e', `import { MAIN } from ${JSON.stringify(new URL('../../payload/workflow/tools/lib/branch.mjs', import.meta.url).href)}; console.log(MAIN)`], { cwd: r.main, encoding: 'utf8' }).trim();
+    const r = setup();
+    assert.equal(name(r), 'main');
+    git(r.main, 'branch', 'master');
+    git(r.main, 'remote', 'set-head', 'origin', '--delete');
+    assert.equal(name(r), 'main', 'on main, and nothing online says it');
+    git(r.main, 'checkout', '-q', 'master');
+    assert.equal(name(r), 'master', 'the folder is on master');
+    git(r.main, 'remote', 'set-head', 'origin', 'main');
+    assert.equal(name(r), 'main', 'what is online says it');
   });
 
   it('--push stamps the stopping note as pushed, so a note written before it never reads as still waiting', () => {

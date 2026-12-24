@@ -67,6 +67,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   as "How it looks now", beside how it was. `src/engine/seen.ts` reads from git whether anything new can be seen. When nothing can, no picture is sent, so it costs nothing of your plan.
   The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own. It is a copy apart,
   gone after a minute and a half, unless the agent handed that one over. An app that runs already is only in the picture when its program was started from this project's folder (`src/engine/whose.ts`).
+- **A choice on a card can hold small working versions**, to hold, slide or press before you pick (`"try"` in `src/engine/chatcards.ts`, `src/main/pieces.ts`). They run the real parts and styles of your project, packed the same way as a window on a part, and the card says so when nothing of your app is in one.
+  Each runs in a closed frame (`src/engine/piece-page.ts`): no web, no files, nothing of Cairvio, and nothing comes back out of it. You pick with Cairvio's own buttons under it.
 
 ### Your app beside the talk
 
@@ -83,6 +85,12 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
   the program that started it, not a port, and the exe has no such door.
+- **Try a look on your app.** "Try a look" lays a whole style over the app that is open, such as pixel art or a foggy evening, blends two of them, or makes one of your own words with Claude (`src/main/style.ts`,
+  `src/engine/style-*.ts`). It works on the colours in your app's style, and on its corners, shadows and letters; pictures, maps and games stay as they are. Nothing in your app changes: closing it takes the style off.
+  It says which text on the screen gets hard to read. "Make this my look" has your agent build it, with a picture of before and after. The letters it tries are free (OFL).
+- **Your app can become a page on claude.ai.** "Share" beside your app has the agent make one page of it (`src/engine/share.ts`), in the folder of its session and not in your project.
+  You look at it in a window that is cut off from the web, as it would be there. Only your yes to the very page you looked at opens a Claude window (`claude`, in a terminal) that puts it online as a private
+  artifact: Claude Code doesn't do that in the way Cairvio starts its agents. The page and its address stay in `shared` in Cairvio's own folder. A page with a key in it, a folder of your computer, or a picture, script or style that lies beside it is stopped. What it loads in another way is only mentioned when Cairvio sees it, so your own look counts.
 
 ### Your phone
 
@@ -159,6 +167,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **A Godot game works there too**, as its web export. The free Godot tool has a small server for it (`templates/plugins/godot/skills/godot/preview.mjs`)
   that exports the game again when a file changed. Tried with Godot 4.8, with and without threads, on Linux. A Unity or Unreal project is seen as a game,
   but nothing here makes it into a page yet.
+- **The real program opens with a bar on top.** "Open in Godot" starts the editor on the session's own files. `src/engine/atop.ts` is everything without a window, `src/main/atop.ts` the bar, and `templates/bars/godot` the
+  add-on that reads and changes the open level. They talk through files in a folder of the program's own, so no port is opened. Claude gets the level as data and no tools, and gives back a list of plain changes: no code and no files
+  can be in it. The add-on checks the whole list first and does it as one step to undo. What has to be made goes to the agent of the session (`fromBar`), never as words of the person that could be a yes. That one makes new files and writes `godot-ready.json`; only a list from there may name files of the game. While Godot is open, Claude in the chat can't write that game's levels with its own editing tools, because Godot would wipe that out.
+- **In a game the agent can come with an idea of its own**, for a system that fits that game, as one card when it hands over work and never more than two in a talk (`ideaHint`). You pick where it lives: only in this game or in your other games too (a card on the board; the second
+  one can go in the Collection once all of it is on main), or as a skill for the agent (a plugin, made in a session of its own). "Try it first" builds it in a try-out. "Not for this game" is remembered for that game.
 
 ### Projects, cards and code
 
@@ -221,6 +234,17 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   and the window shows it as one folded line once the work is handed over. Nothing is made before your yes: a kind is added at once, a plugin or part is made in a session of its own, and a plugin still waits
   for your switch. It never suggests what is there or what you refused, at most twice in a session, and after a no it rests for a week in that project. Your own kinds stand in `kinds.json` in the program's own folder. Codex and Claude know about
   this; the other agents don't yet.
+- **The same correction for the third time can become a rule.** Only words the person typed count, and never the first ones of a session. Counting is local (`engine/habits.ts`); when three sessions share a
+  word, one small reading, at most three a day, says whether they ask for the same. The offer is one folded line, and nothing holds before "Remember it". A rule that could decide something for the person is never offered.
+  It all stands in `habits.json` in the program's own folder, under "What it learned", with a switch for each and one that stops the noticing.
+- **You see what your words become, and can decide it.** When you type what you want, the agent says whether it makes a part of the app, a card, a script,
+  a skill or a plugin, as a small label under your words. Press it to change that. Or decide it first: in the menu beside the box, or by starting with
+  `/app`, `/card`, `/script`, `/skill` or `/plugin` (`src/shared/becomes.ts`). Nothing reads along while you type.
+- **Cairvio suggests a plugin that fits.** Each plugin says when it is useful (`when` in its `plugin.json`, read by `src/plugin-when.mjs`). When a
+  project starts, a card is added or work is committed, Cairvio lays the words beside that (`src/engine/fitting.ts`), which uses no AI. Only when
+  something matches, one small reading by Claude picks at most one and says why, at most six times a day in all. You see one folded line with Add it,
+  Not now and Not for this project (`src/main/fitting.ts` keeps your answer). Of your own plugins only those you use in another project come up.
+  `tests/fitting-examples.ts` holds projects that must or must not get one; with `CAIRVIO_REAL=1` your own Claude reads them too.
 
 ### Sleeping, closing and throwing away
 

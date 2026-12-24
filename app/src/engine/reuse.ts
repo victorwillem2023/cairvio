@@ -142,5 +142,5 @@ function spills(folder: string, s: Script): boolean {
 }
 
 /** Said by the buttons on the card. */
-export const KEEP = 'Keep this for later, so we can use it again. Tidy it up in this same change, and hand it over again.';
-export const CLEAR = 'A script you kept still has a key or a folder of my own computer in it. Take that out, and hand it over again.';
+export const KEEP = 'Save this in the project for later, so we can use it again. Tidy it up in this same change, and hand it over again.';
+export const CLEAR = 'A script you saved still has a key or a folder of my own computer in it. Take that out, and hand it over again.';

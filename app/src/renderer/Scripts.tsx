@@ -18,17 +18,18 @@ export function HandyCard({ session, now }: { session: string; now: NonNullable<
   return (
     <li className="report handy">
       {list.length > 0 && <>
-        <div className="head"><button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="blue"><Icon name="run" /></span><span className="name">Useful again later</span><span className="soft cut">{list.map((h) => h.name).join(', ')}</span><span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span></button>{open && list.length > 1 && <button className="link" onClick={() => choose(list, 'keep')}>Keep all</button>}</div>
+        <div className="head"><button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="blue"><Icon name="run" /></span><span className="name">Save for later?</span><span className="soft cut">{list.map((h) => h.name).join(', ')}</span><span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span></button>{open && list.length > 1 && <button className="link" onClick={() => choose(list, 'keep')}>Save all</button>}</div>
+        {open && <p className="soft">The agent made {list.length > 1 ? 'these scripts' : 'this script'} for its work here. If you save {list.length > 1 ? 'one' : 'it'}, you find it on this project’s Scripts page and can run it again there.</p>}
         {open && <ul>{list.map((h) => (
           <li key={h.id}>
             <span className="many-times" title={`Used ${h.times} ${h.times === 1 ? 'time' : 'times'} here`} aria-label={`Used ${h.times} ${h.times === 1 ? 'time' : 'times'} here`}><b>{h.times}×</b><i aria-hidden="true">{Array.from({ length: Math.min(h.times, 8) }, (_, i) => <u key={i} style={{ '--i': i } as React.CSSProperties} />)}</i></span>
             <div><strong>{h.name}</strong><p className="soft">{h.does}</p>{(h.fills.length > 0 || h.risks.some((r) => r !== 'unseen')) && <p className="slots">{h.fills.map((f) => <span key={f} className="slot">{f}</span>)}<Risks risks={h.risks} /></p>}</div>
-            <span className="keep-or"><button className="button small" onClick={() => choose([h], 'no')}>Not needed</button><button className="button small" onClick={() => choose([h], 'keep')}>Keep it</button></span>
+            <span className="keep-or"><button className="button small" onClick={() => choose([h], 'no')}>Not needed</button><button className="button small" onClick={() => choose([h], 'keep')}>Save in this project</button></span>
           </li>
         ))}</ul>}
       </>}
       {kept && <div className={list.length ? 'stored next' : 'stored'}>
-        {!kept.length ? <span className="soft"><Icon name="clock" size={14} />What you wanted to keep isn’t with your scripts yet.</span> : kept.map((k) => <span key={k.name} className={k.spills ? 'amber' : 'green'}><Icon name={k.spills ? 'alert' : 'ok'} size={14} />{k.name}<span className="soft">{k.spills ? 'still has a key or a folder of your computer in it' : 'is kept with your scripts'}</span></span>)}
+        {!kept.length ? <span className="soft"><Icon name="clock" size={14} />What you wanted to save isn’t with this project’s scripts yet.</span> : kept.map((k) => <span key={k.name} className={k.spills ? 'amber' : 'green'}><Icon name={k.spills ? 'alert' : 'ok'} size={14} />{k.name}<span className="soft">{k.spills ? 'still has a key or a folder of your computer in it' : 'is saved with this project’s scripts'}</span></span>)}
         {spills && <button className="button small main" onClick={() => void cairvio.scripts.choose(session, [], 'clear')}>Take it out</button>}
       </div>}
     </li>
@@ -48,7 +49,7 @@ export function Scripts({ project, onBack }: { project: Project; onBack: () => v
     <main className="main">
       <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Scripts</h1></header>
       <div className="scroll"><div className="column wide">
-        {all?.length === 0 && <p className="soft">No scripts yet. When an agent makes one that can be of use again, Cairvio asks if you want to keep it.</p>}
+        {all?.length === 0 && <p className="soft">No scripts yet. When an agent makes one that can be of use again, Cairvio asks if you want to save it here.</p>}
         {all && all.length > 0 && <ul className="report scripts">{all.map((s) => <Row key={s.id} project={project.path} s={s} onChanged={() => void cairvio.scripts.list(project.path).then(setAll, () => undefined)} />)}</ul>}
       </div></div>
     </main>

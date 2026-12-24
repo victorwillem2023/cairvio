@@ -1,7 +1,12 @@
 import type { CanUseTool, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { Session, type AgentQuery } from '../src/engine/session';
-import { finished } from '../src/engine/shut';
+import { allCommitted, asksFirst, asksGit, finished } from '../src/engine/shut';
+import { onlyLooks, onlySaves } from '../src/engine/steps';
 import type { SessionInfo, SessionState } from '../src/shared/types';
 
 const is = (more: Partial<SessionInfo>) => finished({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
@@ -13,6 +18,36 @@ it('only a session with nothing left to do leaves the list by itself', () => {
   for (const more of [{ alarm: true }, { wakeAt: 5 }, { unread: true }, { loose: true }, { unheard: { text: 'x', why: { kind: 'offline' } } }, { legs: [{ state: 'busy' }] }] as Partial<SessionInfo>[]) expect(is({ stages: ['commit'], ...more }), JSON.stringify(more)).toBe(false);
   // work that isn't committed
   expect([is({ stages: ['plan', 'build'] }), is({ changes: [{}] as never }), is({ beside: { folder: '/p' } as never }), is({ spike: { question: 'q' } })]).toEqual([false, false, false, false]);
+});
+
+it('work after a try-out in the same talk counts as work', () => {
+  const tried = { spike: { question: 'q', end: 'dropped' as const } };
+  expect([is(tried), is({ ...tried, loose: true }), is({ ...tried, changes: [{}] as never }), is({ ...tried, stages: ['check'] })]).toEqual([true, false, false, true]);
+});
+
+it('asks before it stops anything', () => {
+  const s: SessionInfo = { id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 };
+  expect([asksFirst(s, false), asksFirst({ ...s, state: 'needs-you' }, false)]).toEqual([false, false]);
+  expect([asksFirst(s, true), asksFirst({ ...s, alarm: true }, false), asksFirst({ ...s, state: 'waiting', wakeAt: 5 }, false), asksFirst({ ...s, state: 'working' }, false)]).toEqual([true, true, true, true]);
+});
+
+it('knows a command that only looks, and a folder where everything is committed', async () => {
+  for (const c of ['ls -la', 'cd src && grep -rn "a > b" . | head -5', 'git log --oneline', 'cat a.txt 2>/dev/null', 'git push', 'npm test', "sed -n '1,5p' a", 'find . -name x']) expect(onlyLooks(c), c).toBe(true);
+  for (const c of ["sed -i 's/a/b/' x.ts", 'git mv a b', 'npx codemod .', 'cat a > b', 'ls; rm x', 'echo $(rm x)', 'echo "$(rm x)"', 'find . -delete', 'ls & npm run fix', 'git diff --output=x']) expect(onlyLooks(c), c).toBe(false);
+  const dir = mkdtempSync(join(tmpdir(), 'shut-'));
+  expect(await allCommitted(dir)).toBe(false);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  expect(await allCommitted(dir)).toBe(true);
+  writeFileSync(join(dir, 'x'), '1');
+  expect(await allCommitted(dir)).toBe(false);
+});
+
+it('asks git where work can be left, and not for a talk beside someone else’s changes', () => {
+  const s: SessionInfo = { id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, done: SessionInfo = { ...s, stages: ['commit'] };
+  // a talk, and work that was brought to main from a folder of its own
+  expect([asksGit(s, false, false), asksGit(done, false, true)]).toEqual([false, false]);
+  expect([asksGit({ ...s, ran: true }, false, false), asksGit(done, true, true), asksGit(done, false, false)]).toEqual([true, true, true]);
+  expect([onlySaves('git add x && git commit -m "a > b"'), onlySaves('git commit -m x && npm run make'), onlySaves("sed -i s/a/b/ x && git commit -am y")]).toEqual([true, false, false]);
 });
 
 /** An agent that does one step for the first words, and asks for it when they say so. */
@@ -75,5 +110,40 @@ it('a change that isn’t committed is known, also without a folder of its own',
   s.say('edit');
   await vi.waitFor(() => expect([s.info.loose, s.busy]).toEqual([true, false]));
   expect(finished({ ...s.info, state: 'quiet' })).toBe(false);
+  s.close();
+});
+
+it('what is left to commit stays known when the talk is read back, and a closed one says nothing anymore', async () => {
+  const { s, again } = talk({ loose: true, ran: true, agentId: 'a' });
+  await s.load();
+  expect([s.info.loose, s.info.ran]).toEqual([true, true]);
+  await s.letGo();
+  const next = again(), { updated } = next.info;
+  s.show();
+  await new Promise((r) => setTimeout(r, 5));
+  expect(next.info.updated).toBe(updated);
+});
+
+it('a commit in the talk that is read back takes away nothing that was known after it', async () => {
+  const line = (type: string, content: object[]) => ({ type, session_id: 'a', parent_tool_use_id: null, message: { content } });
+  const history = async () => [line('assistant', [{ type: 'tool_use', id: 'c', name: 'Bash', input: { command: 'git commit -am x' } }]), line('user', [{ type: 'tool_result', tool_use_id: 'c', content: '[main 1234567] x' }])] as never;
+  const of = async (more: Partial<SessionInfo>) => {
+    const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: ['commit'], updated: 0, agentId: 'a', ...more }, { query: (() => undefined) as never, history, signIn: async () => true, changed: () => undefined });
+    await s.load();
+    s.show();
+    return [s.info.loose, s.info.ran];
+  };
+  // a helper changed something after it, and the saved talk doesn't say so
+  expect(await of({ loose: true, ran: true })).toEqual([true, true]);
+  expect(await of({})).toEqual([undefined, undefined]);
+});
+
+it('the code of a try-out goes with it, and what changes after that is work', async () => {
+  const { s } = talk({ loose: true, spike: { question: 'q' } });
+  s.info.spike = { question: 'q', end: 'dropped' };
+  s.show();
+  expect(s.info.loose).toBeUndefined();
+  s.say('edit');
+  await vi.waitFor(() => expect([s.info.loose, s.busy]).toEqual([true, false]));
   s.close();
 });

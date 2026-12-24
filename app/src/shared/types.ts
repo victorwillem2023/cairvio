@@ -622,6 +622,8 @@ export interface SessionInfo {
   closed?: number;
   /** It changed files after its last commit, or without one. */
   loose?: true;
+  /** A command that can have changed files ran since then. */
+  ran?: true;
   /** Something came while the person looked at something else. */
   unread?: true;
   id: string;
@@ -1216,8 +1218,8 @@ export interface Api {
   open(id: string): Promise<SessionView>;
   /** The person looks at something else now. */
   left(id: string): Promise<void>;
-  /** Out of the list. What still runs for it stops, and nothing is thrown away. */
-  shut(id: string): Promise<void>;
+  /** Out of the list. What still runs for it stops, and nothing is thrown away. False: it is in the middle of something, so the person says first that they are `sure`. */
+  shut(id: string, sure?: boolean): Promise<boolean>;
   /** Back in the list. */
   unshut(id: string): Promise<void>;
   scripts: {

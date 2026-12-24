@@ -8,7 +8,7 @@ import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
-import { readCommand, stepFor, type Command } from './steps';
+import { onlyLooks, onlySaves, readCommand, stepFor, type Command } from './steps';
 import { tidiedIn } from './verdict';
 
 export interface Timeline {
@@ -32,6 +32,8 @@ export interface Timeline {
   edits: number;
   /** Files changed since its last commit. */
   loose?: boolean;
+  /** A command that can have changed files ran since its last commit. */
+  ran?: boolean;
   reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
   fails: Record<string, { what: string; times: number }>;
@@ -264,6 +266,7 @@ export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fail
 function finished(t: Timeline, call: Call, content: unknown, failed: boolean): Timeline {
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
+  if (call.ran && !onlyLooks(call.ran)) t = { ...t, ran: true };
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
   if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, loose: true, fresh: false, reviewed: false };
@@ -286,7 +289,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   const landed = failed ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
   const stage = proved(command, output, failed);
-  if (landed || stage === 'commit') t = { ...t, loose: false };
+  if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran) };
   return stage ? reach(t, stage) : t;
 }
 

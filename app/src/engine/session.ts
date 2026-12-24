@@ -320,6 +320,7 @@ export class Session {
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
     this.t = this.fresh();
+    this.triedOut = Boolean(info.spike?.end);
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
     // Its work was handed over already, and only a picture of it was still being taken: that is no stop.
     if (info.glancing) { delete info.glancing; info.state = 'needs-you'; }
@@ -384,6 +385,12 @@ export class Session {
   }
 
   async load() {
+    if (this.loaded) return;
+    const { loose, ran } = this.info;
+    await this.readBack();
+    this.keepLoose({ loose, ran });
+  }
+  private async readBack() {
     if (this.loaded) return;
     this.loaded = true;
     const { agentId, earlier = [], agent = 'claude' } = this.info;
@@ -644,6 +651,7 @@ export class Session {
 
   /** Looks at what changed, at most once every few seconds, until the work is committed. */
   private async look(again = 3000) {
+    if (this.left) return;
     if (this.spiking) { if (this.info.state !== 'working') await this.learn(); return; }
     const { look } = this.tools;
     if (this.looking) { this.lookOnce = true; return; }
@@ -840,6 +848,7 @@ export class Session {
 
   /** Handed-over work is measured first: that costs nothing of the plan. Only code that stayed good is worth reading back. */
   private async judge() {
+    if (this.left) return;
     const turn = ++this.judging;
     this.weighing = true;
     // closing the program before that is done means doing it again after opening it
@@ -2209,11 +2218,25 @@ export class Session {
     this.info.made = together(this.info.made, now);
   }
 
+  /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone. */
+  private keepLoose(known?: Pick<SessionInfo, 'loose' | 'ran'>) {
+    const ended = Boolean(this.info.spike?.end);
+    if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false }; delete this.info.loose; delete this.info.ran; }
+    this.triedOut = ended;
+    for (const k of ['loose', 'ran'] as const) {
+      if (known) this.t = { ...this.t, [k]: Boolean(known[k] || (this.t[k] && !ended)) };
+      if (this.t[k]) this.info[k] = true; else if (this.t[k] === false) delete this.info[k];
+    }
+  }
+  /** The idea it tried has ended. */
+  private triedOut = false;
+
   private touch() {
+    if (this.left) return;
     // Before the timeline is read back it knows no stages; after a run of the checks an empty list means they are not green anymore.
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
     if (this.t.landed) this.info.landed = this.t.landed;
-    if (this.t.loose) this.info.loose = true; else if (this.t.items.length) delete this.info.loose;
+    this.keepLoose();
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }
     this.info.updated = this.now();
     this.tools.changed(this);

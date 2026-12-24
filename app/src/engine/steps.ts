@@ -58,6 +58,17 @@ const bare = (command: string) => command.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, 
 /** Where a command can start: at the front, after ; & | ( { or a new line, or after a word like "then"; settings like A=1 may come first. */
 const START = String.raw`(?:^|[;&|({!\n]|\b(?:then|do|else|time|sudo|command|exec|env)\s)\s*(?:\w+=\S*\s+)*`;
 
+const LOOKS = /^\s*(?:(?:cd|ls|pwd|cat|head|tail|wc|grep|rg|echo|which|git\s+(?:log|show|diff|status|blame|ls-files|rev-parse|grep|push|fetch)|npm\s+(?:test|run\s+(?:test|lint|typecheck|gate)))(?=\s|$)|sed\s+-n\s(?!.*\s-i)|find\s(?!.*-(?:delete|exec|ok|fprint|fls)))/;
+const SAVES = /^\s*git\s+(?:add|commit)(?=\s|$)|^\s*cairvio\s+session\s/;
+const parts = (command: string) => {
+  const plain = bare(command).replace(/\s*2>(?:&1|\/dev\/null)/g, '');
+  return /[>`]|\$\(|--output/.test(plain) || /\$\(|`/.test(command) ? null : plain.split(/&&|\|\||[;|&\n]/).filter((p) => p.trim());
+};
+/** Whether a command only looks, or sends or checks what is there. Anything else can have changed files, also when it says nothing about that. */
+export const onlyLooks = (command: string) => parts(command)?.every((p) => LOOKS.test(p)) ?? false;
+/** Whether a command does nothing but save what is there in git, so nothing it changed itself can be left. */
+export const onlySaves = (command: string) => parts(command)?.every((p) => LOOKS.test(p) || SAVES.test(p)) ?? false;
+
 /** Whether a git command itself ran, not a command that only mentions its name. */
 const ran = (command: string, git: 'push' | 'commit') => new RegExp(String.raw`${START}git(?:\s+(?:-[cC]\s+\S+|--?\S+))*\s+${git}(?![\w-])`).test(command);
 

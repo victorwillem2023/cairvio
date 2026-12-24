@@ -197,7 +197,7 @@ const api: Api = {
   },
   sessions: () => ipcRenderer.invoke('sessions'),
   open: (id) => ipcRenderer.invoke('open', id),
-  left: (id) => ipcRenderer.invoke('left', id), shut: (id) => ipcRenderer.invoke('shut', id), unshut: (id) => ipcRenderer.invoke('unshut', id),
+  left: (id) => ipcRenderer.invoke('left', id), shut: (id, sure) => ipcRenderer.invoke('shut', id, sure), unshut: (id) => ipcRenderer.invoke('unshut', id),
   scripts: {
     list: (project) => ipcRenderer.invoke('scripts', project),
     run: (project, id, typed, sure) => ipcRenderer.invoke('script-run', project, id, typed, sure),

@@ -47,7 +47,7 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
-import { finished, LEAVES } from '../engine/shut';
+import { allCommitted, asksFirst, asksGit, finished, LEAVES } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
@@ -293,7 +293,7 @@ const tools: Tools = {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
     clash: clashing,
     // its earlier conversation is read back first: once new words are in, it can't be put above them anymore
-    tell: (id, words) => { const s = sessionOf(id); void s.load().then(() => s.say(words)); },
+    tell: (id, words) => { void (async () => { await shutting.get(id); const s = sessionOf(id); unshut(id); await s.load(); s.say(words); })().catch(() => undefined); },
   },
   weigh: async (project, c) => weighed(project, c, await folderOf(project, c.topic).catch(() => null), askCairvio),
   pace: async (project, c, due, on) => { const folder = await folderOf(project, c.topic); return folder ? paceOf(folder, due, askCairvio, on) : null; },
@@ -1109,19 +1109,29 @@ handle('sessions', () => store.sessions);
 handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
 handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
 handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });
-handle('shut', (id: string) => shutNow(id));
+handle('shut', (id: string, sure?: boolean) => {
+  const info = store.sessions.find((s) => s.id === id);
+  if (info && sure !== true && asksFirst(info, Boolean(open.get(id)?.busy))) return false;
+  void shutNow(id, true).catch(() => undefined);
+  return true;
+});
 /** The sessions that are being closed. Opening one waits for that, so two programs never write in one talk. */
 const shutting = new Map<string, Promise<void>>();
+/** The folder each closed one worked in: its talk, that says so, is only read back when it opens. */
+const topics = new Map<string, string>();
 /** Out of the list. Its agent and its app stop; its talk, its folder and its work stay as they are. */
-function shutNow(id: string) {
-  const now = shutting.get(id) ?? shutIt(id).finally(() => shutting.delete(id));
+function shutNow(id: string, pressed = false) {
+  const now = shutting.get(id) ?? shutIt(id, pressed).finally(() => shutting.delete(id));
   shutting.set(id, now);
   return now;
 }
-async function shutIt(id: string) {
+async function shutIt(id: string, pressed: boolean) {
   const s = open.get(id), info = store.sessions.find((x) => x.id === id);
   if (!info) return;
   info.closed = Date.now();
+  // it leaves the list right away; its agent can need a moment
+  sendNews();
+  if (s?.topic) topics.set(id, s.topic);
   // practice keeps its talks only here
   if (demo) { if (s?.busy) await s.stop(); s?.close(); if (info.state === 'working') info.state = 'quiet'; }
   else if (s || info.wakeAt || info.state === 'working') {
@@ -1136,8 +1146,8 @@ async function shutIt(id: string) {
   seen.letGo(id);
   notices.get(id)?.close();
   notices.delete(id);
-  // its page closes a moment later, and Windows keeps that line in its list for two minutes, where it counts as someone using the app
-  if (!demo) for (const after of [2000, 180_000]) setTimeout(() => void served.end(id, (other) => !store.sessions.find((x) => x.id === other)?.closed).catch(() => undefined), after).unref();
+  // One that left by itself can still be open in the person's own browser, so that app waits for its hours. After a press its page closes a moment later, but its line to the app can stay for some seconds, and on Windows in the list for two minutes, where it counts as someone using the app
+  if (pressed && !demo) for (const after of [2000, 10_000, 180_000]) setTimeout(() => void served.end(id, (other) => !store.sessions.find((x) => x.id === other)?.closed).catch(() => undefined), after).unref();
   sendNews();
 }
 function unshut(id: string) {
@@ -1310,17 +1320,25 @@ const unwatched = new Unwatched();
 const waking = new Map<string, Promise<unknown>>();
 const leaves = new Unwatched(LEAVES);
 /** Finished sessions leave the list by themselves. */
-function letLeave() {
-  const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: id === shownNow || id === wanted || Boolean(open.get(id)?.busy) || Boolean(open.get(id)?.serving.length) }));
-  for (const id of leaves.look(runs, Date.now())) void shutNow(id).catch(() => undefined);
+async function letLeave() {
+  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.serving.length); };
+  const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: needed(id) }));
+  for (const id of leaves.look(runs, Date.now())) {
+    const s = sessionOf(id), { info } = s;
+    // its talk says what it did, also from before this was kept
+    await s.load();
+    const folder = await folderOfApp(s);
+    if (asksGit(info, folder !== info.project, Boolean(s.topic)) && !await allCommitted(folder)) continue;
+    if (finished(info) && !info.closed && !needed(id)) await shutNow(id);
+  }
 }
+/** The page can also show the app of a talk for the Studio, or for the whole project. */
+const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
 /** What still runs for a session that nothing happens in goes to sleep. Practice has no real agents, and theirs remember nothing. */
 function letRest() {
   const now = Date.now();
   if (!demo) void restServed().catch(() => undefined);
   if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && !s.serving.length && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
-  // the page can also show the app of a talk for the Studio, or for the whole project
-  const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
   const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
   for (const id of unwatched.look(runs, now)) shop.rest(id);
 }
@@ -1328,7 +1346,7 @@ function letRest() {
 const napping = new Set<string>();
 const shownAt = (port: number) => { const at = live?.at; return Boolean(at && Number(new URL(at).port) === port); };
 const served = new Served({
-  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
+  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
   needed: (id, port) => id === wanted || shownAt(port) || Boolean(open.get(id)?.busy),
   connected, listens: portListens, gone: (id) => napping.add(id),
   rest: (project, topic) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic], 60); },
@@ -1723,7 +1741,7 @@ function run(): Promise<void> {
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
-    setInterval(letLeave, 60_000).unref();
+    setInterval(() => void letLeave().catch(() => undefined), 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
     void thrownAway.mend();

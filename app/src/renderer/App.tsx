@@ -180,8 +180,10 @@ export function App() {
   /** The session that is asked about before it closes, and the one that was closed last, for its Undo. */
   const [stopping, setStopping] = useState<string | null>(null);
   const [shut, setShut] = useState<string | null>(null);
-  const close = (id: string) => { setStopping(null); setOpenId((now) => (now === id ? null : now)); setShut(id); void cairvio.shut(id); };
-  const askClose = (id: string) => { const s = sessions.find((x) => x.id === id); if (s?.state === 'working' || s?.state === 'waiting') setStopping(id); else close(id); };
+  const close = async (id: string, sure = false) => {
+    if (!await cairvio.shut(id, sure)) { setStopping(id); return; }
+    setStopping(null); setOpenId((now) => (now === id ? null : now)); setShut(id);
+  };
   const asked = sessions.find((s) => s.id === stopping), gone = sessions.find((s) => s.id === shut && s.closed);
 
   const [ownWhy, setOwnWhy] = useState('');
@@ -237,18 +239,18 @@ export function App() {
         projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
-        onShut={askClose} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
+        onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}
       />
       {ownWhy && <p className="notice over" role="alert">{ownWhy}<button className="tool" aria-label="Close" onClick={() => setOwnWhy('')}><Icon name="close" size={14} /></button></p>}
       {bins}
-      {asked && <StopFirst s={asked} onYes={() => close(asked.id)} onClose={() => setStopping(null)} />}
+      {asked && <StopFirst s={asked} onYes={() => void close(asked.id, true)} onClose={() => setStopping(null)} />}
       {gone && !asking && !thrown && <Closed key={gone.id} s={gone} onBack={() => { setShut(null); void cairvio.unshut(gone.id); }} onClose={() => setShut(null)} />}
       {asking === 'throw' && project.path && <ThrowAway project={named(project)} onDone={threw} onClose={() => setAsking(null)} />}
       {opening && <Opening onOpen={addProject} onClose={() => setOpening(false)} />}
       {finding && <Find project={project} projects={projects.map(named)} linked={family} sessions={sessions} onClose={() => setFinding(false)} onSession={show} onPlace={visitPlace} onProject={go} onPage={(p) => { visitPlace('docs'); setPage(p); }} />}
       <div className={says ? 'place' : 'place bare'}>
       <Boundary at={`${openId} ${unmade} ${project.path} ${place} ${visit}`} onBack={() => visitPlace('board')}>
-        {openId ? (view && <Session key={view.id} view={view} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} onShut={() => askClose(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} />)
+        {openId ? (view && <Session key={view.id} view={view} appOpen={withApp === view.id} sessions={sessions} linked={family} onSession={show} onShut={() => void close(view.id)} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); setDrawnIn(view.id); }} onStudio={(k) => { visitPlace('studio'); setKind(k); }} onChecks={() => { visitPlace('settings'); setSettingsAt('checks'); }} />)
           : unmade && !begun ? <Begin onBegun={setUnmade} />
           : start && (open ? unmade || place === 'start' : place === 'start') ? <Start key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} onBack={drawnIn && sessions.some((s) => s.id === drawnIn) ? () => { setWithApp(drawnIn); show(drawnIn); } : undefined} />

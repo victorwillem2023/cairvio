@@ -28,7 +28,7 @@ Here someone pointed at a dinner and asked for a label on the quick ones.
 | Button | What it does |
 | --- | --- |
 | Point | Click a part of your app and say what should change. |
-| Draw | Circle something, or write on top of your app. |
+| Draw | Circle something, or write on top of your app. Hold Space to turn it, and draw on the next view too. |
 | Browser, Phone | Show your app in that size. |
 | On your phone | Opens your app on your own phone, on the same Wi-Fi. |
 | Plus | Adds a picture or a file. |

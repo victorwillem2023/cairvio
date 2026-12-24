@@ -638,7 +638,7 @@ export type ScanInto = { session: string } | { project: string }
 /** Where the window leaves room for the app, in its own pixels. */
 export interface Place { x: number; y: number; width: number; height: number; phone: boolean }
 
-export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
+export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** They move the app between two drawings. */ turning?: boolean; /** Earlier views with lines that go along. */ views?: number; /** Its size changed under the lines. */ moved?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** How the real program stands that this session's work is open in. `ready`: the bar can be used; `unsaved`: something in it isn't in the files yet. */
 export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true; /** Why it isn't open after all. */ why?: string }
 /** `runs`: what in this game runs by itself as soon as Godot opens it, for the person to say yes to first. */
@@ -1623,7 +1623,7 @@ export interface Api {
     point(): Promise<Pointed | null>;
     /** The person draws on top of the app; what they drew goes with their words. */
     draw(): Promise<Pointed | null>;
-    drawn(how: 'done' | 'undo' | 'stop'): Promise<void>;
+    drawn(how: 'done' | 'undo' | 'stop' | 'turn'): Promise<void>;
     faults(): Promise<Pointed | null>;
     /** What the app says about itself now. Null when it says nothing. */
     inside(): Promise<Inside | null>;

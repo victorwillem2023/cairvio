@@ -76,6 +76,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   the window. It is a page of its own that can't reach the program, and only addresses on this computer open in it.
   Drag the line between the two to make either one wider; a double click puts it back.
 - **Show what isn't right in your app.** "Point" lets you click it, and "Draw" lets you circle it or write on top of your live app (`src/main/pick.ts`, `src/main/sketch.ts`). A picture of it and what lies there go along with your words.
+  Hold the space bar, or press "Turn", to move the app between two drawings: each view goes along with its own lines, and the app keeps its size and its place meanwhile.
   "Open in the Studio", in the bar while you draw, takes a copy of the screen there to change it yourself.
 - **A talk beside your app has its own folder.** `src/engine/workshop.ts` makes it (Cairvio does, where it is on) and runs the app there, so your own folder stays as it is. The talk
   lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own, see “Your agent can use your app”.

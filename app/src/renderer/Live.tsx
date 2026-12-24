@@ -91,11 +91,20 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   const letPlay = () => { toSide({ is: 'tester' }); void game.play(); };
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
+  const marking = missed || Boolean(live?.pointing || live?.drawing);
+  const head = useRef<HTMLElement>(null), high = useRef<number | undefined>(undefined);
+  // what stands in the header meanwhile makes it no higher: many apps put their view back when they get another size
+  if (!marking) high.current = undefined; else high.current ??= head.current?.offsetHeight;
+
   return (
     <section className={away ? 'live stepped' : 'live'} aria-label="Your app">
-      <header>
+      <header ref={head} className={marking ? 'marking' : ''} style={{ height: high.current }}>
         {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
+        {/* in the header and not under it, where a line that comes in would make the app smaller */}
+        {missed ? <><span className="grow">This screen could not be copied.</span><button className="button small" onClick={() => setMissed(false)}>OK</button></>
+          : live?.pointing ? <><span className="grow">Click what you mean in your app. Esc stops.</span><button className="button small" onClick={() => void cairvio.app.point()}>Cancel</button></>
+          : live?.drawing ? <DrawBar app={live} onStudio={() => void toStudio()} /> : <>
         <button className="tool" disabled={!live?.canBack} onClick={() => cairvio.app.back()} aria-label="Back"><Icon name="back" /></button>
         <button className="tool" disabled={!live} onClick={() => { if (game.back) game.on(); cairvio.app.reload(); }} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
         <span className="name dim">{path}</span>
@@ -108,25 +117,15 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
         <button className={`button small ${onPhone || side?.is === 'apk' ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone) || side?.is === 'apk'} title="Open your app on your own phone" onClick={() => (onPhone || side?.is === 'apk' ? toSide(null) : void goPhone())}><Icon name="phone" size={14} />On your phone</button>
         <button className={`button small ${side?.is === 'share' ? 'on' : ''}`} aria-pressed={side?.is === 'share'} title="Put your app on claude.ai, as a page you can share" onClick={() => toSide(side?.is === 'share' ? null : { is: 'share' })}><Icon name="web" size={14} />Share</button>
         <button className={`button small ${side?.is === 'style' ? 'on' : ''}`} disabled={!live} aria-pressed={side?.is === 'style'} title="Try a style on your app, or blend two" onClick={() => toSide(side?.is === 'style' ? null : { is: 'style' })}><Icon name="fill" size={14} />Try a look</button>
-        <button className={`button small ${live?.pointing ? 'on' : ''}`} disabled={!live || live.drawing || (live.loading && !live.pointing)} aria-pressed={live?.pointing ?? false} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
-<button className={`button small ${live?.drawing ? 'on' : ''}`} disabled={!live || live.pointing || drawing || (live.loading && !live.drawing)} aria-pressed={live?.drawing ?? false} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(live?.drawing ? cairvio.app.drawn('done').then(() => null) : cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
+        <button className="button small" disabled={!live || live.loading} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
+        <button className="button small" disabled={!live || drawing || live.loading} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
+        </>}
       </header>
       {own && <Make session={session} busy={busy} />}
       {engine && (
         <div className="hint drawbar">
           <span className="grow">Your game is made in {engine.need}, and that isn’t on this computer yet. It is free, about 90 MB.</span>
           <GetNeed {...engine} onHere={() => { setEngine(null); cairvio.app.reload(); }} />
-        </div>
-      )}
-      {missed && <p className="hint">This screen could not be copied.</p>}
-      {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
-      {live?.drawing && (
-        <div className="hint drawbar">
-          <span className="grow">Draw on your app: a circle, an arrow, a word.</span>
-          <button className="button small quiet" title="Take this screen into the Studio and change it there yourself" onClick={() => void toStudio()}><Icon name="studio" size={14} />Open in the Studio</button>
-          <button className="button small" onClick={() => void cairvio.app.drawn('undo')}>Undo</button>
-          <button className="button small" onClick={() => void cairvio.app.drawn('stop')}>Cancel</button>
-          <button className="button small main" onClick={() => void cairvio.app.drawn('done')}>Done</button>
         </div>
       )}
       <div className="beside">
@@ -156,6 +155,28 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
       </div>
       {live && game.is && <GameBar game={game} side={side?.is ?? null} onSide={(is) => toSide(side?.is === is ? null : { is })} onPlay={letPlay} onSay={onSay} />}
     </section>
+  );
+}
+
+/** The buttons of a drawing. The app keeps its place under it, and turns only when the person wants that. */
+function DrawBar({ app, onStudio }: { app: AppState; onStudio: () => void }) {
+  const { turning = false, views = 0, moved = false } = app;
+  const turn = (to: boolean) => { if (to !== turning) void cairvio.app.drawn('turn'); };
+  return (
+    <>
+      <span className={moved ? 'grow amber' : 'grow'} role="status">
+        {moved ? 'The size changed, so check your lines.' : turning ? 'Turn or move your app, then draw again.' : views ? 'Draw on this view too.' : 'Draw on your app. Hold Space to turn it.'}
+      </span>
+      {views > 0 && <span className="views" title="Each view goes along with the lines you drew on it. Undo takes the last one away.">{views === 1 ? '1 view kept' : `${views} views kept`}</span>}
+      <div className="switch" role="group" aria-label="What the mouse does">
+        <button aria-pressed={!turning} onClick={() => turn(false)}>Draw</button>
+        <button aria-pressed={turning} title="Move your app, or hold Space while you draw" onClick={() => turn(true)}>Turn</button>
+      </div>
+      <button className="tool" aria-label="Open in the Studio" title="Take this screen into the Studio and change it there yourself" onClick={onStudio}><Icon name="studio" /></button>
+      <button className="button small" onClick={() => void cairvio.app.drawn('undo')}>Undo</button>
+      <button className="button small" onClick={() => void cairvio.app.drawn('stop')}>Cancel</button>
+      <button className="button small main" onClick={() => void cairvio.app.drawn('done')}>Done</button>
+    </>
   );
 }
 

@@ -575,6 +575,9 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 @container live (max-width: 690px) { .live > header .switch { display: none; } }
 @container live (max-width: 540px) { .live > header { gap: 3px; } .live > header .tool { width: 30px; } .live > header .button.small { padding: 0 7px; } }
 @container live (max-width: 440px) { .live > header { gap: 1px; } .live > header .tool { width: 28px; } .live > header .button.small, .live > header .button.small.amber { padding: 0 5px; font-size: 0; gap: 0; } }
+.live > header.marking { background: #142033; color: #b8d3ff; } .live > header.marking > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .live > header.marking > .grow.amber { color: var(--amber); } .live > header.marking .views { flex: none; white-space: nowrap; }
+.live > header.marking .switch { display: flex; } .live > header.marking .button.small { font-size: 12px; }
+@container live (max-width: 540px) { .live > header.marking:has(.switch) > .grow:not(.amber) { visibility: hidden; } .live > header.marking .views { display: none; } }
 .beside { flex: 1; min-height: 0; display: flex; } .beside > .room { min-width: 0; }
 .inside { flex: 0 0 250px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--side); animation: come 160ms ease-out; } .goings { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: grid; align-content: start; gap: 16px; }
 .inside h2 { margin-bottom: 7px; font-size: 12px; font-weight: 500; color: var(--dim); } .flips { display: grid; gap: 2px; } .flips button { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; text-align: left; } .flips button:hover { background: var(--hover); }

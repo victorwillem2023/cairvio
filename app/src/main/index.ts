@@ -1828,10 +1828,13 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   }
   if (at && still()) {
     if (page && at !== page && (found.other || found.unknown)) at = pageOn(at, page);
+    const kept = live!.shows(at, join(notes, id)) && openedIn === folder && await live!.page!.takesIn();
+    if (!still()) return { ok: false, start: false };
     surely = sure;
     phone.follow(at);
     openedIn = folder;
-    void live!.open(at, project, join(notes, id));
+    // a page that takes in changes by itself is up to date: a model that was turned, or a form that was half filled in, stays as it is
+    if (!kept || !live!.shows(at, join(notes, id))) void live!.open(at, project, join(notes, id));
     beside.opened(id);
     void untilGone(id);
     // the app of the project itself stays: nothing has to let go of that folder
@@ -2067,7 +2070,7 @@ const thenOpen = (p: PointedAt | null | undefined) => {
 };
 handle('app-point', async () => thenOpen(await live?.point()));
 handle('app-draw', async () => thenOpen(await live?.draw()));
-handle('app-drawn', (how: 'done' | 'undo' | 'stop') => live?.drawn(how));
+handle('app-drawn', (how: 'done' | 'undo' | 'stop' | 'turn') => live?.drawn(how));
 handle('app-faults', async () => forWindow(await live?.faults()));
 handle('app-inside', () => live?.inside() ?? null);
 handle('app-press', (nth: number, id: string) => live?.press(nth, id) ?? null);

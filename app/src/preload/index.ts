@@ -395,6 +395,7 @@ const api: Api = {
   onView: on('view'),
   onLiveText: on('live-text'),
   onSessions: on('sessions'),
+  turns: { now: () => ipcRenderer.invoke('turns'), go: (id) => ipcRenderer.invoke('turn-go', id), onChange: on('turns') },
   onShow: on('show'),
 };
 contextBridge.exposeInMainWorld('cairvio', api);

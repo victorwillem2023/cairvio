@@ -513,3 +513,10 @@ export async function session(context, project, topic) {
   } catch { /* best-effort */ }
   console.log('Session ' + topic + ' is ready.\n  folder: ' + dir);
 }
+
+/** `cairvio turn`: always this runtime's own, because the queue belongs to the computer and not to a project's version. */
+export async function runTurn(args) {
+  const file = fileURLToPath(new URL('../payload/workflow/tools/turn.mjs', import.meta.url));
+  process.argv.splice(1, Infinity, file, ...args);
+  await import(pathToFileURL(file).href);
+}

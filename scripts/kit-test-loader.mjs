@@ -6,6 +6,8 @@ import { registerHooks } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// the gates that tests run don't take turns with the person's own work
+process.env.CAIRVIO_TURN ??= 'none';
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const selfFlag = `--import=${pathToFileURL(fileURLToPath(import.meta.url)).href}`;
 if (!(process.env.NODE_OPTIONS ?? '').includes(selfFlag)) {

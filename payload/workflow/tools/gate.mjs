@@ -31,7 +31,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { buildGraph, affectedTests, keepsTypeBraces, projectAliases } from './lib/graph.mjs';
-import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines, withLock } from './lib/testrun.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
+import { bare } from './lib/docblocks.mjs'; import { flakyNow, recordPaths, runTests, testTimeLines } from './lib/testrun.mjs'; import { inTurn } from './lib/turns.mjs'; import { addedLineNumbers, fixedWaits } from './lib/waits.mjs';
 import { findViolations, newViolations, violationLine } from './lib/boundaries.mjs';
 import { mapProblems, moduleLine, moduleViolations, ownsRatchets, shapeLine, shapeProblems, staleNotes } from './lib/modules.mjs';
 import { byKind, isPlumbing, plumbingIn, limitOf, namedTextFiles, lineCount, oversize, sizeSetup, switchToWork, sizeVerdict, takeAllowance, updateSizes, sizeNote, workLineCount } from './lib/size.mjs';
@@ -495,6 +495,8 @@ if (flag('--list')) {
 
 let suiteSeconds = 0; // the project's own suite, the kit's tests left out (lib/testrun.mjs)
 let suiteCrowded = 0; // other gates that ran tests at the same time: then the time is not the suite's own
+/** What uses the whole processor waits for the other heavy work on this computer, five minutes at most (lib/turns.mjs). */
+const heavy = (what, fn) => (process.env.CI ? fn() : inTurn({ lanes: ['work'], what, waitMs: 300_000 }, fn));
 const testPaths = recordPaths(gitOk); // what passed here, the flaky list, the gates running tests now (lib/testrun.mjs)
 const tail = (text) => text.trim().split('\n').slice(-config.failTailLines).join('\n');
 function run(cmd, cwd, env) {
@@ -733,12 +735,12 @@ const steps = [
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
     if (!wholeSuite && !process.env.CI && forTests.every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : 'nothing changed' };
-    return process.env.CI || !testPaths.heavy ? run(config.commands.typecheck) : withLock(testPaths.heavy, () => run(config.commands.typecheck), { waitMs: 300_000, staleMs: 600_000, pollMs: 200 });
+    return heavy('Type check', () => run(config.commands.typecheck));
   }],
   ['tests', () => {
     if (plan.mode === 'none') return { ok: true, note: plan.note };
     const exec = () => runTests({ config, plan, graph, changed, levels, isTest, run, readIf, paths: testPaths, fresh: !!standalone || flag('--fresh') });
-    const { r, seconds, crowded } = process.env.CI || !testPaths.heavy ? exec() : withLock(testPaths.heavy, exec, { waitMs: 300_000, staleMs: 600_000, pollMs: 200 });
+    const { r, seconds, crowded } = heavy('Tests', exec);
     if (seconds) { suiteSeconds = seconds; suiteCrowded = crowded; }
     if (r.ok && !wholeSuite && config.testPicking === false && standalone?.testPickingReason) {
       r.note = `${r.note ? r.note + '; ' : ''}${standalone.testPickingReason}`;

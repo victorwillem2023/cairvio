@@ -20,6 +20,8 @@ Call `check_project`. When it finds no Godot: it is free, about 70 MB. On Window
 ## Look at it while you build
 `play.mjs` stands beside this file, and stays there. It plays the game without the person and keeps nothing it saves.
 
+Agents share this computer, so put `cairvio turn --for "Playing <game>" --screen --` before each `play.mjs` command (without `--screen` for `runs`): it waits until no one else needs the screen.
+
 `node <folder>/play.mjs look <game> Right:2 Right+Space:0.5 go:300 by:careful:3` gives a picture and the numbers of the game after each step. Keys have Godot's names, or are actions of the game; `wait:1`, `click:0.5,0.4` (from the left and the top) and `turn:engine=1.2` work too. Do this after each change that can be seen, at more than one spot, read the pictures, and repair what you see before you show anything. Add `--web` when the game is meant for the browser or is shown beside the talk: light and shadow can differ there.
 
 `node <folder>/play.mjs runs <game> --by careful,bold --turn engine=0.8,1,1.2 --times 5` plays whole games without a picture, many in seconds, and says how each way ended. Use it to tune how hard a game is, before and after. A player that always holds one key shouldn't win, and a careful one shouldn't always lose. It says nothing about fun.

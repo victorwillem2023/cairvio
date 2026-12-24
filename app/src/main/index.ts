@@ -55,6 +55,8 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
+import { handleTurns } from './turns';
+import { practiceTurns } from '../engine/practice-turns';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { FIX_SMALL, second, type SecondLook } from '../engine/second';
@@ -615,6 +617,7 @@ function handle<A extends unknown[], R>(name: string, run: (...args: A) => R) {
 }
 
 handle('projects', () => store.projects);
+const turns = handleTurns(handle, { projects: () => store.projects, tell: (all) => win?.webContents.send('turns', all) });
 const thrownAway = handleBin(handle, {
   store: () => store, known, mayChange, tell: (all) => win?.webContents.send('bin', all),
   made: (project) => { const s = starts.list().find((x) => x.path === project); return s && (s.name || basename(project)); },
@@ -2090,6 +2093,8 @@ function run(): Promise<void> {
     serveDrawings({ pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
+    if (demo) practiceTurns();
+    turns.watch();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
     setInterval(() => void letLeave().catch(() => undefined), 60_000).unref();

@@ -1628,6 +1628,16 @@ export interface Api {
   /** The text that is being written, and nothing else of the session. */
   onLiveText(cb: (now: { id: string; live: string }) => void): () => void;
   onSessions(cb: (list: SessionInfo[]) => void): () => void;
+  /** The queue for this computer, over all projects. */
+  turns: {
+    now(): Promise<TurnNow[]>;
+    /** Lets work that waits until the person is away start now. */
+    go(id: string): Promise<void>;
+    onChange(cb: (all: TurnNow[]) => void): () => void;
+  };
   /** The person clicked a notice on their desktop. */
   onShow(cb: (id: string) => void): () => void;
 }
+
+/** Work that has this computer, or waits for it. `you`: it waits until the person is away. `since`: when it started that. `screen`: it opens windows or uses the graphics card. */
+export interface TurnNow { id: string; what: string; where: string; screen: boolean; since: number; state: 'busy' | 'waits' | 'you' }

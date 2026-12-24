@@ -82,6 +82,10 @@ async function main(rawArgs) {
     const context = createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     return (await import('../src/parts.mjs')).runPartsCli(rest, context);
   }
+  if (verb === 'turn') {
+    // the queue belongs to the computer too, and also works in a folder without git
+    return (await import('../src/runtime.mjs')).runTurn(rest);
+  }
   if (verb === 'code' && rest[0] === '--services') return (await import('../src/places.mjs')).sayServices();
   if (verb === 'code') {
     const context = createContext(start, { allowOutsideGit: false, allowUninitialized: false });

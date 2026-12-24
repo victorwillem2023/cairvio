@@ -9,6 +9,8 @@ export const COMMANDS = new Map([
   ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --services', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
 
+  ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],
+
   // Active standalone commands
   ['status', { summary: 'Show project and worktree status', usage: 'status [--commands]', status: 'ready' }],
   ['doctor', { summary: 'Verify project config, pin, levels and hooks', usage: 'doctor', status: 'ready' }],

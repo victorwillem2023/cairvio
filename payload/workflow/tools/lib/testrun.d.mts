@@ -1,5 +1,5 @@
-type Paths = { passed: string; flaky: string; cards: string; gates: string; heavy?: string };
-export function recordPaths(gitOk: (...args: string[]) => string | null): Paths & { heavy: string };
+type Paths = { passed: string; flaky: string; cards: string; gates: string };
+export function recordPaths(gitOk: (...args: string[]) => string | null): Paths;
 export function flakyNow(paths: Paths): string[];
 export function runTests(ctx: {
   config: Record<string, any>; plan: { mode: string; files: string[]; note: string; whole?: boolean };

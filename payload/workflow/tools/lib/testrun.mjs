@@ -20,7 +20,7 @@ const slug = (f) => f.replace(/[^\w.-]+/g, '-');
 export function recordPaths(gitOk) {
   const own = gitOk('rev-parse', '--git-dir') ?? '.git';
   const common = gitOk('rev-parse', '--git-common-dir') ?? own;
-  return { passed: join(own, 'workflow-tests-passed.json'), flaky: join(common, 'workflow-flaky.json'), cards: join(common, 'workflow-flaky'), gates: join(common, 'workflow-gates'), heavy: join(common, 'workflow-heavy.lock') };
+  return { passed: join(own, 'workflow-tests-passed.json'), flaky: join(common, 'workflow-flaky.json'), cards: join(common, 'workflow-flaky'), gates: join(common, 'workflow-gates') };
 }
 
 /** The flaky list's lines (a deleted test is left out), each naming the card text with what failed. */
@@ -55,7 +55,7 @@ const pidAlive = (pid) => {
 
 /**
  * Runs `fn` while holding `lock` (a folder: making one is atomic), so two gates finishing at once do not collide on a shared
- * file or thrash CPU running heavy builds/tests simultaneously. Records the holder's PID so a crashed gate's lock is cleared
+ * file. Records the holder's PID so a crashed gate's lock is cleared
  * immediately; otherwise clears after `staleMs`. Never blocks forever: past `waitMs` it proceeds.
  */
 export function withLock(lock, fn, { waitMs = 3_000, staleMs = 30_000, pollMs = 50 } = {}) {

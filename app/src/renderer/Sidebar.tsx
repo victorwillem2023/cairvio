@@ -6,6 +6,7 @@ import logo from './brand/logo-small.svg';
 import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
 import { BEHIND } from './ProjectPage';
+import { Turns } from './Turns';
 import { inSight, waitElsewhere, waitWords } from './sight';
 
 const GROUPS: [title: string, states: SessionState[]][] = [
@@ -168,6 +169,7 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
           {shut.length > SHOWN && <button className="row" onClick={onFind}><Icon name="search" size={15} /><span className="name">Find an older one</span></button>}
         </details>
       )}
+      <Turns />
       <button className="row own" title="Change this program while it is open" onClick={onOwn}><Icon name="change" /><span className="name">Change Cairvio</span></button>
     </nav>
   );

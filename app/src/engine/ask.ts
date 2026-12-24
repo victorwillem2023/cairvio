@@ -127,8 +127,10 @@ const WAITS = /\b(?:before|until|without|instead|not|later|leave|after)\b/;
 const IT = String.raw`(?:it|this|that|them|everything|(?:this|the|these) (?:changes?|work|fix|repair))`;
 /** "commit this change to the ring": which part of the work it is, in one or two words. More words can be another place, another time or an exception. */
 const PART = String.raw`(?<=^commit )(?:this|that|the|these|those|your) (?:changes?|work|fix(?:es)?|repairs?) (?:to|in|on|of|for) (?:the|your|this) (?!(?:\S+ )?(?:main|github|origin|branch|fork|repo|repository|remote|folder|copy|line|dev|develop|staging|production|release|server|and|then|but|with|without|before|after|until|while|except|later|not)\b)[\w’'-]+(?: (?!now\b)[\w’'-]+)?`;
+/** "commit the coin game to this project": the whole of it, by its name. Any other word than game or app can be a part of the work. */
+const NAMED = String.raw`(?<=^commit )(?:the|this|your) (?:(?!(?:other|rest|first|second|half|part|old|or|and|but|not)\b)[\w’'-]+ )?(?:game|app|site|website) to (?:this|the|your) project(?:(?:’s|'s) history)?`;
 /** The act itself, and nothing around it: "commit to one colour" and "push the title down" are something else. */
-const SEND = new RegExp(String.raw`^(commit|push)(?: (?:${PART}|${IT}))?(?: now)?(,? and (?:then )?push(?: ${IT})?)?(?: (?:to|on) (?:local |the )?(?:main|github|origin|branch|main branch))?(?: now)?$`);
+const SEND = new RegExp(String.raw`^(commit|push)(?: (?:${PART}|${NAMED}|${IT}))?(?: now)?(,? and (?:then )?push(?: ${IT})?)?(?: (?:to|on) (?:local |the )?(?:main|github|origin|branch|main branch))?(?: now)?$`);
 const ASKED_FOR = /\b(?:a|your) (?:yes|go|ok|okay|approval)\b|\b(?:you|please|to) approve (?:this|that|it|the plan)\b|^approve (?:this|that|it|the plan)\b/;
 
 /** The words the agent asks for: say "done", or "push" to send it too. What stands on a button of the app, or goes in a terminal, is not for here. */

@@ -13,6 +13,8 @@ const PLACE: Record<string, string[]> = {
   CallExpression: ['arguments'], OptionalCallExpression: ['arguments'], NewExpression: ['arguments'], ArrowFunctionExpression: ['body'], ObjectProperty: ['value'], ArrayExpression: ['elements'], AssignmentPattern: ['right'],
   WhileStatement: ['test'], ForStatement: ['test'], TemplateLiteral: ['expressions'], JSXExpressionContainer: ['expression'], ClassProperty: ['value'],
 };
+/** A call that stands by itself, like saving something: nothing in its place means that it doesn't happen. */
+const CALLS = /^(?:Optional)?CallExpression$|^AwaitExpression$/;
 const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && typeof (v as Node).type === 'string' && typeof (v as Node).start === 'number';
 
 function read(code: string, file: string): Node | null {
@@ -68,7 +70,7 @@ function cutIn(code: string, { file, find, how, number }: Off): string | null {
       return;
     }
     if (n.start === from && n.end === to && !whole) whole = valueOf(n);
-    if (!whole || n.start !== whole.start || n.end !== whole.end || !up || names.has(up) || !PLACE[up.type]?.includes(as) || /Pattern$|^SpreadElement$|^ArgumentPlaceholder$|^JSXEmptyExpression$/.test(n.type)) return;
+    if (!whole || n.start !== whole.start || n.end !== whole.end || !up || names.has(up) || !(PLACE[up.type]?.includes(as) || (how === 'nothing' && up.type === 'ExpressionStatement' && CALLS.test(n.type))) || /Pattern$|^SpreadElement$|^ArgumentPlaceholder$|^JSXEmptyExpression$/.test(n.type)) return;
     if ((n.type === 'BooleanLiteral' && n.value === (how === 'always')) || (how === 'nothing' && n.type === 'Identifier' && n.name === 'undefined')) return;
     const text = code.slice(n.start, n.end);
     found.push({ at: [n.start, n.end], put: how === 'never' ? `(false && (${text}))` : how === 'always' ? `(true || (${text}))` : 'undefined' });

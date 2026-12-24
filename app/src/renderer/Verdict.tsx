@@ -30,7 +30,7 @@ export function VerdictCard({ verdict: { state, look: all, lines }, asked = 0, o
         <li key={l.id}><button className={l.tone} aria-expanded={opened === l.id} aria-label={`${LIGHTS[l.id][0]}: ${l.lines.map((x) => x.say).join('. ')}`} onClick={() => (onAsked && l.id === 'asked' ? onAsked() : setOpen(opened === l.id ? null : l.id))}><i>{l.tone === 'busy' ? <span className="spin" /> : <Icon name={LIGHTS[l.id][1]} size={18} />}</i>{LIGHTS[l.id][0]}</button></li>
       ))}</ul>
       {proof.map((l) => <div key={l.id} className="proof">{behind[l.id]}</div>)}
-      {told.length > 0 && <ul className="lines">{told.map((l) => <li key={l.id}><span className={l.tone === 'look' ? 'amber' : l.tone === 'good' ? 'green' : 'dim'}><Icon name={l.tone === 'good' ? 'ok' : 'alert'} size={15} /></span><span>{l.say}</span>{l.more && <span className="dim">{l.more}</span>}</li>)}</ul>}
+      {told.length > 0 && <ul className="lines">{told.map((l) => <li key={l.id}><span className={l.tone === 'look' ? 'amber' : l.tone === 'good' ? 'green' : 'dim'}><Icon name={l.tone === 'good' ? 'ok' : 'alert'} size={15} /></span><span>{l.say}{l.whys?.map((w) => <small key={w}>{w}.</small>)}</span>{l.more && <span className="dim">{l.more}</span>}</li>)}</ul>}
       {children}
     </li>
   );

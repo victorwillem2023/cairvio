@@ -740,7 +740,7 @@ export interface TryTest { name: string; page: string; steps: TryStep[]; /** The
  * What came of running an example on the old and the new code. `agreed`: the plan says so; `else`: the plan says something else; `also`: it
  * changed and should have stayed the same; `changed`: it changed, and nobody said to what, `asked` with the words that asked for it; `unknown`: Cairvio couldn't check it, which is never good news.
  */
-export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'changed' | 'unknown'; asked?: string; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
+export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'changed' | /** It wasn't there before, and nobody said what it should give. */ 'new' | 'unknown'; asked?: string; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
 /** What a person reads of a result. `count`: when it is a number of things small enough to draw. */
 export interface Outcome { say: string; count?: number }
 /** One real run of one function. `input`: what goes in, in plain words; `expect`: what has to come out, taken from `agreed`: the words of the plan or the person; `asked`: their words that ask for another result, without saying which. */
@@ -781,7 +781,7 @@ export interface Spike { question: string; card?: number; note?: SpikeNote; /** 
 export interface SpikeRow { topic: string; question: string; answer?: string; at: number; page?: string; session?: string; state: 'trying' | 'decide' | 'building' | 'built' | 'build' | 'change' | 'drop' | 'known' }
 
 /** `look`: needs the person's eye; `note`: good to know, and no reason to wait. */
-export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
+export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string; /** Why something couldn't be looked at, each reason once. */ whys?: string[] }
 /** Can the person say yes to this change? `look`: how many lines need their eye. */
 export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[]; /** The checks ran on older code. */ stale?: true }
 /** What the agent does now. `since`: when that began; `moved`: when something last came in. */

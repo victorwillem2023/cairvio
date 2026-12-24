@@ -55,7 +55,7 @@ const STAGE: Record<PromiseRow['stage'], [tone: string, say: string]> = {
 const TONE: Record<VerdictLine['tone'], string> = { good: 'good', look: 'look', note: 'open', busy: 'open' };
 const CHECK: Record<Check['state'], [tone: string, say: string]> = { ok: ['good', 'Passed'], failed: ['look', 'Failed'], advice: ['open', 'Advice'], off: ['open', 'Off'] };
 const RUN = { good: ['good', 'It worked'], bad: ['look', 'It went wrong'], stuck: ['open', 'Couldn’t be tried'] } as const;
-const RAN = { agreed: ['good', 'As agreed'], same: ['good', 'The same as before'], else: ['look', 'Not what was agreed'], also: ['look', 'Changed, and nobody asked for it'], changed: ['look', 'Changed, and the owner hasn’t judged it yet'], unknown: ['open', 'Couldn’t be checked'] } as const;
+const RAN = { agreed: ['good', 'As agreed'], same: ['good', 'The same as before'], else: ['look', 'Not what was agreed'], also: ['look', 'Changed, and nobody asked for it'], changed: ['look', 'Changed, and the owner hasn’t judged it yet'], new: ['open', 'New, with nothing to compare it with'], unknown: ['open', 'Couldn’t be checked'] } as const;
 
 const mark = ([tone, say]: readonly [string, string]) => `<b class="${tone}">${say}</b>`;
 const shown = (p: Shown) => (p.by === 'code' ? `Read in the code: ${safe(p.where)}` : p.by === 'test' ? `Test: “${safe(p.name)}”${p.guard ? `. ${safe(guardWords(p))}` : ''}` : p.by === 'film' ? `Tried in the app: ${safe(p.of.name)}` : `Ran it: ${safe(p.input)} gives ${safe(p.after)}`);

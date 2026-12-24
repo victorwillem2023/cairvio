@@ -174,8 +174,9 @@ export function outcome(e: Example, { before, after }: Pair): Ran {
   if (after.state === 'absent') return unknown('This part isn’t in the code under that name');
   if (after.state === 'threw' && before.state !== 'gave') return unknown(before.state === 'threw' ? 'Both versions stop on this input, so it may not fit' : 'It stops on this input, and there is no old version of it');
   if (before.state === 'absent') {
-    if (!e.expect || after.state !== 'gave') return unknown('It is new, and the plan doesn’t say what it should give');
+    if (after.state !== 'gave') return unknown('It is new, and it gave nothing to show');
     const now = read(e.look ? after.part : after.value, e.of);
+    if (!e.expect) return after.empty || after.vague ? unknown('It is new, and what it gives can’t be shown here') : { is: 'new', before: { say: 'Not there yet' }, after: now, why: 'The plan doesn’t say what this should give' };
     return { is: equal(e.look ? after.part : after.value, e.expect.value) ? 'agreed' : 'else', before: { say: 'Not there yet' }, after: now };
   }
   const stops: Outcome = { say: 'It stops with an error' };
@@ -246,6 +247,9 @@ export function ranLine(list: Example[]): VerdictLine | null {
   if (left.length) return { id: 'ran', tone: 'look', say: 'Something changed. See if that is what you want', ...more };
   if (no) return { id: 'ran', tone: 'note', say: no === list.length ? 'No example could be checked' : 'Not every example could be checked', ...(no === list.length ? {} : more) };
   if (list.some((e) => e.ran?.is === 'agreed' && e.ran.why)) return { id: 'ran', tone: 'note', say: 'More changed than you agreed' };
+  const fresh = n('new');
+  if (fresh === list.length) return { id: 'ran', tone: 'note', say: 'The examples are all new, so there is nothing to compare them with' };
+  if (fresh) return { id: 'ran', tone: 'good', say: n('agreed') ? 'What you agreed on comes out' : 'What was there still gives the same', more: `${fresh} of ${list.length} ${fresh === 1 ? 'is' : 'are'} new, with nothing to compare` };
   return { id: 'ran', tone: 'good', say: 'Every example gives what it should', more: `${list.length} ${list.length === 1 ? 'example' : 'examples'} run on the old and the new code` };
 }
 export function withRan(v: Verdict, now: Examples | 'busy' | undefined): Verdict {

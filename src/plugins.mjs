@@ -12,7 +12,7 @@ import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from 
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
-/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>] } } }. */
+/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>], addedIn: [<folder>] } } }. */
 const recordOf = home => join(home, 'plugins.json');
 
 function readRecord(home) {
@@ -64,9 +64,14 @@ const names = home => { try { return readdirSync(folderOf(home), { withFileTypes
 
 /** `state`: "on", "changed" (it was on, and its files are not what the owner said yes to any more), or "off". */
 function stateOf(said, print, at) {
-  const wanted = Boolean(said?.yes) && (said.everywhere || Boolean(at && said.projects?.includes(at)));
-  return !wanted ? 'off' : said.yes === print ? 'on' : 'changed';
+  return !wantedAt(said, at) ? 'off' : said.yes === print ? 'on' : 'changed';
 }
+
+/** The owner said yes to it for this place, whatever its files are now. */
+const wantedAt = (said, at) => Boolean(said?.yes) && (said.everywhere || Boolean(at && said.projects?.includes(at)));
+
+/** `here`: it is used in this project, or was added from it and waits for a yes. `elsewhere`: in how many other projects it is on. */
+const placeOf = (said, print, at) => ({ here: !at || wantedAt(said, at) || Boolean(said?.addedIn?.includes(at)), elsewhere: said?.yes && said.yes === print && !said.everywhere ? (said.projects ?? []).filter(p => p !== at && existsSync(p)).length : 0 });
 
 /** One added plugin with its state in this project. `project`: whether it can be switched on for one. One that can't be read any more is off, and says why. */
 function look(name, context, record = readRecord(context.home), at = projectOf(context)) {
@@ -75,9 +80,9 @@ function look(name, context, record = readRecord(context.home), at = projectOf(c
     tidy(dir);
     const p = readPlugin(dir);
     if (p.name !== name) throw Error(`plugin.json names another plugin, ${p.name}.`);
-    return { ...p, dir, from: said?.from ?? null, state: stateOf(said, p.print, at), everywhere: Boolean(said?.everywhere), project: at !== null, reach: reach(p) };
+    return { ...p, dir, from: said?.from ?? null, state: stateOf(said, p.print, at), ...placeOf(said, p.print, at), everywhere: Boolean(said?.everywhere), project: at !== null, reach: reach(p) };
   } catch (e) {
-    return { name, dir, from: said?.from ?? null, state: 'off', why: e.message, everywhere: false, project: at !== null, version: '', description: '', license: '', skills: [], tools: [], parts: [], unused: [], problems: [], starts: [], print: '', reach: [] };
+    return { name, dir, from: said?.from ?? null, state: 'off', ...placeOf(said, '', at), why: e.message, everywhere: false, project: at !== null, version: '', description: '', license: '', skills: [], tools: [], parts: [], unused: [], problems: [], starts: [], print: '', reach: [] };
   }
 }
 
@@ -128,7 +133,12 @@ export function addPlugin(folder, context, { free = false } = {}) {
   const back = relative(realpathSync.native(store), from);
   if (!back.startsWith('..') && !isAbsolute(back)) throw Error('That is the copy Cairvio keeps already. Give the folder it was made from.');
   const was = existsSync(to) ? look(p.name, context) : null;
-  if (was?.print === p.print) return was;
+  const at = projectOf(context), addedIn = r => (at ? { addedIn: [...new Set([...(r?.addedIn ?? []), at])] } : {});
+  if (was?.print === p.print) {
+    if (was.here || !at) return was;
+    changing(context.home, record => { record[p.name] = { ...record[p.name], ...addedIn(record[p.name]) }; });
+    return look(p.name, context);
+  }
   const next = join(store, `.${p.name}.${process.pid}`), before = join(store, '.before', p.name);
   rmSync(next, { recursive: true, force: true });
   try {
@@ -140,7 +150,7 @@ export function addPlugin(folder, context, { free = false } = {}) {
       if (existsSync(to)) { const old = aside(store, p.name); rmSync(before, { recursive: true, force: true }); mkdirSync(join(store, '.before'), { recursive: true }); renameSync(old, before); }
       try { renameSync(next, to); } catch (e) { if (!existsSync(to) && existsSync(before)) renameSync(before, to); throw e; }
       mark(context.home, p.name, free);
-      record[p.name] = { ...record[p.name], from };
+      record[p.name] = { ...record[p.name], from, ...addedIn(record[p.name]) };
     });
   } finally { rmSync(next, { recursive: true, force: true }); }
   return { ...look(p.name, context), ...(was ? { replaced: { version: was.version, from: was.from, on: was.state === 'on', kept: before } } : {}) };
@@ -156,8 +166,8 @@ export function addFree(name, context) {
   return addPlugin(folder, context, { free: true });
 }
 
-/** The owner's yes for what is in the plugin now (`print`: what they were shown), in this project or in all of them. */
-export function switchPlugin(name, context, { print, everywhere = false }) {
+/** The owner's yes for what is in the plugin now (`print`: what they were shown), in this project or in all of them. `only`: in this one, and no longer in all. */
+export function switchPlugin(name, context, { print, everywhere = false, only = false }) {
   const p = added(name, context);
   if (p.why) throw Error(`${name} cannot be switched on: ${p.why}`);
   if (!print || !p.print.startsWith(print) || print.length < 12) throw Error(`${name} is not what you were shown any more. Look at it again: cairvio plugin look ${name}`);
@@ -166,8 +176,8 @@ export function switchPlugin(name, context, { print, everywhere = false }) {
   changing(context.home, record => {
     const was = record[name] ?? {};
     // a yes for other content than before counts for this place only: elsewhere it is asked again
-    const same = was.yes === p.print;
-    record[name] = { from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
+    const same = was.yes === p.print && !only;
+    record[name] = { ...was, from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
   });
   return look(name, context);
 }
@@ -178,7 +188,7 @@ export function stopPlugin(name, context) {
   changing(context.home, record => {
     const was = record[name] ?? {};
     // on for all: off for all, since "all but this one" would be a third thing to remember
-    record[name] = { ...was, everywhere: false, projects: was.everywhere ? [] : (was.projects ?? []).filter(p => p !== at) };
+    record[name] = { ...was, addedIn: (was.addedIn ?? []).filter(p => p !== at), everywhere: false, projects: was.everywhere ? [] : (was.projects ?? []).filter(p => p !== at) };
   });
   return look(name, context);
 }
@@ -268,7 +278,7 @@ export function newPlugin(name, folder, context) {
 const STATES = { on: 'on', off: 'off', changed: 'waits for your yes again: it changed since the last one' };
 export function sayPlugin(p) {
   if (p.why) return `${p.name}: cannot be used. ${p.why}`;
-  const where = p.state === 'on' ? (p.everywhere ? ' for all projects' : ' for this project') : '';
+  const where = p.state === 'on' ? (p.everywhere ? ' for all projects' : ' for this project') : p.elsewhere ? ` here, on in ${p.elsewhere} other project${p.elsewhere === 1 ? '' : 's'}` : '';
   return [`${p.name}${p.version ? ` ${p.version}` : ''}: ${STATES[p.state]}${where}`, ...(p.description ? [`  ${p.description}`] : [])].join('\n');
 }
 function sayAll(p) {
@@ -282,22 +292,24 @@ function sayAll(p) {
     '', `Its files: ${p.dir}`].join('\n');
 }
 
-const USAGE = 'Usage: cairvio plugin list | look NAME | free [NAME] | new NAME [FOLDER] | check FOLDER | add FOLDER | on NAME [--everywhere] | off NAME | remove NAME [--json]';
+const USAGE = 'Usage: cairvio plugin list | look NAME | free [NAME] | new NAME [FOLDER] | check FOLDER | add FOLDER | on NAME [--everywhere | --only-here] | off NAME | remove NAME [--json]';
 
 export async function runPluginCli(args, context) {
   const [sub = 'list', ...rest] = args;
   const pos = [];
-  let json = false, everywhere = false, as = null;
+  let json = false, everywhere = false, only = false, as = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--json') json = true;
     else if (a === '--everywhere' && sub === 'on') everywhere = true;
+    else if (a === '--only-here' && sub === 'on') only = true;
     else if (a === '--as' && sub === 'on') as = rest[++i] ?? '';
     else if (a.startsWith('-')) throw Error(`Unsupported plugin option: ${a}\n${USAGE}`);
     else pos.push(a);
   }
   const wants = { list: [0, 0], look: [1, 1], free: [0, 1], new: [1, 2], check: [1, 1], add: [1, 1], on: [1, 1], off: [1, 1], remove: [1, 1], tools: [0, 0], serve: [2, 2] }[sub];
   if (!wants || pos.length < wants[0] || pos.length > wants[1]) throw Error(USAGE);
+  if (everywhere && only) throw Error(USAGE);
   const [name] = pos;
   const say = (p, text) => console.log(json ? JSON.stringify(p, null, 2) : text);
   if (sub === 'list') {
@@ -325,11 +337,11 @@ export async function runPluginCli(args, context) {
       console.log(sayAll(p));
       if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Run this in a terminal, so you can see what the plugin does and answer.');
       const rl = createInterface({ input: process.stdin, output: process.stdout });
-      const said = await rl.question(`\nSwitch it on for ${everywhere ? 'all projects' : 'this project'}? [y/N] `).finally(() => rl.close());
+      const said = await rl.question(`\nSwitch it on for ${everywhere ? 'all projects' : only ? 'this project only' : 'this project'}? [y/N] `).finally(() => rl.close());
       if (!/^y(?:es)?$/i.test(said.trim())) { console.log('Nothing changed.'); return; }
       print = p.print;
     }
-    const p = switchPlugin(name, context, { print, everywhere });
+    const p = switchPlugin(name, context, { print, everywhere, only });
     return say(p, sayPlugin(p));
   }
   if (sub === 'off') { const p = stopPlugin(name, context); return say(p, sayPlugin(p)); }

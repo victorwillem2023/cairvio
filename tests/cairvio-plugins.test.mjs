@@ -57,6 +57,31 @@ test('a plugin works only where the owner switched it on, and its skill is read 
   for (const at of [a, b]) assert.doesNotMatch(ok(at, 'skill', 'list'), /mine:/);
 });
 
+test('a plugin belongs to the project it was added from, and "all projects" can be taken back', t => {
+  const { ok, run, project, made, on, see, home } = place(t);
+  const a = project('a'), b = project('b'), from = made(plugin());
+  const is = at => { const { state, here, elsewhere, everywhere } = see(at); return { state, here, elsewhere, everywhere }; };
+  ok(a, 'plugin', 'add', from);
+  assert.deepEqual([is(a), is(b)], [{ state: 'off', here: true, elsewhere: 0, everywhere: false }, { state: 'off', here: false, elsewhere: 0, everywhere: false }]);
+  on(a);
+  assert.deepEqual(is(b), { state: 'off', here: false, elsewhere: 1, everywhere: false });
+  assert.match(ok(b, 'plugin', 'list'), /off here, on in 1 other project/);
+  ok(b, 'plugin', 'add', from);
+  assert.deepEqual([is(b).here, is(a).state], [true, 'on'], 'the same one again asks for a yes there, and changes nothing elsewhere');
+  on(b, '--everywhere');
+  assert.equal(is(a).everywhere, true);
+  on(b, '--only-here');
+  assert.deepEqual([is(b), is(a).state], [{ state: 'on', here: true, elsewhere: 0, everywhere: false }, 'off']);
+  ok(b, 'plugin', 'off', 'mine');
+  assert.equal(is(b).here, false);
+  assert.notEqual(run(b, ['plugin', 'on', 'mine', '--everywhere', '--only-here']).status, 0);
+  on(b);
+  rmSync(a, { recursive: true, force: true });
+  assert.equal(is(project('c')).elsewhere, 1, 'a project that is gone does not count');
+  writeFileSync(join(home, 'plugins/mine/plugin.json'), '{');
+  assert.equal(is(b).here, true, 'one that cannot be read any more says so where it was used');
+});
+
 test('it is on in every session folder of the project', t => {
   const { ok, project, made, on, dir } = place(t);
   const a = project('a');

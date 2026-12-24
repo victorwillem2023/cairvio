@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Plugin, SessionInfo, Wanted } from '../shared/types';
+import type { Plugin, PluginWhere, SessionInfo, Wanted } from '../shared/types';
 import { folderNameOf } from '../shared/wanted';
 import { Icon } from './Icon';
 import './wanted.css';
@@ -40,7 +40,7 @@ function Made({ now, project, making, onSession }: { now: Wanted; project: strin
   const find = (all: Plugin[]) => setP(all.find((x) => x.name === folderNameOf(now)));
   // it is laid ready while the session that makes it works, so each time that one stops is a moment to look
   useEffect(() => { let here = true; if (making !== 'working') cairvio.plugins.list(project).then((l) => { if (here) find(l); }, () => undefined); return () => { here = false; }; }, [project, making]);
-  const on = async (everywhere: boolean) => { setBusy(true); setNo(''); try { find(await cairvio.plugins.on(project, p!.name, p!.print, everywhere)); } catch (e) { setNo(why(e).replace(/: cairvio plugin look .*/, '.')); await cairvio.plugins.list(project).then(find, () => undefined); } setBusy(false); };
+  const on = async (where: PluginWhere) => { setBusy(true); setNo(''); try { find(await cairvio.plugins.on(project, p!.name, p!.print, where)); } catch (e) { setNo(why(e).replace(/: cairvio plugin look .*/, '.')); await cairvio.plugins.list(project).then(find, () => undefined); } setBusy(false); };
   const ready = p && !p.why && p.state !== 'on' && p.skills.length + p.tools.length > 0;
   return (
     <li className="report wanted">
@@ -51,7 +51,7 @@ function Made({ now, project, making, onSession }: { now: Wanted; project: strin
       {ready && <div className="idea">
         <ul className="can">{p.reach.map((r) => <li key={r}>{r}</li>)}</ul>
         {no && <p className="red" role="alert">{no}</p>}
-        <span className="keep-or"><button className={`button small ${p.project ? '' : 'main'}`} disabled={busy} onClick={() => void on(true)}>For all projects</button>{p.project && <button className="button small main" disabled={busy} onClick={() => void on(false)}>Switch on here</button>}</span>
+        <span className="keep-or"><button className={`button small ${p.project ? '' : 'main'}`} disabled={busy} onClick={() => void on('all')}>For all projects</button>{p.project && <button className="button small main" disabled={busy} onClick={() => void on('here')}>Switch on here</button>}</span>
       </div>}
     </li>
   );

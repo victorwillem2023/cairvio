@@ -816,12 +816,17 @@ export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
 /** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
 export interface Plugin {
   name: string; version: string; description: string; state: 'on' | 'off' | 'changed'; everywhere: boolean; print: string; why?: string;
+  /** Used in this project, or added from it and waiting for a yes. `elsewhere`: in how many other projects it is on. */
+  here: boolean; elsewhere: number;
   /** Whether it can be switched on for this project alone: not in a folder without git. */
   project: boolean;
   skills: { name: string; description: string }[]; tools: { name: string }[]; parts: { id: string; title: string; description: string }[];
   /** What it can do, in plain lines; what is in it and never started; what is wrong in it. */
   reach: string[]; unused: string[]; problems: string[];
 }
+
+/** Where a yes counts: in this project, in all of them, or in this one and no longer in all. */
+export type PluginWhere = 'here' | 'all' | 'only';
 
 /** A free tool that comes with Cairvio as a plugin, to add. `untried`, `first`, `also`: what the person should know about it, in whole sentences. */
 export interface FreeTool {
@@ -1106,9 +1111,10 @@ export interface Api {
     list(project: string): Promise<Plugin[]>;
     /** The person picks a folder. Null: they picked none. */
     add(project: string): Promise<Plugin[] | null>;
-    free(project: string): Promise<FreeTool[]>;
+    /** `game`: this project is a game, and these are tools for games. */
+    free(project: string): Promise<{ tools: FreeTool[]; game: boolean }>;
     addFree(project: string, name: string): Promise<Plugin[]>;
-    on(project: string, name: string, print: string, everywhere: boolean): Promise<Plugin[]>;
+    on(project: string, name: string, print: string, where: PluginWhere): Promise<Plugin[]>;
     off(project: string, name: string): Promise<Plugin[]>;
     remove(project: string, name: string): Promise<Plugin[]>;
   };

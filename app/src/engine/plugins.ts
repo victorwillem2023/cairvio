@@ -1,6 +1,6 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { runNode } from './computer';
-import type { FreeTool, Plugin } from '../shared/types';
+import type { FreeTool, Plugin, PluginWhere } from '../shared/types';
 
 /** Runs one command of Cairvio in a project and gives what it printed; what went wrong comes as its own words. */
 export type Ask = (project: string, args: string[]) => Promise<string>;
@@ -19,8 +19,8 @@ const named = (name: unknown): string => { if (typeof name !== 'string' || !NAME
 export const listPlugins = async (ask: Ask, project: string) => JSON.parse(await ask(project, ['plugin', 'list', '--json'])) as Plugin[];
 
 /** The person's yes, for what they were shown: `print` is the fingerprint that came with it. */
-export async function switchPlugin(ask: Ask, project: string, name: string, print: string, everywhere: boolean) {
-  await ask(project, ['plugin', 'on', named(name), '--as', /^[0-9a-f]{64}$/.test(print) ? print : '-', ...(everywhere ? ['--everywhere'] : [])]);
+export async function switchPlugin(ask: Ask, project: string, name: string, print: string, where: PluginWhere) {
+  await ask(project, ['plugin', 'on', named(name), '--as', /^[0-9a-f]{64}$/.test(print) ? print : '-', ...(where === 'all' ? ['--everywhere'] : where === 'only' ? ['--only-here'] : [])]);
 }
 export async function stopPlugin(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'off', named(name)]); }
 export async function removePlugin(ask: Ask, project: string, name: string) { await ask(project, ['plugin', 'remove', named(name)]); }

@@ -21,7 +21,7 @@ A plugin is one folder with the owner's own skills and tools. It works only afte
    - Never a key or password in it: say which one it needs and let the owner set it.
 5. `cairvio plugin check <folder>` until nothing is left under *Not right yet*. Try a skill's scripts once yourself.
 6. `cairvio plugin add <folder>`. It is not on yet.
-7. Tell the owner in plain words what it does and what it can reach (the lines under *What it can do*), and where to switch it on:
+7. Tell the owner in plain words what it does and what it can reach (the lines under *What it can do*), and where to switch it on for this project:
    in the app under Settings, Plugins, or `cairvio plugin on <name>` in their own terminal. Stop there: the yes is theirs.
 
 Offer a plugin once, in one sentence, when you made something in a session that will be of use again. Never put in it what works

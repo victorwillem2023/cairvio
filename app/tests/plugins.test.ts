@@ -34,9 +34,10 @@ describe('the plugins of the person', () => {
   it('passes a yes on with what was shown, and no word that could be an option', async () => {
     const { ask, asked } = says([]);
     const print = 'a'.repeat(64);
-    await switchPlugin(ask, '/a', 'mine', print, true);
-    await switchPlugin(ask, '/a', 'mine', '--everywhere', false);
-    expect(asked).toEqual([['plugin', 'on', 'mine', '--as', print, '--everywhere'], ['plugin', 'on', 'mine', '--as', '-']]);
+    await switchPlugin(ask, '/a', 'mine', print, 'all');
+    await switchPlugin(ask, '/a', 'mine', '--everywhere', 'here');
+    await switchPlugin(ask, '/a', 'mine', print, 'only');
+    expect(asked).toEqual([['plugin', 'on', 'mine', '--as', print, '--everywhere'], ['plugin', 'on', 'mine', '--as', '-'], ['plugin', 'on', 'mine', '--as', print, '--only-here']]);
     await expect(removePlugin(ask, '/a', '--json')).rejects.toThrow(/no plugin with that name/);
     expect(await listPlugins(ask, '/a')).toEqual([]);
     expect(await listFree(ask, '/a')).toEqual([]);

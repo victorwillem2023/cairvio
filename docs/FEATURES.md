@@ -75,7 +75,7 @@ These tables describe the intended tasks. Some skills rely on a board, a reviewe
 | `anatomy` | Trace how an existing feature works and identify cleanup tasks. |
 | `docs` | Update user instructions after a behavior change. |
 | `lesson` | Turn a recurring correction into a reusable rule or check. |
-| `plugin` | Turn something of your own, a way of working or a tool, into a plugin you can switch on in any project. |
+| `plugin` | Turn something of your own, a way of working or a tool, into a plugin. It is for this project until you switch it on in others. |
 | `models` | Discuss model roles, providers, budgets and retry preferences. |
 | `secops` | Interpret a security report and prioritize follow-up work. |
 | `launch` | Plan where the app will run and what it needs before deployment. |
@@ -233,7 +233,7 @@ A plugin is a folder with your own skills and tools. Ask your agent for one (“
 cairvio plugin new recipes          # an empty one to fill in
 cairvio plugin add ./recipes        # Cairvio keeps its own copy; nothing is started
 cairvio plugin look recipes         # what is in it and what it can reach
-cairvio plugin on recipes           # after your yes, in this project (--everywhere: in all)
+cairvio plugin on recipes           # after your yes, in this project (--everywhere: in all, --only-here: no longer in all)
 cairvio plugin off recipes
 ```
 

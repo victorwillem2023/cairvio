@@ -45,7 +45,7 @@ export function freeTools({ copyOf, oursOf }, env = process.env) {
       try { same = printOf(copy) === printOf(join(FOLDER, name)); } catch { /* then it is another one */ }
       added = same ? 'yes' : oursOf(name) ? 'older' : 'other';
     }
-    return { name, title, use, does: m.description, by, ...(web ? { web } : {}), ...(untried ? { untried } : {}), ...(first ? { first } : {}), ...(also ? { also } : {}), needs: needs.map(n => ({ name: n.name, ...(n.least ? { least: n.least } : {}), web: n.web, here: isHere(n, env) })), added };
+    return { name, title, use, does: m.description, by, ...(web ? { web } : {}), ...(untried ? { untried } : {}), ...(first ? { first } : {}), ...(also ? { also } : {}), needs: needs.map(n => ({ name: n.name, ...(n.least ? { least: n.least } : {}), web: n.web, ...(n.winget ? { winget: n.winget } : {}), here: isHere(n, env) })), added };
   });
 }
 

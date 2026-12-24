@@ -16,7 +16,7 @@ function godot() {
   const win = process.platform === 'win32', { env } = process;
   const isFile = (f) => { try { return statSync(f).isFile(); } catch { return false; } };
   const onPath = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean).flatMap((d) => ['godot', 'godot4'].map((n) => join(d, n + (win ? '.exe' : ''))));
-  return [env.GODOT, ...onPath, join(env.USERPROFILE ?? '', 'Godot', 'Godot.exe'), join(env.ProgramFiles ?? '', 'Godot', 'Godot.exe'), '/Applications/Godot.app/Contents/MacOS/Godot'].find((f) => f && isFile(f));
+  return [env.GODOT, ...onPath, join(env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'godot.exe'), join(env.USERPROFILE ?? '', 'Godot', 'Godot.exe'), join(env.ProgramFiles ?? '', 'Godot', 'Godot.exe'), '/Applications/Godot.app/Contents/MacOS/Godot'].find((f) => f && isFile(f));
 }
 
 /** The name of the web export in the project. One is added when there is none. */
@@ -48,6 +48,17 @@ function state() {
   return createHash('sha256').update(seen.sort().join('\n')).digest('hex');
 }
 
+/** What Godot does now, for whoever waits for the page. `share`: how far that is, from 0 to 100, or null when it doesn't say. */
+let doing = null;
+const waiting = new Set();
+const say = (words, share = null) => { if (doing && doing.words === words && doing.share === share) return; doing = { words, share }; for (const tell of waiting) tell(); };
+/** Godot's own progress in plain words. Its other steps take no time to speak of. */
+function follow(line) {
+  const m = /^\[ *(\d+)% \] (\w+)/.exec(line.replace(/\x1b\[[\d;]*m/g, ''));
+  if (m?.[2] === 'reimport') say('Taking in your pictures, models and sounds', Number(m[1]));
+  else if (m?.[2] === 'savepack') say('Packing your game', Number(m[1]));
+}
+
 const LIMIT = Number(process.env.GODOT_PREVIEW_LIMIT) || 300_000;
 /** The Godot that exports now. It ends with this server, with all it started. */
 let godotNow = null;
@@ -68,7 +79,7 @@ function make() {
     // what is saved while it exports is in the next one
     for (let i = 0; i < 3 && (state() !== made || !existsSync(page)); i++) {
       const program = godot();
-      if (!program) { trouble = 'Godot was not found on this computer. It is free: https://godotengine.org/download/'; return; }
+      if (!program) { trouble = `Godot isn’t on this computer yet. It is free. ${process.platform === 'win32' ? 'In Cairvio, press Install Godot, above your game or in Settings, Plugins. Or get' : 'Get'} it at https://godotengine.org/download/`; return; }
       const name = preset(), from = state();
       mkdirSync(out, { recursive: true });
       // Godot's own folder never goes to git, also in a project that doesn't say so
@@ -76,12 +87,15 @@ function make() {
       // a page that is there afterwards is a new one
       for (const old of [mark, page]) rmSync(old, { force: true });
       console.log('Exporting the game');
+      say('Starting Godot');
       const said = await new Promise((done) => {
         let text = '';
         const run = spawn(program, ['--headless', '--path', root, '--export-debug', name, page], { windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
         godotNow = run;
         let late = false;
         for (const s of [run.stdout, run.stderr]) s.on('data', (d) => { text = (text + d).slice(-20_000); });
+        let rest = '';
+        run.stdout.on('data', (d) => { const lines = (rest + d).split(/\r?\n/); rest = lines.pop().slice(-1000); lines.forEach(follow); });
         // what it started itself has to be gone too, or an old one writes over the next game
         const timer = setTimeout(() => { late = true; end(run); setTimeout(over, 3000, null); }, LIMIT);
         run.on('error', (e) => { clearTimeout(timer); godotNow = null; done(e.message); });
@@ -106,8 +120,22 @@ function make() {
       made = from;
       writeFileSync(mark, made);
     }
-  })().catch((e) => { trouble = e.message; }).finally(() => { busy = null; });
+  })().catch((e) => { trouble = e.message; }).finally(() => { busy = null; doing = null; });
 }
+
+/**
+ * What stands on the page while the game is made. It is the start of the same answer the game comes in, so the page counts as loading until
+ * the game is there, and nothing that waits for it takes this for the game. Cairvio's playtester knows it by its id.
+ */
+const MAKING = `<!doctype html><meta charset="utf-8"><div id="cairvio-making" role="status"><style>
+#cairvio-making { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: #0e0e10; color: #ededf0; font: 16px/1.5 system-ui, sans-serif }
+#cairvio-making b { font-size: 20px; font-weight: 600 } #cairvio-making small { color: #a5a5ae; font-size: 14px }
+#cairvio-making progress { width: min(320px, 70vw); accent-color: #8ab4ff }
+</style><b>Your game is being made</b><progress max="100"></progress><span></span><small></small><script>
+window.cairvioMaking = (words, share) => { const q = (t) => document.querySelector('#cairvio-making ' + t), bar = q('progress'); q('span').textContent = words; if (share === null) bar.removeAttribute('value'); else bar.value = share; };
+{ const from = Date.now(), tick = () => { const at = document.querySelector('#cairvio-making small'); if (!at) return; const n = Math.round((Date.now() - from) / 1000); at.textContent = (n < 60 ? n + ' seconds' : Math.floor(n / 60) + ' min ' + n % 60 + ' s') + '. The first time takes longest, after that only what changed.'; setTimeout(tick, 1000); }; tick(); }
+</script></div>`;
+const MADE = '<script>document.getElementById("cairvio-making").remove(); delete window.cairvioMaking; document.currentScript.remove();</script>';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.png': 'image/png', '.json': 'application/json' };
 /** A game that installs itself keeps its own copy, and would show that one forever. This takes the place of what keeps it, and removes it. */
@@ -121,7 +149,18 @@ const serve = async (ask, answer) => {
     // it answers at once, so whoever asks whether it runs needn't wait for the export
     head(200, TYPES['.html']);
     answer.flushHeaders();
-    await make();
+    // only for someone who looks: a script that asks for the page gets the game and nothing else
+    const looks = /text\/html/.test(ask.headers.accept ?? '');
+    let shows = false;
+    const tell = () => {
+      if (!looks || !doing || answer.destroyed) return;
+      if (!shows) { shows = true; answer.write(MAKING); }
+      answer.write(`<script>cairvioMaking(${JSON.stringify(doing.words)}, ${doing.share}); document.currentScript.remove();</script>`);
+    };
+    waiting.add(tell);
+    tell();
+    await make().finally(() => waiting.delete(tell));
+    if (shows) answer.write(MADE);
     answer.end(trouble ? `<!doctype html><title>The game could not be made</title><pre style="white-space:pre-wrap;font:15px/1.5 system-ui;margin:3rem auto;max-width:44rem">${trouble.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>` : readFileSync(page, 'utf8').replace(/"serviceWorker":"[^"]*",?/, ''));
     return;
   }

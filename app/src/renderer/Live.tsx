@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppState, Opened, Pointed } from '../shared/types';
 import { FeelPanel, GameBar, Moment, TesterPanel, useGame } from './Game';
 import { Icon } from './Icon';
+import { GetNeed } from './GetNeed';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
@@ -23,6 +24,8 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
   const [missed, setMissed] = useState(false);
   const [side, setSide] = useState<Side>(null);
   const [expo, setExpo] = useState(false);
+  /** The engine this game needs and this computer misses. */
+  const [engine, setEngine] = useState<Awaited<ReturnType<typeof cairvio.plugins.engine>>>(null);
   const room = useRef<HTMLDivElement>(null);
   /** How often something else was opened here, so a late start doesn't take its place. */
   const asks = useRef(0);
@@ -38,6 +41,7 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
     return () => { here = false; };
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
+  useEffect(() => { let here = true; void cairvio.plugins.engine(session).then((e) => { if (here) setEngine(e); }, () => undefined); return () => { here = false; }; }, [session, turn]);
   // that was about the screen that was there
   useEffect(() => { setMissed(false); }, [session, turn, page, app?.url]);
 
@@ -83,6 +87,12 @@ export function Live({ session, turn, page, own = false, busy = false, away = fa
 <button className={`button small ${live?.drawing ? 'on' : ''}`} disabled={!live || live.pointing || drawing || (live.loading && !live.drawing)} aria-pressed={live?.drawing ?? false} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(live?.drawing ? cairvio.app.drawn('done').then(() => null) : cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
       </header>
       {own && <Make session={session} busy={busy} />}
+      {engine && (
+        <div className="hint drawbar">
+          <span className="grow">Your game is made in {engine.need}, and that isn’t on this computer yet. It is free, about 90 MB.</span>
+          <GetNeed {...engine} onHere={() => { setEngine(null); cairvio.app.reload(); }} />
+        </div>
+      )}
       {missed && <p className="hint">This screen could not be copied.</p>}
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
       {live?.drawing && (

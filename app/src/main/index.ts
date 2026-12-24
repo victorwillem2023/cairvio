@@ -91,7 +91,8 @@ import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
-import { godotEngine, hasGodot } from '../engine/engine';
+import { godotEngine, godotIn, hasGodot } from '../engine/engine';
+import { getNeed, nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
@@ -116,7 +117,7 @@ import { handleBin } from './bin';
 import { handleGame } from './game';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import type { PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
+import type { FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
@@ -204,6 +205,7 @@ function lettersOf(project: string): Promise<Fonts> {
 }
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
+const godotScript = (name: string) => join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', name);
 /** The shelf with ready-made models for 3D scenes. */
 const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how), join(home, 'models'));
 /** What the person kept from their scenes. */
@@ -211,7 +213,7 @@ const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
 const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
-  const script = join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', 'play.mjs');
+  const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
 });
@@ -1355,7 +1357,19 @@ handle('plugin-add', async (project: string) => {
   await addPlugin(askPlugin, mayChange(project), picked.filePaths[0]);
   return listPlugins(askPlugin, project);
 });
-handle('plugins-free', async (project: string) => ({ tools: await listFree(askPlugin, known(project)), game: await isForGame(project).catch(() => false) }));
+/** Only Windows has the installer that gets them. */
+const freeHere = async (project: string) => (await listFree(askPlugin, project)).map((t): FreeTool => (process.platform === 'win32' ? t : { ...t, needs: t.needs.map(({ winget: _, ...n }) => n) }));
+handle('plugin-get', (project: string, tool: string, need: string) => getNeed(String(tool), String(need), {
+  list: () => freeHere(known(project)),
+  parts: () => new Promise<void>((done) => { runNode([godotScript('windows.mjs'), 'parts', 'web'], { cwd: app.getPath('temp'), timeout: 10 * 60_000, maxBuffer: 1 << 20 }, () => done()); }),
+}));
+handle('plugin-engine', async (session: string) => {
+  const s = sessionOf(session), { project } = s.info;
+  if (demo || !godotIn(await folderOfApp(s))) return null;
+  const need = (await freeHere(project)).find((t) => t.name === 'godot')?.needs.find((n) => n.name === 'Godot');
+  return need?.winget && !need.here ? { project, tool: 'godot', need: need.name, web: need.web } : null;
+});
+handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await isForGame(project).catch(() => false) }));
 handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); return renewed(project, where === 'here'); });
 handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
@@ -1884,6 +1898,7 @@ function createWindow() {
 
 /** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
 async function settleIn() {
+  if (process.platform === 'win32') try { nameGodot(); } catch { /* then it is offered again */ }
   if (bin) void keepOnPath(bin, true);
   const kit = dirname(dirname(program)), npm = npmKit();
   void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);

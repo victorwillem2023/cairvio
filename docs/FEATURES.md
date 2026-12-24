@@ -247,7 +247,7 @@ cairvio plugin off recipes
 
 ### Free tools for games
 
-These come with Cairvio as plugins, ready to add: in the app under Settings, Plugins, or with `cairvio plugin free`. Like any plugin, one is off until your yes, and nothing is fetched or installed before that. Cairvio looks whether the programs it needs are on your computer and says where to get them; it never installs them.
+These come with Cairvio as plugins, ready to add: in the app under Settings, Plugins, or with `cairvio plugin free`. Like any plugin, one is off until your yes, and nothing is fetched or installed before that. Cairvio looks whether the programs it needs are on your computer and says where to get them. On Windows it can install Godot for you, after your press on Install Godot; the other programs you get yourself.
 
 | Tool | For | Through | Tried |
 | --- | --- | --- | --- |

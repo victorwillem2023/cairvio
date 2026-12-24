@@ -20,7 +20,7 @@ const MOVES = 500;
 const FRAMES = 6, BEAT = 330;
 
 /** Runs in the page: a game out of Godot still shows its loading bar. Its page is in long before the game is. */
-const LOADING = `(() => { const bar = document.querySelector('#status #status-progress'); return Boolean(bar && bar.checkVisibility()); })()`;
+export const LOADING = `(() => { const bar = document.querySelector('#status #status-progress'); return Boolean(bar && bar.checkVisibility()); })()`;
 /** How long a game may load before its picture is taken anyway. */
 const LOADS = 25_000;
 

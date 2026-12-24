@@ -180,12 +180,14 @@ export type Needed = (typeof NEEDED)[number];
 export const missing = (env = process.env): Needed[] => NEEDED.filter((n) => (n.program === 'node' ? !ownNode() : !onPath(n.program, env)));
 
 /** Fetches one with winget. Windows asks the person itself before it lets a program in. */
-export const fetchNeeded = (n: Needed) => new Promise<boolean>((done) => {
-  execFile('winget', ['install', '--id', n.id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: true, timeout: 15 * 60_000 }, () => {
-    asked = null; // a newer Node.js can land where the old one was
-    addToPath(process.env, [join(process.env.ProgramFiles ?? 'C:\\Program Files', n.lands)], n.program === 'node');
-    done(!missing().includes(n));
-  });
+export const fetchNeeded = (n: Needed) => winget(n.id).then(() => {
+  asked = null; // a newer Node.js can land where the old one was
+  addToPath(process.env, [join(process.env.ProgramFiles ?? 'C:\\Program Files', n.lands)], n.program === 'node');
+  return !missing().includes(n);
+});
+/** What came of it says nothing: a program that is there already ends with a fault too. So look for the program itself afterwards. */
+export const winget = (id: string) => new Promise<void>((done) => {
+  execFile('winget', ['install', '--id', id, '--exact', '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: true, timeout: 15 * 60_000 }, () => done());
 });
 
 export const ON_COMPUTER = ['--agent-files', 'computer'];

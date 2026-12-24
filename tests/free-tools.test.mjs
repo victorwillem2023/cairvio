@@ -96,6 +96,7 @@ if (code === 'slow') { require('node:child_process').spawn(process.execPath, ['-
 if (code === 'left') require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit', detached: true }).unref();
 if (code === 'warn') console.error('SCRIPT ERROR: an add-on of the editor');
 if (code.includes('bad')) { console.error('SCRIPT ERROR: Parse Error: <bad>'); process.exit(1); }
+console.log('\\x1b[92m[  40% ]\\x1b[0m \\x1b[1mreimport\\x1b[22m | a.png');
 fs.writeFileSync('main.gd.uid', String(Math.random()));
 fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"index.service.worker.js","x":1}' : ''));
 `, { mode: 0o755 });
@@ -106,11 +107,14 @@ fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"i
     const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: game, env: { ...process.env, PATH: join(dir, 'bin'), GODOT: '', PORT: '0', GODOT_PREVIEW_LIMIT: '1000' } });
     t.after(() => run.kill());
     const url = await new Promise((done, fail) => { run.stdout.on('data', d => { const m = /http:\S+/.exec(d); if (m) done(m[0]); }); run.on('exit', () => fail(Error('it stopped'))); });
+    run.url = url;
     return { run, get: async (path = '') => { const r = await fetch(url + path); return { code: r.status, text: await r.text() }; } };
   };
   const { run, get } = await start();
+  const shown = await (await fetch(run.url, { headers: { accept: 'text/html,*/*' } })).text();
+  assert.match(shown, /^<!doctype html>[\s\S]*Your game is being made[\s\S]*cairvioMaking\("Starting Godot", null\)[\s\S]*cairvioMaking\("Taking in your pictures, models and sounds", 40\)[\s\S]*\.remove\(\);[^<]*<\/script>made of one$/, 'who looks sees what happens, and then the game in the same page');
   assert.equal((await get()).text, 'made of one');
-  assert.equal((await get()).text, 'made of one');
+  assert.equal(await (await fetch(run.url, { headers: { accept: 'text/html,*/*' } })).text(), 'made of one', 'nothing to wait for, nothing shown');
   assert.deepEqual(exports(), ['Web'], 'nothing changed, so nothing is made again');
   const presets = readFileSync(join(game, 'export_presets.cfg'), 'utf8');
   assert.match(presets, /^\[preset\.0\][\s\S]*x=1\n\n\[preset\.1\]\n\nname="Web"/, 'the export of the person stays, and one for the web comes after it');

@@ -920,8 +920,8 @@ export type PluginWhere = 'here' | 'all' | 'only';
 /** A free tool that comes with Cairvio as a plugin, to add. `untried`, `first`, `also`: what the person should know about it, in whole sentences. */
 export interface FreeTool {
   name: string; title: string; use: string; does: string; by: string; web?: string; untried?: string; first?: string; also?: string;
-  /** `least`: the oldest version that will do. Nothing looks at which one is here. */
-  needs: { name: string; least?: string; web: string; here: boolean }[];
+  /** `least`: the oldest version that will do. Nothing looks at which one is here. `winget`: Windows' own installer knows it by this name. */
+  needs: { name: string; least?: string; web: string; winget?: string; here: boolean }[];
   /** `older`: one that differs from this is here, an earlier version or a changed copy; `other`: the person has a plugin of their own with this name. */
   added: 'yes' | 'older' | 'other' | 'no';
 }
@@ -1267,6 +1267,10 @@ export interface Api {
     /** `game`: this project is a game, and these are tools for games. */
     free(project: string): Promise<{ tools: FreeTool[]; game: boolean }>;
     addFree(project: string, name: string): Promise<Plugin[]>;
+    /** Gets a program that a free tool needs, with Windows' own installer. Says whether it is there afterwards. */
+    get(project: string, tool: string, need: string): Promise<boolean>;
+    /** The engine that the game of this session is made in, when it isn't on this computer yet and Cairvio can get it. */
+    engine(session: string): Promise<{ project: string; tool: string; need: string; web: string } | null>;
     on(project: string, name: string, print: string, where: PluginWhere): Promise<Plugin[]>;
     off(project: string, name: string): Promise<Plugin[]>;
     remove(project: string, name: string): Promise<Plugin[]>;

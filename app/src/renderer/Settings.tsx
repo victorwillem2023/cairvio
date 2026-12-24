@@ -18,6 +18,8 @@ const PAGES = [
   { id: 'general', name: 'General', saves: true }, { id: 'agents', name: 'Agents' }, { id: 'steps', name: 'Steps', rules: true, saves: true },
   { id: 'checks', name: 'Checks', rules: true, saves: true }, { id: 'places', name: 'Code and cards', rules: true }, { id: 'extras', name: 'Extras', rules: true }, { id: 'plugins', name: 'Plugins' }, { id: 'backup', name: 'Backup' },
 ] as const satisfies { id: string; name: string; rules?: true; saves?: true }[];
+/** What was changed and not saved yet, by project. It stays while the person looks at another page. */
+const unsaved = new Map<string, { stamp: Read['stamp']; rules: Rules }>();
 export type Page = (typeof PAGES)[number]['id'];
 
 export function Settings({ project, first = 'general', onSession, onSwitched }: { project: Project; /** The page it opens on. */ first?: Page; onSession: (id: string) => void; onSwitched: () => void }) {
@@ -31,11 +33,12 @@ export function Settings({ project, first = 'general', onSession, onSwitched }: 
   useEffect(() => {
     let here = true;
     void cairvio.agents().then((a) => { if (here) setAgents(a); });
-    cairvio.settings.read(project.path).then((s) => { if (here) { setRead(s); setRules(s?.rules ?? {}); } }, (e: Error) => { if (here) { setRead(null); setWhy(e.message); } });
+    cairvio.settings.read(project.path).then((s) => { if (here) { const kept = unsaved.get(project.path); setRead(s); setRules(s && kept?.stamp === s.stamp ? kept.rules : s?.rules ?? {}); } }, (e: Error) => { if (here) { setRead(null); setWhy(e.message); } });
     return () => { here = false; };
   }, [project.path]);
 
   const changed = read ? differences(read, rules) : [];
+  useEffect(() => { if (read) { if (changed.length) unsaved.set(project.path, { stamp: read.stamp, rules }); else unsaved.delete(project.path); } }, [read, rules]);
   const save = async () => {
     if (!read) return;
     setSaving(true);

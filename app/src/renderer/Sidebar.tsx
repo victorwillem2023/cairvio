@@ -7,7 +7,7 @@ import { Icon, type IconName } from './Icon';
 import { Menu, type Item } from './Menu';
 import { BEHIND } from './ProjectPage';
 import { Turns } from './Turns';
-import { inSight, waitElsewhere, waitWords } from './sight';
+import { inSight, note, waitElsewhere, waitWords } from './sight';
 import { Waiting } from './Waiting';
 
 const GROUPS: [title: string, states: SessionState[]][] = [
@@ -18,15 +18,6 @@ const GROUPS: [title: string, states: SessionState[]][] = [
 
 /** So many closed sessions stand in the list. Search finds the others. */
 const SHOWN = 8;
-
-const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
-
-function note(s: SessionInfo): string {
-  if (s.spike && s.state !== 'waiting') return s.spike.end === 'built' ? 'Being built' : s.spike.end === 'dropped' ? 'Tried, not built' : s.spike.end ? 'Tried' : s.spike.note ? 'You decide' : 'Trying an idea';
-  if (s.state === 'waiting') return 'Waits for your plan';
-  const at = s.stages.at(-1);
-  return at ? STAGE[at] : s.state === 'working' ? 'Making a plan' : '';
-}
 
 export function Mark({ state }: { state: SessionState }) {
   if (state === 'working') return <span className="spin" role="img" aria-label="Working" />;

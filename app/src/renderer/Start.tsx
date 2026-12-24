@@ -118,6 +118,8 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
   const at = [Object.keys(s.answers).length, weighing, big?.id, s.again?.found.length, s.again?.settled, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
+  // what went wrong was about the step before
+  useEffect(() => setWhy(''), [at]);
   const leave = () => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; };
   const open = (version: string) => { leave(); setCloser(version); };
   const weigh = () => { leave(); setWhy(''); setWorth(true); };
@@ -196,7 +198,7 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
         <div ref={end} />
       </div></div>
       <footer className="dock"><div className="column">
-        {(why || s.why || (d?.state === 'stopped' && d.why)) && <p className="notice" role="status">{why || s.why || d?.why}</p>}
+        {(why || s.why || (d?.state === 'stopped' && !look && d.why)) && <p className="notice" role="status">{why || s.why || (!look && d?.why)}</p>}
         {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
@@ -238,7 +240,7 @@ function Make({ s, place, setPlace, name, setName, onMake }: { s: Started; place
       <PlacePick services={services} picked={place} onPick={setPlace} />
       <div className="naming">
         <label>Name <input value={name} maxLength={40} placeholder="What do you call it?" onChange={(e) => setName(e.target.value)} /></label>
-        <span className="soft name" title={parent}>{parent && folder ? `in ${parent.split(/[\\/]/).filter(Boolean).at(-1)}, as ${folder}` : ''}</span>
+        <span className="soft name" title={parent}>{name.trim() && !folder ? 'Add a letter from a to z or a number, for the name of its folder' : parent && folder ? `in ${parent.split(/[\\/]/).filter(Boolean).at(-1)}, as ${folder}` : ''}</span>
         <button type="button" className="link" onClick={() => void cairvio.starting.where(true).then(setParent)}>Other place</button>
         <button className="button main" disabled={!folder || !complete(place)}>Yes, make it</button>
       </div>

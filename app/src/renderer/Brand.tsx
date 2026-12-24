@@ -136,7 +136,7 @@ function Quiz({ all, questions, onDone, onStop }: { all: string[]; questions: { 
   };
   return (
     <section className="quiz"><span className="soft">Question {at + 1} of {questions.length}</span><h2 aria-live="polite">{q.ask}</h2>
-      <div className="trio">{orders[at]!.map((k, i) => <button key={k} className={`quizpick ${q.className ?? ''}`} aria-label={`Choice ${i + 1}: ${k}`} onClick={() => vote(k)}>{q.show(k)}</button>)}</div>
+      <div className="trio">{orders[at]!.map((k, i) => <button key={`${at} ${k}`} className={`quizpick ${q.className ?? ''}`} aria-label={`Choice ${i + 1}: ${k}`} onClick={() => vote(k)}>{q.show(k)}</button>)}</div>
       <div className="btnrow"><button className="button" onClick={() => vote(null)}>No difference</button><button className="button quiet" onClick={onStop}>Stop</button></div>
     </section>
   );

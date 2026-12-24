@@ -14,3 +14,15 @@ export function waitElsewhere<S extends Of>(sessions: S[], path: string, linked:
 }
 
 export const waitWords = (n: number) => (n === 1 ? '1 waits for you' : `${n} wait for you`);
+
+const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
+
+/** The few words under a session in the list. */
+export function note(s: SessionInfo): string {
+  if (s.spike && s.state !== 'waiting') return s.spike.end === 'built' ? 'Being built' : s.spike.end === 'dropped' ? 'Tried, not built' : s.spike.end ? 'Tried' : s.spike.note ? 'You decide' : 'Trying an idea';
+  if (s.state === 'waiting') return 'Waits for your plan';
+  const at = s.stages.at(-1);
+  // work without a plan, and work that goes on after its commit, changes files without a new stage
+  if (s.state === 'working' && s.loose && (!at || at === 'plan' || at === 'commit' || at === 'push')) return STAGE.build;
+  return at ? STAGE[at] : s.state === 'working' ? 'Making a plan' : '';
+}

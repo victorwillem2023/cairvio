@@ -1388,7 +1388,15 @@ function unshut(id: string) {
   // an engine it waits for can be ready by now
   legsSoon();
 }
-handle('begin', (what: Begin, scans: string[]) => begin(what, scans));
+/** The last thing a press started. A double click on a button that stays there asks for the same work twice. */
+let justBegun = { what: '', at: 0, id: '' };
+handle('begin', (what: Begin, scans: string[]) => {
+  const same = JSON.stringify([what, scans]);
+  if (same === justBegun.what && Date.now() - justBegun.at < 1500 && store.sessions.some((s) => s.id === justBegun.id && !s.closed)) return justBegun.id;
+  const id = begin(what, scans);
+  justBegun = { what: same, at: Date.now(), id };
+  return id;
+});
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
 const EARLIER = join(app.getPath('userData'), 'earlier');

@@ -173,7 +173,7 @@ test('a project that can’t be made says why, and nothing of it stays', async (
   await all.make(id, 'Mine', dir);
   expect(all.get(id).why).toMatch('already a folder “mine”');
   await all.make(id, 'CON', dir);
-  expect(all.get(id).why).toMatch('name with letters');
+  expect(all.get(id).why).toMatch('Windows keeps the name “con”');
 });
 
 test('a game in Godot starts as one, and as an ordinary project with a Cairvio that has no such start', async () => {
@@ -391,3 +391,12 @@ test('what was said before the history keeps its place when they ask for others'
   again.looks(id);
   await ready();
   expect(storyOf(again.get(id), d()).map((b) => ('text' in b ? b.text : b.kind))).toEqual(['looks', 'my sockets', 'looks', 'You asked for three other looks', 'looks']);});
+
+test('a damaged list of new projects is set aside, so the next one doesn’t write over it', () => {
+  const { file, tools } = starts();
+  writeFileSync(file, '[{ half');
+  const again = new Starts(file, tools);
+  expect(again.list()).toEqual([]);
+  again.begin('An app for walks');
+  expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('[{ half');
+});

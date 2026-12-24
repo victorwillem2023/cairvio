@@ -26,6 +26,7 @@ import { Along, Say } from './Say';
 import { Begin, Start } from './Start';
 import { Storm } from './Storm';
 import { Studio } from './Studio';
+import { silent } from './twice';
 
 const { cairvio } = window;
 
@@ -202,6 +203,14 @@ export function App() {
   const [ownWhy, setOwnWhy] = useState('');
   // it belongs to the page it was pressed on
   useEffect(() => setOwnWhy(''), [openId]);
+  // a button that didn't work never stays silent
+  useEffect(() => {
+    let pressed = 0;
+    const press = () => { pressed = Date.now(); };
+    const failed = (e: PromiseRejectionEvent) => { const why = silent(e.reason); if (why === null) return; e.preventDefault(); console.warn(e.reason); if (Date.now() - pressed < 30_000) setOwnWhy(why); };
+    window.addEventListener('click', press, true); window.addEventListener('keydown', press, true); window.addEventListener('unhandledrejection', failed);
+    return () => { window.removeEventListener('click', press, true); window.removeEventListener('keydown', press, true); window.removeEventListener('unhandledrejection', failed); };
+  }, []);
   /** Cairvio changes Cairvio: a live copy of it opens beside a talk, and this window stays as it is. */
   const own = async () => {
     setOwnWhy('');

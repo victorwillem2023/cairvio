@@ -5,7 +5,7 @@ import type { Linked, Project, SessionInfo, SessionState } from '../src/shared/t
 
 Object.assign(globalThis, { window: { cairvio: {} } });
 const { Sidebar } = await import('../src/renderer/Sidebar');
-const { inSight, waitElsewhere } = await import('../src/renderer/sight');
+const { inSight, note, waitElsewhere } = await import('../src/renderer/sight');
 
 const session = (id: string, project: string, state: SessionState): SessionInfo => ({ id, project, state, title: `Work ${id}`, stages: [] }) as unknown as SessionInfo;
 const project = (path: string, name: string): Project => ({ path, name, cairvio: true });
@@ -68,4 +68,13 @@ describe('two projects stay apart', () => {
     expect(page).not.toContain('Maps');
   });
   it('a project that isn’t made yet has nothing of another one', () => expect(inSight(all, '', [])).toEqual([]));
+});
+
+it('never says that it makes a plan while it changes files', () => {
+  const at = (more: Partial<SessionInfo>) => note({ ...session('one', '/p/jump', 'working'), ...more });
+  expect(at({})).toBe('Making a plan');
+  expect(at({ loose: true })).toBe('Building');
+  expect(at({ loose: true, stages: ['plan', 'build', 'check', 'commit'] })).toBe('Building');
+  expect(at({ loose: true, stages: ['plan', 'build', 'check'] })).toBe('Checked');
+  expect(at({ loose: true, state: 'quiet', stages: ['plan', 'build', 'check', 'commit'] })).toBe('Committed');
 });

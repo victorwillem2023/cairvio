@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const TRIES = 5;
@@ -10,6 +10,15 @@ const wait = (tries: number) => Atomics.wait(new Int32Array(new SharedArrayBuffe
 /** Gives a file or folder another name, and tries again when it is held for a moment. */
 export function moveHeld(from: string, to: string): void {
   for (let tries = 1; ; tries++) try { renameSync(from, to); return; } catch (e) { if (tries === TRIES || !held(e)) throw e; wait(tries); }
+}
+
+/** Reads a file Cairvio keeps itself, or gives null when it isn't there. One that is held for a moment is read again; one that stays held is an error and never counts as empty, or the next save would write over everything in it. */
+export function readKept(file: string): string | null {
+  for (let tries = 1; ; tries++) try { return readFileSync(file, 'utf8'); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    if (tries === TRIES || !held(e)) throw e;
+    wait(tries);
+  }
 }
 
 /** Writes a file in one go: whoever reads it finds the old one or the new one, never half of it. A file that is held for a moment is tried again, for at most a fifth of a second, because everything waits for it. */

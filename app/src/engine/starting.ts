@@ -17,7 +17,7 @@ import { besideIn } from './engine';
 import { git } from './changes';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
-import { saveFile } from './save';
+import { moveHeld, readKept, saveFile } from './save';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
@@ -215,7 +215,8 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
   return {
     async make(s, parent) {
       const folder = folderFor(s.name);
-      if (!folder || TAKEN_NAME.test(folder)) throw Error('Give it a name with letters in it first.');
+      if (!folder) throw Error('Put a letter from a to z or a number in the name. Its folder is called after it.');
+      if (TAKEN_NAME.test(folder)) throw Error(`Windows keeps the name “${folder}” for itself. Give it another name.`);
       const path = join(parent, folder);
       const marker = join(path, '.cairvio', 'starting');
       // a first try that stopped halfway is ours to finish; anything else with this name is not
@@ -273,7 +274,8 @@ export class Starts {
   private readonly thinking = new Map<string, Promise<void>>();
 
   constructor(private readonly file: string, private readonly tools: Tools) {
-    if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, scout, ...rest }) => { const s: Start = scout ? { ...rest, scout: ended(scout) } : rest; if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { /* unreadable: only unfinished starts are lost */ }
+    const text = readKept(file);
+    if (text !== null) try { this.all = (JSON.parse(text) as Start[]).map(({ doing: _doing, scout, ...rest }) => { const s: Start = scout ? { ...rest, scout: ended(scout) } : rest; if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { moveHeld(file, `${file}.unreadable`); /* set aside, so the next save doesn't write over it */ }
     for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.again && !s.path) void this.before(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 

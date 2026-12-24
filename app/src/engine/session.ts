@@ -504,7 +504,11 @@ export class Session {
     this.dropPending('The person stopped the session.');
     this.trouble = helper ? trouble : null;
     // it doesn't go on by itself after a Stop, and the person can still have it go on
-    if (this.info.wakeAt) { this.awake(); this.trouble = { kind: 'stopped' }; this.becomes('needs-you'); }
+    if (this.info.wakeAt) {
+      this.awake();
+      // a turn that runs says itself that it was stopped
+      if (this.under !== 'working') { this.trouble = { kind: 'stopped' }; this.becomes('needs-you'); }
+    }
     this.takenBack = true;
     if (this.glancing) { const { more } = this; this.unglance(); this.rest(); this.touch(); if (more) await this.run?.query?.interrupt().catch(() => undefined); return; }
     const run = this.run;
@@ -1619,7 +1623,7 @@ export class Session {
     if (this.glancing && (m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id) this.unglance();
     if ('session_id' in m && m.session_id) this.info.agentId = m.session_id;
     // it goes on by itself: something it had running is done, or it had the person's words after all
-    if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !(this.pending.length && this.under === 'working')) {
+    if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you' || this.info.state === 'waiting') && !(this.pending.length && this.under === 'working')) {
       this.becomes('working');
       this.closing = null;
       this.trouble = null;
@@ -1766,7 +1770,8 @@ export class Session {
     const { see } = this.tools, at = openLine(this.lastSaid);
     this.unglance();
     if (at) this.handedAt = { url: at, topic: this.topic };
-    if (!see || !this.stirred || this.takenBack || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
+    // while it waits for its time nothing is said to it, so the picture comes after that
+    if (!see || !this.stirred || this.info.wakeAt || this.takenBack || this.spiking || (this.t.stages.includes('commit') && !this.info.beside)) return false;
     this.stirred = false;
     const stop = this.glancing = new AbortController();
     this.info.glancing = true;

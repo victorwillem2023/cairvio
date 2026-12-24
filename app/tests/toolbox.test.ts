@@ -295,6 +295,31 @@ describe('asking in the middle of the work', () => {
       }
     }
   });
+  it('ends a step that ran when Stop came, also while it still had a time to go on', async () => {
+    const { s, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    s['later'](Date.now() + 60_000);
+    s['take']({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test' } }] } } as unknown as Parameters<Session['take']>[0]);
+    expect(s.info.state).toBe('working');
+    await s.stop();
+    s['ended']({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [] } as unknown as Parameters<Session['ended']>[0]);
+    const { items, question } = s.view();
+    expect(JSON.stringify(items)).not.toContain('"state":"busy"');
+    expect([question?.kind, items.at(-1)?.kind, s.info.wakeAt]).toEqual(['trouble', 'trouble', undefined]);
+    s.close();
+  });
+  it('takes no picture while it waits for its time', async () => {
+    const { s, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    let looked = 0;
+    (s['tools'] as { see: unknown }).see = { before: () => {}, after: async () => { looked++; return null; } };
+    s['stirred'] = true;
+    s['later'](Date.now() + 60_000);
+    expect([s['glance'](), looked, s['stirred']]).toEqual([false, 0, true]);
+    s.close();
+  });
   it('goes on when its time passed in the middle of a question that went away with the turn', async () => {
     const { s, options, sent, over } = await talk();
     over('The map is there.');

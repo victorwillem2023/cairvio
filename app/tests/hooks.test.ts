@@ -13,7 +13,9 @@ const holds = (n: Node, test: (n: Node) => boolean): boolean => test(n) || under
 const returns = (n: Node) => n.type === 'ReturnStatement';
 const hook = (n: Node) => {
   const callee = n.type === 'CallExpression' ? n.callee as Node : undefined;
-  return HOOK.test(String((callee?.type === 'MemberExpression' ? callee.property as Node : callee)?.name ?? ''));
+  // of the things on an object only React's own remember: `cairvio.settings.usePreset()` just does something
+  if (callee?.type === 'MemberExpression') return (callee.object as Node).name === 'React' && HOOK.test(String((callee.property as Node).name));
+  return HOOK.test(String(callee?.name ?? ''));
 };
 
 /** The lines where something is remembered below a return. React stops with an error when that return is taken after all. */
@@ -35,6 +37,7 @@ function late(name: string, text: string): string[] {
 
 it('sees a hook below a return, also inside a condition, and not one in a function of its own', () => {
   expect(late('a.tsx', 'function A({ x }) {\n  const [a] = useState(1);\n  if (x) { return <p />; }\n  useEffect(() => {});\n  return <b />;\n}')).toEqual(['a.tsx:4']);
+  expect(late('c.tsx', 'function C({ x }) {\n  if (x) return <p />;\n  React.useState(1);\n  cairvio.useList(1);\n  return <b />;\n}')).toEqual(['c.tsx:3']);
   expect(late('b.tsx', 'function B() {\n  const go = () => { return 1; };\n  useEffect(() => { return go; });\n  return <b />;\n}')).toEqual([]);
 });
 

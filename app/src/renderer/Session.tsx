@@ -50,12 +50,6 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const list = useRef<HTMLOListElement>(null);
   const toEnd = () => { if (follow.current) end.current?.scrollIntoView({ block: 'end' }); };
   useEffect(toEnd, [view]);
-  // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
-  useEffect(() => {
-    const watch = new ResizeObserver(toEnd);
-    watch.observe(list.current!);
-    return () => watch.disconnect();
-  }, []);
   const busy = view.state === 'working';
   const q = view.question;
   const lastChange = view.items.findLast((it) => it.kind === 'changes');
@@ -97,6 +91,13 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
 
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
+  // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
+  // A drawing takes its place, so what comes back after it is watched again.
+  useEffect(() => {
+    const watch = new ResizeObserver(toEnd);
+    if (list.current) watch.observe(list.current);
+    return () => watch.disconnect();
+  }, [version]);
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
 
   const lit = (id: string) => view.verdict?.lines.some((l) => l.id === id);

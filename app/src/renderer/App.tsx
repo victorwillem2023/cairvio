@@ -20,6 +20,7 @@ import { Session } from './Session';
 import { Settings, type Page } from './Settings';
 import { inSight } from './sight';
 import { placesIn, Sidebar, type Where } from './Sidebar';
+import { opensOn, wasOn } from './where';
 import { Along, Say } from './Say';
 import { Begin, Start } from './Start';
 import { Storm } from './Storm';
@@ -42,6 +43,9 @@ export function App() {
   const [settingsAt, setSettingsAt] = useState<Page>('general');
   // a live copy loads its page again after a change to the program, and comes back where the person was
   useEffect(() => { try { sessionStorage.setItem('place', place); } catch { /* then it opens on the board */ } }, [place]);
+  /** Where the person was in each project, to come back to. */
+  const last = useRef<Record<string, Where>>({});
+  useEffect(() => { if (path) last.current = wasOn(last.current, path, place); }, [path, place]);
   /** The page to open the docs on. */
   const [page, setPage] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -74,22 +78,29 @@ export function App() {
     return () => { here = false; off(); offText(); void cairvio.left(openId); };
   }, [openId]);
 
+  /** The repos that belong with the open project, and that project itself. */
+  const [linked, setLinked] = useState<Linked[]>([]);
+  /** Goes to the project of a session. Behind it stands the page the person was on there; the parts of one project share theirs. */
+  const arrive = useCallback((project: string) => {
+    setPath(project);
+    if (project !== path && !linked.some((l) => l.path === project)) setPlace(opensOn(last.current, project, starts.some((s) => s.path === project && !s.done)));
+  }, [path, linked, starts]);
   const show = useCallback((id: string) => {
     const project = sessions.find((s) => s.id === id)?.project;
     // a session in an engine can be in a repo that was never opened here
-    if (project && !projects?.some((p) => p.path === project)) void cairvio.projects().then((l) => { setProjects(l); setPath(project); });
-    else if (project) setPath(project);
+    if (project && !projects?.some((p) => p.path === project)) void cairvio.projects().then((l) => { setProjects(l); arrive(project); });
+    else if (project) arrive(project);
     if (project) setUnmade(null);
     setOpenId(id);
-  }, [sessions, projects]);
+  }, [sessions, projects, arrive]);
   useEffect(() => cairvio.onShow(show), [show]);
 
-  /** Opens on the start of a project as long as that isn't finished. */
-  const go = useCallback((to: string) => {
+  /** Opens a project where the person was in it. With `stay` it is the same project seen whole, on the page that is open. */
+  const go = useCallback((to: string, stay = to === path) => {
     setUnmade(null); setPath(to); setWhole(true); setOpenId(null);
     const starting = starts.some((s) => s.path === to && !s.done);
-    setPlace((now) => (starting ? 'start' : now === 'start' ? 'board' : now));
-  }, [starts]);
+    setPlace((now) => (stay && !starting && now !== 'start' ? now : opensOn(last.current, to, starting)));
+  }, [starts, path]);
   const [opening, setOpening] = useState(false);
   const addProject = useCallback(async (found?: string) => {
     const p = await cairvio.addProject(found);
@@ -107,7 +118,6 @@ export function App() {
 
   // a new version of an engine came in
   const legs = sessions.flatMap((s) => (s.legs ?? []).map((l) => l.state)).join(' ');
-  const [linked, setLinked] = useState<Linked[]>([]);
   /** The project whose repos were looked up last. */
   const [looked, setLooked] = useState<string | null>(null);
   /** The parts of other projects in the window, with the one they stand under. */
@@ -198,7 +208,7 @@ export function App() {
       const [p, all] = await Promise.all([cairvio.projects(), cairvio.sessions()]);
       setProjects(p); setSessions(all); setUnmade(null);
       const to = all.find((s) => s.id === id)?.project;
-      if (to) setPath(to);
+      if (to) arrive(to);
       setOpenId(id);
     } catch (e) { setOwnWhy(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); }
   };
@@ -237,7 +247,7 @@ export function App() {
   return (
     <div className="shell">
       <Sidebar
-        projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top); }} onLinked={openLinked} sessions={sessions} openId={openId}
+        projects={projects.map(named)} project={named(project)} unmade={waiting} start={open} onStart={(id) => { setOpenId(null); setUnmade(id ?? 'new'); setPlace('start'); }} linked={family} under={under} whole={all} onWhole={() => { if (top) go(top, true); }} onLinked={openLinked} sessions={sessions} openId={openId}
         onProject={go} onAdd={() => setOpening(true)} onThrow={() => setAsking('throw')} binned={bin.length} onBin={() => setAsking('bin')} onOpen={(id) => { if (id) show(id); else { // back from a session in one part, to the board of all of them
           if (whole && top && path !== top) go(top); setOpenId(null); setPlace('board'); setVisit((n) => n + 1); } }}
         onShut={(id) => void close(id)} place={place} onPlace={visitPlace} onFind={() => setFinding(true)} onOwn={() => void own()}

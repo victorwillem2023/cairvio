@@ -3,7 +3,7 @@
 // This only looks whether the programs a tool needs are on this computer. It never starts or fetches one.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, join, normalize } from 'node:path';
-import { OURS, printOf } from './plugin-format.mjs';
+import { OURS, printOf, reach, readPlugin } from './plugin-format.mjs';
 import { runtimeRoot } from './project.mjs';
 
 const FOLDER = join(runtimeRoot, 'templates', 'plugins');
@@ -33,19 +33,19 @@ export function freeFolder(name) {
 
 /**
  * Every free tool, with what it needs. `added`: "yes", "older" (another version of it is here), "other" (a plugin of the person has
- * that name), or "no". `copyOf`: where Cairvio keeps the plugin of a name; `oursOf`: whether that one was added from here.
+ * that name), or "no". `print` and `reach`: exactly what comes with this Cairvio and what it can do, also before it is added. `copyOf`: where Cairvio keeps the plugin of a name; `oursOf`: whether that one was added from here.
  */
 export function freeTools({ copyOf, oursOf }, env = process.env) {
   return NAMES.map(name => {
     const m = JSON.parse(readFileSync(join(FOLDER, name, 'plugin.json'), 'utf8')), { title, use, by, web, untried, first, also, needs } = m.extensions[OURS];
-    const copy = copyOf(name);
+    const copy = copyOf(name), p = readPlugin(join(FOLDER, name));
     let added = 'no';
     if (existsSync(copy)) {
       let same = false;
-      try { same = printOf(copy) === printOf(join(FOLDER, name)); } catch { /* then it is another one */ }
+      try { same = printOf(copy) === p.print; } catch { /* then it is another one */ }
       added = same ? 'yes' : oursOf(name) ? 'older' : 'other';
     }
-    return { name, title, use, does: m.description, by, ...(web ? { web } : {}), ...(untried ? { untried } : {}), ...(first ? { first } : {}), ...(also ? { also } : {}), needs: needs.map(n => ({ name: n.name, ...(n.least ? { least: n.least } : {}), web: n.web, ...(n.winget ? { winget: n.winget } : {}), here: isHere(n, env) })), added };
+    return { name, title, use, does: m.description, by, ...(web ? { web } : {}), ...(untried ? { untried } : {}), ...(first ? { first } : {}), ...(also ? { also } : {}), needs: needs.map(n => ({ name: n.name, ...(n.least ? { least: n.least } : {}), web: n.web, ...(n.winget ? { winget: n.winget } : {}), here: isHere(n, env) })), added, print: p.print, reach: reach(p), when: p.when };
   });
 }
 

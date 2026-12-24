@@ -919,7 +919,14 @@ export interface Plugin {
   skills: { name: string; description: string }[]; tools: { name: string }[]; parts: { id: string; title: string; description: string }[];
   /** What it can do, in plain lines; what is in it and never started; what is wrong in it. */
   reach: string[]; unused: string[]; problems: string[];
+  /** When it is worth suggesting, as it says itself. */
+  when?: PluginWhen | null;
 }
+export interface PluginWhen { says: string; words: string[]; files: string[]; not: string[]; notFiles: string[]; game?: true }
+
+/** A plugin Cairvio suggests for a project. `session`: the work it came after; `needs`: what isn't on this computer yet; `untried` and `first`: what to know before a yes, and what the first time asks. */
+export interface Fit { id: string; project: string; name: string; title: string; does: string; why: string; reach: string[]; print: string; needs: { name: string; web: string }[]; by?: string; untried?: string; first?: string; session?: string }
+export type FitChoice = 'add' | 'later' | 'never';
 
 /** Where a yes counts: in this project, in all of them, or in this one and no longer in all. */
 export type PluginWhere = 'here' | 'all' | 'only';
@@ -931,6 +938,8 @@ export interface FreeTool {
   needs: { name: string; least?: string; web: string; winget?: string; here: boolean }[];
   /** `older`: one that differs from this is here, an earlier version or a changed copy; `other`: the person has a plugin of their own with this name. */
   added: 'yes' | 'older' | 'other' | 'no';
+  /** What comes with this Cairvio: its fingerprint, what it can do, and when it is worth suggesting. */
+  print?: string; reach?: string[]; when?: PluginWhen | null;
 }
 
 /** What switching Cairvio on would add. `why`: the reason it can't be done now; `uses`: left out by a Cairvio that can't look yet; `missing`: what its checks still need. */
@@ -1265,6 +1274,15 @@ export interface Api {
     /** It isn't brought up again. */
     no(id: string): Promise<FindsNow>;
     onChange(run: (now: FindsNow) => void): () => void;
+  };
+  /** The one plugin Cairvio suggests here, if any. */
+  fits: {
+    get(project: string): Promise<Fit | null>;
+    /** `add` switches on exactly what was shown, for this project only. */
+    choose(project: string, id: string, choice: FitChoice): Promise<void>;
+    /** Whether it suggests by itself. Without a word it only says how that stands. */
+    alone(on?: boolean): Promise<boolean>;
+    onChange(run: (project: string) => void): () => void;
   };
   /** Each gives the plugins as they are after it. */
   plugins: {

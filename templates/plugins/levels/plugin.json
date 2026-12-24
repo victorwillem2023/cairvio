@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "levels",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your agent makes levels as maps you can open in Tiled, looks at them, and checks that the way out can be reached.",
   "license": "MIT",
   "extensions": {
@@ -18,7 +18,13 @@
           ]
         }
       ],
-      "also": "Tiled is a free editor to change the maps by hand: https://www.mapeditor.org"
+      "also": "Tiled is a free editor to change the maps by hand: https://www.mapeditor.org",
+      "when": {
+        "says": "A 2D game needs levels or a map to walk through.",
+        "words": ["level", "levels", "niveau", "tilemap", "tile map", "platformer", "dungeon", "metroidvania", "platformspel", "platformgame", "kerker*"],
+        "not": ["3d", "difficulty", "player level", "xp", "moeilijkheid*"],
+        "game": true
+      }
     }
   }
 }

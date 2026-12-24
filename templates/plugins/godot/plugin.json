@@ -33,7 +33,14 @@
             "npx"
           ]
         }
-      ]
+      ],
+      "when": {
+        "says": "A game is made in Godot, or it has no engine yet and needs one for its levels, physics, enemies or 3D.",
+        "words": ["godot", "game engine", "3d game", "platformer", "shooter", "roguelike", "metroidvania", "rpg", "role playing game", "open world", "racing game", "adventure game", "3d spel", "platformspel", "platformgame", "racespel", "racegame", "schietspel"],
+        "files": ["project.godot"],
+        "notFiles": ["ProjectSettings/ProjectVersion.txt", "*.uproject"],
+        "game": true
+      }
     }
   }
 }

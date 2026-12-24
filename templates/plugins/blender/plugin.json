@@ -30,7 +30,11 @@
           ]
         }
       ],
-      "first": "Your agent helps you put a small add-on in Blender the first time."
+      "first": "Your agent helps you put a small add-on in Blender the first time.",
+      "when": {
+        "says": "The work needs 3D models, characters or animations of its own.",
+        "words": ["in blender", "with blender", "3d model*", "3d character*", "3d figur*", "3d animat*", "3d object*", "low poly", "rigging", "sculpt*", "3d personage*"]
+      }
     }
   }
 }

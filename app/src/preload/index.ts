@@ -183,6 +183,12 @@ const api: Api = {
     no: (id) => ipcRenderer.invoke('find-no', id),
     onChange: on('finds'),
   },
+  fits: {
+    get: (project) => ipcRenderer.invoke('fit', project),
+    choose: (project, id, choice) => ipcRenderer.invoke('fit-choose', project, id, choice),
+    alone: (on) => ipcRenderer.invoke('fit-alone', on),
+    onChange: on('fits'),
+  },
   plugins: {
     list: (project) => ipcRenderer.invoke('plugins', project),
     add: (project) => ipcRenderer.invoke('plugin-add', project),

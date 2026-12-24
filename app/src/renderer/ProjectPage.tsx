@@ -6,6 +6,7 @@ import { Refused } from './FirstCommit';
 import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { Thumb } from './Collection';
+import { FitCard } from './Fitting';
 import { Icon } from './Icon';
 import { fills, goOn, lookable, type Next, type Seen } from './landing';
 import { MENUS, type Where } from './Sidebar';
@@ -105,6 +106,7 @@ export function ProjectPage({ project, start, places, linked, whole, sessions, o
           ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
             : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
           {why && <Refused why={why} project={project.path} onDone={openApp} />}
+          <FitCard project={project.path} />
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>

@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { whenOf } from './plugin-when.mjs';
 
 const SCHEMAS = 'https://agent-plugins.org/schemas/1.0.0/';
 export const PLUGIN_SCHEMA = `${SCHEMAS}plugin.schema.json`;
@@ -168,7 +169,7 @@ export function readPlugin(root, how) {
   // hooks, commands and settings of any agent could work around the stop points: Cairvio never hands them on
   const unused = [...new Set(files.map(f => f.split('/')[0]))].filter(t => !TOP.test(t) && (!local || /^(?:\.|hooks$|commands$|agents$)/i.test(t))).map(t => line(t, 80));
   return {
-    name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80),
+    name: m.name, version: line(m.version, 40), description: line(m.description, 1024), license: line(m.license, 80), when: whenOf(m),
     skills, tools, parts, unused, problems, starts: files.filter(f => f.startsWith('skills/') && (STARTS.test(f) || startsItself(join(root, f)))).map(f => line(f)), print: printOf(root, files),
   };
 }

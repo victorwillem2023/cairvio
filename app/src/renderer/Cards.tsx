@@ -11,6 +11,7 @@ import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
+import { FitCard } from './Fitting';
 import { Icon } from './Icon';
 import { ReviewAdvice } from './Review';
 import { PackageNews } from './Packages';
@@ -204,6 +205,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
           {!words && <PackageNews project={project.path} onOpen={onOpen} />}
+          {!words && <FitCard project={project.path} />}
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}
           {list && !list.ok && !planned && <p className="notice">{list.why} You can still say below what you want.</p>}

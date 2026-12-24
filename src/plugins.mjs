@@ -8,7 +8,7 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } fro
 import { createInterface } from 'node:readline/promises';
 import { atomicWriteFile, isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
-import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
+import { filesOf, LEFT_BEHIND, OURS, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
@@ -291,7 +291,7 @@ export function newPlugin(name, folder, context) {
   const dir = resolve(context.startDir, folder ?? (context.projectRoot ? join(context.projectRoot, '.cairvio/plugins', name) : name));
   if (existsSync(dir)) throw Error(`${dir} is there already.`);
   mkdirSync(join(dir, 'skills', name), { recursive: true });
-  writeFileSync(join(dir, 'plugin.json'), `${JSON.stringify({ $schema: PLUGIN_SCHEMA, name, version: '0.1.0', description: 'What it is for, in one sentence.' }, null, 2)}\n`);
+  writeFileSync(join(dir, 'plugin.json'), `${JSON.stringify({ $schema: PLUGIN_SCHEMA, name, version: '0.1.0', description: 'What it is for, in one sentence.', extensions: { [OURS]: { when: { says: '', words: [] } } } }, null, 2)}\n`);
   writeFileSync(join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: What it does, and when the agent should use it.\n---\n\n# ${name}\n\n1. The first step.\n`);
   return dir;
 }

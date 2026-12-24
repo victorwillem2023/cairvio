@@ -22,6 +22,7 @@ import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports
 import { AddLeg, Legs } from './Legs';
 import { PackageNews } from './Packages';
 import { PointButton } from './PointButton';
+import { FitCard } from './Fitting';
 import { AddButton, useAdd, useScans } from './Scan';
 import { SecondCard } from './Second';
 import { Examples } from './Replay';
@@ -181,6 +182,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
+          {!busy && !q && !view.wanted && !view.handy && !view.cardLost && !view.spike?.note && !view.chatCards?.some((c) => !c.choice) && view.stages.includes('commit') && <FitCard project={view.project} session={view.id} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}

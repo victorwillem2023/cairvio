@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "scans",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your agent searches free 3D models, surfaces and skies, looks at them, and puts the ones that fit in your game, with where they came from.",
   "license": "MIT",
   "extensions": {
@@ -18,7 +18,12 @@
             "node"
           ]
         }
-      ]
+      ],
+      "when": {
+        "says": "A 3D game or scene needs real looking surfaces, skies or objects.",
+        "words": ["3d game", "3d world", "3d scene", "3d level", "3d spel", "3d wereld", "realistic texture", "realistic material", "photorealistic", "skybox", "first person game", "open world", "realistische textur*"],
+        "not": ["pixel art", "2d"]
+      }
     }
   }
 }

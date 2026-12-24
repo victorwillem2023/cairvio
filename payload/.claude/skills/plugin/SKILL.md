@@ -15,6 +15,7 @@ A plugin is one folder with the owner's own skills and tools. It works only afte
    or name a folder outside the project: `cairvio plugin new <name> <folder>`.
 4. Fill it in, as small as it can be:
    - `plugin.json`: `description` says in one plain sentence what the owner gets. No other fields than the format has.
+     `when` in it says for which work Cairvio may suggest it: `says` in one plain sentence, `words` as the owner would type them. Empty: never.
    - `skills/<name>/SKILL.md`: `name` is the folder's name; `description` says when to use it; then the steps. Scripts and notes go beside it.
    - `mcp.json`, only when a skill cannot do it: `{ "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "mcpServers": { "<tool>": { "type": "stdio", "command": "node", "args": ["server.mjs"] } } }`,
      or `"type": "streamable-http"` with an https `url`. A program keeps its files in `${PLUGIN_DATA}`: a change in its own folder switches it off.

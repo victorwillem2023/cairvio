@@ -5,6 +5,7 @@ import { Composer } from '../Composer';
 import { GetNeed } from '../GetNeed';
 import { Icon } from '../Icon';
 import { Toggle } from './rows';
+import '../wanted.css';
 
 const { cairvio } = window;
 const said = (e: unknown) => (e as Error).message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
@@ -23,6 +24,8 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
   const [stay, setStay] = useState<string[]>([]);
   const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
+  const [alone, setAlone] = useState<boolean>();
+  useEffect(() => { let here = true; cairvio.fits.alone().then((on) => { if (here) setAlone(on); }, () => undefined); return () => { here = false; }; }, []);
   useEffect(() => {
     let here = true;
     cairvio.plugins.list(project.path).then((l) => { if (here) setAll(l); }, (e) => { if (here) { setAll([]); setWhy(said(e)); } });
@@ -55,6 +58,7 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
   return (
     <div className="plugins">
       <p className="soft">Your own skills and tools, for your agents to use. A plugin works only in the projects where you switched it on.</p>
+      {alone !== undefined && <div className="suggests"><Toggle label="Suggest one when it fits" on={alone} onChange={(on) => void cairvio.fits.alone(on).then(setAlone, (e) => setWhy(said(e)))} /><span>Suggest one when it fits</span><small className="dim">When a project starts, a card is added or work is finished. At most one at a time, and it uses a little of your Claude plan.</small></div>}
       {why && <p className="notice">{why}</p>}
       <h3>In {project.name}</h3>
       {lacks.map(({ f, n }) => <p key={f.name + n.name} className="notice">{f.title} can’t work yet: {n.name} isn’t on this computer. <GetNeed project={project.path} tool={f.name} need={n.name} web={n.web} onHere={again} /></p>)}

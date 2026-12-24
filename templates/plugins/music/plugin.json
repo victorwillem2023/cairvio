@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "music",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your agent writes music and sounds for your game with code, as WAV files that repeat without a gap.",
   "license": "MIT",
   "extensions": {
@@ -17,7 +17,12 @@
             "node"
           ]
         }
-      ]
+      ],
+      "when": {
+        "says": "A game needs music or sounds.",
+        "words": ["music", "sound", "sound effect", "soundtrack", "theme song", "sfx", "jingle", "muziek*", "achtergrondmuziek", "liedje", "geluid*"],
+        "game": true
+      }
     }
   }
 }

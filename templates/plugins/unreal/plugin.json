@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "unreal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself.",
   "license": "MIT",
   "extensions": {
@@ -23,7 +23,14 @@
           ]
         }
       ],
-      "first": "Unreal is free until a game earns more than Epic sets. Your agent helps you switch the server on in Unreal the first time."
+      "first": "Unreal is free until a game earns more than Epic sets. Your agent helps you switch the server on in Unreal the first time.",
+      "when": {
+        "says": "The game is made in Unreal, or will be.",
+        "words": ["unreal", "unreal engine", "ue5"],
+        "files": ["*.uproject"],
+        "notFiles": ["project.godot", "ProjectSettings/ProjectVersion.txt"],
+        "game": true
+      }
     }
   }
 }

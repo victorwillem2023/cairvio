@@ -305,6 +305,8 @@ test('the free tools can all be used as they are, and say what they need', () =>
     const p = readPlugin(freeFolder(t.name));
     assert.deepEqual([p.name, p.problems, p.unused], [t.name, [], []]);
     assert.ok(p.skills.length === 1 && t.title && t.use && t.by, t.name);
+    // the app shows this before a yes, so it has to be about exactly what is added
+    assert.deepEqual([t.print, t.when, p.when !== null], [p.print, p.when, true], t.name);
     // a version that could change by itself would be something else than the owner said yes to
     for (const s of p.tools) if (s.type === 'stdio') assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+/, t.name);
     for (const n of t.needs) assert.match(n.web, /^https:\/\//);
@@ -319,7 +321,7 @@ test('a free tool is added like any plugin, off, and never takes the place of on
   ok(a, 'plugin', 'free', 'music');
   assert.deepEqual([said().music, see(a, 'music').state], ['yes', 'off']);
   // another Cairvio brought another version of it
-  writeFileSync(join(home, 'plugins/music/plugin.json'), readFileSync(join(home, 'plugins/music/plugin.json'), 'utf8').replace('"1.0.0"', '"0.9.0"'));
+  writeFileSync(join(home, 'plugins/music/plugin.json'), readFileSync(join(home, 'plugins/music/plugin.json'), 'utf8').replace(/"version": "[^"]+"/, '"version": "0.9.0"'));
   assert.equal(said().music, 'older');
   ok(a, 'plugin', 'free', 'music');
   assert.equal(said().music, 'yes');

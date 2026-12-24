@@ -124,6 +124,8 @@ import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleWorth, type Worth, WorthShelf } from './worth';
+import { FittingShelf, handleFitting, type Fitting } from './fitting';
+import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
 import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
@@ -274,6 +276,8 @@ const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 /** Set once the pages are answered; a session can only change after that. */
 let worth: Worth | undefined;
+/** Which plugin would help in a project, and what the person said about it. */
+let fitting: Fitting | undefined;
 const room = new Room();
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
@@ -348,7 +352,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); fitting?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -600,6 +604,7 @@ const thrownAway = handleBin(handle, {
   forget: async (project, sessions) => {
     for (const d of studio.list(project)) studio.drop(d.id);
     starts.forget(project);
+    try { fitting?.forget(project); } catch { /* the same */ }
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
@@ -660,7 +665,13 @@ handle('want-model', (which: Agent, model: string | null) => {
 });
 const cardsOf = async (project: string): Promise<CardList> => (demo && !starts.list().some((s) => s.path === project) ? { ok: true, cards: basename(project) === 'loop-engine' ? practiceEngineCards : practiceBoard(store.sessions).cards } : listCards(project, program));
 handle('cards', (project: string) => cardsOf(known(project)));
-handle('add-card', async (project: string, card: NewCard) => { await addCard(mayChange(project), program, { title: String(card.title), kind: card.kind }); advising.clear(); return listCards(project, program); });
+handle('add-card', async (project: string, card: NewCard) => {
+  const title = String(card.title);
+  if (demo) practiceCard({ title, body: '' }); else await addCard(mayChange(project), program, { title, kind: card.kind });
+  advising.clear();
+  void fitting?.look(project, 'card', title);
+  return cardsOf(project);
+});
 /** Cairvio takes a while to rank a big board, so asking twice shares one answer. */
 /** A choice of board that can't be read is no reason to stop: the list of cards says so. */
 const ownBoard = (project: string) => { try { return cardsHere(project); } catch { return false; } };
@@ -820,7 +831,7 @@ handlePackages(handle, {
 });
 handleChatCards(handle, {
   notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
-  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); return n; },
+  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
 });
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
@@ -1127,7 +1138,12 @@ handle('starting-where', async (pick: boolean) => {
   if (picked && picked.filePaths[0]) store.newIn = picked.filePaths[0];
   return newIn();
 });
-handle('starting-make', (id: string, name: string, place: CodePlace) => starts.make(id, name, newIn(), place));
+handle('starting-make', async (id: string, name: string, place: CodePlace) => {
+  const was = starts.get(id).path;
+  await starts.make(id, name, newIn(), place);
+  const s = starts.get(id);
+  if (s.path && !was) void fitting?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
+});
 handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));
 handle('places', (project: string) => placeOf(ownProgram, known(project)));
 handle('places-save', async (project: string, place: CodePlace) => { await setPlace(ownProgram, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place); advising.clear(); return placeOf(ownProgram, project); });
@@ -1348,6 +1364,18 @@ tools.toolbox = {
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
 };
+fitting = handleFitting(handle, {
+  shelf: new FittingShelf(join(app.getPath('userData'), 'fitting.json')), judge: demo ? practiceJudge : judge(query, cleanEnv()), known, mayChange,
+  plugins: (project) => listPlugins(askPlugin, project), free: (project) => listFree(askPlugin, project),
+  lay: (project, name) => { keepCopy(name); return addFree(askPlugin, project, name); },
+  on: async (project, name, print) => { await switchPlugin(askPlugin, project, name, print, 'here'); await renewed(project, true); },
+  about: async (project) => {
+    const words = starts.list().find((s) => s.path === project)?.words ?? '';
+    const [files, game] = await Promise.all([git(project, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).then((l) => l.split('\0'), () => []), isForGame(project).catch(() => false)]);
+    return { about: [basename(project), words].filter(Boolean).join(': '), files, game: game || soundsLikeGame(words) };
+  },
+  tight: () => room.tight, quiet: (project) => wantedShelf.resting(project), tell: (project) => win?.webContents.send('fits', project),
+});
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
 /** What is on now also counts in talks that are open already. */
 const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); return listPlugins(askPlugin, project); };
@@ -1371,7 +1399,7 @@ handle('plugin-engine', async (session: string) => {
 });
 handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await isForGame(project).catch(() => false) }));
 handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
-handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); return renewed(project, where === 'here'); });
+handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); fitting?.gone(project, name); return renewed(project, where === 'here'); });
 handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
 handle('plugin-remove', async (project: string, name: string) => { await removePlugin(askPlugin, mayChange(project), name); return renewed(project); });
 handle('spikes', (project: string) => spikesOf(known(project), store.sessions.filter((s) => s.project === project)));
@@ -1414,7 +1442,11 @@ handle('say', async (id: string, text: string, ids: string[], typed: boolean) =>
   sessionOf(id); // one that is gone takes no scans with it
   await say(id, text, along(id, ids), typed === true);
 });
-handle('answer', (id: string, q: string, keys: string[]) => sessionOf(id).answer(q, keys));
+handle('answer', (id: string, q: string, keys: string[]) => {
+  const s = sessionOf(id), asked = s.view().question;
+  if (asked?.id === q && asked.kind === 'tool' && asked.ask.what === 'use' && asked.ask.plugin && keys.includes('no')) fitting?.refused(s.info.project, asked.ask.plugin);
+  return s.answer(q, keys);
+});
 handle('stop', (id: string) => sessionOf(id).stop());
 handle('asks', (on: boolean) => { store.asks = on === true; for (const s of open.values()) s.asksChanged(); return agents(); });
 handle('always', (id: string) => ((sessionOf(id).info.agent ?? 'claude') === 'claude' ? alwaysAllowed(sessionOf(id).info.project) : []));

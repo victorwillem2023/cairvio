@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput } from './lib/reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput, saveReview } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
 
 function run(dir, { shouldRun = false, builder, by } = {}) {
@@ -26,7 +26,18 @@ function run(dir, { shouldRun = false, builder, by } = {}) {
     console.log('Independent ' + step + ' required. ' + ctx.why.join(', '));
     if (!shouldRun) throw Error(standalone ? 'Run cairvio review --run [builder] in the session.' : 'Run node workflow/tools/review.mjs --run [builder] in the session.');
     const started = Date.now();
-    const verdict = launchReview(dir,ctx,state.history.at(-1),builder,{ by });
+    // another reviewer than the owner's is only for when theirs said nothing about these very files
+    if (by && state.silent?.key !== ctx.key) throw Error('--by is only for when the reviewer the owner chose gave no answer on these files. Run review --run without it first.');
+    let verdict;
+    try { verdict = launchReview(dir,ctx,state.history.at(-1),builder,{ by }); }
+    catch (e) {
+      if (e.noAnswer && !by) saveReview(dir, { ...state, silent: { key: ctx.key, model: e.noAnswer } });
+      throw e;
+    }
+    if (by) {
+      verdict = { ...verdict, insteadOf: state.silent.model };
+      console.log('Reviewed by ' + verdict.model + ', because ' + state.silent.model + ' gave no answer. Say so to the owner.');
+    }
     const finalized = finalizeReviewPass(dir, {
       ctx,
       state,

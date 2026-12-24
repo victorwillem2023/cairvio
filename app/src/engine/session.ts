@@ -49,6 +49,8 @@ const MOST_REPAIRS = 2;
 const MOST_LATER = 40;
 
 export interface Tools {
+  /** Whether the person has a list of who does what. */
+  listed?: () => boolean;
   query: AgentQuery;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
@@ -153,6 +155,9 @@ const MOST_TYPED = 200;
 const CAUSE = '/debug Find out first why this keeps failing. Change nothing until you know the cause, and tell me what it is.';
 /** Who does what was picked already, so a question about it only holds the person up. */
 const CHOSEN = 'The person already chose, in the settings of this window, which agent and model plans, designs, builds and reviews. `cairvio models <skill>` says it. Never ask them which agent or model to use, and never ask them to switch to another one. Use what is set when you can start it yourself: a helper with that model, or the command Cairvio gives for it. When you can’t, do that step yourself and say so in one line. Only a review must be done by someone else: when the reviewer gives no answer, ask the person which of the others Cairvio names does it this once. When nobody could, say that it wasn’t reviewed.';
+
+/** The same, as long as there is no list. */
+const UNPICKED = 'The person has no list yet of which model does what. Do each step yourself, and don’t ask them which agent or model to use. When a review needs one, say that they can pick who reviews under Agents in the settings of this window.';
 
 /** Said when the person lets the other agent go on. Where the work stands is in a file, because the first agent's words are in it. */
 const TAKE = (from: string) => `Go on with this work where ${from} stopped. Check first what is already finished, and repeat none of it.`;
@@ -1857,6 +1862,7 @@ export class Session {
   async useModel(value?: string) {
     if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
     if (value) this.info.wants = value; else delete this.info.wants;
+    delete this.model; // the agent says which one it is as soon as it goes on
     await this.run?.query?.setModel?.(value);
     this.touch();
   }
@@ -1880,7 +1886,7 @@ export class Session {
       if (this.run !== run) return;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.briefs;
-      const hint = [CHOSEN, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.cardsFile && this.tools.cards && cardsHint(this.cardsFile, this.tools.cards(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.cardsFile && this.tools.cards && cardsHint(this.cardsFile, this.tools.cards(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.query = this.tools.query({
@@ -2224,7 +2230,6 @@ export class Session {
     // the model of the first one means nothing to the other
     if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
-    delete this.info.ownModel;
     delete this.model;
     delete this.account;
     this.t = add(cut(this.t), { id: this.nextId(), kind: 'hands', from, to: next.agent });

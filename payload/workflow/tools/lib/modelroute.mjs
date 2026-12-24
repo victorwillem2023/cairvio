@@ -106,7 +106,9 @@ export function resolveRoute(config, request = {}) {
   const { task, stage, builder, available, profile: explicit, writers: moreWriters, difficultRetry = false } = request;
   const profile = resolveProfile(config, explicit);
   const { effective: eff, name: profileName, source: profileSource, digest, retry, localCoding } = profile;
-  const { models, assignments, overrides } = eff;
+  const { models, overrides } = eff;
+  // nobody was picked to review, so a fresh agent with the model that builds does it
+  const assignments = task === 'review' && !stage && !Object.hasOwn(eff.assignments, 'review') && eff.assignments.build ? { ...eff.assignments, review: eff.assignments.build } : eff.assignments;
   const hasOverride = stage && Object.hasOwn(overrides, stage);
   const inheritedRepair = stage === 'repair' && !hasOverride;
   const noEscalation = stage === 'escalation' && !hasOverride;

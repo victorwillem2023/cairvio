@@ -7,7 +7,7 @@ import { askings, drawn, extrasIn, readWho, stillMissing } from '../src/engine/a
 import { lookAtExtra, switchExtra } from '../src/engine/extras';
 import { advise, listInUse, presetsFor } from '../src/engine/presets';
 import type { Job } from '../src/shared/types';
-import { giveSteps, hasOwnList, keepList, ownSetups, pickable, useSetup } from '../src/engine/roles';
+import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../src/engine/roles';
 import { modelName as model } from '../src/shared/agents';
 import { readSettings, saidIn, saveRules } from '../src/engine/settings';
 import { ownPackages } from '../src/engine/starting';
@@ -139,6 +139,7 @@ test('answers become a picture, from the real lines', () => {
 test('who does what comes from the person’s own models', () => {
   const routes = [{ task: 'work', stage: null, model: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { task: 'build', stage: 'complexBuild', model: 'x' }, { task: 'build', stage: null, model: 'openai/gpt-5.5', agent: 'codex', effort: 'providerDefault' }];
   expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex', also: ['X'] }]);
+  expect(readWho(JSON.stringify({ profiles: [{ default: true, routes: [{ task: 'build', stage: null, model: 'm', effort: 'high' }, { task: 'build', stage: 'repair', model: 'm', effort: 'low' }] }] }))[0]!.also).toEqual(['M on another effort']);
   expect(readWho('Cairvio: No models configured')).toEqual([]);
   expect(model('claude-haiku-5-5-20261001')).toBe('Claude Haiku 5.5');
 });
@@ -324,6 +325,43 @@ describe('who does what', () => {
     giveStep(f, 'small', { agent: 'pi', id: 'basalt/qwen4', local: true }, null);
     useSetup(f, 'own local');
     expect(doc(f).localCoding).toEqual({ maxEffort: 'high', maxOutputTokens: 4096 });
+  });
+
+  test('old lists stay when their file can’t be read, and nothing is written over it', () => {
+    const f = own({ ...base(), defaultProfile: 'a', profiles: { a: {}, b: {} } }), beside = join(f, '../config.setups.json'), was = readFileSync(f, 'utf8');
+    writeFileSync(beside, '{ "profiles": {}, }');
+    expect(() => giveStep(f, 'plan', sonnet, null)).toThrow(/config\.setups\.json/);
+    expect([readFileSync(beside, 'utf8'), readFileSync(f, 'utf8')]).toEqual(['{ "profiles": {}, }', was]);
+  });
+
+  test('only what was changed after a ready list is kept, also when just the effort was', () => {
+    const f = own(null);
+    giveSteps(f, { plan: opus, build: sonnet, review: opus }, null); markReady(f);
+    keepList(f, '24 December');
+    expect(ownSetups(f)).toEqual([]);
+    const d = doc(f); d.models['claude-opus-5-6'].effort = 'low'; writeFileSync(f, JSON.stringify(d));
+    keepList(f, '24 December');
+    expect(ownSetups(f)).toHaveLength(1);
+  });
+
+  test('a step keeps its own way of using a model, and a role that hardly thinks isn’t taken for another', () => {
+    const f = own({ ...base(), models: { ...base().models, quick: { model: 'claude-opus-5-6', effort: 'low', agent: 'claude' } }, assignments: { ...base().assignments, docs: 'quick' } });
+    giveSteps(f, { review: opus, small: opus }, null);
+    expect(doc(f).assignments).toMatchObject({ review: 'opus', next: 'quick' });
+    giveStep(f, 'small', opus, null);
+    expect(doc(f).assignments.next).toBe('quick');
+    giveSteps(f, { small: opus }, null, true);
+    expect(doc(f).assignments.next).toBe('opus');
+    const g = own({ models: { quick: { model: 'claude-opus-5-6', effort: 'low', agent: 'claude' } }, assignments: { build: 'quick' } });
+    giveStep(g, 'plan', opus, null);
+    expect(doc(g).assignments).toMatchObject({ spec: 'claude-opus-5-6', build: 'quick' });
+  });
+
+  test('Claude and empty setups work from the start', () => {
+    expect(pickable(own(null), ['claude'], () => []).map((m) => m.name)).toEqual(['Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Haiku 5.5']);
+    const f = own({ profiles: {} });
+    giveStep(f, 'build', opus, null);
+    expect(doc(f).assignments.build).toBe('claude-opus-5-6');
   });
 
   test('a setup that isn’t right stops nothing', () => {

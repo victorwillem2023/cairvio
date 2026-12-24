@@ -50,4 +50,4 @@ export function advise(presets: ReadyList[], plans: Plans, phase: Phase, files: 
 }
 
 /** The preset that stands in the list now, if nobody changed a line of it. */
-export const listInUse = (presets: ReadyList[], who: Who[]): string | undefined => presets.find((p) => p.steps.every((s) => { const w = who.find((x) => x.step === s.step); return w && !w.also && w.agent === s.agent && (w.ref ?? w.id) === s.id; }))?.id;
+export const listInUse = (presets: ReadyList[], who: Who[]): string | undefined => presets.find((p) => p.steps.every((s) => { const w = who.find((x) => x.step === s.step); return w && !w.also && !/^(minimal|low)$/.test(w.effort ?? '') && w.agent === s.agent && (w.ref ?? w.id) === s.id; }))?.id;

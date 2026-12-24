@@ -365,7 +365,7 @@ export type Plans = Partial<Record<Paid | 'local', 'normal' | 'large'>>;
 export interface ReadyList { id: string; name: string; about: string; steps: (Pickable & { step: Job })[]; own?: true }
 export interface Suits { id: string; why: string }
 /** `asked`: the person said what they have. `chosen`: they have a list of their own already. `now`: the preset that is in it. */
-export interface ReadyLists { plans: Plans; asked: boolean; chosen: boolean; here: (Paid | 'local')[]; list: ReadyList[]; advised: Suits | null; now?: string }
+export interface ReadyLists { plans: Plans; asked: boolean; chosen: boolean; here: (Paid | 'local')[]; list: ReadyList[]; advised: Suits | null; /** Services the person has, whose models aren't known here yet. */ unknown: Paid[]; now?: string }
 /** Who looks at a change. `full`: the one that should do it, but its plan is used up until then. */
 export interface Reviewer { agent: Agent; model?: string; id?: string; full?: { agent: Agent; until: number } }
 
@@ -676,8 +676,6 @@ export interface SessionInfo {
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
   wants?: string;
-  /** They picked it for this session only, so a new choice for all work leaves it alone. */
-  ownModel?: true;
   /** The session that waits for this one. */
   waiting?: string;
   /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */

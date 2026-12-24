@@ -25,6 +25,9 @@ export function useLists(project: string, phase?: Phase, again?: unknown) {
   return { all: all && plans ? { ...all, plans } : all, plans, setPlans, why };
 }
 
+/** Said in place of advice, when it would leave out something the person pays for. */
+export const Unknown = ({ all }: { all: ReadyLists }) => (all.unknown.length ? <p className="soft">Cairvio doesn’t know the models of {all.unknown.map((s) => PAID[s].name).join(' and ')} yet, so they aren’t in these lists. Its first session tells them.</p> : null);
+
 /** Which subscriptions the person has. */
 export const Paid = ({ all, onPlans }: { all: ReadyLists; onPlans: (p: Plans) => void }) => (
   <ul className="lines">{all.here.map((s) => {
@@ -69,6 +72,7 @@ export function Ready({ project, who, onWho, busy, onBusy }: { project: string; 
       <p className="soft">Which subscriptions do you have?</p>
       <Paid all={all} onPlans={setPlans} />
       {all.advised && <p><span className="soft">For this project I’d take</span> “{all.list.find((p) => p.id === all.advised!.id)?.name}”. <span className="soft">{all.advised.why}</span></p>}
+      <Unknown all={all} />
       {all.list.length ? <Lists all={all} picked={all.now} onPick={(id) => void use(id)} busy={busy} /> : <p className="soft">Say what you have, and lists that fit it stand here.</p>}
       {why && <p className="notice" role="alert">{why}</p>}
     </details>

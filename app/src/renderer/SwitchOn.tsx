@@ -4,7 +4,7 @@ import { NAMES } from '../shared/agents';
 import { NO_COMMIT } from '../shared/first';
 import { Refused } from './FirstCommit';
 import { Icon } from './Icon';
-import { Lists, Paid, useLists } from './settings/Roles';
+import { Lists, Paid, Unknown, useLists } from './settings/Roles';
 
 const { cairvio } = window;
 const PHASES: [Phase, string][] = [['prototype', 'Only me'], ['pilot', 'A few people'], ['production', 'People rely on it']];
@@ -71,6 +71,7 @@ export function SwitchOn({ project, onDone }: { project: Project; onDone: () => 
               <p>Which subscriptions do you have?</p>
               <Paid all={all} onPlans={(p) => { setPlans(p); setMine(undefined); }} />
               {all.advised && <><p>Which model does what?</p><p className="soft">For this project I’d take “{all.list.find((p) => p.id === all.advised!.id)?.name}”. {all.advised.why} It counts for all your projects, and you can change each line later in the settings.</p></>}
+              <Unknown all={all} />
               {all.list.length > 0 && <Lists all={all} picked={list} onPick={setMine} keep={all.chosen} />}
             </div>
           )}

@@ -41,7 +41,7 @@ export function Agents({ project, agents, onAgents, uses }: { project: Project; 
     const at = now && can.find((m) => m.agent === by && (now.ref ? m.id === now.ref : m.id === now.id));
     const items: Item[] = [
       // Cairvio has to know who builds, so that one can't be left open
-      ...(id === 'build' && now ? [] : [{ value: '', label: 'The model of the session' }]),
+      ...(id === 'build' && now ? [] : [{ value: '', label: id === 'review' ? 'The model that builds' : 'The model of the session' }]),
       // one that isn't on offer here still shows as what it is
       ...(now && !at ? [{ value: 'now', label: now.model, hint: by && NAMES[by] && agents.here.includes(by) ? undefined : 'Not on this computer now' }] : []),
       ...agents.here.flatMap((a) => can.filter((m) => m.agent === a).map((m, i): Item => ({ value: mark(m), label: m.name, ...(i ? {} : { heading: NAMES[a].full }) }))),

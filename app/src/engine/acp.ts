@@ -192,6 +192,8 @@ class Run {
   private settings: Json[] = [];
   private older: Json | undefined;
   private first = '';
+  private ready = false;
+  private early: { name: string | undefined } | undefined;
   private readonly calls = new Map<string, Call>();
   /** Which step sent each helper, and the steps whose helper hasn't said anything yet. */
   private readonly helpers = new Map<string, string>();
@@ -273,6 +275,8 @@ class Run {
 
   /** Without a name it goes back to the one it started with. */
   async model(name?: string) {
+    // picked while it still starts, so it is set as soon as that is done
+    if (!this.ready) { this.early = { name }; return; }
     const to = name ?? this.first;
     if (!to || !this.id || to === this.current) return;
     if (!this.choice) { await this.wire!.ask('session/set_model', { sessionId: this.id, modelId: to }); this.older = { ...this.older, currentModelId: to }; return; }
@@ -315,7 +319,8 @@ class Run {
     const ownMode = this.of.modes?.[this.now];
     if (ownMode) await wire.ask('session/set_mode', { sessionId: this.id, modeId: ownMode });
     this.first = this.current;
-    const { model } = this.options;
+    this.ready = true;
+    const model = this.early ? this.early.name : this.options.model;
     // a name that only Claude Code knows, for a short question, means nothing here
     if (model && (this.now !== 'read' || this.models().some((m) => m.value === model))) await this.model(model);
     this.give({ type: 'system', subtype: 'init', uuid: `acp-${++this.said}`, session_id: this.id, model: this.current, apiKeySource: 'none' });

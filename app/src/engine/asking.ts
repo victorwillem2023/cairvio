@@ -148,7 +148,7 @@ export function readWho(out: string): Who[] {
   } catch { return []; }
   return (Object.keys(STEPS) as Who['step'][]).flatMap((step): Who[] => {
     const r = STEPS[step].flatMap((task) => routes.filter((x) => x.task === task && !x.stage && !x.error && x.model))[0];
-    const also = r && [...new Set(routes.filter((x) => !x.error && x.model && x.model !== r.model && (x.stage ? GROUPS[step].stages.includes(x.stage) : STEPS[step].includes(x.task))).map((x) => model(x.model!)))];
+    const also = r && [...new Set(routes.filter((x) => !x.error && x.model && (x.model !== r.model || (x.effort ?? r.effort) !== r.effort || (x.agent ?? r.agent) !== r.agent) && (x.stage ? GROUPS[step].stages.includes(x.stage) : STEPS[step].includes(x.task))).map((x) => (x.model === r.model && x.effort !== r.effort ? `${model(x.model!)} on another effort` : model(x.model!))))];
     return r ? [{ step, ...(also?.length ? { also } : {}), model: model(r.model!), id: r.model!.split('/').at(-1)!, ...((r.agent === 'pi' ? r.pi : r.agent === 'opencode' && r.opencode) ? { ref: (r.agent === 'pi' ? r.pi : r.opencode)! } : {}), ...(r.agent ? { agent: r.agent } : {}), ...(r.effort && r.effort !== 'providerDefault' ? { effort: r.effort } : {}) }] : [];
   });
 }

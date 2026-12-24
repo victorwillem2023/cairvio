@@ -12,7 +12,7 @@ import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
 import { advise, listInUse, presetsFor } from '../engine/presets';
-import { giveSteps, hasOwnList, keepList, ownSetups, pickable, useSetup } from '../engine/roles';
+import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../engine/roles';
 import { STEPS } from '../shared/agents';
 import { modelName } from '../shared/agents';
 import { alsoIn } from '../engine/also';
@@ -280,6 +280,7 @@ const tools: Tools = {
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
   asks: () => store.asks,
+  listed: () => demo || hasOwnList(rolesFile),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes,
@@ -643,7 +644,7 @@ handle('hold-agent', async (which: Agent) => {
   if (!agent || !await holdOn(agent)) throw Error('Cairvio couldn’t put its stop points there. “Is everything set up right?” under How it goes says why.');
   return agents();
 });
-handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); s.info.ownModel = true; store.save(); });
+handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
 handle('hand-over', (id: string) => sessionOf(id).giveOver());
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
@@ -652,11 +653,6 @@ handle('want-model', (which: Agent, model: string | null) => {
   const agent = AGENTS.find((a) => a === which) ?? 'claude';
   const value = modelsOf(agent).find((m) => m.value === model)?.value;
   store.want(agent, value);
-  // a session that got a model of its own keeps it
-  for (const info of store.sessions) if ((info.agent ?? 'claude') === agent && !info.ownModel) {
-    if (value) info.wants = value; else delete info.wants;
-    void open.get(info.id)?.useModel(value).catch(() => undefined);
-  }
   store.save();
   return agents();
 });
@@ -1183,19 +1179,21 @@ async function presets(project: string, said?: Plans, phase?: Phase): Promise<Re
   // until the person says it, what is on the computer is the best guess
   const plans = said ? plansIn(said) : store.plans ?? Object.fromEntries(has.map((s) => [s, 'normal' as const]));
   const list = presetsFor(plans, can, isLocal);
+  // no advice that leaves out what the person pays for, only because its models aren't known yet
+  const unknown = PAID.filter((s) => plans[s] && here.includes(s) && !can.some((m) => m.agent === s && !isLocal(m)));
   const [who_, rules, files] = await Promise.all([demo ? practiceAnswers.who : who(project, program), readSettings(project).catch(() => null), git(project, ['ls-files']).then((o) => o.split('\n').length, () => 0)]);
   const now = listInUse(list, who_);
-  return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], advised: advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
+  return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], unknown, advised: unknown.length ? null : advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
 }
 handle('settings-presets', presets);
 handle('settings-preset', async (project: string, id: string, said?: Plans) => {
-  const { list, plans, now } = await presets(project, said);
+  const { list, plans } = await presets(project, said);
   const one = list.find((p) => p.id === id);
   if (!one) throw Error('This list doesn’t fit what you have anymore. Pick another one.');
   if (demo) practiceAnswers.who = one.steps.map((s) => ({ step: s.step, model: modelName(s.id), id: s.id, agent: s.agent }));
-  // a list that isn't a ready one is the person's own work, so it stays to go back to
-  else { if (!now) keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })); if (one.own) useSetup(rolesFile, one.id);
-  else giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null); }
+  // what the person made or changed is their own work, so it stays to go back to
+  else { keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }));
+    if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } }
   if (said) store.plans = plans;
   reviewers.forget();
   return demo ? practiceAnswers.who : who(project, program);

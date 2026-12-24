@@ -127,6 +127,37 @@ test('a reviewer that gives no answer names who else can, and that one can do it
   assert.throws(() => reviewTarget(main,'opus',{by:'nobody'}),/Unknown reviewer nobody/);
 });
 
+test('another reviewer needs a first one that said nothing, and the pass says who stood in', { skip: process.platform === 'win32' }, t => {
+  const {root,main,git} = project(t), bin = join(root,'bin'), tool = resolve('payload/workflow/tools/review.mjs');
+  mkdirSync(bin); mkdirSync(join(main,'workflow/config'),{recursive:true});
+  const role = (model,agent) => ({model,agent,effort:'medium'});
+  writeFileSync(join(main,'workflow/config/models.json'),JSON.stringify({models:{neon:role('gemini-4-neon','antigravity'),opus:role('claude-opus-5-6','claude'),haiku:role('claude-haiku-5-5','claude')},assignments:{build:'opus',review:'neon',docs:'haiku'}}));
+  git('add','.'); git('commit','-qm','start'); git('checkout','-qb','work');
+  writeFileSync(join(main,'score.ts'),'export const a = 1;\n'); git('add','.');
+  writeFileSync(join(bin,'agy'),'#!/bin/sh\nexit 0\n',{mode:0o755});
+  writeFileSync(join(bin,'claude'),`#!/bin/sh\ncat > /dev/null\ncat <<'E'\n${JSON.stringify({result:JSON.stringify(clean)})}\nE\n`,{mode:0o755});
+  const ctx = reviewContext(main);
+  recordGatePass(main,[ctx.tree,ctx.base,'',untrackedInputs(main)].join(' '));
+  const run = (...a) => { const r = spawnSync(process.execPath,[tool,'--run','opus',...a],{cwd:main,encoding:'utf8',env:{...process.env,PATH:bin + delimiter + process.env.PATH}}); return r.stdout + r.stderr; };
+  assert.match(run('--by','opus'),/only for when the reviewer the owner chose gave no answer/);
+  assert.match(run(),/--by opus \(claude-opus-5-6\), or --by haiku \(claude-haiku-5-5, set for small jobs only\)/);
+  assert.match(run('--by','opus'),/Reviewed by claude-opus-5-6, because gemini-4-neon gave no answer/);
+  const state = loadReview(main);
+  assert.equal(state.history.at(-1).insteadOf,'gemini-4-neon');
+  assert.equal(state.silent,undefined);
+  // one that can't even start is as good as silent
+  const file = join(main,'workflow/config/models.json'), cfg = JSON.parse(readFileSync(file,'utf8'));
+  cfg.models.neon.available = false; writeFileSync(file,JSON.stringify(cfg));
+  const next = reviewContext(main); recordGatePass(main,[next.tree,next.base,'',untrackedInputs(main)].join(' '));
+  assert.match(run(),/gemini-4-neon gave no usable answer .*--by opus/);
+  assert.match(run('--by','opus'),/because gemini-4-neon gave no answer/);
+});
+
+test('a review nobody was picked for goes to a fresh agent with the model that builds', t => {
+  const dir = modelsProject(t,{models:{opus:{model:'claude-opus-5-6',effort:'high',agent:'claude'}},assignments:{build:'opus'}});
+  for (const b of [undefined,'opus']) assert.deepEqual([reviewTarget(dir,b).model,reviewTarget(dir,b).sameAsBuilder],['claude-opus-5-6',true]);
+});
+
 test('review input ignores removed secrets but refuses new ones', t => {
   const {main,git} = project(t);
   const fake = 'const k = "ghp_' + 'a'.repeat(36) + '";\n';

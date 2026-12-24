@@ -17,7 +17,12 @@
             "node"
           ]
         }
-      ]
+      ],
+      "when": {
+        "says": "A game needs music or sounds.",
+        "words": ["music", "sound", "sound effect", "soundtrack", "theme song", "sfx", "jingle", "muziek*", "achtergrondmuziek", "liedje", "geluid*"],
+        "game": true
+      }
     }
   }
 }

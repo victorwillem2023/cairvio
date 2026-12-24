@@ -640,7 +640,7 @@ export interface Place { x: number; y: number; width: number; height: number; ph
 
 export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** They move the app between two drawings. */ turning?: boolean; /** Earlier views with lines that go along. */ views?: number; /** Its size changed under the lines. */ moved?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** How the real program stands that this session's work is open in. `ready`: the bar can be used; `unsaved`: something in it isn't in the files yet. */
-export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true; /** Why it isn't open after all. */ why?: string }
+export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true; /** Why it isn't open after all. */ why?: string; /** The level couldn't be saved by itself. `beside`: this one was changed outside Godot too. */ stays?: { why: string; beside?: string }; /** It was saved just now. */ kept?: true }
 /** `runs`: what in this game runs by itself as soon as Godot opens it, for the person to say yes to first. */
 export type AtopOpened = { ok: true } | { ok: false; runs: string[]; print: string };
 /** What the bar on top of a real program can do. */
@@ -652,7 +652,7 @@ export interface BarApi {
   onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onMoving(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;
   onPicture(cb: (p: { picture: string; line: [number, number][] }) => void): () => void;
   /** `again`: words that weren't done, to go back in the box; `see`: there is more about it in the chat. */
-  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; again?: string; see?: boolean }) => void): () => void;
+  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; again?: string; see?: boolean; /** The level is saved with it. */ saved?: boolean }) => void): () => void;
 }
 /** One thing the app says about itself. `under`: the part it belongs to; `many`: how many there are in a list. */
 export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 'many'; value: number } | { kind: 'yes'; value: boolean } | { kind: 'text'; value: string });

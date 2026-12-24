@@ -17,6 +17,14 @@ var _saves := {}
 var _place := Rect2i()
 var _moved := 0
 var _moving := false
+## How often it moved this time: a jump, like filling the screen, is over at once.
+var _steps := 0
+var _sized := false
+var _small := false
+## Where the mouse was once the window stood still, and since when it goes on without the window.
+var _mouse := Vector2i.ZERO
+var _rests := false
+var _ahead := 0
 
 func _enter_tree() -> void:
 	# this stays out of the project's own settings, also when Godot saves them. Cairvio puts back the file as it was
@@ -39,6 +47,7 @@ func _enter_tree() -> void:
 func _saved(path: String) -> void:
 	_saves.erase(path)
 	_saves[path] = FileAccess.get_modified_time(path)
+	_hands.saved(path)
 	while _saves.size() > 50: _saves.erase(_saves.keys()[0])
 
 ## Looked at in each frame, because a bar that comes a moment later looks loose.
@@ -47,17 +56,36 @@ func _process(_delta: float) -> void:
 		return
 	var w := EditorInterface.get_base_control().get_window()
 	var place := Rect2i(w.position, w.size)
+	var now := Time.get_ticks_msec()
 	if place != _place:
-		var first := _place == Rect2i()
+		# to the taskbar and back is no move
+		var jumps := _place == Rect2i() or w.mode == Window.MODE_MINIMIZED or _small
+		_small = w.mode == Window.MODE_MINIMIZED
+		var sized := place.size != _place.size
 		_place = place
-		if first: return
-		_moved = Time.get_ticks_msec()
+		if jumps: return
+		_moved = now
+		_rests = false
+		_steps = _steps + 1 if _moving else 1
+		_sized = sized or (_sized and _moving)
 		if not _moving:
 			_moving = true
 			_beat()
-	elif _moving and Time.get_ticks_msec() - _moved > 150:
-		_moving = false
-		_beat()
+	elif _moving:
+		# nothing tells when a hand lets go of a window. But one that still holds it takes it along with the mouse: so once the mouse
+		# goes on without the window, the drag is over, and a hand that only waits a moment doesn't bring the bar back halfway
+		var still := now - _moved
+		if still > 150 and not _rests:
+			_rests = true
+			_mouse = DisplayServer.mouse_get_position()
+			_ahead = 0
+		if not _rests or (DisplayServer.mouse_get_position() - _mouse).length() <= 4: _ahead = 0
+		elif not _ahead: _ahead = now
+		# the edge of a window doesn't go along with a hand that drifts beside it
+		var free := not _sized and _ahead and now - _ahead > 100
+		if still > 2000 or (still > 600 and free) or (still > 300 and _steps < 4):
+			_moving = false
+			_beat()
 
 ## Says whether it is there now: on Windows another program can hold a file for a moment.
 func _write(name: String, what: Variant) -> bool:
@@ -70,6 +98,7 @@ func _write(name: String, what: Variant) -> bool:
 	return DirAccess.rename_absolute(to + ".part", to) == OK
 
 func _beat() -> void:
+	_hands.seen()
 	var w := EditorInterface.get_base_control().get_window()
 	var top := EditorInterface.get_edited_scene_root()
 	var now := {

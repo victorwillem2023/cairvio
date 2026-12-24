@@ -25,7 +25,7 @@ interface With {
   /** Gives it to the agent of that talk. False: not now, because it works or waits for the person. */
   pass: (session: string, how: string, words?: string, note?: PointedAt) => Promise<boolean>;
   /** How that agent stands. `asks`: only the person can get it further; `wonders`: its last words are a question; `halted`: they stopped it. */
-  work: (session: string) => { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; what?: string };
+  work: (session: string) => { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; stuck: boolean; what?: string };
   halt: (session: string) => void;
   /** What the agent made is in the open level now. */
   arrived: (session: string, say: string, pictures: { name: string; src: string }[]) => void;
@@ -79,7 +79,9 @@ export function handleAtop(handle: Handle, w: With) {
   const readyFile = (session: string) => join(w.notes(session), READY_FILE), jobFile = (session: string) => join(w.notes(session), 'godot-job.json');
   const drop = (...files: string[]) => { for (const f of files) try { rmSync(f, { force: true, maxRetries: 5, retryDelay: 50 }); } catch { /* the next one goes over it */ } };
   function tellJob(o: Open, now: { text: string; state: 'busy' | 'wait' | 'asks' | 'put' } | null) {
-    const as = JSON.stringify(now), [job] = o.jobs;
+    const [job, ...later] = o.jobs;
+    if (now && later.length) now = { ...now, text: `${now.text.replace(/[.\s]+$/, '')}. ${later.length === 1 ? 'What you asked after it comes next.' : `Then the ${later.length} things you asked after it.`}` };
+    const as = JSON.stringify(now);
     if (job) { if (job.told === as) return; job.told = as; }
     say(o, 'job', now);
   }
@@ -115,7 +117,14 @@ export function handleAtop(handle: Handle, w: With) {
     offer(o);
   }
   async function send(o: Open, job: Job, what: NonNullable<Job['send']>) {
-    if (what.words) drop(readyFile(job.session));
+    if (what.words) {
+      drop(readyFile(job.session));
+      // the level can hold other things by now, like what was made before this
+      const [file] = what.note?.files ?? [], level = file && o.line.now?.level === job.level ? await o.line.ask<Level>('look').catch(() => null) : null;
+      if (file && level && !level.wrong && level.level === job.level) writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, parts: level.parts }, null, 2));
+    }
+    // Stop, or the end of Godot, can come while it looked
+    if (o.shut || !o.jobs.includes(job)) return;
     if (!await w.pass(job.session, what.how, what.words, what.note)) return;
     job.send = null; job.still = 0;
     if (o.jobs.includes(job)) writeFileSync(jobFile(job.session), JSON.stringify({ root: o.root, words: job.words, say: job.say, level: job.level }));
@@ -160,7 +169,7 @@ export function handleAtop(handle: Handle, w: With) {
     if (busy || asks) job.still = 0; else job.still ||= Date.now();
     if (asks) job.away = false;
     if (job.away) return;
-    if (asks) tellJob(o, { text: job.send?.words ? `${job.say} But your agent needs an answer from you first.` : 'Your agent needs an answer from you.', state: 'asks' });
+    if (asks) tellJob(o, { text: now.stuck ? what! : job.send?.words ? `${job.say} But your agent needs an answer from you first.` : 'Your agent needs an answer from you.', state: 'asks' });
     else if (job.send?.words) tellJob(o, { text: `${job.say} It starts when your agent is done with something else.`, state: 'wait' });
     else if (busy) tellJob(o, { text: what || job.say || 'Your agent is working on it', state: 'busy' });
     else if (Date.now() - job.still > 2000) {

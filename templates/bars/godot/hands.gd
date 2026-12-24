@@ -1,0 +1,283 @@
+@tool
+extends RefCounted
+## Reads the open level and changes it. A change is plain data: it can't hold code, name a file or bring in a script.
+const MOST := 300
+## What may be made new: things that stand in a level.
+const STANDS: Array[StringName] = [&"Node2D", &"Node3D", &"Control"]
+
+## Where a part of a screen stands, from the last one to put back to the first.
+const PLACED: Array[String] = ["offset_bottom", "offset_right", "offset_top", "offset_left", "anchor_bottom", "anchor_right", "anchor_top", "anchor_left", "grow_vertical", "grow_horizontal", "anchors_preset", "layout_mode"]
+## The last change of the bar: in which level, and how far its history was then.
+var _last := []
+
+func do(asked: Dictionary, at: String) -> Dictionary:
+	match asked.get("what"):
+		"look": return look(asked)
+		"change": return change(asked)
+		"picture": return picture(at)
+		"save": return save()
+		"undo": return undo()
+		"front": return front()
+	return _fail("Cairvio asked something this doesn't know.")
+
+func _fail(why: String) -> Dictionary:
+	return { "wrong": why }
+
+func selected(top: Node) -> Array:
+	return [] if top == null else EditorInterface.get_selection().get_selected_nodes().filter(func(n: Node) -> bool: return n == top or top.is_ancestor_of(n)).map(func(n: Node) -> String: return str(top.get_path_to(n)))
+
+func save() -> Dictionary:
+	var top := EditorInterface.get_edited_scene_root()
+	# without a file yet Godot has to ask where it goes
+	if top == null or top.scene_file_path.is_empty():
+		return _fail("This level has no file yet. Save it in Godot, with Ctrl+S.")
+	var bad := EditorInterface.save_scene()
+	return { "done": 1 } if bad == OK else _fail("Godot couldn't save the level.")
+
+## Takes back the last change of the bar, only when nothing happened after it. What the person did is theirs to undo.
+func undo() -> Dictionary:
+	var top := EditorInterface.get_edited_scene_root()
+	var all := EditorInterface.get_editor_undo_redo()
+	var past := all.get_history_undo_redo(all.get_object_history_id(top)) if top else null
+	if past == null or _last != [top, past.get_version()] or not past.get_current_action_name().begins_with("Cairvio: "):
+		return _fail("Something changed there after that, so I leave it. Ctrl+Z in Godot steps back one by one.")
+	# Godot gives an add-on no other way: its own list keeps an empty step, so one Ctrl+Z later on can seem to do nothing
+	past.undo()
+	_last = []
+	return { "done": 1 }
+
+func front() -> Dictionary:
+	var w := EditorInterface.get_base_control().get_window()
+	if w.mode == Window.MODE_MINIMIZED: w.mode = Window.MODE_MAXIMIZED
+	w.move_to_foreground()
+	return { "done": 1 }
+
+## The window as it stands on the screen, and nothing of any other window.
+func picture(at: String) -> Dictionary:
+	var shot := EditorInterface.get_base_control().get_viewport().get_texture().get_image()
+	if shot == null or shot.is_empty():
+		return _fail("Godot gave no picture.")
+	shot.convert(Image.FORMAT_RGB8)
+	var most := maxi(shot.get_width(), shot.get_height())
+	if most > 1800:
+		shot.resize(shot.get_width() * 1800 / most, shot.get_height() * 1800 / most, Image.INTERPOLATE_BILINEAR)
+	return { "done": 1 } if shot.save_jpg(at.path_join("picture.jpg"), 0.88) == OK else _fail("The picture couldn't be kept.")
+
+func _short(v: Variant) -> Variant:
+	match typeof(v):
+		TYPE_FLOAT: return snappedf(v, 0.01)
+		TYPE_VECTOR2, TYPE_VECTOR2I: return [snappedf(v.x, 0.01), snappedf(v.y, 0.01)]
+		TYPE_VECTOR3, TYPE_VECTOR3I: return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+		TYPE_COLOR: return "#" + v.to_html(v.a < 1.0)
+	return v
+
+func look(params: Dictionary) -> Dictionary:
+	var top := EditorInterface.get_edited_scene_root()
+	if top == null:
+		return _fail("No level is open in Godot.")
+	var parts := []
+	var left := [top]
+	while left and parts.size() < MOST:
+		var n: Node = left.pop_front()
+		var p := { "path": "." if n == top else str(top.get_path_to(n)), "type": n.get_class() }
+		if n is Node2D: p["position"] = _short(n.position); p["global"] = _short(n.global_position)
+		elif n is Node3D: p["position"] = _short(n.position); p["global"] = _short(n.global_position)
+		elif n is Control: p["position"] = _short(n.position); p["global"] = _short(n.global_position); p["size"] = _short(n.size)
+		if n is Node2D or n is Node3D or n is Control:
+			if not n.visible: p["visible"] = false
+			if not (n.scale - n.scale.sign().abs()).is_zero_approx(): p["scale"] = _short(n.scale)
+			if n.rotation: p["rotation"] = _short(n.rotation)
+		if n is CanvasItem and n.modulate != Color.WHITE: p["modulate"] = _short(n.modulate)
+		if n is ColorRect: p["color"] = _short(n.color)
+		if n is Label or n is Button: p["text"] = str(n.text).left(60)
+		if n.scene_file_path and n != top:
+			p["scene"] = n.scene_file_path
+			# what the level itself hung in it
+			left.append_array(_ours(n, top).filter(func(c: Node) -> bool: return c.get_parent() == n or c.get_parent().owner != top))
+		else:
+			left.append_array(n.get_children())
+		parts.append(p)
+	var out := { "level": top.scene_file_path, "parts": parts, "cut": not left.is_empty() }
+	out["selected"] = selected(top)
+	if params.get("marks") is Array and params["marks"]:
+		var mark := _spot(params["marks"], top)
+		if mark: out["mark"] = mark
+	return out
+
+## The drawn spot, from pixels of the screen to places in the level. Empty when it isn't on a level.
+func _spot(marks: Array, top: Node) -> Dictionary:
+	var flat := EditorInterface.get_editor_viewport_2d()
+	var deep := EditorInterface.get_editor_viewport_3d(0)
+	var view: SubViewport = flat if (flat.get_parent() as Control).is_visible_in_tree() else deep
+	var frame := view.get_parent() as Control
+	# a flat level isn't drawn in the 3D view, and the other way round
+	if not frame.is_visible_in_tree() or (view == deep and top is CanvasItem) or (view == flat and top is Node3D):
+		return {}
+	var scale := Vector2(view.size) / frame.size / frame.get_screen_transform().get_scale()
+	var spot := Rect2()
+	for i: int in marks.size():
+		var at := (Vector2(marks[i][0], marks[i][1]) - frame.get_screen_position()) * scale
+		if view == flat: at = (view.global_canvas_transform * view.canvas_transform).affine_inverse() * at
+		spot = Rect2(at, Vector2.ZERO) if i == 0 else spot.expand(at)
+	if view == flat:
+		return { "middle": _short(spot.get_center()), "from": _short(spot.position), "to": _short(spot.end) }
+	var eye := view.get_camera_3d()
+	if eye == null:
+		return {}
+	# what the middle of the drawing lies on: the first thing behind it, or else the ground
+	var from := eye.project_ray_origin(spot.get_center())
+	var way := eye.project_ray_normal(spot.get_center())
+	var hit: Variant = null
+	var on := ""
+	var around := []
+	for n: Node in top.find_children("*", "Node3D", true, false) + [top]:
+		if not n is Node3D or not n.is_visible_in_tree(): continue
+		var its := str(top.get_path_to(n))
+		if n != top and not eye.is_position_behind(n.global_position) and spot.has_point(eye.unproject_position(n.global_position)) and around.size() < 30: around.append(its)
+		if not n is GeometryInstance3D: continue
+		var back: Transform3D = n.global_transform.affine_inverse()
+		var at: Variant = n.get_aabb().intersects_ray(back * from, back.basis * way)
+		if at == null: continue
+		at = n.global_transform * at
+		if hit == null or from.distance_squared_to(at) < from.distance_squared_to(hit): hit = at; on = its
+	if hit == null: hit = Plane(Vector3.UP, 0).intersects_ray(from, way)
+	if hit == null: hit = from + way * 10
+	return { "middle": _short(hit), "on": on if on else "the ground", "around": around }
+
+## A plain value in the shape that this property has. Null when it doesn't fit.
+func _fit(now: Variant, v: Variant) -> Variant:
+	var list: Array = v if v is Array else []
+	var ok := list.all(func(x: Variant) -> bool: return x is float or x is int)
+	match typeof(now):
+		TYPE_BOOL: return v if v is bool else null
+		TYPE_INT: return int(v) if v is float or v is int else null
+		TYPE_FLOAT: return float(v) if v is float or v is int else null
+		TYPE_STRING: return v if v is String else null
+		TYPE_VECTOR2: return Vector2(list[0], list[1]) if ok and list.size() == 2 else null
+		TYPE_VECTOR2I: return Vector2i(int(list[0]), int(list[1])) if ok and list.size() == 2 else null
+		TYPE_VECTOR3: return Vector3(list[0], list[1], list[2]) if ok and list.size() == 3 else null
+		TYPE_COLOR: return Color.html(v) if v is String and Color.html_is_valid(v) else null
+	return null
+
+func change(params: Dictionary) -> Dictionary:
+	var top := EditorInterface.get_edited_scene_root()
+	if top == null:
+		return _fail("No level is open in Godot.")
+	if str(params.get("level", "")) != top.scene_file_path:
+		return _fail("Another level is open now.")
+	var list: Array = params["changes"] if params.get("changes") is Array else []
+	if list.is_empty() or list.size() > 200:
+		return _fail("Give 1 to 200 changes.")
+	# everything is looked at first, so a list with a mistake changes nothing
+	var fresh := {}
+	var steps := []
+	var free_all := func() -> void:
+		for n: Node in fresh.values(): n.free()
+	for c: Variant in list:
+		var why := _plan(c, top, fresh, steps) if c is Dictionary else "A change is not an object."
+		if why:
+			free_all.call()
+			return _fail(why)
+	var undo := EditorInterface.get_editor_undo_redo()
+	undo.create_action("Cairvio: " + str(params.get("words", "a change")).left(60), UndoRedo.MERGE_DISABLE, top, true)
+	# one change to where a part of a screen stands moves its sides too, so all of that goes back, as the last thing
+	var laid := []
+	for s: Array in steps:
+		if s[0] != "set" or s[1] is not Control or s[1] in laid: continue
+		laid.append(s[1])
+		for k: String in PLACED: undo.add_undo_property(s[1], k, s[1].get(k))
+	var gone := []
+	for s: Array in steps:
+		match s[0]:
+			"add":
+				var n: Node = s[2]
+				undo.add_do_method(s[1], "add_child", n, true)
+				for part: Node in s[3]: undo.add_do_method(part, "set_owner", top)
+				undo.add_do_reference(n)
+				undo.add_undo_method(s[1], "remove_child", n)
+			"set":
+				undo.add_do_property(s[1], s[2], s[3])
+				undo.add_undo_property(s[1], s[2], s[4])
+			"remove":
+				var n: Node = s[1]
+				var before := gone.filter(func(x: Node) -> bool: return x.get_parent() == n.get_parent() and x.get_index() < n.get_index()).size()
+				gone.append(n)
+				undo.add_do_method(n.get_parent(), "remove_child", n)
+				# the way back is done from the last line to the first
+				for part: Node in [n] + _ours(n, top): undo.add_undo_method(part, "set_owner", top)
+				undo.add_undo_method(n.get_parent(), "move_child", n, n.get_index() - before)
+				undo.add_undo_method(n.get_parent(), "add_child", n, true)
+				undo.add_undo_reference(n)
+	undo.commit_action()
+	_last = [top, undo.get_history_undo_redo(undo.get_object_history_id(top)).get_version()]
+	return { "done": steps.size() }
+
+## All under a thing that belongs to this level, also what hangs in a scene of its own inside it. The rest comes with that scene.
+func _ours(n: Node, top: Node) -> Array:
+	return n.find_children("*", "", true, false).filter(func(c: Node) -> bool: return c.owner == top)
+
+## Sets one property of a thing, or gives why that can't be. Only what the inspector of Godot shows too.
+func _take(n: Node, called: String, k: String, v: Variant) -> Array:
+	# a text with marks in it can make Godot load a file, and so can a text that names one
+	var names_file := [PROPERTY_HINT_FILE, PROPERTY_HINT_DIR, PROPERTY_HINT_GLOBAL_FILE, PROPERTY_HINT_GLOBAL_DIR]
+	if n is RichTextLabel and (k == "bbcode_enabled" or (k == "text" and n.bbcode_enabled)) or not n.get_property_list().any(func(p: Dictionary) -> bool: return p.name == k and p.usage & (PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE) and not p.usage & PROPERTY_USAGE_READ_ONLY and p.hint not in names_file):
+		return ["%s has no %s that can be set." % [called, k], null]
+	var fits: Variant = _fit(n.get(k), v)
+	return ["%s of %s can't be %s." % [k, called, v], null] if fits == null else ["", fits]
+
+func _plan(c: Dictionary, top: Node, fresh: Dictionary, steps: Array) -> String:
+	var what := str(c.get("do", ""))
+	var find := func(path: String) -> Node: return fresh[path] if fresh.has(path) else top.get_node_or_null(path)
+	var node: Node = find.call(str(c.get("node", "")))
+	if node == null or (node != top and not top.is_ancestor_of(node) and node not in fresh.values()):
+		return "There is no %s in this level." % c.get("node")
+	if node != top and node not in fresh.values() and node.owner != top:
+		return "%s is part of a scene of its own, so it can't be changed in this level." % c.get("node")
+	var props: Dictionary = c["set"] if c.get("set") is Dictionary else {}
+	if what == "remove":
+		if node == top or node in fresh.values(): return "That can't be removed."
+		steps.append(["remove", node])
+		return ""
+	if what == "copy" or what == "add":
+		var name := str(c.get("name", "")).validate_node_name()
+		if not name or fresh.has(name): return "A new thing needs a name of its own."
+		var made: Node
+		var parent := node
+		var ours := []
+		if what == "copy":
+			if node == top or node in fresh.values(): return "That can't be copied."
+			# what is in the list before this isn't done yet
+			if steps.any(func(s: Array) -> bool: return s[0] != "set" and s[1] != top and (s[1] == node or node.is_ancestor_of(s[1]))):
+				return "Copy %s before you add something to it or remove it." % c.get("node")
+			made = node.duplicate()
+			for s: Array in steps:
+				if s[0] != "set" or not (s[1] == node or node.is_ancestor_of(s[1])): continue
+				var same := made.get_node_or_null(node.get_path_to(s[1]))
+				if same: same.set(s[2], s[3])
+			parent = node.get_parent()
+			ours = _ours(node, top).map(func(n: Node) -> Node: return made.get_node_or_null(node.get_path_to(n))).filter(func(n: Node) -> bool: return n != null)
+		else:
+			var type := StringName(str(c.get("type", "")))
+			if not ClassDB.class_exists(type) or not ClassDB.can_instantiate(type) or not STANDS.any(func(s: StringName) -> bool: return ClassDB.is_parent_class(type, s)):
+				return "%s can't be made here." % type
+			made = ClassDB.instantiate(type)
+		if parent.has_node(name):
+			made.free()
+			return "There is a %s already." % name
+		made.name = name
+		fresh[name] = made
+		for k: String in props:
+			var got := _take(made, name, k, props[k])
+			if got[0]: return got[0]
+			made.set(k, got[1])
+		steps.append(["add", parent, made, [made] + ours])
+		return ""
+	if what == "set":
+		if props.is_empty(): return "Nothing to set."
+		for k: String in props:
+			var got := _take(node, str(c.get("node")), k, props[k])
+			if got[0]: return got[0]
+			if node in fresh.values(): node.set(k, got[1])
+			else: steps.append(["set", node, k, got[1], node.get(k)])
+		return ""
+	return "Do is copy, add, set or remove, not %s." % what

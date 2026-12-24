@@ -8,6 +8,7 @@ import { Composer, hasUnsent } from './Composer';
 import { Diff } from './Diff';
 import { Divider, talkWide } from './Divider';
 import { HowFree } from './HowFree';
+import { AtopHint, useAtop } from './Atop';
 import { Icon } from './Icon';
 import { Now } from './Now';
 import { Live } from './Live';
@@ -86,6 +87,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const shown = useRef(view.state === 'quiet' ? turn : 0);
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
+  const atop = useAtop(view.id, turn);
   const { promised } = view;
   /** What stands beside the talk in the place of the app. */
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -149,9 +151,11 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {(view.app || live) && <button aria-pressed={app && !panel} onClick={watch}>Your app</button>}
           {PANELS.map(([id, name]) => <button key={id} disabled={watching} aria-pressed={panel === id} onClick={() => setPanel(id)}>{name}</button>)}
         </div> : (view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        {atop.now && !view.spike && <button className="button quiet" disabled={atop.opening} title="The real level editor, with Cairvio’s bar on top" onClick={() => void atop.open()}>{atop.opening ? <span className="spin" /> : <Icon name="pad" />}<span className="cut">{atop.now.open && !atop.opening ? 'Back to Godot' : 'Open in Godot'}</span></button>}
         <Menu label="More" className="tool" onPick={(v) => (v === 'engine' ? setAdding(!adding) : void cairvio.terminal(view.id))} items={[...(engines.length ? [{ value: 'engine', label: 'Change an engine first', act: true }] : []), { value: 'terminal', label: 'Go on in your terminal', act: true, off: !view.agentId || busy }]}><Icon name="more" /></Menu>
         <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>
       </header>
+      <AtopHint {...atop} />
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
       {view.spike && <SpikeTop view={view} spike={view.spike} />}
@@ -218,6 +222,7 @@ const HEARD = { waits: 'Sent. It reads this in a moment', read: 'It read this', 
 const Row = memo(function Row({ session, item, last, busy, agent, other, view, listed = false }: { listed?: boolean; view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
   switch (item.kind) {
     case 'you': return <li className={`you${item.heard ? ` ${item.heard}` : ''}`}><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}{item.heard && (item.heard !== 'read' || busy) && <small className="heard" role="status">{item.heard === 'read' && <Icon name="ok" size={12} />}{HEARD[item.heard]}</small>}</li>;
+    case 'elsewhere': return <><li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li><li className="soft from-us"><p>{item.reply}</p></li></>;
     case 'busy': return <li className="soft from-us"><p>{item.text}</p></li>;
     case 'say': return <li className="say"><Markdown text={agentSaid(item.text)} /></li>;
     case 'plan': return view?.spike ? <li className="say"><Markdown text={agentSaid(item.text)} /></li> : <Plan item={item} view={view} />;

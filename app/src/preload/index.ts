@@ -296,6 +296,7 @@ const api: Api = {
     picked: (ids) => ipcRenderer.invoke('game-picked', ids),
     onNow: on('game'),
   },
+  atop: { open: (session, sure) => ipcRenderer.invoke('atop-open', session, sure), now: (session) => ipcRenderer.invoke('atop-now', session), save: (session) => ipcRenderer.invoke('atop-save', session), onNow: on('atop') },
   proof: (session) => ipcRenderer.invoke('proof', session),
   scan: { open: (into) => ipcRenderer.invoke('scan-open', into), close: () => ipcRenderer.invoke('scan-close'), add: async (into, file) => ipcRenderer.invoke('scan-add', into, file.name, webUtils.getPathForFile(file) || new Uint8Array(await file.arrayBuffer())), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
   peek: (link) => ipcRenderer.invoke('peek', link),

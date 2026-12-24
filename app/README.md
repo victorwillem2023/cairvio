@@ -75,6 +75,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   The same goes when the agent looked by itself. Cairvio starts an app for this only when it runs in a browser and isn't one with a window of its own. It is a copy apart,
   gone after a minute and a half, unless the agent handed that one over. An app that runs already is only in the picture when its program was started from this project's folder (`src/engine/whose.ts`).
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
+- **The real program opens with a bar on top.** "Open in Godot" starts the editor on the session's own files. `src/engine/atop.ts` is everything without a window, `src/main/atop.ts` the bar, and `templates/bars/godot` the
+  add-on that reads and changes the open level. They talk through files in a folder of the program's own, so no port is opened. Claude gets the level as data and no tools, and gives back a list of plain changes: no code and no files
+  can be in it. The add-on checks the whole list first and does it as one step to undo. While Godot is open, Claude in the chat can't write that game's levels with its own editing tools, because Godot would wipe that out.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **Your phone can hand in papers.** The phone button beside the words takes scans, photos, PDFs, drawings and 3D scans (`src/engine/scan.ts`,

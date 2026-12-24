@@ -53,6 +53,8 @@ const MOST_LATER = 40;
 export interface Tools {
   /** Whether the person has a list of who does what. */
   listed?: () => boolean;
+  /** Why no agent may write this file now: it is open in a real program. */
+  held?: (file: string) => string | null;
   query: AgentQuery;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
@@ -524,13 +526,14 @@ export class Session {
       const late = (this.info.midway ?? []).filter((w) => w.reply || !w.text.split('\n\n').every((x) => own.has(x.trim())));
       for (const l of part) {
         t = applyLine(t, l, running);
-        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
+        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.elsewhere) { t = add(t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: w.text, reply: w.reply ?? '' }); continue; } if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
       }
     });
     const lines = read.at(-1) ?? [];
+    this.lastLine ||= lines.findLast((l) => l.uuid)?.uuid ?? '';
     this.t = this.withLooks(cut(t));
     // "still busy?" and its answer come after the agent's words, and change nothing about them
-    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && !(it.kind === 'you' && all[i + 1]?.kind === 'busy'));
+    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && it.kind !== 'elsewhere' && !(it.kind === 'you' && all[i + 1]?.kind === 'busy'));
     // The cards with changes come from git, not from the saved session: they go where they were, above the agent's last words.
     if (this.info.changes?.length) {
       const at = last?.kind === 'say' ? this.t.items.indexOf(last) : this.t.items.length, end = this.t.items.slice(at);
@@ -1615,6 +1618,15 @@ export class Session {
   }
   /** A card that can't be shown can hold questions, so the person can have them asked in words. */
   askInWords() { const why = this.info.cardLost; if (why) this.sayFromCard(`${LOST}${why}. Ask it in your text now, or write the card again.`); }
+  /** Something they had done in a real program with Cairvio's bar on it. It stands in the talk, and nothing in it is a yes to anything here. */
+  doneElsewhere(words: string, reply: string, pointed?: Pointed) {
+    const { live } = this.t;
+    this.t = { ...add(this.t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: words, reply, ...(pointed ? { pointed: [pointed] } : {}) }), live };
+    // these have a number of their own, so they never push out what was said here
+    const all = [...(this.info.midway ?? []), { text: words, after: this.lastLine, reply, elsewhere: true as const }], much = all.filter((w) => w.elsewhere).length > MOST_MIDWAY;
+    this.info.midway = much ? all.toSpliced(all.findIndex((w) => w.elsewhere), 1) : all;
+    this.touch();
+  }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone
@@ -1965,7 +1977,8 @@ export class Session {
     this.info.unheard = { text, why: { kind: 'stopped' } };
   }
   private midway(words: string[], reply?: string) {
-    this.info.midway = [...(this.info.midway ?? []), ...words.map((text) => ({ text, after: this.lastLine, ...(reply ? { reply } : {}) }))].slice(-MOST_MIDWAY);
+    const all: NonNullable<SessionInfo['midway']> = [...(this.info.midway ?? []), ...words.map((text) => ({ text, after: this.lastLine, ...(reply ? { reply } : {}) }))];
+    this.info.midway = all.filter((w, i) => w.elsewhere || all.slice(i).filter((x) => !x.elsewhere).length <= MOST_MIDWAY);
   }
 
   /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
@@ -2026,7 +2039,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
+          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }], Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
           ...(run.mine.toolbox ? { env: patient(this.tools.env ?? process.env) } : this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
           // it says when it reads what the person sent, so the page can say so too

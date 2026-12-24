@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { saveFile } from './save';
 
 const PICTURE = '.jpg';
 
@@ -43,7 +44,6 @@ function put(to: string, every: string, made: Buffer) {
   try {
     const folder = dirname(to);
     for (const f of readdirSync(folder)) if (f.startsWith(every) && f.endsWith(PICTURE)) rmSync(join(folder, f), { force: true });
-    writeFileSync(`${to}.next`, made);
-    renameSync(`${to}.next`, to);
+    saveFile(to, made);
   } catch { /* the list shows the one that was just made */ }
 }

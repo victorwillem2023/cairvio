@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { COUNT, type Goes, type How, type Spot, type Thought } from '../shared/storm';
 import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { saveFile } from './save';
 
 /** What the one that thinks along knows of the app. */
 export interface AppNow { /** What the app is for, in its own page. */ about: string; does: { name: string; idea: string }[]; cards: string[] }
@@ -101,15 +102,7 @@ export class StormShelf {
     }
   }
   keep(project: string, now: Kept) {
-    mkdirSync(this.folder, { recursive: true });
-    const file = this.file(project);
-    for (let tries = 1; ; tries++) {
-      try { writeFileSync(`${file}.next`, JSON.stringify(now)); renameSync(`${file}.next`, file); return; } catch (e) {
-        if (tries === 5) throw e;
-        // on Windows another program can hold the file for a moment, and what is written here can have cost a reading
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tries * 20);
-      }
-    }
+    saveFile(this.file(project), JSON.stringify(now));
   }
 }
 

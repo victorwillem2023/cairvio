@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PHASES, PRESETS, QUALITY, readLevels, SAFETY } from '../../../payload/workflow/tools/lib/levels.mjs';
 import type { Force, Rules, Settings } from '../shared/types';
 import { git } from './changes';
+import { saveFile } from './save';
 
 const FILE = '.cairvio/levels.json';
 /** The checks Cairvio runs beside its own, as commands. */
@@ -87,9 +88,7 @@ export async function saveRules(project: string, rules: Rules, stamp: string): P
   if (problems.length) throw Error(problems[0]);
   const was = rulesIn(before);
   if (JSON.stringify(tidy(was)) === JSON.stringify(next)) return;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.next`, before?.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
-  renameSync(`${path}.next`, path);
+  saveFile(path, before?.includes('\r\n') ? text.replaceAll('\n', '\r\n') : text);
   let added = false;
   try {
     if (!(await git(project, ['ls-files', '--', FILE])).trim()) { await git(project, ['add', '--', FILE]); added = true; }

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { rewriteJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
+import { saveFile } from './save';
 
 /**
  * What the person allowed for good with "Yes, and don't ask again". Claude keeps it in the project itself, also for a session that
@@ -24,8 +25,7 @@ export function takeBack(folder: string, rule: string): string[] {
   if (!now) throw Error('The file with what you allowed can’t be read. Nothing was changed.');
   if (now.allow.includes(rule)) {
     const { kept } = now, path = file(folder);
-    writeFileSync(`${path}.next`, rewriteJson(now.text, { ...kept, permissions: { ...kept.permissions, allow: (kept.permissions!.allow as unknown[]).filter((r) => r !== rule) } }));
-    renameSync(`${path}.next`, path);
+    saveFile(path, rewriteJson(now.text, { ...kept, permissions: { ...kept.permissions, allow: (kept.permissions!.allow as unknown[]).filter((r) => r !== rule) } }));
   }
   return alwaysAllowed(folder);
 }

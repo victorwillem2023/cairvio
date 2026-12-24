@@ -319,7 +319,8 @@ describe('the look that starts by itself', () => {
     let edits = 0, finish: ((r: Remark[]) => void) | undefined;
     const seen: Beside[] = [];
     const { s } = await handedOver([], {
-      look: async (...a) => { const c = await readChanges(...a); return c && { ...c, code: `code-${edits}`, tree: edits ? `${c.tree}-${edits}` : c.tree }; },
+      // what it finds is the code as it was when it began to look: a look from before the change can still be busy on a slow computer
+      look: async (...a) => { const now = edits, c = await readChanges(...a); return c && { ...c, code: `code-${now}`, tree: now ? `${c.tree}-${now}` : c.tree }; },
       second: { by: () => ({ agent: 'codex' }), look: (_p, _c, _a, _b, beside) => { seen.push(beside); return seen.length === 1 ? Promise.resolve([]) : new Promise((r) => { finish = r; }); } },
     });
     const own = s as unknown as { closing: unknown; look(): Promise<void>; info: SessionInfo };

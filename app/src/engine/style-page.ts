@@ -5,7 +5,7 @@ export interface PageRule {
   /** What stands around it, such as a width of the screen. */ around: string[];
   selector: string;
   /** `form`: how the colour was written, so it can be written back that way. */
-  named: { name: string; hex: string; solid: number; form: 'colour' | 'hsl' | 'rgb' }[];
+  named: { name: string; hex: string; solid: number; form: 'colour' | 'hsl' | 'rgb'; /** The app writes its numbers with commas between them, and reads them back that way. */ commas?: true }[];
   dark: boolean;
   corner?: string; shadow?: 'none' | 'some'; letters?: string; back?: string; picture?: true;
   /** What it says about colours outside the named ones, as it stands there, with the colours that are written out in it. */
@@ -66,7 +66,7 @@ export function readStyle(): PageStyle {
         const v = s.getPropertyValue(name).trim();
         const hsl = /^[\d.]+(?:deg)?[\s,]+[\d.]+%[\s,]+[\d.]+%$/.test(v), rgb = /^\d{1,3}[\s,]+\d{1,3}[\s,]+\d{1,3}$/.test(v) && Math.max(...v.split(/[\s,]+/).map(Number)) > 20;
         const c = colour(hsl ? `hsl(${v})` : rgb ? `rgb(${v})` : v);
-        if (c) named.push({ name, hex: c[0], solid: c[1], form: hsl ? 'hsl' : rgb ? 'rgb' : 'colour' });
+        if (c) named.push({ name, hex: c[0], solid: c[1], form: hsl ? 'hsl' : rgb ? 'rgb' : 'colour', ...((hsl || rgb) && v.includes(',') ? { commas: true as const } : {}) });
       }
       const value = (p: string) => s.getPropertyValue(p).trim();
       const corner = value('border-radius') || value('border-top-left-radius'), shadow = value('box-shadow'), letters = value('font-family') || (/var\([^)]*\)/.exec(value('font'))?.[0] ?? ''), back = value('background-color') || value('background');

@@ -21,13 +21,14 @@ const rangeOf = (r: PageRule): Range | null => {
   const ls = r.named.filter((n) => n.solid > 0.9).map((n) => toLab(n.hex)).filter((c) => strong(c) < CALM).map((c) => c[0]);
   return ls.length < 3 ? null : { low: Math.min(...ls), high: Math.max(...ls) };
 };
-const written = (hex: string, solid: number, form: PageRule['named'][number]['form']) => {
+const written = (hex: string, solid: number, form: PageRule['named'][number]['form'], commas = false) => {
+  const between = commas ? ', ' : ' ';
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
-  if (form === 'rgb') return `${r} ${g} ${b}`;
+  if (form === 'rgb') return [r, g, b].join(between);
   if (form === 'colour') return solid > 0.99 ? hex : `${hex}${Math.round(solid * 255).toString(16).padStart(2, '0')}`;
   const [x, y, z] = [r / 255, g / 255, b / 255], top = Math.max(x, y, z), low = Math.min(x, y, z), d = top - low, l = (top + low) / 2;
   const h = !d ? 0 : top === x ? ((y - z) / d + 6) % 6 : top === y ? (z - x) / d + 2 : (x - y) / d + 4;
-  return `${Math.round(h * 600) / 10} ${Math.round((d ? d / (1 - Math.abs(2 * l - 1)) : 0) * 1000) / 10}% ${Math.round(l * 1000) / 10}%`;
+  return [`${Math.round(h * 600) / 10}`, `${Math.round((d ? d / (1 - Math.abs(2 * l - 1)) : 0) * 1000) / 10}%`, `${Math.round(l * 1000) / 10}%`].join(between);
 };
 
 /** The colours of both styles for this part of the app. When the one that leads is dark there, the other one brings its dark colours too: a light one mixed in would only turn it muddy. */
@@ -136,7 +137,7 @@ export function dress(page: PageStyle, mix: Mix, all: Style[], face: (kind: Excl
     for (const n of r.named) { const c = toLab(n.hex); if (strong(c) < CALM && Math.abs(c[0] - (r.dark ? range.low : range.high)) < 0.03) papers.add(n.name); }
     if (!colours) continue;
     const now = recolour(r, range, palette(r.dark), mix);
-    write(r, r.named.flatMap((n) => { const to = now.get(n.name)!; if (to === n.hex) return []; changed.set(`${r.selector} ${n.name}`, { name: n.name, was: n.hex, now: to }); return [`${n.name}:${written(to, n.solid, n.form)}!important`]; }).join(';'));
+    write(r, r.named.flatMap((n) => { const to = now.get(n.name)!; if (to === n.hex) return []; changed.set(`${r.selector} ${n.name}`, { name: n.name, was: n.hex, now: to }); return [`${n.name}:${written(to, n.solid, n.form, n.commas)}!important`]; }).join(';'));
   }
   /** A colour that stands loose in a rule. Only the calm ones change: a strong one there is often what something means, such as the colour of a route. */
   const loosened = (p: NonNullable<PageRule['paint']>[number]) => {

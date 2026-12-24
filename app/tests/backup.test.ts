@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
+import { STYLES } from '../src/shared/style';
 import { backUp, backupsIn, putBack, type Around } from '../src/engine/backup';
 import { Store } from '../src/engine/store';
 import { handleBackup } from '../src/main/backup';
@@ -253,6 +254,9 @@ test('own kinds and what was refused are added to the ones that are here, under 
   put(join(a.data, 'kinds.json'), JSON.stringify({ kinds: [kind('1', 'Poster'), kind('2', 'Menu')], quiet: { [a.project]: { at: 5, names: ['Radio', 'Maps'] } } }));
   put(join(a.data, 'likes.json'), JSON.stringify({ lines: [{ id: 'l', text: 'Calm' }], picks: [{ id: 'p', project: a.project, about: 'screen', picked: [{ name: 'Map' }], not: [] }], gone: [] }));
   put(join(b.data, 'likes.json'), JSON.stringify({ lines: [{ id: 'm', text: 'Round' }] }));
+  const style = (id: string) => ({ ...STYLES.find((s) => s.id === 'fog')!, id }), fog = { styles: ['fog'], blend: 0, shape: 0, letters: 0, far: 1 };
+  put(join(a.data, 'styles.json'), JSON.stringify({ own: [style('mine'), style('both')], last: { [a.project]: fog } }));
+  put(join(b.data, 'styles.json'), JSON.stringify({ own: [style('both'), style('here')], last: {} }));
   await a.on(() => backUp(folder, 'PC a1b2', a.around()));
   renameSync(a.home, `${a.home}-gone`);
   put(join(b.data, 'kinds.json'), JSON.stringify({ kinds: [kind('9', 'poster')], quiet: { [b.project]: { at: 9, names: ['radio'] } } }));
@@ -262,6 +266,8 @@ test('own kinds and what was refused are added to the ones that are here, under 
   expect(now.quiet).toEqual({ [b.project]: { at: 9, names: ['Maps', 'radio'] } });
   const likes = JSON.parse(readFileSync(join(b.data, 'likes.json'), 'utf8'));
   expect([likes.lines.map((l: { text: string }) => l.text), likes.picks.map((p: { project: string }) => p.project)]).toEqual([['Round', 'Calm'], [b.project]]);
+  const styles = JSON.parse(readFileSync(join(b.data, 'styles.json'), 'utf8'));
+  expect([styles.own.map((s: { id: string }) => s.id), styles.last]).toEqual([['both', 'here', 'mine'], { [b.project]: fog }]);
 }, 60_000);
 
 test('what breaks off halfway leaves nothing behind that counts, so the next time brings it back', async () => {

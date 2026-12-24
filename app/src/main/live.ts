@@ -9,6 +9,7 @@ import { screenOf } from './snapshot';
 import type { AppState, Inside, Place, Pointed, TryRun, TryTest } from '../shared/types';
 import { BARS } from './bars';
 import { drive } from './drive';
+import { bare } from '../engine/wardrobe';
 import { insideNote, lookInside, pressInside, readInside } from '../engine/inside';
 import { eyes, partsAt, pick, type Picked } from './pick';
 import { sketch, sketched, type Mark } from './sketch';
@@ -295,6 +296,8 @@ export class LiveApp {
 
   /** Something else plays in the app now: a link that leads off this computer stays shut, and no switch is pressed beside it. */
   drives(on: boolean) { this.driving = on; }
+  /** Cairvio does something in the app by itself now. */
+  get busy() { return this.driving; }
   /** The page itself, for what plays in it and what keeps its last minutes. */
   get web(): WebContents | null { const page = this.view?.webContents; return page && !page.isDestroyed() ? page : null; }
   /** Puts something about this moment in files for the agent. `more`: other pictures that belong to it. */
@@ -310,9 +313,9 @@ export class LiveApp {
     if (!page) return { state: 'stuck', steps: 0, why: 'Your app isn’t running.' };
     if (this.marking) await this.run('window.cairvioPick?.stop()');
     this.driving = true;
-    const again = await this.undress?.();
+    const again = await bare(this.undress);
     try { return await drive(test, { ...how, page, run: (code) => this.run(code), faults: () => this.errors }); }
-    catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; await again?.(); }
+    catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.' }; } finally { this.driving = false; await again(); }
   }
 
   /** Opens the app without what it remembers of the person, in the light, for as long as `work` takes. Then their own app is back where it was. */
@@ -343,9 +346,9 @@ export class LiveApp {
     if (page.isDestroyed()) return null;
     const over = await Promise.race([page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: OVERLAY }]).catch(() => '') as Promise<string>, new Promise<string>((r) => setTimeout(() => r(''), 1000))]);
     if (over) this.fault(over);
-    const again = await this.undress?.();
+    const again = await bare(this.undress);
     const shot = this.shown ? await Promise.race([page.capturePage().then((s) => (s.isEmpty() ? null : s), () => null), new Promise<null>((r) => setTimeout(() => r(null), 2500))]) : null;
-    await again?.();
+    await again();
     return { url: page.getURL(), title: page.getTitle(), errors: [...this.errors], shot };
   }
 

@@ -40,6 +40,11 @@ describe('a style on an app it doesn’t know', () => {
     const { css } = dress(page({ ...root({}), named: named({ '--background': '#ffffff', '--muted': '#777777', '--foreground': '#111111' }, 'hsl') }), only('paper'), STYLES);
     expect(css).toMatch(/--background:[\d.]+ [\d.]+% [\d.]+%!important/);
   });
+  it('keeps the commas an app writes between its numbers, as Bootstrap does, and the spaces of another', () => {
+    const paper = (form: 'rgb' | 'hsl', commas: boolean) => dress(page({ ...root({}), named: named(LIGHT, form).map((n) => (commas ? { ...n, commas: true as const } : n)) }), only('fog'), STYLES).css.match(/--page:([^!]*)!/)![1]!;
+    expect(paper('rgb', true)).toMatch(/^\d+, \d+, \d+$/); expect(paper('rgb', false)).toMatch(/^\d+ \d+ \d+$/);
+    expect(paper('hsl', true)).toMatch(/^[\d.]+, [\d.]+%, [\d.]+%$/); expect(paper('hsl', false)).toMatch(/^[\d.]+ [\d.]+% [\d.]+%$/);
+  });
   it('changes no colour for pixel art, only shapes and letters', () => {
     const { css, changed } = dress(page(root(LIGHT), { ...root({}), selector: '.card', corner: '12px', back: 'var(--card)' }), only('pixel'), STYLES);
     expect(changed).toEqual([]);
@@ -87,6 +92,16 @@ describe('a style of your own', () => {
     again.forget(s.id);
     expect(again.last('/a')).toMatchObject({ styles: ['fog'], blend: 0, shape: 0 });
     writeFileSync(file, '{ broken'); expect(again.own).toEqual([]); expect(readFileSync(file, 'utf8')).toBe('{ broken');
+  });
+  it('is never written over when it can’t be read, and a damaged file is set aside', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'cairvio-')), s = madeStyle({ points: [said] }, 'x');
+    // a folder in its place can't be read as a file, on any computer
+    const shut = new StyleShelf(folder);
+    expect(shut.own).toEqual([]);
+    for (const change of [() => shut.check(), () => shut.keep(s), () => shut.forget('x'), () => shut.use('/a', only('fog'))]) expect(change).toThrow('can’t be read right now');
+    const file = join(folder, 'styles.json');
+    writeFileSync(file, '{ broken'); new StyleShelf(file).keep(s);
+    expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('{ broken'); expect(new StyleShelf(file).own).toEqual([s]);
   });
 });
 

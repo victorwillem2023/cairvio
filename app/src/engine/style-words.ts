@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync } from 'node:fs';
 import { CORNERS, DEPTHS, EDGES, GROUNDS, LETTERS, nameOf, stylesWith, toMix, toStyle, type Hard, type Mix, type Style } from '../shared/style';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { saveFile } from './save';
@@ -47,21 +47,38 @@ export const practiceStyles = (): StyleMaker => async (_folder, words, from) => 
 
 const MOST = 24;
 /** The styles the person made, for all projects, and the last mix of each. */
+interface Saved { own: Style[]; last: Record<string, unknown> }
+/** What the file says. A damaged one throws. */
+export function readStyles(text: string): Saved {
+  const k = JSON.parse(text) as { own?: unknown; last?: unknown } | null;
+  if (!k || typeof k !== 'object' || Array.isArray(k)) throw Error('No styles in it.');
+  return { own: (Array.isArray(k.own) ? k.own : []).flatMap((s: { id?: unknown } | null) => toStyle(s, String(s?.id)) ?? []), last: k.last && typeof k.last === 'object' ? k.last as Record<string, unknown> : {} };
+}
+/** What a backup has and isn't here is added. What is here stays as it is. */
+export const withStyles = (here: Saved, back: Saved): Saved => ({ own: [...here.own, ...back.own.filter((s) => !here.own.some((o) => o.id === s.id))].slice(0, MOST), last: { ...back.last, ...here.last } });
+
 export class StyleShelf {
   constructor(private readonly file: string) {}
-  private read(): { own: Style[]; last: Record<string, unknown> } {
-    try {
-      const k = JSON.parse(readFileSync(this.file, 'utf8')) as { own?: unknown; last?: unknown };
-      return { own: (Array.isArray(k.own) ? k.own : []).flatMap((s: { id?: unknown }) => toStyle(s, String(s?.id)) ?? []), last: k.last && typeof k.last === 'object' ? k.last as Record<string, unknown> : {} };
-    } catch { return { own: [], last: {} }; }
+  /** For a change: a file that can't be read now stops it, so it is never written over. A damaged one is set aside. */
+  private get(): Saved {
+    let text: string;
+    try { text = readFileSync(this.file, 'utf8'); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { own: [], last: {} };
+      throw Error('Your own styles can’t be read right now. Try again in a moment.');
+    }
+    try { return readStyles(text); } catch { renameSync(this.file, `${this.file}.unreadable`); return { own: [], last: {} }; }
   }
+  /** Only to look: nothing there is changed, whatever is wrong with it. */
+  private read(): Saved { try { return readStyles(readFileSync(this.file, 'utf8')); } catch { return { own: [], last: {} }; } }
+  /** Whether something can be kept now. */
+  check() { this.get(); }
   get own(): Style[] { return this.read().own; }
   get all(): Style[] { return stylesWith(this.own); }
   last(project: string): Mix | null { return toMix(this.read().last[project], this.all); }
   /** Null: it is being built, so it isn't laid over the app once more. */
-  use(project: string, mix: Mix | null) { const k = this.read(), { [project]: _was, ...others } = k.last; saveFile(this.file, JSON.stringify({ ...k, last: mix ? { ...others, [project]: mix } : others })); }
-  keep(style: Style) { const k = this.read(); saveFile(this.file, JSON.stringify({ ...k, own: [style, ...k.own.filter((s) => s.id !== style.id)].slice(0, MOST) })); }
-  forget(id: string) { const k = this.read(); saveFile(this.file, JSON.stringify({ ...k, own: k.own.filter((s) => s.id !== id) })); }
+  use(project: string, mix: Mix | null) { const k = this.get(), { [project]: _was, ...others } = k.last; saveFile(this.file, JSON.stringify({ ...k, last: mix ? { ...others, [project]: mix } : others })); }
+  keep(style: Style) { const k = this.get(); saveFile(this.file, JSON.stringify({ ...k, own: [style, ...k.own.filter((s) => s.id !== style.id)].slice(0, MOST) })); }
+  forget(id: string) { const k = this.get(); saveFile(this.file, JSON.stringify({ ...k, own: k.own.filter((s) => s.id !== id) })); }
 }
 
 const FAR = ['a hint of it', 'clearly', 'all the way'];

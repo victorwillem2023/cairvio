@@ -8,6 +8,7 @@ import type { Agent, SessionInfo } from '../shared/types';
 import { git } from './changes';
 import { readKnown, withKnown } from './wanted';
 import { LikesShelf } from './likes';
+import { readStyles, withStyles } from './style-words';
 import { bringKeys, carryKeys, keysOf, plainly } from './apk-key';
 import { renamed } from './rename';
 
@@ -20,11 +21,11 @@ interface Made { cairvio: 1; at: number; /** The drawings with files beside them
 export interface Around { /** The program's own folder. */ data: string; kept: Kept; cairvio: Cairvio; env?: NodeJS.ProcessEnv }
 
 const FOLDER = 'Cairvio backup', TALKS = 'talks', LIST = 'backup.json', KEEP = 10;
-const KNOWN = 'kinds.json', LIKES = 'likes.json';
+const KNOWN = 'kinds.json', LIKES = 'likes.json', STYLES = 'styles.json';
 /** One file for all projects, so what is missing in it is added. */
-const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)) };
+const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)), [STYLES]: (a, b) => withStyles(readStyles(a), readStyles(b)) };
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'brand', 'storm', 'earlier', 'apk', KNOWN, LIKES, 'kept'];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'brand', 'storm', 'earlier', 'apk', KNOWN, LIKES, STYLES, 'kept'];
 
 /** Something comes to stand there whole or not at all: half of it under its own name would count as here, and never be made whole. */
 async function whole(to: string, fill: (next: string) => Promise<unknown>, next = `${to}.next`) {

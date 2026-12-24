@@ -173,6 +173,7 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 interface Run {
   inbox: Inbox; abort: AbortController; query: ReturnType<AgentQuery> | null;
   /** When something last came from it or went to it. */ heard: number;
+  /** It said something: until then nothing was done with what it was told. */ began?: true;
   /** It is in the middle of something, also when it began that by itself. */ turn: boolean;
   /** What still runs beside the talk and would end with it. */ aside: string[];
   /** Its commands by the step that ran them, and the tasks that only keep an app running, with the folder each went to. A task is in the first list before it says which step began it. */ commands: Map<string, string>; servers: Map<string, string | undefined>;
@@ -477,12 +478,15 @@ export class Session {
   }
 
   async stop() {
+    // stopped already: what it offers then stays
+    if (this.trouble?.kind === 'stopped' && !this.busy) return;
     this.dropPending('The person stopped the session.');
     this.trouble = null;
     this.takenBack = true;
     if (this.glancing) { const { more } = this; this.unglance(); this.rest(); this.touch(); if (more) await this.run?.query?.interrupt().catch(() => undefined); return; }
     const run = this.run;
-    if (run && !run.query) {
+    // Claude can take back what it didn't read. Of another agent that still starts the program itself is stopped, so nothing goes out after this.
+    if (run && (!run.query || (!run.began && (this.info.agent ?? 'claude') !== 'claude'))) {
       // it hasn't started yet: what the person said is in the chat, and nothing was done with it
       this.run = null;
       run.inbox.close();
@@ -1430,8 +1434,9 @@ export class Session {
       return;
     }
     this.unheard = { text, person };
-    this.opening = person ? text : '';
-    if (person || text === this.info.unheard?.text) this.info.unheard = { text, why: { kind: 'stopped' } };
+    const again = text === this.info.unheard?.text;
+    this.opening = person || again ? text : '';
+    if (person || again) this.info.unheard = { text, why: { kind: 'stopped' } };
     // what it is in the middle of would end with it: then the new plugins count from the first words after that
     if (this.run && this.run === this.dated && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     this.run ??= this.start();
@@ -1540,6 +1545,7 @@ export class Session {
       for await (const m of run.query) {
         // one that was put to sleep still says goodbye: leaving here would cut it off
         if (this.run !== run) { if (this.leaving?.run === run) continue; return; }
+        run.began = true;
         this.keepsBusy(run, m);
         this.take(m);
       }

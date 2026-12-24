@@ -210,6 +210,37 @@ describe('Codex as the agent', () => {
     s.close();
   });
 
+  it('gets nothing anymore after an early Stop, and hears the words later without the yes', async () => {
+    const { s, until, heard } = session({ turns: [[{ say: 'fine' }]] });
+    s.say('two'); s.say('commit');
+    // its program is on its way, and nothing came back yet
+    await new Promise((r) => setTimeout(r, 5));
+    await s.stop();
+    expect(s.view()).toMatchObject({ question: { kind: 'trouble' } });
+    // pressed twice, "Go on" still stands there
+    await s.stop();
+    expect(s.view()).toMatchObject({ question: { kind: 'trouble' } });
+    s.say('four');
+    await until(null);
+    const words = JSON.stringify(heard().filter((h) => h.method === 'turn/start' || h.method === 'turn/steer').map((h) => h.params));
+    expect(words).toContain('two'); expect(words).toContain('four');
+    expect(words.replace('Any yes to a commit or a push', '')).not.toContain('commit');
+    expect(heard().filter((h) => h.method === 'turn/start')).toHaveLength(1);
+    s.close();
+  });
+
+  it('takes a message back that waits behind another one', async () => {
+    const f = fake({ turns: [[{ say: 'one' }]] });
+    const say = (content: string, uuid: string) => ({ type: 'user' as const, uuid: uuid as `${string}-${string}-${string}-${string}-${string}`, message: { role: 'user' as const, content }, parent_tool_use_id: null });
+    const q = codex(f.program, () => false)({ prompt: (async function* () { yield say('one', 'a'); yield say('two', 'b'); })(), options: { cwd: f.dir, env: f.env } });
+    let back: unknown;
+    setTimeout(() => { void q.cancelAsyncMessage!('b').then((r) => { back = r; }); }, 0);
+    for await (const _ of q);
+    expect(back).toBe(true);
+    expect(JSON.stringify(f.heard())).not.toContain('"two"');
+    expect(await q.cancelAsyncMessage!('a')).toBe(false);
+  });
+
   it('asks only for the stop points of today when older ones were left beside them', async () => {
     const old = { source: 'project', command: 'node workflow/scripts/stop-points.mjs --codex', enabled: true, trustStatus: 'untrusted' };
     const now = (trustStatus: string, eventName = 'preToolUse', matcher = 'Bash|apply_patch') => ({ eventName, matcher, source: 'project', command: 'cairvio stop-points --codex || exit 2', enabled: true, trustStatus });

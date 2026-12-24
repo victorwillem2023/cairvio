@@ -184,6 +184,17 @@ describe('an agent over ACP', () => {
     expect(prompts(slow)).toEqual(['one']);
   });
 
+  it('loses no words that were stopped while it still started', async () => {
+    const f = session({ turns: [[{ say: 'fine' }]] });
+    f.s.say('two'); f.s.say('three');
+    await f.s.stop();
+    f.s.say('four');
+    await vi.waitFor(() => { expect(f.heard().some((h) => h.method === 'session/prompt')).toBe(true); }, { timeout: 10_000 });
+    const words = JSON.stringify(f.heard().filter((h) => h.method === 'session/prompt').map((h) => h.params));
+    for (const w of ['two', 'three', 'four']) expect(words).toContain(w);
+    f.s.close();
+  });
+
   it('sends words typed meanwhile into the turn that runs', async () => {
     const f = session({ turns: [[{ say: 'busy' }, { wait: true }]] });
     f.s.say('go');

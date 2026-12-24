@@ -71,6 +71,19 @@ describe('one card, from plan to done', () => {
     s.close();
   });
 
+  it('keeps the words that "Go on" was saying again, when Stop comes before it started', async () => {
+    let go: (() => void) | undefined;
+    const { s, sent } = begin({ agentId: 'a', state: 'waiting', unheard: { text: 'rename the button', why: { kind: 'stopped' } } }, { plugins: () => new Promise((done) => { go = () => done({ servers: {}, hint: '' }); }) });
+    await s.load();
+    await press(s, 'go-on');
+    s.say('make it blue');
+    await s.stop();
+    await press(s, 'go-on');
+    await vi.waitFor(() => { go!(); if (!sent.length) throw Error('nothing sent'); });
+    expect(sent.map((m) => m.message.content).join()).toMatch(/rename the button[^]*make it blue/);
+    s.close();
+  });
+
   it('takes a yes back when the person presses Stop, also one that the agent never got', async () => {
     let go: (() => void) | undefined;
     const { s, sent } = begin({}, { plugins: () => new Promise((done) => { go = () => done({ servers: {}, hint: '' }); }) });

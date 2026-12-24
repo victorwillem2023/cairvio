@@ -152,6 +152,7 @@ export function codex(find: () => Program, guarded: (project: string) => boolean
     const session = new Run(find, guarded, prompt, options ?? {});
     return Object.assign(session.messages(), {
       interrupt: () => session.interrupt(),
+      cancelAsyncMessage: async (id: string) => session.back(id),
       setPermissionMode: async (mode: string) => { session.next = { ...session.next, ...FROM_NOW[mode === 'auto' ? 'auto' : 'default'] }; return undefined; },
       setModel: async (model?: string) => { const to = model ?? await session.own(); session.next = { ...session.next, ...(to ? { model: to } : {}) }; },
       supportedModels: () => session.models(),
@@ -229,7 +230,30 @@ class Run {
     }
   }
 
+  /** Messages that wait here, and those that were taken back. */
+  private readonly waits = new Set<string>();
+  private readonly dropped = new Set<string>();
+  /** Takes a message back that Codex didn't get yet. */
+  back(id: string): boolean { if (!this.waits.delete(id)) return false; this.dropped.add(id); return true; }
+  /** What waits, noted as soon as it comes, also while an earlier one is still on its way. */
+  private noted(): AsyncGenerator<SDKUserMessage> {
+    const all: SDKUserMessage[] = [];
+    let more = () => undefined as void, done = false;
+    void (async () => { for await (const m of this.prompt) { if (m.uuid) this.waits.add(m.uuid); all.push(m); more(); } })().catch(() => undefined).finally(() => { done = true; more(); });
+    const { dropped } = this;
+    return (async function* () {
+      for (;;) {
+        const m = all.shift();
+        if (m) { if (m.uuid && dropped.delete(m.uuid)) continue; yield m; } else if (done) return; else await new Promise<void>((r) => { more = r; });
+      }
+    })();
+  }
+  /** Stopped while a turn was being started: it ends as soon as Codex says which one it is. */
+  private halted = false;
+  private starting = false;
+
   async interrupt() {
+    if (this.starting) this.halted = true;
     if (this.turn) await this.server?.ask('turn/interrupt', { threadId: this.thread, turnId: this.turn });
     return undefined;
   }
@@ -250,6 +274,8 @@ class Run {
 
   private async play() {
     const { cwd, resume, abortController } = this.options;
+    // from the start, so what waits can be taken back while Codex still starts
+    const prompt = this.noted();
     const server = new Server(this.find(), this.options.env as NodeJS.ProcessEnv | undefined, cwd);
     this.server = server;
     abortController?.signal.addEventListener('abort', () => { server.close(); this.give(null); });
@@ -260,7 +286,7 @@ class Run {
     // Both are asked before the first word goes out, so nothing is said to a Codex that can't or shouldn't start.
     const blocked = !account.account && account.requiresOpenaiAuth ? 'authentication_failed' : cwd !== undefined && this.guarded(cwd) && !(await this.stops(cwd)) ? 'hooks' : null;
     if (blocked) {
-      for await (const _ of this.prompt) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.give(this.result({ is_error: true })); }
+      for await (const _ of prompt) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.give(this.result({ is_error: true })); }
       server.close();
       this.give(null);
       return;
@@ -273,7 +299,7 @@ class Run {
     const { thread, model } = await server.ask<{ thread: { id: string }; model: string }>(resume ? 'thread/resume' : 'thread/start', { cwd, ...(this.options.persistSession === false ? READS : this.options.permissionMode === 'auto' ? FREE : ASKS), ...(wants ? { model: wants } : {}), ...(Object.keys(tools).length ? { config: tools } : {}), ...(more ? { developerInstructions: [theirs, more].filter(Boolean).join('\n\n') } : {}), ...(resume ? { threadId: resume, excludeTurns: true } : {}) });
     this.thread = thread.id;
     this.give({ type: 'system', subtype: 'init', uuid: `codex-${++this.said}`, session_id: thread.id, model, apiKeySource: account.account?.type === 'chatgpt' ? 'oauth' : account.account ? 'user' : 'none' });
-    for await (const m of this.prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)), m);
+    for await (const m of prompt) await this.send(toCodex(typeof m.message.content === 'string' ? m.message.content : words(m.message.content)), m);
     // no more words are coming, but what it is doing now may still finish
     if (this.turn) await new Promise<void>((done) => { this.rest = done; });
     server.close();
@@ -312,15 +338,18 @@ class Run {
 
   private async send(text: string, said: SDKUserMessage) {
     const input = [{ type: 'text', text, text_elements: [] }, ...await this.skill(text)];
+    if (said.uuid) { if (this.dropped.delete(said.uuid)) return; this.waits.delete(said.uuid); }
     if (this.turn) {
       // words typed while it works join the turn that runs; when that just ended, they start the next one
       const joined = await this.server!.ask('turn/steer', { threadId: this.thread, input, expectedTurnId: this.turn }).then(() => true, () => false);
       if (joined) { this.read(said); return; }
     }
-    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...this.next, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) });
+    this.starting = true;
+    const { turn } = await this.server!.ask<{ turn: Turn }>('turn/start', { threadId: this.thread, input, ...this.next, ...(this.options.outputFormat ? { outputSchema: this.options.outputFormat.schema } : {}) }).finally(() => { this.starting = false; });
     this.read(said);
     // a short turn can be over before this answer is read
     if (this.last !== turn.id) this.turn = turn.id;
+    if (this.halted) { this.halted = false; await this.interrupt().catch(() => undefined); }
   }
 
   private async hear(method: string, p: Json, id?: number | string) {

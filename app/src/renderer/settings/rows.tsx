@@ -5,8 +5,8 @@ import { Menu, type Item } from '../Menu';
 export interface Edit { project: Project; read: Settings; rules: Rules; onRules: (r: Rules) => void }
 
 /** One setting: its name, a line under it only where the name isn't enough, and the control at the right. */
-export const Line = ({ name, about, children }: { name: ReactNode; about?: ReactNode; children?: ReactNode }) => (
-  <li className="line-of"><div className="grow"><span>{name}</span>{about && <small>{about}</small>}</div>{children}</li>
+export const Line = ({ name, about, inside, children }: { name: ReactNode; about?: ReactNode; /** It belongs to the heading above it. */ inside?: boolean; children?: ReactNode }) => (
+  <li className={inside ? 'line-of under-head' : 'line-of'}><div className="grow"><span>{name}</span>{about && <small>{about}</small>}</div>{children}</li>
 );
 
 export const Toggle = ({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) => (

@@ -1,7 +1,11 @@
 import type { Agent, Job } from './types';
 
 /** The list of who does what, in the order of the work. */
-export const STEPS: [step: Job, name: string, about?: string][] = [['plan', 'Plan'], ['design', 'Design'], ['build', 'Build'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up']];
+export const STEPS: [step: Job, name: string, about?: string][] = [
+  ['plan', 'Plan'], ['build', 'Code', 'Logic, data and repairs'], ['design', 'Creative', 'Screens, pictures, music and stories'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up'],
+];
+/** The steps that are both building, each for its own kind of work. */
+export const BUILDS: Job[] = ['build', 'design'];
 
 /** How each agent is called: the short name in a sentence, and the program's full one. */
 export const NAMES: Record<Agent, { short: string; full: string }> = {

@@ -160,6 +160,26 @@ test('cairvio models resolves skills, profiles, and independentReview from ~/.ca
     assert.equal(buildJson.results[0].model, 'gemini-4-neon');
     assert.equal(buildJson.results[0].agent, 'antigravity');
 
+    // creative work has a model of its own once the owner picked one, and says so where code is asked about
+    const kind = (...args) => run(dir, 'models', 'build', ...args);
+    const modelOf = (out) => JSON.parse(out.stdout).results[0].model;
+    assert.equal(modelOf(kind('kind=creative', '--json')), 'gemini-4-neon');
+    assert.match(kind('kind=creative', 'attempts=2').stdout, /gemini-4-carbon/); // the harder build, as for code
+    assert.doesNotMatch(kind().stdout, /kind=creative/);
+    const file = join(home, 'config.json'), before = readFileSync(file, 'utf8'), doc = JSON.parse(before);
+    writeFileSync(file, JSON.stringify({ ...doc, assignments: { ...doc.assignments, ui: 'carbon' } }));
+    assert.equal(modelOf(kind('kind=creative', '--json')), 'gemini-4-carbon');
+    assert.equal(modelOf(kind('kind=code', '--json')), 'gemini-4-neon');
+    assert.match(kind().stdout, /gemini-4-carbon \(build kind=creative\)/);
+    assert.match(kind('kind=creative', 'attempts=2').stdout, /do not change it/);
+    // work meant for this computer never goes to a service by itself
+    writeFileSync(file, JSON.stringify({ ...doc, models: { ...doc.models, own: { model: 'qwen4', agent: 'pi', pi: 'basalt/qwen4', effort: 'low', local: true, available: false, fallbacks: ['carbon'] } }, assignments: { ...doc.assignments, ui: 'own' } }));
+    assert.equal(kind('kind=creative').status, 1);
+    assert.match(kind().stdout, /No available model for own/);
+    assert.equal(kind('kind=creative', 'complexBuild').status, 1);
+    assert.equal(kind('kind=other').status, 1);
+    writeFileSync(file, before);
+
     const revOut = run(dir, 'models', 'review', 'independentReview', 'builder=neon', '--json');
     assert.equal(revOut.status, 0, revOut.stderr);
     assert.equal(JSON.parse(revOut.stdout).results[0].model, 'gemini-4-carbon');

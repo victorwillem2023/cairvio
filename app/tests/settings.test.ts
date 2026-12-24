@@ -386,6 +386,9 @@ describe('who does what', () => {
     expect(of(both, 'balanced')).toEqual({ plan: 'claude-opus-5-6', design: 'claude-opus-5-6', build: 'claude-sonnet-5-6', review: 'gpt-5.5', small: 'claude-haiku-5-5' });
     expect(of(presetsFor({ claude: 'normal', codex: 'large' }, can, local), 'best').plan).toBe('gpt-5.5');
     expect(of(presetsFor({ claude: 'normal', local: 'normal' }, can, local), 'local')).toMatchObject({ plan: 'claude-opus-5-6', build: 'basalt/qwen4' });
+    // creative work stays with the strongest, also where the code goes to a lighter one
+    for (const p of presetsFor({ claude: 'normal', local: 'normal' }, can, local)) expect(of([p], p.id).design).toBe('claude-opus-5-6');
+    expect(of(presetsFor({ claude: 'normal' }, can, local), 'saving')).toMatchObject({ plan: 'claude-sonnet-5-6', build: 'claude-sonnet-5-6' });
     // whatever is paid for, the strongest reviews
     for (const p of presetsFor({ claude: 'normal' }, can, local)) expect(of([p], p.id).review).toBe('claude-opus-5-6');
     expect(presetsFor({}, can, local)).toEqual([]);

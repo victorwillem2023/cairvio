@@ -86,7 +86,7 @@ export function providerModels(run = spawnSync) {
 }
 
 function parseOptions(task, options, config, profile) {
-  let stage, builder, available, effort, attempts, json = false;
+  let stage, builder, available, effort, attempts, kind, json = false;
   for (let i = 0; i < options.length; i++) {
     const option = options[i];
     if (option.startsWith('builder=') && !builder && option.length > 8) builder = option.slice(8);
@@ -100,10 +100,11 @@ function parseOptions(task, options, config, profile) {
     } else if (option.startsWith('--profile=') && option.length > 10) profile = option.slice(10);
     else if (task === 'build' && !effort && /^effort=(small|medium|large)$/.test(option)) effort = option.slice(7);
     else if (task === 'build' && attempts === undefined && /^attempts=\d{1,4}$/.test(option)) attempts = Number(option.slice(9));
+    else if (task === 'build' && !kind && /^kind=(code|creative)$/.test(option)) kind = option.slice(5);
     else if (!stage && Object.hasOwn(stages, option)) stage = option;
     else throw new Error('Unknown option ' + option);
   }
-  return { stage, builder, available, effort, attempts, json, profile };
+  return { stage, builder, available, effort, attempts, kind, json, profile };
 }
 
 function previewLine(key, mode, pick, available) {
@@ -176,8 +177,11 @@ export function runModelsCli(config, args, { levels } = {}) {
   const resolved = resolveProfile(config, profile);
   const eff = resolved.effective;
   let stage = opts.stage;
-  let { builder, available, effort, attempts } = opts;
-  if (task === 'build' && !stage && Object.hasOwn(eff.overrides, 'complexBuild')) stage = autoStage(effort, attempts, levels);
+  let { builder, available, effort, attempts, kind } = opts;
+  // screens, pictures, music and stories go to the model the owner picked for them, and to the one for code when they picked none
+  const creative = kind === 'creative' && Object.hasOwn(eff.assignments, 'ui');
+  requireValid(!(kind === 'creative' && stage), 'kind=creative takes no stage');
+  if (task === 'build' && !creative && !stage && Object.hasOwn(eff.overrides, 'complexBuild')) stage = autoStage(effort, attempts, levels);
   const results = [];
   function show(key, mode) {
     if (!task && mode === 'independentReview') {
@@ -185,14 +189,20 @@ export function runModelsCli(config, args, { levels } = {}) {
       console.log('/review independentReview builder=<actual model or role> (' + eff.overrides[mode] + ')');
       return;
     }
-    const pick = resolveRoute(config, { task: key, stage: mode, builder, available, profile });
+    const pick = resolveRoute(config, { task: key, stage: mode, builder, available, profile, writing: creative });
     if (opts.json) results.push({ ...routeJson(pick), profile: resolved.name, profileSource: resolved.source, configDigest: resolved.digest });
     else console.log(previewLine(key, mode, pick, available));
   }
-  const tasks = task ? [task] : Object.keys(eff.assignments);
+  const tasks = creative ? ['ui'] : task ? [task] : Object.keys(eff.assignments);
   for (const key of tasks) {
     show(key, stage);
     if (!task) for (const mode of Object.keys(eff.overrides)) if (stages[mode] === key) show(key, mode);
+  }
+  if (creative && (effort || attempts) && !opts.json) console.log('Creative work has one model: effort and attempts do not change it.');
+  if (task === 'build' && !kind && !opts.json && Object.hasOwn(eff.assignments, 'ui')) {
+    const of = (key) => { const p = resolveRoute(config, { task: key, available, profile, writing: true }); return hostModelRef(p).ref ?? p.model; };
+    try { const ui = of('ui'); if (ui !== of('build')) console.log('For screens, pictures, music or stories: ' + ui + ' (build kind=creative)'); }
+    catch (error) { console.log('For screens, pictures, music or stories (build kind=creative): ' + error.message); }
   }
   if (opts.json) console.log(JSON.stringify({ version: 1, profile: resolved.name ?? null, profileSource: resolved.source, configDigest: resolved.digest, results }, null, 2));
 }

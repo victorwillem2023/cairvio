@@ -40,9 +40,10 @@ Do **not** write a local `workflow/specs/*.md` file — the GitHub card holds th
 - **How the plan reads** (check `npm run levels -- --replies`, per `workflow/guides/WORDS.md`, or an inline `"plain"`/`"tech"`/`"detailed"` override):
   1. **Chat (`plain`, default)**: everyday product English only — one example of what changes, what stays working, and any consequential choice, risk, or trade-off (resolve reversible details yourself). **Never** put file paths, code/symbol/flag/env names, `Files that change`, `Checks`, or "design holds" churn notes in chat; strip backticked code names or filenames before sending.
   2. **Saved GitHub plan (Step 3; in chat only for `technical`/`detailed` or `"details"`)**: `## Files that change` (backticked path + goal), `## Decisions` (`- Choice — reason`; `- Proposed: …` if unresolved; never add choices silently after approval), and checks/outcomes. In `technical`, keep the lead plain with no inline code pills and group large file lists by area.
-  3. For multiple cards: state once whether they run combined, stacked, or side by side.
-  4. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning.
-  5. End with `Needed from you:` and one clear ask (or numbered choices, recommendation first).
+  3. When `npm run models -- build` names another model for creative work, end the plan with `Kind of work:` code, creative (screens, pictures, music, stories) or both with what belongs to each. The owner can change it; save it with the plan.
+  4. For multiple cards: state once whether they run combined, stacked, or side by side.
+  5. Include `npm run picture -- <topic> --files a,b` only when it adds structure or a warning.
+  6. End with `Needed from you:` and one clear ask (or numbered choices, recommendation first).
 
 > **#42: the receipt shows a different total than the basket** (small bug)
 > Three shirts on the "3 for 2" deal cost 54 euros in the basket but 81 on the receipt. That happens because the receipt
@@ -61,7 +62,7 @@ On approval, stay in **this same chat** (no chat hopping):
    `npm run board -- --plan-save <n> --touches "<files>" --approved --text "<concise plan>"` (or `--body-file <file>`; include goal/end state, touched files, concrete test cases, and any open notes).
 3. **Create session worktree(s)**:
    `node workflow/scripts/session.mjs <topic> --card <n> --approved` (add `--security` when security triggers apply; use `--card 12,14` when combined; `--on <base>` when stacked; at most the remaining free slots from `--room` in parallel).
-4. When retry is enabled, run `npm run build:loop -- <card>` in each session. Run local builds serially. Report stops and preserve checkpoints. Otherwise delegate independent worktrees in parallel to fresh builders from `npm run models -- build` (tiny fixes can run directly):
+4. When retry is enabled and the plan has no creative part, run `npm run build:loop -- <card>` in each session. Run local builds serially. Report stops and preserve checkpoints. Otherwise delegate independent worktrees in parallel to fresh builders from `npm run models -- build`, or `build kind=creative` for creative work (tiny fixes can run directly). For both, build the code first and then the creative part in the same worktree; what can't be split is creative, and feedback goes to the builder of that part:
    - Give each builder ONLY: the approved plan text, the compact `verify --plan` output, the absolute worktree folder path, and these rules:
      - Work ONLY in `<folder>` (never edit main or another session).
      - Run `node workflow/scripts/session.mjs --beside <topic>` and read `CLAUDE.md` of touched folders first.

@@ -2,7 +2,7 @@
 
 Run `/models` to set up or change everything on this page by answering questions: it updates `~/.cairvio/config.json` (via `cairvio config set`), validates it with `cairvio models` and `cairvio doctor`, and can be run again at any time. Personal model routing lives in `~/.cairvio/config.json` (not in legacy `workflow/config/models.json`, which `cairvio doctor` flags as stale).
 
-For workflow commands use `cairvio models <skill>` when models are configured. Append `complexBuild` for complex builds, `designBoard` or `browserIteration` for /ui, and `independentReview builder=<actual model or role>` for independent reviews. Prefer these over skill model hints. If unavailable, name the handoff. Never claim a switch or independent review that did not happen.
+For workflow commands use `cairvio models <skill>` when models are configured. Append `kind=creative` to `build` for screens, pictures, music and stories (it takes the `ui` role, else the build role), `complexBuild` for complex builds, `designBoard` or `browserIteration` for /ui, and `independentReview builder=<actual model or role>` for independent reviews. Prefer these over skill model hints. If unavailable, name the handoff. Never claim a switch or independent review that did not happen.
 
 Edit `~/.cairvio/config.json` directly or with `cairvio config set`. Run `cairvio models` to validate and list preferences. Use `cairvio models build` for one skill, `cairvio models profiles` to preview all profiles, and add `--profile <name>` or `--json` for one run or machine-readable output. No preview sends code to a provider or buys access.
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Agent, Agents as All, Pickable, Project, Who } from '../../shared/types';
-import { LACKS, LESS, NAMES, STEPS } from '../../shared/agents';
+import { BUILDS, LACKS, LESS, NAMES, STEPS } from '../../shared/agents';
 import { Icon } from '../Icon';
 import { Menu, type Item } from '../Menu';
 import { said } from '../Studio';
@@ -41,19 +41,19 @@ export function Agents({ project, agents, onAgents, uses }: { project: Project; 
     const at = now && can.find((m) => m.agent === by && (now.ref ? m.id === now.ref : m.id === now.id));
     const items: Item[] = [
       // Cairvio has to know who builds, so that one can't be left open
-      ...(id === 'build' && now ? [] : [{ value: '', label: id === 'review' ? 'The model that builds' : 'The model of the session' }]),
+      ...(id === 'build' && now ? [] : [{ value: '', label: id === 'review' ? 'The model that writes the code' : id === 'design' && who?.some((w) => w.step === 'build') ? 'The same as for code' : 'The model of the session' }]),
       // one that isn't on offer here still shows as what it is
       ...(now && !at ? [{ value: 'now', label: now.model, hint: by && NAMES[by] && agents.here.includes(by) ? undefined : 'Not on this computer now' }] : []),
       ...agents.here.flatMap((a) => can.filter((m) => m.agent === a).map((m, i): Item => ({ value: mark(m), label: m.name, ...(i ? {} : { heading: NAMES[a].full }) }))),
     ];
     const says = [
       now?.also && `A part of it goes to ${now.also.join(' and ')}. What you pick here will do all of it.`,
-      id === 'review' && now && who?.some((w) => w.step === 'build' && w.model === now.model) && 'This model builds too. A fresh agent with it does the review, but another model may notice more.',
+      id === 'review' && now && who?.some((w) => BUILDS.includes(w.step) && w.model === now.model) && 'This model builds too. A fresh agent with it does the review, but another model may notice more.',
       by && NAMES[by] && id === 'review' && by !== 'claude' && by !== 'codex' && `Your agent asks it for a review. The extra look in this window still goes to Claude or Codex: ${NAMES[by].short} can’t do that here yet.`,
       by && NAMES[by] && id !== 'review' && by !== agents.pick && `Counts when ${NAMES[by].full} does the work. New work goes to ${NAMES[agents.pick].full}, which then does this step itself.`,
     ].filter(Boolean);
     const about = [...(what ? [what] : []), ...says].join(' ') || undefined;
-    return <Line key={id} name={name} about={about}>{busy === id && <span className="spin" />}{now?.also && at && busy !== id && <button type="button" className="button" onClick={() => { if (!busy) void give(id, mark(at)); }}>Use it for all of it</button>}<Menu label={name} items={items} value={at ? mark(at) : now ? 'now' : ''} onPick={(v) => { if (!busy) void give(id, v); }} className="boxed" /></Line>;
+    return <Line key={id} name={name} about={about} inside={BUILDS.includes(id)}>{busy === id && <span className="spin" />}{now?.also && at && busy !== id && <button type="button" className="button" onClick={() => { if (!busy) void give(id, mark(at)); }}>Use it for all of it</button>}<Menu label={name} items={items} value={at ? mark(at) : now ? 'now' : ''} onPick={(v) => { if (!busy) void give(id, v); }} className="boxed" /></Line>;
   };
   const models = (a: Agent) => {
     // "default" is what it takes itself, and that is the first choice already
@@ -72,7 +72,7 @@ export function Agents({ project, agents, onAgents, uses }: { project: Project; 
           <header><h2>Who does what</h2></header>
           <p className="soft">One list, for all your projects. It counts from the next step on.</p>
           <Ready project={project.path} who={who} onWho={setWho} busy={busy !== null} onBusy={(b) => setBusy(b ? 'list' : null)} />
-          <ul className="lines">{STEPS.map(([id, name, what]) => step(id, name, what))}</ul>
+          <ul className="lines">{STEPS.flatMap(([id, name, what]) => [...(id === BUILDS[0] ? [<li key="builds" className="builds">Build</li>] : []), step(id, name, what)])}</ul>
           {why && <p className="notice" role="alert">{why}</p>}
         </section>
       )}

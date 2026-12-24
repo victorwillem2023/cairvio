@@ -24,8 +24,8 @@ For several topics at once (`/build a b c`) or multi-package specs, read `.claud
 
 ## 3. Build, tests first
 
-- **When `retry.enabled` is true in `workflow/config/models.json`**, run `npm run build:loop -- <card>` once and stop for owner verification; it owns validation, targeted repairs and review. If your host cannot run it, print the exact command as the handoff. Do not start another repair loop inside it.
-- Otherwise **build directly in this chat** for small/medium cards on the build model touching no sensitive file; otherwise spawn a fresh builder subagent (`npm run models -- build`).
+- **When `retry.enabled` is true in `workflow/config/models.json`** and the plan has no creative part, run `npm run build:loop -- <card>` once and stop for owner verification; it owns validation, targeted repairs and review. If your host cannot run it, print the exact command as the handoff. Do not start another repair loop inside it.
+- Otherwise **build directly in this chat** for small/medium cards when it runs on the model for that kind of work and touches no sensitive file; otherwise spawn a fresh builder subagent (`npm run models -- build`, or `npm run models -- build kind=creative` for the plan's creative part).
 - Rules for every builder:
   1. Work ONLY in the session folder (never edit main or another session).
   2. Run `node workflow/scripts/session.mjs --beside <topic>`, read `CLAUDE.md` of every folder you touch, and refresh `npm run verify -- --plan` once affected paths are known.

@@ -48,12 +48,12 @@ function isWriterTask(task, stage) {
   return ['build', 'debug'].includes(task) || ['complexBuild', 'repair'].includes(stage);
 }
 
-function selectRole({ task, stage, role, models, available, writers, profileName, config, field, opposite }) {
+function selectRole({ task, stage, writing, role, models, available, writers, profileName, config, field, opposite }) {
   const preferred = role;
   const preferredEntry = models[preferred];
   const candidates = [preferred, ...(preferredEntry.fallbacks ?? [])];
   const local = preferredEntry.local === true;
-  const writerTask = isWriterTask(task, stage);
+  const writerTask = writing || isWriterTask(task, stage);
   const fits = (r, same) => {
     const m = models[r];
     if (!same && writers.length && conflictsWithWriter(m, writers)) return false;
@@ -103,7 +103,7 @@ function policyFields(entry, localCoding, difficultRetry) {
 
 /** The rich route decision used by previews, harness generation, reviewer and the build loop. */
 export function resolveRoute(config, request = {}) {
-  const { task, stage, builder, available, profile: explicit, writers: moreWriters, difficultRetry = false } = request;
+  const { task, stage, builder, available, profile: explicit, writers: moreWriters, difficultRetry = false, writing = false } = request;
   const profile = resolveProfile(config, explicit);
   const { effective: eff, name: profileName, source: profileSource, digest, retry, localCoding } = profile;
   const { models, overrides } = eff;
@@ -136,7 +136,7 @@ export function resolveRoute(config, request = {}) {
   } else if (moreWriters?.length && task === 'review') {
     writers = writerEntries(config, models, undefined, moreWriters);
   }
-  const picked = selectRole({ task, stage, role, models, available, writers, profileName, config, field, opposite: reason.startsWith('opposite') });
+  const picked = selectRole({ task, stage, writing, role, models, available, writers, profileName, config, field, opposite: reason.startsWith('opposite') });
   const entry = models[picked.selected];
   const p = policyFields(entry, localCoding, difficultRetry);
   const result = {

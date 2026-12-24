@@ -19,7 +19,7 @@ function useSteps(project: string, uses: boolean): Item[] {
     cairvio.settings.who(project).then((w) => { read.set(project, w); if (here) setWho(w); }, () => undefined);
     return () => { here = false; };
   }, [project, uses]);
-  return who.length ? STEPS.map(([step, name], i): Item => ({ value: `${SETTINGS} ${step}`, label: name, hint: who.find((w) => w.step === step)?.model ?? (step === 'review' ? 'The model that builds' : 'The model of the session'), act: true, ...(i ? {} : { heading: 'Set for each step', apart: true }) })) : [{ value: SETTINGS, label: 'More in Settings', act: true, apart: true }];
+  return who.length ? STEPS.map(([step, name], i): Item => ({ value: `${SETTINGS} ${step}`, label: name, hint: who.find((w) => w.step === step)?.model ?? (step === 'review' ? 'The model that writes the code' : step === 'design' && who.some((w) => w.step === 'build') ? 'The same as for code' : 'The model of the session'), act: true, ...(i ? {} : { heading: 'Set for each step', apart: true }) })) : [{ value: SETTINGS, label: 'More in Settings', act: true, apart: true }];
 }
 const listOf = (all: Model[] = []): Item[] => all.filter((m) => m.value !== 'default').map((m) => ({ value: PICK + m.value, label: m.name, hint: m.about }));
 

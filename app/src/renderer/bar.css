@@ -1,0 +1,20 @@
+:root { color-scheme: dark; font: 400 13px/1.45 'Inter Variable', sans-serif; --card: #18181b; --edge: #3b3b42; --text: #ececee; --soft: #b0b0b8; --amber: #e5ae52; --blue: #7ab0ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; background: transparent; color: var(--text); }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+#all { display: flex; flex-direction: column; gap: 6px; padding: 2px; transition: opacity .18s; } #all.moving { opacity: 0; transition: none; }
+.box { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--edge); border-radius: 14px; background: #141416; }
+.said p { flex: 1; min-width: 0; margin: 0 4px; max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; } .said.wrong p { color: var(--amber); }
+button { flex: none; height: 34px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); white-space: nowrap; cursor: pointer; }
+button:hover { background: #222226; } button:disabled { opacity: .45; cursor: default; } button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+button.main { border-color: var(--text); background: var(--text); color: #111; } button[aria-pressed='true'] { border-color: var(--blue); color: var(--blue); }
+input { flex: 1; min-width: 60px; height: 34px; border: 0; outline: 0; background: none; } input::placeholder { color: var(--soft); }
+#selected { flex: 0 1 auto; min-width: 0; max-width: 190px; overflow: hidden; color: var(--blue); text-overflow: ellipsis; white-space: nowrap; }
+#mark { position: relative; padding: 0; overflow: hidden; } #mark img { display: block; height: 32px; }
+#mark:hover::after { content: '×'; position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 65%); font-size: 18px; }
+.dot { flex: none; width: 8px; height: 8px; margin-left: 4px; border-radius: 50%; background: var(--blue); animation: beat 1.6s ease-in-out infinite; } @keyframes beat { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+button.x { padding: 0 11px; border-color: transparent; background: none; color: var(--soft); }
+/* nearly nothing, because Windows lets a click fall through what is fully clear */
+body.draw { height: 100vh; background: rgb(0 0 0 / 1%); cursor: crosshair; } body.draw svg { position: fixed; inset: 0; width: 100vw; height: 100vh; box-shadow: inset 0 0 0 3px var(--blue); }
+body.draw polyline { fill: none; stroke: #ffd060; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -10,7 +10,7 @@ import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
 import { confirming, isAsking } from './confirming';
-import { TAKEN_BACK, withDuring, withStopped, withBeside, withoutPointed, withHanded, withDrawing, withMusts, withPointed, isPointed } from './pointed';
+import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withDrawing, withMusts, withPointed, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { afterRepair, FIX, repairIn } from './second';
 import { repoAt } from './shut';
@@ -23,6 +23,7 @@ import { stepFor, UNSURE, WORDS } from './steps';
 import { BRIEF_FILE, briefHint } from './brief';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
+import { READY_FILE, smallOf } from './atop';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
 import { CARDS_FILE, cardsHint, isPiece } from './chatcards';
 import { BECOMES_FILE } from './becomes';
@@ -416,13 +417,14 @@ export class Session {
       const late = (this.info.midway ?? []).filter((w) => w.reply || !w.text.split('\n\n').every((x) => own.has(x.trim())));
       for (const l of part) {
         t = applyLine(t, l, running);
-        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
+        for (const w of late.filter((x) => l.uuid && x.after === l.uuid)) { if (w.elsewhere) { t = add(t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: w.text, reply: w.reply ?? '', ...(w.drew ? { pointed: [this.drewOf(w.drew)] } : {}) }); continue; } if (w.text) t = youSaid(t, w.text); if (w.reply) t = add(t, { id: `n${this.nextId()}`, kind: 'busy', text: w.reply }); }
       }
     });
     const lines = read.at(-1) ?? [];
+    this.lastLine ||= lines.findLast((l) => l.uuid)?.uuid ?? '';
     this.t = this.withLooks(cut(t));
     // "still busy?" and its answer come after the agent's words, and change nothing about them
-    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && !(it.kind === 'you' && all[i + 1]?.kind === 'busy'));
+    const last = this.t.items.findLast((it, i, all) => it.kind !== 'busy' && it.kind !== 'elsewhere' && !(it.kind === 'you' && all[i + 1]?.kind === 'busy'));
     // The cards with changes come from git, not from the saved session: they go where they were, above the agent's last words.
     if (this.info.changes?.length) {
       const at = last?.kind === 'say' ? this.t.items.indexOf(last) : this.t.items.length, end = this.t.items.slice(at);
@@ -818,6 +820,44 @@ export class Session {
   get wanted(): Wanted | undefined { return this.offers.wanted; }
   settleWanted(id: string, how: Pick<Wanted, 'choice' | 'into'>) { return this.offers.settleWanted(id, how); }
   sayFromCard(said: string) { return this.offers.sayFromCard(said); }
+  /** What they drew in a real program, with its picture as long as that is there. */
+  private drewOf({ id, label }: { id: string; label: string }): Pointed {
+    try { return { id, label, picture: `data:image/jpeg;base64,${readFileSync(join(this.tools.notes ?? '', this.info.id, smallOf(id))).toString('base64')}` }; } catch { return { id, label }; }
+  }
+  /** Something they had done in a real program with Cairvio's bar on it. It stands in the talk, and nothing in it is a yes to anything here. */
+  doneElsewhere(words: string, reply: string, pointed?: Pointed) {
+    const { live } = this.t;
+    this.t = { ...add(this.t, { id: `w${this.nextId()}`, kind: 'elsewhere', text: words, reply, ...(pointed ? { pointed: [pointed] } : {}) }), live };
+    // these have a number of their own, so they never push out what was said here
+    const all = [...(this.info.midway ?? []), { text: words, after: this.lastLine, reply, elsewhere: true as const, ...(pointed ? { drew: { id: pointed.id, label: pointed.label } } : {}) }], much = all.filter((w) => w.elsewhere).length > MOST_MIDWAY;
+    this.info.midway = much ? all.toSpliced(all.findIndex((w) => w.elsewhere), 1) : all;
+    this.touch();
+  }
+  /** Something from the bar for this agent, with their words only in a file. `words`: what they asked, for the talk. False: not now. It is no yes and no answer, so it never comes in between. */
+  fromBar(how: string, words = '', pointed?: Pointed): boolean {
+    const { busy, asks } = this.atWork;
+    if (busy || asks || this.spiking || (!words && (this.info.halted || this.trouble))) return false;
+    if (words) this.doneElsewhere(words, 'You asked this in Godot, so it goes in your open level there.', pointed);
+    const text = fromBarText(how);
+    // said again when Cairvio closes before the agent read it
+    this.info.unheard = { text, why: { kind: 'stopped' } };
+    this.send(text, false);
+    return true;
+  }
+  /** `asks`: nothing new can start before the person answers; `wonders`: its last words are a question; `halted`: the person stopped it. */
+  get atWork(): { busy: boolean; asks: boolean; wonders: boolean; halted: boolean; what?: string } {
+    const what = this.doing?.what, busy = this.info.state === 'working';
+    return { busy, asks: this.pending.length > 0 || (this.trouble !== null && this.trouble.kind !== 'stopped') || this.work.waits || this.offers.asksOnCard || (!busy && Boolean(this.info.unheard)), wonders: !busy && !this.looks.asksNothing, halted: Boolean(this.info.halted), ...(what ? { what } : {}) };
+  }
+  /** What it made stands in the program now. */
+  arrived(reply: string, pictures: { name: string; src: string }[]) {
+    this.doneElsewhere('', reply);
+    if (!pictures.length) return;
+    const kept = pictures.map((p) => ({ ...p, id: `g${this.nextId()}` }));
+    for (const p of kept) this.t.album.set(p.id, p.src);
+    this.t = { ...add(this.t, { id: `p${this.nextId()}`, kind: 'pictures', pictures: kept.map(({ id, name }) => ({ id, name })) }), live: this.t.live };
+    this.touch();
+  }
   askInWords() { return this.offers.askInWords(); }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) { return this.offers.settleCard(id, how); }
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') { return this.offers.keepScripts(ids, choice); }
@@ -955,7 +995,8 @@ export class Session {
     this.info.unheard = { text, why: { kind: 'stopped' } };
   }
   private midway(words: string[], reply?: string) {
-    this.info.midway = [...(this.info.midway ?? []), ...words.map((text) => ({ text, after: this.lastLine, ...(reply ? { reply } : {}) }))].slice(-MOST_MIDWAY);
+    const all: NonNullable<SessionInfo['midway']> = [...(this.info.midway ?? []), ...words.map((text) => ({ text, after: this.lastLine, ...(reply ? { reply } : {}) }))];
+    this.info.midway = all.filter((w, i) => w.elsewhere || all.slice(i).filter((x) => !x.elsewhere).length <= MOST_MIDWAY);
   }
 
   /** The person chose whether it asks before each step. Claude follows at once, Codex from its next turn. */
@@ -1016,7 +1057,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
+          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }], Stop: [{ hooks: [async (h) => { if (this.run === run && h.hook_event_name === 'Stop' && h.session_crons) this.alarms(h.session_crons.length > 0); return {}; }] }] },
           ...(run.mine.toolbox ? { env: patient(this.tools.env ?? process.env) } : this.tools.env ? { env: this.tools.env } : {}),
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
@@ -1452,7 +1493,7 @@ export class Session {
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
     // its suggestion, what its work becomes, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
-    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && ([WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE].some((f) => file === this.offers.own(f)) || (isPiece(basename(file)) && file === this.offers.own(basename(file)))) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && ([WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE, READY_FILE].some((f) => file === this.offers.own(f)) || (isPiece(basename(file)) && file === this.offers.own(basename(file)))) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });

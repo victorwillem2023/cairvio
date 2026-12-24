@@ -16,6 +16,8 @@ export interface Beside { promises: Promised[]; still: string[]; since?: { tree:
 export interface Tools<S> {
   /** Whether the person has a list of who does what. */
   listed?: () => boolean;
+  /** Why no agent may write this file now: it is open in a real program. */
+  held?: (file: string) => string | null;
   query: AgentQuery;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */

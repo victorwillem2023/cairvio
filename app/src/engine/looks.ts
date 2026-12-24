@@ -100,7 +100,7 @@ export class Looks extends Part {
     return code && this.work.unlooked ? `${code} ${this.work.lookedKey()}` : code;
   }
   /** Its last words are the hand-over itself, or ask nothing: a question of the agent goes before any look. */
-  private get asksNothing() {
+  get asksNothing() {
     // beside "say done" the hand-over can hold questions of its own, and a repair would take them away unanswered
     if (this.s.asksOwn) return false;
     if (this.s.handsOver) return true;

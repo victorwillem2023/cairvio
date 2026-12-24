@@ -98,6 +98,8 @@ import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
 import { Stills } from '../engine/stills';
+import { planner } from '../engine/atop';
+import { handleAtop } from './atop';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
 import { getNeed, nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
@@ -318,6 +320,7 @@ const tools: Tools = {
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
   asks: () => store.asks,
+  held: (file) => atop.held(file),
   listed: () => demo || hasOwnList(rolesFile),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
@@ -1515,7 +1518,7 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   await shutting.get(id);
   unshut(id);
   const s = sessionOf(id);
-  const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
+  const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
   const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
   if (first) {
@@ -1912,6 +1915,29 @@ const game = handleGame(handle, {
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
+const atop = handleAtop(handle, {
+  from: join(dirname(dirname(program)), 'templates', 'bars', 'godot'), keeps: join(app.getPath('userData'), 'atop'),
+  folder: (id) => folderOfApp(sessionOf(id)), mayChange: (id) => { if (demo) throw Error('Practice opens no real programs.'); mayChange(sessionOf(id).info.project); },
+  godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
+  env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
+  heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
+  pass: async (id, how, words, note) => {
+    await shutting.get(id);
+    const s = sessionOf(id);
+    await s.load();
+    const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' };
+    if (!s.fromBar(how, words, note?.picture ? shown : undefined)) return false;
+    unshut(id);
+    return true;
+  },
+  work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
+  aside: () => { if (process.platform === 'win32') win?.minimize(); },
+  back: (id) => {
+    if (win?.isMinimized()) win.restore();
+    win?.show(); win?.focus(); win?.webContents.send('show', id);
+  },
+  tell: (now) => win?.webContents.send('atop', now),
+});
 handleStyle(handle, {
   live: (id) => (wanted === id ? live : null), project: (id) => sessionOf(id).info.project, forWindow: (p) => forWindow(p)!,
   shelf: new StyleShelf(join(app.getPath('userData'), 'styles.json')), maker: demo ? practiceStyles() : styleMaker(query, cleanEnv()),
@@ -2040,7 +2066,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };

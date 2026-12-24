@@ -342,6 +342,7 @@ const api: Api = {
     picked: (ids) => ipcRenderer.invoke('game-picked', ids),
     onNow: on('game'),
   },
+  atop: { open: (session, sure) => ipcRenderer.invoke('atop-open', session, sure), now: (session) => ipcRenderer.invoke('atop-now', session), save: (session) => ipcRenderer.invoke('atop-save', session), onNow: on('atop') },
   style: {
     own: () => ipcRenderer.invoke('style-own'),
     last: (session) => ipcRenderer.invoke('style-last', session),

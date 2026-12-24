@@ -489,6 +489,19 @@ export interface Did {
 }
 /** Something of another project that fits a new one. `app`: where it comes from; `why`: what it would do here; `licence`: only when it has one of someone's. */
 export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean; /** It hangs on much of its project, so an agent makes a loose copy first. */ loose?: true; /** The session that makes that copy, until the person kept it or not. */ into?: string }
+/** Why someone makes something. What exists already weighs differently for each. */
+export type Goal = 'fun' | 'known' | 'earn';
+/** Something that exists already. `unopened`: it came by in a search, and its own page wasn't read. */
+export interface Rival { name: string; link: string; price: string; near: string; good: string; bad: string; unopened?: true }
+/** `rival` or `made`: what it starts from, something another one lacks or something the person made before. `idea`: the whole idea with it. */
+export interface Twist { name: string; what: string; why: string; risk: string; idea: string; rival?: string; made?: string }
+export interface Worth { say: 'yes' | 'maybe' | 'no'; head: string; why: string }
+/** What exists already, and whether the idea is worth it. `words`: the idea as it was then; `gaps`: what wasn't checked; `took`: measured, with `cost` in dollars as if paid per use. */
+export interface Scouted {
+  at: number; words: string; rivals: Rival[]; crowd: 'quiet' | 'busy' | 'full'; crowdWhy: string; gaps: string[];
+  verdicts: Record<Goal, Worth>; twists: Twist[]; dropped: string; test: { do: string; works: string; stop: string };
+  took: { ms: number; searches: number; pages: number; cost?: number };
+}
 export interface Start {
   id: string;
   at: number;
@@ -502,6 +515,8 @@ export interface Start {
   answers: Partial<Record<About, string>>;
   /** What fits from their other projects. `settled`: they said which ones it builds on; `unseen`: so many projects were never looked through; `looking`: that goes on now. */
   again?: { found: Again[]; settled?: true; unseen?: number; looking?: true };
+  /** Whether it is worth building, once they asked. `busy`: how far the search is; `twist`: which one they took. */
+  scout?: { goal: Goal; busy?: { searches: number; pages: number }; failed?: string; found?: Scouted; twist?: number };
   /** The choices that are hard to undo, looked for once the questions are answered. */
   weighed?: Weighed;
   /** Where the project is, once it is made. */
@@ -1240,6 +1255,11 @@ export interface Api {
     again(id: string, keys: string[] | null): Promise<void>;
     /** Looks through the projects nobody looked at yet, for what fits here. */
     lookBack(id: string): Promise<void>;
+    /** Looks at what exists already. With an answer there it only changes why they make it, unless `anew`. */
+    scout(id: string, goal: Goal, anew?: boolean): Promise<void>;
+    scoutStop(id: string): Promise<void>;
+    /** Takes one of the twists along in the idea, by its place. `null` takes it out. */
+    twist(id: string, n: number | null): Promise<void>;
     /** The folder new projects go in. `pick`: the person chooses another one. */
     where(pick: boolean): Promise<string>;
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */

@@ -6,10 +6,12 @@ import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, pieces
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart } from './again';
+import { ideaOf, twistOf } from '../shared/scout';
+import { scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
+import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
 import { git } from './changes';
@@ -51,6 +53,7 @@ ${fence('about', about)}
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
 - The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day.
 - When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
+- When it names a twist, the pieces make that twist something they can try soon, and don't rebuild what the others have.
 - "title" starts with a verb and has at most seven words. "what" is one sentence on what they can do when it is finished. "size" compares the three.`;
 
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
@@ -121,7 +124,7 @@ ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?
 
 ## The smallest useful version
 ${cell(firstOf(s) ?? '')}. The rest can wait.
-${againPart(s)}${s.cards?.length ? `
+${againPart(s)}${scoutPart(s)}${s.cards?.length ? `
 ## First cards
 ${s.cards.map((c, i) => `${i + 1}. **${cell(c.title)}** (${c.size.toLowerCase()}): ${cell(c.what)}`).join('\n')}
 ` : ''}`;
@@ -246,6 +249,8 @@ interface Tools {
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   /** What the person's other projects already have for this idea. */
   again?: { fits(idea: string): Promise<Again[]>; unseen(): number; look(): Promise<void> };
+  /** Looks on the web whether the idea is worth building. */
+  scout?: Scout;
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
@@ -254,7 +259,10 @@ interface Tools {
   changed(all: Start[]): void;
 }
 
-const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${s.words}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
+const drawWords = (s: Start) => `Draw the first screen of this new app: ${firstOf(s)}. It is used ${{ phone: 'most on a phone', computer: 'most at a computer', both: 'on a phone and at a computer' }[answerOf(s, 'where') as 'phone' | 'computer' | 'both']}.\n\nIn my own words: ${ideaOf(s)}${s.look ? `\n\nWhat I said about the look: ${s.look}` : ''}${s.brief ? `\n\nThe brief, which I could correct:\n- What it is for: ${s.brief.for}\n- What good looks like: ${s.brief.good}\n- What it must not become: ${s.brief.not}` : ''}`;
+
+/** A search that was going on when the program closed. */
+const ended = ({ busy, ...s }: NonNullable<Start['scout']>): NonNullable<Start['scout']> => (busy ? { ...s, failed: 'It stopped when Cairvio closed.' } : s);
 
 /** So many things the person said and did stay with a start. */
 const MOST_KEPT = 500;
@@ -265,7 +273,7 @@ export class Starts {
   private readonly thinking = new Map<string, Promise<void>>();
 
   constructor(private readonly file: string, private readonly tools: Tools) {
-    if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, ...s }) => { if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { /* unreadable: only unfinished starts are lost */ }
+    if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, scout, ...rest }) => { const s: Start = scout ? { ...rest, scout: ended(scout) } : rest; if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { /* unreadable: only unfinished starts are lost */ }
     for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 
@@ -289,7 +297,7 @@ export class Starts {
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
   private wish(id: string): Promise<void> {
     return this.once(`wishes ${id}`, async () => {
-      const found: Awaited<ReturnType<Thinker['wishes']>> = await this.tools.think.wishes(this.get(id).words).catch(() => ({ name: '', wishes: [] }));
+      const found: Awaited<ReturnType<Thinker['wishes']>> = await this.tools.think.wishes(ideaOf(this.get(id))).catch(() => ({ name: '', wishes: [] }));
       const s = this.all.find((x) => x.id === id);
       // once it is being made its pages say what comes first, and a late idea would change that
       if (s?.wishes?.length && (!found.wishes.length || s.path || s.doing || s.answers.first !== undefined)) return;
@@ -349,6 +357,54 @@ export class Starts {
     const other = (['for', 'good', 'not'] as const).filter((k) => s.brief?.[k] !== b[k]);
     for (const k of other) if (s.brief) this.did(id, { kind: 'brief', about: k, text: b[k], was: s.brief[k] });
     try { this.set(id, { brief: b }); } finally { if (other.length) this.reweigh(id); }
+  }
+  private readonly scouting = new Map<string, AbortController>();
+  /** Looks at what exists already. It holds nothing up: the person goes on meanwhile, and what comes in later still stands on the page. */
+  scout(id: string, goal: Goal, anew = false) {
+    const s = this.get(id), { scout } = this.tools, was = s.scout;
+    if (!scout || was?.busy) return;
+    if (was?.found && !anew) { this.set(id, { scout: { ...was, goal } }); return; }
+    if (s.path || s.doing) throw Error('The project is made already. Ask for this at the start of a next one.');
+    const stop = new AbortController(), words = s.words, { failed: _failed, ...kept } = was ?? { goal };
+    this.scouting.set(id, stop);
+    this.set(id, { scout: { ...kept, goal, busy: { searches: 0, pages: 0 } } });
+    // the last word about it, unless the person stopped it or threw the start away
+    const now = (next: (old: NonNullable<Start['scout']>) => Start['scout']) => { const x = this.all.find((y) => y.id === id); if (x?.scout && this.scouting.get(id) === stop) this.set(id, { scout: next(x.scout) }); };
+    void (async () => {
+      // what fits from their other projects can give a twist; it is there in a moment, or not at all
+      await Promise.race([this.thinking.get(`again ${id}`), new Promise((r) => setTimeout(r, 60_000).unref())]);
+      const made = (this.all.find((x) => x.id === id)?.again?.found ?? []).map((a) => ({ name: a.name, does: a.does }));
+      const found = await scout({ idea: words, goal, made }, (busy) => now((old) => ({ ...old, busy })), stop.signal);
+      // twists that were picked from an older look are gone with it; the plan then starts from the idea itself
+      const had = twistOf(this.all.find((x) => x.id === id) ?? s);
+      now(({ busy: _busy, twist: _twist, ...old }) => ({ ...old, found: { ...found, words } }));
+      if (had) this.turned(id);
+    })().catch((e: unknown) => { now(({ busy: _busy, ...old }) => ({ ...old, failed: e instanceof Error && !/abort/i.test(e.message) ? e.message : 'It took too long.' })); }).catch(() => undefined).finally(() => { if (this.scouting.get(id) === stop) this.scouting.delete(id); });
+  }
+  scoutStop(id: string) {
+    const s = this.get(id);
+    if (!s.scout?.busy) return;
+    this.halt(id);
+    const { busy: _busy, ...rest } = s.scout, { scout: _scout, ...without } = s;
+    this.put(id, rest.found ? { ...without, scout: rest } : without);
+  }
+  private halt(id: string) { const c = this.scouting.get(id); this.scouting.delete(id); c?.abort(); }
+  /** Takes a twist along in the idea, or takes it out. */
+  twist(id: string, n: number | null) {
+    const s = this.get(id);
+    if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
+    if (!s.scout?.found || s.scout.busy) return;
+    if (n !== null && !s.scout.found.twists[n]) throw Error('This twist isn’t there anymore.');
+    const { twist: _twist, ...rest } = s.scout;
+    this.set(id, { scout: n === null ? rest : { ...rest, twist: n } });
+    this.turned(id);
+  }
+  /** The idea is another one now: what it does first and what is hard to undo are thought of again. */
+  private turned(id: string) {
+    const s = this.all.find((x) => x.id === id);
+    if (!s || s.path || s.doing) return;
+    this.reweigh(id);
+    if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
   }
   private once(key: string, run: () => Promise<void>): Promise<void> {
     const asked = this.thinking.get(key) ?? run().finally(() => this.thinking.delete(key));
@@ -601,12 +657,13 @@ export class Starts {
 
   drop(id: string) {
     if (this.get(id).path) throw Error('The project is made already.');
+    this.halt(id);
     this.all = this.all.filter((s) => s.id !== id);
     this.save();
   }
 
   /** The project is gone for good. */
-  forget(path: string) { if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
+  forget(path: string) { for (const s of this.all) if (s.path === path) this.halt(s.id); if (this.all.some((s) => s.path === path)) { this.all = this.all.filter((s) => s.path !== path); this.save(); } }
 
   private async busy(id: string, doing: string, run: () => Promise<void>) {
     if (this.get(id).doing) throw Error('It is still busy.');

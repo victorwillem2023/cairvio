@@ -128,6 +128,9 @@ import panePage from 'virtual:pane-page';
 import { handleWorth, type Worth, WorthShelf } from './worth';
 import { againTools } from './again';
 import { matcher } from '../engine/again';
+import { practiceScout } from '../engine/practice-scout';
+import { scout } from '../engine/scout';
+import { isGoal } from '../shared/scout';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
 import { handleHabits, type Habits, HabitsShelf } from './habits';
@@ -1160,6 +1163,9 @@ handle('starting-begin', (words: string) => starts.begin(words));
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
 handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
 handle('starting-look-back', (id: string) => starts.lookBack(id));
+handle('starting-scout', (id: string, goal: unknown, anew?: boolean) => { if (!isGoal(goal)) throw Error('Say first why you make it.'); starts.scout(id, goal, anew === true); });
+handle('starting-scout-stop', (id: string) => starts.scoutStop(id));
+handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
 handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
 /** Beside the project the person worked on last, unless they choose another folder. */
@@ -2034,6 +2040,7 @@ function run(): Promise<void> {
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
       again,
+      scout: demo ? practiceScout() : scout(query, notes, cleanEnv()),
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },

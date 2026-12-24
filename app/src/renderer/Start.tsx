@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CodePlace as Where, Drawing, Project, Start as Started, Taste, Version } from '../shared/types';
+import type { CodePlace as Where, Drawing, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
@@ -11,6 +11,7 @@ import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
 import { Along, Say } from './Say';
 import { AgainList, AskAgain, LookBack } from './Again';
+import { ScoutLine, ScoutPage } from './Scout';
 import { toChoose } from '../shared/again';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
@@ -96,6 +97,11 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
   /** The looks stand here by day or by night, as they were last seen up close: a colour changed by night shows only then. */
   const [night, setNight] = useState(() => localStorage.getItem(`night:${s.id}`) === 'yes');
   const see = (to: boolean) => { setNight(to); localStorage.setItem(`night:${s.id}`, to ? 'yes' : 'no'); };
+  /** The page about whether it is worth building, and which answer they saw already. */
+  const [worth, setWorth] = useState(false);
+  const [saw, setSaw] = useState(() => Number(localStorage.getItem(`scouted:${s.id}`)));
+  const scouted = s.scout?.found?.at ?? 0;
+  useEffect(() => { if (worth && scouted) { localStorage.setItem(`scouted:${s.id}`, String(scouted)); setSaw(scouted); } }, [worth, scouted, s.id]);
   const [why, setWhy] = useState('');
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); return what; };
 
@@ -112,27 +118,32 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
   const at = [Object.keys(s.answers).length, weighing, big?.id, s.again?.found.length, s.again?.settled, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
-  const open = (version: string) => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; setCloser(version); };
+  const leave = () => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; };
+  const open = (version: string) => { leave(); setCloser(version); };
+  const weigh = () => { leave(); setWhy(''); setWorth(true); };
   useEffect(() => {
-    if (closer) return;
+    if (closer || worth) return;
     const was = left.current;
     left.current = null;
     if (was && scroller.current) scroller.current.scrollTop = was.top;
     if (was?.at === at) return;
     const t = setTimeout(() => end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }), 80);
     return () => clearTimeout(t);
-  }, [at, closer]);
+  }, [at, closer, worth]);
 
   const pick = (v: Version, mine = v === look) => <button className="button" aria-pressed={mine} disabled={!!s.doing} onClick={() => { if (!mine) run(cairvio.starting.pick(s.id, v.id)); }}>{mine ? 'You picked this' : 'Pick this'}</button>;
   if (d && closer) {
     return <Easel key={closer} d={d} first={closer} night={night} onNight={see} onBack={() => setCloser(null)} onSession={onSession} anytime onUse={(v) => { run(cairvio.starting.pick(s.id, v)); setCloser(null); }} />;
   }
+  const onGoal = (g: Goal, anew?: boolean) => { run(cairvio.starting.scout(s.id, g, anew)); }, onStop = () => { run(cairvio.starting.scoutStop(s.id)); };
+  if (worth && s.scout?.found) return <ScoutPage s={s} why={why} onBack={() => setWorth(false)} onGoal={onGoal} onStop={onStop} onTwist={(n) => run(cairvio.starting.twist(s.id, n))} />;
   return (
     <main className="main">
       <header className="top"><h1>{s.name && s.path ? s.name : 'New project'}</h1>{!s.path && <button className="button quiet" disabled={!!s.doing} onClick={() => { cairvio.starting.drop(s.id).then(onGone, (e) => setWhy(said(e))); }}>Throw it away</button>}</header>
       <div className="scroll" ref={scroller}><div className="column birth">
         {wordsOf(s).map((w, i) => <div key={i} className="you"><p>{w}</p></div>)}
         <ol>
+          <ScoutLine s={s} onGoal={onGoal} onStop={onStop} onOpen={weigh} />
           <Moment icon="talk" title="A few questions first" side="About you and the app">
             {Object.keys(s.answers).length > 0 && (
               <ul className="given">{QUESTIONS.filter((q) => s.answers[q.id] !== undefined).map((q) => (
@@ -186,6 +197,7 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
       </div></div>
       <footer className="dock"><div className="column">
         {(why || s.why || (d?.state === 'stopped' && d.why)) && <p className="notice" role="status">{why || s.why || d?.why}</p>}
+        {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
           : builds ? <AskAgain s={s} off={off} onAnswer={(keys) => run(cairvio.starting.again(s.id, keys))} />

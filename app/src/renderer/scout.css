@@ -1,0 +1,14 @@
+/* Whether an idea is worth building: a line at the start of a new project, and a page of its own. */
+.birth > ol > li.scouting { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.goals { display: flex; flex-wrap: wrap; gap: 8px; } .goals .button[aria-pressed='true'] { border-color: var(--amber); }
+.scout-ask .frame p { margin: 12px 0 0; }
+.birth .frame.scouted { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; cursor: pointer; } .scouted .words { display: grid; flex: 1; gap: 4px; }
+.scout { display: grid; gap: 32px; padding-bottom: 48px; } .scout h2 { margin: 0 0 12px; } .scout p { margin: 0; } .scout ul, .scout ol { margin: 0; padding: 0; list-style: none; }
+.scout .frame { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.scout .idea { white-space: pre-wrap; } .scout .verdict h2 { margin: 18px 0 6px; }
+.scout .crowd { display: grid; gap: 10px; margin-bottom: 16px; } .scout .crowd ol { display: flex; gap: 6px; } .scout .crowd li { flex: 1; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--soft); text-align: center; } .scout .crowd li.on { border-color: var(--amber); color: inherit; font-weight: 600; }
+.scout .close > li, .scout .twists > li { padding: 16px 0; border-top: 1px solid var(--line); } .scout .close .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; } .scout .close a { font-weight: 600; }
+.scout dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; } .scout dt { color: var(--soft); } .scout dd { margin: 0; }
+.scout .twists > li { display: flex; align-items: flex-start; gap: 20px; } .scout .twists .words { display: grid; flex: 1; gap: 4px; } .scout .twists .button { flex: none; } .scout .twists strong small { margin-left: 8px; font-weight: 400; }
+.scout .gaps { margin-bottom: 12px; padding-left: 18px; list-style: disc; } .scout .gaps + .soft + * { margin-top: 14px; }
+@media (max-width: 720px) { .scout .twists > li { flex-direction: column; gap: 10px; } }

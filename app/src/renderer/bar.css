@@ -3,7 +3,7 @@
 html, body { margin: 0; overflow: hidden; background: transparent; color: var(--text); }
 button, input { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
-#all { display: flex; flex-direction: column; gap: 6px; padding: 2px; }
+#all { display: flex; flex-direction: column; gap: 6px; padding: 2px; transition: opacity .18s; } #all.moving { opacity: 0; transition: none; }
 .box { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--edge); border-radius: 14px; background: #141416; }
 .said p { flex: 1; min-width: 0; margin: 0 4px; max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; } .said.wrong p { color: var(--amber); }
 button { flex: none; height: 34px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); white-space: nowrap; cursor: pointer; }

@@ -43,6 +43,7 @@ function row() {
   new ResizeObserver(() => bar.tall(all.offsetHeight)).observe(all);
   bar.onNow((n) => { selected.textContent = (n?.selected ?? []).map((p) => p.split('/').at(-1)).join(', '); selected.hidden = !n?.selected.length; });
   bar.onDrawing((on) => { draw.ariaPressed = String(on); draw.textContent = on ? 'Cancel' : 'Draw'; });
+  bar.onMoving((on) => { all.classList.toggle('moving', on); });
   bar.onBusy((on) => { busy = on; send.textContent = on ? 'Stop' : 'Send'; draw.disabled = on; if (on) { undo.hidden = chat.hidden = true; tell('Working on it'); } });
   bar.onSaid((s) => { tell(s.text, s.wrong); undo.hidden = !s.undo; chat.hidden = !s.chat; if (!s.wrong && !s.chat) mark.hidden = true; if (s.again && !words.value) words.value = s.again; });
   bar.onPicture(({ picture: src, line }) => {

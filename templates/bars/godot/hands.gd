@@ -49,6 +49,10 @@ func undo() -> Dictionary:
 func front() -> Dictionary:
 	var w := EditorInterface.get_base_control().get_window()
 	if w.mode == Window.MODE_MINIMIZED: w.mode = Window.MODE_MAXIMIZED
+	# Windows lets a program in the back come on top this way, and not take the keyboard
+	if OS.get_name() == "Windows" and not w.always_on_top:
+		w.always_on_top = true
+		w.always_on_top = false
 	w.move_to_foreground()
 	return { "done": 1 }
 

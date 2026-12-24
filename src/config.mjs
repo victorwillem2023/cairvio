@@ -311,6 +311,16 @@ export function resolveKeyScope(dotted, explicitScope = null) {
   throw Error(`Unknown config key "${dotted}". Specify a valid key or --scope user|project|owner.`);
 }
 
+/** On Windows a virus scanner can hold a folder that was just written for a moment, so this tries for two seconds. */
+export function renamed(from, to) {
+  for (let i = 0; ; i++) {
+    try { renameSync(from, to); return; } catch (e) {
+      if (i === 10 || !/^(?:EPERM|EACCES|EBUSY)$/.test(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+  }
+}
+
 /** Atomically writes text to `file` via temp file + rename (with Windows transient-lock retries). */
 export function atomicWriteFile(file, text) {
   mkdirSync(dirname(file), { recursive: true });

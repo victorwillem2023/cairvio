@@ -350,7 +350,7 @@ export async function checkShip(context, project) {
   await gate(context, project, ['--ship'], { noRecordPass: true });
   if (process.exitCode) return;
   if (JSON.stringify(snapshot()) !== JSON.stringify(before)) throw Error('Branch changed during the gate. Run ship --check again.');
-  console.log(`Local fast-forward possible: main -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);
+  console.log(`Local fast-forward possible: ${git(main, 'branch', '--show-current') || 'main'} -> ${before.topic} (${before.to.slice(0, 10)}). No merge or push performed.`);
 }
 
 export async function levels(context, project, args) {

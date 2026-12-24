@@ -8,8 +8,9 @@
 // A system is a larger part with "system" in its part.json: a whole way something is set up (a world maker, how 3D models are built), with or
 // without code. Its guide says how it works, and its slots say what a project can add. What is added stands outside the copy, so a newer version still fits.
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { renamed } from './config.mjs';
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** Names Windows keeps for itself. */
@@ -101,15 +102,6 @@ export function shelfOf(home) {
 
 /** Older versions, and what was taken off the shelf. Not in the plugin, so nothing that happens to that takes them along. */
 const beforeOf = (home) => join(home, 'parts-before');
-/** On Windows a virus scanner can hold a folder that was just written for a moment, so this tries for two seconds. */
-function renamed(from, to) {
-  for (let i = 0; ; i++) {
-    try { renameSync(from, to); return; } catch (e) {
-      if (i === 10 || !/^(?:EPERM|EACCES|EBUSY)$/.test(e.code)) throw e;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
-    }
-  }
-}
 /** Moves a part of the person's own aside. It stays there, so nothing they kept is ever lost. */
 function aside(home, name) {
   const at = join(home, 'plugins', MINE, PARTS, name);

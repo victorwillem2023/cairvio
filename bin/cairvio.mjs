@@ -52,8 +52,8 @@ async function main(rawArgs) {
     if (rest.length) throw Error('Usage: cairvio --version');
     return console.log(version);
   }
-  if (verb === 'help') {
-    if (rest.length) throw Error('Usage: cairvio help');
+  if (verb === 'help' || (verb === 'init' && /^(?:--help|-h)$/.test(rest[0] ?? ''))) {
+    if (verb === 'help' && rest.length) throw Error('Usage: cairvio help');
     return console.log(formatHelp(version));
   }
   if (verb === 'setup') {

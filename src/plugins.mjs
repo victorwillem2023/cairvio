@@ -3,10 +3,10 @@
 // for the content they saw: when a letter of the copy changes, it is off until they say yes again. An agent can make and add a
 // plugin, never switch one on. The stop points and the gate don't read plugins at all, so none can loosen them.
 import { spawn } from 'node:child_process';
-import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { atomicWriteFile, isAgentEnvironment } from './config.mjs';
+import { atomicWriteFile, isAgentEnvironment, renamed } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
 import { filesOf, LEFT_BEHIND, OURS, PLUGIN_SCHEMA, printOf, reach, readPlugin } from './plugin-format.mjs';
 
@@ -129,7 +129,7 @@ function added(name, context) {
 /** Moves Cairvio's copy out of the way in one step. Windows refuses that while a program of the plugin runs in it, and then nothing changed. */
 function aside(store, name) {
   const old = join(store, `.${name}.${process.pid}.old`);
-  try { renameSync(join(store, name), old); } catch (e) {
+  try { renamed(join(store, name), old); } catch (e) {
     if (['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw Error(`${name} is in use. Close the sessions that use it and try again.`);
     throw e;
   }
@@ -166,8 +166,8 @@ export function addPlugin(folder, context, { free = false } = {}) {
     if (printOf(next) !== p.print) throw Error('The plugin changed while it was copied. Try again.');
     changing(context.home, record => {
       // the one it replaces is kept: its own folder may be gone, and an agent can add but not take away
-      if (existsSync(to)) { const old = aside(store, p.name); rmSync(before, { recursive: true, force: true }); mkdirSync(join(store, '.before'), { recursive: true }); renameSync(old, before); }
-      try { renameSync(next, to); } catch (e) { if (!existsSync(to) && existsSync(before)) renameSync(before, to); throw e; }
+      if (existsSync(to)) { const old = aside(store, p.name); rmSync(before, { recursive: true, force: true }); mkdirSync(join(store, '.before'), { recursive: true }); renamed(old, before); }
+      try { renamed(next, to); } catch (e) { if (!existsSync(to) && existsSync(before)) renamed(before, to); throw e; }
       mark(context.home, p.name, free);
       record[p.name] = { ...record[p.name], from, ...addedIn(record[p.name]) };
     });

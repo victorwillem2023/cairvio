@@ -28,7 +28,7 @@ else if(cmd==='pr create')console.log('https://github.com/me/app/pull/7');
 else if(cmd==='pr checks'){
   if(process.env.NO_CHECKS){console.log('no checks reported');process.exit(1)}
   if(process.env.CHECKS_RED){console.log('gate\\tfail');process.exit(1)}
-  console.log(JSON.stringify([{name:process.env.UNRELATED?'other':'gate',bucket:'pass'}]));
+  console.log(JSON.stringify([{name:process.env.UNRELATED?'other':'gate',bucket:process.env.BUCKET||'pass'}]));
 }
 else if(cmd==='pr merge'){
   if(a[2]!=='https://github.com/me/app/pull/7'||a[a.indexOf('--match-head-commit')+1]!==g('rev-parse','tiles'))process.exit(1);
@@ -137,6 +137,11 @@ describe('the pull-request flow', () => {
     const red = run(r, '--merge', 'tiles');
     assert.equal(red.ok, false);
     assert.match(red.out, /not green, so it is not merged/);
+    // a newer gh answers with the list, also when a check failed
+    r.env = { ...r.env, CHECKS_RED: '', BUCKET: 'fail' };
+    assert.match(run(r, '--merge', 'tiles').out, /A check on GitHub failed, so it is not merged: gate\. Waiting doesn't help/);
+    r.env.BUCKET = 'pending';
+    assert.match(run(r, '--merge', 'tiles').out, /Waiting for successful pull request checks/);
     assert.ok(!originHas(r, 'b.txt'));
     assert.match(run(r, '--push').out, /works with pull requests/);
   });

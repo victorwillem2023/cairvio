@@ -133,6 +133,8 @@ function requestMerge(pr, head, team, own) {
     throw new Error(checks.status === 8 ? 'Checks are still running. Try again when they finish.' : 'The checks are not green, so it is not merged:\n' + (said || checks.error?.message));
   }
   const results = JSON.parse(checks.stdout || '[]');
+  const red = results.filter(c => ['fail', 'cancel'].includes(c.bucket)).map(c => c.name);
+  if (red.length) throw new Error(`A check on GitHub failed, so it is not merged: ${red.join(', ')}. Waiting doesn't help: repair it in the session and finish again.`);
   if (!results.some(c => c.bucket === 'pass') || results.some(c => !['pass', 'skipping'].includes(c.bucket))) {
     throw new Error('Waiting for successful pull request checks.');
   }

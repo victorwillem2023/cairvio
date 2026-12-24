@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { answers } from '../src/engine/live';
 import { freePort } from '../src/engine/ports';
-import { closedBy, mainWay, startHint } from '../src/engine/closing';
+import { closedBy, Closer, mainWay, startHint } from '../src/engine/closing';
 import { doesToApp } from '../src/engine/steps';
 import { standsStill, Workshop } from '../src/engine/workshop';
 import type { Item } from '../src/shared/types';
@@ -55,3 +55,19 @@ it('opens the finished app at the address it always has, and elsewhere when anot
   const got = await shop.start('b', dir, mainWay(dir)!);
   expect('url' in got && got.url !== `http://127.0.0.1:${port}/`).toBe(true);
 }, 40_000);
+
+it('doesn’t blame a step that closed something else for a crash later', () => {
+  const by = (step: string, over = true) => ({ how: 'stopped' as const, step, over });
+  const one = new Closer();
+  // it can take a moment to close, and then it was that step
+  one.up(by('a', false), 0); one.up(by('a'), 1000); one.up(by('a'), 2000);
+  expect(one.gone(by('a'), false)).toBe('stopped');
+  one.up(by('a'), 4000);
+  expect([one.gone(by('a'), false), one.gone(by('b'), false), one.gone(null, false)]).toEqual([null, 'stopped', null]);
+  // it waits for a yes, or is at it
+  expect([one.gone(by('c', false), false), one.gone(by('c', false), true)]).toEqual([null, 'stopped']);
+  // it came back from it
+  const two = new Closer();
+  two.up(by('a'), 0, true);
+  expect(two.gone(by('a'), false)).toBeNull();
+});

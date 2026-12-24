@@ -9,11 +9,29 @@ import { wayOf, type Way } from './workshop';
 /** The agent's own ways to end a program it started. */
 const ENDS = /^(?:TaskStop|KillShell|KillBash)$/;
 /** Whether the agent closed the app itself since the person last said something, and didn't start it again. Words that came in while it worked don't count. */
-export function closedBy(items: Item[]): { how: 'ended' | 'stopped'; /** The step that did it. */ step: string } | null {
+export function closedBy(items: Item[]): { how: 'ended' | 'stopped'; /** The step that did it. */ step: string; /** That step has ended. */ over: boolean } | null {
   const said = items.findLastIndex((it) => it.kind === 'you' && !it.heard);
   const did = items.slice(said + 1).flatMap((it) => (it.kind === 'work' ? it.steps : [])).filter((s) => s.state !== 'failed')
-    .flatMap((s) => { const how = s.kind === 'run' && s.detail ? doesToApp(s.detail) : ENDS.test(s.label) ? 'stopped' as const : null; return how ? [{ how, step: s.id }] : []; }).at(-1);
-  return did && did.how !== 'started' ? { how: did.how, step: did.step } : null;
+    .flatMap((s) => { const how = s.kind === 'run' && s.detail ? doesToApp(s.detail) : ENDS.test(s.label) ? 'stopped' as const : null; return how ? [{ how, step: s.id, over: s.state !== 'busy' }] : []; }).at(-1);
+  return did && did.how !== 'started' ? { ...did, how: did.how } : null;
+}
+
+/** So long an app can take to close after it was told to. */
+const CLOSES = 3000;
+/** Which step can have closed the app. One that ended a while ago while the app still answered closed something else, or the app came back from it. */
+export class Closer {
+  private spent = '';
+  private seen = { step: '', at: 0 };
+  /** The app answers. */
+  up(by: ReturnType<typeof closedBy>, now: number, back = false) {
+    if (!by || by.step === this.spent) return;
+    if (back) { this.spent = by.step; return; }
+    if (!by.over) return;
+    if (this.seen.step !== by.step) this.seen = { step: by.step, at: now };
+    else if (now - this.seen.at >= CLOSES) this.spent = by.step;
+  }
+  /** The app is gone. A step that isn't over while the agent stands still only waits for a yes, so it did nothing yet. */
+  gone(by: ReturnType<typeof closedBy>, working: boolean) { return by && by.step !== this.spent && (by.over || working) ? by.how : null; }
 }
 
 /** How the finished app starts, in the project's own folder: as while it is made, or with its plain start. A program with a window of its own is not for here. */

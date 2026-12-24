@@ -92,7 +92,7 @@ import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
-import { closedBy, mainWay, startHint } from '../engine/closing';
+import { closedBy, Closer, mainWay, startHint } from '../engine/closing';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -1699,18 +1699,18 @@ async function untilGone(id: string) {
   if (!url || watching === `${id} ${url}`) return;
   const mine = watching = `${id} ${url}`;
   const still = () => watching === mine && wanted === id && live?.opened === url;
-  /** Since when nothing listens there, and the step that closed it before it came back: that one says nothing about a later time. */
-  let since = 0, spent = '';
+  const closer = new Closer();
+  /** Since when nothing listens there. */
+  let since = 0;
   while (still()) {
     await new Promise((r) => { setTimeout(r, since ? 500 : 1000).unref(); });
     // on Windows it takes two seconds to hear that nothing is there
     const asked = Date.now(), on = await listens(url);
     if (!still()) break;
-    if (on && !since) continue;
     const s = sessionOf(id), by = closedBy(s.view().items);
-    if (on) { since = 0; spent = by?.step ?? ''; continue; }
+    if (on) { closer.up(by, Date.now(), since > 0); since = 0; continue; }
     since ||= asked;
-    const how = by && by.step !== spent ? by.how : null;
+    const how = closer.gone(by, s.info.state === 'working');
     // finishing work ends the app of its own folder, never the one of the project
     const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
     // one that stopped by itself can be starting again: a copy for one talk is started by the window, and others by an agent at work
@@ -1745,7 +1745,9 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
   let { url: at, sure } = found, why: string | undefined;
   // an answer can take a while, and the person may have gone to another session by then
   const still = () => Boolean(live) && wanted === id && nth === asks;
-  if (!at && way && still() && (pressed || (found.other && startsQuietly(folder, way)))) {
+  // the finished app runs in the person's own folder, so only a press starts it
+  const finished = folder === project && (Boolean(topic) || !wayOf(folder));
+  if (!at && way && still() && (pressed || (found.other && !finished && startsQuietly(folder, way)))) {
     mayChange(project);
     const got = await shop.start(id, folder, way);
     if ('url' in got) { at = got.url; sure = true; if (!s.info.beside && shop.has(id)) { copies.set(id, null); leaveCopies(); } } else ({ why } = got);

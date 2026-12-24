@@ -84,7 +84,7 @@ function agent(also: (words: string) => unknown[] = () => []) {
   }) as unknown as AgentQuery;
   return { log, query };
 }
-const talk = (query: AgentQuery) => new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { query, history: async () => [], signIn: async () => true, changed: () => undefined });
+const talk = (query: AgentQuery, more: object = {}) => new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, { query, history: async () => [], signIn: async () => true, changed: () => undefined, ...more });
 const done = (s: Session) => vi.waitFor(() => { if (s.info.state === 'working' || s.busy) throw Error('busy'); }, { timeout: 5000, interval: 5 });
 
 describe('a session that sleeps', () => {
@@ -237,6 +237,22 @@ describe('a session that sleeps', () => {
     s.say('three');
     await done(s);
     expect(seen.map((o) => o.additionalDirectories)).toEqual([[], ['/x']]);
+  });
+
+  it('hears in the middle of its work what the person took back in a real program, once, and a helper doesn’t', async () => {
+    const heard: unknown[] = [];
+    let news: string | null = 'They took back “roofs”.';
+    const query = (({ prompt, options }: { prompt: AsyncIterable<unknown>; options: Options }) => (async function* () {
+      const uses = async (more: object) => { for (const { matcher, hooks } of options.hooks!.PreToolUse!) if (!matcher) for (const h of hooks) { const did = await h({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, tool_use_id: 't', ...more } as unknown as HookInput, 't', { signal: new AbortController().signal }); if ('hookSpecificOutput' in did) heard.push(did.hookSpecificOutput); } };
+      for await (const _ of prompt) {
+        await uses({ agent_id: 'helper' }); await uses({}); await uses({});
+        yield { type: 'result', subtype: 'success', is_error: false, session_id: 'talk' } as unknown as SDKMessage;
+      }
+    })()) as unknown as AgentQuery;
+    const s = talk(query, { tookBack: () => { const now = news; news = null; return now; } });
+    s.say('finish it');
+    await done(s);
+    expect(heard).toEqual([{ hookEventName: 'PreToolUse', additionalContext: 'They took back “roofs”.' }]);
   });
 
   it('stays awake while it only makes a plan, and when nobody could know what else it runs', async () => {

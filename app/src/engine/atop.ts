@@ -8,7 +8,7 @@ import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-a
 // Cairvio's bar on top of a real program, so far the editor of Godot. Everything here works without a window.
 
 /** What the program tells about itself. The numbers are real pixels of the screen. */
-export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number> }
+export interface Now { pid: number; x: number; y: number; width: number; height: number; min: boolean; /** The window is being moved or made another size. */ moving?: boolean; front: boolean; level: string; selected: string[]; unsaved: boolean | null; /** What Godot itself saved lately, and when in seconds. */ saved?: Record<string, number>; /** Which of the changes from here were taken back there, by their ids. */ undone?: string[] }
 export interface Level { level: string; parts: Record<string, unknown>[]; selected: string[]; cut: boolean; mark?: Record<string, unknown> }
 export interface Change { do: 'copy' | 'add' | 'set' | 'remove'; node: string; type?: string; name?: string; set?: Record<string, unknown> }
 export interface Said { say: string; changes: Change[]; chat?: boolean }
@@ -243,6 +243,8 @@ ${CHANGES}
 "say" is one short sentence in plain words, in the person's language, without names of parts or numbers.`;
 
 export interface Before { words: string; say: string; changes: Change[] }
+/** For the agent, about something the person undid in the program, or did again. */
+export const undidIt = (words: string, again: boolean) => { const what = `what was put in the open level in Godot for “${words.replace(/["“”]/g, '’').replace(/\s+/g, ' ').slice(0, 200)}”`; return again ? `The person took back ${what}, and then put it in again. It stands there now.` : `The person took back ${what}. They did that on purpose, so nothing got lost there: leave it out, also when you finish the work, unless they ask for it again.`; };
 export type Planner = (w: { level: Level; words: string; before: Before[]; picture?: Buffer; wrong?: { why: string; changes: Change[] } }, signal: AbortSignal) => Promise<Said>;
 
 type Asks = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => AsyncIterable<SDKMessage>;
@@ -295,7 +297,7 @@ export function readyIn(file: string, now = Date.now()): Ready | { wrong: string
   return { say: read.say.replace(/\s+/g, ' ').trim().slice(0, 300), changes: read.changes };
 }
 /** Puts it in the open level, once Godot has taken the new files in. `may`: asked right before that, because taking files in can last a minute. */
-export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string }, still = () => true, may = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
+export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: string; words: string; id?: string }, still = () => true, may = () => true, late = Date.now() + 60_000): Promise<{ done?: number; wrong?: string }> {
   await line.ask('take', { start: true });
   do await wait(250); while (still() && !(await line.ask('take')).done && Date.now() < late);
   if (!still() || !may()) return { wrong: 'Stopped.' };
@@ -305,14 +307,14 @@ export async function putReady(line: Pick<Line, 'ask'>, r: Ready, w: { level: st
 export const picturesIn = (root: string, changes: Change[]): string[] => [...new Set(changes.flatMap((c) => Object.values(c.set ?? {})).filter((v): v is string => typeof v === 'string' && /^res:\/\/[^"]*\.(?:png|jpe?g|webp)$/i.test(v) && !v.includes('..')))].slice(0, 6).map((v) => join(root, v.slice(6)));
 
 /** Has a change made in the open level: looks, asks, does it as one step, and asks once more when the program can't do it like that. */
-export async function carryOut(line: Pick<Line, 'ask'>, plan: Planner, w: { words: string; before: Before[]; mark?: Level['mark']; picture?: Buffer }, signal: AbortSignal): Promise<Said & { level: string }> {
+export async function carryOut(line: Pick<Line, 'ask'>, plan: Planner, { id, ...w }: { words: string; before: Before[]; mark?: Level['mark']; picture?: Buffer; id?: string }, signal: AbortSignal): Promise<Said & { level: string }> {
   const level = await line.ask<Level>('look');
   if (level.wrong) throw Error(level.wrong);
   const work = { ...w, level: { ...level, ...(w.mark ? { mark: w.mark } : {}) } };
   let said = await plan(work, signal);
   for (let again = false; said.changes.length; again = true) {
     if (signal.aborted) throw Error('Stopped. Nothing changed.');
-    const did = await line.ask('change', { level: level.level, words: w.words, changes: said.changes });
+    const did = await line.ask('change', { level: level.level, words: w.words, changes: said.changes, id });
     if (!did.wrong) break;
     if (again) throw Error(`That didn’t work: ${did.wrong} Nothing changed.`);
     said = await plan({ ...work, wrong: { why: did.wrong, changes: said.changes } }, signal);

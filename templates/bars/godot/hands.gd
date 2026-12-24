@@ -19,6 +19,8 @@ var _others := PackedStringArray()
 var _held := {}
 ## What they said yes to saving over, as those files were then.
 var _yes := {}
+## What Cairvio put in: its id, in which history, how far that was then, its name there, and whether it was taken back since.
+var _put := []
 
 func do(asked: Dictionary, at: String) -> Dictionary:
 	match asked.get("what"):
@@ -62,7 +64,17 @@ func seen() -> void:
 		var its: Array = _open[path]
 		its[3] = past
 		# counting its steps isn't enough: another change after a Ctrl+Z gives the same number
-		past.version_changed.connect(func() -> void: its[2] = true)
+		past.version_changed.connect(func() -> void: its[2] = true; _back(past))
+
+## Sees a Ctrl+Z on what Cairvio put in, and a redo of that. Each step gives a sign of its own.
+func _back(past: UndoRedo) -> void:
+	for p: Array in _put:
+		if p[1] != past.get_instance_id(): continue
+		if past.get_version() < p[2]: p[4] = true
+		elif p[4] and past.get_version() == p[2] and past.get_current_action_name() == p[3]: p[4] = false
+
+func undone() -> Array:
+	return _put.filter(func(p: Array) -> bool: return p[4]).map(func(p: Array) -> String: return p[0])
 
 ## Finds the files that go along with a level. Levels and scripts aren't among them, and what Godot imports it never writes.
 func files() -> void:
@@ -379,8 +391,16 @@ func change(params: Dictionary) -> Dictionary:
 				undo.add_undo_method(n.get_parent(), "move_child", n, n.get_index() - before)
 				undo.add_undo_method(n.get_parent(), "add_child", n, true)
 				undo.add_undo_reference(n)
+	var past := undo.get_history_undo_redo(undo.get_object_history_id(top))
+	# after something new, what was taken back can't come again
+	for p: Array in _put:
+		if p[1] == past.get_instance_id() and p[4]: p[2] = -1
 	undo.commit_action()
-	_last = [top, undo.get_history_undo_redo(undo.get_object_history_id(top)).get_version()]
+	_last = [top, past.get_version()]
+	if params.get("id"): _put.append([str(params["id"]), past.get_instance_id(), past.get_version(), past.get_current_action_name(), false])
+	# one that was taken back has to stay in the list: gone from it means done again
+	var stands := _put.filter(func(p: Array) -> bool: return not p[4])
+	if stands.size() > 50: _put.erase(stands[0])
 	return { "done": steps.size() }
 
 ## All under a thing that belongs to this level, also what hangs in a scene of its own inside it. The rest comes with that scene.

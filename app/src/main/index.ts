@@ -334,6 +334,7 @@ const tools: Tools = {
   env: cleanEnv(),
   asks: () => store.asks,
   held: (file) => atop.held(file),
+  tookBack: (id) => atop.tookBack(id),
   listed: () => demo || hasOwnList(rolesFile),
   who: (project) => (demo ? Promise.resolve(practiceAnswers.who) : who(project, program)),
   historyOf: (agent) => toolsFor(agent).history,

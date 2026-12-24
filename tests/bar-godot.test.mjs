@@ -41,6 +41,12 @@ func _process(_d: float) -> void:
 	if not FileAccess.file_exists(at): return
 	var said := FileAccess.get_file_as_string(at).split(" ")
 	DirAccess.remove_absolute(at)
+	if said[0] in ["undo", "redo"]:
+		var all := get_undo_redo()
+		var past := all.get_history_undo_redo(all.get_object_history_id(EditorInterface.get_edited_scene_root()))
+		if said[0] == "undo": past.undo()
+		else: past.redo()
+		return
 	if said[0] == "open": EditorInterface.open_scene_from_path(said[1]); return
 	var undo := get_undo_redo()
 	if said[0] == "fade":
@@ -225,4 +231,19 @@ test('another open level is saved too once they come back', { skip: !here }, asy
   writeFileSync(join(box, 'style.json'), 'open res://level.tscn'); await wait(1500);
   assert.deepEqual(await ask('save', { into, all: true }), { done: 1 });
   assert.match(readFileSync(join(root, 'game', 'enemy.tscn'), 'utf8'), /31, 7/);
+});
+
+test('it tells that a change was taken back with Ctrl+Z, and that it came again', { skip: !here }, async () => {
+  const undone = async () => { await wait(300); return JSON.parse(readFileSync(join(box, 'now.json'), 'utf8')).undone; };
+  const put = (id, x, words = 'roofs') => ask('change', { level: 'res://level.tscn', words, id, changes: [{ do: 'set', node: 'C', set: { position: [x, 3] } }] });
+  const hand = (what) => writeFileSync(join(box, 'style.json'), what);
+  await put('one', 41); await put('two', 42);
+  assert.deepEqual(await undone(), []);
+  hand('undo'); assert.deepEqual(await undone(), ['two']);
+  hand('undo'); assert.deepEqual(await undone(), ['one', 'two']);
+  hand('redo'); assert.deepEqual(await undone(), ['two']);
+  // asked again with the same words is a new change, and no redo of the old one
+  await put('three', 43);
+  assert.deepEqual(await undone(), ['two']);
+  await ask('undo'); assert.deepEqual(await undone(), ['two', 'three']);
 });

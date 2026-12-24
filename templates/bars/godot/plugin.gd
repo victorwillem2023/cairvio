@@ -111,7 +111,7 @@ func _beat() -> void:
 		"level": top.scene_file_path if top else "", "selected": _hands.selected(top),
 		# Godot knows this since 4.7
 		"unsaved": not EditorInterface.call("get_unsaved_scenes").is_empty() if EditorInterface.has_method("get_unsaved_scenes") else null,
-		"saved": _saves,
+		"saved": _saves, "undone": _hands.undone(),
 	}
 	# Godot puts its own last view back while it starts, so this comes a moment later
 	_beats += 1

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, type IpcMainEvent } from 'electron';
-import { carryOut, firstLevel, heldBy, howFor, isOf, levelsIn, Line, markOpen, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, readyIn, type Before, type Level, type Planner, type Ready } from '../engine/atop';
+import { carryOut, firstLevel, heldBy, howFor, isOf, levelsIn, Line, markOpen, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, smallOf, stillOpen, sweepLines, takeOut, readyIn, undidIt, type Before, type Level, type Planner, type Ready } from '../engine/atop';
 import { godotIn } from '../engine/engine';
 import type { AtopNow, AtopOpened } from '../shared/types';
 import { inDips } from './aside';
@@ -45,8 +45,10 @@ const EVERY = 30, WIDE = 860;
 type Runs = ReturnType<typeof runsAtOnce>;
 /** `runs`: what in it would run by itself in Godot, for the person to say yes to first. What the agent in the chat makes for this level. `send`: what it still has to hear; `ready`: it is there, and waits for the person; `still`: since when the agent does nothing; `again`: it had to repair it once; `after`: asked while the agent was stopped already; `away`: the person put its line away. */
 interface Job { session: string; words: string; say: string; level: string; send: { how: string; words?: string; note?: PointedAt } | null; ready: Ready | null; runs?: Runs; still: number; again: boolean; after: boolean; away: boolean; told: string; busy: boolean }
+/** A change that went in. `gone`: they took it back, `heard` from the bar only or `seen` in Godot too. */
+interface Done extends Before { id: string; session: string; gone?: 'heard' | 'seen'; /** The agent knows that it is gone. */ knows?: boolean }
 /** One program with the bar on top of it. */
-interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Before[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
+interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Done[]; busy: AbortController | null; jobs: Job[]; timer: ReturnType<typeof setInterval>; shut: boolean; away: number; /** The levels that were there, and when each was last changed. */ levels: Map<string, number>; /** What ran by itself in it when it opened, or was said yes to since. */ ran: Runs['each']; /** The bar itself takes something back now. */ taking?: boolean; looking?: ReturnType<typeof setTimeout>; /** Cairvio went out of the way once it was there. */ stepped: boolean; /** Why the level couldn't be saved by itself. */ stays: AtopNow['stays'] | null }
 
 /** Open in Godot: the real editor, with Cairvio's bar on top of it. */
 export function handleAtop(handle: Handle, w: With) {
@@ -56,6 +58,33 @@ export function handleAtop(handle: Handle, w: With) {
   const all = new Map<string, Open>(), here = import.meta.dirname;
   /** What was done there since the agent in the chat last heard from the person. */
   const fresh = new Map<string, object[]>();
+  /** What they took back there, or did again, that the agent hasn't heard yet. */
+  const undid = new Map<string, Set<Done>>();
+  const hears = (d: Done) => { undid.set(d.session, (undid.get(d.session) ?? new Set<Done>()).add(d)); };
+  function unheard(session: string): string[] {
+    const news = [...undid.get(session) ?? []].filter((d) => Boolean(d.gone) !== Boolean(d.knows));
+    undid.delete(session);
+    for (const d of news) d.knows = Boolean(d.gone);
+    if (news.length) for (const o of all.values()) keepDone(o);
+    return news.map((d) => undidIt(d.words, !d.gone));
+  }
+  /** Stays as long as this Godot is open, also when Cairvio starts again beside it. */
+  const doneFile = (o: Open) => join(o.line.folder, 'done.json');
+  function keepDone(o: Open) { try { writeFileSync(doneFile(o), JSON.stringify(o.before)); } catch { /* then it only knows it until Cairvio closes */ } }
+  function goOn(o: Open) {
+    try { o.before = JSON.parse(readFileSync(doneFile(o), 'utf8')) as Done[]; } catch { return; }
+    for (const d of o.before) hears(d);
+  }
+  /** Sees what they undid in Godot itself. */
+  function undone(o: Open) {
+    const { undone: gone = [] } = o.line.now ?? {};
+    let news = false;
+    for (const d of o.before) {
+      if (gone.includes(d.id)) { if (!d.gone) { news = true; hears(d); w.told(d.session, `Taken back in Godot: “${d.words.slice(0, 200)}”`); } d.gone = 'seen'; }
+      else if (d.gone === 'seen') { news = true; delete d.gone; hears(d); w.told(d.session, `Put back in Godot: “${d.words.slice(0, 200)}”`); }
+    }
+    if (news) { keepDone(o); void keep(o); }
+  }
   /** Levels and resources that the agent made while this was open. It may still change those itself. */
   const mine = new Set<string>(), keyOf = (file: string) => file.replaceAll('\\', '/').toLowerCase();
   const trusted = join(w.keeps, 'trusted.json');
@@ -178,7 +207,8 @@ export function handleAtop(handle: Handle, w: With) {
     // Godot can close or be busy in between, and then what was made has to wait
     let later: Runs | null = null, sees = true;
     const may = () => { try { later = runsAtOnce(o.root); } catch { sees = false; return false; } return later.print === runs.print || !mustAsk(later); };
-    const did = await putReady(o.line, ready, { level: job.level, words: job.words }, still, may).catch(() => null);
+    const id = randomUUID();
+    const did = await putReady(o.line, ready, { level: job.level, words: job.words, id }, still, may).catch(() => null);
     if (!still() || !sees) return;
     // the agent wrote something while Godot took the files in
     if (later && (later as Runs).print !== runs.print && mustAsk(later)) { job.ready = ready; job.runs = later; offer(o); return; }
@@ -187,7 +217,8 @@ export function handleAtop(handle: Handle, w: With) {
     if (did.wrong && !job.again) { mend(job, `That didn’t go in the open level: ${did.wrong} Nothing changed there.`); return; }
     done(o, job);
     if (did.wrong) { say(o, 'said', { text: 'What your agent made is in the game, but it didn’t fit in this level.', wrong: true, see: true }); return; }
-    o.before.push({ words: job.words, say: ready.say, changes: ready.changes });
+    o.before.push({ id, session: job.session, words: job.words, say: ready.say, changes: ready.changes });
+    keepDone(o);
     const pictures = picturesIn(o.root, ready.changes).flatMap((f) => { const p = nativeImage.createFromPath(f); if (p.isEmpty()) return []; const { width, height } = p.getSize(); return [{ name: basename(f), src: (Math.max(width, height) > 800 ? p.resize(width > height ? { width: 800 } : { height: 800 }) : p).toDataURL() }]; });
     w.arrived(job.session, ready.say || 'It is in your open level now.', pictures);
     say(o, 'said', { ...withNote(ready.say || 'It is in your level now.', ready.changes.length ? await keep(o) : {}), undo: ready.changes.length > 0 });
@@ -321,6 +352,7 @@ export function handleAtop(handle: Handle, w: With) {
       // the first time it is in front, with the bar on it
       const typing = BrowserWindow.getFocusedWindow();
       if (!o.stepped && (!typing || windowsOf(o).includes(typing)) && o.bar?.isVisible() && o.line.now?.front && !o.line.now.moving) stepAside(o);
+      if (!o.taking) undone(o);
       lay(o);
       // what they opened may hold changes of theirs from now on
       if (news && o.line.now && o.line.now.level !== level) { level = o.line.now.level; if (o.jobs[0]?.level === level) offer(o); }
@@ -378,7 +410,7 @@ export function handleAtop(handle: Handle, w: With) {
     seen(o);
     // Cairvio closed and Godot stayed: the bar comes back on the one that is open
     line.read();
-    if (line.open && await line.ask('front', {}, 3000).then(() => true, () => false)) { line.now = null; line.again(); all.set(root, o); resume(o); watch(o, null); return { ok: true }; }
+    if (line.open && await line.ask('front', {}, 3000).then(() => true, () => false)) { line.now = null; line.again(); all.set(root, o); goOn(o); resume(o); watch(o, null); return { ok: true }; }
     const name = nameOf(root);
     const theirs = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
     if (![...all.values()].some((x) => nameOf(x.root) === name) && theirs.some((s) => s.name === `${name} - Godot Engine` || s.name.endsWith(`- ${name} - Godot Engine`))) throw Error('This game is open in Godot already, without Cairvio’s bar. Save and close it there, and try again.');
@@ -457,11 +489,16 @@ export function handleAtop(handle: Handle, w: With) {
   });
   on('bar-stop', (o) => { o.busy?.abort(); });
   on('bar-undo', async (o) => {
-    const did = await o.line.ask('undo');
-    if (did.wrong) throw Error(did.wrong);
-    const last = o.before.pop();
+    if (o.taking) return;
+    o.taking = true;
+    const last = o.before.findLast((d) => !d.gone && d.changes.length);
+    try {
+      const did = await o.line.ask('undo');
+      if (did.wrong) throw Error(did.wrong);
+      if (last) { last.gone = 'heard'; hears(last); keepDone(o); }
+    } finally { o.taking = false; }
     say(o, 'said', withNote('Taken back.', await keep(o)));
-    if (last) { w.heard(o.session, 'Take that back.', 'Taken back in Godot.', null); fresh.set(o.session, [...(fresh.get(o.session) ?? []), { takenBack: last.words }]); }
+    if (last) w.heard(o.session, 'Take that back.', 'Taken back in Godot.', null);
   });
   on('bar-say', async (o, said) => {
     const words = String(said).trim().slice(0, 8000), { drawn } = o;
@@ -471,11 +508,13 @@ export function handleAtop(handle: Handle, w: With) {
     try {
       // what they did themselves is in the file first, apart from this
       await keep(o);
-      const did = await carryOut(o.line, w.plan, { words, before: o.before.slice(-5), ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
+      const id = randomUUID(), before = o.before.filter((d) => !d.gone).slice(-5).map(({ words, say, changes }) => ({ words, say, changes }));
+      const did = await carryOut(o.line, w.plan, { id, words, before, ...(drawn?.mark ? { mark: drawn.mark } : {}), ...(drawn?.bytes.length ? { picture: drawn.bytes } : {}) }, stop.signal);
       if (did.chat === true && !did.changes.length) { await passOn(o, words, did.say); o.drawn = null; say(o, 'said', { text: '' }); return; }
       const note = drawn ? noteOf(o, words) : null;
       w.heard(o.session, words, did.say, note);
-      o.before.push({ words, say: did.say, changes: did.changes });
+      o.before.push({ id, session: o.session, words, say: did.say, changes: did.changes });
+      keepDone(o);
       o.drawn = null;
       if (did.changes.length) fresh.set(o.session, [...(fresh.get(o.session) ?? []), { level: did.level, theyAsked: words, changes: did.changes }]);
       say(o, 'said', { ...withNote(did.say, did.changes.length ? await keep(o) : {}), undo: did.changes.length > 0 });
@@ -493,10 +532,12 @@ export function handleAtop(handle: Handle, w: With) {
     worked: () => { for (const o of all.values()) { clearTimeout(o.looking); o.looking = setTimeout(() => { if (!o.shut) changedBeside(o); }, 1500); } },
     /** A game of this project, or of a piece of work in it, is open in Godot. */
     openIn: (project: string) => [...stillOpen(w.keeps), ...all.keys()].some((root) => isOf(project, root)),
+    /** What they took back there, for an agent that is in the middle of its work. */
+    tookBack: (session: string): string | null => unheard(session).join('\n') || null,
     /** A file with what was done in Godot since the last message, for the agent in the chat. */
     filesFor: (session: string): string[] => {
-      const did = fresh.get(session), o = [...all.values()].find((x) => x.session === session);
-      if (!did?.length) return [];
+      const did = [...(fresh.get(session) ?? []), ...unheard(session).map((then) => ({ then }))], o = [...all.values()].find((x) => x.session === session);
+      if (!did.length) return [];
       fresh.delete(session);
       const file = join(w.notes(session), `godot-${Date.now()}.json`);
       mkdirSync(w.notes(session), { recursive: true });

@@ -18,6 +18,8 @@ export interface Tools<S> {
   listed?: () => boolean;
   /** Why no agent may write this file now: it is open in a real program. */
   held?: (file: string) => string | null;
+  /** What the person took back in a real program since this agent last heard of that. Told once. */
+  tookBack?: (session: string) => string | null;
   query: AgentQuery;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */

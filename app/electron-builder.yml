@@ -30,6 +30,13 @@ extraResources:
       - starter-python/**
       - payload/**
       - '!**/node_modules/**'
+  # Whoever passes on a font passes on its licence too.
+  - from: node_modules/@fontsource
+    to: licenses/fonts
+    filter: ['*/LICENSE']
+  - from: node_modules/@fontsource-variable
+    to: licenses/fonts
+    filter: ['*/LICENSE']
 electronLanguages: [en-US]
 publish: null
 win:

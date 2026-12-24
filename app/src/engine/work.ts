@@ -1,3 +1,4 @@
+import { ownWay } from './decided';
 import type { Effect, SessionInfo, Guarded } from '../shared/types';
 import { askedFor } from './intent';
 import type { Timeline } from './timeline';
@@ -82,7 +83,7 @@ export class Work {
   /** A plan waits for the person's yes. */
   get waits() { return this.t.items.some((it) => it.kind === 'plan' && it.state === 'open'); }
 
-  get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief); }
+  get request(): string { return askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], [...(this.info.swaps ?? []), ...ownWay(this.info.decided)], this.info.brief); }
 
   /** The plan the person said yes to, or the one that waits for it. */
   get plan(): string { const p = this.t.items.findLast((it) => it.kind === 'plan' && it.state !== 'older'); return p?.kind === 'plan' ? p.text : ''; }

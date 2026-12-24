@@ -4,6 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { BECOMES_FILE } from './becomes';
 import { BRIEF_FILE } from './brief';
+import { DECIDED_FILE } from './decided';
 import { CARDS_FILE } from './chatcards';
 import { WANTED_FILE } from './wanted';
 
@@ -95,6 +96,12 @@ export function gameIdeaInPractice(options: Options) {
 }
 
 /** The practice agent says what new work is for, before it begins. */
+export function decidedInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, DECIDED_FILE), JSON.stringify([{ about: 'Order of the five routes', chose: 'Quietest first', instead: ['Shortest first'], why: 'You asked for quiet loops.' }, { about: 'Name of the button', chose: 'Show all five', instead: ['More routes', 'See the rest'] }]));
+}
 export function briefInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];
   if (!folder) return;

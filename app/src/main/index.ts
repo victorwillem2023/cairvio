@@ -1141,6 +1141,7 @@ handle('studio-taste', async (id: string, version: string) => {
   return start(d.project, words, null, `My style: ${d.name}`, (session) => withDrawing(words, files(session)));
 });
 handleLikes(handle, likes);
+handle('decided-change', (id: string, choice: string, to: string) => sessionOf(id).otherwise(String(choice), String(to)));
 handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(brief));
 handle('concepts-draw', (id: string) => {
   const s = sessionOf(id);

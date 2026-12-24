@@ -106,6 +106,7 @@ const api: Api = {
     settle: (project, path, points) => ipcRenderer.invoke('doc-settle', project, path, points),
   },
   made: { looks: (project) => ipcRenderer.invoke('looks', project), list: (project) => ipcRenderer.invoke('made', project), open: (session, id) => ipcRenderer.invoke('made-open', session, id) },
+  decided: { change: (session, id, to) => ipcRenderer.invoke('decided-change', session, id, to) },
   brief: { correct: (session, brief) => ipcRenderer.invoke('brief-correct', session, brief) },
   likes: {
     list: () => ipcRenderer.invoke('likes'),

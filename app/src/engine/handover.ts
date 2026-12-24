@@ -1,3 +1,4 @@
+import { ownWay } from './decided';
 import type { Changes, Item, Verdict } from '../shared/types';
 import type { Fact } from './reader';
 import { askedFor } from './intent';
@@ -183,7 +184,7 @@ export class Handover extends Part {
     this.work.reading = key;
     this.info.reading = true;
     const { settled } = this.vows;
-    const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], this.info.swaps, this.info.brief);
+    const asked = askedFor(this.info.title, this.t.items, this.info.intent?.kept ?? [], [...(this.info.swaps ?? []), ...ownWay(this.info.decided)], this.info.brief);
     this.t = withIntent(this.t, 'reading');
     this.touch();
     // used once: with other promises it is read again

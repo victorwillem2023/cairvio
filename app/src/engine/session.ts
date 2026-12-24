@@ -21,6 +21,7 @@ import { judging, lookAtIt, lookedIn, type Shown } from './seen';
 import { add, applyLine, cut, empty, withChanges, withEffect, withIntent, withSeen, lookingAt, withoutChanges, withSecond, sentBack, stuckOn, youSaid, type Line, type Running, type Timeline } from './timeline';
 import { stepFor, UNSURE, WORDS } from './steps';
 import { BRIEF_FILE, briefHint } from './brief';
+import { DECIDED_FILE, decidedHint } from './decided';
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
@@ -817,6 +818,7 @@ export class Session {
   stronger(id: string) { return this.runs.stronger(id); }
   decide(n: number, choice: NonNullable<Example['choice']>) { return this.runs.decide(n, choice); }
   correct(to: unknown) { return this.offers.correct(to); }
+  otherwise(id: string, to: string) { return this.offers.otherwise(id, to); }
   get wanted(): Wanted | undefined { return this.offers.wanted; }
   settleWanted(id: string, how: Pick<Wanted, 'choice' | 'into'>) { return this.offers.settleWanted(id, how); }
   sayFromCard(said: string) { return this.offers.sayFromCard(said); }
@@ -1040,7 +1042,7 @@ export class Session {
       this.offers.game = game === true;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.offers.briefs;
-      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), notes && !this.spiking && decidedHint(this.offers.own(DECIDED_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.query = this.tools.query({
@@ -1337,6 +1339,7 @@ export class Session {
     if (this.info.second?.repair === 'busy') { const { repair: _repair, ...done } = this.info.second; this.info.second = done; }
     this.offers.takeWanted();
     this.offers.takeBrief();
+    this.offers.takeDecided();
     if (this.tools.notes) this.tools.likes?.heard(this.info, this.offers.typed, join(this.tools.notes, this.info.id));
     void this.heeds.placed();
     void this.vows.promise();
@@ -1496,7 +1499,7 @@ export class Session {
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
     // its suggestion, what its work becomes, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
-    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && ([WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE, READY_FILE].some((f) => file === this.offers.own(f)) || (isPiece(basename(file)) && file === this.offers.own(basename(file)))) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && ([WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, DECIDED_FILE, CARDS_FILE, READY_FILE].some((f) => file === this.offers.own(f)) || (isPiece(basename(file)) && file === this.offers.own(basename(file)))) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });

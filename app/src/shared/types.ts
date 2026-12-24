@@ -789,6 +789,8 @@ export interface SessionInfo {
   cardLost?: string;
   /** What this work is for, when it makes something new. */
   brief?: Brief;
+  /** The small choices the agent made by itself, the newest last. */
+  decided?: Decided[];
   /** What this work will give the person, taken from the plan and their own words. */
   promises?: Promises;
   /** It only tries an idea out. */
@@ -1201,6 +1203,8 @@ export interface Api {
   chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; /** `lives`: for an idea, where the person wants it. */ board(session: string, id: string, lives?: LivesIn): Promise<void>; /** Tries an idea in a session of its own. */ try(session: string, id: string): Promise<string | null>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
+  /** Has the agent take another way for a small choice it made. */
+  decided: { change(session: string, id: string, to: string): Promise<void> };
   /** What the person likes. Each of them gives the list as it is then. */
   likes: {
     list(): Promise<Likes>;
@@ -1678,3 +1682,5 @@ export interface Api {
 export interface TurnNow { id: string; what: string; where: string; screen: boolean; since: number; state: 'busy' | 'waits' | 'you' }
 /** A session that waits for the person. `question`: null when it asks on a card or can't be read. `holds`: the work that can't go on before it. */
 export interface OpenQuestion { id: string; title: string; where: string; question: Question | null; holds: string[]; since: number }
+/** A small choice an agent made without asking. `to`: what the person wants instead. */
+export interface Decided { id: string; about: string; chose: string; instead: string[]; why?: string; to?: string }

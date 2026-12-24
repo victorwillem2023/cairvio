@@ -8,6 +8,7 @@ import { PRACTICE_INSIDE } from './practice-menus';
 import { dirname, join } from 'node:path';
 import type { Options, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Advice, Advised, Agent, Card, Extra, Local, Model, Phase, Point, Promised, SessionInfo, Who } from '../shared/types';
+import { OTHERWISE } from './decided';
 import { formatJson } from '../../../payload/workflow/tools/lib/jsonlayout.mjs';
 import { extrasIn } from './asking';
 import { patch, type Drawer, type DrawWork } from './draw';
@@ -20,7 +21,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, choiceInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, decidedInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -393,6 +394,11 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Bash', { command: 'git push origin v0.3.0', description: 'Put the new version online' });
       yield* talk('Version **v0.3.0** is out, with the quiet loops in it.');
       yield done();
+    } else if (text.startsWith(OTHERWISE)) {
+      yield* use('Read', { file_path: /^- (.+)$/m.exec(text)?.[1] ?? '' });
+      yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX_IN_CITY = 5;', new_string: 'const MAX_IN_CITY = 5; // your order' });
+      yield* talk('It goes your way now. Nothing else changed.\n\nNeeded from you: say "done" when it works.');
+      yield done();
     } else if (/brief-\d+\.json/.test(text)) {
       yield* use('Read', { file_path: /^- (.+)$/m.exec(text)?.[1] ?? '' });
       yield* talk('I go by your brief now. The page shows one line for each loop, with a small map beside it.\n\nNeeded from you: a yes to build it that way.');
@@ -473,6 +479,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* talk('**Five routes in a city.** Today you always get three. In Bruges there are five good loops, but two of them stay hidden. I’d show five in a city, and keep three everywhere else.\n\n- The best one stays on top.\n- On a phone you scroll to the last two.\n\nNeeded from you: a yes to this plan.');
       yield done();
     } else if (/^yes/i.test(text)) {
+      decidedInPractice(options);
       yield* use('Bash', { command: 'npm run board -- --plan-save 1 --touches "src/routes,src/web" --approved --text "Five routes in a city"', description: 'Save the plan on the card' });
       yield* use('Bash', { command: 'node workflow/scripts/session.mjs city-options --card 1 --approved', description: 'Open its own folder' });
       yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('FAIL tests (6.4s)\nExpected 5 routes in Bruges, got 3'), true);

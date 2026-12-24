@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { SessionView, Wanted, ChatCard } from '../shared/types';
-import { withCorrected, withKept } from './pointed';
+import { DECIDED_FILE, OTHERWISE, takeDecided, withDecided } from './decided';
+import { withChoices, withCorrected, withKept } from './pointed';
 import { CLEAR, KEEP, madeHere } from './reuse';
 import { BRIEF_FILE, corrected, CORRECTED, takeBrief } from './brief';
 import { CARDS_FILE, LOST, takeCards } from './chatcards';
@@ -77,6 +78,20 @@ export class Offers extends Part {
     if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
     this.info.brief = b;
     this.tell(CORRECTED, `brief-${this.now()}.json`, { whatItIsFor: b.for, whatGoodLooksLike: b.good, whatItMustNotBecome: b.not }, withCorrected);
+  }
+
+  takeDecided() {
+    const more = this.tools.notes ? takeDecided(this.own(DECIDED_FILE)) : [];
+    if (more.length) this.info.decided = withDecided(this.info.decided ?? [], more);
+  }
+  /** The person wants a small choice differently: from here it is theirs. */
+  otherwise(id: string, to: string) {
+    const d = this.info.decided?.find((x) => x.id === id), want = to.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!d || !want || want === (d.to ?? d.chose) || !this.tools.notes) return;
+    if (this.t.stages.includes('commit')) throw Error('This work is committed already. Say in your own words what should be different.');
+    if (this.s.pending.length) throw Error('Answer the question at the bottom first.');
+    this.info.decided = this.info.decided!.map((x) => (x === d ? { ...d, to: want } : x));
+    this.tell(OTHERWISE, `choices-${this.now()}.json`, { about: d.about, youChose: d.to ?? d.chose, iWantInstead: want }, withChoices);
   }
 
   /** Where the agent writes what it suggests to add. */

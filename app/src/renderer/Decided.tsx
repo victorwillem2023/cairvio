@@ -1,0 +1,32 @@
+import { useState } from 'react';
+import type { Decided } from '../shared/types';
+import { Icon } from './Icon';
+import { said } from './Notes';
+import './decided.css';
+
+/** One choice, with the other ways as buttons and a line for the person's own words. */
+function Row({ session, d, open }: { session: string; d: Decided; open: boolean }) {
+  const [busy, setBusy] = useState(false), [why, setWhy] = useState('');
+  const change = async (to: string) => { if (!to.trim()) return; setBusy(true); setWhy(''); try { await window.cairvio.decided.change(session, d.id, to); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
+  return (
+    <li>
+      <p><strong>{d.about}</strong><span>{d.to ? <><s className="dim">{d.chose}</s> {d.to}<small className="soft"> Your choice</small></> : d.chose}</span>{d.why && !d.to && <span className="soft">{d.why}</span>}</p>
+      {open && !d.to && <div className="others-of" role="group" aria-label={`Another way for ${d.about}`}>
+        {d.instead.map((i) => <button key={i} className="button small" disabled={busy} title="The agent changes only this" onClick={() => void change(i)}>{i}</button>)}
+        <input maxLength={200} disabled={busy} placeholder="Or in your own words" aria-label={`${d.about}, in your own words`} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void change(e.currentTarget.value); }} />
+      </div>}
+      {why && <p className="red" role="alert">{why}</p>}
+    </li>
+  );
+}
+
+/** The small choices the agent made by itself. Folded, because nothing waits for them. `done`: the work is committed. */
+export function DecidedCard({ session, all, done }: { session: string; all: Decided[]; done: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="report decided">
+      <div className="head"><button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="blue"><Icon name="light" /></span><span className="name">{all.length === 1 ? '1 small choice' : `${all.length} small choices`} made for you</span><span className="soft cut">{open ? (done ? '' : 'Press another way to change it') : all.map((d) => d.to ?? d.chose).join(' · ')}</span><span className={open ? 'flip' : ''}><Icon name="down" size={14} /></span></button></div>
+      {open && <ul>{all.map((d) => <Row key={d.id} session={session} d={d} open={!done} />)}</ul>}
+    </li>
+  );
+}

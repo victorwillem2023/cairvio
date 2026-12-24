@@ -89,19 +89,19 @@ export function mainState(strict, ctx = getSessionContext()) {
   if (online) try { git(m, 'fetch', 'origin'); } catch (e) { if (strict) throw new Error(`Could not reach origin: ${e.stderr?.toString().trim() || e.message}`); }
   // a repo whose remote was added after git init has no origin/HEAD (a clone does), and tools that compare with the default
   // branch (Claude Code's security-review) stop without it: point it at origin/main, a local ref only
-  if (!gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') && gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main')) {
+  if (!gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') && gitQuiet(m, 'rev-parse', '--verify', '--quiet', `refs/remotes/${ORIGIN_MAIN}`)) {
     gitQuiet(m, 'remote', 'set-head', 'origin', MAIN);
   }
   const log = (range) => git(m, 'log', '--format=%h %s', range).split('\n').filter(Boolean);
   const onMain = git(m, 'branch', '--show-current') === MAIN;
-  const pushed = online && gitQuiet(m, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main');
+  const pushed = online && gitQuiet(m, 'rev-parse', '--verify', '--quiet', `refs/remotes/${ORIGIN_MAIN}`);
   // an online project that began with files of its own (a README made on the site): nothing of it can be brought in or replayed on
-  const apart = Boolean(pushed) && !gitQuiet(m, 'merge-base', 'main', 'origin/main');
+  const apart = Boolean(pushed) && !gitQuiet(m, 'merge-base', MAIN, ORIGIN_MAIN);
   return {
     online,
     apart,
-    ahead: apart ? log('main') : pushed ? log('origin/main..main') : online ? log('main') : [],
-    behind: pushed && !apart ? Number(git(m, 'rev-list', '--count', 'main..origin/main')) : 0,
+    ahead: apart ? log(MAIN) : pushed ? log(`${ORIGIN_MAIN}..${MAIN}`) : online ? log(MAIN) : [],
+    behind: pushed && !apart ? Number(git(m, 'rev-list', '--count', `${MAIN}..${ORIGIN_MAIN}`)) : 0,
     loose: !onMain ? [] : git(m, 'status', '--porcelain').split('\n').filter((l) => l && !/^\?\? node_modules\/?$/.test(l)),
   };
 }
@@ -120,7 +120,7 @@ export function catchUp(s, ctx = getSessionContext()) {
   }
   if (!s.behind) return;
   if (git(m, 'branch', '--show-current') === MAIN) git(m, 'merge', '--ff-only', ORIGIN_MAIN);
-  else git(m, 'fetch', 'origin', 'main:main');
+  else git(m, 'fetch', 'origin', `${MAIN}:${MAIN}`);
   console.log(`main was ${s.behind} commit${s.behind === 1 ? '' : 's'} behind origin/main and is up to date now.`);
 }
 

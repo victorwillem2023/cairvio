@@ -37,12 +37,12 @@ export function verdict(status, out) {
 }
 
 /** The pre-push hook: refuses a push that deletes main on the remote or rewrites it. Plain sh, so it runs wherever git does. */
-export function hookText(flow = 'direct') {
+export function hookText(flow = 'direct', main = 'main') {
   const direct = flow === 'pr' ? '\n  echo "refused: this project works with pull requests, nothing is pushed to main directly. Use: node workflow/scripts/session.mjs --finish <topic>, then --merge <topic>"; exit 1' : '';
   return `#!/bin/sh
 # written by workflow/tools/protect.mjs: main on the remote is never deleted or rewritten from this computer
 while read local_ref local_sha remote_ref remote_sha; do
-  [ "$remote_ref" = "refs/heads/main" ] || continue${direct}
+  [ "$remote_ref" = 'refs/heads/${main.replaceAll("'", "'\\''")}' ] || continue${direct}
   case "$local_sha" in 0000000*) echo "refused: this push would delete main on the remote"; exit 1;; esac
   case "$remote_sha" in 0000000*) continue;; esac
   if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then

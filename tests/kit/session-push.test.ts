@@ -24,6 +24,26 @@ describe('pushing the finished features', () => {
     assert.match(run(r, '--push').out, /nothing/i);
   });
 
+  it('starts, finishes and pushes in a project whose main branch is called master', () => {
+    const r = setup();
+    git(r.origin, 'branch', '-m', 'main', 'master');
+    git(r.main, 'branch', '-m', 'main', 'master');
+    git(r.main, 'fetch', '--prune', 'origin');
+    for (const t of ['a', 'b']) {
+      const made = run(r, t);
+      assert.ok(made.ok, made.out);
+      commitIn(r.wt(t), `${t}.txt`, 'x\n', `feature ${t}`);
+      const done = run(r, '--finish', t, '--no-checks');
+      assert.ok(done.ok, done.out);
+      // the first goes straight up, the second on top of what someone else pushed meanwhile
+      if (t === 'b') { git(r.root, 'clone', r.origin, 'other'); commitIn(join(r.root, 'other'), 'theirs.txt', 'x\n', 'theirs'); git(join(r.root, 'other'), 'push', 'origin', 'master'); }
+      const pushed = run(r, '--push', '--no-checks');
+      assert.ok(pushed.ok, pushed.out);
+      assert.equal(git(r.origin, 'rev-parse', 'master'), git(r.main, 'rev-parse', 'master'));
+    }
+    assert.equal(git(r.origin, 'branch', '--format=%(refname:short)'), 'master', 'no second branch called main');
+  });
+
   it('--push stamps the stopping note as pushed, so a note written before it never reads as still waiting', () => {
     const r = setup();
     assert.ok(run(r, 'a').ok);

@@ -2,7 +2,7 @@
 name: gate
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
   merge_group:
 # it only reads the code: nothing it runs can push, comment or change a setting, whatever the repository's default allows

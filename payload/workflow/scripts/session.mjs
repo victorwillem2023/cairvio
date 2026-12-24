@@ -198,7 +198,7 @@ async function finish(topic, o) {
   if (!o.keepCommits && Number(git(dir, 'rev-list', '--count', `HEAD..${MAIN}`)) > 0) catchUpSession(topic, again);
   catchUp(mainState(false));
   const base = git(dir, 'merge-base', MAIN, 'HEAD');
-  const own = Number(git(dir, 'rev-list', '--count', 'main..HEAD'));
+  const own = Number(git(dir, 'rev-list', '--count', `${MAIN}..HEAD`));
   if (own === 0) {
     const headNow = git(dir, 'rev-parse', 'HEAD');
     if (isAncestor(main, headNow, MAIN) && hasArchivedCandidate(main, { mainDir: main, topic, candidateCommit: headNow })) {
@@ -237,7 +237,7 @@ async function finish(topic, o) {
   recordShip(topic, dir, card, subject); // what it took, kept for the retro and the ranking (workflow/tools/shipped.mjs)
   if (FLOW === 'pr') return openPullRequest(topic, dir, card, subject, o);
   if (git(main, 'branch', '--show-current') === MAIN) git(main, 'merge', '--ff-only', topic);
-  else git(main, 'fetch', '.', `${topic}:main`); // only the ref moves: the branch checked out in the main folder is left alone
+  else git(main, 'fetch', '.', `${topic}:${MAIN}`); // only the ref moves: the branch checked out in the main folder is left alone
   const landedCommit = git(main, 'rev-parse', MAIN);
   recordSessionDelivery(main, {
     mainDir: main,
@@ -266,7 +266,7 @@ async function finish(topic, o) {
   else if (card) await moveAndSay(card, 'Done', `Finished on the local main: ${subject}`);
   if (!hasOrigin()) { console.log('On local main. This project is on this computer only, so there is nothing to push.'); return; }
   // before the first push there is no origin/main, and every commit waits
-  const n = Number(gitQuiet(main, 'rev-list', '--count', 'origin/main..main') || git(main, 'rev-list', '--count', 'main'));
+  const n = Number(gitQuiet(main, 'rev-list', '--count', `${ORIGIN_MAIN}..${MAIN}`) || git(main, 'rev-list', '--count', MAIN));
   console.log(inMode`On local main, not pushed (${n} feature${n === 1 ? '' : 's'} waiting). Push with: node workflow/scripts/session.mjs --push`);
 }
 
@@ -284,7 +284,7 @@ function push(o) {
   if (s.loose.length) throw new Error(looseMessage(s.loose));
   const refused = (e) => new Error(`${ORIGIN_MAIN} did not take it (${(e.stderr?.toString() ?? '').split('\n').find((l) => /rejected|denied|fatal|error/i.test(l))?.trim() ?? 'refused'}). Someone may have pushed first: run --push again.`);
   if (!s.behind) {
-    try { git(main, 'push', 'origin', 'main:main'); } catch (e) { throw refused(e); }
+    try { git(main, 'push', 'origin', `${MAIN}:${MAIN}`); } catch (e) { throw refused(e); }
     console.log(`Pushed ${waiting(s.ahead.length)} to origin/main.`);
     notePushed();
     return;
@@ -301,9 +301,9 @@ function push(o) {
     remakeMap(tmp);
     if (!o.noChecks) runChecks(tmp, '--push', met);
     const now = git(tmp, 'rev-parse', 'HEAD');
-    try { git(tmp, 'push', 'origin', 'HEAD:main'); } catch (e) { throw refused(e); }
+    try { git(tmp, 'push', 'origin', `HEAD:${MAIN}`); } catch (e) { throw refused(e); }
     if (git(main, 'branch', '--show-current') === MAIN) git(main, 'reset', '--keep', now);
-    else git(main, 'update-ref', 'refs/heads/main', now, old);
+    else git(main, 'update-ref', `refs/heads/${MAIN}`, now, old);
     console.log(`Pushed ${waiting(s.ahead.length)} to origin/main.`);
     notePushed();
   } finally {

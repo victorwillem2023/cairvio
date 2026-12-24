@@ -193,6 +193,7 @@ export function siblingStatus(entry, { appPkg = null, appKitVersion = null, runG
   });
   const unpushedRaw = runGit(entry.absPath, 'rev-list', '--count', '@{u}..HEAD')
     ?? runGit(entry.absPath, 'rev-list', '--count', 'origin/main..main')
+    ?? runGit(entry.absPath, 'rev-list', '--count', 'origin/master..master')
     ?? '0';
   const unpushed = Number.parseInt(unpushedRaw, 10) || 0;
   return { ...entry, missing: false, sessions, unpushed, drift, kitVersion, kitBehind };

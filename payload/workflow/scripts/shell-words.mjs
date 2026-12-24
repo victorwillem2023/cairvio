@@ -67,6 +67,37 @@ export function shellTokens(seg) {
   return out;
 }
 
+const MOVES = /^(?:cd|chdir|(?:Set|Push|Pop)-Location|sl|pushd|popd)$/i;
+/**
+ * Follows where a shell stands, one segment after the other: `to(at, folder)` says where a cd ends. What a (...) does to it is over
+ * at its end, `cd -` goes back, and popd to where the pushd was. `step(segment, look)` moves, or calls `look` for a segment that doesn't.
+ */
+export function standing(start, to) {
+  let at = start, before = start;
+  const pushed = [], outer = [];
+  const go = (next) => { before = at; at = next; };
+  return {
+    get at() { return at; },
+    step(segment, look) {
+      let bare = segment.replace(/\\.|"(?:\\.|[^"\\])*"|'[^']*'/g, ''), was;
+      do { was = bare; bare = bare.replace(/\$?\([^()]*\)/g, (m) => (m[0] === '$' ? '' : m.replace('(', '\x01').replace(')', '\x02'))); } while (bare !== was);
+      const signs = bare.replace(/[^()\x01\x02]/g, '');
+      for (const s of signs) if (s === '(' || s === '\x01') outer.push([at, before]);
+      const seg = segment.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
+      const [verb = '', ...rest] = shellTokens(seg);
+      if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
+        const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));
+        if (/^pop/i.test(name)) { if (pushed.length) go(pushed.pop()); }
+        else {
+          if (/^push/i.test(name)) pushed.push(at);
+          if (folder === '-') go(before); else if (folder || !rest.length) go(to(at, folder ?? '~'));
+        }
+      } else look(seg);
+      for (const s of signs) if ((s === ')' || s === '\x02') && outer.length) [at, before] = outer.pop();
+    },
+  };
+}
+
 /**
  * "cd there first", to put before a command that ran in another folder. A folder like C:\ would end the quotes with an escaped one, and
  * then the command behind it is read as part of the name. A name that can't be written safely throws, so the step is refused.

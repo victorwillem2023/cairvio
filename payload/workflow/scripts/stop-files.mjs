@@ -2,7 +2,7 @@
 // points hang on, and the plugins the owner switched on (stop-points.mjs, stop-shell.mjs).
 import { homedir } from 'node:os';
 import { basename, posix } from 'node:path';
-import { blocksOf, ENV_PRE, joined, shellSegments, shellTokens } from './shell-words.mjs';
+import { blocksOf, joined, shellSegments, shellTokens, standing } from './shell-words.mjs';
 
 // the owner's own files: the sign-off record, its signers, and this script's note; each by where it lives, so a glob is judged
 // by whether it could name it there
@@ -120,27 +120,26 @@ function guardReachedAsRead(command, cwd = '') {
   });
   // a full path can be a folder too: all of what is in it counts
   const reaches = (path, g) => same(path, g) || (/^(?:\/|[a-z]:)/.test(g) && path.startsWith(`${g}/`));
-  // a full path with a wildcard: whether it can name one of the files, or a folder above it
+  // a path with a wildcard: whether it can name one of the files, or a folder above it
   const canName = (path, g, above) => {
     if (!/[*?]/.test(path) || !/^(?:\/|[a-z]:)/.test(path)) return false;
+    if (!/^(?:\/|[a-z]:)/.test(g)) {
+      // one of the project's own: only the last name may be a wildcard, and * leaves out a folder that starts with a dot
+      const last = posix.basename(path), names = above ? posix.dirname(g).split('/').map((_, i, all) => all.slice(0, i + 1).join('/')) : [g];
+      return names.some((n) => (posix.dirname(n) === '.' ? last.startsWith('.') : same(posix.dirname(path), posix.dirname(n))) && new RegExp(`^${segRe(last)}$`, 'i').test(posix.basename(n)));
+    }
     const segs = path.split('/'), file = g.split('/');
     return (above ? segs.length <= file.length : segs.length === file.length) && segs.every((s, i) => new RegExp(`^${segRe(s)}$`, 'i').test(file[i]));
   };
-  // a shell that stands in one of those folders already: a name alone is enough there
-  const stands = from(cwd || '.');
-  if (cwd && all.some((g) => { for (let dir = posix.dirname(g); !/^(?:\.|\/|[a-z]:)$/.test(dir); dir = posix.dirname(dir)) if (same(stands, dir)) return true; return false; })) at = stands;
+  if (cwd) at = from(cwd);
   const found = new Set();
   const code = /\bplugins\.json\b/i.test(command) && /\.cairvio\b|\bCAIRVIO_HOME\b/i.test(command);
-  for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) {
-    const seg = raw.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
+  const shell = standing(at, (from0, to) => { at = from0; return from(to); });
+  const look = (seg) => {
+    at = shell.at;
     const toks = shellTokens(seg);
     while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
     const verb = basename((toks.shift() ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
-    if (/^(?:cd|chdir|pushd|(?:Set|Push)-Location|sl)$/i.test(verb)) {
-      const to = toks.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t));
-      at = to ? from(to) : toks.length ? at : from('~');
-      continue;
-    }
     const redirects = [...seg.matchAll(/>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
     const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
@@ -163,7 +162,8 @@ function guardReachedAsRead(command, cwd = '') {
       if (toks.some((x) => /(?:^|[\\/])(?:\.|[^\\/]*[*?][^\\/]*)$/.test(x) || (/^rsync$/i.test(verb) && /\/$/.test(x) && from(x) !== into))) for (const g of homeGuards()) if (g.startsWith(`${into}/`)) found.add(g);
       if (reaches(into, plugins)) found.add(plugins);
     }
-  }
+  };
+  for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) shell.step(raw, look);
   return [...found];
 }
 /** Read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell. */

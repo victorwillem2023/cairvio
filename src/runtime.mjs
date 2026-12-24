@@ -329,10 +329,11 @@ export async function checkShip(context, project) {
   const git = (cwd, ...args) => execFileSync('git', args, {
     cwd, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
+  const { MAIN } = await import('../payload/workflow/tools/lib/branch.mjs');
   function snapshot() {
     const topic = git(work, 'branch', '--show-current');
-    if (work === main || !topic || topic === 'main') throw Error('Run ship --check in a linked session branch.');
-    if (git(main, 'branch', '--show-current') !== 'main') throw Error('The main worktree must be on main.');
+    if (work === main || !topic || topic === MAIN) throw Error('Run ship --check in a linked session branch.');
+    if (git(main, 'branch', '--show-current') !== MAIN) throw Error(`The main worktree must be on ${MAIN}.`);
     for (const dir of [main, work]) {
       if (git(dir, 'status', '--porcelain')) throw Error('Commit or set aside changes in ' + dir + ' first.');
     }
@@ -485,13 +486,14 @@ export async function doctor(context, project) {
 export async function session(context, project, topic) {
   bind(context, project);
   const { createSessionContext, setSessionContext, worktrees, git, folderOf } = await import('../payload/workflow/scripts/session-core.mjs');
+  const { MAIN } = await import('../payload/workflow/tools/lib/branch.mjs');
   const ctx = setSessionContext(createSessionContext({ ...context, specDir: '.cairvio/specs' }));
   if (!topic) {
     for (const w of worktrees(ctx)) console.log((w.branch || '(detached)') + '  ' + w.dir);
     return;
   }
   if (ctx.main !== context.worktreeRoot) throw Error('Start a session from the main worktree.');
-  if (git(ctx.main, 'branch', '--show-current') !== 'main') throw Error('Start a session on the main branch.');
+  if (git(ctx.main, 'branch', '--show-current') !== MAIN) throw Error('Start a session on the main branch.');
   const settings = ['cairvio.json'];
   if (existsSync('.cairvio/levels.json')) settings.push('.cairvio/levels.json');
   if (project.agents?.length) {

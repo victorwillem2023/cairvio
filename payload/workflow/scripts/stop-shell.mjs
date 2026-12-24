@@ -1,7 +1,8 @@
 // Which shell commands wait for the owner's word or touch the owner's files (stop-points.mjs). Apart from owner-words.mjs, so an
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
+import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
-import { blocksOf, ENV_PRE, insides, joined, shellSegments, shellTokens } from './shell-words.mjs';
+import { blocksOf, ENV_PRE, insides, joined, shellSegments, shellTokens, standing } from './shell-words.mjs';
 import { WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
@@ -196,18 +197,13 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
   const drive = (p) => (process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p);
   const hit = (path) => siblings.find((s) => inDir(path, s));
   const refused = (s) => `this command targets another session folder (${basename(s.replace(/\\/g, '/').replace(/\/+$/, ''))}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
-  let at = cwd || worktree;
-  for (const raw of shellSegments(command)) {
-    const seg = raw.replace(ENV_PRE, '').replace(/^[({\s]+/, '');
-    if (!seg) continue;
-    // a relative path counts from where the command went
-    const [verb, ...rest] = shellTokens(seg);
-    if (/^(?:cd|chdir|pushd|(?:Set|Push)-Location|sl)$/i.test(verb ?? '')) {
-      const to = rest.find((t) => !t.startsWith('-') && !/^\/d$/i.test(t))?.replace(/[)}]+$/, '');
-      if (to) at = resolve(at, drive(to));
-      continue;
-    }
-    let isMut = WRITES.test(seg) || /(?<![\d&])>>?\s*\S+/.test(seg);
+  const shell = standing(cwd || worktree, (at, to) => (to === '~' ? homedir() : /^\$/.test(to) ? at : resolve(at, drive(to))));
+  let why = null;
+  const look = (seg) => {
+    if (!seg || why) return;
+    // a redirect writes only where it points: reading another session into a file of your own is fine
+    const into = [...seg.matchAll(/(?<![\d&])>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => m[1].replace(/["']/g, ''));
+    let isMut = WRITES.test(seg);
     if (!isMut && GIT_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
       let i = 0;
@@ -217,19 +213,19 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
       }
       if (GIT_MUT_SUBS.has(toks[i]?.toLowerCase() ?? '')) isMut = true;
     }
-    if (!isMut) continue;
-    const here = hit(real(at));
-    if (here) return refused(here);
-    const toks = shellTokens(seg).flatMap((t) => {
+    const here = isMut && hit(real(shell.at));
+    if (here) { why = refused(here); return; }
+    const toks = !isMut ? into : shellTokens(seg).flatMap((t) => {
       const eq = t.indexOf('=');
       return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
     });
     for (const tok of toks) {
       const cleaned = tok.replace(/^>>?/, '');
       if (!cleaned || cleaned.startsWith('-')) continue;
-      const s = hit(real(resolve(at, drive(cleaned))));
-      if (s) return refused(s);
+      const s = hit(real(resolve(shell.at, drive(cleaned))));
+      if (s) { why = refused(s); return; }
     }
-  }
-  return null;
+  };
+  for (const raw of shellSegments(command)) shell.step(raw, look);
+  return why;
 }

@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { ruleset, verdict, hookText, repoName } from './lib/protect.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
+import { MAIN } from './lib/branch.mjs';
 
 const args = process.argv.slice(2);
 const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
@@ -24,7 +25,7 @@ const gh = (a, input) => ghRun(a, input); // lib/gh.mjs: no shell, gh's Windows 
 
 function local() {
   if (existsSync(hook) && !ours()) return inMode`this computer: not set. ${hook} is someone else's hook; add the guard to it by hand (node workflow/tools/protect.mjs --print-hook)`;
-  writeFileSync(hook, hookText(flow));
+  writeFileSync(hook, hookText(flow, MAIN));
   chmodSync(hook, 0o755);
   return flow === 'pr' ? 'this computer: a direct push to main is refused (git hook pre-push)' : 'this computer: a push that deletes or rewrites main is refused (git hook pre-push)';
 }
@@ -42,6 +43,6 @@ function github(check) {
   return verdict(made.status, made.stdout + made.stderr).line;
 }
 
-if (args.includes('--print-hook')) process.stdout.write(hookText(flow));
+if (args.includes('--print-hook')) process.stdout.write(hookText(flow, MAIN));
 else if (args.includes('--check')) console.log([ours() ? 'this computer: the guard is in place' : `this computer: no guard (run: ${cmd('protect')})`, github(true)].join('\n'));
 else console.log([local(), ...(args.includes('--local') ? [] : [github(false)])].join('\n'));

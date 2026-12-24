@@ -393,7 +393,10 @@ export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' 
 export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
 export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part' | 'rewrite'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string; }
-export interface ChatOption { name: string; says?: string; picture?: string }
+/** `piece`: a file in the folder of the session that starts a small working version, to try before picking. */
+export interface ChatOption { name: string; says?: string; picture?: string; piece?: string }
+/** `page`: where it runs, closed off. `own`: the code of the project is in it; without that it is only an example. */
+export interface PieceOpen { page: string; own: boolean }
 /** What a card in the chat can be made of. `picture`: the name of a file in the folder of the session. `advise`: the option the agent would take, picked already. */
 export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: string[] } | { is: 'picture'; picture: string; say: string } | { is: 'choose'; say: string; from: ChatOption[]; many?: true; why?: string; advise?: string } | { is: 'ask'; say: string };
 /**
@@ -1174,7 +1177,7 @@ export interface Api {
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
-  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
+  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** What the person likes. Each of them gives the list as it is then. */

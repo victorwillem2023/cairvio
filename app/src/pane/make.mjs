@@ -13,17 +13,17 @@ const inside = (folder, file) => { const r = relative(folder, file); return r !=
 const real = (path) => { try { return realpathSync.native(path); } catch { return resolve(path); } };
 
 /**
- * @param {{ look: string; root: string; modules?: string[]; project?: string }} from `look`: the folder of the window. `root`: the project, as it was at one moment. `modules`: where its packages are. `project`: where the project itself stands, when `root` is another version of it.
- * @returns {Promise<{ code: string; files: string[] }>} `files`: every file of the project that runs in it.
+ * @param {{ look: string; root: string; modules?: string[]; project?: string; piece?: string }} from `piece`: the file in `look` that starts a small working piece on a page of its own, with the styles of the project. `look`: the folder of the window. `root`: the project, as it was at one moment. `modules`: where its packages are. `project`: where the project itself stands, when `root` is another version of it.
+ * @returns {Promise<{ code: string; styles: string; files: string[] }>} `files`: every file of the project that runs in it.
  */
-export async function makePane({ look, root, modules = [], project = root }) {
+export async function makePane({ look, root, modules = [], project = root, piece }) {
   // only when it is needed: Cairvio first says where the packer stands
   const { build } = await import('esbuild');
   const at = real(root), own = real(look), live = real(project);
   const made = await build({
-    stdin: { contents: "import * as look from './look'; globalThis.cairvioLook = look;", resolveDir: own, sourcefile: 'cairvio-window.js', loader: 'js' },
+    stdin: { contents: piece ? `import start from ${JSON.stringify(`./${piece}`)}; start(document.getElementById('piece'));` : "import * as look from './look'; globalThis.cairvioLook = look;", resolveDir: own, sourcefile: 'cairvio-window.js', loader: 'js' },
     absWorkingDir: at, nodePaths: [join(at, 'node_modules'), ...modules], bundle: true, write: false, metafile: true, format: 'iife', platform: 'browser', target: 'es2024', charset: 'utf8', minifyWhitespace: true, minifySyntax: true, logLevel: 'silent', legalComments: 'none', outfile: 'window.js',
-    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': '"https://window.invalid/"', 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
+    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': '"https://window.invalid/"', 'import.meta.env': '{}' }, ...(piece ? { jsx: 'automatic' } : { loader: { '.css': 'empty' } }),
     plugins: [{
       name: 'cairvio-window',
       setup(b) {
@@ -57,6 +57,9 @@ export async function makePane({ look, root, modules = [], project = root }) {
         b.onLoad({ filter: /.*/, namespace: 'file' }, async (a) => {
           if (!mine(a.path)) return { errors: [{ text: 'This file is outside the project.' }] };
           if (CODE.test(a.path) || /\.css$/i.test(a.path)) return undefined;
+          if (piece && /\.(?:vue|svelte|astro|gd|tscn)$/i.test(a.path)) return { errors: [{ text: `A ${a.path.split('.').pop()} file can't run in a card` }] };
+          // a picture or the letters of the app come along whole: this page can load nothing
+          if (piece && !/\.(?:wasm|txt|md|html|glsl|wgsl)$/i.test(a.path)) return { contents: await read(a.path), loader: 'dataurl' };
           return { contents: await read(a.path), loader: WORDS.test(a.path) ? 'text' : 'binary' };
         });
       },
@@ -64,7 +67,7 @@ export async function makePane({ look, root, modules = [], project = root }) {
   });
   const files = Object.keys(made.metafile.inputs).filter((f) => !/^(?:<|of-node:)/.test(f)).map((f) => resolve(at, f.replace(/^(?:as-words|as-address):/, ''))).filter((f) => inside(at, f) && !inside(own, f) && !/[\\/]node_modules[\\/]/.test(f)).map((f) => relative(at, f).replaceAll('\\', '/'));
   const code = made.outputFiles.find((f) => f.path.endsWith('.js'))?.text ?? '';
-  return { code, files: [...new Set(files)].sort() };
+  return { code, styles: made.outputFiles.find((f) => f.path.endsWith('.css'))?.text ?? '', files: [...new Set(files)].sort() };
 }
 /** What went wrong, in one line. @param {unknown} e */
 export const whyNot = (e) => { const first = /** @type {{ errors?: { text: string; location?: { file: string; line: number } | null }[] }} */ (e)?.errors?.[0]; return first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ''}` : e instanceof Error ? e.message : String(e); };

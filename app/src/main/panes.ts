@@ -31,7 +31,7 @@ const DAY = (at: number) => new Date(at).toLocaleDateString('en-GB', { day: 'num
 
 const ownRequire = createRequire(import.meta.url);
 /** In the exe the packer is a program of its own, which can't be started from inside the archive. It reads where that is once, when it is loaded. */
-const packer = ownRequire.resolve('esbuild').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+export const packer = ownRequire.resolve('esbuild').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
 let loaded: Promise<unknown> | undefined;
 function load() {
   if (!packer.includes('app.asar.unpacked')) return Promise.resolve();
@@ -42,7 +42,7 @@ function load() {
     try { await import('esbuild'); } finally { if (was === undefined) delete process.env.ESBUILD_BINARY_PATH; else process.env.ESBUILD_BINARY_PATH = was; }
   })();
 }
-const packNow = async (from: Parameters<typeof makePane>[0]) => { await load(); return makePane(from); };
+export const packNow = async (from: Parameters<typeof makePane>[0]) => { await load(); return makePane(from); };
 /** Changes when the packages of a project do. */
 const packagesAt = (modules: string[]) => modules.flatMap((m) => ['', '.package-lock.json', '.modules.yaml', '.yarn-integrity', '.yarn-state.yml'].map((f) => statSync(join(m, f), { throwIfNoEntry: false })?.mtimeMs ?? 0)).join();
 

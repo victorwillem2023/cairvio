@@ -1,8 +1,8 @@
 import { join } from 'node:path';
-import { cardAnswer, cardPicture, cardText } from '../engine/chatcards';
+import { cardAnswer, cardPicture, cardText, pieceOf } from '../engine/chatcards';
 import type { Session } from '../engine/session';
 import { alikeName } from '../engine/wanted';
-import type { Card, CardList, NewCard } from '../shared/types';
+import type { Card, CardList, NewCard, PieceOpen } from '../shared/types';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface Needs {
@@ -13,10 +13,12 @@ interface Needs {
   /** Puts it on the board of the project, and gives its number. */
   put: (project: string, card: NewCard & { body: string }) => Promise<number>;
   start: (project: string, card: Card) => string;
+  /** Puts a working version on a page of its own. */
+  piece: (s: Session, folder: string, file: string) => Promise<PieceOpen>;
 }
 
 /** The buttons of the cards an agent made. There are no others, and each only does something after a press of the person. */
-export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, list, put, start }: Needs) {
+export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, list, put, start, piece }: Needs) {
   const find = (session: string, id: string) => { const s = sessionOf(session), card = s.info.cards?.find((c) => c.id === id); return { s, card }; };
   const busy = new Set<string>();
   const once = async <T>(key: string, run: () => Promise<T>): Promise<T | null> => {
@@ -25,6 +27,11 @@ export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, l
     try { return await run(); } finally { busy.delete(key); }
   };
   handle('chat-card-picture', (session: string, id: string, name: string) => { const { s, card } = find(session, id); return card ? cardPicture(join(notes, s.info.id), card, String(name)) : null; });
+  handle('chat-card-piece', async (session: string, id: string, name: string) => {
+    const { s, card } = find(session, id), folder = join(notes, s.info.id), file = card && pieceOf(folder, card, String(name));
+    if (!file) throw Error('This version isn’t there anymore.');
+    return piece(s, folder, file);
+  });
   handle('chat-card-answer', (session: string, id: string, given: unknown) => {
     const { s, card } = find(session, id);
     if (card?.button !== 'answer' || card.choice) return;

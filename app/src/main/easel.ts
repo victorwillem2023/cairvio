@@ -1,3 +1,4 @@
+import { PIECES } from './pieces';
 import { BARS } from './bars';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -26,10 +27,11 @@ export const declareDrawings = () => protocol.registerSchemesAsPrivileged([{ sch
  * runs and nothing in it can reach the web. The only script is ours, and `?still` leaves that out too. What stands beside a drawing is
  * under a/, and the letters of the app are under f/.
  */
-export function serveDrawings(from: { pane: (path: string) => Response; model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
+export function serveDrawings(from: { piece: (path: string) => Response; pane: (path: string) => Response; model: (from: string, name: string, path: string) => Promise<Buffer>; shape: (id: string) => Shape; still: (id: string, version: string, dark: boolean) => Promise<Buffer>; html: (id: string, version: string) => Promise<string>; kept: (id: string, name: string) => Promise<{ bytes: Buffer; kind: string }>; fonts: (id: string) => Promise<Fonts> }) {
   protocol.handle(DRAWING, async (request) => {
     const url = new URL(request.url);
     if (url.hostname === PANES) return from.pane(url.pathname);
+    if (url.hostname === PIECES) return from.piece(url.pathname);
     // a ready-made model or surface of a 3D scene
     const [, maker, model, path] = /^\/m\/(\w+)\/([\w-]+)\/([\w./-]+)$/.exec(url.pathname) ?? [];
     if (maker && model && path) {

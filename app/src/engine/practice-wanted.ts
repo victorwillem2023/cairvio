@@ -52,6 +52,22 @@ export function choiceInPractice(options: Options) {
   writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'How should the list look?', show: [{ text: 'Both hold the same routes.' }, { choose: 'The list', from: [{ name: 'With a small map', says: 'You see the shape of a route at once.', picture: 'map.png' }, { name: 'Only words', says: 'More routes fit on a phone.', picture: 'words.png' }], advise: 'With a small map' }, { choose: 'What stands under each name', many: true, from: ['Distance', 'Time', 'How quiet it is'] }, { choose: 'May a fresh reviewer look at it?', says: 'The other one keeps failing, so I’d use this one.', from: ['Yes', 'No'], advise: 'Yes' }, { ask: 'Anything else you miss?' }], button: 'answer' }]));
 }
 
+const PIECE = (go: string) => `export default (el: HTMLElement) => {
+  el.innerHTML = '<button style="position:relative;width:240px;height:60px;border:0;border-radius:30px;background:#dfe7dc;color:#1c2b1f;font:600 16px system-ui;overflow:hidden;touch-action:none;cursor:pointer"><i style="position:absolute;inset:0 auto 0 0;width:0;background:#8fc79a"></i><b style="position:relative">Start</b></button>';
+  const button = el.querySelector('button')!, fill = el.querySelector('i')!, words = el.querySelector('b')!;
+  const show = (share: number) => { fill.style.width = share * 100 + '%'; if (share >= 1) words.textContent = 'You are on your way'; };
+  ${go}
+};`;
+/** Two ways to start a walk, to try in the chat. */
+export function piecesInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'hold.ts'), PIECE("let from = 0; const step = () => { if (!from) return; const share = Math.min(1, (performance.now() - from) / 1000); show(share); if (share < 1) requestAnimationFrame(step); else from = 0; }; button.onpointerdown = () => { from = performance.now(); step(); }; button.onpointerup = button.onpointerleave = () => { if (from) { from = 0; show(0); } };"));
+  writeFileSync(join(folder, 'slide.ts'), PIECE("button.onpointermove = (e) => { if (e.buttons) show(Math.min(1, e.offsetX / 230)); }; button.onpointerdown = (e) => button.setPointerCapture(e.pointerId);"));
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'How should you start a walk?', show: [{ choose: 'The start button', from: [{ name: 'Hold it for a second', says: 'You can’t start by accident.', try: 'hold.ts' }, { name: 'Slide it to the right', says: 'It works with cold hands.', try: 'slide.ts' }], advise: 'Hold it for a second' }], button: 'answer' }]));
+}
+
 /** The practice agent says what the words become. */
 export function becomesInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];

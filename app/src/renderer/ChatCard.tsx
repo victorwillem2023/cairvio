@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ChatBlock, ChatCard, SessionInfo, SessionView } from '../shared/types';
+import type { ChatBlock, ChatCard, ChatOption, PieceOpen, SessionInfo, SessionView } from '../shared/types';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 import { said } from './Studio';
@@ -14,6 +14,19 @@ function Shot({ session, card, name, alt }: { session: string; card: string; nam
   return src ? <img src={src} alt={alt} /> : <span className="noshot">{src === null && 'This picture isn’t there anymore'}</span>;
 }
 
+/** A small working version of the person's own app, closed off from everything around it. */
+function Piece({ session, card, name, title }: { session: string; card: string; name: string; title: string }) {
+  const [now, setNow] = useState<PieceOpen>();
+  const [why, setWhy] = useState('');
+  useEffect(() => { let here = true; cairvio.chatCard.piece(session, card, name).then((p) => { if (here) setNow(p); }, (e) => { if (here) setWhy(said(e)); }); return () => { here = false; }; }, [session, card, name]);
+  return (
+    <div className="tryout">
+      {why ? <span className="noshot" role="alert">{why}</span> : now ? <iframe src={now.page} sandbox="allow-scripts" title={`Try “${title}”`} /> : <span className="noshot"><span className="spin" /></span>}
+      {now && <small className="dim">{now.own ? 'Try it. It uses parts of your app.' : 'Try it. It’s only an example, not your app.'}</small>}
+    </div>
+  );
+}
+
 type Given = Record<number, string | string[]>;
 /** One of Cairvio's own blocks, with the words of the agent in it. */
 function Block({ b, at, session, card, given, onGive }: { b: ChatBlock; at: number; session: string; card: string; given: Given; onGive: (g: Given) => void }) {
@@ -23,10 +36,12 @@ function Block({ b, at, session, card, given, onGive }: { b: ChatBlock; at: numb
   if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
   const picked = (given[at] ?? []) as string[];
   const press = (name: string) => onGive({ ...given, [at]: picked.includes(name) ? picked.filter((n) => n !== name) : b.many ? [...picked, name] : [name] });
+  const tries = b.from.some((o) => o.piece);
+  const pick = (o: ChatOption) => <button key={o.name} aria-pressed={picked.includes(o.name)} onClick={() => press(o.name)}>{o.picture && !o.piece && <Shot session={session} card={card} name={o.picture} alt="" />}<strong>{agentSaid(o.name)}{o.name === b.advise && <small className="soft"> advised</small>}</strong>{o.says && <span className="soft">{agentSaid(o.says)}</span>}</button>;
   return (
     <div className="choose" role="group" aria-label={agentSaid(b.say)}>
       <span>{agentSaid(b.say)}{b.many && <span className="soft"> You can pick more than one.</span>}{b.why && <small className="soft">{agentSaid(b.why)}</small>}</span>
-      <div className={b.from.some((o) => o.says || o.picture) ? 'ways' : 'short'}>{b.from.map((o) => <button key={o.name} aria-pressed={picked.includes(o.name)} onClick={() => press(o.name)}>{o.picture && <Shot session={session} card={card} name={o.picture} alt="" />}<strong>{agentSaid(o.name)}{o.name === b.advise && <small className="soft"> advised</small>}</strong>{o.says && <span className="soft">{agentSaid(o.says)}</span>}</button>)}</div>
+      <div className={tries ? 'ways tries' : b.from.some((o) => o.says || o.picture) ? 'ways' : 'short'}>{b.from.map((o) => (o.piece ? <div key={o.name} className="to-try"><Piece session={session} card={card} name={o.piece} title={agentSaid(o.name)} />{pick(o)}</div> : pick(o)))}</div>
     </div>
   );
 }

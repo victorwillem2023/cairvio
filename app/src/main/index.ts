@@ -152,6 +152,8 @@ import { finder } from '../engine/worth';
 import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleChatCards } from './chatcards';
+import { pieces } from './pieces';
+import { piecesWith } from '../engine/chatcards';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
@@ -881,7 +883,11 @@ handlePackages(handle, {
   store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project && (demo || Date.now() - s.at < 3 * 864e5)) && !store.sessions.some((s) => s.project === project && s.stages.includes('commit')), known, start: startAbout,
   here: async (project) => Object.fromEntries((await family(project)).flatMap((l) => (l.latest ? [[l.repo, l.latest]] : []))),
 });
+const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
+// without it the cards still work, with pictures
+try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
 handleChatCards(handle, {
+  piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
   put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
 });
@@ -2108,7 +2114,7 @@ function run(): Promise<void> {
     // Sessions that wait for the plan to open again keep their alarm, and a session cut off by closing the program says so.
     for (const s of store.sessions) if (s.wakeAt || s.state === 'working') sessionOf(s.id);
     const stills = new Stills((id, version) => studio.file(id, version), stillOf, (scene) => models.has(readScene(scene)));
-    serveDrawings({ pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
+    serveDrawings({ piece: (path) => working.answer(path), pane: (path) => panes!.answer(path), still: (id, version, dark) => stills.of(id, version, dark), shape: (id) => (id === SHELF ? 'scene' : studio.get(id).shape), model: (from, name, path) => models.file(from, name, path), html: async (id, version) => (id === SHELF ? kept.text(version) : studio.html(id, version)), kept: (id, name) => studio.kept(id, name), fonts: (id) => lettersOf(studio.get(id).project) });
     createWindow();
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     if (demo) practiceTurns();

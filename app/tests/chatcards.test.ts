@@ -99,7 +99,7 @@ function talk(cards: unknown[], stages: SessionInfo['stages'] = []) {
     notes, sessionOf: () => s, mayChange: (p) => p,
     list: async (): Promise<CardList> => (on.down ? { ok: false, why: 'Your cards can’t be read right now.' } : { ok: true, cards: board }),
     put: async (_p, c) => { board.push({ number: board.length + 1, title: c.title, labels: [c.kind], summary: c.body }); return board.length; },
-    start: (_p, c) => { started.push(c.number); return 'two'; },
+    start: (_p, c) => { started.push(c.number); return 'two'; }, piece: async (_s, _f, file) => ({ page: file, own: true }),
   });
   const press = async (name: string, ...a: unknown[]) => calls.get(`chat-card-${name}`)!(...(['one', ...a] as never[]));
   return { s, sent, board, started, on, press };

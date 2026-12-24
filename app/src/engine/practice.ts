@@ -20,7 +20,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -430,6 +430,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       yield* use('Bash', { command: 'npm run board -- --search "days"', description: 'Look for it on the board' }, 'no cards');
       offerInPractice(options);
       yield* talk(`Not yet. Each route stands on its own, so a trip of a few days is something new, and bigger than this card.\n\nThe start and the end of each route are known already, so the next day can begin where the last one stopped. Places to sleep would be harder, and I’d leave those out of the first version.\n\nNeeded from you:\n1. Does this card work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names of the routes?\n3. Which city do you want to see first?`);
+      yield done();
+    } else if (/start button/i.test(text)) {
+      piecesInPractice(options);
+      yield* talk('There are two good ways to start a walk, and you have to feel the difference.');
       yield done();
     } else if (/which ways|how could the list look/i.test(text)) {
       choiceInPractice(options);

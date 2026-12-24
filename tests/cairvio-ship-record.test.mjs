@@ -8,7 +8,7 @@ import { runtimeRoot, version } from '../src/project.mjs';
 
 const bin = join(runtimeRoot, 'bin/cairvio.mjs');
 
-test('cairvio session --finish records shipment metrics and kit version in standalone mode', t => {
+for (const phase of ['prototype', 'production']) test(`cairvio session --finish records shipment metrics and kit version in standalone mode (${phase})`, t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cairvio-ship-record-')));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: join(dir, 'empty.gitconfig'), CAIRVIO_HOME: join(dir, 'home') };
@@ -27,14 +27,14 @@ test('cairvio session --finish records shipment metrics and kit version in stand
   git(app, 'config', 'core.autocrlf', 'false');
   git(app, 'config', 'user.name', 'Fixture');
   git(app, 'config', 'user.email', 'test@example.com');
-  writeFileSync(join(app, '.cairvio/levels.json'), JSON.stringify({ phase: 'prototype', process: { review: 'never' } }, null, 2) + '\n');
+  writeFileSync(join(app, '.cairvio/levels.json'), JSON.stringify({ phase, process: { review: 'never' } }, null, 2) + '\n');
   writeFileSync(join(app, 'cairvio.json'), JSON.stringify({
     schemaVersion: 1,
     version,
     profile: 'solo',
     language: 'typescript',
     modules: [],
-    commands: { test: 'node --version', typecheck: 'node --version' },
+    commands: { test: 'node --version', testFiles: 'node --test', typecheck: 'node --version' },
     session: { prefix: 'app' },
   }, null, 2) + '\n');
   writeFileSync(join(app, '.gitignore'), '.env\n');
@@ -59,6 +59,9 @@ test('cairvio session --finish records shipment metrics and kit version in stand
   writeFileSync(join(worktree, 'README.md'), '# Demo\nShipped feature note.\n');
   git(worktree, 'add', 'README.md');
   git(worktree, 'commit', '-qm', 'Docs: add feature note');
+
+  // production asks for the whole suite, and the quick gate of the finish must not write over that pass
+  if (phase === 'production') { const gate = cli(['gate', '--ship'], worktree); assert.equal(gate.status, 0, gate.stdout + gate.stderr); }
 
   // Finish the session (standalone mode: no workflow/ folder exists)
   const finish = cli(['session', '--finish', 'demo', '--subject', 'Docs: add feature note'], app);

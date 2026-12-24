@@ -45,7 +45,12 @@ export const shipPassAdvice = (dir) => shipPass(dir).slice(1).filter(Boolean);
 // the plain gate's pass: the same files, the same base, the same flags and .env passed before (gate.mjs); kept beside the ship pass
 const gatePassFile = (dir) => resolve(dir, git(dir, ['rev-parse', '--git-path', 'workflow-gate-pass']));
 /** Records that the gate passed for `key` (the tree, the base, the flags, the .env and the specs), with the advice it said. */
-export const recordGatePass = (dir, key, advice = []) => writeFileSync(gatePassFile(dir), `${[key, ...advice].join('\n')}\n`);
+export function recordGatePass(dir, key, advice = []) {
+  // a quick pass (the one a finish asks for) says less than one of every test on the same files, so it doesn't take its place
+  const was = gatePassOf(dir)?.split(' '), now = key.split(' '), whole = (k) => k.includes('--all') || k.includes('--ship');
+  if (was && whole(was) && !whole(now) && was[0] === now[0] && was.slice(-2).join() === now.slice(-2).join()) return;
+  writeFileSync(gatePassFile(dir), `${[key, ...advice].join('\n')}\n`);
+}
 const gatePass = (dir) => { const f = gatePassFile(dir); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').map((l) => l.trimEnd()) : []; };
 /** The key the gate last passed for in `dir`, or null. */
 export const gatePassOf = (dir) => gatePass(dir)[0] || null;

@@ -2,6 +2,18 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.5.0**: **The agent answers while it works, stop points in PowerShell, game tools, and a bin for projects.**
+  1. *Talking to the agent (`app/`)*: it answers a message during its work and then goes on, and the page says when it read you and what it does now. Pictures and files go along with your words. The page keeps the history of what you asked, and finished sessions go to sleep by themselves.
+  2. *Stop points in PowerShell (`src/`, `payload/`)*: a commit or a push that Claude Code runs through its PowerShell tool on Windows waits for your word too. A project gets this with `cairvio update`, a computer with `cairvio computer`.
+  3. *Games*: a project in Godot starts, opens and finishes like any other. Free tools for Blender, Godot, Unity, Unreal, levels and music are ready to add, and an agent can play a Godot game and find what makes it slow.
+  4. *Plugins per project (`src/plugins.mjs`)*: one you switch on is for that project. "All projects" is a second step, and what was on stays on where it was.
+  5. *Projects*: repos that belong together show as one group. `cairvio code` sets where the code and the cards live. A project can be thrown away, with an undo and a bin.
+  6. *Localhost apps (`cairvio session --rest`)*: an app that Cairvio or Claude started closes after three unused hours, and opens again at the same address.
+  7. *Agents*: Claude, Codex, OpenCode, Antigravity or Pi, and a model of your own. `cairvio parts` keeps parts of apps to use again, and each handed-over change gets a proof page.
+  8. *Repairs*: two commands at the same moment wait for each other on Windows, a finish no longer opens the app for a change of only texts or tests in a prototype, and `cairvio gate --stops` says what each check stopped.
+  **What may stop you after updating to 6.5.0 (and why):**
+  - **Commits and pushes in PowerShell**: they went through without your word before, and now they wait for it.
+  After updating: run `cairvio setup --version 6.5.0 --from <tarball>`, `cairvio update --to 6.5.0`, `cairvio computer` once, and `cairvio sync` in projects you want to upgrade.
 - **6.4.0**: **Cairvio as a program for Windows, one Cairvio folder in your project, your cards on your own computer, and plugins.**
   1. *The Cairvio window (`app/`)*: an installer for Windows that brings the `cairvio` command, the stop points and, when they are missing, Git and Node.js. Pick a card and follow it from plan to done, draw screens, see your app on your phone, and back up what git doesn't keep.
   2. *Agent files once on the computer (`src/computer.mjs`)*: `cairvio computer` puts the stop points and skills in each agent's own folder, and `"agentFiles": "computer"` in `cairvio.json` keeps them out of the project. Your own steps for the skills can stand in `.cairvio/project/`, and `"map": { "out": false }` keeps no `docs/MAP.md`; `cairvio map --find` makes the map when you ask.

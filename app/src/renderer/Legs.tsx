@@ -18,7 +18,7 @@ export function Legs({ id, legs, app, sessions, onSession }: { id: string; legs:
           <li key={l.session}>
             <button className={`leg ${l.state === 'busy' ? 'now' : 'done'}`} onClick={() => onSession(l.session)}>
               {l.state !== 'busy' ? <span className="green"><Icon name="ok" size={14} /></span> : s && <Mark state={s.state} />}
-              <span><strong>{l.name}</strong><small className={l.state === 'busy' && s?.state === 'needs-you' ? 'amber' : ''}>{l.state !== 'busy' ? (l.version ? `${l.version} is out` : l.byHand ? 'Not waited for' : 'Done') : s?.state === 'needs-you' ? 'Needs you' : at ? DOING[at] : 'Making a plan'}</small></span>
+              <span><strong>{l.name}</strong><small className={l.state === 'busy' && s?.state === 'needs-you' ? 'amber' : ''}>{l.state !== 'busy' ? (l.version ? `${l.version} is out` : l.byHand ? 'Not waited for' : 'Done') : s?.state === 'needs-you' ? 'Needs you' : at ? DOING[at] : s?.changes?.length ? 'Building' : 'Working on it'}</small></span>
             </button>
             {l.state === 'busy' && s?.stages.includes('commit') && s.state !== 'working' && <button className="button quiet" title={`It waits until this change is ${l.before ? 'in a new version' : 'on main'} on GitHub`} onClick={() => void cairvio.legGo(id, l.session)}>Go on now</button>}
             <Icon name="right" size={14} />

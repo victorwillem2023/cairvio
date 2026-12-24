@@ -307,8 +307,8 @@ test('the free tools can all be used as they are, and say what they need', () =>
     assert.ok(p.skills.length === 1 && t.title && t.use && t.by, t.name);
     // the app shows this before a yes, so it has to be about exactly what is added
     assert.deepEqual([t.print, t.when, p.when !== null], [p.print, p.when, true], t.name);
-    // a version that could change by itself would be something else than the owner said yes to
-    for (const s of p.tools) if (s.type === 'stdio') assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+/, t.name);
+    // what is fetched when it starts could change by itself, and be something else than the owner said yes to
+    for (const s of p.tools) if (s.type === 'stdio' && /^(?:uvx|npx)$/.test(s.command)) assert.match(s.args.join(' '), /(?:==|@)\d+\.\d+\.\d+/, t.name);
     for (const n of t.needs) assert.match(n.web, /^https:\/\//);
   }
   assert.throws(() => freeFolder('../x'), /no free tool/);
@@ -350,6 +350,18 @@ test('a program a free tool needs is found on the PATH or in its usual folder', 
   assert.equal(isHere({ places: ['%Apps%/Unity'] }, {}), false);
   assert.equal(isHere({ places: ['%Apps%/Un*'] }, { APPS: join(dir, 'apps') }), true);
   assert.equal(isHere({ places: ['%Apps%/UE_*'] }, { APPS: join(dir, 'apps') }), false);
+  // Unity's own installer names its folder after the version
+  const unity = JSON.parse(readFileSync(new URL('../templates/plugins/unity/plugin.json', import.meta.url), 'utf8')).extensions['com.cairvio'].needs[0];
+  assert.equal(isHere(unity, { PROGRAMFILES: join(dir, 'bin') }), false);
+  put(dir, { 'files/Unity 6000.7.1f1/Editor/Unity.exe': '' });
+  assert.equal(isHere(unity, { PROGRAMFILES: join(dir, 'files') }), true);
+  // a link in WindowsApps that can't be followed still is a program
+  if (process.platform !== 'win32') {
+    mkdirSync(join(dir, 'WindowsApps'));
+    symlinkSync(join(dir, 'nowhere'), join(dir, 'WindowsApps/unity')); symlinkSync(join(dir, 'nowhere'), join(dir, 'bin/unity'));
+    assert.equal(isHere({ programs: ['unity'] }, { PATH: join(dir, 'WindowsApps') }), true);
+    assert.equal(isHere({ programs: ['unity'] }, { PATH: join(dir, 'bin') }), false);
+  }
 });
 
 test('a yes is kept when Windows holds the list of plugins for a moment, and nothing is left behind when it stays held', t => {

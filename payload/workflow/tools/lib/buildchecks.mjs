@@ -189,8 +189,8 @@ export function parseGateFailure(out) {
   return [{ check: name, file: null, line: null, test: null, code: 'GATE_FAIL', message: tail, expected: null, actual: null, kind: 'gate' }];
 }
 
-// no types at all, so no type check is missing (a package.json the change broke tells nothing)
-const untyped = (dir) => { try { return standalone?.language === 'typescript' && !typesIn(readJsProject(dir)); } catch { return false; } };
+// no types at all, or a game that only its engine compiles, so no type check is missing (a package.json the change broke tells nothing)
+const untyped = (dir) => { try { return Boolean(standalone?.engine) || standalone?.language === 'typescript' && !typesIn(readJsProject(dir)); } catch { return false; } };
 
 /**
  * Runs the full validation in dependency order. On a typecheck failure dependent tests/checks/gate are skipped and

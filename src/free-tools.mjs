@@ -1,7 +1,7 @@
 // The free tools that come with Cairvio as plugins, ready to add (templates/plugins). They are plugins like any other: adding one
 // copies it, and it works only after the owner's yes. What is said about one stands in its plugin.json, under extensions.
 // This only looks whether the programs a tool needs are on this computer. It never starts or fetches one.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, delimiter, dirname, join, normalize } from 'node:path';
 import { OURS, printOf, reach, readPlugin } from './plugin-format.mjs';
 import { runtimeRoot } from './project.mjs';
@@ -10,7 +10,8 @@ const FOLDER = join(runtimeRoot, 'templates', 'plugins');
 /** The order in which they are shown. */
 const NAMES = ['blender', 'godot', 'unity', 'unreal', 'scans', 'levels', 'music', 'story'];
 
-const isFile = f => { try { return statSync(f).isFile(); } catch { return false; } };
+// a program from the Store or a package of Windows stands in WindowsApps as a link that Windows alone can follow
+const isFile = f => { try { return statSync(f).isFile(); } catch { if (basename(dirname(f)) !== 'WindowsApps') return false; } try { return Boolean(lstatSync(f)); } catch { return false; } };
 const onPath = (program, env) => (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean).some(d => (process.platform === 'win32' ? ['.exe', '.cmd', '.bat'] : ['']).some(e => isFile(join(d, program + e))));
 /** `%ProgramFiles%/Unity` with the folder of this computer in it. Null when it has none. */
 function placed(place, env) {

@@ -8,8 +8,11 @@ import { readLevels } from '../payload/workflow/tools/lib/levels.mjs';
 import { DEFAULTS } from '../payload/workflow/tools/lib/config.mjs';
 export * as js from '../payload/workflow/tools/lib/jsproject.mjs';
 export const defaultRoots = DEFAULTS.roots;
+import { ENGINE_NAMES } from './engines.mjs';
 import { PROJECT_ALLOWED_KEYS, PROJECT_COMMAND_KEYS, validateProjectSettingValue } from './project-settings.mjs';
 export { PROJECT_ALLOWED_KEYS };
+/** What a project can be made in. A game goes by its engine, because that decides what can be checked. */
+export const LANGUAGES = ['typescript', 'python', 'go', 'rust', ...ENGINE_NAMES];
 
 export const runtimeRoot = dirname(import.meta.dirname);
 export const version = readFileSync(join(runtimeRoot, 'VERSION'), 'utf8').trim();
@@ -94,7 +97,7 @@ export function readProject(root, { checkVersion = true } = {}) {
   requireField(typeof doc.version === 'string' && /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(doc.version), 'version');
   if (checkVersion && doc.version !== version) throw Error('Project requires Cairvio ' + doc.version + '. This prototype provides only ' + version + '.');
   requireField(['solo', 'product', 'team', 'minimal'].includes(doc.profile), 'profile');
-  requireField(['typescript', 'python', 'go', 'rust'].includes(doc.language), 'language');
+  requireField(LANGUAGES.includes(doc.language), 'language');
   const knownModules = new Set(moduleNames());
   requireField(
     Array.isArray(doc.modules)

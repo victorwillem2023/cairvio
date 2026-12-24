@@ -7,8 +7,9 @@ import { checkComputer } from './computer.mjs';
 import { applyPlan, buildPlan, formatPlan } from './engine.mjs';
 import { computeManagedState, extractGitignoreBlock, extractMarkdownBlock, stripGitignoreBlock, stripMarkdownBlock } from './glue.mjs';
 import { SUPPORTED_AGENTS } from './integrations/index.mjs';
-import { createContext, defaultRoots, js, version as bundledVersion } from './project.mjs';
+import { createContext, defaultRoots, js, LANGUAGES, version as bundledVersion } from './project.mjs';
 import { isAgentEnvironment } from './config.mjs';
+import { ENGINE_NAMES, engineIn, engineSetup, engineTitle } from './engines.mjs';
 import { godotStarter } from './starter-godot.mjs';
 import { askAtTerminal, findUses, formatUses } from './uses.mjs';
 
@@ -47,11 +48,11 @@ const checksOpen = (commands, types) => ({
 });
 
 /** The same in words, said at once instead of halfway through the work. */
-function checksSaid({ missing, off }, types) {
+function checksSaid({ missing, off }, types, game) {
   return [
     ...(!missing.includes('tests') ? [] : ['  Tests: none to run yet. The gate needs a "test" script in package.json that runs them, and commands.test in cairvio.json.']),
     ...(!missing.includes('typecheck') ? [] : [`  Type check: there are types here (${types}), and it isn't plain which command checks all of them. Set commands.typecheck in cairvio.json.`]),
-    ...(off.includes('typecheck') ? ['  Type check: off, because this project has no types.'] : []),
+    ...(off.includes('typecheck') ? [game ? `  Type check: off, because only ${game.title} can say whether the code compiles.` : '  Type check: off, because this project has no types.'] : []),
   ];
 }
 
@@ -66,7 +67,7 @@ function parseInitFlags(args) {
     else if (a === '--yes') opts.yes = true;
     else if (a === '--cards' || a === '--checks') { opts[a.slice(2)] = args[++i]; if (!/^[a-z]+$/.test(args[i] ?? '')) throw Error(`${a} needs one answer. The choices: cairvio init --found`); }
     else if (a === '--profile') { opts.profile = args[++i]; if (!['solo', 'product', 'team', 'minimal'].includes(opts.profile)) throw Error('Invalid --profile: ' + opts.profile); }
-    else if (a === '--lang') { opts.language = args[++i]; if (!['typescript', 'python', 'go', 'rust'].includes(opts.language)) throw Error('Invalid --lang: ' + opts.language); }
+    else if (a === '--lang') { opts.language = args[++i]; if (!LANGUAGES.includes(opts.language)) throw Error('Invalid --lang: ' + opts.language); }
     else if (a === '--agents') {
       const raw = args[++i];
       if (!raw || raw.startsWith('-')) throw Error('--agents needs a comma-separated list');
@@ -131,20 +132,24 @@ export async function runInitCli(args, context, answered = null) {
     // the project would be made without any stop points otherwise
     if (opts.agents.length && !opts.dryRun) checkComputer(opts.agents, context.runtimeRoot);
   }
-  const language = opts.language ?? detectLanguage(root);
+  const game = !opts.language || ENGINE_NAMES.includes(opts.language) ? engineIn(root, opts.language) : null;
+  if (!game && ENGINE_NAMES.includes(opts.language)) throw Error(`There is no ${engineTitle(opts.language)} project in ${root}.`);
+  const language = game?.engine ?? opts.language ?? detectLanguage(root);
   const app = language === 'typescript' ? js.readJsProject(root) : null;
-  const commands = detectCommands(app, language);
+  const setup = game && engineSetup(root, game, opts.testCmd ?? (js.runsTests(js.readJsProject(root).scripts?.test) ? 'npm test' : null));
+  const commands = setup ? setup.commands : detectCommands(app, language);
   if (opts.testCmd) {
     commands.test = opts.testCmd;
     const run = js.nodeRun(opts.testCmd);
-    if (run) commands.testFiles = run.command;
+    if (run && !setup) commands.testFiles = run.command;
     else delete commands.testFiles;
   }
   if (opts.typecheckCmd) commands.typecheck = opts.typecheckCmd;
-  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test), defaultRoots) : {};
+  const { all = false, ...where } = app ? js.testSettings(app, js.nodeRun(opts.testCmd ?? app.scripts.test), defaultRoots) : setup ? { roots: setup.roots } : {};
   if (all) delete commands.testFiles;
   const types = app && js.typesIn(app);
   const open = checksOpen(commands, types);
+  const made = setup?.files ?? [];
 
   const projectDoc = {
     schemaVersion: 1,
@@ -162,6 +167,7 @@ export async function runInitCli(args, context, answered = null) {
   const { operations: managedOps, glue } = computeManagedState(context, projectDoc, { includeCi: opts.ci });
   const operations = [
     { kind: 'write', path: 'cairvio.json', owner: 'project', content: JSON.stringify(projectDoc, null, 2) + '\n' },
+    ...made,
     ...managedOps,
   ];
   const plan = buildPlan({
@@ -173,7 +179,7 @@ export async function runInitCli(args, context, answered = null) {
   });
 
   const active = plan.entries.filter(e => e.action !== 'noop');
-  const corePaths = active.filter(e => ['cairvio.json', '.gitignore', '.cairvio/glue.json'].includes(e.path)).map(e => e.path);
+  const corePaths = active.filter(e => ['cairvio.json', '.gitignore', '.cairvio/glue.json', ...made.map(f => f.path)].includes(e.path)).map(e => e.path);
   const optInPaths = active.filter(e => !corePaths.includes(e.path)).map(e => e.path);
 
   if (opts.dryRun) {
@@ -189,7 +195,7 @@ export async function runInitCli(args, context, answered = null) {
   }
   console.log(`Initialized Cairvio ${bundledVersion} (${language}, ${opts.profile}).`);
   console.log('  Phase: production (change in .cairvio/levels.json, e.g. {"phase": "prototype"} or {"phase": "pilot"}; run cairvio phase to check).');
-  for (const line of checksSaid(open, types)) console.log(line);
+  for (const line of checksSaid(open, types, setup)) console.log(line);
   console.log(`  Core paths (${corePaths.length}): ${corePaths.join(', ')}`);
   if (optInPaths.length) console.log(`  Opt-in integrations (${optInPaths.length}): ${optInPaths.join(', ')}`);
   if (uses.board) console.log(uses.board.use === 'cairvio' ? '  Cards: on this computer. The first one: cairvio board --add "<title>" --label feature' : `  Cards: on GitHub (${uses.repo}). To make the board there: cairvio board --init`);
@@ -200,12 +206,10 @@ export async function runNewCli(args, context) {
   if (!targetArg || targetArg.startsWith('-')) {
     throw Error('Usage: cairvio new <dir> [--lang typescript|python|godot] [--profile ...] [--agents ...] [--cards cairvio] [--ci] [--yes] [--dry-run] [--json]');
   }
-  const godot = args.some((a, i) => a === 'godot' && args[i - 1] === '--lang');
-  // what stands beside a Godot game runs in Node, so the checks go by that
-  const initArgs = args.slice(1).map((a, i, all) => (godot && a === 'godot' && all[i - 1] === '--lang' ? 'typescript' : a));
+  const initArgs = args.slice(1);
   const opts = parseInitFlags(initArgs);
-  const language = opts.language ?? 'typescript';
-  if (!['typescript', 'python'].includes(language)) {
+  const language = opts.language ?? 'typescript', godot = language === 'godot';
+  if (!['typescript', 'python', 'godot'].includes(language)) {
     throw Error('cairvio new currently scaffolds typescript, python or godot projects.');
   }
   const dest = resolve(context.startDir, targetArg);
@@ -295,8 +299,8 @@ export async function runNewCli(args, context) {
 
   if (opts.dryRun) {
     const preview = starterOps.map(o => `  [project] create ${o.path}`).join('\n');
-    if (opts.json) console.log(JSON.stringify({ dryRun: true, destination: dest, language: godot ? 'godot' : language, starterFiles: starterOps.map(o => o.path) }, null, 2));
-    else console.log(`new ${dest} (${godot ? 'godot' : language}):\n${preview}\n  (followed by cairvio init)`);
+    if (opts.json) console.log(JSON.stringify({ dryRun: true, destination: dest, language, starterFiles: starterOps.map(o => o.path) }, null, 2));
+    else console.log(`new ${dest} (${language}):\n${preview}\n  (followed by cairvio init)`);
     return;
   }
 

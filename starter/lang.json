@@ -355,5 +355,92 @@
       "    go-version-file: go.mod"
     ],
     "dependabot": "gomod"
+  },
+  "godot": {
+    "name": "Godot",
+    "needs": "Node.js for the checks, and Godot 4.5 or newer",
+    "config": {
+      "code": [
+        ".gd",
+        ".mjs"
+      ],
+      "tests": "tests/**/*.test.mjs",
+      "testPicking": false,
+      "size": {
+        "maxLines": 400,
+        "include": []
+      },
+      "map": {
+        "out": "docs/MAP.md",
+        "folders": [
+          "game/**",
+          "scripts/**"
+        ]
+      },
+      "untested": {
+        "include": [],
+        "ignore": []
+      },
+      "boundaries": [],
+      "checks": [],
+      "ratchets": [],
+      "copies": {
+        "minLines": 6,
+        "tests": [
+          "tests/**/*.test.mjs"
+        ]
+      },
+      "naming": {
+        "files": []
+      },
+      "functions": {
+        "maxLines": 60,
+        "include": [],
+        "maxDepth": 4
+      }
+    }
+  },
+  "unity": {
+    "name": "Unity",
+    "needs": "Node.js for the checks, and Unity 6 or newer",
+    "config": {
+      "code": [
+        ".cs",
+        ".mjs"
+      ],
+      "tests": "tests/**/*.test.mjs",
+      "testPicking": false,
+      "size": {
+        "maxLines": 400,
+        "include": []
+      },
+      "functions": {
+        "maxLines": 60,
+        "include": [],
+        "maxDepth": 4
+      },
+      "map": {
+        "out": "docs/MAP.md",
+        "folders": [
+          "**/Assets/**"
+        ]
+      },
+      "untested": {
+        "include": [],
+        "ignore": []
+      },
+      "boundaries": [],
+      "checks": [],
+      "ratchets": [],
+      "copies": {
+        "minLines": 6,
+        "tests": [
+          "tests/**/*.test.mjs"
+        ]
+      },
+      "naming": {
+        "files": []
+      }
+    }
   }
 }

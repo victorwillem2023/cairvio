@@ -13,6 +13,7 @@ import { rewriteJson } from '../payload/workflow/tools/lib/jsonlayout.mjs';
 import { QUALITY, SAFETY } from '../payload/workflow/tools/lib/levels.mjs';
 import { bindProject, sayWith } from '../payload/workflow/tools/lib/standalone.mjs';
 import { mergeModuleRuntimeConfig } from './modules.mjs';
+import { ENGINE_NAMES, engineTitle } from './engines.mjs';
 import { readProject } from './project.mjs';
 import { renderSkillText } from './skills.mjs';
 import { PROJECT_DIRECT_VALUE_KEYS, PROJECT_OBJECT_KEYS, PROJECT_VALUE_KEYS } from './project-settings.mjs';
@@ -265,6 +266,7 @@ export function bind(context, project, { noRecordPass = false } = {}) {
     agents: project.agents ?? [],
     profile: project.profile,
     language: project.language,
+    engine: engineTitle(project.language),
     langSupportsPicking,
     testPickingReason,
     cliBin: join(context.runtimeRoot, 'bin/cairvio.mjs'),
@@ -304,7 +306,8 @@ function missingCommands(context, project) {
   }
   if (!project.commands?.typecheck) {
     const js = project.language === 'typescript' ? readJsProject(context.projectRoot) : null;
-    const types = js ? typesIn(js) : project.language;
+    // whether a game's code compiles, only its engine can say
+    const types = js ? typesIn(js) : ENGINE_NAMES.includes(project.language) ? null : project.language;
     if (types) out.push(`This project has types (${types}), and Cairvio can't tell which command checks all of them. Fill it in: cairvio config set project.commands.typecheck "${(js && typecheckCommand(js)) ?? (js?.scripts?.typecheck ? 'npm run typecheck' : '<the command>')}"`);
   }
   return out;

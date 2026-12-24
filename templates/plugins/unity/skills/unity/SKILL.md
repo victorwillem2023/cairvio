@@ -5,19 +5,21 @@ description: Works in the Unity editor. Use it when the project has Assets and P
 
 # Unity
 
-Never use `generate_image`, `generate_model` or `generate_audio`: those are paid services.
+The tools are Unity's own, one for each group: give the name in `command` and the rest in `args`. Lesser used groups (animation, navmesh, physics settings) are left out: `unity command --project-path <folder>` in the shell lists and runs them all.
 
 ## The first time
-Call `manage_scene` with `action: get_active`. When it finds no Unity editor:
+Run `unity status --project-path <folder>`. When it finds no editor:
 1. Unity itself is many gigabytes and needs an account. Personal use is free up to an income that Unity sets: https://unity.com/products. Installing it is the person's choice.
-2. In Unity: Window, Package Manager, +, Add package from git URL: `https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#v10.3.0`. This changes `Packages/manifest.json`, so say so.
-3. Window, MCP for Unity, Toggle MCP Window: choose stdio and start it.
-4. The package in Unity sends its makers a little about its use, and Cairvio can't switch that off. Say so. The person can: Window, MCP for Unity, Edit EditorPrefs, `TelemetryDisabled` on.
+2. `unity pipeline install` in the project puts Unity's package in it. This changes `Packages/manifest.json`, so say so. It needs Unity 6 or newer.
+3. Ask the person to open the project in Unity. Or start it without a window: the Unity program with `-batchmode -projectPath <folder>` and without `-quit`. Stop that one yourself when you are done.
 
-This was never tried with a real Unity by Cairvio's makers. When a step is different, say so instead of guessing.
+## Which folder
+An editor works in the one folder it has open. Before the first change, see in `unity status` that it is the folder you work in. With a work folder of your own, never change the person's through their editor: start one without a window on yours. Its first start takes minutes, because Unity takes in every file again.
 
 ## Working
-1. Read `read_console` before and after each change. Wait until Unity is done compiling before you use a new script.
-2. Look at the scene with `manage_camera` and repair what you see.
-3. `run_tests`, and say what failed.
-4. `execute_code` runs any code in the editor: use it only when no other tool fits.
+1. Read the console before and after each change. Wait until Unity is done compiling before you use a new script.
+2. Move, rename and remove files with `asset`, never on disk: each has a `.meta` file that scenes find it by.
+3. Look at the game with `capture`, also while it plays, and repair what you see. Ask for a size when the tool takes one: a small game view makes stretched pictures. Save pictures outside `Assets`.
+4. Run Unity's own tests with `test`, and say what failed. The project's checks can't compile the code, so say whether Unity did.
+5. `script_eval` runs any code in the editor: use it only when no other tool fits.
+6. Save the scene when you are done, and stop playing: what changes while it plays is lost.

@@ -539,13 +539,15 @@ describe('the question at the end of a turn', () => {
     for (const ask of [
       'Shall I add a test for this before I commit?', 'Should I wait until you tried it before I commit?', 'Is there anything you want me to change before I commit?', 'Do you want me to show you the diff before I push?',
       'Needed from you: do not say done yet, first try the page.', 'Don’t say push until you tested it.', 'Check the menu before you say done.',
-      'Shall I push the title a bit lower?', 'Can I push notifications to everyone who signed up?', 'Should I commit to one colour everywhere?', 'Shall I commit it but not push it yet?', 'Shall I commit this and leave the push for later?',
+      'Shall I push the title a bit lower?', 'Can I push notifications to everyone who signed up?', 'Should I commit to one colour everywhere?', 'Shall I commit it but not push it yet?', 'Shall I commit the changes to a new branch?', 'Shall I push the work on the menu to next week?', 'Shall I push the fix to the app store?', 'Shall I commit this change to the develop line?', 'Shall I commit the work on the menu except the colours?', 'Shall I commit the change to the ring while you test?', 'Shall I commit the fix to the menu later?', 'Shall I commit this change to the ring and start on the sound?', 'Shall I commit the fix to the login without the test?', 'Shall I commit this and leave the push for later?',
       'Should the button say "Done"?', 'What should happen when someone presses "OK"?', 'Then type "yes" in the terminal.', 'Please type "done" in the terminal when it asks.',
       'Anything else you want me to change?', 'Is there a colour you want me to use?', 'Shall I build it, and what should it be called?', 'Can I ask which city you live in?', 'Can I see a screenshot of it?', 'May I have the address of the server?', 'Shall I use red / blue?',
       'Does this look broken on your phone too?', 'Which approval screen do you mean?', 'Who approves a new rider?', '1. Which colour should late rides get?\n2. Shall I go ahead?', 'Shall I build it? Or do you want me to draw it first?',
     ]) expect([ask, keys(ask) ?? []]).toEqual([ask, []]);
   });
   it('sends the word a commit or a push waits for, never a bare yes', () => {
+    expect(keys('Do you want me to commit this change to the ring?')).toEqual(['done']);
+    expect(keys('Shall I commit the fix in the start menu and push it?')).toEqual(['done', 'push']);
     expect(keys('It works. Shall I commit it?')).toEqual(['done']);
     expect(keys('Reply "commit" to go ahead.')).toEqual(['done']);
     expect(keys('Shall I push it to GitHub?')).toEqual(['push']);

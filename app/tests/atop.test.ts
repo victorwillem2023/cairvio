@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { carryOut, firstLevel, heldBy, Line, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, stillOpen, sweepLines, switched, takeOut, readyIn, type Planner } from '../src/engine/atop';
+import { carryOut, firstLevel, heldBy, isOf, Line, markOpen, nameOf, picturesIn, putIn, putReady, READY_FILE, runsAtOnce, stillOpen, sweepLines, switched, takeOut, readyIn, type Planner } from '../src/engine/atop';
 
 const FROM = join(__dirname, '../../templates/bars/godot'), OURS = 'res://addons/cairvio_bar/plugin.cfg';
 const PLAIN = 'config_version=5\n\n[application]\n\nconfig/name="Moon \\"Hopper\\""\nrun/main_scene="res://level.tscn"\n';
@@ -57,7 +57,7 @@ test('add-ons of the game itself are left alone', async () => {
 test('what runs by itself when Godot opens a game is found, and asked about again once it changes', async () => {
   writeFileSync(join(root, 'player.gd'), 'extends Node\n# no tool here\n');
   await putIn(root, FROM);
-  expect(runsAtOnce(root)).toEqual({ files: [], print: '' });
+  expect(runsAtOnce(root)).toEqual({ files: [], print: '', outside: false, each: {} });
   const level = join(root, 'level.tscn'), bad = '[sub_resource type="GDScript" id="1"]\nscript/source = "@tool\nextends Node\nfunc _init(): OS.execute()"\n';
   writeFileSync(level, bad);
   const first = runsAtOnce(root);
@@ -84,7 +84,7 @@ test('a script can’t hide from that question', () => {
   put('g.tscn', '[node name="Tool" type="Node"]'); put('fine.res', packed('RSRC a picture')); put('h.gd', '# a tool\nextends Node'); put('.godot/extension_list.cfg', 'res://a.gdextension\n');
   expect(runsAtOnce(root).files).toEqual([...Object.keys(bad).filter((f) => !f.startsWith('addons/')), '.godot/extension_list.cfg'].sort());
   // what is outside the game isn't looked at, so a yes to it counts once
-  expect(runsAtOnce(root).print).not.toBe(runsAtOnce(root).print);
+  expect(runsAtOnce(root).outside).toBe(true);
 });
 
 test('a yes to what runs doesn’t count for another program or script behind it', () => {
@@ -126,6 +126,19 @@ test('a bar that stayed behind goes when Cairvio starts, unless its Godot is sti
   expect(readFileSync(join(root, 'project.godot'), 'utf8')).toBe(PLAIN);
 });
 
+test('the folder of a game that is open is marked where git keeps its things, also in a folder beside the project', () => {
+  const kept = join(root, '../kept'); mkdirSync(kept); mkdirSync(join(root, 'game')); writeFileSync(join(root, '.git'), `gitdir: ${kept}\n`);
+  markOpen(join(root, 'game'), 7, '/n/now.json');
+  expect(JSON.parse(readFileSync(join(kept, 'cairvio-godot.json'), 'utf8'))).toEqual({ pid: 7, now: '/n/now.json' });
+  markOpen(join(root, 'game'), 0, null);
+  expect(existsSync(join(kept, 'cairvio-godot.json'))).toBe(false);
+});
+
+test('a game counts for the project it is in and its folders beside it, and for no other one', () => {
+  const at = join(root, '.git/worktrees/a'), side = join(root, '../side'); mkdirSync(at, { recursive: true }); writeFileSync(join(at, 'gitdir'), `${join(side, '.git')}\n`);
+  expect([root, join(root, 'game'), join(side, 'game'), `${root}-two`].map((r) => isOf(root, r))).toEqual([true, true, true, false]);
+});
+
 test('the first time Godot opens the level the game starts in', () => {
   expect(nameOf(root)).toBe('Moon "Hopper"');
   expect(firstLevel(root)).toBe('res://level.tscn');
@@ -140,7 +153,10 @@ test('the line gives each question its own answer', async () => {
   const line = new Line(root);
   expect(line.open).toBe(false);
   writeFileSync(join(root, 'now.json'), JSON.stringify({ pid: process.pid }));
-  expect([line.read(), line.read(), line.open]).toEqual([true, false, true]);
+  expect([line.read(), line.read(), line.open, line.quiet]).toEqual([true, false, true, false]);
+  // the same words again are only a sign of life
+  utimesSync(join(root, 'now.json'), new Date(), new Date(Date.now() - 5000));
+  expect([line.read(), line.quiet]).toEqual([false, true]);
   await expect(line.ask('look', {}, 60)).rejects.toThrow('doesn’t answer');
 });
 

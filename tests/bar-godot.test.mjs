@@ -1,6 +1,6 @@
 // The add-on of "Open in Godot" (templates/bars/godot) in a real Godot editor, without a window. Skipped where there is no Godot.
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -58,6 +58,15 @@ test('removing and taking back gives every part its own place again, also in a s
   assert.ok(was.some((p) => p.path === 'Enemy/Name'));
   assert.deepEqual(await ask('save'), { done: 1 });
   assert.match(saved(), /name="Name".*parent="Enemy"/);
+});
+
+test('it gives a sign of life each second, and tells what Godot saved itself', { skip: !here }, async () => {
+  const at = join(box, 'now.json'), was = statSync(at).mtimeMs;
+  await wait(1600);
+  assert.ok(statSync(at).mtimeMs > was);
+  await change({ do: 'set', node: 'C', set: { position: [6, 6] } }); await ask('save'); await wait(300);
+  const { saved: when } = JSON.parse(readFileSync(at, 'utf8'));
+  assert.ok(Math.abs(when['res://level.tscn'] * 1000 - statSync(join(root, 'game', 'level.tscn')).mtimeMs) < 2500, JSON.stringify(when));
 });
 
 test('a copy of a scene in the level keeps what the person hung in it, also once it is saved', { skip: !here }, async () => {

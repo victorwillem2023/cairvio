@@ -257,6 +257,8 @@ export class Session {
   private get helped() { return [...this.behind.values()].filter((b) => b.helper); }
   /** How often they said no to a tool in this talk. */
   private nos = 0;
+  /** How often it was closed: what was still reading then starts nothing anymore. */
+  private closes = 0;
   /** What is being asked for now, with what the person answers to it. */
   private asking = new Map<string, Promise<string | null>>();
   /** What it was before the open question, and is again after the answer. A helper can ask when the work is handed over already. */
@@ -556,6 +558,7 @@ export class Session {
 
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
   close() {
+    this.closes += 1;
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
     const lost = this.under === 'working' || this.left ? [] : this.pending.flatMap((p) => (p.question.kind === 'tool' ? [p.question.ask.name] : []));
@@ -1732,7 +1735,8 @@ export class Session {
   /** The same mistake three times in a row: it stops by itself, because more tries only cost time and plan. */
   private enough() {
     const what = stuckOn(this.t);
-    if (!what || this.failure || !this.run) return;
+    // it stopped already, and this is a helper that goes on
+    if (!what || this.failure || this.trouble || !this.run) return;
     this.failure = { kind: 'stuck', what };
     void this.run.query?.interrupt().catch(() => undefined);
   }
@@ -1978,7 +1982,9 @@ export class Session {
 
   /** Reads the earlier conversation back before it goes on: once new steps are in, it can't be put above them anymore. */
   private async wakeUp() {
+    const { closes } = this;
     await this.load();
+    if (this.closes !== closes) return;
     // the question of a helper stays open meanwhile, and one about a step goes first (afterPending)
     if (this.info.state === 'waiting' || (this.under === 'waiting' && this.pending.length && this.pending.every((p) => p.tool === ASK_TOOL))) this.again(true);
   }

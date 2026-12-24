@@ -491,10 +491,12 @@ function known(path: string): string {
   return path;
 }
 
-function openTerminal(id: string) {
+async function openTerminal(id: string) {
   const s = sessionOf(id);
   const agent = s.info.agentId;
   if (!agent || !/^[\w-]+$/.test(agent)) return;
+  // the person goes on with it there, so it doesn't start by itself here as well
+  if (s.info.wakeAt) await s.stop();
   s.close();
   const by = s.info.agent ?? 'claude';
   terminalWith(s.cwd, isNewer(by) ? others.resume(by, agent) : by === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);

@@ -320,6 +320,38 @@ describe('asking in the middle of the work', () => {
     expect([s['glance'](), looked, s['stirred']]).toEqual([false, 0, true]);
     s.close();
   });
+  it('stops once at the same mistake, and leaves the question of a helper that goes on', async () => {
+    const { s, ask } = await talk();
+    let stops = 0;
+    s['run']!.query!.interrupt = async () => { stops += 1; };
+    const take = (m: object) => s['take'](m as never);
+    const step = (id: string, parent: string | null, bad: boolean) => {
+      take({ type: 'assistant', uuid: `c${id}`, parent_tool_use_id: parent, message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'npm test' } }] } });
+      take({ type: 'user', uuid: `r${id}`, parent_tool_use_id: parent, message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: bad, content: bad ? 'no map' : 'ok' }] } });
+    };
+    for (const id of ['1', '2', '3']) step(id, null, true);
+    take({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['x'] });
+    let heard = '';
+    ask({ why: 'I miss it.', use: 'recipe-check' }).then((x) => { heard = x; }, (e) => { heard = String(e); });
+    await expect.poll(() => s.view().question?.kind).toBe('tool');
+    take({ type: 'user', uuid: 'rh', parent_tool_use_id: 'p', message: { content: [{ type: 'tool_result', tool_use_id: 'h', content: 'ok' }] } });
+    take({ type: 'result', subtype: 'success', is_error: false });
+    expect([stops, heard, s.view().question?.kind, s['trouble']?.kind]).toEqual([1, '', 'tool', 'stuck']);
+    expect(s['t'].items.filter((i) => i.kind === 'trouble')).toHaveLength(1);
+    s.close();
+  });
+
+  it('starts nothing when it was closed while it read the talk back', async () => {
+    let read!: (lines: never[]) => void, starts = 0;
+    const tools = { history: () => new Promise<never[]>((r) => { read = r; }), query: () => { starts += 1; throw Error('no'); }, signIn: async () => true, changed: () => {} } as unknown as Tools;
+    const s = new Session({ id: 's', project: '/p', title: 'T', state: 'waiting', wakeAt: Date.now() + 60_000, agentId: 'a', stages: [], updated: 0 }, tools);
+    const waking = s['wakeUp']();
+    s.close();
+    read([]);
+    await waking;
+    expect([starts, s.info.state]).toEqual([0, 'waiting']);
+  });
+
   it('goes on when its time passed in the middle of a question that went away with the turn', async () => {
     const { s, options, sent, over } = await talk();
     over('The map is there.');

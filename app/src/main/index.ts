@@ -64,6 +64,8 @@ import { handleTurns } from './turns';
 import { practiceTurns } from '../engine/practice-turns';
 import { handleWaiting } from './waiting';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
+import { Leftover } from '../engine/leftover';
+import { calmStarts } from '../engine/unstarted';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { FIX_SMALL, second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
@@ -191,6 +193,7 @@ import type { Play } from '../shared/played';
 const here = dirname(fileURLToPath(import.meta.url));
 const demo = process.argv.includes('--demo');
 // a new folder each time: Windows gives an old process number out again, and an old practice project would come back with it
+calmStarts();
 if (!demo) app.setPath('userData', join(app.getPath('appData'), 'cairvio-app')); // the same place for the exe and for Cairvio.cmd
 if (demo) app.setPath('userData', process.env.CAIRVIO_PRACTICE || mkdtempSync(join(app.getPath('temp'), 'cairvio-practice-')));
 
@@ -1440,7 +1443,9 @@ handle('begin', (what: Begin, scans: string[]) => {
   justBegun = { what: same, at: Date.now(), id };
   return id;
 });
-const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
+/** What a Cairvio that was cut off left running. */
+const leftover = new Leftover(join(app.getPath('userData'), 'running.json'));
+const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url), leftover);
 /** The Cairvio from before the last one that was made here. */
 const EARLIER = join(app.getPath('userData'), 'earlier');
 const beside = handleBeside(handle, {
@@ -2200,8 +2205,9 @@ else void (demo ? Promise.resolve(true) : alone()).then((mine) => (mine ? run() 
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { gate?.shut(); stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); shop.stopAll(); stopRuns(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); shop.stopAll(); for (const s of open.values()) s.close(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } app.quit(); });
+  void leftover.clear();
   return app.whenReady().then(() => {
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
     void sweep();

@@ -80,7 +80,9 @@ export function App() {
     let here = true;
     const off = cairvio.onView((v) => { if (here && v.id === openId) setView(v); });
     const offText = cairvio.onLiveText(({ id, live }) => { if (here && id === openId) setView((v) => (v?.id === id ? { ...v, live } : v)); });
-    void cairvio.open(openId).then((v) => { if (here) setView((now) => now ?? v); });
+    // one that couldn't be opened just now is asked for again: pressing it once more changes nothing, so the page would stay empty
+    const get = (after = 500) => { cairvio.open(openId).then((v) => { if (here) setView((now) => now ?? v); }, () => { if (here) setTimeout(() => { if (here) get(Math.min(after * 2, 10_000)); }, after); }); };
+    get();
     return () => { here = false; off(); offText(); void cairvio.left(openId); };
   }, [openId]);
 

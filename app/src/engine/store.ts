@@ -6,7 +6,7 @@ import { buttonSaid } from '../shared/plain';
 import type { Agent, Backup, Model, PageCheck, Plans, Project, SessionInfo } from '../shared/types';
 import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
-import { readKept, saveFile } from './save';
+import { held, readKept, saveFile } from './save';
 
 interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
@@ -116,9 +116,18 @@ export class Store {
   lookNow(project: string, part: string) { delete this.data.aside[`${project}\n${part}`]; this.save(); }
   setAside(project: string, part: string, { kind, weight }: Aside) { this.data.aside[`${project}\n${part}`] = { kind, weight, at: Date.now() }; this.save(); }
 
+  private later: ReturnType<typeof setTimeout> | undefined;
+  /** What the person did stands here already. So a file that another program holds is written once it is free, and what they pressed goes on. */
   save() {
-    saveFile(this.file, JSON.stringify(this.data, null, 2));
+    clearTimeout(this.later);
+    this.later = undefined;
+    try { saveFile(this.file, JSON.stringify(this.data, null, 2)); } catch (e) {
+      if (!held(e)) throw e;
+      this.later = setTimeout(() => { try { this.save(); } catch { /* the next change says it */ } }, 1000);
+    }
   }
+  /** Before the program ends: what still waited to be written. */
+  saveNow() { if (this.later) try { this.save(); } catch { /* it closes all the same */ } finally { clearTimeout(this.later); } }
 }
 
 /** A session from before this was kept, that was called by the command it began with. Only the box for a lesson did that for the person: every other one they typed. */

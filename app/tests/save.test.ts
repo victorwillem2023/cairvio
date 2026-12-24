@@ -47,3 +47,25 @@ it('never takes a list that is held for an empty one, and sets a damaged one asi
   expect(new Store(file).projects).toEqual([]);
   expect(readFileSync(`${file}.unreadable`, 'utf8')).toBe('{ half');
 });
+
+it('goes on when the list stays held, and writes it once it is free or when the program closes', () => {
+  vi.useFakeTimers();
+  try {
+    const file = place(), store = new Store(file), kept = () => (JSON.parse(readFileSync(file, 'utf8')) as { newIn: string }).newIn;
+    store.newIn = 'one';
+    held.times = 12;
+    expect(() => { store.newIn = 'two'; }).not.toThrow();
+    expect(kept()).toBe('one');
+    vi.advanceTimersByTime(1000);
+    expect(kept()).toBe('one');
+    vi.advanceTimersByTime(1000);
+    expect(kept()).toBe('two');
+    held.times = 5;
+    store.newIn = 'three';
+    store.saveNow();
+    expect([kept(), vi.getTimerCount()]).toEqual(['three', 0]);
+    // a full disk isn't over in a moment, so that is still said
+    held.times = 1; held.code = 'ENOSPC';
+    expect(() => { store.newIn = 'four'; }).toThrow('held');
+  } finally { vi.useRealTimers(); }
+});

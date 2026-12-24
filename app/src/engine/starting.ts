@@ -20,6 +20,7 @@ import { git, treeOf } from './changes';
 import { putStopPoints } from './computer';
 import type { OneShot } from './reader';
 import { moveHeld, readKept, saveFile } from './save';
+import { TOO_LONG } from './unstarted';
 
 /** Thinks along at the start of a project: what it could do first, and which cards come first. It reads and writes nothing. */
 export interface Thinker {
@@ -213,6 +214,7 @@ export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s
 /** Why git didn't take a commit, for the person. */
 export function refused(e: unknown): Error {
   const why = lastLine(e);
+  if ((e as NodeJS.ErrnoException).code === 'ENAMETOOLONG') return Error(TOO_LONG);
   return Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
 }
 export async function commit(project: string, files: string[], says: string) {

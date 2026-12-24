@@ -48,6 +48,7 @@ export function cantStart(e: unknown): void {
   const why = e instanceof Error ? e.stack ?? e.message : String(e);
   let at = join(app.getPath('userData'), 'didnt-start.txt');
   try { writeFileSync(at, why); } catch { at = ''; }
-  dialog.showErrorBox('Cairvio can’t start', `${why.split('\n')[0]}${at ? `\n\nThe whole message is in ${at}` : ''}`);
+  const busy = /^(?:EBUSY|EPERM|EACCES)$/.test((e as NodeJS.ErrnoException | null)?.code ?? '');
+  dialog.showErrorBox('Cairvio can’t start', `${busy ? 'Another program, such as a virus scanner, holds a file that Cairvio needs. Wait a moment, then open Cairvio again.\n\n' : ''}${why.split('\n')[0]}${at ? `\n\nThe whole message is in ${at}` : ''}`);
   app.exit(1);
 }

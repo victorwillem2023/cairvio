@@ -5,7 +5,7 @@ const TRIES = 5;
 /** On Windows another program, such as a virus scanner, can hold a file for a moment. */
 const HELD = /^(?:EPERM|EACCES|EBUSY)$/;
 
-const held = (e: unknown) => HELD.test((e as NodeJS.ErrnoException).code ?? '');
+export const held = (e: unknown) => HELD.test((e as NodeJS.ErrnoException).code ?? '');
 const wait = (tries: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, tries * 20);
 /** Gives a file or folder another name, and tries again when it is held for a moment. */
 export function moveHeld(from: string, to: string): void {

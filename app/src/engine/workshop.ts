@@ -7,6 +7,7 @@ import { NO_COMMIT } from '../shared/first';
 import { git, mainOf } from './changes';
 import { unborn } from './first';
 import { answers, localAddress } from './live';
+import type { Leftover } from './leftover';
 import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
 
@@ -108,12 +109,13 @@ const END = 'It ended by itself.';
 /** The apps that run beside a talk. They belong to this program and end with it. */
 export class Workshop {
   private readonly all = new Map<string, Running>();
-  constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined) {}
+  constructor(private readonly env: () => NodeJS.ProcessEnv, private readonly patience = 120_000, /** One of them ended, whoever ended it. */ private readonly ended: (url: string) => void = () => undefined, private readonly left?: Leftover) {}
 
   url(id: string): string | null { const r = this.all.get(id); return r && !r.over ? r.url : null; }
   /** The first of these addresses where the app of this folder answers. `handed`: the one that may also be opened when nobody can tell whose it is (`sure` is false then). `other` and `unknown`: what answered elsewhere. */
   async find(id: string, folder: string, at: (string | null | undefined)[], { inside = false, handed = [] }: { inside?: boolean; handed?: (string | null | undefined)[] } = {}): Promise<{ url: string | null; sure: boolean; other: boolean; unknown: boolean }> {
     let other = false, unknown = false;
+    await this.left?.gone;
     for (const url of new Set(at)) {
       if (!url || !(await answers(url))) continue;
       const is = await this.holds(id, url, folder) ? 'mine' : await whose(url, folder, { inside });
@@ -140,6 +142,7 @@ export class Workshop {
   }
 
   private async run(id: string, folder: string, { command, port: always }: Way, apart: boolean): Promise<{ url: string } | { why: string }> {
+    await this.left?.gone;
     const inFile = /^PORT=(\d+)\s*$/m.exec(existsSync(join(folder, '.env')) ? readFileSync(join(folder, '.env'), 'utf8') : '')?.[1];
     // two presses at once: the second one waits for the first
     const own = apart ? 0 : inFile && existsSync(join(folder, '.cairvio')) ? Number(inFile) : this.all.get(id)?.sure ? 0 : always ?? 0;
@@ -158,17 +161,18 @@ export class Workshop {
     // On Windows a program and the one that watches it can't share an open line in: the watcher waits on it for a key, and the app stands still
     // at its first look at it (tsx watch with Vite). Only Cairvio's own copy needs the line, to hear that this program is gone.
     const deaf = process.platform === 'win32' && !isCairvio(folder);
-    const child = spawn(command, {
+    const from = Date.now(), child = spawn(command, {
       cwd: folder, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: [deaf ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       env: { ...this.env(), PORT: String(port), CAIRVIO_BESIDE: '1', BROWSER: 'none', NO_COLOR: '1' },
     });
+    const ended = this.left?.add(child.pid, from);
     const r: Running = { child, since: Date.now(), port, said: '', url: null, over: false, apart, sure: port !== own, starting: Promise.resolve({ why: END }) };
     const hear = (d: Buffer) => { r.said = (r.said + d.toString('utf8')).slice(-20_000); };
     child.stdout!.on('data', hear);
     child.stderr!.on('data', hear);
     child.stdin?.on('error', () => undefined);
     child.on('error', (e) => { r.said += e.message; r.over = true; });
-    child.on('exit', () => { r.over = true; if (r.url) this.ended(r.url); });
+    child.on('exit', () => { ended?.(); r.over = true; if (r.url) this.ended(r.url); });
     this.all.set(id, r);
     /** When an address that wasn't its own is looked at again. */
     const later = new Map<string, { at: number; wait: number }>();

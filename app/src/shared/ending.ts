@@ -1,4 +1,4 @@
-import { canAsk, type FlowAct } from './flow';
+import { canAsk, isProven, type FlowAct } from './flow';
 import type { Effect, Question, Reviewer, SessionView } from './types';
 
 /** What a number that went up means for the person, in everyday words. */
@@ -25,6 +25,22 @@ export function endingOf(view: SessionView): { effects: Effect[]; other?: Review
   // a look that is on its way already needs no button
   const other = verdict?.lines.some((l) => (l.id === 'review' || l.id === 'second') && l.tone === 'busy') ? undefined : view.other;
   return effects.length || other ? { effects, ...(other ? { other } : {}) } : null;
+}
+
+/** How much of what the person asked for is shown to work. Null without promises to hold it against, and while the agent works. */
+export function askedOf({ promised, state }: Pick<SessionView, 'promised' | 'state'>): { done: number; of: number } | null {
+  const mine = promised?.rows.filter((r) => !r.extra) ?? [];
+  return mine.length && state !== 'working' ? { done: mine.filter(isProven).length, of: mine.length } : null;
+}
+
+/** What waits behind the quiet line, in a few words each. */
+export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy'>, calm: Pick<Effect, 'result'>[]): string[] {
+  const n = decided?.length ?? 0, scripts = handy?.list.length ?? 0;
+  return [
+    ...(calm.length ? [calm.some((e) => e.result === 'simpler') ? 'Your code got simpler' : 'Your code stayed as simple as it was'] : []),
+    ...(n ? [`${n} small ${n === 1 ? 'choice' : 'choices'} made for you`] : []),
+    ...(scripts ? [`${scripts} ${scripts === 1 ? 'script' : 'scripts'} you can save`] : handy?.kept ? ['About your saved scripts'] : []),
+  ];
 }
 
 /** Has the agent make the code simpler before the person decides. Names come from the project, so they stand between quotes. */

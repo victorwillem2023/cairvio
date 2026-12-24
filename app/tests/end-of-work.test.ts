@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { endingOf, gotWorse, meaning, simplerOf } from '../src/shared/ending';
+import { askedOf, endingOf, gotWorse, meaning, quietOf, simplerOf } from '../src/shared/ending';
 import type { Effect, SessionView } from '../src/shared/types';
 
 const effect = (code: string, more: Partial<Effect> = {}): Effect => ({ topic: 'walk', code, result: 'tangled', moved: [{ what: 'Very long functions', before: 0, after: 1, where: ['Stage'] }], links: [], parts: ['Web'], usedBy: [], ...more });
@@ -32,4 +32,18 @@ it('explains what got worse, and asks the agent to solve only that', () => {
   expect(JSON.stringify(act)).not.toMatch(/Copied|\bdone\b|\bcommit\b|\byes\b/i);
   expect(simplerOf(view(), effect('new', { result: 'same', moved: [] }))).toBeNull();
   expect(simplerOf(view({ state: 'working' }), mixed)).toBeNull();
+});
+
+it('says in one line what waits behind it', () => {
+  const some = { decided: [{}, {}], handy: { list: [{}] } } as unknown as SessionView;
+  expect(quietOf(some, [{ result: 'simpler' }])).toEqual(['Your code got simpler', '2 small choices made for you', '1 script you can save']);
+  expect(quietOf({}, [{ result: 'same' }])).toEqual(['Your code stayed as simple as it was']);
+  expect(quietOf({}, [])).toEqual([]);
+});
+
+it('counts what was asked for, without what was found beside it', () => {
+  const rows = [{ id: 'p1', stage: 'proven' }, { id: 'p2', stage: 'settled' }, { id: 'p3', stage: 'look' }, { id: 'x1', stage: 'proven', extra: true }];
+  expect(askedOf(view({ promised: { rows, open: false } }))).toEqual({ done: 2, of: 3 });
+  expect(askedOf(view({ promised: { rows, open: false }, state: 'working' }))).toBeNull();
+  expect(askedOf(view())).toBeNull();
 });

@@ -209,7 +209,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Healthy code is asked about where you decide anyway.** Before you say yes to a plan, you hear when it lands in a spot that
   Cairvio warns about. After the work, the timeline shows whether the change made the code simpler or more tangled, measured from
   git with Cairvio's own rules on both sides of the change. That stands at the end too (`src/shared/ending.ts`), only about the code as it is now:
-  a warning with what it means when something got worse, one quiet line when not, and nothing while the agent works. After the commit it is a folded line in the talk. "What's next" recommends one design review at a time, only on numbers
+  a warning with what it means when something got worse, one quiet line when not, and nothing while the agent works. After the commit it is a folded line in the talk.
+- **The end is one box** (`Ending.tsx`): what you asked for, code that got worse, and who can check it, a line each. All else waits behind "Good to know", so something new for the end goes in there. What happened before stays in the talk as thin lines you can open. "What's next" recommends one design review at a time, only on numbers
   from `cairvio health`, `arch` and `drift`. What you set aside stays quiet until it is clearly worse; only a change
   to the map of your app that waits for your answer comes back after a day. That change stays yours: the window only opens a terminal for it.
 - **The architecture page is measured, not drawn.** `wholeOf` in `src/engine/shape.ts` reads the parts and what uses what from git on

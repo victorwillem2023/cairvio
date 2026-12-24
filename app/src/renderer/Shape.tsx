@@ -56,8 +56,8 @@ const SAYS = {
 } as const;
 
 /**
- * What the change did to the shape of the code, measured before and after it. When something got worse it says what that means and what can be
- * done; otherwise it is one quiet line. `onSimpler`: has the agent solve it first. `tidied`: that was tried once by itself. `past`: it is
+ * What the change did to the shape of the code, measured before and after it. When something got worse one line says what that means and what
+ * can be done, with the rest behind a press; otherwise it is one quiet line. `onSimpler`: has the agent solve it first. `tidied`: that was tried once by itself. `past`: it is
  * committed, so nothing is asked.
  */
 export function EffectCard({ effect, onSimpler, tidied = false, past = false }: { effect: Effect; onSimpler?: (() => void) | undefined; tidied?: boolean; past?: boolean }) {
@@ -80,7 +80,6 @@ export function EffectCard({ effect, onSimpler, tidied = false, past = false }: 
     {links.length > 0 && <ul className="moves">{links.slice(0, 6).map((l) => <li key={`${l.from} ${l.to}`}><span>New link</span>{l.from}<Icon name="right" size={14} />{l.to}</li>)}{links.length > 6 && <li className="dim">and {links.length - 6} more new links</li>}</ul>}
     {(usedBy.length > 0 || fresh.length > 0) && <div className="weave"><Web left={usedBy} middle={parts} right={fresh} labels={['Uses what changed', 'What changed', 'New link']} /></div>}
   </>;
-  const drawn = links.length > 0 || usedBy.length > 0 || fresh.length > 0;
   if (!warns) return (
     <li className="report">
       <button className="head" aria-expanded={all} onClick={() => setAll(!all)}><span className="name">How your code hangs together</span><span className={`${past ? 'dim' : tone} mark`}><Icon name={icon} size={14} />{says}</span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
@@ -89,16 +88,16 @@ export function EffectCard({ effect, onSimpler, tidied = false, past = false }: 
   );
   return (
     <li className="report open harder">
-      <div className="head"><span className="amber"><Icon name="alert" /></span><span className="name">{down.length ? 'Part of your code got harder to follow' : 'Your code got harder to follow'}</span></div>
-      <p className="soft">This is about the code behind your app, not about whether the app works. The next change here can take longer and go wrong sooner.{tidied && ' The agent was already asked once to tidy this work up.'}</p>
-      {numbers(up, true)}
-      {down.length > 0 && <><p className="soft">This got simpler:</p>{numbers(down, false)}</>}
-      <div className="under">
-        {onSimpler && <button className="button" onClick={onSimpler}>Make it simpler first</button>}
-        {drawn && <button className="button quiet" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Hide what it touches' : 'Show what it touches'}</button>}
-        {onSimpler && <span className="soft">Or leave it like this. It doesn’t stop you.</span>}
+      <div className="worse">
+        <button className="fold" aria-expanded={all} onClick={() => setAll(!all)}><span className="amber"><Icon name="alert" /></span><span className="name">{down.length ? 'Part of your code got harder to follow' : 'Your code got harder to follow'}<small>The next change here can take longer and go wrong sooner.</small></span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
+        {onSimpler && <button className="button small" onClick={onSimpler}>Make it simpler first</button>}
       </div>
-      {all && picture}
+      {all && <>
+        <p className="soft">This is about the code behind your app, not about whether the app works. You can leave it like this.{tidied && ' The agent was already asked once to tidy this work up.'}</p>
+        {numbers(up, true)}
+        {down.length > 0 && <><p className="soft">This got simpler:</p>{numbers(down, false)}</>}
+        {picture}
+      </>}
     </li>
   );
 }

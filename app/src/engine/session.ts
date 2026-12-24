@@ -405,7 +405,7 @@ export class Session {
   }
   /** Committing goes before a review when the person wants that, and they know it then. */
   private unreviewed(q: Question): Question {
-    return q.kind === 'reply' && q.title === UNKEPT && this.outdated && !this.reviewedAgain && this.info.second?.key !== this.lookedKey() ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    return q.kind === 'reply' && q.title === UNKEPT && this.outdated && !this.reviewedAgain && (this.partial || this.info.second?.key !== this.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
@@ -951,7 +951,7 @@ export class Session {
     this.unsend();
     this.weighing = true;
     // closing the program before that is done means doing it again after opening it
-    if (this.tools.compare && this.delivered && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
+    if (this.tools.compare && !this.info.halted && this.delivered && this.planned && this.closing && !this.compared && !this.t.stages.includes('commit')) this.info.reading = true;
     // what it reaches can take a while, and only the yes has to wait for that
     const weighed = this.weigh();
     void Promise.allSettled([weighed, this.reaches()]).then(() => {
@@ -1025,11 +1025,15 @@ export class Session {
   /** The code changed after its last review. */
   private get outdated() { const review = this.t.items.findLast((it) => it.kind === 'review'), { proven } = this.info; return review?.kind === 'review' && review.rounds.at(-1)?.result !== 'skipped' && (proven?.review ? proven.review !== this.changeKey() : !this.t.reviewed); }
   /** The other agent looks at the newest code by itself: still busy, or done. */
+  /** A piece of this work wasn't looked at, because that look failed. */
+  private get partial() { const { second } = this.info; return Boolean(second?.partial) && second!.key === this.lookedKey(); }
   private get reviewedAgain(): 'busy' | 'done' | null { return this.seenNow ? 'done' : this.combs() ? 'busy' : null; }
   private get verdict(): Verdict | null {
     if ((!this.info.changes?.length && !this.blind.size) || !this.planned || !(this.finished || this.stillOn) || this.info.state === 'working' || this.t.stages.includes('commit') || this.pending.length || this.trouble) return null;
     const last = <K extends Item['kind']>(kind: K) => this.t.items.findLast((it) => it.kind === kind) as Extract<Item, { kind: K }> | undefined;
-    const [checks, review, read, second] = [last('checks'), last('review'), last('intent'), last('second')];
+    const [checks, review, read, seen] = [last('checks'), last('review'), last('intent'), last('second')];
+    // when the rest of a look fails again, what the first half said still stands
+    const second = seen?.state === 'failed' && this.partial ? { ...seen, ...this.info.second!, state: 'read' as const } : seen;
     const compared = this.compared ? this.info.intent : undefined;
     return withRan(verdict({
       ...intentOf(this.reading || (!compared && this.unread) ? 'reading' : read?.state === 'failed' ? 'failed' : compared || !this.tools.compare || this.spiking ? undefined : 'none', compared),
@@ -1120,7 +1124,7 @@ export class Session {
   /** Starts reading what the code does, while the promises are still being looked up. One reading per change, and only for a comparison that will come. */
   private readFacts() {
     const { compare, facts } = this.tools, key = this.changeKey();
-    if (!compare || !facts || !key || this.compared || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.reading || this.facts?.key === key) return;
+    if (!compare || !facts || !key || this.info.halted || this.compared || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.reading || this.facts?.key === key) return;
     // by topic, because the changes can change places
     const all = Promise.all((this.info.changes ?? []).map(async (c) => [c.topic, await facts(this.info.project, c)] as const)).then((list) => new Map(list));
     const mine = this.facts = { key, all };
@@ -1132,7 +1136,7 @@ export class Session {
   private async compare() {
     const { compare } = this.tools;
     const key = this.readKey();
-    if (!compare || !key || !this.planned || !this.delivered || !this.closing || this.t.stages.includes('commit') || this.reading === key || this.info.intent?.key === key) return;
+    if (!compare || !key || this.info.halted || !this.planned || !this.delivered || !this.closing || this.t.stages.includes('commit') || this.reading === key || this.info.intent?.key === key) return;
     this.reading = key;
     this.info.reading = true;
     const { settled } = this;
@@ -1159,7 +1163,8 @@ export class Session {
     if (this.left) return;
     this.info.legs = (this.info.legs ?? []).map((l) => (l.session === session && l.state === 'busy' ? { ...l, state: 'ready' as const, ...(version ? { version } : {}) } : l));
     this.touch();
-    this.takeLegs();
+    // after Stop it waits for new words, and is told behind those
+    if (!this.info.halted) this.takeLegs();
   }
 
   /** The person doesn't want to wait longer for this engine. */
@@ -1181,7 +1186,7 @@ export class Session {
   /** Who can check the change now: work that stands still, isn't committed, and wasn't checked as it is. */
   private get other(): Reviewer | null {
     const key = this.lookedKey();
-    if (!key || this.checking || this.info.state === 'working' || this.t.stages.includes('commit') || this.info.second?.key === key) return null;
+    if (!key || this.checking || this.info.state === 'working' || this.t.stages.includes('commit') || (this.info.second?.key === key && !this.partial)) return null;
     return this.tools.second?.by(this.info.project, this.info.agent ?? 'claude') ?? null;
   }
 
@@ -1227,18 +1232,20 @@ export class Session {
       this.checking = false;
       // the work went on meanwhile, so what it read is not what is there now
       if (key !== this.lookedKey()) { this.t = withSecond(this.t, null, { by, remarks: [] }); this.touch(); return; }
-      const found = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+      const now = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])), was = this.info.second;
+      // the rest of a look that failed halfway comes beside what that one found
+      const found = this.partial && !was!.sent ? joined(was!.remarks, now) : now;
       // with nothing found, one that couldn't finish may not count as "no mistakes"
-      const failed = !found.length && all.some((r) => r.status === 'rejected');
+      const missed = all.some((r) => r.status === 'rejected'), failed = missed && !now.length;
       if (!failed) {
-        this.info.second = { by, key, remarks: found };
+        this.info.second = { by, key, remarks: found, ...(missed ? { partial: true as const } : {}) };
         const seen = work.flatMap((c, i) => { const r = all[i]!; return r.status === 'fulfilled' ? [[c.topic, { tree: c.tree, base: c.base, remarks: joined(topics[c.topic]?.remarks, r.value) }] as const] : []; });
         // one that couldn't finish leaves its piece of work unseen
-        this.info.looked = { code: all.some((r) => r.status === 'rejected') ? '' : code, topics: { ...topics, ...Object.fromEntries(seen) }, repairs: this.info.looked?.repairs ?? 0 };
+        this.info.looked = { code: missed ? '' : code, topics: { ...topics, ...Object.fromEntries(seen) }, repairs: this.info.looked?.repairs ?? 0 };
         const small = joined(this.info.later, found.filter((r) => r.weight === 'advice'));
         if (small.length) this.info.later = small;
       }
-      this.t = withSecond(this.t, failed ? 'failed' : 'read', { by, remarks: found });
+      this.t = withSecond(this.t, failed ? 'failed' : 'read', { by, remarks: found, ...(missed ? { partial: true as const } : {}) });
       this.touch();
     };
     this.touch();
@@ -1359,6 +1366,8 @@ export class Session {
     if (!chosen.length || !this.tools.notes || this.over) return;
     // with a full disk this throws, and then they stay on the list
     this.tell(FIX, `remarks-${this.now()}.json`, chosen, withRemarks);
+    // these come in the place of a repair that was broken off
+    if (this.info.second?.repair) this.info.second = { ...this.info.second, repair: 'cut' };
     this.dropLater(picked);
   }
   laterAt(picked: number[]): Remark[] { return (this.info.later ?? []).filter((_, i) => picked.includes(i)); }
@@ -1374,7 +1383,7 @@ export class Session {
   private async propose() {
     const { tries } = this.tools;
     const key = this.changeKey();
-    if (!tries || !key || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key) return;
+    if (!tries || !key || this.info.halted || !this.t.app.url || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.proposing === key || this.unproposed === key) return;
     // what was left, because it was stopped or the program closed
     if (this.info.tries?.key === key) { if (this.info.tries.tests.some((t) => !t.run)) this.tools.watch?.(this); return; }
     const again = triedAgain(this.info.tries?.tests ?? []);
@@ -1398,7 +1407,7 @@ export class Session {
   private async guard() {
     const { guard } = this.tools;
     const key = this.guardKey(), { intent, changes = [] } = this.info;
-    if (!guard || !key || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.guarding === key || this.info.guards?.key === key) return;
+    if (!guard || !key || this.info.halted || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.guarding === key || this.info.guards?.key === key) return;
     const all = watchedIn(intent!.points);
     if (!all.length) return;
     const work = changes.map((c) => ({ c, list: ofChange(all, c) })).filter((w) => w.list.length);
@@ -1438,7 +1447,7 @@ export class Session {
     const { examples } = this.tools;
     const key = this.replayKey(), changes = this.info.changes ?? [], was = this.info.examples;
     const can = runnable(changes);
-    if (!examples || !key || !can || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.replaying === key || was?.key === key) return;
+    if (!examples || !key || !can || this.info.halted || !this.planned || !this.delivered || !this.closing || this.info.state === 'working' || this.t.stages.includes('commit') || this.replaying === key || was?.key === key) return;
     const plan = `${this.info.promises?.from ?? ''} ${(this.info.swaps ?? []).map((s) => s.to).join(' ')}`;
     if (can !== 'yes') { this.info.examples = { key, plan, list: [], cannot: can }; this.touch(); return; }
     this.replaying = key;
@@ -1478,7 +1487,7 @@ export class Session {
   private async reuse() {
     const { scripts } = this.tools;
     const { topic, ran } = this, { project } = this.info;
-    if (!scripts || !topic || !this.handed || this.info.state === 'working') return;
+    if (!scripts || !topic || !this.handed || this.info.halted || this.info.state === 'working') return;
     const commands = ran.slice(this.counted).flatMap((s) => (s.kind === 'run' && s.detail ? [s.detail] : []));
     this.counted = ran.length;
     scripts.used(project, commands);
@@ -1650,7 +1659,7 @@ export class Session {
     const { promises } = this.tools;
     if (this.finding) return this.finding;
     const waits = this.waits;
-    if (!promises || this.spiking || this.t.stages.includes('commit') || !(waits || (this.handed && this.planned && this.changeKey()))) return null;
+    if (!promises || this.info.halted || this.spiking || this.t.stages.includes('commit') || !(waits || (this.handed && this.planned && this.changeKey()))) return null;
     const { plan } = this;
     const find = async () => {
       const spec = this.topic ? await promises.spec(this.info.project, this.topic).catch(() => '') : '';
@@ -1843,7 +1852,7 @@ export class Session {
     delete this.info.stands;
     delete this.info.halted;
     // "Go on" goes on with a repair that was broken off, and other words come in its place
-    if (this.info.second?.repair && this.info.state !== 'working') this.info.second = { ...this.info.second, repair: text === GO_ON || repairIn(text) ? 'busy' : 'cut' };
+    if (this.info.second?.repair && this.info.state !== 'working') this.info.second = { ...this.info.second, repair: text.startsWith(GO_ON) || text.startsWith(FIX) || repairIn(text) ? 'busy' : 'cut' };
     this.trouble = null;
     this.closing = null;
     this.failure = null;
@@ -2138,6 +2147,8 @@ export class Session {
       this.underway.mark(afterStop);
       this.info.state = 'quiet';
       this.send(withStopped(afterStop.map((w) => w.text).join('\n\n')), true);
+      // those words are from before the Stop, so after the answer to them still nothing starts by itself
+      this.info.halted = true;
       return;
     }
     // the talk had stopped already, and this is only a helper that ends: why it stopped, and the way out, stay
@@ -2236,7 +2247,7 @@ export class Session {
     if (this.tools.notes) this.tools.likes?.heard(this.info, this.typed, join(this.tools.notes, this.info.id));
     void this.placed();
     void this.promise();
-    this.takeLegs();
+    if (!this.info.halted) this.takeLegs();
     // One last look, so the card shows what is there now that the agent stopped.
     if (this.lookAgain) { clearTimeout(this.lookAgain); this.lookAgain = null; }
     void this.look();
@@ -2556,7 +2567,7 @@ export class Session {
     if (!this.pending.length && this.info.state === 'needs-you') this.info.state = this.under;
     if (this.under === 'waiting' && (this.info.wakeAt ?? Infinity) <= this.now()) void this.wakeUp();
     // an engine that came in meanwhile waited for the answer
-    if (!this.pending.length && this.under !== 'working') this.takeLegs();
+    if (!this.pending.length && this.under !== 'working' && !this.info.halted) this.takeLegs();
     this.touch();
   }
   /** The open question goes away unanswered. When it was a helper's, the talk itself stood still already. */

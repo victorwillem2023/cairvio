@@ -9,7 +9,7 @@ import { withMusts, withoutPointed } from '../src/engine/pointed';
 import { practice, practiceProject, practicePromiser, practiceSignIn, practiceSturdy } from '../src/engine/practice';
 import { alsoPrompt, promised, sturdy, toAlso } from '../src/engine/promises';
 import type { OneShot } from '../src/engine/reader';
-import { repairFirst, repairIn, second, secondPrompt } from '../src/engine/second';
+import { FIX, repairFirst, repairIn, second, secondPrompt } from '../src/engine/second';
 import { Session, type Beside, type Tools } from '../src/engine/session';
 import { applyLine, empty, type Line } from '../src/engine/timeline';
 import { verdict } from '../src/engine/verdict';
@@ -441,5 +441,81 @@ describe('the look that starts by itself', () => {
     expect(await kinds([line('Hello')])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
     expect(await kinds([line('Hello'), line(repairFirst(1, '/x/r.json'))])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
     expect(await kinds([line('Hello'), line(repairFirst(1, '/x/r.json')), line('Make it blue')])).toEqual(['Hello', 'back', 'Make it blue', 'trouble']);
+  });
+
+  it('starts no reading, test or engine after Stop, until something new is said', async () => {
+    const at = { code: 0, tests: 0 }, ran: string[] = [];
+    const did = (name: string) => async () => { ran.push(name); return [] as never; };
+    const { s, sent } = await handedOver([[], []], { ...by(at), compare: did('compare'), facts: did('facts'), tries: did('tries'), examples: did('examples'), guard: did('guard') } as unknown as Partial<Tools>);
+    (s as unknown as { run: { query: { interrupt(): Promise<void> } } }).run.query.interrupt = async () => {};
+    await s.stop();
+    ran.length = 0;
+    const before = sent.length;
+    at.code = 1;
+    s.info.legs = [{ session: 'engine', name: 'Engine', state: 'busy' }] as never;
+    inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
+    s.legCame('engine', 'v2');
+    await inside(s).look();
+    await vi.waitFor(() => { expect(s.info.changes![0]!.code).toBe('code-1'); });
+    await pause();
+    expect(ran).toEqual([]);
+    expect(sent).toHaveLength(before);
+    expect(s.info).toMatchObject({ halted: true, legs: [{ state: 'ready' }] });
+    expect(s.info.reading).toBeUndefined();
+    // the same work without the Stop is read, so the test would notice
+    delete s.info.halted;
+    await inside(s).judge();
+    await vi.waitFor(() => { expect(ran).toContain('compare'); });
+    s.close();
+  });
+
+  it('stays stopped after the answer to words from before the Stop', async () => {
+    const { s, sent } = await handedOver([[]]);
+    const own = s as unknown as { afterStop: { items: string[]; words: string[]; text: string; calm: boolean }[] | null; run: { query: { interrupt(): Promise<void> } } };
+    own.run.query.interrupt = async () => {};
+    await s.stop();
+    const before = sent.length;
+    own.afterStop = [{ items: [], words: ['Make it blue'], text: 'Make it blue', calm: false }];
+    inside(s).ended({ type: 'result', subtype: 'success', is_error: false });
+    await vi.waitFor(() => { expect(sent).toHaveLength(before + 1); });
+    expect(words(sent.at(-1)!)).toContain('Make it blue');
+    expect(s.info.halted).toBe(true);
+    s.close();
+  });
+
+  it('never calls work reviewed when a piece of it was not, and looks at the rest when asked', async () => {
+    const { s } = await handedOver([[]]);
+    const own = inside(s);
+    let works = false;
+    const looked: string[] = [];
+    own.info.changes!.push({ ...s.info.changes![0]!, topic: 'other', tree: 'x', code: 'x' });
+    own.info.proven = { ...own.info.proven, review: 'older' };
+    (s as unknown as { tools: Tools }).tools.second!.look = async (_p, c) => { looked.push(c.topic); if (c.topic === 'other' && !works) throw Error('no'); return [small(c.topic)]; };
+    delete own.info.looked;
+    delete own.info.second;
+    await own.judge();
+    const line = (id: string) => s.view().verdict?.lines.find((l) => l.id === id);
+    await vi.waitFor(() => { expect(line('second')).toMatchObject({ tone: 'look', say: 'Codex couldn’t look at all of it' }); });
+    expect(line('review')).toMatchObject({ tone: 'look', say: 'It changed after the review' });
+    expect(s.view().other).toEqual({ agent: 'codex' });
+    await s.secondLook();
+    expect(line('second')?.tone).toBe('look');
+    works = true;
+    looked.length = 0;
+    await s.secondLook();
+    expect(looked).toEqual(['other']);
+    expect(s.info.second!.remarks).toHaveLength(2);
+    expect([line('second')?.tone, line('review')?.tone]).toEqual(['good', 'good']);
+    expect(s.view().other).toBeUndefined();
+    s.close();
+  });
+
+  it.each([['Go on', FIX, 'busy'], ['other words', 'Make it blue', 'cut']])('after a limit, %s leaves the repair the person asked for as it should be', async (_name, text, repair) => {
+    const { s } = await handedOver([[bad('a')], [bad('a')], [bad('a')]]);
+    const own = s as unknown as { send(text: string, person: boolean): void; info: SessionInfo };
+    own.info.second = { ...own.info.second!, sent: [0], repair: 'busy' };
+    own.send(text, true);
+    expect(own.info.second.repair).toBe(repair);
+    s.close();
   });
 });

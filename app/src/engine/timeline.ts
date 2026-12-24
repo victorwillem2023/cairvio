@@ -171,7 +171,7 @@ export function withSecond(t: Timeline, state: Extract<Item, { kind: 'second' }>
   const at = t.items.findLast((it) => it.kind === 'second' && it.state !== 'read') ?? (look.sent ? t.items.findLast((it) => it.kind === 'second' && !it.sent) : undefined);
   // remarks nothing was done with go once there are newer ones: what the person ticks there would be taken from the new list
   const items = t.items.filter((it) => it.kind !== 'second' || it === at || (it.state === 'read' && (it.sent || state !== 'read')));
-  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}) };
+  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}), ...(look.partial ? { partial: true as const } : {}) };
   // a look that ends stays where it began, also when the person said something meanwhile
   if (at) return { ...t, items: items.map((it) => (it === at ? { id: at.id, ...card } : it)) };
   return { ...renew({ ...t, items }, 'second', () => ({ id: newId('o'), ...card })), live: t.live };

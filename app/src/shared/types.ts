@@ -538,7 +538,7 @@ export interface PageCheck { at: number; points: Point[]; old?: boolean }
 /** Something the other agent saw in a change: `what` in plain words, `why` for whoever opens it. */
 export interface Remark { what: string; why: string; where?: string; weight: 'fix' | 'advice' }
 /** The other agent's look at the change with this key. `sent`: the remarks that went back to be fixed. */
-export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[]; /** The agent is at the mistakes that were sent, or was stopped in the middle of that. */ repair?: 'busy' | 'cut' }
+export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[]; /** It couldn't look at all of the work. */ partial?: true; /** The agent is at the mistakes that were sent, or was stopped in the middle of that. */ repair?: 'busy' | 'cut' }
 /** What the other agent saw so far. `code`: the change its last look was about; `topics`: per piece of work the change it saw and all it said about it; `repairs`: how often mistakes went back since the person last said something. */
 export interface Looked { code: string; topics: Record<string, { tree: string; /** What the work stood on then. */ base?: string; remarks: Remark[] }>; repairs: number }
 
@@ -585,7 +585,7 @@ export type Item =
   | { id: string; kind: 'seen'; looks: Seen[] }
   | { id: string; kind: 'intent'; state: 'reading' | 'read' | 'failed'; points: Point[] }
   | { id: string; kind: 'effect'; effect: Effect }
-  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] }
+  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; partial?: true }
   | { id: string; kind: 'stage'; stage: Stage }
   | { id: string; kind: 'trouble'; trouble: Trouble; by?: Agent }
   | { id: string; kind: 'hands'; from: Agent; to: Agent }

@@ -24,6 +24,7 @@ export function SecondCard({ session, item, agent, busy, listed }: { /** The sma
         {state === 'failed' && <span className="mark dim">It couldn’t finish this time</span>}
         {state === 'read' && (sent ? <span className="green mark"><Icon name="ok" size={14} />Sent to {NAMES[agent].short}</span>
           : here.length ? <span className="amber mark"><Icon name="alert" size={14} />{here.length} {here.length === 1 ? 'remark' : 'remarks'}</span>
+          : item.partial ? <span className="amber mark"><Icon name="alert" size={14} />Couldn’t look at all of it</span>
           : <span className="green mark"><Icon name="ok" size={14} />Found nothing {remarks.length ? 'serious' : 'wrong'}</span>)}
       </div>
       {here.length > 0 && (

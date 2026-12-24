@@ -9,7 +9,7 @@ import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
+import { asksPlan, answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
 import { confirming, isAsking } from './confirming';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
 import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
@@ -531,7 +531,7 @@ export class Session {
       this.heeds.heeded(q.heed.part);
       if (keys[0] === 'room') { this.say(ROOM); return; }
       this.tools.quiet?.keep(this.info.project, q.heed);
-      this.touch();
+      if (this.question === this.closing && asksPlan(this.closing, this.lastSaid)) this.say('yes'); else this.touch();
       return;
     }
     if (q.kind === 'reach') return this.heeds.allow(q.ask, keys[0] ?? '');

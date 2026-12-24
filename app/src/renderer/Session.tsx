@@ -54,7 +54,7 @@ const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut }: { /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, start, onStart, onThrow, onShut, home, onHome }: { /** The name of its project. */ home: string; /** To the page of its project. This session stays as it is. */ onHome: () => void; /** The start of its project, when this makes a first version of an app. */ start?: Start | undefined; onStart: () => void; onThrow: () => void; /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -161,6 +161,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   return (
     <main className="main">
       <header className="top">
+        {/* only where the open app takes the place of the list of projects */}
+        <button className="tool home" aria-label={`Back to ${home}`} title={`Back to ${home}. This work stays open.`} onClick={onHome}><Icon name="back" /></button>
         <h1>{view.spike ? 'Trying an idea first' : first?.name || view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
         {first && <Versions s={first} at={view.id} onSession={onSession} />}
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}

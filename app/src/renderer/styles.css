@@ -114,7 +114,8 @@ progress::-webkit-progress-bar { background: #29292e; } progress::-webkit-progre
 .divider::after { content: ''; position: absolute; top: calc(50% - 18px); left: 3px; width: 3px; height: 36px; border-radius: 2px; background: var(--edge); transition: background 120ms, height 120ms, top 120ms; } .divider:is(:hover, :active, :focus-visible)::after { top: calc(50% - 28px); height: 56px; background: var(--blue); }
 .split .rail { gap: 6px 14px; padding: 9px 12px; justify-content: flex-start; } .split .rail li:not(.now) { font-size: 0; gap: 0; }
 .split .column { padding-left: 16px; padding-right: 16px; }
-@media (max-width: 1700px) { .shell:has(.live, .desk, .proofs) .sidebar { display: none; } }
+.top .home { display: none; }
+@media (max-width: 1700px) { .shell:has(.live, .desk, .proofs) .sidebar { display: none; } .shell:has(.live, .desk, .proofs) .top .home { display: grid; } }
 .live { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .live header { flex: none; display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .live .name { padding: 0 6px; }
@@ -448,9 +449,7 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 .rule { padding: 0; border: 0; background: none; text-align: left; } .rule.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .rule:hover { color: var(--soft); }
 /* after the rules for these rows, so the room for the window's buttons holds */
 .top { padding-right: calc(20px + var(--buttons)); } .live > header { padding-right: calc(12px + var(--buttons)); } .split .top { padding-right: 20px; } .big.sheet { padding-top: 60px; }
-@media (max-width: 1100px) { .live > header .name { display: none; } .live > header .button.small { font-size: 0; gap: 0; } .live > header .button.small.amber { font-size: 12px; gap: 6px; } }
 @media (max-width: 1300px) { .split .top .button { padding: 0 11px; font-size: 0; gap: 0; } }
-@media (max-width: 900px) { .live > header .switch { display: none; } }
 .verdict .lines li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 16px; } .verdict .lines small { display: block; font-size: 12px; color: var(--dim); } .verdict .lines .dim:not(:first-child) { margin-left: auto; text-align: right; font-size: 12px; }
 .lights { display: flex; padding: 8px 8px 16px; } .lights li { position: relative; flex: 1; } .lights li + li::before { content: ''; position: absolute; top: 26px; left: calc(-50% + 27px); right: calc(50% + 27px); height: 1.5px; background: var(--edge); }
 .lights button { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 4px; border: 0; background: none; color: var(--soft); font-size: 12px; } .lights i { display: grid; place-items: center; width: 40px; height: 40px; border: 1.5px solid var(--edge); border-radius: 50%; transition: background 300ms, border-color 300ms, color 300ms; } .lights button:hover i { background: var(--hover); }
@@ -570,11 +569,12 @@ iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; col
 /* what goes on inside the app: its own switches, jumps and state, beside it */
 /* The buttons above the app get smaller before they would lie under those of the window. The room beside the talk decides, not the window. */
 .live { container: live / inline-size; }
-@container live (max-width: 960px) { .live > header { gap: 4px; } .live > header .button.small, .live > header .switch button { padding: 0 9px; } }
-@container live (max-width: 1050px) { .live > header .button.small { font-size: 0; gap: 0; } .live > header .button.small.amber { font-size: 12px; gap: 6px; } }
-@container live (max-width: 690px) { .live > header .switch { display: none; } }
-@container live (max-width: 540px) { .live > header { gap: 3px; } .live > header .tool { width: 30px; } .live > header .button.small { padding: 0 7px; } }
-@container live (max-width: 440px) { .live > header { gap: 1px; } .live > header .tool { width: 28px; } .live > header .button.small, .live > header .button.small.amber { padding: 0 5px; font-size: 0; gap: 0; } }
+.live > header .opens.tool { display: grid; place-items: center; padding: 0; } .live > header .opens.tool svg { stroke-width: 3.5; color: inherit; }
+.live > header .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .live > header .opens.tool ~ .menu .name { flex: 1; padding: 0; white-space: normal; }
+/* Point and Draw keep their words as long as there is room for them, also beside the buttons of Windows */
+@container live (max-width: 620px) { .live > header { gap: 4px; } .live > header > .button.small { padding: 0 9px; } }
+@container live (max-width: 540px) { .live > header > .button.small:not(.amber) { font-size: 0; gap: 0; } }
+@container live (max-width: 440px) { .live > header { gap: 1px; } .live > header > .tool { width: 28px; } .live > header > .button.small { padding: 0 5px; font-size: 0; gap: 0; } }
 .live > header.marking { background: #142033; color: #b8d3ff; } .live > header.marking > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .live > header.marking > .grow.amber { color: var(--amber); } .live > header.marking .views { flex: none; white-space: nowrap; }
 .live > header.marking .switch { display: flex; } .live > header.marking .button.small { font-size: 12px; }
 @container live (max-width: 540px) { .live > header.marking:has(.switch) > .grow:not(.amber) { visibility: hidden; } .live > header.marking .views { display: none; } }

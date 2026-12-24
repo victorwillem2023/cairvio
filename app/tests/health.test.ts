@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { readChanges } from '../src/engine/changes';
+import { askFrom, asksPlan } from '../src/engine/ask';
 import { advise, askHealth, readDrift, readHeed, readSpots, worse, rebuildCard, rebuildOf } from '../src/engine/health';
 import { practice, practiceProject, practiceSignIn } from '../src/engine/practice';
 import { readChecks } from '../src/engine/report';
@@ -237,16 +238,24 @@ describe('the questions in a session', () => {
     return { s, sent, aside, until };
   }
 
-  it('asks about a busy spot before the yes to the plan, and stays quiet about it after "build it as planned"', async () => {
+  it('asks about a busy spot before the yes to the plan, and takes "build it as planned" as that yes', async () => {
     const { s, sent, aside, until } = session();
     s.say('/work 1');
     const q = await until('place');
     await vi.waitFor(() => { expect(s.view().question).toMatchObject({ title: 'This lands in a busy spot: The option picker', heed: { around: { usedBy: [{ name: 'Races' }, { name: 'The server' }] } } }); });
     await s.answer(q.id, ['go']);
-    expect(s.view().question).toMatchObject({ kind: 'reply', choices: [{ key: 'yes' }] });
     expect(aside).toEqual(['src/routes/options.ts']);
-    // nothing was said to the agent: only the person's yes to the plan goes there
-    expect(sent).toHaveLength(1);
+    // it builds at once, without a second question about the same plan
+    await until('allow');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.message.content).toMatch(/^yes/);
+  });
+
+  it('knows a yes to the plan from a question that asks more', () => {
+    const is = (said: string) => asksPlan(askFrom(said, 'q'), said);
+    expect(['a yes to this plan.', 'a yes to this plan', 'a yes to go on with the plan.', 'a yes to build it that way.', 'shall I build it?'].filter((t) => !is(`The plan.\n\nNeeded from you: ${t}`))).toEqual([]);
+    expect(['a yes to this plan and its finish line.', 'a yes to this plan, and to throwing the old list away.', 'a yes to delete the old list.', 'a yes to this plan.\nWhich city comes first?', '\n1. A yes to this plan.\n2. Which city comes first?', 'say "done" when it works.', 'try the map first?'].filter((t) => is(`The plan.\n\nNeeded from you: ${t}`))).toEqual([]);
+    expect([is('Shall I build it?'), is('May I use your city? Shall I build it?')]).toEqual([true, false]);
   });
 
   it('makes room first when the person wants that, and does not ask it again for the new plan', async () => {
@@ -269,7 +278,6 @@ describe('the questions in a session', () => {
     const { s, sent, until } = session();
     s.say('/work 1');
     await s.answer((await until('place')).id, ['go']);
-    await s.answer(s.view().question!.id, ['yes']);
     await s.answer((await until('allow')).id, ['yes']);
     const q = await until('style');
     expect(q).toMatchObject({ title: '2 things here aren’t in your style', values: [{ value: '#3fa7ff' }, { value: '11' }] });

@@ -3,6 +3,7 @@ import type { AppState, Opened, Pointed } from '../shared/types';
 import { FeelPanel, GameBar, Moment, TesterPanel, useGame } from './Game';
 import { Icon } from './Icon';
 import { GetNeed } from './GetNeed';
+import { Menu } from './Menu';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
@@ -13,6 +14,9 @@ import { useMenusClear, useRoom } from './room';
 import { answered, heard, type Side } from './side';
 
 const { cairvio } = window;
+
+/** What the menu opens beside the app, by its name there. A game has buttons of its own for the rest. */
+const SIDES: Record<Exclude<NonNullable<Side>['is'], 'feel' | 'tester'>, string> = { inside: 'Debug', style: 'Try a look', phone: 'On your phone', apk: 'On your phone', share: 'Share' };
 
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
@@ -89,6 +93,11 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
   const live = opened?.ok ? app : null;
   /** The findings come in beside the game while it is played. */
   const letPlay = () => { toSide({ is: 'tester' }); void game.play(); };
+  const more = (what: string) => {
+    if (what === 'size') setPhone(!phone);
+    else if (what === 'phone') { if (!onPhone && side?.is !== 'apk') void goPhone(); }
+    else if (what === 'share' || what === 'style' || what === 'inside') toSide({ is: what });
+  };
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
   const marking = missed || Boolean(live?.pointing || live?.drawing);
@@ -107,16 +116,16 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
           : live?.drawing ? <DrawBar app={live} onStudio={() => void toStudio()} /> : <>
         <button className="tool" disabled={!live?.canBack} onClick={() => cairvio.app.back()} aria-label="Back"><Icon name="back" /></button>
         <button className="tool" disabled={!live} onClick={() => { if (game.back) game.on(); cairvio.app.reload(); }} aria-label="Reload">{live?.loading ? <span className="spin" /> : <Icon name="reload" />}</button>
+        <Menu label="More for your app" className="tool" onPick={more} items={[
+          { value: 'phone', label: 'On your phone', hint: 'Open it on your own phone', mark: <Icon name="phone" size={14} />, act: true, off: !live && !expo },
+          { value: 'share', label: 'Share', hint: 'As a page on claude.ai', mark: <Icon name="web" size={14} />, act: true },
+          { value: 'style', label: 'Try a look', hint: 'Try a style on it, or blend two', mark: <Icon name="fill" size={14} />, act: true, off: !live },
+          ...(live?.inside ? [{ value: 'inside', label: 'Debug', hint: 'What goes on inside it', mark: <Icon name="run" size={14} />, act: true }] : []),
+          { value: 'size', label: phone ? 'Show it full size' : 'Show it as on a phone', mark: <Icon name={phone ? 'app' : 'phone'} size={14} />, act: true, apart: true },
+        ]}><Icon name="more" /></Menu>
         <span className="name dim">{path}</span>
         {live && live.errors > 0 && <button className="button small amber" title="Add them to your message" onClick={() => hand(cairvio.app.faults())}><Icon name="alert" size={14} />{live.errors === 1 ? '1 error' : `${live.errors} errors`}</button>}
-        {live?.inside && <button className={`button small ${side?.is === 'inside' ? 'on' : ''}`} aria-pressed={side?.is === 'inside'} title="What goes on inside your app" onClick={() => toSide(side?.is === 'inside' ? null : { is: 'inside' })}><Icon name="run" size={14} />Debug</button>}
-        <div className="switch" role="group" aria-label="Screen">
-          <button aria-pressed={!phone} onClick={() => setPhone(false)}>Browser</button>
-          <button aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
-        </div>
-        <button className={`button small ${onPhone || side?.is === 'apk' ? 'on' : ''}`} disabled={!live && !expo && !onPhone} aria-pressed={Boolean(onPhone) || side?.is === 'apk'} title="Open your app on your own phone" onClick={() => (onPhone || side?.is === 'apk' ? toSide(null) : void goPhone())}><Icon name="phone" size={14} />On your phone</button>
-        <button className={`button small ${side?.is === 'share' ? 'on' : ''}`} aria-pressed={side?.is === 'share'} title="Put your app on claude.ai, as a page you can share" onClick={() => toSide(side?.is === 'share' ? null : { is: 'share' })}><Icon name="web" size={14} />Share</button>
-        <button className={`button small ${side?.is === 'style' ? 'on' : ''}`} disabled={!live} aria-pressed={side?.is === 'style'} title="Try a style on your app, or blend two" onClick={() => toSide(side?.is === 'style' ? null : { is: 'style' })}><Icon name="fill" size={14} />Try a look</button>
+        {side && side.is !== 'feel' && side.is !== 'tester' && <button className="button small on" aria-label={`Close “${SIDES[side.is]}”`} title={`Close “${SIDES[side.is]}”`} onClick={() => toSide(null)}>{SIDES[side.is]}<Icon name="close" size={14} /></button>}
         <button className="button small" disabled={!live || live.loading} title="Click what isn’t right in your app, then say what should change" onClick={() => hand(cairvio.app.point())}><Icon name="point" size={14} />Point</button>
         <button className="button small" disabled={!live || drawing || live.loading} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
         </>}

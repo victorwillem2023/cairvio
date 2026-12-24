@@ -29,8 +29,9 @@ Here someone pointed at a dinner and asked for a label on the quick ones.
 | --- | --- |
 | Point | Click a part of your app and say what should change. |
 | Draw | Circle something, or write on top of your app. Hold Space to turn it, and draw on the next view too. |
-| Browser, Phone | Show your app in that size. |
+| Three dots | On your phone, Share, Try a look, and your app in the size of a phone. |
 | On your phone | Opens your app on your own phone, on the same Wi-Fi. |
+| Arrow at the top left | Takes you back to your project. The work stays open. |
 | Plus | Adds a picture or a file. |
 | Stop | Stops the agent until you say something. |
 

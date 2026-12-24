@@ -87,6 +87,15 @@ export function asksMore(q: Question, said: string, answered: string[] = []): bo
   return (at < 0 ? [] : clean.slice(at + 'needed from you:'.length).match(/[^.!?\n]+\?/g) ?? []).some(ownQuestion);
 }
 
+/** A yes to the plan itself, and to nothing beside it. */
+const PLAN_YES = /^(?:say yes to (?:(?:go on with |start (?:on |with )?)?(?:this|the) plan|(?:go on and )?build (?:it|this)(?: (?:that|this) way)?)|(?:shall|should|may) i (?:(?:build|start)(?: (?:it|this|building|on it|with it))?|go on with (?:it|this|the plan))(?: (?:that|this) way)?(?: now)?)\?$/i;
+/** Whether the agent asks only for a yes to its plan. "Build it as planned" is that yes already, and answers nothing else it asks. */
+export function asksPlan(q: Question | null, said: string): boolean {
+  if (q?.kind !== 'reply' || q.each || q.choices.length !== 1 || q.choices[0]!.key !== 'yes' || !PLAN_YES.test(q.title)) return false;
+  const clean = plain(said), at = clean.toLowerCase().lastIndexOf('needed from you:');
+  return at < 0 || !clean.slice(at + 'needed from you:'.length).trim().includes('\n');
+}
+
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */
 export function withoutAsk(text: string): string {
   const at = [...text.matchAll(/^[>*_\s]*needed from you\b/gim)].at(-1);

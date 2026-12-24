@@ -21,9 +21,8 @@ function First({ project, onDone }: { project: string; onDone: () => void }) {
   const make = async () => { setBusy(true); setWhy(''); try { await cairvio.first.make(project); onDone(); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
   const { files = 0, left = [] } = look ?? {};
   return (
-    <div className="notice held" role="alert">
-      <div><p>{NO_COMMIT}</p><p className="soft">{files > 0 && `${files} ${files === 1 ? 'file goes' : 'files go'} in. `}{left.length ? `Left out, because they look private: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}.` : 'Files with keys or passwords, like .env, stay out of it.'} It stays on this computer.</p></div>
-      {why && <p className="red">{why}</p>}
+    <div className="notice first" role="alert">
+      <div><p>{NO_COMMIT}</p><p className="soft">{files > 0 && `${files} ${files === 1 ? 'file goes' : 'files go'} in. `}{left.length ? `Left out, because they look private: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}.` : 'Files with keys or passwords, like .env, stay out of it.'} It stays on this computer.</p>{why && <p className="red">{why}</p>}</div>
       <button className="button main" disabled={busy} onClick={() => void make()}>{busy && <span className="spin" />}Make the first commit</button>
     </div>
   );

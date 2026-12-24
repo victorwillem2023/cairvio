@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { NO_COMMIT } from '../shared/first';
 import type { Phase, Picks, SwitchOn, Uses } from '../shared/types';
@@ -29,6 +29,13 @@ function answers(uses: Uses | undefined, agents: string[], picks?: Picks): strin
   return ['--agents', uses.agents.choices.map((c) => c.value).filter((v) => wanted.includes(v)).join(','), '--cards', one(uses.cards, picks?.cards), '--checks', one(uses.checks, picks?.checks)];
 }
 
+/** Whether the file with this project's choices is there and can't be understood. */
+function damaged(project: string): boolean {
+  const file = join(project, 'cairvio.json');
+  if (!existsSync(file)) return false;
+  try { JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); return false; } catch (e) { return e instanceof SyntaxError; }
+}
+
 /** What Cairvio would add to a project that doesn't use it yet, and why it can't be switched on right now. Nothing changes. */
 export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: string[], picks?: Picks, where?: string[]): Promise<SwitchOn> {
   let uses: Uses | undefined;
@@ -47,6 +54,7 @@ export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: st
     open = missing.flatMap((m) => MISSING[m] ?? []);
     files = [...new Set([...corePaths, ...optInPaths, LEVELS])];
   } catch (e) {
+    if (damaged(project)) return no('Cairvio was switched on here before, but its file “cairvio.json” is damaged and can’t be read. Ask your agent below to repair it.');
     return no(/ENOENT|not recognized|not found/i.test(`${(e as Error).message}`) ? 'The command “cairvio” isn’t on this computer yet. Install it once from your Cairvio folder; the README there says how.' : `Cairvio can’t be switched on here: ${lastLine(e)}`);
   }
   const busy = (await git(project, ['status', '--porcelain', '--untracked-files=all', '-z', '--', ...files])).split('\0').filter(Boolean);

@@ -89,10 +89,11 @@ export async function makeFirst(project: string): Promise<void> {
     const literal = { GIT_LITERAL_PATHSPECS: '1' };
     if (state === 'none') await git(project, ['init', '-b', 'main']);
     const { goes, left, apart } = await sorted(project, dir), out = [...left, ...apart];
-    if (!goes.length) throw Error('There is nothing in this folder to commit yet.');
     // what stood ready and stays out leaves only git's list, never the folder
     if (out.length) await git(project, ['rm', '-q', '--cached', '-f', '--ignore-unmatch', ...await names('out', out)], literal, LONG);
-    await git(project, ['add', '-A', ...await names('goes', goes)], literal, LONG);
-    await git(project, ['commit', '-m', 'First version'], {}, LONG);
+    // an empty list would mean every file to git, also the private ones
+    if (goes.length) await git(project, ['add', '-A', ...await names('goes', goes)], literal, LONG);
+    // an empty folder gets an empty commit: a copy of the project only needs that there is one
+    await git(project, ['commit', '--allow-empty', '-m', 'First version'], {}, LONG);
   }).catch((e: unknown) => { throw (e as { cmd?: string }).cmd ? refused(e) : e; });
 }

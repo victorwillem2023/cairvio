@@ -49,6 +49,13 @@ test('saving commits only the rules, and only what differs from the phase', asyn
   expect(git(dir, 'status', '--short')).toBe('A  other.txt');
 });
 
+test('a damaged file of Cairvio is told in plain words', async () => {
+  const dir = project(null);
+  writeFileSync(join(dir, 'cairvio.json'), '{ nope'); git(dir, 'commit', '-qam', 'broken');
+  const cairvio = async () => { throw Error('Cairvio is already initialized here (cairvio.json exists).'); };
+  expect((await lookAtSwitch(cairvio, dir, ['claude'])).why).toMatch(/cairvio\.json” is damaged/);
+});
+
 test('a first file is added, and nothing is committed when nothing changed', async () => {
   const dir = project(null);
   const s = (await readSettings(dir))!;

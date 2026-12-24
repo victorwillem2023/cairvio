@@ -55,10 +55,17 @@ describe('a project without a first commit', () => {
     run(dir, 'checkout', '-q', '--orphan', 'bare');
     await expect(makeFirst(dir)).rejects.toThrow(/branch without commits/);
   });
-  it('makes nothing of an empty folder', async () => {
+  it('gives an empty folder a first commit, so that a copy can be made of it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
-    run(dir, 'init', '-q');
-    await expect(makeFirst(dir)).rejects.toThrow(/nothing in this folder/);
+    await makeFirst(dir);
+    expect([await lookAtFirst(dir), (await git(dir, ['ls-files'])).trim()]).toEqual([null, '']);
+    run(dir, 'worktree', 'add', '-q', join(dir, 'copy'));
+  });
+  it('leaves a private file out, also when it is the only one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    writeFileSync(join(dir, '.env'), 'NAME=x');
+    await makeFirst(dir);
+    expect([(await git(dir, ['ls-files'])).trim(), (await git(dir, ['status', '--porcelain'])).trim()]).toEqual(['', '?? .env']);
   });
   it('keeps every private file out, also one that stood ready already', async () => {
     const dir = game(), held = ['.npmrc', 'A.PEM', 'prod.env', '.envrc', '.netrc', '.aws/credentials', 'id_ecdsa', 'service-account.json', 'my.secrets.json', 'settings.json', 'prod.env.local', '.docker/config.json', 'told.txt'];

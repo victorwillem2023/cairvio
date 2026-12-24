@@ -11,7 +11,8 @@ export function keepOffStrays(page: Window) {
   page.addEventListener('click', (e) => {
     // a key press on a button is a click without a count
     if (!e.detail) return;
-    const now = { on: (e.target as Element).closest('button, a, summary, label, input, [role="option"]'), at: e.timeStamp, x: e.clientX, y: e.clientY };
+    // a press beside a window that lies on top closes it, so that counts as something to press too
+    const now = { on: (e.target as Element).closest('button, a, summary, label, input, [role="option"], dialog, [role="dialog"]'), at: e.timeStamp, x: e.clientX, y: e.clientY };
     if (strays(last, now)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     last = now;
   }, true);

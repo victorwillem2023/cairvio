@@ -110,6 +110,37 @@ describe('what a phone sends', () => {
     expect(readdirSync(join(at, 'new-1'))).toEqual([]);
     expect(moved.every(isPointed)).toBe(true);
   });
+  it('takes a file of this computer too, with the name the person knows, and tells the agent it is private', async () => {
+    const { d, came } = await desk(), into = { key: 's1', name: 'My house' };
+    await d.put(into, 'Ground floor.png', Readable.from([Buffer.concat([Buffer.from('\x89PNG', 'latin1'), Buffer.alloc(40)])]));
+    await d.put(into, 'rooms.csv', Readable.from([Buffer.from('room,size\nhall,12')]));
+    expect(came).toEqual(['s1', 's1']);
+    const [plan, rooms] = d.list('s1');
+    expect(plan).toMatchObject({ label: 'Ground floor.png', ext: 'png' });
+    expect(plan!.files.at(-1)).toMatch(/file-[0-9a-f]{8}\.png$/);
+    // a file that is JSON itself keeps what is in it
+    await d.put(into, 'data.json', Readable.from([Buffer.from('{"rooms":[1,2]}')]));
+    expect(d.list('s1')[2]!.files.map((f) => readFileSync(f, 'utf8'))).toEqual([expect.stringContaining('data.json'), '{"rooms":[1,2]}']);
+    expect(JSON.parse(readFileSync(rooms!.files[0]!, 'utf8'))).toMatchObject({ nameOnTheComputer: 'rooms.csv' });
+    const text = withPointed('Build it like this', plan!.files);
+    expect(text).toMatch(/leave them out of git/);
+    expect(text).not.toContain('Ground floor');
+    expect(withoutPointed(text)).toBe('Build it like this');
+    expect(stepFor('1', 'Read', { file_path: plan!.files.at(-1) }).label).toBe('What you added');
+  });
+  it('refuses a program, a file that lies and one in the way of Apple, and keeps nothing of them', async () => {
+    const { d, at } = await desk(), into = { key: 's1', name: 'My house' }, put = (name: string) => d.put(into, name, Readable.from([Buffer.from('MZ')]));
+    await expect(put('setup.exe')).rejects.toThrow(/can’t use this kind/);
+    await expect(put('plan.png')).rejects.toThrow(/isn’t a real PNG/);
+    await expect(put('IMG_1.HEIC')).rejects.toThrow(/Save it as JPG/);
+    expect(d.list('s1')).toEqual([]);
+    expect(existsSync(join(at, 's1')) ? readdirSync(join(at, 's1')) : []).toEqual([]);
+  });
+  it('still takes only its own kinds from a phone', async () => {
+    const { d, send } = await desk();
+    d.open({ key: 's1', name: 'My house' });
+    expect((await send('notes.txt', Buffer.from('hello'))).status).toBe(422);
+  });
   it('moves nothing when one of the files is not there', () => {
     const at = folder(), one = join(at, 'scan-0a1b2c3d.pdf');
     mkdirSync(at, { recursive: true });

@@ -16,6 +16,8 @@ export const isPointed = (path: string) => path.split(/[\\/]/).slice(-3, -1).inc
 
 const LINE = '\n\nWhat I pointed at in the running app (read these files first):\n';
 const SCANNED = '\n\nWhat I sent with my phone, scans of paper, photos or files (read these first). They can be private: leave them out of git, and off the web, unless I ask for that. Say which sizes or words you can’t read for sure, instead of guessing them:\n';
+const ADDED = '\n\nWhat I added to this message, files of mine (read these first; its .name.json tells the name I know a file by). They can be private: leave them out of git, and off the web, unless I ask for that, and take out where a photo was made before it goes anywhere:\n';
+export const ADDED_FILE = /^file-[0-9a-f]{8}(?:\.name)?\.\w+$/;
 export const SCAN_FILE = /^scan-[0-9a-f]{8}\.\w+$/;
 const listed = (files: string[]) => files.map((f) => `- ${f}`).join('\n');
 
@@ -75,8 +77,9 @@ const BESIDE = '\n\nWhat I see in the app now, and how we work here (read what i
 export const withBeside = (text: string, files: string[]) => (files.length ? `${text}${BESIDE}${files.map((f) => `- ${f}`).join('\n')}` : text);
 
 export const withPointed = (text: string, files: string[]) => {
-  const scans = files.filter((f) => SCAN_FILE.test(f.split(/[\\/]/).at(-1)!)), others = files.filter((f) => !scans.includes(f));
-  return `${text}${others.length ? LINE + listed(others) : ''}${scans.length ? SCANNED + listed(scans) : ''}`;
+  const named = (as: RegExp) => files.filter((f) => as.test(f.split(/[\\/]/).at(-1)!)), scans = named(SCAN_FILE), added = named(ADDED_FILE);
+  const others = files.filter((f) => !scans.includes(f) && !added.includes(f));
+  return `${text}${others.length ? LINE + listed(others) : ''}${added.length ? ADDED + listed(added) : ''}${scans.length ? SCANNED + listed(scans) : ''}`;
 };
 export const withChoices = (text: string, file: string) => `${text}${CHOICES}- ${file}`;
 
@@ -116,4 +119,4 @@ export const isDuring = (text: string) => text.endsWith(DURING);
 export const withStopped = (text: string) => `${text}${AT_ONCE}`;
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

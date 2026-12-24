@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Api } from '../shared/types';
 
 const on = <T>(name: string) => (cb: (value: T) => void) => {
@@ -255,7 +255,7 @@ const api: Api = {
     onNow: on('game'),
   },
   proof: (session) => ipcRenderer.invoke('proof', session),
-  scan: { open: (into) => ipcRenderer.invoke('scan-open', into), close: () => ipcRenderer.invoke('scan-close'), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
+  scan: { open: (into) => ipcRenderer.invoke('scan-open', into), close: () => ipcRenderer.invoke('scan-close'), add: async (into, file) => ipcRenderer.invoke('scan-add', into, file.name, webUtils.getPathForFile(file) || new Uint8Array(await file.arrayBuffer())), list: (into) => ipcRenderer.invoke('scan-list', into), drop: (id) => ipcRenderer.invoke('scan-drop', id), onScan: on('scan') },
   peek: (link) => ipcRenderer.invoke('peek', link),
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),

@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { basename, join } from 'node:path';
+import type { Readable } from 'node:stream';
 import type { PhoneWay } from '../shared/types';
 import { keepScan, Refused, type Kept } from './scan';
 import { scanPage } from './scanpage';
@@ -47,6 +48,13 @@ export class ScanDesk {
   get empty() { return !this.coming && this.left !== null && this.now() - this.left > LEFT; }
   /** What waits for this place, also after the person looked elsewhere in between. */
   list(key: string): Kept[] { return this.waiting.get(key) ?? []; }
+  /** Something the person adds on this computer. It waits with what the phone sends. */
+  async put(into: Into, name: string, from: Readable): Promise<void> {
+    if ((this.waiting.get(into.key)?.length ?? 0) + this.coming >= MOST) { from.destroy(); throw new Refused('Send these along first. After that there is room for more.'); }
+    this.coming++;
+    try { this.add(into.key, await keepScan(from, join(this.folder, into.key), name, 'A file', true)); } finally { from.destroy(); this.coming--; }
+  }
+  private add(key: string, kept: Kept) { this.waiting.set(key, [...this.list(key), kept]); this.came(key); }
   /** It went along with the person's words, or they left it out. */
   gone(id: string): Kept | undefined {
     for (const [key, all] of this.waiting) {
@@ -95,8 +103,7 @@ export class ScanDesk {
     try {
       const kept = await keepScan(req, join(this.folder, into.key), name, name.replace(/\.\w+$/, '').replace(/[^\w ]/g, '').slice(0, 40) || 'Scan');
       this.heard();
-      this.waiting.set(into.key, [...(this.waiting.get(into.key) ?? []), kept]);
-      this.came(into.key);
+      this.add(into.key, kept);
       say(200, 'ok');
     } catch (e) {
       if (res.headersSent || res.destroyed) return;

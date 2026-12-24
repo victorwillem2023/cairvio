@@ -3,7 +3,7 @@ import type { Pointed, Project, Start } from '../shared/types';
 import { ask, SKILLS } from '../shared/skills';
 import { Composer } from './Composer';
 import { Menu, type Item } from './Menu';
-import { ScanButton, useScans } from './Scan';
+import { AddButton, useAdd, useScans } from './Scan';
 import { said } from './Studio';
 
 const { cairvio } = window;
@@ -19,6 +19,8 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
   const [scans, setScans] = useState<Pointed[]>([]);
   useScans({ project: project.path }, setScans);
   const [why, setWhy] = useState('');
+  const into = { project: project.path };
+  const { add, adding } = useAdd(into, setWhy);
   const send = async (text: string) => {
     setWhy('');
     try { onOpen(await cairvio.begin({ project: project.path, ...(box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
@@ -26,8 +28,8 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
   return (
     <>
       {why && <p className="notice" role="alert">{why}</p>}
-      <Composer keep={`project ${project.path}`} placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)}
-        before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<ScanButton into={{ project: project.path }} got={scans.length} /></>} onSend={send} />
+      <Composer keep={`project ${project.path}`} placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
+        before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /></>} onSend={send} />
     </>
   );
 }

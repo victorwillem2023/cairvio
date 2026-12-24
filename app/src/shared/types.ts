@@ -510,7 +510,7 @@ export interface Picture { id: string; name: string }
 export interface Seen { id: string; at: number; page: string; frames: number; was?: string; faults?: number; /** The one before it on the same card, when the agent didn't get this one. */ after?: string; state: 'looking' | 'right' | 'repaired' | 'shown' }
 
 /** Something the person clicked in their app, to say what should change about it. */
-export interface Pointed { id: string; label: string; picture?: string; /** It came from the person's phone. */ scan?: true }
+export interface Pointed { id: string; label: string; picture?: string; /** A file from the person: their phone sent it, or they added it here. It waits beside the words until they go. */ scan?: true }
 /** The way for a phone to Cairvio: the address, and the same as a picture to scan. `code`: what the phone has to say, where it asks for one. */
 export interface PhoneWay { url: string; qr?: string; code?: string; /** The phone that came in, like "iPhone". */ phone?: string }
 /** Where scans go: a talk, or the words for a new one in a project. */
@@ -1246,12 +1246,14 @@ export interface Api {
   game: import('./game').GameApi;
   /** Opens the page with all proof of a change. Gives back why when it can't. */
   proof(session: string): Promise<string | null>;
-  /** Papers, photos and files from the person's phone. They wait beside the words until the person sends those. */
+  /** Papers, photos and files, from the person's phone or added here. They wait beside the words until the person sends those. */
   scan: {
     /** Lets scans come in here, and says how the phone gets there. */
     open(into: ScanInto): Promise<PhoneWay>;
     /** The code is out of sight, so without a phone the way shuts. */
     close(): Promise<void>;
+    /** Adds a file or a picture of this computer. */
+    add(into: ScanInto, file: File): Promise<void>;
     /** What waits for this place. */
     list(into: ScanInto): Promise<Pointed[]>;
     /** Leaves one out, and throws it away. */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PhoneWay, Pointed, ScanInto } from '../shared/types';
 import { Icon } from './Icon';
 import { LetIn } from './LetIn';
+import { Menu } from './Menu';
 
 const { cairvio } = window;
 const plain = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e));
@@ -19,12 +20,34 @@ export function useScans(into: ScanInto, set: (all: Pointed[]) => void) {
   }, [key]);
 }
 
-/** The button beside the words, and the code for the phone behind it. `got`: how many came in and wait. */
-export function ScanButton({ into, got }: { into: ScanInto; got: number }) {
+/** Keeps files beside the words, one after another. What can't be used is said at the end, so the rest still comes. `adding`: some are still on their way, and the words wait for them. */
+export function useAdd(into: ScanInto, onTrouble: (why: string) => void) {
+  const [busy, setBusy] = useState(0);
+  const add = async (files: File[]) => {
+    const no: string[] = [];
+    onTrouble('');
+    setBusy((n) => n + 1);
+    try {
+      for (const f of files) await cairvio.scan.add(into, f).catch((e) => { no.push(files.length > 1 ? `${f.name}: ${plain(e)}` : plain(e)); });
+      // asked after the list that shows them, so they stand beside the words before those can go
+      await cairvio.scan.list(into).catch(() => undefined);
+    } finally { setBusy((n) => n - 1); }
+    if (no.length) onTrouble(no.join(' '));
+  };
+  return { add: (files: File[]) => void add(files), adding: busy > 0 };
+}
+
+/** What can go along with the words: a file of this computer, or a scan with the phone, with the code behind it. `got`: how many came in and wait. */
+export function AddButton({ into, got, onFiles }: { into: ScanInto; got: number; onFiles: (files: File[]) => void }) {
   const [open, setOpen] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button className="tool" title="Scan with your phone" aria-label="Scan with your phone" onClick={() => setOpen(true)}><Icon name="phone" /></button>
+      <Menu label="Add a picture or a file" className="tool" onPick={(v) => (v === 'phone' ? setOpen(true) : pick.current?.click())} items={[
+        { value: 'file', label: 'A picture or a file', hint: 'You can also paste it or drop it here', mark: <Icon name="docs" />, act: true },
+        { value: 'phone', label: 'Scan with your phone', mark: <Icon name="phone" />, act: true },
+      ]}><Icon name="plus" /></Menu>
+      <input ref={pick} type="file" multiple hidden onChange={(e) => { const all = [...(e.target.files ?? [])]; e.target.value = ''; if (all.length) onFiles(all); }} />
       {open && <ScanBox into={into} got={got} onClose={() => setOpen(false)} />}
     </>
   );

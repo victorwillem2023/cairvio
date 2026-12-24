@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
-import { rmSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { createReadStream, rmSync } from 'node:fs';
+import { rm, stat } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { Readable } from 'node:stream';
 import { nativeImage } from 'electron';
 import { PICTURES } from '../engine/scan';
 import { ScanDesk, type Into } from '../engine/scandesk';
@@ -29,9 +31,16 @@ export function handleScans(handle: Handle, w: With) {
     : { key: `new-${createHash('sha256').update(into.project).digest('hex').slice(0, 16)}`, name: w.project(into.project) });
   handle('scan-open', async (into: ScanInto) => { const at = place(into); const way = await w.way(desk); desk.open(at); return way; });
   handle('scan-close', () => w.left());
+  // a file on this computer comes as its place, something pasted as what is in it
+  handle('scan-add', async (into: ScanInto, name: string, from: string | Uint8Array) => {
+    const at = place(into);
+    if (typeof from !== 'string') return desk.put(at, String(name), Readable.from([Buffer.from(from)]));
+    if (!(await stat(from)).isFile()) throw Error('This is a folder. Add the files in it.');
+    return desk.put(at, basename(from), createReadStream(from));
+  });
   const shown = new Map<string, PointedAt>();
   handle('scan-list', (into: ScanInto) => desk.list(place(into).key).map((k) => {
-    const shot = !shown.has(k.id) && PICTURES.includes(k.ext) ? nativeImage.createFromPath(k.files[0]!) : null;
+    const shot = !shown.has(k.id) && PICTURES.includes(k.ext) ? nativeImage.createFromPath(k.files.at(-1)!) : null;
     const p = shown.get(k.id) ?? { id: k.id, label: k.label, files: k.files, scan: true as const, ...(shot && !shot.isEmpty() ? { picture: shot.resize({ width: 360 }).toDataURL() } : {}) };
     shown.set(k.id, p);
     return w.forWindow(p);

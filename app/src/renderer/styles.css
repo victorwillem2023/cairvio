@@ -263,6 +263,7 @@ details.more { padding: 0; } details.more:hover { background: none; } details.mo
 .button.quiet { background: transparent; color: var(--soft); }
 .composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); }
 .composer:focus-within { border-color: #5a5a66; }
+.composer.over { border-color: var(--blue); background: #142033; }
 .composer textarea { flex: 1; min-height: 34px; max-height: 180px; padding: 7px 0; border: 0; background: transparent; resize: none; outline: none; field-sizing: content; }
 .composer ::placeholder { color: var(--dim); }
 /* in a narrow talk the words get the whole width, and the buttons stand under them */

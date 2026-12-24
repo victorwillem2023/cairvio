@@ -467,13 +467,16 @@ const changed = changedFiles();
 const settingsBefore = () => { try { const was = configFrom((p) => gitOk('show', `${base}:${p}`)); return Object.keys(was).length ? JSON.stringify(was) : null; } catch { return null; } };
 const gateSettings = changed.some(isConfigFile) ? gateOnlySettings(settingsBefore(), JSON.stringify(config)) : null;
 // what the app does can only change with one of its own files, a deleted one too (`changed` has none of those)
-const deleted = gitOk('diff', '--name-only', '--no-renames', '--diff-filter=D', base);
-const appChanged = deleted == null || touchesApp([...changed, ...deleted.split('\n').filter(Boolean)], isTest, graph.importedBy);
+const deleted = gitOk('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '--diff-filter=D', base);
+const gone = (deleted ?? '').split('\n').filter(Boolean);
+const appChanged = deleted == null || touchesApp([...changed, ...gone], isTest, graph.importedBy);
 const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : changed;
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
 const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
-// a language whose tests the gate cannot pick by file (`testPicking: false`): the whole suite, unless only docs changed
-if (config.testPicking === false && (allTests || !flag('--list') || !standalone?.langSupportsPicking)) { reach.all = forTests.some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
+// a language whose tests the gate cannot pick by file (`testPicking: false`): the whole suite, unless only docs changed (a file that went away counts)
+if (config.testPicking === false && (allTests || !flag('--list') || !standalone?.langSupportsPicking)) { reach.all = deleted == null || [...forTests, ...gone].some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
+// only files went away: which tests used one can't be read from files that are gone, so all of them
+else if (gone.some((f) => !matchesAny(f, config.ignoreChanged)) && forTests.every((f) => matchesAny(f, config.ignoreChanged))) { reach.all = true; reach.tests = []; }
 // which tests run (lib/testplan.mjs): the kit's own only when the machinery changed (on GitHub too), with --kit or WORKFLOW_KIT_TESTS
 const plan = testPlan({ whole: wholeSuite, unknown: reach.all, reached: reach.tests, allTests: [...graph.files.keys()].filter(isTest), changed: forTests,
   forced: Boolean(process.env.WORKFLOW_KIT_TESTS && process.env.WORKFLOW_KIT_TESTS !== '0') || flag('--kit'), matches: matchesAny,
@@ -734,7 +737,7 @@ const steps = [
     if (standalone && !config.commands.typecheck) return { off: '(no types) - this project has no types, so there is nothing to check' };
     // a change of only docs and settings (`ignoreChanged`, the files no test is picked for either) cannot break a type: not run
     // again for it (the notes commit, a doc edit). With --all, at /ship in a pilot or in production, and on GitHub it always runs.
-    if (!wholeSuite && !process.env.CI && forTests.every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : 'nothing changed' };
+    if (!wholeSuite && !process.env.CI && [...forTests, ...gone].every((f) => matchesAny(f, config.ignoreChanged))) return { ok: true, note: changed.length ? `only docs and settings changed${gateSettings ? ` (the gate's own: ${gateSettings.join(', ')})` : ''}: nothing it reads` : gone.length ? 'only docs removed' : 'nothing changed' };
     return heavy('Type check', () => run(config.commands.typecheck));
   }],
   ['tests', () => {
@@ -925,4 +928,4 @@ try {
     });
   }
 } catch { /* best-effort */ }
-console.log(`gate passed in ${((Date.now() - started) / 1000).toFixed(1)}s, ${changed.length} changed files`);
+console.log(`gate passed in ${((Date.now() - started) / 1000).toFixed(1)}s, ${changed.length} changed files${gone.length ? `, ${gone.length} removed` : ''}`);

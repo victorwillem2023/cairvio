@@ -55,6 +55,13 @@ test('a finish opens the app for a change of the app, not for one of texts or te
   git('add', '-A'); git('commit', '-qm', 'start');
   const opens = () => { const { out } = gate('--ship', '--fresh'); return /^ok\s+opens .*$/m.exec(out)?.[0] ?? assert.fail(out); };
 
+  // a change that only takes a file away is checked and tested like any other
+  rmSync(join(app, 'src/old.ts'));
+  const away = gate('--fresh').out;
+  assert.match(away, /1 removed/);
+  assert.doesNotMatch(away, /nothing changed|only docs/);
+  assert.match(away, /^(?:ok|FAIL)\s+tests\b(?!.*(?:no test|nothing)).*$/m, away);
+  git('checkout', '-q', '.');
   put('docs/ABOUT.md', '# About us\n');
   put('tests/index.test.ts', "import '../src/index.ts';\nimport '../src/old.ts';\nexport const more = 1;\n");
   assert.match(opens(), /only docs, notes or tests changed/);
@@ -80,7 +87,7 @@ test('a finish opens the app for a change of the app, not for one of texts or te
   assert.match(gate().out, /FAIL size/);
   const said = gate('--stops');
   assert.equal(said.status, 0, said.out);
-  assert.match(said.out, /8 gate runs since/);
+  assert.match(said.out, /9 gate runs since/);
   assert.match(said.out, /size\s+stopped 1, /);
   assert.ok(existsSync(join(app, '.git/cairvio-gate-runs.jsonl')));
   assert.doesNotMatch(readFileSync(join(app, '.git/cairvio-gate-runs.jsonl'), 'utf8'), /big\.ts/, 'names and times only');

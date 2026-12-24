@@ -1,10 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Every test run gets one folder of its own for what the tests make, and it goes away afterwards. */
 export default function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'cairvio-tests-'));
+  // Windows can give the temp folder by its short name, while git answers with the long one
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'cairvio-tests-')));
   for (const name of ['TMPDIR', 'TEMP', 'TMP']) process.env[name] = dir;
   // started from a git hook, git would point the made-up projects at the real one
   for (const name of Object.keys(process.env)) if (/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|COMMON_DIR|PREFIX)$/i.test(name)) delete process.env[name];

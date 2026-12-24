@@ -9,7 +9,7 @@ import './lib/nowindow.mjs';
 import { constants } from 'node:os';
 import { basename } from 'node:path';
 import { deniedShell, needsWord, ownersOnly } from '../scripts/stop-shell.mjs';
-import { inLine, lineOf, takeTurn, waitWords } from './lib/turns.mjs';
+import { inLine, lineOf, takeTurn, treeOf, waitWords } from './lib/turns.mjs';
 import { startCommand } from './lib/wincmd.mjs';
 
 const args = process.argv.slice(2), cut = args.indexOf('--'), own = cut < 0 ? args : args.slice(0, cut), command = cut < 0 ? [] : args.slice(cut + 1);
@@ -44,8 +44,22 @@ if (!command.length) {
   const run = startCommand(command, { stdio: 'inherit', env: { ...process.env, ...(turn.id ? { CAIRVIO_TURN: turn.id } : {}) } });
   if (run.pid) try { turn.runs(run.pid); } catch { /* it runs all the same */ }
   const over = (code) => { turn.free(); process.exit(code); };
-  for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => { run.kill(how); });
+  // everything the command started stops with it, and the turn is free only when all of it is gone
+  let stopping = null;
+  const stop = (how) => {
+    if (!run.pid || process.platform === 'win32') { run.kill(how); return; }
+    const tree = new Set([...(stopping?.tree ?? []), ...treeOf(run.pid)]), tell = (signal) => { for (const pid of tree) try { process.kill(pid, signal); } catch { tree.delete(pid); } };
+    tell(how);
+    if (stopping) { stopping.tree = tree; return; }
+    stopping = { tree };
+    const until = Date.now() + 5000, code = 128 + constants.signals[how];
+    const look = setInterval(() => {
+      for (const pid of stopping.tree) try { process.kill(pid, 0); } catch { stopping.tree.delete(pid); }
+      if (!stopping.tree.size) { clearInterval(look); over(code); } else if (Date.now() > until) for (const pid of stopping.tree) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+    }, 100);
+  };
+  for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => stop(how));
   process.on('exit', () => turn.free());
   run.on('error', (e) => { console.error(`${command[0]} couldn’t start: ${e.message}`); over(127); });
-  run.on('exit', (code, signal) => over(code ?? 128 + (constants.signals[signal] ?? 0)));
+  run.on('exit', (code, signal) => { if (!stopping) over(code ?? 128 + (constants.signals[signal] ?? 0)); });
 }

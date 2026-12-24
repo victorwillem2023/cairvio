@@ -106,7 +106,8 @@ export function resolveCommand(rawArgs) {
   if (!rawArgs.length) return { verb: 'help', args: [], spec: COMMANDS.get('help') };
   const [first, ...rest] = rawArgs;
   // Tolerate npm-style `cairvio <cmd> -- ...` so commands copied from `npm run <cmd> -- ...` still work.
-  const cleanRest = rest[0] === '--' && rest.length > 1 ? rest.slice(1) : rest;
+  // behind it stands a command of its own for `turn`
+  const cleanRest = first !== 'turn' && rest[0] === '--' && rest.length > 1 ? rest.slice(1) : rest;
   const expanded = ALIASES.get(first);
   const full = expanded ? [...expanded, ...cleanRest] : [first, ...cleanRest];
   const [verb, ...args] = full;

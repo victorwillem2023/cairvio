@@ -1,4 +1,4 @@
-import type { Card, CardKey, OpenQuestion, Question, SessionInfo } from './types';
+import type { Card, CardKey, Choice, OpenQuestion, Question, SessionInfo } from './types';
 
 type Of = Pick<SessionInfo, 'id' | 'project' | 'card' | 'waiting'>;
 const keyOf = (c: Card): CardKey => c.key ?? c.number;
@@ -27,7 +27,17 @@ export const markOf = (q: OpenQuestion): string => `${q.id} ${q.question?.id ?? 
 /** What is left after these were answered, until the next look says so itself. */
 export const unanswered = (all: OpenQuestion[], sent: string[]): OpenQuestion[] => all.filter((q) => !q.question || !sent.includes(markOf(q)));
 
-/** What stands in the agent's own words above the question, which this list doesn't show: a plan or finished work. */
-const ABOUT_WORDS = ['yes', 'done', 'push'];
-/** Whether the question says enough by itself. Nobody says yes here to a plan or to work they didn't see. */
-export const answerHere = (q: Question): boolean => (q.kind === 'reply' ? !q.choices.some((c) => ABOUT_WORDS.includes(c.key)) : ['pick', 'allow', 'clash', 'style', 'reach', 'tool'].includes(q.kind));
+/** Answers that lean on something this list doesn't show, such as a plan or finished work. */
+const ON_SIGHT = ['yes', 'done', 'push'];
+/** The same in the agent's own words, and what is hard to take back. */
+const LOOK_FIRST = /\b(?:yes|ok(?:ay)?|go ahead|approve\w*|plans?|commit\w*|push\w*|merg\w+|delet\w+|remov\w+|drop\w*|eras\w+|wip\w+|overwrit\w+|reset\w*|releas\w+|publish\w*|deploy\w*|ship\w*|send\w*|pay\w*|buy\w*)\b/i;
+const plain = (words: string[], choices: Choice[]) => !choices.some((c) => ON_SIGHT.includes(c.key)) && ![...words, ...choices.flatMap((c) => [c.label, c.hint ?? ''])].some((w) => LOOK_FIRST.test(w));
+/** Whether the question says enough by itself. Nobody says yes here to a plan or to work they didn't see, and only a command stands here with everything it does. */
+export function answerHere(q: Question): boolean {
+  if (q.kind === 'reply') return plain([q.title], q.choices) && !(q.each ?? []).some((e) => !plain([e.text], e.choices));
+  if (q.kind === 'pick') return plain([q.title], q.choices);
+  if (q.kind === 'allow') return q.command === true;
+  return ['clash', 'style', 'reach', 'tool'].includes(q.kind);
+}
+/** The question as it stands in the list: what is allowed for good is decided in the session. */
+export const askedHere = (q: Question): Question => (q.kind === 'allow' ? { ...q, choices: q.choices.filter((c) => c.key !== 'always') } : q);

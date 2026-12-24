@@ -167,7 +167,14 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
   }, [top, of, list, advice, parts]);
 
   const words = find.trim().toLowerCase();
-  const board = useMemo(() => { const b = layBoard(list?.ok ? list.cards : [], advice, sessions); return group && !whole ? only(b, project.path) : b; }, [list, advice, sessions, group, whole, project.path]);
+  const lay = (says: Advice | null, now: SessionInfo[]) => { const all = layBoard(list?.ok ? list.cards : [], says, now), board = group && !whole ? only(all, project.path) : all; return { board, beside: sideBySide(board, says, all.doing) }; };
+  const { board, beside } = useMemo(() => lay(advice, sessions), [list, advice, sessions, group, whole, project.path]);
+  /** Asked again, because work can have started since the board was read. */
+  const besideNow = async () => {
+    const nth = ++order.current, [says, now] = await Promise.all([cairvio.advice(top), cairvio.sessions()]);
+    if (order.current === nth) slide(() => setKnown((k) => ({ ...k, advice: says })));
+    return lay(says, now).beside.map((s) => keyOf(s.card));
+  };
   const shownCards = list?.ok ? list.cards.filter((c) => !group || whole || c.part?.path === project.path).length : 0;
   /** The folder a card is worked on in. A part that was never opened here is added first. */
   const homeOf = async (card: Card) => { if (!card.part || card.part.path === project.path) return project.path; return (await cairvio.linked.open(project.path, card.part.repo, top)).path; };
@@ -223,7 +230,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
                 {asking && <span className="asking"><span className="spin" />{advice ? 'Checking the order again' : 'Working out what comes first'}</span>}
               </div>
               {board.guide && !words && <p className="notice">{board.guide}</p>}
-              {!words && !asking && <Together spots={sideBySide(board, advice)} start={async (card) => cairvio.begin({ project: await homeOf(card), card })} onWhy={setWhyNot} />}
+              {!words && !asking && <Together spots={beside} still={besideNow} start={async (card) => cairvio.begin({ project: await homeOf(card), card })} onWhy={setWhyNot} />}
               <div className="lanes">
                 <Column title="Next" tone="green" spots={seen(board.next)} {...on} empty={words ? 'No match' : asking ? 'Working it out…' : 'Nothing ready to start'} />
                 <Column title="Working on it" tone="blue" spots={seen(board.doing)} {...on} empty={words ? 'No match' : 'Nothing is running'} />

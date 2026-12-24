@@ -120,7 +120,7 @@ test('inside a turn only what that turn has is free, and nobody waits for each o
     process.env.CAIRVIO_TURN = only.id;
     assert.throws(() => takeTurn({ ...quick, lanes: ['screen'], dir: b.dir }), /--all/);
     writeFileSync(join(b.dir, `person-${process.ppid}.json`), JSON.stringify({ away: false }));
-    assert.equal(takeTurn({ ...quick, lanes: ['work'], quiet: true, dir: b.dir }), null, 'quiet work also waits for the person there');
+    assert.throws(() => takeTurn({ ...quick, lanes: ['work'], quiet: true, dir: b.dir }), /--quiet on the outside/);
     only.free();
   } finally { if (was === undefined) delete process.env.CAIRVIO_TURN; else process.env.CAIRVIO_TURN = was; }
 });
@@ -198,9 +198,31 @@ test('the command says who has the computer, passes the end code on, and runs no
   assert.match((await start(home, []).end).out, /Nobody uses this computer/);
 });
 
+test('stopped, everything the command started stops too before the next one goes', { skip: process.platform === 'win32' }, async () => {
+  const { home, dir } = place(), code = 'const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" }); console.log("under " + c.pid); setTimeout(() => {}, 30000)';
+  const mine = start(home, ['--', process.execPath, '-e', code]);
+  await until(() => /under \d+/.test(mine.out()));
+  mine.run.kill('SIGTERM');
+  assert.equal((await mine.end).code, 143);
+  assert.throws(() => process.kill(Number(/under (\d+)/.exec(mine.out())[1]), 0));
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test('the command of a turn that was cut off keeps its turn as long as it runs, but not another program with its number', async () => {
+  const dead = spawnSync(process.execPath, ['-e', '']).pid, child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']);
+  try {
+    const { dir } = place(), id = other(dir, { pid: dead, held: 'work', child: child.pid });
+    assert.equal(takeTurn({ ...quick, waitMs: 1500, lanes: ['work'], dir }), null, 'silent for more looks than a holder gets');
+    utimesSync(join(dir, `${id}.json`), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    const next = takeTurn({ ...quick, waitMs: 5000, lanes: ['work'], dir });
+    assert.ok(next?.id, 'it started after the last sign of life');
+    next.free();
+  } finally { child.kill('SIGKILL'); }
+});
+
 test('what waits for the person’s word can’t hide behind a turn', async () => {
   const { home } = place();
-  for (const words of [['git', 'commit', '-m', 'x'], ['git', 'push'], ['cairvio', 'signoff'], ['bash', '-c', 'git push --force'], ['rm', '-rf', '.claude']]) assert.equal((await start(home, ['--', ...words]).end).code, 2, words.join(' '));
+  for (const words of [['git', 'commit', '-m', 'x'], ['git', 'push'], ['cairvio', 'signoff'], ['bash', '-c', 'git push --force'], ['rm', '-rf', '.claude']]) { const r = await start(home, ['--', ...words]).end; assert.equal(r.code, 2, words.join(' ')); assert.match(r.out, /wait for the person’s word/); }
 });
 
 test('says how long someone waits in plain words', () => {

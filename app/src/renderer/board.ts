@@ -94,9 +94,12 @@ function point(board: Board, advice: Advice) {
   board.guide = full ? `All ${advice.places!.of} places are taken, so finish one before you start another.` : 'The next cards change the same files as the work that is running, so finish that first.';
 }
 
-/** The cards that can start together now, best first: none when it is only one. */
-export function sideBySide(board: Board, advice: Advice | null): Spot[] {
-  const free = advice?.places ? advice.places.of - advice.places.taken : Infinity;
+/** The cards that can start together now, best first: none when it is only one. `doing`: everything that runs, also of parts that aren't shown. */
+export function sideBySide(board: Board, advice: Advice | null, doing: Spot[] = board.doing): Spot[] {
+  // work that was just started isn't in Cairvio's answer yet: it takes a place, and nothing compared it with these unless it was one of them
+  const fresh = doing.filter((s) => s.session && !COLUMNS.has(s.card.column?.toLowerCase() ?? ''));
+  if (fresh.some((s) => !advice?.beside?.includes(keyOf(s.card)))) return [];
+  const free = advice?.places ? advice.places.of - Math.max(advice.places.taken, doing.length) : Infinity;
   const all = board.next.filter((s) => !s.session && advice?.beside?.includes(keyOf(s.card))).slice(0, Math.max(0, free));
   return all.length > 1 ? all : [];
 }

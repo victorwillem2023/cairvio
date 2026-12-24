@@ -510,6 +510,9 @@ function sessionOf(id: string): Session {
 
 function begin(what: Begin, scans: string[] = []): string {
   const card = 'card' in what ? what.card : null;
+  // pressed twice, or from two places: a card has one session at a time
+  const has = card && store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(what.project));
+  if (has) return has.id;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
   const picked = 'becomes' in what ? becomesOf(what.becomes) : undefined;
   const first = card || !text || !projectAt(known(what.project)).cairvio ? null : picked ? { kind: picked.kind, words: text } : saidFirst(what.project, text);

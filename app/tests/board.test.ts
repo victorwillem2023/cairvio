@@ -74,6 +74,10 @@ describe('cards side by side', () => {
     expect(start('today: 3 of 5 free -> /work 1 (one card)')).toEqual([]);
     expect(start('today: 3 of 5 free -> /work 1 2 3 (3 sessions side by side)', 'board: 3 in progress, the limit is 5: room for 2 more')).toEqual([1, 2]);
     expect(start('today: 2 of 5 free -> /work 1 2 (2 sessions side by side)', '', [session(1, 'working')])).toEqual([]);
+    // one of them was just started by hand: it has a place already, though Cairvio's answer is from before
+    expect(start('today: 3 of 3 free -> /work 1 2 3 (3 sessions side by side)', 'board: 0 in progress, the limit is 3: room for 3 more', [session(1, 'working')])).toEqual([2, 3]);
+    // and of another one nobody knows whether it fits
+    expect(start('today: 3 of 5 free -> /work 1 2 3 (3 sessions side by side)', '', [session(4, 'working')])).toEqual([]);
   });
 });
 

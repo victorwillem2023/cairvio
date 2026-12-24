@@ -2,6 +2,7 @@
 // a ticket (~/.cairvio/turns/<id>.json), and the first in line takes the lane (held-<lane>.json, made in one step, so never by two).
 // A holder that crashed or was killed is passed over: its process is gone, or it gave no sign of life while someone watched. That is
 // counted in looks and not by the clock, because a computer that slept makes everyone look late.
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -42,6 +43,21 @@ function put(file, what) {
 /** Cut off, its command can go on for a while by itself, and until it is silent too long the turn is still taken. */
 const lives = (t) => alive(t.pid) || Boolean(t.child && alive(t.child));
 
+const ask = (file, args) => { try { return execFileSync(file, args, { encoding: 'utf8', windowsHide: true, timeout: 10_000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, LC_ALL: 'C' } }); } catch { return ''; } };
+/** The command of a turn that was cut off still runs. Its number can also belong to another program by now, and that one started after the last sign of life. */
+function goesOn(child, lastSign) {
+  if (!alive(child)) return false;
+  const began = Date.parse(process.platform === 'win32' ? ask('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${Number(child)}).StartTime.ToUniversalTime().ToString('o')`]).trim() : ask('ps', ['-o', 'lstart=', '-p', String(child)]).trim());
+  return began <= lastSign + 2000;
+}
+
+/** A program with everything it started, the last ones first. */
+export function treeOf(top) {
+  const rows = ask('ps', ['-A', '-o', 'pid=,ppid=']).split('\n').map((l) => l.trim().split(/\s+/).map(Number)), tree = [top];
+  for (let i = 0; i < tree.length; i++) for (const [pid, of] of rows) if (of === tree[i] && !tree.includes(pid)) tree.push(pid);
+  return tree.reverse();
+}
+
 /** Everyone in line whose process still runs, the first one first. `shut`: it can't be read now, so it may hold any lane. Reads only. */
 function everyone(dir) {
   let names;
@@ -54,7 +70,7 @@ function everyone(dir) {
 }
 /** The line to show. */
 export const inLine = (dir = turnsDir()) => everyone(dir).filter((t) => {
-  try { return !t.shut && Date.now() - statSync(join(dir, `${t.id}.json`)).mtimeMs < STALE; } catch { return false; }
+  try { return !t.shut && (t.child && alive(t.child) || Date.now() - statSync(join(dir, `${t.id}.json`)).mtimeMs < STALE); } catch { return false; }
 });
 
 /** Whether the person is busy at the computer. Only an open Cairvio window knows that, and each says it in a file of its own; without one nothing waits for them. */
@@ -85,12 +101,14 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
   if (process.env.CAIRVIO_TURN === 'none' || (around && !wanted.length && (!quiet || around.quiet))) return { id: null, free() {}, runs() {} };
   // everyone takes the screen before the processor, or two could each wait for what the other one has
   if (has.includes('work') && wanted.includes('screen')) throw Object.assign(Error('This runs inside a turn without the screen. Take both at once on the outside, with --all.'), { code: 'TURN_ORDER' });
+  // it would keep the turn around it for as long as the person is there
+  if (around && quiet && !around.quiet) throw Object.assign(Error('This runs inside a turn that doesn’t wait for the person. Put --quiet on the outside.'), { code: 'TURN_ORDER' });
   mkdirSync(dir, { recursive: true });
   const since = Date.now(), began = performance.now(), taken = [];
   let id = `${String(since).padStart(14, '0')}-${process.pid}`;
   while (existsSync(join(dir, `${id}.json`))) id = `${String(Number(id.split('-')[0]) + 1).padStart(14, '0')}-${process.pid}`;
   const file = join(dir, `${id}.json`), go = join(dir, `${id}.go`);
-  const ticket = { pid: process.pid, lanes: wanted, what, folder, since, ...(around ? { has: [...has, ...wanted] } : {}), ...(quiet ? { quiet: true } : {}) };
+  const ticket = { pid: process.pid, lanes: wanted, what, folder, since, ...(around ? { has: [...has, ...wanted] } : {}), ...(quiet || around?.quiet ? { quiet: true } : {}) };
   const held = (lane) => join(dir, `held-${lane}.json`);
   const beat = () => { try { utimesSync(file, new Date(), new Date()); } catch { /* the next one */ } };
   let still = () => {};
@@ -110,8 +128,8 @@ export function takeTurn({ lanes, what, folder = process.cwd(), quiet = false, w
   const watch = (t) => {
     let at = 0;
     try { at = statSync(join(dir, `${t.id}.json`)).mtimeMs; } catch { /* it just left, or it is shut: no sign either way */ }
-    const was = seen.get(t.id);
-    seen.set(t.id, { at, same: was?.at === at ? was.same + 1 : 0 });
+    const was = seen.get(t.id), same = was?.at === at ? was.same + 1 : 0;
+    seen.set(t.id, { at, same: same >= SILENT && was.same < SILENT && t.child && goesOn(t.child, at) ? 0 : same });
   };
   /** Whether nobody has this lane anymore: read again now, because the line can be older than the lane. */
   const left = (holder) => {

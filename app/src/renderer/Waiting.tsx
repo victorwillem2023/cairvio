@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { OpenQuestion, SessionInfo } from '../shared/types';
 import { agentSaid } from '../shared/plain';
-import { answerHere, keepOrder, markOf, unanswered } from '../shared/waiting';
+import { answerHere, askedHere, keepOrder, markOf, unanswered } from '../shared/waiting';
 import { Ask } from './Ask';
 import { Icon } from './Icon';
 import { waitWords } from './sight';
@@ -50,7 +50,7 @@ function Questions({ news, onClose, onOpen }: { news: string; onClose: () => voi
           <li key={q.id}>
             <header><span className="name">{q.title}<small>{q.where}</small></span><button className="button small" onClick={() => onOpen(q.id)}>Open it</button></header>
             {q.holds.length > 0 && <p className="holds" title={q.holds.join('\n')}>{holdsWords(q.holds)}</p>}
-            {q.question && answerHere(q.question) ? <Ask key={markOf(q)} q={q.question} session={q.id} onAnswer={(keys) => void answer(q, keys)} /> : <p className="soft">{q.question ? agentSaid(q.question.title) : 'Open it to see what it needs.'}</p>}
+            {q.question && answerHere(q.question) ? <Ask key={markOf(q)} q={askedHere(q.question)} session={q.id} onAnswer={(keys) => void answer(q, keys)} /> : <p className="soft">{q.question ? agentSaid(q.question.title) : 'Open it to see what it needs.'}</p>}
           </li>
         ))}</ul>
       )}

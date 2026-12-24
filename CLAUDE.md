@@ -12,6 +12,9 @@ The owner's rule for all software Cairvio works with, such as game engines, Blen
 ## Every change
 - **Scripts first, checks that fit the risk**: run `npm run test:quick` (seconds) and `node scripts/text-sizes.mjs` before judging by hand. Pick the smallest reliable check for each risk; test behaviour rather than grepping prompt wording. Text agents read may not grow without a reason: `node scripts/text-sizes.mjs`
   says which grew and how to record why (`--accept <file> "<why>"`). Shorten first.
+- **Cairvio's own code keeps its shape**: `node scripts/shape.mjs` (2 seconds, also in `test:quick`) fails when a file or function
+  that is too big grows, or when parts get tangled further. Put the new code in a file of its own, by what it is about, or record
+  why it stays (`--accept "<why>"`). After making something smaller: `--update`.
 - **Kit and module unit tests** (`tests/kit/` and `tests/modules/`): run `npm run test:kit:repo` directly from this repo (1,050+ tests). A change to a `.ts` or `.d.mts` file: `npm run typecheck` (`scripts/typecheck.mjs`, about 15 s once its packages
   are cached) installs every module, checks runtime `.d.mts` declarations, and runs typecheck. The full self-test (`npm test`) runs all quick tests, kit tests, slow skill scenarios, and fresh Cairvio project setups.
 - **Review before every commit**: `npm run review` (`scripts/kitreview.mjs`) hands the uncommitted change to a fresh agent that

@@ -9,6 +9,7 @@
     "pack:cairvio": "node scripts/pack-cairvio.mjs",
     "test": "node scripts/selftest.mjs",
     "test:quick": "node --test \"tests/*.test.mjs\"",
+    "shape": "node scripts/shape.mjs",
     "test:kit:repo": "node --import ./scripts/kit-test-loader.mjs --test \"tests/kit/*.test.ts\" \"tests/modules/*/*.test.ts\"",
     "review": "node scripts/kitreview.mjs",
     "test:quality:audit": "node scripts/qualitytest.mjs --audit",

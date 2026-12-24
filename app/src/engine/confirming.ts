@@ -17,6 +17,9 @@ export function asksFor(message: string, schema: unknown): { why: string; asks: 
   return { why: field?.description || field?.title || message.split('\n')[0]!, asks: message };
 }
 
+/** Whether a plugin asks something itself. A call of one of its tools has the tool's name behind it too, and then the person has to see everything that goes along. */
+export const isAsking = (tool: string) => /^mcp__(?!.*__)/.test(tool);
+
 /** For Claude, which says no by itself when nobody listens. `may` asks the person. */
 export const confirming = (may: (tool: string, input: { why: string; asks: string }, signal: AbortSignal) => Promise<PermissionResult>): OnElicitation => async (r, { signal }) => {
   const content = yesTo(r.mode, r.requestedSchema);

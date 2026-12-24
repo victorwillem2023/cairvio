@@ -818,6 +818,8 @@ export interface Plugin {
   name: string; version: string; description: string; state: 'on' | 'off' | 'changed'; everywhere: boolean; print: string; why?: string;
   /** Used in this project, or added from it and waiting for a yes. `elsewhere`: in how many other projects it is on. */
   here: boolean; elsewhere: number;
+  /** The folder around this project that the yes was for. */
+  within?: string;
   /** Whether it can be switched on for this project alone: not in a folder without git. */
   project: boolean;
   skills: { name: string; description: string }[]; tools: { name: string }[]; parts: { id: string; title: string; description: string }[];

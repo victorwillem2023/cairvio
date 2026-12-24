@@ -101,12 +101,12 @@ function One({ p, open, busy, onOpen, onOn, onOff, onRemove }: { p: Plugin; open
   const [asks, setAsks] = useState<Asks>();
   const on = p.state === 'on', works = p.skills.length + p.tools.length > 0, name = plainly(p.name);
   // what a press would mean for the other projects is asked in the open row, never decided by the switch
-  const turn = (to: boolean) => { if (busy) return; if (!to && !p.everywhere) { onOff(); return; } setAsks(to ? undefined : 'off'); if (!open) onOpen(); };
+  const turn = (to: boolean) => { if (busy) return; if (!to && !p.everywhere && !p.within) { onOff(); return; } setAsks(to ? undefined : 'off'); if (!open) onOpen(); };
   return (
     <li className="plugin">
       <div className="line-of">
         <button className="grow opens" aria-expanded={open} onClick={() => { setAsks(undefined); onOpen(); }}>
-          <span>{name}{p.state === 'changed' && <span className="own">changed since your yes</span>}{p.everywhere && <span className="own">all projects</span>}{!on && p.elsewhere > 0 && <span className="own">on in {many(p.elsewhere, 'other project')}</span>}</span>
+          <span>{name}{p.state === 'changed' && <span className="own">changed since your yes</span>}{p.everywhere && <span className="own">all projects</span>}{on && p.within && <span className="own">all of “{p.within}”</span>}{!on && p.elsewhere > 0 && <span className="own">on in {many(p.elsewhere, 'other project')}</span>}</span>
           <small>{p.why ? `It can’t be used: ${p.why}` : p.description || holds(p)}</small>
         </button>
         {!p.why && (works ? <Toggle label={name} on={on} onChange={turn} /> : <span className="dim">Parts only, nothing to switch on</span>)}
@@ -121,6 +121,7 @@ function One({ p, open, busy, onOpen, onOn, onOff, onRemove }: { p: Plugin; open
           <div className="choices">
             {asks === 'away' ? <><span className="grow soft">Take “{name}” away from Cairvio, for all projects? The folder it came from stays.</span><button className="button" onClick={() => setAsks(undefined)}>Keep it</button><button className="button" disabled={busy} onClick={onRemove}>Take it away</button></>
               : asks === 'all' ? <><span className="grow soft">Your agents get it in every project then, also in new ones.</span><button className="button" onClick={() => setAsks(undefined)}>Not now</button><button className="button" disabled={busy} onClick={() => onOn('all')}>All projects</button></>
+              : asks === 'off' && on && !p.everywhere ? <><span className="grow soft">It is on for everything in “{p.within}”, the folder around this project. Switch it off there?</span><button className="button" onClick={() => setAsks(undefined)}>Keep it on</button><button className="button" disabled={busy} onClick={onOff}>Off in all of “{p.within}”</button></>
               : asks === 'off' && on ? <><span className="grow soft">It is on for all projects. Where should it stop?</span>{p.project && <button className="button" disabled={busy} onClick={() => onOn('only')}>Keep it only here</button>}<button className="button" disabled={busy} onClick={onOff}>Off everywhere</button></>
               : <><button className="button quiet" disabled={busy} onClick={() => setAsks('away')}>Take it away</button><span className="grow" />
                 {works && !p.why && (on ? p.everywhere ? p.project && <button className="button" disabled={busy} onClick={() => onOn('only')}>Keep it only here</button> : <button className="button quiet" disabled={busy} onClick={() => setAsks('all')}>Use it in all projects</button>

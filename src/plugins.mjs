@@ -4,7 +4,7 @@
 // plugin, never switch one on. The stop points and the gate don't read plugins at all, so none can loosen them.
 import { spawn } from 'node:child_process';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { isAgentEnvironment } from './config.mjs';
 import { freeFolder, freeTools, sayFree } from './free-tools.mjs';
@@ -12,7 +12,7 @@ import { filesOf, LEFT_BEHIND, PLUGIN_SCHEMA, printOf, reach, readPlugin } from 
 
 const folderOf = home => join(home, 'plugins');
 const copyOf = (home, name) => join(folderOf(home), name);
-/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>], addedIn: [<folder>] } } }. */
+/** What the owner said yes to: { plugins: { <name>: { from, yes: <print>, everywhere, projects: [<folder>], addedIn: [<folder>], again: [<folder>] } } }. */
 const recordOf = home => join(home, 'plugins.json');
 
 function readRecord(home) {
@@ -57,32 +57,56 @@ function tidy(dir) {
   }
 }
 
-/** The project's own folder, the same from all its session folders. Null outside a project. */
-const projectOf = c => (c.projectRoot ? join(c.mainWorktreeRoot, relative(c.worktreeRoot, c.projectRoot)) : null);
+/** The folder that is the project. Without Cairvio's settings nothing says which one that is, and then it is the folder that was opened. */
+const rootOf = c => (c.mode === 'none' && c.worktreeRoot ? c.startDir : c.projectRoot);
+
+/**
+ * The folders whose yes counts here, the project's own first and the same from all its session folders. Without Cairvio's settings a
+ * yes holds for a folder and all that is in it, and never for the folder next to it. Empty outside a project.
+ */
+function placesOf(c) {
+  if (!c.projectRoot) return [];
+  const own = join(c.mainWorktreeRoot, relative(c.worktreeRoot, rootOf(c))), places = [own];
+  if (c.mode === 'none') for (let up = own; relative(c.mainWorktreeRoot, up) && dirname(up) !== up;) places.push(up = dirname(up));
+  return places;
+}
+const projectOf = c => placesOf(c)[0] ?? null;
 
 const names = home => { try { return readdirSync(folderOf(home), { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('.')).map(d => d.name).sort(); } catch { return []; } };
 
-/** `state`: "on", "changed" (it was on, and its files are not what the owner said yes to any more), or "off". */
-function stateOf(said, print, at) {
-  return !wantedAt(said, at) ? 'off' : said.yes === print ? 'on' : 'changed';
+/** The folder the owner said yes in, for these places: one of them, or null. */
+const saidIn = (said, places) => places.find(p => said?.projects?.includes(p)) ?? null;
+/** The owner said yes to it for this place, whatever its files are now. */
+const wantedAt = (said, places) => Boolean(said?.yes) && (said.everywhere || saidIn(said, places) !== null);
+/** It was on here, changed, and got a new yes in another project only. */
+const asksAgain = (said, places) => places.some(p => said?.again?.includes(p));
+
+/** `state`: "on", "changed" (it was on, and its files are not what the owner said yes to here any more), or "off". */
+const stateOf = (said, print, places) => (wantedAt(said, places) ? (said.yes === print ? 'on' : 'changed') : asksAgain(said, places) ? 'changed' : 'off');
+
+/**
+ * `here`: it is used in this project, or was added from it and waits for a yes. `within`: the folder around this one that the yes was
+ * for. `elsewhere`: in how many other projects it is on.
+ */
+function placeOf(said, print, places) {
+  const [at = null] = places, from = said?.everywhere ? null : saidIn(said, places);
+  return {
+    here: !at || wantedAt(said, places) || asksAgain(said, places) || Boolean(said?.addedIn?.includes(at)),
+    ...(from && from !== at ? { within: basename(from) } : {}),
+    elsewhere: said?.yes && said.yes === print && !said.everywhere ? (said.projects ?? []).filter(p => !places.includes(p) && existsSync(p)).length : 0,
+  };
 }
 
-/** The owner said yes to it for this place, whatever its files are now. */
-const wantedAt = (said, at) => Boolean(said?.yes) && (said.everywhere || Boolean(at && said.projects?.includes(at)));
-
-/** `here`: it is used in this project, or was added from it and waits for a yes. `elsewhere`: in how many other projects it is on. */
-const placeOf = (said, print, at) => ({ here: !at || wantedAt(said, at) || Boolean(said?.addedIn?.includes(at)), elsewhere: said?.yes && said.yes === print && !said.everywhere ? (said.projects ?? []).filter(p => p !== at && existsSync(p)).length : 0 });
-
 /** One added plugin with its state in this project. `project`: whether it can be switched on for one. One that can't be read any more is off, and says why. */
-function look(name, context, record = readRecord(context.home), at = projectOf(context)) {
+function look(name, context, record = readRecord(context.home), places = placesOf(context)) {
   const dir = copyOf(context.home, name), said = record[name];
   try {
     tidy(dir);
     const p = readPlugin(dir);
     if (p.name !== name) throw Error(`plugin.json names another plugin, ${p.name}.`);
-    return { ...p, dir, from: said?.from ?? null, state: stateOf(said, p.print, at), ...placeOf(said, p.print, at), everywhere: Boolean(said?.everywhere), project: at !== null, reach: reach(p) };
+    return { ...p, dir, from: said?.from ?? null, state: stateOf(said, p.print, places), ...placeOf(said, p.print, places), everywhere: Boolean(said?.everywhere), project: places.length > 0, reach: reach(p) };
   } catch (e) {
-    return { name, dir, from: said?.from ?? null, state: 'off', ...placeOf(said, '', at), why: e.message, everywhere: false, project: at !== null, version: '', description: '', license: '', skills: [], tools: [], parts: [], unused: [], problems: [], starts: [], print: '', reach: [] };
+    return { name, dir, from: said?.from ?? null, state: 'off', ...placeOf(said, '', places), why: e.message, everywhere: false, project: places.length > 0, version: '', description: '', license: '', skills: [], tools: [], parts: [], unused: [], problems: [], starts: [], print: '', reach: [] };
   }
 }
 
@@ -97,9 +121,9 @@ export function listPlugins(context) {
 export function pluginsOn(context) {
   const all = names(context.home);
   if (!all.length) return [];
-  const record = readRecord(context.home), at = projectOf(context);
+  const record = readRecord(context.home), places = placesOf(context);
   // a plugin nobody switched on here is not even opened
-  return all.filter(n => stateOf(record[n], record[n]?.yes, at) === 'on').map(n => look(n, context, record, at)).filter(p => p.state === 'on');
+  return all.filter(n => stateOf(record[n], record[n]?.yes, places) === 'on').map(n => look(n, context, record, places)).filter(p => p.state === 'on');
 }
 
 function added(name, context) {
@@ -177,18 +201,20 @@ export function switchPlugin(name, context, { print, everywhere = false, only = 
     const was = record[name] ?? {};
     // a yes for other content than before counts for this place only: elsewhere it is asked again
     const same = was.yes === p.print && !only;
-    record[name] = { ...was, from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])] };
+    const again = everywhere || only ? [] : [...new Set([...(was.again ?? []), ...(same || !was.yes ? [] : was.projects ?? [])])].filter(p => p !== at);
+    record[name] = { ...was, from: was.from ?? null, yes: p.print, everywhere: everywhere || Boolean(same && was.everywhere), projects: [...new Set([...(same ? was.projects ?? [] : []), ...(at ? [at] : [])])], again };
   });
   return look(name, context);
 }
 
 export function stopPlugin(name, context) {
   added(name, context);
-  const at = projectOf(context);
+  // a yes for a folder around this one stops for that whole folder
+  const places = placesOf(context), others = list => (list ?? []).filter(p => !places.includes(p));
   changing(context.home, record => {
     const was = record[name] ?? {};
     // on for all: off for all, since "all but this one" would be a third thing to remember
-    record[name] = { ...was, addedIn: (was.addedIn ?? []).filter(p => p !== at), everywhere: false, projects: was.everywhere ? [] : (was.projects ?? []).filter(p => p !== at) };
+    record[name] = { ...was, addedIn: others(was.addedIn), again: others(was.again), everywhere: false, projects: was.everywhere ? [] : others(was.projects) };
   });
   return look(name, context);
 }
@@ -223,7 +249,7 @@ export function readPluginSkill(word, context, file = 'SKILL.md') {
  */
 export function toolsFor(context) {
   return pluginsOn(context).flatMap(p => p.tools.map(t => ({ plugin: p.name, tool: t.name, ...(t.type === 'stdio'
-    ? { type: 'stdio', command: process.execPath, args: [join(context.runtimeRoot, 'bin/cairvio.mjs'), '--project', context.projectRoot ?? context.startDir, 'plugin', 'serve', p.name, t.name], ...(process.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {}) }
+    ? { type: 'stdio', command: process.execPath, args: [join(context.runtimeRoot, 'bin/cairvio.mjs'), '--project', rootOf(context) ?? context.startDir, 'plugin', 'serve', p.name, t.name], ...(process.env.ELECTRON_RUN_AS_NODE ? { env: { ELECTRON_RUN_AS_NODE: '1' } } : {}) }
     : { type: t.type, url: t.url, headers: t.headers ?? {} }) })));
 }
 
@@ -278,7 +304,7 @@ export function newPlugin(name, folder, context) {
 const STATES = { on: 'on', off: 'off', changed: 'waits for your yes again: it changed since the last one' };
 export function sayPlugin(p) {
   if (p.why) return `${p.name}: cannot be used. ${p.why}`;
-  const where = p.state === 'on' ? (p.everywhere ? ' for all projects' : ' for this project') : p.elsewhere ? ` here, on in ${p.elsewhere} other project${p.elsewhere === 1 ? '' : 's'}` : '';
+  const where = p.state === 'on' ? (p.everywhere ? ' for all projects' : p.within ? ` for all of the folder ${p.within}` : ' for this project') : p.elsewhere ? ` here, on in ${p.elsewhere} other project${p.elsewhere === 1 ? '' : 's'}` : '';
   return [`${p.name}${p.version ? ` ${p.version}` : ''}: ${STATES[p.state]}${where}`, ...(p.description ? [`  ${p.description}`] : [])].join('\n');
 }
 function sayAll(p) {

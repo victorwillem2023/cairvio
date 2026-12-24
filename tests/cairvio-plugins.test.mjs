@@ -82,6 +82,30 @@ test('a plugin belongs to the project it was added from, and "all projects" can 
   assert.equal(is(b).here, true, 'one that cannot be read any more says so where it was used');
 });
 
+test('two folders in one repository without Cairvio each have a yes of their own', t => {
+  const { ok, run, made, on, see, dir } = place(t);
+  const mono = join(dir, 'mono'), a = join(mono, 'a'), b = join(mono, 'b'), git = (...x) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...x], { cwd: mono, windowsHide: true, stdio: 'ignore' });
+  put(mono, { 'a/src/x.txt': 'x', 'b/x.txt': 'x' });
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'x');
+  ok(a, 'plugin', 'add', made(plugin({ 'server.mjs': 'console.log("ran")', 'mcp.json': tool({ one: { type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/server.mjs'] } }) })));
+  on(a);
+  const uses = at => [see(at).state === 'on', JSON.parse(ok(at, 'plugin', 'tools', '--json')).length === 1, run(at, ['plugin', 'serve', 'mine', 'one']).status === 0, run(at, ['skill', 'show', 'mine:recipes']).status === 0];
+  assert.deepEqual(uses(a), [true, true, true, true]);
+  for (const other of [b, mono]) assert.deepEqual(uses(other), [false, false, false, false], other);
+  const [t1] = JSON.parse(ok(a, 'plugin', 'tools', '--json'));
+  assert.equal(spawnSync(t1.command, t1.args, { cwd: dir, env: { ...process.env, CAIRVIO_HOME: join(dir, 'home') }, encoding: 'utf8', windowsHide: true }).stdout.trim(), 'ran', 'an agent starts it for that folder');
+  assert.deepEqual(uses(join(a, 'src')), [true, true, true, true], 'deeper in the same project');
+  git('worktree', 'add', '-q', join(dir, 'other'));
+  assert.deepEqual([see(join(dir, 'other/a')).state, see(join(dir, 'other/b')).state], ['on', 'off']);
+  ok(b, 'plugin', 'off', 'mine');
+  assert.equal(see(a).state, 'on', 'off in one is not off in the other');
+  // a yes for the whole repository, as before, holds for what is in it and says so
+  on(mono);
+  assert.deepEqual([see(b).state, see(b).within], ['on', 'mono']);
+  ok(b, 'plugin', 'off', 'mine');
+  assert.deepEqual([see(mono).state, see(b).state, see(a).state], ['off', 'off', 'on']);
+});
+
 test('it is on in every session folder of the project', t => {
   const { ok, project, made, on, dir } = place(t);
   const a = project('a');
@@ -105,7 +129,10 @@ test('one changed letter takes the yes back, in the copy and after a new version
   ok(a, 'plugin', 'add', made(plugin({ 'skills/two/SKILL.md': skill('two') })));
   assert.equal(see(a).state, 'changed');
   on(a);
-  assert.deepEqual([see(a).state, see(b).state], ['on', 'off'], 'the yes in one project is not one for the other');
+  assert.deepEqual([see(a).state, see(b).state], ['on', 'changed'], 'the yes in one project is not one for the other, and that one says so');
+  assert.equal(run(b, ['skill', 'show', 'mine:recipes']).status, 1);
+  on(b);
+  assert.deepEqual([see(a).state, see(b).state], ['on', 'on']);
 });
 
 test('no agent switches one on or takes one away, and none writes down a yes', t => {

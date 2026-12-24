@@ -234,8 +234,8 @@ describe('a session that made something useful', () => {
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'x', `${dir}-x`], { cwd: dir });
     const sort = vi.fn(async (_p: string, _t: string, _s: string, found: Found[]) => ({ read: true, list: found.map((f) => ({ id: f.id, name: 'Fill', does: 'x', fills: [], times: f.times, risks: [], file: 'x' })) }));
     const s = new Session({ id: 's', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as never] }, { query: practice(1), history: async () => [], signIn: practiceSignIn, changed: () => {}, scripts: { hint: () => '', used: () => {}, sort, refuse: () => {}, kept: async () => [], found: (_p, _s, h) => { listed.push(h.times); } } });
-    const inside = s as unknown as { t: { topics: string[]; items: unknown[] }; handed: boolean; closing: unknown; reuse: () => Promise<void> };
-    const work = async (times: number) => { inside.t = { ...inside.t, topics: ['x'], items: [{ id: 'w', kind: 'work', steps: [wrote('a.mjs', 'x'), ...Array.from({ length: times }, () => bash('node a.mjs'))] }] }; inside.handed = true; inside.closing = { choices: [] }; await inside.reuse(); };
+    const inside = s as unknown as { t: { topics: string[]; items: unknown[] }; handed: boolean; closing: unknown; offers: { reuse: () => Promise<void> } };
+    const work = async (times: number) => { inside.t = { ...inside.t, topics: ['x'], items: [{ id: 'w', kind: 'work', steps: [wrote('a.mjs', 'x'), ...Array.from({ length: times }, () => bash('node a.mjs'))] }] }; inside.handed = true; inside.closing = { choices: [] }; await inside.offers.reuse(); };
     await work(2); await work(2);
     expect([listed, sort.mock.calls.length, s.view().handy]).toEqual([[2], 1, undefined]);
     await work(4);
@@ -247,10 +247,10 @@ describe('a session that made something useful', () => {
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'x', `${dir}-x`], { cwd: dir });
     const sort = vi.fn(async () => { throw Error('no'); });
     const s = new Session({ id: 's', project: dir, title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as never] }, { query: practice(1), history: async () => [], signIn: practiceSignIn, changed: () => {}, scripts: { hint: () => '', used: () => {}, sort, refuse: () => {}, kept: async () => [] } });
-    const inside = s as unknown as { t: { topics: string[]; items: unknown[] }; handed: boolean; closing: unknown; reuse: () => Promise<void> };
+    const inside = s as unknown as { t: { topics: string[]; items: unknown[] }; handed: boolean; closing: unknown; offers: { reuse: () => Promise<void> } };
     inside.t = { ...inside.t, topics: ['x'], items: [{ id: 'w', kind: 'work', steps: [wrote('a.mjs', 'x'), bash('node a.mjs')] }] };
     inside.handed = true; inside.closing = { choices: [] };
-    await inside.reuse(); await inside.reuse();
+    await inside.offers.reuse(); await inside.offers.reuse();
     expect(sort).toHaveBeenCalledTimes(1);
     s.close();
   });

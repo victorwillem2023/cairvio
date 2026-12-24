@@ -1,0 +1,117 @@
+import type { Point, Promised, PromiseView, SessionInfo } from '../shared/types';
+import { isPromise } from '../shared/flow';
+import { MISSED } from './intent';
+import { withMissed, withSwap } from './pointed';
+import { asWritten, withAlso, inForce, inSpec, promised, sourceOf, whenSaved } from './promises';
+import { CHANGED, pointsOf } from './ways';
+import { withRuns } from './behave';
+import { Part, type Desk } from './desk';
+import type { Work } from './work';
+
+/** What this work promises the person: taken from its plan or its spec, and laid beside what is known of the code. */
+export class Vows extends Part {
+  constructor(s: Desk, private work: Work) { super(s); }
+
+  /** The promises are being taken from the plan. */
+  finding: Promise<void> | null = null;
+  private derives = false;
+  /** The promises that get their "also when" lines now. */
+  private adding: SessionInfo['promises'] | null = null;
+  /** What this work promises, with what the person changed since. */
+  get promises(): Promised[] { return inForce(this.info.promises ?? { list: [] }, this.info.swaps); }
+
+  /** The promises the person let the code decide about. They stay settled, also when the code changes and is read again. */
+  get settled(): Point[] {
+    const { points = [], settled = [] } = this.info.intent ?? {};
+    return [...settled, ...points.filter((p) => p.right === 'code')].filter((p) => this.promises.some((x) => x.id === p.promise));
+  }
+  get unsettled(): Promised[] { const { settled } = this; return this.promises.filter((p) => !settled.some((x) => x.promise === p.id)); }
+
+  /** Takes the promises from the plan as soon as it is there, so the person sees before their yes what it misses. Null when there is nothing to do. */
+  promise(): Promise<void> | null {
+    const { promises } = this.tools;
+    if (this.finding) return this.finding;
+    const waits = this.work.waits;
+    if (!promises || this.info.halted || this.s.spiking || this.t.stages.includes('commit') || !(waits || (this.s.handed && this.work.planned && this.work.changeKey()))) return null;
+    const { plan } = this.work;
+    const find = async () => {
+      const spec = this.s.topic ? await promises.spec(this.info.project, this.s.topic).catch(() => '') : '';
+      const from = sourceOf(spec, plan);
+      // without a plan or a spec, what was promised before still stands
+      if (this.info.promises?.from === from || (this.info.promises && !plan && !inSpec(spec).length)) return;
+      this.derives = true;
+      this.touch();
+      const list = inSpec(spec).length ? inSpec(spec) : await promises.read(this.info.project, plan, this.work.request, this.info.card).catch(() => asWritten(plan));
+      // a newer plan came meanwhile, and that one gets its own; the mark in each id keeps proof of an older promise from counting here
+      if (plan !== this.work.plan) return;
+      const before = this.info.promises;
+      const still = inSpec(spec).length ? [...(before?.still ?? []), ...(before?.list ?? []).flatMap((p) => p.also ?? [])] : [];
+      const mine = this.info.promises = { from, list: list.map((p) => ({ ...p, id: `${from.slice(0, 6)}-${p.id}` })), ...(inSpec(spec).length ? { spec: true as const } : {}), ...(still.length ? { still } : {}) };
+      if (!promises.also || mine.spec || !this.work.waits) return;
+      // the promises stand there already while this is read
+      this.touch();
+      // apart from the rest, so a newer plan doesn't have to wait for it
+      this.adding = mine;
+      void promises.also(this.info.project, plan, this.work.request, mine.list).catch(() => []).then((also) => {
+        // after a yes nothing is added anymore: the person didn't read it
+        if (plan === this.work.plan && this.info.promises === mine && this.work.waits) this.info.promises = { ...mine, list: withAlso(mine.list, also) };
+        if (this.adding === mine) this.adding = null;
+        this.touch();
+      });
+    };
+    this.finding = find().finally(() => {
+      this.finding = null;
+      this.derives = false;
+      this.touch();
+      if (plan !== this.work.plan) void this.promise();
+    });
+    return this.finding;
+  }
+
+  get promised(): PromiseView | null {
+    if (this.s.spiking) return null;
+    const { intent, changes = [], tries } = this.info;
+    const now = this.work.changeKey();
+    const read = this.t.items.findLast((it) => it.kind === 'intent');
+    const view = withRuns(promised({
+      promises: this.promises, reading: this.work.reading !== '', finding: this.derives || (this.adding !== null && this.work.waits), waits: this.work.waits,
+      failed: read?.kind === 'intent' && read.state === 'failed',
+      built: changes.length > 0 && !this.work.waits && (this.info.state !== 'working' || intent !== undefined),
+      ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.work.readKey() } } : {}),
+      still: !this.s.finished && !this.t.stages.includes('commit'), passed: this.work.testsPassed, guards: typeof this.work.guarded === 'object' ? this.work.guarded : undefined,
+      tests: tries && tries.key === now ? tries.tests : [], ...(this.info.mine?.key === now ? { mine: this.info.mine.ids } : {}), asking: this.s.question?.kind === 'differs' ? this.s.question.point : undefined,
+    }), this.info.examples?.key === this.work.replayKey() ? this.info.examples.list : []);
+    return this.t.stages.includes('commit') ? whenSaved(view) : view;
+  }
+
+  /** The person wants something in the plan that they asked for and it doesn't have. */
+  missed(id: string) {
+    const gap = this.promises.find((p) => p.id === id && p.asked);
+    if (gap && this.work.waits && this.tools.notes) this.tell(MISSED, `missed-${this.now()}.json`, { iAskedFor: gap.say }, withMissed);
+  }
+
+  /** The person looked at it in the app. It counts for this code only, and pressing again takes it back. */
+  looked(id: string) {
+    const key = this.work.changeKey(), was = this.info.mine?.key === key ? this.info.mine.ids : [], row = this.promised?.rows.find((r) => r.id === id);
+    if (!key || this.info.state === 'working' || this.t.stages.includes('commit') || !row || !isPromise(row) || !(row.stage === 'built' || row.mine)) return;
+    this.info.mine = { key, ids: was.includes(id) ? was.filter((x) => x !== id) : [...was, id] };
+    this.touch();
+  }
+
+  /** Changes one point of the plan, also while the agent works. */
+  instead(point: string, to: string) {
+    const { notes } = this.tools;
+    const [was, now] = [point.trim(), to.trim()];
+    if (!notes || !was || !now || !pointsOf(this.work.plan).includes(was) || this.t.stages.includes('commit')) return;
+    this.info.swaps = [...(this.info.swaps ?? []).filter((s) => s.point !== was), { point: was, to: now }];
+    this.tell(CHANGED, `instead-${this.now()}.json`, { inThePlan: was, instead: now }, withSwap);
+  }
+
+  /** The promises with what must still work, for the agent that is going to build them. Null when nothing stands under them. */
+  musts(): string | null {
+    const { promises } = this;
+    // an older plan promised something else
+    if (!this.tools.notes || this.info.promises?.from !== sourceOf('', this.work.plan) || !promises.some((p) => p.also)) return null;
+    return this.note(`musts-${this.now()}.json`, promises.map((p) => ({ promise: p.say, ...(p.also ? { also: p.also } : {}) })));
+  }
+}

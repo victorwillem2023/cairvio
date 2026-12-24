@@ -181,8 +181,8 @@ describe('its buttons', () => {
     s.close();
   });
   it('lets the agent write its card without a question', async () => {
-    const { s } = talk([]), may = s as unknown as { mayUse: (t: string, i: object, o: object) => Promise<{ behavior: string }>; own: (f: string) => string; pending: unknown[] };
-    const file = may.own(CARDS_FILE);
+    const { s } = talk([]), may = s as unknown as { mayUse: (t: string, i: object, o: object) => Promise<{ behavior: string }>; offers: { own: (f: string) => string }; pending: unknown[] };
+    const file = may.offers.own(CARDS_FILE);
     mkdirSync(dirname(file), { recursive: true });
     expect((await may.mayUse('Write', { file_path: file }, {})).behavior).toBe('allow');
     s.close();

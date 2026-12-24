@@ -317,7 +317,7 @@ describe('reading the code while the rest is being looked up', () => {
   const begin = (over: Partial<Tools>) => {
     const s = new Session({ id: 's', project: '/p', title: 'REQUEST', state: 'quiet', stages: [], updated: 1, changes: [{ topic: 'x', areas: [], tree: 'abc', code: 'a', base: 'base', map: [] }] },
       { history: async () => [], changed: () => {}, query: practice(0), signIn: practiceSignIn, weigh: async () => null, ...over });
-    const inside = s as unknown as { t: ReturnType<typeof empty>; handed: boolean; closing: unknown; judge(): Promise<void> };
+    const inside = s as unknown as { t: ReturnType<typeof empty>; handed: boolean; closing: unknown; handover: { judge(): Promise<void> } };
     inside.t = { ...inside.t, stages: ['plan', 'build'], topics: ['x'] };
     inside.handed = true;
     inside.closing = { kind: 'reply', id: 'q', title: 'OK?', choices: [{ key: 'done', label: 'Done' }] };
@@ -332,9 +332,9 @@ describe('reading the code while the rest is being looked up', () => {
       promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) },
       reach: { of: () => new Promise((done) => { reached = () => done({ hosts: [], data: [], rules: [] }); }), loose: async () => [], type: async () => {}, yes: () => {} },
     });
-    void inside.judge();
+    void inside.handover.judge();
     await vi.waitFor(() => { expect(facts).toHaveBeenCalledTimes(1); expect(found).toBeDefined(); });
-    void inside.judge(); // a second look at the same code
+    void inside.handover.judge(); // a second look at the same code
     await new Promise((r) => setTimeout(r, 20));
     expect(compare).not.toHaveBeenCalled();
     found();
@@ -354,14 +354,14 @@ describe('reading the code while the rest is being looked up', () => {
     const facts = vi.fn(async () => [{ does: 'It shows five', where: 'a.ts:1' }]).mockRejectedValueOnce(Error('offline'));
     const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
     const { inside } = begin({ facts, compare, promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) } });
-    const first = inside.judge(), { closing } = inside;
+    const first = inside.handover.judge(), { closing } = inside;
     await vi.waitFor(() => { expect(facts).toHaveBeenCalledTimes(1); expect(found).toBeDefined(); });
     inside.closing = null; // the person said something in between
     found();
     await first;
     expect(compare).not.toHaveBeenCalled();
     inside.closing = closing;
-    await inside.judge();
+    await inside.handover.judge();
     await vi.waitFor(() => expect(compare).toHaveBeenCalledTimes(1));
     expect(facts).toHaveBeenCalledTimes(2);
   });
@@ -370,7 +370,7 @@ describe('reading the code while the rest is being looked up', () => {
     const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
     const { s, inside } = begin({ compare, facts: async (_p, c) => [{ does: c.topic, where: '' }], promises: { spec: async () => '', read: () => new Promise((done) => { found = () => done(two); }) } });
     s.info.changes = ['x', 'y'].map((topic) => ({ topic, areas: [], tree: topic, code: topic, base: 'base', map: [] }));
-    void inside.judge();
+    void inside.handover.judge();
     await vi.waitFor(() => expect(found).toBeDefined());
     s.info.changes = s.info.changes.toReversed();
     found();
@@ -381,7 +381,7 @@ describe('reading the code while the rest is being looked up', () => {
     const compare = vi.fn<NonNullable<Tools['compare']>>(async () => []);
     let reached!: () => void;
     const { s, inside } = begin({ compare, facts: async () => { throw Error('no plan left'); }, reach: { of: () => new Promise((done) => { reached = () => done({ hosts: [], data: [], rules: [] }); }), loose: async () => [], type: async () => {}, yes: () => {} } });
-    await inside.judge();
+    await inside.handover.judge();
     await vi.waitFor(() => expect(s.view().items.find((i) => i.kind === 'intent')).toMatchObject({ state: 'failed' }));
     expect(compare).not.toHaveBeenCalled();
     expect(s.info.reading).toBe(true);

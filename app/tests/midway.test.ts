@@ -307,3 +307,21 @@ describe('who looks at a change', () => {
     expect(m.r.of('/p', 'claude')).toMatchObject({ agent: 'claude' });
   });
 });
+
+describe('words said in a real program with the bar', () => {
+  it('stand in the talk and are no yes to a plan, also after Cairvio was closed', async () => {
+    const p = await atWork();
+    p.s.doneElsewhere('yes, go ahead', 'Made the coin bigger.');
+    expect(p.s.view().items.at(-1)).toMatchObject({ kind: 'elsewhere', text: 'yes, go ahead', reply: 'Made the coin bigger.' });
+    expect(p.you()).toHaveLength(1);
+    expect(p.heard).toHaveLength(1);
+    const { midway } = p.s.info;
+    expect(midway).toEqual([{ text: 'yes, go ahead', after: 'l1', reply: 'Made the coin bigger.', elsewhere: true }]);
+    p.s.close();
+    const line = (uuid: string, text: string, type = 'assistant') => ({ type, uuid, parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+    const again = played({ agentId: 'a1', midway }, { history: async () => [line('u1', 'Build it', 'user'), line('l1', 'I start.')] } as never);
+    await again.s.load();
+    expect(again.s.view().items.map((it) => it.kind)).toEqual(['you', 'say', 'elsewhere']);
+    again.s.close();
+  });
+});

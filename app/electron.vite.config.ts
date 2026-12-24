@@ -4,7 +4,7 @@ import { scenePage } from './scene-page.mjs';
 
 export default defineConfig({
   main: { plugins: [scenePage(import.meta.dirname)], build: { externalizeDeps: true } },
-  // A sandboxed preload has to be one CommonJS file: one for the window, one for an app that is open in it.
-  preload: { build: { rollupOptions: { input: { index: 'src/preload/index.ts', beside: 'src/preload/beside.ts' }, output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
-  renderer: { plugins: [react()] },
+  // A sandboxed preload has to be one CommonJS file: one for the window, one for an app that is open in it, one for the bar on top of a real program.
+  preload: { build: { rollupOptions: { input: { index: 'src/preload/index.ts', beside: 'src/preload/beside.ts', bar: 'src/preload/bar.ts' }, output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
+  renderer: { plugins: [react()], build: { rollupOptions: { input: { index: 'src/renderer/index.html', bar: 'src/renderer/bar.html' } } } },
 });

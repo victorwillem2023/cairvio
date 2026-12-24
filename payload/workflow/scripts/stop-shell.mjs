@@ -2,8 +2,8 @@
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
-import { blocksOf, ENV_PRE, insides, joined, shellSegments, shellTokens, standing } from './shell-words.mjs';
-import { LOOKS, WRITES } from './stop-files.mjs';
+import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, withoutHeredocs } from './shell-words.mjs';
+import { LOOKS, TAKES_AWAY, WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
 
@@ -29,21 +29,38 @@ function withoutSearches(command) {
   return out + c.slice(done);
 }
 
+/** A git command without the text of its message (-m) or of what it looks for (--grep): naming a push there pushes nothing. A text a shell would still run something in stays. */
+function withoutMessages(command) {
+  const s = String(command ?? '');
+  // an escaped quote ends in another place in Bash than in PowerShell, so then nothing is left out
+  if (/\\["']/.test(s) || !/\bgit\b/i.test(s)) return s;
+  let out = '', done = 0, from = 0;
+  for (const m of s.matchAll(/"[^"]*"|'[^']*'|[;&|\n]/g)) {
+    if (m[0].length < 2) { from = m.index + 1; continue; }
+    const before = s.slice(from, m.index);
+    if (/^\s*git(?:\.exe)?\s/i.test(before) && /\s(?:-[a-z]*m|--message|--grep)[\s=]*$/.test(before) && (m[0][0] === "'" || !/[`$]/.test(m[0]))) {
+      out += `${s.slice(done, m.index)}""`;
+      done = m.index + m[0].length;
+    }
+  }
+  return out + s.slice(done);
+}
+
 const WORD = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
 // git with any options before its subcommand (git -C <dir> -c x=y commit), the subcommand in quotes too, and what Start-Process
 // hands to it (-ArgumentList "push")
 const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
-const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
+const START = `(?:^|[;&|({\`\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 /** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
 export function needsWord(command) {
-  const read = joined(withoutSearches(command));
+  const read = joined(withoutMessages(withoutHeredocs(withoutSearches(command))));
   // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
   const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
   const c = [read, ...lists].join('\n');
   // not the word in a path or a message. In capitals only where a command starts: Windows runs GIT.EXE, a message may say "Git push"
-  const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
+  const sub = (name) => new RegExp(`(?:^|[\\s;&|({\`/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
   // the session script by its file or through npm (npm run session -- x --finish)
   const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
   const merge = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)?\\s+["']?pr["']?\\s+["']?merge\\b`;
@@ -80,8 +97,8 @@ function takesCairvioOff(seg) {
  */
 export function deniedShell(command, { standalone = false } = {}, depth = 0) {
   // read both ways: a backslash at a line end goes on in Bash, and is the end of a folder's name in PowerShell
-  const asWritten = String(command ?? '');
-  command = joined(command);
+  const asWritten = withoutHeredocs(command);
+  command = joined(asWritten);
   const inside = insides(command).map((s) => s.trim()).filter((s) => /^\S*cairvio/i.test(s)).map((s) => s.replace(/[)`][\s\S]*$/, ''));
   for (const raw of [...new Set([...shellSegments(command), ...shellSegments(asWritten)])].flatMap((s) => [s, ...blocksOf(s)]).concat(inside)) {
     // a command given to another shell as text: bash -c "...", eval "..."
@@ -90,7 +107,7 @@ export function deniedShell(command, { standalone = false } = {}, depth = 0) {
     const shell = words.findIndex((t) => /(?:^|[\\/])(?:ba|z|da|k)?sh(?:\.exe)?$|(?:^|[\\/])(?:cmd|pwsh|powershell)(?:\.exe)?$/i.test(t));
     const given = shell < 0 ? -1 : words.findIndex((t, i) => i > shell && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
     if (given > 0 && depth < 4) { const why = deniedShell(words.slice(given + 1).join(' '), { standalone }, depth + 1); if (why) return why; }
-    const seg = raw.replace(ENV_PRE, '');
+    const seg = raw.replace(/^[({\s]+/, '').replace(/^(?:(?:sudo|command|builtin|env|nohup|time|timeout\s+[\d.]+[smhd]?|!)\s+(?:-\S+\s+)*)+/i, '').replace(ENV_PRE, '');
     if (!seg) continue;
     if (GIT_CMD.test(seg)) {
       const rest = seg.replace(GIT_CMD, '');
@@ -101,6 +118,8 @@ export function deniedShell(command, { standalone = false } = {}, depth = 0) {
         if (/(?:^|\s)-c\s+["']?core\.hooksPath\b/i.test(opts)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
         if (sub === 'config' && /\bcore\.hooksPath\b/i.test(args)) return 'changing git core.hooksPath is refused (it bypasses the push guard)';
         if (sub === 'push' && /(?:^|\s)(?:--no-verify|--force|-f)(?=[\s})]|$)/.test(args)) return 'force-pushing or skipping the push guard (--no-verify, --force, -f) is refused';
+        if (sub === 'push' && /\s(?:-[46nquv]*f[46nquv]*|--mirror|["']?\+[^\s"']+["']?)(?=[\s})]|$)/.test(args)) return 'force-pushing (-f, --mirror, or a + before the branch) is refused';
+        if (sub === 'push' && (/\s["']?:(?:refs\/heads\/)?(?:main|master)["']?(?=[\s})]|$)/.test(args) || (/\s(?:-d|--delete)\s/.test(args) && /\s["']?(?:refs\/heads\/)?(?:main|master)["']?(?=[\s})]|$)/.test(args)))) return 'taking the main branch away online is refused';
       }
       continue;
     }
@@ -183,7 +202,7 @@ const GIT_MUT_SUBS = new Set(['merge', 'cherry-pick', 'apply', 'am', 'checkout',
  * short Windows name; `cwd` is where the shell stands, when that is deeper than `worktree`.
  * Not `sure` which session is its own: it may go to another and work there, as when it goes back to its own. Returns the reason, or null.
  */
-export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p, cwd = '', sure = true } = {}) {
+export function siblingShell(command, { main = '', worktree = '', worktrees = [], real = (p) => p, cwd = '', sure = true } = {}, depth = 0) {
   if (!worktree || !main || !worktrees.length) return null;
   const norm = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   const m = norm(main), cur = norm(worktree);
@@ -200,18 +219,25 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     return process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p;
   };
   const hit = (path) => siblings.find((s) => inDir(path, s) && (sure || !inDir(real(shell.at), s)));
+  // a name with a wildcard, or for what takes away a folder above it: `rm -rf ../app-*`, `rm -rf ..`
+  const wide = (path, takes) => {
+    const segs = norm(path).split('/'), re = segs.map((s) => new RegExp(`^${s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`));
+    return siblings.find((s) => { const at = norm(s).split('/'); return (takes || segs.length >= at.length) && at.slice(0, segs.length).every((x, i) => re[i].test(x)) && (sure || !inDir(real(shell.at), s)); });
+  };
   const refused = (s) => `this command targets another session folder (${basename(s.replace(/\\/g, '/').replace(/\/+$/, ''))}). Stay in your own session folder; do not modify or merge from a sibling session's worktree`;
   const shell = standing(cwd || worktree, (at, to) => { const p = drive(to); return /^\$/.test(p) ? at : resolve(at, p); });
   let why = null;
   const look = (seg) => {
     if (!seg || why) return;
     // a redirect writes only where it points: reading another session into a file of your own is fine
-    const into = [...seg.matchAll(/(?<![\d&])>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => m[1].replace(/["']/g, ''));
-    const words = shellTokens(seg);
-    while (words.length > 1 && /^(?:sudo|command|env|nohup|time|xargs)$/i.test(words[0])) words.shift();
+    const into = [...seg.matchAll(/(?<![\d&])>>?\|?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => m[1].replace(/["']/g, ''));
+    const given = depth < 4 ? givenText(shellTokens(seg)) : '';
+    if (given) { why = siblingShell(given, { main, worktree, worktrees, real, cwd: shell.at, sure }, depth + 1); if (why) return; }
+    const words = bareWords(shellTokens(seg)).flatMap(braced);
     const verb = basename((words[0] ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
     // what only looks may name a file or a text with such a word in it
-    let isMut = WRITES.test(seg) && (!LOOKS.test(verb) || (/^find$/i.test(verb) && /\s-(?:delete|exec|ok)/.test(seg))), inPlace = false;
+    const takes = TAKES_AWAY.test(verb);
+    let isMut = (takes || WRITES.test(seg)) && (!LOOKS.test(verb) || (/^find$/i.test(verb) && /\s-(?:delete|exec|ok)/.test(seg))), inPlace = false;
     if (!isMut && GIT_CMD.test(seg)) {
       const toks = shellTokens(seg.replace(GIT_CMD, '').trim());
       let i = 0;
@@ -225,16 +251,17 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     const here = inPlace && hit(real(shell.at));
     if (here) { why = refused(here); return; }
     const toks = !isMut ? into : words.slice(1).flatMap((t) => {
-      const eq = t.indexOf('=');
+      const eq = t.indexOf('='), named = /^-(?:Literal)?Path:(.+)$/i.exec(t)?.[1];
+      if (named) return [named];
       return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
     });
     for (const tok of toks) {
       const cleaned = tok.replace(/^>>?/, '');
       if (!cleaned || cleaned.startsWith('-')) continue;
-      const s = hit(real(resolve(shell.at, drive(cleaned))));
+      const path = resolve(shell.at, drive(cleaned)), s = hit(real(path)) ?? (takes || /[*?]/.test(cleaned) ? wide(path, takes) : undefined);
       if (s) { why = refused(s); return; }
     }
   };
-  for (const raw of shellSegments(command).flatMap((s) => [s, ...blocksOf(s)])) shell.step(raw, look);
+  for (const raw of shellSegments(withoutHeredocs(command)).flatMap((s) => [s, ...blocksOf(s)])) shell.step(raw, look);
   return why;
 }

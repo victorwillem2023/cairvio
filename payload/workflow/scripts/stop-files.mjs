@@ -2,7 +2,7 @@
 // points hang on, and the plugins the owner switched on (stop-points.mjs, stop-shell.mjs).
 import { homedir } from 'node:os';
 import { basename, posix } from 'node:path';
-import { blocksOf, joined, shellSegments, shellTokens, standing } from './shell-words.mjs';
+import { bareWords, blocksOf, braced, givenText, joined, shellSegments, shellTokens, standing, withoutHeredocs } from './shell-words.mjs';
 
 // the owner's own files: the sign-off record, its signers, and this script's note; each by where it lives, so a glob is judged
 // by whether it could name it there
@@ -85,20 +85,19 @@ function guardNamed(command) {
 }
 
 // a segment that takes its paths away or puts others in their place, by its first word (git's by its subcommand)
-const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
+export const TAKES_AWAY = /^(?:rm|rmdir|rd|del|erase|unlink|shred|mv|move|ren|rename|ri|mi|rni|(?:Remove|Move|Rename)-Item)$/i;
 // what only looks at a file, for the folder where nothing but the app writes
 export const LOOKS = /^(?:ls|dir|cat|bat|type|head|tail|less|more|file|stat|wc|grep|rg|ugrep|findstr|find|test|\[|echo|printf|which|where|command|diff|cmp|(?:sha|md5)\w*|realpath|readlink|(?:Get|Test|Resolve|Select|Write)-\w+|gc|gci|gi|jq)$/i;
 // a program that can write what its text says
 const RUNS_CODE = /^(?:node|bun|deno|python[\d.]*|py|perl|ruby|php|osascript)$/i;
 const PUTS_IN = /^(?:cp|copy|install|ln|mv|move|rsync|scp|cpi|mi|(?:Copy|Move)-Item)$/i;
 const GIT_TAKES_AWAY = new Set(['rm', 'mv', 'checkout', 'restore']);
-const RUNS_ANOTHER = /^(?:sudo|command|env|nohup|time|xargs)$/i;
 
 /**
  * The hook files a command reaches without naming one in full: it removes or moves the folder that holds them (`rm -rf .claude`),
  * copies one into that folder, or names one from inside it (`cd .claude && rm settings.json`).
  */
-function guardReachedAsRead(command, cwd = '', roots = []) {
+function guardReachedAsRead(command, cwd = '', roots = [], depth = 0) {
   const all = [...GUARD_PATHS, ...homeGuards()];
   const home = homedir().replace(/\\/g, '/');
   let at = '';
@@ -138,15 +137,18 @@ function guardReachedAsRead(command, cwd = '', roots = []) {
   const shell = standing(at, (from0, to) => { at = from0; return from(to); });
   const look = (seg) => {
     at = shell.at;
-    const toks = shellTokens(seg);
-    while (toks.length > 1 && RUNS_ANOTHER.test(toks[0])) toks.shift();
+    const given = depth < 4 ? givenText(shellTokens(seg)) : '';
+    if (given) for (const g of guardReachedAsRead(given, at, tops, depth + 1)) found.add(g);
+    const toks = bareWords(shellTokens(seg)).flatMap(braced).map((t) => t.replace(/^-(?:Literal)?Path:(?=.)/i, ''));
     const verb = basename((toks.shift() ?? '').replace(/\\/g, '/')).replace(/\.exe$/i, '');
-    const redirects = [...seg.matchAll(/>>?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
+    const redirects = [...seg.matchAll(/>>?\|?\s*((?:"[^"]*"|'[^']*'|[^\s"'`;&|<>()])+)/g)].map((m) => from(m[1].replace(/["']/g, '')));
     const paths = toks.filter((t) => !t.startsWith('-')).map((t) => from(t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')));
     const sub = /^git$/i.test(verb) ? toks.find((t, i) => !t.startsWith('-') && !/^-[Cc]$/.test(toks[i - 1] ?? ''))?.toLowerCase() : null;
     if (!LOOKS.test(verb)) for (const p of paths) for (const g of [record, bin]) if (reaches(p, g)) found.add(g);
     if (code && RUNS_CODE.test(verb)) found.add(record);
-    const written = [...redirects, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
+    // curl -o FILE and wget -O FILE write that one
+    const saved = /^(?:curl|wget)$/i.test(verb) ? toks.flatMap((t, i) => (/^(?:-\w*[oO]|--output(?:-document)?)$/.test(t) && toks[i + 1] ? [from(toks[i + 1])] : /^--output(?:-document)?=./.test(t) ? [from(t.slice(t.indexOf('=') + 1))] : [])) : [];
+    const written = [...redirects, ...saved, ...(WRITES.test(seg) || TAKES_AWAY.test(verb) || GIT_TAKES_AWAY.has(sub) ? paths : [])];
     for (const p of written) for (const g of all) if (reaches(p, g) || canName(p, g, false)) found.add(g);
     // copying out of a plugin is fine, and so is a skill's own script
     for (const p of PUTS_IN.test(verb) ? redirects : written) if (reaches(p, plugins)) found.add(plugins);
@@ -159,6 +161,15 @@ function guardReachedAsRead(command, cwd = '', roots = []) {
       const t = toks.findIndex((x) => /^(?:-\w*t|--target-directory)$/.test(x)), named = /^--target-directory=(.+)$/.exec(toks.find((x) => x.startsWith('--target-directory=')) ?? '')?.[1];
       const into = named ? from(named) : t >= 0 && toks[t + 1] ? from(toks[t + 1]) : paths.at(-1);
       for (const p of paths) if (p !== into) for (const g of all) if (reaches(posix.join(into, posix.basename(p)), g)) found.add(g);
+      // another .claude over the project's own, or a name with a wildcard into it
+      const mine = (g) => !/^(?:\/|[a-z]:)/.test(g);
+      for (const x of toks) {
+        const last = posix.basename(from(x)), into2 = posix.join(into, last);
+        if (x.startsWith('-') || from(x) === into) continue;
+        if (tops.includes(into) && last !== posix.basename(into)) for (const g of holds(into2)) if (mine(g)) found.add(g);
+        const every = /(?:^|[\\/])\.$/.test(x);
+        if (every || /[*?]/.test(last)) for (const g of GUARD_PATHS) if (tops.some((top) => into === posix.join(top, posix.dirname(g))) && (every || new RegExp(`^${segRe(last)}$`, 'i').test(posix.basename(g)))) found.add(g);
+      }
       // everything in a folder (x/. or x/*) can bring any name along
       if (toks.some((x) => /(?:^|[\\/])(?:\.|[^\\/]*[*?][^\\/]*)$/.test(x) || (/^rsync$/i.test(verb) && /\/$/.test(x) && from(x) !== into))) for (const g of homeGuards()) if (g.startsWith(`${into}/`)) found.add(g);
       if (reaches(into, plugins)) found.add(plugins);
@@ -182,7 +193,7 @@ export function ownersOnly(command, { standalone = false, cwd = '', roots = [] }
   const redirected = [...c.matchAll(/>>?\s*("[^"]*"|'[^']*'|[^\s"'`;&|<>()]+)/g)].map((m) => m[1]);
   const intoGuard = guardNamed(redirected.join(' '));
   const byName = intoGuard.length ? intoGuard : WRITES.test(c) ? guardNamed(c) : [];
-  const guards = byName.length ? byName : guardReached(c, cwd, roots);
+  const guards = byName.length ? byName : guardReached(withoutHeredocs(c), cwd, roots);
   const ofPlugins = [homeGuards().at(-2), pluginFolder()];
   if (guards.length && guards.every((g) => ofPlugins.includes(g))) return `${guards.join(' and ')} ${guards.length === 1 ? 'is' : 'are'} the owner's: only they switch a plugin on or take one away, in the app under Settings, Plugins, or in their own terminal`;
   if (guards.length) {

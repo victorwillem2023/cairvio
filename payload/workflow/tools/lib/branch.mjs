@@ -12,10 +12,12 @@ function mainBranch() {
   if (!root) return 'main';
   try { const named = readConfig(root).git?.main; if (named) return named; } catch { /* no settings that read: the branches say it */ }
   const refs = new Set(ask('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n'));
-  const has = (name) => Boolean(name) && (refs.has(`refs/heads/${name}`) || refs.has(`refs/remotes/origin/${name}`));
+  const here = (name) => refs.has(`refs/heads/${name}`), has = (name) => here(name) || refs.has(`refs/remotes/origin/${name}`);
   const online = ask('symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
-  if (has(online)) return online;
+  // git never renews that by itself: after a rename online it still names the old branch, which is then not here any more
+  if (online && (here(online) || (has(online) && !here('main') && !here('master')))) return online;
   if (!has('master')) return 'main';
+  if (here('main') !== here('master')) return here('main') ? 'main' : 'master';
   // both are there: the one the project's own folder is on
   const at = /^branch refs\/heads\/(.+)$/m.exec(ask('worktree', 'list', '--porcelain').split(/\r?\n\r?\n/)[0])?.[1];
   return has('main') && at !== 'master' ? 'main' : 'master';

@@ -33,7 +33,8 @@ export function shellSegments(command) {
       continue;
     }
     if (ch === "'" || ch === '"') { quote = ch; cur += ch; continue; }
-    if (/[;&|\n]/.test(ch)) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
+    // >| writes over a file, it hands nothing on
+    if (/[;&|\n]/.test(ch) && !(ch === '|' && s[i - 1] === '>')) { if (cur.trim()) out.push(cur.trim()); cur = ''; continue; }
     cur += ch;
   }
   if (cur.trim()) out.push(cur.trim());
@@ -41,8 +42,54 @@ export function shellSegments(command) {
 }
 
 /** What stands in the blocks of a segment: `if ($?) { git push }` is how Windows PowerShell writes &&, and `then git push` is Bash's. A bracket in a message is none. */
-export const blocksOf = (seg) => [...seg.matchAll(/\{\s*|^(?:then|do|else)\s+/g)]
-  .filter((m) => !/["']/.test(seg.slice(0, m.index).replace(/"[^"]*"|'[^']*'/g, ''))).map((m) => seg.slice(m.index + m[0].length));
+export function blocksOf(seg) {
+  const starts = [...seg.matchAll(/\{\s*|^(?:then|do|else)\s+/g)];
+  if (!starts.length) return [];
+  // where a text in quotes stands; from a quote that never closes on, nothing is a block
+  const quoted = [...seg.matchAll(/"[^"]*"|'[^']*'|["'][^]*$/g)].map((m) => [m.index, m.index + m[0].length]);
+  // a file written on one line has thousands of brackets: then the start of each is enough
+  const most = starts.length > 50 ? 1000 : Infinity;
+  let q = 0;
+  return starts.filter((m) => {
+    while (q < quoted.length && quoted[q][1] <= m.index) q++;
+    return !(q < quoted.length && quoted[q][0] < m.index);
+  }).map((m) => seg.slice(m.index + m[0].length, m.index + m[0].length + most));
+}
+
+/** The words of a segment from the command itself on: without what stands before it (sudo, env A=1, timeout 5, xargs -I {}). */
+export function bareWords(words) {
+  const w = [...words];
+  while (w.length > 1 && /^(?:sudo|command|builtin|env|nohup|time|timeout|xargs|!)$/i.test(w[0])) {
+    const first = w.shift().toLowerCase();
+    while (w.length > 1 && (/^-/.test(w[0]) || (first === 'env' && /^\w+=/.test(w[0])))) {
+      if (/^-[unIPLksg]$/.test(w.shift()) && first !== 'env' && w.length > 1) w.shift();
+    }
+    if (first === 'timeout' && w.length > 1) w.shift();
+  }
+  return w;
+}
+
+/** The command another shell gets as text (bash -c "...", eval "...", cmd /c ..., powershell -Command ...), or ''. */
+export function givenText(words) {
+  const w = bareWords(words);
+  if (/^(?:eval|iex|invoke-expression)$/i.test(w[0] ?? '')) return w.slice(1).join(' ');
+  if (!/(?:^|[\\/])(?:(?:ba|z|da|k)?sh|cmd|pwsh|powershell)(?:\.exe)?$/i.test(w[0] ?? '')) return '';
+  const at = w.findIndex((t, i) => i > 0 && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
+  return at > 0 ? w.slice(at + 1).join(' ') : '';
+}
+
+/** `{a,b}` in a word as the words Bash makes of it. */
+export const braced = (word) => {
+  const m = /^([^{}]*)\{([^{}\s]*,[^{}\s]*)\}([^{}]*)$/.exec(word);
+  return m ? m[2].split(',').map((one) => m[1] + one + m[3]) : [word];
+};
+
+/** The command without the text a file gets from `cat > file <<'END'`: it runs nothing there. All of it stays when the command also runs something that could read the file. */
+export function withoutHeredocs(command) {
+  const s = String(command ?? '');
+  const out = s.replace(/^([ \t]*(?:[^\n"'`|;]*&&[ \t]*)?(?:cat|tee)\b[^\n|;&"'`()]*<<-?[ \t]*(['"])(\w+)\2[^\n|;&"'`()]*)\n(?:[^]*?\n)??[ \t]*\3[ \t]*(?=\n|$)/gm, '$1');
+  return out !== s && /(?:^|[\s;&|(/\\])(?:(?:ba|z|da|k)?sh|source|eval|chmod|node|bun|deno|python[\d.]*|perl|ruby|php|cmd|pwsh|powershell|make|npm|npx)(?:\.exe)?(?=\s|$)|(?:^|[\s;&|(])\.{1,2}[\\/ ]/im.test(out) ? s : out;
+}
 
 export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
 
@@ -67,8 +114,6 @@ export function shellTokens(seg) {
   return out;
 }
 
-// what can stand before a command and still runs it in this same shell, or in one of its own
-const BEFORE = /^(?:sudo|command|builtin|env|nohup|time|xargs|!)$/i;
 const MOVES = /^(?:cd|chdir|(?:Set|Push|Pop)-Location|sl|pushd|popd)$/i;
 /**
  * Follows where a shell stands, one segment after the other: `to(at, folder)` says where a cd ends. What a (...) does to it is over
@@ -86,8 +131,7 @@ export function standing(start, to) {
       const signs = bare.replace(/[^()\x01\x02]/g, '');
       for (const s of signs) if (s === '(' || s === '\x01') outer.push([at, before]);
       const seg = segment.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
-      const words = shellTokens(seg.replace(/^\\(?=\w)/, ''));
-      while (words.length > 1 && BEFORE.test(words[0])) words.shift();
+      const words = bareWords(shellTokens(seg.replace(/^\\(?=\w)/, '')));
       const [verb = '', ...rest] = words.map((w) => w.replace(/^-(?:Literal)?Path:/i, ''));
       if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
         const name = verb.replace(/[)}]+$/, ''), folder = rest.map((t) => t.replace(t.includes('{') ? /\)+$/ : /[)}]+$/, '')).find((t) => t && (t === '-' || !t.startsWith('-')) && !/^\/d$/i.test(t));

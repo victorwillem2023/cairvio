@@ -78,8 +78,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Show what isn't right in your app.** "Point" lets you click it, and "Draw" lets you circle it or write on top of your live app (`src/main/pick.ts`, `src/main/sketch.ts`). A picture of it and what lies there go along with your words.
   "Open in the Studio", in the bar while you draw, takes a copy of the screen there to change it yourself.
 - **A talk beside your app has its own folder.** `src/engine/workshop.ts` makes it (Cairvio does, where it is on) and runs the app there, so your own folder stays as it is. The talk
-  lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own (`src/main/beside.ts`): at your
-  screen, or through a window you don't see. A button that deletes, pays or sends stays yours.
+  lives in this window and the app in a program of its own, so a change that breaks the app never touches the talk. The agent looks with a tool of its own, see “Your agent can use your app”.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
@@ -245,6 +244,15 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   something matches, one small reading by Claude picks at most one and says why, at most six times a day in all. You see one folded line with Add it,
   Not now and Not for this project (`src/main/fitting.ts` keeps your answer). Of your own plugins only those you use in another project come up.
   `tests/fitting-examples.ts` holds projects that must or must not get one; with `CAIRVIO_REAL=1` your own Claude reads them too.
+- **Small choices don't stop the work.** A label, an order or a default that is undone in a minute the agent chooses itself, and writes down (`src/engine/decided.ts`). You see them folded under the work, and one press or a line of your own has it done the other way, until it is committed. A plan, a commit, a push and everything that is hard to undo are asked as before.
+- **One long talk per piece of work.** When the agent's own session holds too much, your next message goes to a fresh one (`src/engine/onward.ts`). It reads
+  notes that Cairvio wrote from the talk, without asking a model. You see one talk, with a small line where that happened. It waits while something runs, a question
+  is open or you say yes. Codex only gets a fresh one after Cairvio was closed, since nobody can tell what still runs beside its talk. The other agents don't say how much they hold, so they go on as they are.
+- **Your agent can use your app.** In every talk with an app, `look` shows the agent what you have on your screen, and `use` presses, types, scrolls and turns things to find something out (`src/main/using.ts`). That
+  happens in a copy you don't see (`src/main/copy.ts`): it takes along your sign-in and what your app keeps in the browser, and does again what you did since the page opened, so it starts at your page and your angle. It says so when that
+  didn't quite work. The copy has a memory of its own, and only what reads leaves it: anything that would save or send is held back. Your timeline shows what it did with a picture for each step, and "Show me in my app" does it for real in
+  yours, when your app stands the same and the copy sent nothing; what throws away, pays or sends is left to you. Codex, OpenCode, Antigravity and Pi reach the same two tools through a small program that leads back to the window over a line on this computer, not a port (`src/main/bridge.ts`).
+  A game keeps standing still while the agent thinks. A game that runs in the engine itself isn't in this window: there the engine's own tool does this, such as the Godot plugin's.
 
 ### Sleeping, closing and throwing away
 

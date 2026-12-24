@@ -2,7 +2,7 @@
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
-import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, withoutHeredocs } from './shell-words.mjs';
+import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, ticksOpened, withoutHeredocs } from './shell-words.mjs';
 import { LOOKS, TAKES_AWAY, WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
@@ -51,16 +51,16 @@ const WORD = `(?!-)(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
 // hands to it (-ArgumentList "push")
 const GIT_TO = `git(?:\\.exe)?["']?(?:\\s+(?:-(?:[Cc]|WorkingDirectory|WindowStyle|Verb|RedirectStandard\\w+)\\s+${WORD}|--(?:git-dir|work-tree|namespace)\\s+${WORD}|--?[\\w-]+(?:=${WORD})?))*(?:\\s+|\\s+-\\w+:\\s*)[@("']*`;
 // where a command starts: also in a PowerShell block ({git push}), by its full path, and after Start-Process or cmd /c
-const START = `(?:^|[;&|({\`\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
+const START = `(?:^|[;&|({\\n])\\s*(?:(?:start-process|saps|start)\\s+(?:-FilePath\\s+)?|cmd(?:\\.exe)?\\s+/c\\s+)?(?:"[^"\\n]*[\\\\/]|'[^'\\n]*[\\\\/]|["']|[^\\s"';&|({]*[\\\\/])?`;
 
 /** What a shell command would do that waits for the owner: 'commit', 'push' or null. */
 export function needsWord(command) {
-  const read = joined(withoutMessages(withoutHeredocs(withoutSearches(command))));
+  const read = joined(ticksOpened(withoutMessages(withoutHeredocs(withoutSearches(command)))));
   // Start-Process git -ArgumentList @("-C","C:\app","push"): the list as plain words
   const lists = shellSegments(read).filter((s) => /\b(?:start-process|saps)\b/i.test(s)).map((s) => s.replace(/[@()"',]+/g, ' '));
   const c = [read, ...lists].join('\n');
   // not the word in a path or a message. In capitals only where a command starts: Windows runs GIT.EXE, a message may say "Git push"
-  const sub = (name) => new RegExp(`(?:^|[\\s;&|({\`/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
+  const sub = (name) => new RegExp(`(?:^|[\\s;&|({/\\\\"'])${GIT_TO}${name}(?![\\w-])`).test(c) || new RegExp(`${START}${GIT_TO}${name}(?![\\w-])`, 'i').test(c);
   // the session script by its file or through npm (npm run session -- x --finish)
   const session = (flags) => new RegExp(`\\bsession(?:\\.mjs)?\\b[^|;&\\n]*--(?:${flags})\\b`).test(c);
   const merge = `gh(?:\\.exe)?["']?(?:\\s+(?:-R|--repo)[\\s=]+\\S+)?\\s+["']?pr["']?\\s+["']?merge\\b`;
@@ -255,10 +255,12 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
       if (named) return [named];
       return eq > 0 && t.startsWith('-') ? [t, t.slice(eq + 1)] : [t];
     });
+    // where a move lands: only what it takes away counts for the folders around it
+    const to = /^(?:mv|move|mi|Move-Item)$/i.test(verb) ? words.slice(1).find((t, i, all) => /^(?:-t|--target-directory)$/.test(all[i - 1] ?? '')) ?? words.at(-1) : null;
     for (const tok of toks) {
       const cleaned = tok.replace(/^>>?/, '');
       if (!cleaned || cleaned.startsWith('-')) continue;
-      const path = resolve(shell.at, drive(cleaned)), s = hit(real(path)) ?? (takes || /[*?]/.test(cleaned) ? wide(path, takes) : undefined);
+      const path = resolve(shell.at, drive(cleaned)), s = hit(real(path)) ?? ((takes && tok !== to) || /[*?]/.test(cleaned) ? wide(path, takes && tok !== to) : undefined);
       if (s) { why = refused(s); return; }
     }
   };

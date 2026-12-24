@@ -14,8 +14,8 @@ function mainBranch() {
   const refs = new Set(ask('for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin').split('\n'));
   const here = (name) => refs.has(`refs/heads/${name}`), has = (name) => here(name) || refs.has(`refs/remotes/origin/${name}`);
   const online = ask('symbolic-ref', '--short', '--quiet', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
-  // git never renews that by itself: after a rename online it still names the old branch, which is then not here any more
-  if (online && (here(online) || (has(online) && !here('main') && !here('master')))) return online;
+  // git never renews that by itself: after master was renamed online it still names it, and then only main is here
+  if (online && has(online) && !(online === 'master' && !here('master') && here('main'))) return online;
   if (!has('master')) return 'main';
   if (here('main') !== here('master')) return here('main') ? 'main' : 'master';
   // both are there: the one the project's own folder is on

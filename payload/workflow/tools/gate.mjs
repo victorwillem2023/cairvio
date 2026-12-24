@@ -472,7 +472,11 @@ const gone = (deleted ?? '').split('\n').filter(Boolean);
 const appChanged = deleted == null || touchesApp([...changed, ...gone], isTest, graph.importedBy);
 const forTests = gateSettings ? changed.filter((f) => !isConfigFile(f)) : changed;
 // "reach": "direct" in workflow/levels.json: only the tests that import a changed file themselves (never for the whole suite)
-const reach = affectedTests(graph, forTests, { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
+// a file that went away reaches the tests through who still names it: a rename that forgot one is found there
+const gonePath = (f) => { const at = f.replace(/\.\w+$/, '').split('/'); return at.length > 1 && at.at(-1) === 'index' ? at.at(-2) : at.at(-1); };
+const stillNamed = gone.filter((f) => !matchesAny(f, config.ignoreChanged)).map((f) => new RegExp(`(?:^|[/'"\`.\\s])${gonePath(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'm'));
+const namesGone = stillNamed.length ? [...graph.files].filter(([f, text]) => !forTests.includes(f) && stillNamed.some((re) => re.test(text))).map(([f]) => f) : [];
+const reach = affectedTests(graph, [...forTests, ...namesGone], { isTest, ignore: config.ignoreChanged, isCode, naming: config.testsNaming, depth: levels.reach === 'direct' && !wholeSuite ? 1 : Infinity });
 // a language whose tests the gate cannot pick by file (`testPicking: false`): the whole suite, unless only docs changed (a file that went away counts)
 if (config.testPicking === false && (allTests || !flag('--list') || !standalone?.langSupportsPicking)) { reach.all = deleted == null || [...forTests, ...gone].some((f) => !matchesAny(f, config.ignoreChanged)); reach.tests = []; }
 // only files went away: which tests used one can't be read from files that are gone, so all of them

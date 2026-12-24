@@ -84,11 +84,14 @@ export const braced = (word) => {
   return m ? m[2].split(',').map((one) => m[1] + one + m[3]) : [word];
 };
 
-/** The command without the text a file gets from `cat > file <<'END'`: it runs nothing there. All of it stays when the command also runs something that could read the file. */
+/** The command without the text a file gets from `cat > file <<'END'`: it runs nothing there. All of it stays when the command does more than a few harmless things. */
+const HARMLESS = /^(?:cat|tee|echo|printf|ls|cd|pwd|mkdir|rm|touch|wc|head|tail|grep|true|test|git|cairvio)$/;
 export function withoutHeredocs(command) {
   const s = String(command ?? '');
   const out = s.replace(/^([ \t]*(?:[^\n"'`|;]*&&[ \t]*)?(?:cat|tee)\b[^\n|;&"'`()]*<<-?[ \t]*(['"])(\w+)\2[^\n|;&"'`()]*)\n(?:[^]*?\n)??[ \t]*\3[ \t]*(?=\n|$)/gm, '$1');
-  return out !== s && /(?:^|[\s;&|(/\\])(?:(?:ba|z|da|k)?sh|source|eval|chmod|node|bun|deno|python[\d.]*|perl|ruby|php|cmd|pwsh|powershell|make|npm|npx)(?:\.exe)?(?=\s|$)|(?:^|[\s;&|(])\.{1,2}[\\/ ]/im.test(out) ? s : out;
+  // whatever could run the file, or puts it where git runs it, keeps the text in sight
+  const rest = shellSegments(out);
+  return out !== s && !/[`]|\$\(|<\(|hooks/i.test(out) && rest.every((seg) => HARMLESS.test(shellTokens(seg.replace(ENV_PRE, ''))[0] ?? 'true')) ? out : s;
 }
 
 export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
@@ -156,4 +159,24 @@ export function cdTo(folder) {
   // between single quotes a shell reads every other sign as it is; a \ is still taken for a / by who reads the folder later
   if (/['\\\n\r]/.test(to)) throw Error(`Stop point: this step runs in a folder whose name can't be checked: ${folder}`);
   return `cd '${to}' && `;
+}
+
+/** The command with a new line after each backtick that starts a command: not one in single quotes, an escaped one, or one in a text between <<'END' and END. */
+export function ticksOpened(command) {
+  const s = String(command ?? '');
+  if (!s.includes('`')) return s;
+  const texts = [...s.matchAll(/<<-?[ \t]*(['"])(\w+)\1[^\n]*\n(?:[^]*?\n)??[ \t]*\2(?!\w)/g)].map((m) => [m.index, m.index + m[0].length]);
+  let out = '', quote = '', open = false;
+  for (let i = 0; i < s.length; i++) {
+    const text = texts.find(([from]) => from === i);
+    if (text) { out += s.slice(i, text[1]); i = text[1] - 1; continue; }
+    const ch = s[i];
+    out += ch;
+    if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    if (ch === '\\' && i + 1 < s.length) out += s[++i];
+    else if (ch === '"') quote = quote ? '' : '"';
+    else if (ch === "'" && !quote) quote = "'";
+    else if (ch === '`' && (open = !open)) out += '\n';
+  }
+  return out;
 }

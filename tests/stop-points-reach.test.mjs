@@ -22,7 +22,7 @@ test("another session's folder isn't cleaned up with your own", () => all(other,
   'env A=1 rm -rf ../app-two', 'cd .. && rm -rf app-t*', 'echo x >| ../app-two/a',
 ], [
   'rm -rf dist/* dist/.*', 'rm -rf *', 'rm -rf ../app-one/*', 'ls ../app-*', 'cat ../app-two/a > b', 'bash -c "ls ../app-two"',
-  "cat > notes.md <<'EOF'\ncd ../app-two\nEOF\nrm -f old.txt",
+  "cat > notes.md <<'EOF'\ncd ../app-two\nEOF\nrm -f old.txt", 'mv out.zip ..', 'cd .. && mv a.zip .', 'mv -t .. a',
 ]));
 
 test('the hook files are held through another shell and against a copy over them', () => all(guard, [
@@ -36,6 +36,11 @@ test('the hook files are held through another shell and against a copy over them
 
 test('a push is seen between backticks, and not in a message', () => {
   for (const c of ['x=`git push`', '`git push`', "git commit -m 'a'; git push", "cat > x.sh <<'EOF'\ngit push\nEOF\nbash x.sh", "cat <<'EOF' | bash\ngit push\nEOF"]) assert.equal(needsWord(c), 'push', c);
+  for (const run of ['/tmp/x.sh', '"./x.sh"', "'bash' x.sh", 'bash<x.sh', 'tsx p.ts', '$PWD/x.sh']) assert.equal(needsWord(`cat > x.sh <<'EOF'\ngit push\nEOF\n${run}`), 'push', run);
+  assert.equal(needsWord("cat > .git/hooks/post-commit <<'EOF'\ngit push\nEOF\ngit commit -m x"), 'push');
+  assert.equal(needsWord('git commit -m "$(cat <<\'EOF\'\nIt doesn\'t say `git push` now\nEOF\n)"'), 'commit');
+  for (const c of ["echo 'Use `git push`' >> README.md", 'gh pr comment --body "After \\`git push\\` it runs"', "grep -n '`git commit`' README.md"]) assert.equal(needsWord(c), null, c);
+  for (const c of ['git commit -m "`git push`"', 'echo "it\'s `git push`"']) assert.equal(needsWord(c), 'push', c);
   for (const c of ['git commit -m "remove git push from docs"', "git commit -m 'why `git push` waits'"]) assert.equal(needsWord(c), 'commit', c);
   for (const c of ['git log --grep="git push"', "cat > notes.md <<'EOF'\nthen git push it\nEOF"]) assert.equal(needsWord(c), null, c);
 });
@@ -65,5 +70,9 @@ test('a branch that got a new name is the main branch, also when git still names
     assert.equal(main(), 'main');
     git('checkout', '-q', '-b', 'a-feature');
     assert.equal(main(), 'main');
+    // the one online is another one, and only main is here
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
+    assert.equal(main(), 'develop');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

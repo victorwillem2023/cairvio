@@ -1,5 +1,6 @@
 import { agentSaid, kitSaid, skillName } from '../shared/plain';
 import type { Stage, Step, StepKind } from '../shared/types';
+import { appTool, useSays, type UseStep } from '../shared/using';
 import { ADDED_FILE, BRIEFED_FILE, CHOICES_FILE, DRAWN_FILE, HANDED_FILE, isPointed, KEPT_FILE, MEASURED_FILE, MUSTS_FILE, ONWARD_FILE, RAN_FILE, REMARKS_FILE, SCAN_FILE, SWAP_FILE, WRONG_FILE, madeIn, WEAK_FILE } from './pointed';
 
 type Input = Record<string, unknown>;
@@ -27,11 +28,20 @@ const ownFile = (path: string) => {
   return made ? `The ${made} you picked` : ADDED_FILE.test(name) ? 'What you added' : SCAN_FILE.test(name) ? 'What you scanned' : CHOICES_FILE.test(name) ? 'What you chose' : MEASURED_FILE.test(name) ? 'What Cairvio measured' : MUSTS_FILE.test(name) ? 'What you get' : DRAWN_FILE.test(name) ? 'The drawing you picked' : WEAK_FILE.test(name) ? 'The test that has to get stronger' : WRONG_FILE.test(name) ? 'What went wrong in your app' : KEPT_FILE.test(name) ? 'The script to keep' : RAN_FILE.test(name) ? 'What came out before and now' : REMARKS_FILE.test(name) ? 'The remarks you picked' : HANDED_FILE.test(name) || ONWARD_FILE.test(name) ? 'Where the work stands' : SWAP_FILE.test(name) ? 'What you want instead' : BRIEFED_FILE.test(name) ? 'The brief you corrected' : name === 'likes.txt' ? 'What you like' : 'What you pointed at';
 };
 
+export const LOOKED = 'Looked at your screen in the app';
+/** What the agent did in its copy of the app. */
+function triedIn(input: Input): string {
+  const all = Array.isArray(input.steps) ? (input.steps as unknown[]).filter((s): s is UseStep => typeof s === 'object' && s !== null) : [];
+  return all.length ? short(`In a copy of your app: ${all.map((s, i) => { const t = useSays(s) ?? 'did something'; return i ? t[0]!.toLowerCase() + t.slice(1) : t; }).join(', ')}`) : 'Opened a copy of your app';
+}
+
 /** One tool call in plain words. */
 export function stepFor(id: string, tool: string, input: Input): Step {
   const step = (kind: StepKind, label: string, detail?: string): Step => ({
     id, kind, label, state: 'busy', ...(detail ? { detail } : {}),
   });
+  const app = appTool(tool);
+  if (app) return step('app', app === 'look' ? LOOKED : triedIn(input));
   switch (tool) {
     case 'Read': return step('read', isPointed(str(input.file_path)) ? ownFile(str(input.file_path)) : tail(str(input.file_path)));
     case 'Glob':
@@ -173,6 +183,7 @@ function stageOf(c: string, gate: boolean): Stage | null {
 }
 
 export const WORDS: Record<StepKind, [one: string, many: string]> = {
+  app: ['Used your app', 'Used your app # times'],
   read: ['Read a file', 'Read # files'],
   search: ['Searched once', 'Searched # times'],
   change: ['Changed a file', 'Made # changes'],

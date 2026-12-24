@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
+import { appTool } from '../shared/using';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Program } from './codex';
 import { Heard } from './heard';
@@ -489,6 +490,10 @@ class Run {
       const tools = c ? toolsOf(c) : [];
       if (!tools.length) { reply(no); return; }
       const [t] = tools as [{ name: string; input: Json }];
+      // these tools of the window itself only look, or try things in a copy that can't reach anything
+      // by the name of the tool alone: a title can be anything
+      const own = appTool(c!.name);
+      if (own && this.options.allowedTools?.includes(`mcp__cairvio__${own}`)) { reply(yes); return; }
       // where a command runs is part of what the person says yes to
       const raw = obj(obj(p.toolCall).rawInput), at = str(raw.workdir) || str(raw.Cwd) || str(raw.cwd), home = this.options.cwd ?? process.cwd();
       if (t.name === 'Bash' && at && resolve(home, at) !== resolve(home)) t.input = { ...t.input, command: `cd "${at}" && ${str(t.input.command)}` };

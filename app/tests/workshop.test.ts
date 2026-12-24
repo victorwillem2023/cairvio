@@ -171,7 +171,7 @@ describe('a talk beside the open app', () => {
   });
   it('tells Codex nothing about a tool it doesn’t have', () => {
     const at = { folder: '/f', topic: 'live-a', cairvio: true };
-    expect(houseRules({ ...at, sees: true })).toContain('mcp__cairvio__look');
+    expect(houseRules({ ...at, sees: true })).toContain('`look`');
     expect(houseRules({ ...at, sees: false })).not.toContain('look`');
   });
   it('carries bytes to the page of a live copy and back', () => {

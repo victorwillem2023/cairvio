@@ -314,7 +314,7 @@ export const houseRules = ({ folder, topic, cairvio, sees }: { folder: string; t
 
 - The app is open beside this talk and I am looking at it. It runs from this folder: \`${folder}\` (branch \`${topic}\`). What you save there shows in a moment. Change nothing outside it.
 - Make the change I ask for directly, in small steps I can watch. No plan first, unless it is big or I ask for one.
-${sees ? '- `look` (mcp__cairvio__look) shows you what I see. Use it after each change you can see, before you say it is done. It can also press through the app in a window of its own, so mine stays where it is.' : '- Each message of mine brings a new picture of what I see.'}
+${sees ? '- `look` (a tool of `cairvio`) shows you what I see. Use it after each change you can see, before you say it is done. `use` presses, types and turns things in a copy of the app, so mine stays where it is.' : '- Each message of mine brings a new picture of what I see.'}
 - The app restarts by itself, so don't start or stop it. If a change still doesn't show, tell me instead of saying it is done. When a change breaks it, ${sees ? '`look` says why' : 'its errors come along with my next message'}: repair that first.
 - The packages in node_modules can be those of the main folder. Never run \`npm ci\` or remove them here. Ask me before you add one.
 - Say in one or two lines what changed, and if you see something that would feel better, name it. I decide.

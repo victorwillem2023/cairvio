@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, memo } from 'react';
 import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Start, Step, Trouble } from '../shared/types';
-import { summary } from '../engine/steps';
+import { LOOKED, summary } from '../engine/steps';
+import { usedIn } from '../shared/using';
+import { Tried } from './Tried';
 import { NAMES } from '../shared/agents';
 import { ModelNow } from './ModelNow';
 import { Ask } from './Ask';
@@ -258,15 +260,17 @@ const Row = memo(function Row({ session, item, last, busy, agent, other, view, l
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
     case 'back': return <li className="stage"><Icon name="reload" />{item.repair ? 'Cairvio sent it back to repair' : 'Cairvio sent it back once to tidy up'}<span className="dim">{item.facts.join(', ')}</span></li>;
     case 'hands': return <li className="stage"><Icon name="start" />{item.to === item.from ? 'Continued with a fresh memory' : `${NAMES[item.to].short} goes on where ${NAMES[item.from].short} stopped`}</li>;
-    case 'work': return <Work steps={item.steps} />;
+    case 'work': return <Work session={session} steps={item.steps} />;
   }
 });
 
-function Work({ steps }: { steps: Step[] }) {
+function Work({ session, steps }: { session: string; steps: Step[] }) {
   const [shown, setShown] = useState(false);
   // a step that got a no didn't fail: the person decided that
   const failed = steps.filter((s) => s.state === 'failed' && s.said !== 'no').length;
   const yes = steps.filter((s) => s.said === 'yes' || s.said === 'always').length, no = steps.filter((s) => s.said === 'no').length;
+  // what it tried last stands open; the ones before it are with the steps
+  const tried = steps.findLast((s) => s.kind === 'app' && s.label !== LOOKED && usedIn(s.output));
   return (
     <li className="work">
       <button aria-expanded={shown} onClick={() => setShown(!shown)}>
@@ -276,17 +280,20 @@ function Work({ steps }: { steps: Step[] }) {
         {failed > 0 && <span className="red">{failed} didn’t work</span>}
         <span className={shown ? 'flip' : ''}><Icon name="down" size={14} /></span>
       </button>
-      {shown && <ol>{steps.map((s) => <StepRow key={s.id} step={s} />)}</ol>}
+      {tried && <Tried session={session} which={usedIn(tried.output)!} />}
+      {shown && <ol>{steps.map((s) => <StepRow key={s.id} session={session} step={s} />)}</ol>}
     </li>
   );
 }
 
 const SAID = { yes: 'you said yes', always: 'you said yes, and don’t ask again', no: 'you said no' };
-function StepRow({ step }: { step: Step }) {
+function StepRow({ session, step }: { session: string; step: Step }) {
+  const [open, setOpen] = useState(false);
+  const used = step.kind === 'app' ? usedIn(step.output) : null;
   const more = step.detail || step.output || step.patch;
   const line = (
     <><Icon name={step.kind} size={14} /><span className="name">{step.label}{step.inner ? <span className="soft"> · {step.inner} steps</span> : null}{step.said && <span className="soft"> · {SAID[step.said]}</span>}</span>
       {step.state === 'busy' ? <span className="spin" /> : step.said === 'no' ? null : step.state === 'failed' ? <span className="red">Didn’t work</span> : <span className="green"><Icon name="ok" size={13} /></span>}</>
   );
-  return <li>{more ? <details><summary>{line}</summary>{step.patch ? <Diff patch={step.patch} /> : <pre>{[step.detail, step.output].filter(Boolean).join('\n\n')}</pre>}</details> : <div>{line}</div>}</li>;
+  return <li>{more ? <details onToggle={(e) => setOpen(e.currentTarget.open)}><summary>{line}</summary>{used ? open && <Tried session={session} which={used} /> : step.patch ? <Diff patch={step.patch} /> : <pre>{[step.detail, step.output].filter(Boolean).join('\n\n')}</pre>}</details> : <div>{line}</div>}</li>;
 }

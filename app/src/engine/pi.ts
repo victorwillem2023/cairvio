@@ -3,6 +3,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { appTool } from '../shared/using';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Program } from './codex';
 import type { OneShot } from './reader';
@@ -472,7 +473,8 @@ class Run {
     const path = str(input.file_path);
     const cwd = this.options.cwd ?? process.cwd();
     const key = JSON.stringify([name, path ? placeOf(resolve(cwd, path)) : input]);
-    if (this.always.has(key)) return 'yes';
+    // these tools of the window itself only look, or try things in a copy that can't reach anything
+    if (this.always.has(key) || (appTool(asks.tool) && this.options.allowedTools?.includes(`mcp__cairvio__${appTool(asks.tool)}`))) return 'yes';
     let why = '';
     if (this.free) {
       if (path) {

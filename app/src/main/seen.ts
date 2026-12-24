@@ -9,8 +9,8 @@ import { lookOf, newIn, SAME, startsQuietly, type Look, type Shown } from '../en
 import type { Tools } from '../engine/session';
 import { here, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import type { Seen, SessionInfo } from '../shared/types';
-import { canLook } from './beside';
 import type { LiveApp } from './live';
+import { canLook } from './using';
 import { clipSheet, differs, SIZE, small, unseen } from './shoot';
 
 interface With {

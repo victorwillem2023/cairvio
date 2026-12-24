@@ -312,6 +312,8 @@ const api: Api = {
   patch: (id, tree, path) => ipcRenderer.invoke('patch', id, tree, path),
   picture: (id, picture) => ipcRenderer.invoke('picture', id, picture),
   seen: (id, look) => ipcRenderer.invoke('seen', id, look),
+  used: (id, which) => ipcRenderer.invoke('used', id, which),
+  usedShow: (id, which) => ipcRenderer.invoke('used-show', id, which),
   app: {
     show: (project, at) => ipcRenderer.invoke('app-show', project, at),
     open: (id, at) => ipcRenderer.invoke('app-open', id, at),

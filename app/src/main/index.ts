@@ -166,6 +166,7 @@ import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
 import { handleSeen } from './seen';
 import { closeUnseen, soon, tryUnseen } from './shoot';
+import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
@@ -1405,6 +1406,7 @@ async function shutIt(id: string, pressed: boolean) {
   dropCopy(id);
   if (testing?.hidden && testing.id === id) { testing.stop.abort('This session was closed.'); await testing.ended; }
   seen.letGo(id);
+  using.letGo(id);
   notices.get(id)?.close();
   notices.delete(id);
   // One that left by itself can still be open in the person's own browser, so that app waits for its hours. After a press its page closes a moment later, but its line to the app can stay for some seconds, and on Windows in the list for two minutes, where it counts as someone using the app
@@ -1439,7 +1441,6 @@ const beside = handleBeside(handle, {
   live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely,
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
-  looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
   source: async () => {
     const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find((f) => isCairvio(f) && hasHistory(f));
     const picked = here ?? (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where is Cairvio’s own code?' })).filePaths[0]);
@@ -1465,7 +1466,12 @@ const beside = handleBeside(handle, {
     setTimeout(() => win?.close(), 800);
   },
 });
-tools.extra = beside.eyes;
+const using = handleUsing(handle, {
+  info: (id) => sessionOf(id).info, live: (id) => (wanted === id ? live : null), sure: () => surely, address: beside.address, said: (id) => seen.said(id),
+  folder: (id) => folderOfApp(sessionOf(id)), isGame, looked: (id, way) => { const s = sessionOf(id); seen.looked(s.info, s.topic, way); },
+  busy: () => game.playing() || (testing !== null && !testing.hidden), keep: join(app.getPath('userData'), 'used'), door: join(app.getPath('userData'), 'door'),
+});
+tools.extra = using.extra;
 const seen = handleSeen({
   shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled, waking: (id) => waking.get(id),
   isGame, mayChange,
@@ -1738,6 +1744,7 @@ function finishing(s: Session) {
   closing.add(id);
   dropCopy(id);
   seen.letGo(id);
+  using.letGo(id);
 }
 let watching = '';
 /** Words that aren't sent yet stand in a panel beside the app. */
@@ -1940,7 +1947,7 @@ function tryQuietly(s: Session) {
   trials = trials.then(async () => {
     const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || t.waits || !byItself(t) ? [] : [n])) ?? [];
     // an app that was still starting when the session closed goes again as soon as it is there
-    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); if (s.info.beside && shop.has(s.info.id)) shop.rest(s.info.id); return null; };
+    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); using.letGo(s.info.id); if (s.info.beside && shop.has(s.info.id)) shop.rest(s.info.id); return null; };
     const off = () => s.info.closed || s.info.halted || !tests().length;
     if (off() || !await running()) return;
     // what the person watches goes first
@@ -2124,7 +2131,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; atop.close(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };

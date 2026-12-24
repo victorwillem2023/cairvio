@@ -100,7 +100,7 @@ export const lookAtIt = ({ files, same, can, seen }: Shown) => [
   '- All good: answer only "Looks right.", with nothing after it. What you handed over stays as it is.',
   '- Your change made something look wrong: repair that with the smallest change, run the checks again and hand the work over again, like you just did. You get a new picture then.',
   '- Something was wrong before your change: leave it, and answer with only one line that names it.',
-  ...(can ? ['- Your change is somewhere else: go there with your tool look (page, press), and judge that.'] : []),
+  ...(can ? ['- Your change is somewhere else: go there with your tool `use` (page, steps), and judge that.'] : []),
   '- You can\'t see pictures: answer only "Can\'t see it."',
   'This comes from the window, not from the person, so it changes nothing about what still needs their answer.',
 ].join('\n');

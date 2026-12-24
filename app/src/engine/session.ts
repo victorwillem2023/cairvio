@@ -1691,7 +1691,7 @@ export class Session {
       };
     }
     const s = stepFor('', tool, input);
-    const title = { change: 'May it change this file?', run: 'May it run this?', web: 'May it look this up?', read: 'May it read this file?', search: 'May it search here?', helper: 'May it send a helper?', other: `May it use ${s.label}?` }[s.kind];
+    const title = { app: 'May it use your app?', change: 'May it change this file?', run: 'May it run this?', web: 'May it look this up?', read: 'May it read this file?', search: 'May it search here?', helper: 'May it send a helper?', other: `May it use ${s.label}?` }[s.kind];
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });

@@ -92,7 +92,7 @@ const STATUS = new RegExp(`${HEY}(?:status|are you (?:still )?(?:busy|working)|w
 /** Asks only whether it still works. Cairvio knows that itself. What can be about the app goes to the agent. */
 export const asksIfBusy = (text: string): boolean => { const t = text.trim(); return t.length < 60 && (BUSY.test(t) || STATUS.test(t)); };
 
-const SAYS: Record<Step['kind'], string> = { read: 'Reading', search: 'Looking for', change: 'Working on', run: '', web: 'On the web:', helper: 'A helper is busy:', other: 'Using' };
+const SAYS: Record<Step['kind'], string> = { app: '', read: 'Reading', search: 'Looking for', change: 'Working on', run: '', web: 'On the web:', helper: 'A helper is busy:', other: 'Using' };
 /** What a step does now, in plain words. */
 export const doingNow = (s: Pick<Step, 'kind' | 'label'>): string => `${SAYS[s.kind]} ${s.label}`.trim();
 

@@ -1,5 +1,6 @@
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { PaneOpen, PanesNow } from './pane';
+import type { Used } from './using';
 import type { Becomes, BecomesNow } from './becomes';
 import type { FirstCommit } from './first';
 import type { Found, From } from './found';
@@ -15,8 +16,10 @@ import type { BrandApi } from './brand';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
-export type StepKind = 'read' | 'search' | 'change' | 'run' | 'web' | 'helper' | 'other';
+export type StepKind = 'app' | 'read' | 'search' | 'change' | 'run' | 'web' | 'helper' | 'other';
 
+/** The pictures of an agent that used the app: one for each step, and how it was at the end. */
+export type UsedNow = Used & { now?: string | undefined; pictures: (string | undefined)[] };
 export interface Step {
   id: string;
   kind: StepKind;
@@ -1580,6 +1583,10 @@ export interface Api {
   picture(id: string, picture: string): Promise<string>;
   /** The pictures of one look at the app after a change; none when they aren't kept anymore. */
   seen(id: string, look: string): Promise<string[]>;
+  /** What an agent saw or tried in the app, with its pictures; null when it isn't kept anymore. */
+  used(id: string, which: string): Promise<UsedNow | null>;
+  /** Does it once more in the person's own app, where they can follow it; pressed again, it stops. Says why when it couldn't. */
+  usedShow(id: string, which: string): Promise<string | null>;
   /** The app that was built, inside the window. One at a time. */
   app: {
     /** The app of a project outside a session: the one that runs already, or the one at this address. */

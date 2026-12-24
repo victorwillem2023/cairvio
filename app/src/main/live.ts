@@ -13,6 +13,7 @@ import { bare } from '../engine/wardrobe';
 import { insideNote, lookInside, pressInside, readInside } from '../engine/inside';
 import { eyes, partsAt, pick, type Picked } from './pick';
 import { sketch, sketched, type Mark } from './sketch';
+import { TRAIL } from './trail';
 
 const WORLD = 1207;
 const MAX_ERRORS = 20;
@@ -100,6 +101,8 @@ export class LiveApp {
     page.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { this.since = Date.now(); this.hot = false; this.errors = []; this.marking = null; this.offers = false; this.late = null; this.news(); } });
     // a debug menu can come later than the page: once a level starts, after signing in, or because the agent just made it
     page.on('dom-ready', () => void page.insertCSS(BARS, { cssOrigin: 'user' }).catch(() => undefined));
+    // so an agent can bring a copy of this page to where the person is
+    page.on('dom-ready', () => void page.executeJavaScriptInIsolatedWorld(WORLD, [{ code: TRAIL }]).catch(() => undefined));
     page.on('did-stop-loading', () => { setTimeout(() => { if (this.view === view) void this.inside(); }, 100).unref(); });
     this.looks = setInterval(() => { if (!this.offers && this.shown) void this.inside(); }, 3000);
     this.looks.unref();

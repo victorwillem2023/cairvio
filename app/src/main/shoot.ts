@@ -27,6 +27,8 @@ const LOADS = 25_000;
 export interface Unseen { url: string; title: string; errors: string[]; shot: Electron.NativeImage | null; /** All pictures, when it moves. */ frames: Electron.NativeImage[]; why?: string | undefined; /** The app didn't answer. */ away: boolean }
 
 const open = new Set<BrowserWindow>();
+/** A window nobody sees, that goes with the program. */
+export const hidden = (win: BrowserWindow) => { open.add(win); win.on('closed', () => open.delete(win)); };
 /** The program closes: a window nobody sees would hold it open. */
 export const closeUnseen = () => { for (const win of open) if (!win.isDestroyed()) win.destroy(); open.clear(); };
 

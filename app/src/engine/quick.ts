@@ -27,7 +27,7 @@ I want something to try as soon as possible. What I wrote is all there is: make 
 - You may add well-known packages with npm, and only in this folder.
 - What I fill in is still there after a restart. Keep that in a folder called \`data\`, and put that one in .gitignore. Never use real accounts, keys or money.
 - It works on a phone and on a computer, and it looks cared for: real words and a few good examples in it, no placeholders.
-${sees ? '- `look` (mcp__cairvio__look) shows you the app. Use it before you say it is done, and press through what I asked for.\n' : ''}${others.length ? `- There is an earlier version in ${others.map((o) => `\`${o}\``).join(' and ')}. Change nothing there. This one starts anew: do what I asked to be different, and don't copy its code.\n` : ''}- When it is done, say so in one line. Then a line "You didn’t say, so I chose:" with at most five short points, in plain words, of what I could want differently. No technical words, and no list of files.
+${sees ? '- `look` (a tool of `cairvio`) shows you the app, and `use` presses, types and turns things in a copy of it. Use them before you say it is done: press through what I asked for.\n' : ''}${others.length ? `- There is an earlier version in ${others.map((o) => `\`${o}\``).join(' and ')}. Change nothing there. This one starts anew: do what I asked to be different, and don't copy its code.\n` : ''}- When it is done, say so in one line. Then a line "You didn’t say, so I chose:" with at most five short points, in plain words, of what I could want differently. No technical words, and no list of files.
 - After that I say what should change, and you change it directly, in small steps.
 `;
 

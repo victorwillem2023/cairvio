@@ -1778,7 +1778,7 @@ const atop = handleAtop(handle, {
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
-  aside: (all) => { if (process.platform !== 'win32') return; if (all) win?.minimize(); else win?.blur(); },
+  aside: () => { if (process.platform === 'win32') win?.minimize(); },
   back: (id, words, note) => {
     if (win?.isMinimized()) win.restore();
     win?.show(); win?.focus(); win?.webContents.send('show', id);

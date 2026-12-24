@@ -9,6 +9,10 @@ var _said := ""
 var _waits := {}
 var _hands: RefCounted
 var _beats := 0
+## Where the window was in the last frame, and when it last moved. The bar is away while it moves.
+var _place := Rect2i()
+var _moved := 0
+var _moving := false
 
 func _enter_tree() -> void:
 	# this stays out of the project's own settings, also when Godot saves them. Cairvio puts back the file as it was
@@ -25,6 +29,24 @@ func _enter_tree() -> void:
 	beat.timeout.connect(_beat)
 	add_child(beat)
 
+## Looked at in each frame, because a bar that comes a moment later looks loose.
+func _process(_delta: float) -> void:
+	if _hands == null:
+		return
+	var w := EditorInterface.get_base_control().get_window()
+	var place := Rect2i(w.position, w.size)
+	if place != _place:
+		var first := _place == Rect2i()
+		_place = place
+		if first: return
+		_moved = Time.get_ticks_msec()
+		if not _moving:
+			_moving = true
+			_beat()
+	elif _moving and Time.get_ticks_msec() - _moved > 150:
+		_moving = false
+		_beat()
+
 ## Says whether it is there now: on Windows another program can hold a file for a moment.
 func _write(name: String, what: Variant) -> bool:
 	var to := _at.path_join(name)
@@ -39,7 +61,7 @@ func _beat() -> void:
 	var w := EditorInterface.get_base_control().get_window()
 	var top := EditorInterface.get_edited_scene_root()
 	var now := {
-		"pid": OS.get_process_id(), "x": w.position.x, "y": w.position.y, "width": w.size.x, "height": w.size.y, "min": w.mode == Window.MODE_MINIMIZED,
+		"pid": OS.get_process_id(), "x": w.position.x, "y": w.position.y, "width": w.size.x, "height": w.size.y, "min": w.mode == Window.MODE_MINIMIZED, "moving": _moving,
 		"front": Array(DisplayServer.get_window_list()).any(func(id: int) -> bool: return DisplayServer.window_is_focused(id)),
 		"level": top.scene_file_path if top else "", "selected": _hands.selected(top),
 		# Godot knows this since 4.7

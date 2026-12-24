@@ -22,18 +22,18 @@ interface With {
   notes: (session: string) => string;
   /** What was said and done there belongs in the talk too. */
   heard: (session: string, words: string, say: string, note: PointedAt | null) => void;
-  /** Cairvio's window goes out of the way. `all`: not only behind the next one. */
-  aside: (all: boolean) => void;
+  /** Cairvio's window goes out of the way. */
+  aside: () => void;
   /** Brings the person back to the talk, with these words waiting in its box when there are any. */
   back: (session: string, words?: string, note?: PointedAt | null) => void;
   tell: (now: AtopNow) => void;
 }
 interface Drawn { mark: Level['mark']; bytes: Buffer; thumb: string }
 /** How often it looks where the window of the program is. */
-const EVERY = 100, WIDE = 860;
+const EVERY = 30, WIDE = 860;
 
 /** One program with the bar on top of it. */
-interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; drawn: Drawn | null; before: Before[]; busy: AbortController | null; timer: ReturnType<typeof setInterval>; shut: boolean; away: number }
+interface Open { root: string; session: string; line: Line; settled: () => void; bar: BrowserWindow | null; layer: BrowserWindow | null; tall: number; drawing: boolean; moving: boolean; drawn: Drawn | null; before: Before[]; busy: AbortController | null; timer: ReturnType<typeof setInterval>; shut: boolean; away: number }
 
 /** Open in Godot: the real editor, with Cairvio's bar on top of it. */
 export function handleAtop(handle: Handle, w: With) {
@@ -93,10 +93,16 @@ export function handleAtop(handle: Handle, w: With) {
     if (front) o.away = 0; else o.away ||= Date.now();
     // from one to the other there is a moment when neither is in front
     if (now.min || (!front && Date.now() - o.away > 300)) { bar.hide(); layer.hide(); return; }
+    // a bar that runs after its window looks loose, so it is away until the window stands still
+    if (now.moving) {
+      if (!o.moving) { o.moving = true; bar.setIgnoreMouseEvents(true); layer.hide(); say(o, 'moving', true); }
+      return;
+    }
     const at = inDips(now), wide = Math.min(WIDE, at.width - 24);
     layer.setBounds(at);
     bar.setBounds({ x: Math.round(at.x + (at.width - wide) / 2), y: Math.round(at.y + at.height - o.tall - 40), width: wide, height: o.tall });
     if (!bar.isVisible()) bar.showInactive();
+    if (o.moving) { o.moving = false; bar.setIgnoreMouseEvents(false); say(o, 'moving', false); }
     if (o.drawing && !layer.isVisible()) { layer.show(); layer.focus(); }
   }
 
@@ -124,12 +130,17 @@ export function handleAtop(handle: Handle, w: With) {
     say(o, 'now', o.line.now);
     lay(o);
   }
-  /** Brings the program to the front. Windows lets only the one in front give that away, so Cairvio steps back first. */
-  async function front(line: Line) {
-    w.aside(false);
-    await line.ask('front').catch(() => undefined);
-    await new Promise((r) => setTimeout(r, 500));
-    if (line.now && !line.now.front) w.aside(true);
+  /** Brings the program to the front. On Windows it comes on top but can't take the keyboard itself, so the bar on it does. Only when that fails too does Cairvio go out of the way. */
+  async function front(o: Open) {
+    const { line } = o, there = () => Boolean(line.now?.front || o.bar?.isFocused());
+    const until = async (is: () => boolean) => { for (let i = 0; i < 8 && !o.shut && !is(); i++) await new Promise((r) => setTimeout(r, 40)); return is(); };
+    const came = await line.ask('front', {}, 3000).then((did) => !did.wrong, () => false);
+    // what it says about itself comes a moment after its answer
+    if (came && !await until(() => line.now?.front === true) && process.platform === 'win32' && line.now?.min === false && !o.shut && o.bar && !o.bar.isDestroyed()) {
+      o.away = 0; o.bar.show(); o.bar.focus();
+      await until(there);
+    }
+    if (!o.shut && !there()) w.aside();
   }
   function watch(o: Open, child: { exitCode: number | null; signalCode: unknown } | null) {
     let began = false, looked = 0, ended = 0;
@@ -151,7 +162,7 @@ export function handleAtop(handle: Handle, w: With) {
     const root = godotIn(await w.folder(session));
     if (!root) throw Error('This project has no Godot game yet.');
     const known = all.get(root);
-    if (known) { known.session = session; if (known.line.now) await front(known.line); return { ok: true }; }
+    if (known) { known.session = session; if (known.line.now) await front(known); return { ok: true }; }
     const { files, print } = runsAtOnce(root);
     if (print && !trusts().includes(print)) {
       if (!sure) return { ok: false, runs: files };
@@ -159,7 +170,7 @@ export function handleAtop(handle: Handle, w: With) {
       writeFileSync(trusted, JSON.stringify([...trusts(), print].slice(-200)));
     }
     const line = new Line(join(w.keeps, createHash('sha256').update(root).digest('hex').slice(0, 16)));
-    const o: Open = { root, session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, drawn: null, before: [], busy: null, timer: undefined as never, shut: false, away: 0 };
+    const o: Open = { root, session, line, settled: () => undefined, bar: null, layer: null, tall: 72, drawing: false, moving: false, drawn: null, before: [], busy: null, timer: undefined as never, shut: false, away: 0 };
     // Cairvio closed and Godot stayed: the bar comes back on the one that is open
     line.read();
     if (line.open && await line.ask('front', {}, 3000).then(() => true, () => false)) { line.now = null; line.again(); all.set(root, o); watch(o, null); return { ok: true }; }

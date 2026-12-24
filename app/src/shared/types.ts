@@ -569,7 +569,7 @@ export type AtopOpened = { ok: true } | { ok: false; runs: string[] };
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
   say(words: string): void; stop(): void; undo(): void; chat(words: string): void;
-  onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;
+  onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onMoving(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;
   onPicture(cb: (p: { picture: string; line: [number, number][] }) => void): () => void;
   /** `chat`: these words need the agent in the chat; `again`: words that weren't done, to go back in the box. */
   onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; chat?: string; again?: string }) => void): () => void;

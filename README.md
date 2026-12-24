@@ -30,7 +30,7 @@ You need Git and Node.js 24 or newer. To install from this source checkout, run 
 
 ```sh
 npm run pack:cairvio
-npm install --global ./dist-cairvio/cairvio-6.5.0.tgz
+npm install --global ./dist-cairvio/cairvio-6.6.0.tgz
 cairvio setup
 ```
 
@@ -59,7 +59,7 @@ To start an empty app instead, run `cairvio new my-app --lang typescript --agent
   ▗██████▓▓▓▓▓▓▓▓▓▖   Scripts check. The AI judges. You decide.
    ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▘
 
-  Cairvio v6.5.0
+  Cairvio v6.6.0
   ✓ Installation complete
 
   Where to next?

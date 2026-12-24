@@ -2,6 +2,14 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.6.0**: **Point and draw on your live app, the big choices first, and an agent that asks for the plugin it misses.**
+  1. *Your app beside the chat (`app/`)*: drag the line between the two. "Point" stands in the message box too, and "Draw" draws on the live app itself; the Studio is a button beside it. Menus no longer open under the app.
+  2. *Choices that are hard to undo*: before a project is made, Cairvio asks the one to three that matter, and keeps them with their why under Architecture. `cairvio arch --choices` lists them.
+  3. *Plugins*: an agent uses what is there first, and asks for one when it is stuck. Your yes switches it on for that project only.
+  4. *Going on by itself*: the time a session goes on can't get lost anymore, and has a Stop. A helper that keeps making the same mistake is stopped too.
+  5. *Saving on Windows*: projects and sessions are saved also when Windows holds the file for a moment, and app files are made again from PowerShell 7.
+  6. *Games*: a Godot game becomes one Windows program (`.exe`) with one command, without the full download of Godot's parts.
+  After updating: run `cairvio setup --version 6.6.0 --from <tarball>`, `cairvio update --to 6.6.0`, and `cairvio sync` in projects you want to upgrade.
 - **6.5.0**: **The agent answers while it works, stop points in PowerShell, game tools, and a bin for projects.**
   1. *Talking to the agent (`app/`)*: it answers a message during its work and then goes on, and the page says when it read you and what it does now. Pictures and files go along with your words. The page keeps the history of what you asked, and finished sessions go to sleep by themselves.
   2. *Stop points in PowerShell (`src/`, `payload/`)*: a commit or a push that Claude Code runs through its PowerShell tool on Windows waits for your word too. A project gets this with `cairvio update`, a computer with `cairvio computer`.

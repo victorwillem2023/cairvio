@@ -247,7 +247,7 @@ const shade = code => JSON.stringify({ nodes: [{ new: 'MeshInstance3D', material
 const REFUSED = {
   include: '#include "/tmp/x.tres"\nvoid fragment(){}', 'include after a space': '  # include "res://x.gd"\nvoid fragment(){}', 'include in a comment': '/* */#include "x"\nvoid fragment(){}', define: '#define A while\nvoid fragment(){}',
   while: 'void fragment(){while(true){}}', 'while after a comment': 'void fragment(){while/**/(true){}}', do: 'void fragment(){do {} while(true);}',
-  'while behind a comment mark in a text': 'uniform int x : hint_enum("//","b") = 0; void fragment(){while(true){}}', 'while after a return': 'void fragment(){//\r while(true){}}',
+  'while behind a comment mark in a text': 'uniform int x : hint_enum("//","b") = 0; void fragment(){while(true){}}',
 };
 const RIGHT = 'float n(vec2 p){float v=0.0;for(int i = 0; i < 5; i++){v+=sin(p.x*float(i));}return v;} // do it while you can\nvoid fragment(){ALBEDO=vec3(n(UV));}';
 
@@ -256,7 +256,10 @@ test('a scene is only data: a shader opens no file and always ends', async () =>
   for (const [name, code] of Object.entries(REFUSED)) assert.throws(() => dataOnly(shade(code)), /shader can't be used/, name);
   assert.throws(() => dataOnly(shade(['#include "x"'])), /shader can't be used/);
   assert.throws(() => dataOnly('{ nodes: }'), /no JSON/);
-  assert.equal(dataOnly(shade(RIGHT)), shade(RIGHT));
+  assert.equal(dataOnly(shade(RIGHT)), shade(RIGHT.replace(/\/\/.*/, ' ')));
+  // a comment inside a word leaves two words, which Godot can't read as one
+  assert.equal(dataOnly(shade('void fragment(){whi/**/le(true){}}')), shade('void fragment(){whi le(true){}}'));
+  assert.equal(dataOnly(shade('a//\r{\nb')), shade('a \nb'));
 });
 
 const engine = [process.env.GODOT, ...(process.env.PATH ?? '').split(delimiter).map(d => join(d, 'godot'))].find(f => f && existsSync(f));
@@ -266,6 +269,9 @@ test('Godot itself refuses them too, and a model that names other files', { skip
   const refused = { ...REFUSED,
     'a counter that goes back': 'void fragment(){for(int i=0;i<8;i++){if(true){}else (i)=0;}}',
     'a counter in many brackets': `void fragment(){for(int i=0;i<8;i++){${'('.repeat(30)}i${')'.repeat(30)}--;}}`,
+    'a counter set back by a function': 'void fragment(){for(int i=0;i<8;i++){float a=frexp(0.0,i);}}',
+    'work hidden after a return': 'void fragment(){float a=0.0;for(int i=0;i<64;i++){//\r}\nfor(int j=0;j<64;j++){//\r}\nfor(int k=0;k<64;k++){a+=0.1;}}}}',
+    'a comment that never ends': 'void fragment(){} /* while',
     'calls that double': `${Array.from({ length: 26 }, (_, i) => `float f${i}(float x, float a[(2)]){return ${i ? `f${i - 1}(f${i - 1}(x,a),a)` : 'x'};}`).join('\n')}\nvoid fragment(){}` };
   const good = [RIGHT, `void fragment(){float a=0.0;${'for(int i=0;i<32;i++){a+=0.01;}'.repeat(3)}ALBEDO=vec3(a);}`, 'float h(vec2 p){vec2 i=floor(p);return i.x;}\nvoid fragment(){float a=0.0;for(int i=0;i<8;i++){a+=h(UV);}ALBEDO=vec3(a);}'];
   const uris = { 'a.png': true, 'textures/a%20b.jpg': true, 'a.bin': true, 'data:image/png;base64,AA': true, 'x.tres': false, '../a.png': false, '%2e%2e/a.png': false, '/a.png': false, 'res://a.png': false, 'x.gd': false, 'gone.png': false };
@@ -282,7 +288,7 @@ test('Godot itself refuses them too, and a model that names other files', { skip
 func _initialize():
 	var s = load(${JSON.stringify(join(kit, 'templates/plugins/godot/skills/godot/scene.gd'))})
 	var ask = JSON.parse_string(FileAccess.get_file_as_string("res://ask.json"))
-	print("@", JSON.stringify([ask.codes.map(func(c): return s._harmless(c)), ask.models.map(func(m):
+	print("@", JSON.stringify([ask.codes.map(func(c): return s._harmless(s._bare(c))), ask.models.map(func(m):
 		var all = s._whole(m)
 		return all.size() > 0 and all.get_string_from_ascii().count('"uri":"data:') + (1 if m.ends_with('.glb') else 0) > 0)]))
 	quit()

@@ -128,8 +128,11 @@ func _put(it: Object, key: String, v: Variant) -> void:
 		return _wrong("A scene can't set %s." % key)
 	if not _fits_in(it, key, v):
 		return _wrong("%s of %s is more than this computer should draw." % [key, it.get_class()])
-	if it is Shader and key == "code" and not _harmless(str(v)):
-		return _wrong("This shader can't be used here: no lines with #, no text in quotes, no while or do, and at most three loops like for (int i = 0; i < 8; i++), up to 64, that leave i alone and have { } around an if. All of it together has to stay light.")
+	if it is Shader and key == "code":
+		# Godot gets exactly the text that is looked at here
+		v = _bare(str(v))
+	if it is Shader and key == "code" and not _harmless(v):
+		return _wrong("This shader can't be used here: no lines with #, no text in quotes, no while or do, and at most three loops like for (int i = 0; i < 8; i++), up to 64, that leave i alone, also without out, inout, frexp and modf, and have { } around an if. All of it together has to stay light.")
 	if it is ShaderMaterial and key.begins_with("shader_parameter/"):
 		it.set_shader_parameter(key.trim_prefix("shader_parameter/"), _free(v))
 		return
@@ -176,15 +179,18 @@ func _fits_in(it: Object, key: String, v: Variant) -> bool:
 	detail += fine
 	return detail <= MOST_DETAIL
 
+## A shader without its comments. A space comes where one was, so what stood on both sides of it never becomes one word.
+static func _bare(code: String) -> String:
+	return RegEx.create_from_string("(?s)/\\*.*?\\*/|//[^\\n]*").sub(code, " ", true)
+
 ## A shader runs on the graphics card, which has no way to stop one that never ends. And a line with # can have Godot open a file.
-static func _harmless(code: String) -> bool:
-	var plain := RegEx.create_from_string("(?s)/\\*.*?\\*/|//[^\\r\\n]*").sub(code, " ", true)
-	if "#" in code or "\"" in code or RegEx.create_from_string("\\b(while|do)\\b").search(plain):
+static func _harmless(plain: String) -> bool:
+	if ["#", "\"", "/*", "*/", "//"].any(func(mark: String) -> bool: return mark in plain) or RegEx.create_from_string("\\b(while|do)\\b").search(plain):
 		return false
 	var all := RegEx.create_from_string("\\bfor\\b").search_all(plain).size()
 	var good := RegEx.create_from_string("\\bfor\\s*\\(\\s*int\\s+(\\w+)\\s*=\\s*\\d+\\s*;\\s*(\\w+)\\s*<=?\\s*(\\d{1,2})\\s*;\\s*(\\w+)\\+\\+\\s*\\)")
 	var loops := good.search_all(plain)
-	if loops.size() != all or all > 3 or (all > 0 and RegEx.create_from_string("\\b(inout|out)\\b").search(plain)):
+	if loops.size() != all or all > 3 or (all > 0 and RegEx.create_from_string("\\b(inout|out|frexp|modf|[ui]mulExtended|uaddCarry|usubBorrow)\\b").search(plain)):
 		return false
 	# a counter in brackets is still the counter
 	var rest := good.sub(plain, " ", true).replace("(", " ").replace(")", " ")

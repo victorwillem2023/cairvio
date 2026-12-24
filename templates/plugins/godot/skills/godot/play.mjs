@@ -148,7 +148,9 @@ export function dataOnly(text) {
   let scene;
   try { scene = JSON.parse(text); } catch (e) { throw Error(`The scene is no JSON: ${e.message}`); }
   const walk = v => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
-    if (k === 'code' && (typeof x !== 'string' || /[#"]/.test(x) || /\b(?:while|do)\b/.test(x.replace(/\/\*[^]*?\*\/|\/\/.*/g, ' ')))) throw Error("This shader can't be used here: no lines with #, no text in quotes, and no while or do.");
+    // what goes on is the text that was looked at, so a comment can't hide a word
+    if (k === 'code' && typeof x === 'string') v[k] = x.replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, ' ');
+    if (k === 'code' && (typeof x !== 'string' || /[#"]/.test(x) || /\b(?:while|do)\b/.test(v[k]))) throw Error("This shader can't be used here: no lines with #, no text in quotes, and no while or do.");
     walk(x);
   } };
   walk(scene);

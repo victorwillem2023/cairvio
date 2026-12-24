@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
-import { placeOf, servicesOf, setPlace, type Ask } from '../src/engine/places';
+import { placeOf, servicesOf, setPlace, setWork, type Ask } from '../src/engine/places';
 import { complete, placeFrom, START } from '../src/shared/places';
 
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
@@ -21,18 +21,29 @@ function project() {
 
 test('a project gets an address, says so again, and goes back to this computer', async () => {
   const dir = project();
-  expect(await placeOf(ask, dir)).toEqual({ code: { value: 'here', name: 'this computer' }, cards: 'cairvio' });
+  expect(await placeOf(ask, dir)).toEqual({ code: { value: 'here', name: 'this computer' }, cards: 'cairvio', work: { by: 'main', approval: false } });
   await setPlace(ask, dir, { address: ' https://github.com/me/dinners ', cards: 'cairvio' });
   expect(git(dir, 'remote', 'get-url', 'origin')).toBe('https://github.com/me/dinners');
   // the repo is named in its settings, and nothing is left open
   expect(git(dir, 'status', '--porcelain')).toBe('');
   expect(git(dir, 'log', '-1', '--format=%s')).toBe('Say where the code goes');
-  expect(await placeOf(ask, dir)).toEqual({ code: { value: 'github', name: 'GitHub', address: 'https://github.com/me/dinners' }, cards: 'cairvio' });
+  expect(await placeOf(ask, dir)).toEqual({ code: { value: 'github', name: 'GitHub', address: 'https://github.com/me/dinners' }, cards: 'cairvio', work: { by: 'main', approval: false } });
   await setPlace(ask, dir, { address: 'git@git.example.com:me/dinners.git', cards: 'cairvio' });
   expect((await placeOf(ask, dir)).code).toMatchObject({ value: 'other', name: 'git.example.com' });
   await setPlace(ask, dir, { cards: 'cairvio' });
   expect(git(dir, 'remote')).toBe('');
   expect(JSON.parse(readFileSync(join(dir, 'cairvio.json'), 'utf8'))).not.toHaveProperty('repo');
+}, 60_000);
+
+test('finished work goes through a pull request when that is chosen, and back', async () => {
+  const dir = project();
+  await expect(setWork(ask, dir, { by: 'pr', approval: false })).rejects.toThrow(/GitHub/);
+  await setPlace(ask, dir, { address: 'https://github.com/me/dinners', cards: 'cairvio' });
+  await setWork(ask, dir, { by: 'pr', approval: true });
+  expect((await placeOf(ask, dir)).work).toEqual({ by: 'pr', approval: true });
+  await setWork(ask, dir, { by: 'main', approval: false });
+  expect((await placeOf(ask, dir)).work).toEqual({ by: 'main', approval: false });
+  expect(git(dir, 'status', '--porcelain')).toBe('');
 }, 60_000);
 
 test('a wrong address or loose settings change nothing', async () => {

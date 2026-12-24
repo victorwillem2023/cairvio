@@ -1,18 +1,19 @@
 import { CHECKS } from './checks';
+import { pullStep, viaPull } from './pull';
 import { solveTip, tipOf } from './tips';
 import type { Check, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
-export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes';
+export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes' | 'pull';
 /** `stuck`: it waits for the person; `open`: nothing stands in the way, and it isn't all there either; `later`: not yet its turn. */
 export type StepState = 'done' | 'busy' | 'stuck' | 'open' | 'later';
 export interface FlowStep { id: StepId; name: string; state: StepState; /** How much of it is there, when that can be counted. */ part?: { done: number; of: number } }
 /** What a press on the button does. `answer`: an answer to the question under the talk; `say`: words to the agent. */
-export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
+export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'fix-pull' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
 /** The one line under the steps: where it stands still, and what solves that. */
 export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct } }
 export interface Flow { steps: FlowStep[]; stop: FlowStop | null }
 
-const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes' };
+const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes', pull: 'Pull request' };
 type Told = 'checks' | 'proof' | 'review';
 /** Where each line of the verdict belongs. */
 export const LINES: Record<Told, VerdictLine['id'][]> = {
@@ -95,13 +96,15 @@ export function flowOf(view: SessionView): Flow | null {
   const mine = rows.filter((r) => !r.extra), done = mine.filter(isProven).length;
   const step = (id: StepId, state: StepState, part?: FlowStep['part']): FlowStep => ({ id, name: NAMES[id], state, ...(part ? { part } : {}) });
   const count = mine.length ? { done, of: mine.length } : undefined;
-  const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes'];
+  const order: StepId[] = ['plan', 'build', 'checks', 'proof', 'review', 'yes', ...(viaPull(view) ? ['pull' as const] : [])];
   if (kept) {
     // what never happened gets no tick, also after the yes
     const shown = mine.filter((r) => isProven(r) && !r.saved).length, checks = view.items.findLast((it) => it.kind === 'checks');
-    const was: Record<StepId, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
+    const was: Record<Exclude<StepId, 'pull'>, boolean> = { plan: true, build: true, yes: true, checks: checks?.kind === 'checks' && !checks.checks.some((c) => c.state === 'failed'), proof: mine.length ? shown === mine.length : Boolean(view.wasShown),
       review: view.items.some((it) => (it.kind === 'review' && it.rounds.at(-1)?.result !== 'skipped') || (it.kind === 'second' && it.state === 'read')) };
-    return { steps: order.map((id) => step(id, was[id] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
+    const last = order.includes('pull') ? pullStep(view) : null;
+    if (last) return { steps: order.map((id) => (id === 'pull' ? step(id, last.state) : step(id, was[id as keyof typeof was] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined))), stop: last.stop };
+    return { steps: order.map((id) => step(id, was[id as keyof typeof was] ? 'done' : 'open', id === 'proof' && mine.length ? { done: shown, of: mine.length } : undefined)), stop: working ? null : { tone: 'good', say: 'You said yes to this', more: stages.includes('push') ? 'It is on GitHub.' : 'It is kept on this computer.' } };
   }
 
   if (!verdict) {
@@ -145,5 +148,5 @@ export function flowOf(view: SessionView): Flow | null {
     return { tone: whole && !failed ? 'good' : 'open', say: 'Ready for your yes', ...(mine.length ? { more: failed ? `${more} ${many(failed, 'test', 'tests')} couldn’t be done in your app.` : more } : whole ? {} : { more: 'Nothing shows yet that it does what you asked, so look at it yourself.' }), ...(yes ? { button: { label: yes.label, act: { do: 'answer', question: q!.id, key: yes.key } } } : {}) };
   })();
   const ready = !asks && !held && !told.some((s) => s.state === 'busy');
-  return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later')], stop };
+  return { steps: [step('plan', 'done'), step('build', 'done'), ...told, step('yes', ready || (asks && !held) ? 'stuck' : 'later'), ...(viaPull(view) ? [step('pull', 'later')] : [])], stop };
 }

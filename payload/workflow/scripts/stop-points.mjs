@@ -17,7 +17,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs';
-import { GUARD_PATHS, homeGuards, needsWord, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
+import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
 import { cdTo } from './shell-words.mjs';
@@ -34,17 +34,18 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
   const isStandalone = Boolean(ctx.standalone);
   const mine = ownersOnly(command, { standalone: isStandalone, cwd: ctx.cwd, roots: ctx.worktrees });
   if (mine) return { ok: false, why: `Refused: ${mine}. It is the owner's to write: tell them what it waits for, or what you would change and why (a sign-off: ${isStandalone ? 'cairvio skill guide SENSITIVE' : 'workflow/guides/SENSITIVE.md'}). (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
-  const denied = deniedShell(command, { standalone: isStandalone });
+  const denied = deniedShell(command, { standalone: isStandalone, pulls: ctx.pulls });
   if (denied) return { ok: false, why: `Refused: ${denied}. (${isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs'})` };
   const sib = siblingShell(command, ctx);
   const by = isStandalone ? 'cairvio stop-points' : 'workflow/scripts/stop-points.mjs';
   if (sib) return { ok: false, why: `Refused: ${sib}. (${by})` };
-  const word = needsWord(command);
+  const words = needsWords(command);
+  if (!words.length) return { ok: true };
+  // with pull requests a finish also puts the work on GitHub, so it waits for both words
+  const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
   if (!word) return { ok: true };
-  const at = noted?.[word];
-  if (at && now - at <= HOLDS_MS) return { ok: true };
-  const say = word === 'push' ? '"push"' : '"done" (or "commit", "finish it")';
-  return { ok: false, why: `Stop point: this ${word === 'push' ? 'push' : 'commit'} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours. Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
+  const say = { push: '"push"', merge: '"merge it" (or "put it on main"; "done" and "push" only open the pull request)', commit: '"done" (or "commit", "finish it")' }[word];
+  return { ok: false, why: `Stop point: this ${word} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours. Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
 }
 
 /**
@@ -108,11 +109,11 @@ export function noteKey(input, cwd) {
 
 /** The note after the owner's message: their words set, a "wait" clears, and notes older than the hold are dropped. */
 export function nextNote(all, key, said, now = Date.now(), print = null) {
-  const fresh = (v) => Math.max(v.commit ?? 0, v.push ?? 0, ...(v.typed ?? []).map((t) => t.at ?? 0)) > now - HOLDS_MS;
+  const fresh = (v) => Math.max(v.commit ?? 0, v.push ?? 0, v.merge ?? 0, ...(v.typed ?? []).map((t) => t.at ?? 0)) > now - HOLDS_MS;
   const kept = Object.fromEntries(Object.entries(all ?? {}).filter(([, v]) => v && typeof v === 'object' && fresh(v)));
   // what the person typed, by its fingerprint, for the tool hook to check the transcript against (the last few hours, at most 200)
   const typed = [...(kept[key]?.typed ?? []).filter((t) => t.at > now - HOLDS_MS), ...(print ? [{ h: print, at: now }] : [])].slice(-200);
-  const words = said.clear ? {} : { commit: kept[key]?.commit, push: kept[key]?.push, ...(said.commit ? { commit: now } : {}), ...(said.push ? { push: now } : {}) };
+  const words = said.clear ? {} : { commit: kept[key]?.commit, push: kept[key]?.push, merge: said.noMerge ? undefined : kept[key]?.merge, ...(said.commit ? { commit: now } : {}), ...(said.push ? { push: now } : {}), ...(said.merge ? { merge: now } : {}) };
   const mine = Object.fromEntries(Object.entries({ ...words, ...(typed.length ? { typed } : {}) }).filter(([, v]) => v != null));
   if (Object.keys(mine).length) kept[key] = mine; else delete kept[key];
   return kept;
@@ -182,6 +183,18 @@ function checkEdit(cwd, target, standalone = false, listed = null) {
   return editVerdict(main, entryFile, { ignored: isIgnored(entryFile), mainEdits, worktree, worktrees, standalone })
     ?? (file !== entryFile ? editVerdict(main, file, { ignored: isIgnored(file), mainEdits, worktree, worktrees, standalone }) : null);
 }
+
+/** Whether the project sends its work through pull requests, read here for the same reason as mainEdits above. */
+function worksWithPulls(root) {
+  for (const at of ['cairvio.json', 'workflow/config/sessions.json', 'workflow/config.json']) {
+    try { return JSON.parse(readFileSync(join(root, at), 'utf8')).session?.flow === 'pr'; } catch { /* the next, else straight to main */ }
+  }
+  return false;
+}
+
+/** The main folders of the other projects a command goes to first (cd, --project). */
+const elsewhere = (command, cwd) => [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
+  .flatMap(([, to]) => { const at = followPath(cwd, to.replace(/^["']|["']$/g, '')); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
 
 // Antigravity's PreToolUse must answer with a decision: {} is taken as a refusal. "allow" still leaves its own approval rules in force
 const AGY_ALLOW = { decision: 'allow' };
@@ -267,14 +280,14 @@ export function runHook(mode, input, strict = false, asked = null) {
     // the session's own folder: the one the agent was opened in, else the one its shell stands in, which it may have walked to
     const from = process.env.CLAUDE_PROJECT_DIR ? plainly(realExisting(process.env.CLAUDE_PROJECT_DIR)) : '';
     const opened = wts.slice(1).find((w) => plainly(w) === from), curWt = opened ?? wts.find((w) => { const n = plainly(w); return cwdN === n || cwdN.startsWith(`${n}/`); }) ?? '';
-    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict });
+    const v = verdict(command, transcript != null ? notedFromTranscript(transcript, typed) : all[key], Date.now(), { main: wts[0] ?? '', worktree: curWt, worktrees: wts, cwd: realExisting(cwd), sure: Boolean(opened), real: (p) => followPath(cwd, p), standalone: strict, pulls: (finishes(command ?? '') || /\bcode\b/.test(command ?? '')) && [wts[0] ?? cwd, ...elsewhere(command, cwd)].some(worksWithPulls) });
     if (agy) agyReply(v.ok ? AGY_ALLOW : { decision: 'deny', reason: v.why });
     if (!v.ok) { process.stderr.write(`${v.why}\n`); process.exit(2); }
     process.exit(0);
   }
   if (mode === '--status') {
     const age = (t) => (t ? `${Math.round((Date.now() - t) / 60000)} minutes ago` : 'not said');
-    const rows = Object.entries(all).map(([k, v]) => `${k}: commit ${age(v?.commit)}; push ${age(v?.push)}`);
+    const rows = Object.entries(all).map(([k, v]) => `${k}: commit ${age(v?.commit)}; push ${age(v?.push)}; merge ${age(v?.merge)}`);
     console.log(`${rows.length ? rows.join('\n') : 'nothing noted'}\n(each holds ${HOLDS_MS / 3600000} hours, for its own chat only; in Claude Code and Antigravity the hook reads the chat's transcript instead)`);
     process.exit(0);
   }

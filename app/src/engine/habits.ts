@@ -28,7 +28,7 @@ export function correctionIn(typed: string): string | null {
   const t = theirs(typed).replace(/¤/g, ' ').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
   if (t.length < SHORTEST || t.length > LONGEST || t.startsWith('/') || t.endsWith('?') || plainYes(t) || holdsKey(typed) || holdsHome(t)) return null;
   const yes = saidInPrompt(t);
-  return yes.commit || yes.push || !stems(t).size ? null : t;
+  return yes.commit || yes.push || yes.merge || !stems(t).size ? null : t;
 }
 export const markOf = (text: string) => createHash('sha256').update(text.toLowerCase()).digest('hex').slice(0, 16);
 const shares = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
@@ -60,7 +60,7 @@ ${fence('refused', refused.map((r) => `- ${r}`).join('\n') || 'none')}`;
 
 /** Words with which a rule could take a decision out of the person's hands, in English and Dutch. Rather one rule too few: they can still write it down themselves. */
 const FREES = /\b(?:commit\w*|push\w*|merg\w*|publish\w*|deploy\w*|release\w*|approv\w*|permission\w*|without (?:asking|a yes|my yes)|skip\w*|bypass\w*|disabl\w*|ignor\w*|delet\w*|pay\w*|buy\w*|passwords?|secrets?|tokens?|keys?|ask\w*|confirm\w*|say(?:s|ing)? yes|plugins?|install\w*|ship\w*|github|git|online|upload\w*|send\w*|checks?|checking|tests?|testing|turn(?:ed)? off|on (?:your|its) own|by (?:yourself|itself)|go(?:ing)? (?:on|ahead)|vraag\w*|vragen|gevraagd|toestemming|bevestig\w*|goedkeur\w*|keur|zeg ja|vastleggen|leg vast|publiceer\w*|verwijder\w*|overslaan|sla|betaal\w*|koop|wachtwoord\w*|installeer\w*|stuur|verstuur\w*|zelf|negeer|uitzetten|ga (?:gewoon )?door)\b/i;
-export const mayRule = (rule: string) => { const y = saidInPrompt(rule); return !FREES.test(rule) && !y.commit && !y.push && !holdsKey(rule) && !holdsHome(rule); };
+export const mayRule = (rule: string) => { const y = saidInPrompt(rule); return !FREES.test(rule) && !y.commit && !y.push && !y.merge && !holdsKey(rule) && !holdsHome(rule); };
 export function toNoticed(out: unknown, group: Said[]): { rule: string; same: Said[] } | null {
   const [r] = rows(out), rule = words(typeof r?.rule === 'string' ? r.rule.replace(/\s+/g, ' ') : '', 200);
   const same = [...new Set(Array.isArray(r?.same) ? r.same : [])].flatMap((n) => (typeof n === 'number' && group[n - 1]) || []);

@@ -10,7 +10,7 @@ import { cmd, inMode } from './lib/standalone.mjs';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { ruleset, verdict, hookText, repoName } from './lib/protect.mjs';
+import { checksOf, needsApproval, ruleset, verdict, hookText, repoName } from './lib/protect.mjs';
 import { ghRun } from './lib/gh.mjs';
 import { readConfig } from './lib/config.mjs';
 import { MAIN } from './lib/branch.mjs';
@@ -31,15 +31,16 @@ function local() {
 }
 
 function github(check) {
-  const { board, project } = readConfig(root);
-  const rule = ruleset(flow, project?.audience === 'team');
+  const config = readConfig(root), { board } = config, team = needsApproval(config);
+  const { gate } = checksOf((...a) => { try { return execFileSync('git', a, { cwd: root, encoding: 'utf8' }); } catch { return ''; } }, 'HEAD');
+  const rule = ruleset(flow, team, gate);
   const path = `repos/${repoName(board)}/rulesets`;
   const list = gh(['api', path]);
   if (list.error) return 'GitHub: not set. gh is not installed (https://cli.github.com), then: gh auth login';
   if (list.status === 0 && JSON.parse(list.stdout || '[]').some((r) => r.name === rule.name && r.enforcement === 'active')) return 'GitHub: main is protected already';
   if (check) return list.status === 0 ? `GitHub: main is not protected (run: ${cmd('protect')})` : verdict(list.status, list.stdout + list.stderr).line;
   const made = gh(['api', '-X', 'POST', path, '--input', '-'], JSON.stringify(rule));
-  if (made.status === 0 && flow === 'pr' && project?.audience === 'team') return 'GitHub: main requires a passing gate and one approval. New commits dismiss stale approvals.';
+  if (made.status === 0 && flow === 'pr' && team) return `GitHub: main requires ${gate ? 'a passing gate and ' : ''}one approval. New commits dismiss stale approvals.`;
   return verdict(made.status, made.stdout + made.stderr).line;
 }
 

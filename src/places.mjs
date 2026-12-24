@@ -3,14 +3,16 @@
 //   cairvio code                        what it is now
 //   cairvio code --to <address> [--cards cairvio|github]   from now on this is where a push goes
 //   cairvio code --here                 on this computer only again
+//   cairvio code --work main|pull-request [--approval yes|no] [--commit]   how finished work gets on main, and whether someone else approves it first
 //   cairvio code --services --json      the services a person can pick from: templates/services/<id>.json, one file each
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { boardFor, chooseBoard, keepChoice } from './runtime.mjs';
 import { readRemote, SERVICES, serviceAt } from './services.mjs';
+import { guardAgain, readWork, settingsCommit, setWork, straight, workOf } from './work.mjs';
 
-const USAGE = 'Usage: cairvio code [--json] | --to <address> [--cards cairvio|github] [--commit] | --here [--commit] | --services';
+const USAGE = 'Usage: cairvio code [--json] | --to <address> [--cards cairvio|github] [--commit] | --here [--commit] | --work main|pull-request [--approval yes|no] [--commit] | --services';
 const REPO = /^[\w-]+\/[\w.-]+$/;
 
 export const sayServices = () => console.log(JSON.stringify([...SERVICES].sort(([, a], [, b]) => (a.order ?? 99) - (b.order ?? 99)).flatMap(([value, s]) => (s.newPage ? [{ value, name: s.name, newPage: s.newPage, address: s.address, ...(s.cards ? { cards: true } : {}) }] : []))));
@@ -37,10 +39,19 @@ export function runCodeCli(args, context) {
   const what = args.filter(a => a !== '--json');
   if (!what.length) {
     const url = origin(), at = readRemote(url), service = at && serviceAt(at.host);
-    const now = { code: url ? { value: service ?? 'other', name: SERVICES.get(service)?.name ?? at?.host ?? 'another folder', address: url.replace(/^(https?:\/\/)[^/\s]*@/i, '$1') } : { value: 'here', name: 'this computer' }, cards: board.unsure ? null : board.use };
+    const now = { code: url ? { value: service ?? 'other', name: SERVICES.get(service)?.name ?? at?.host ?? 'another folder', address: url.replace(/^(https?:\/\/)[^/\s]*@/i, '$1') } : { value: 'here', name: 'this computer' }, cards: board.unsure ? null : board.use, work: workOf(doc) };
     if (args.length) return console.log(JSON.stringify(now));
     console.log(`Code: ${url ? `${now.code.name} (${now.code.address})` : 'on this computer only'}`);
+    console.log(`Finished work: ${now.work.by === 'pr' ? `through a pull request${now.work.approval ? ', after someone else approves it' : ''}` : 'straight to main'}`);
     return console.log(`Cards: ${board.unsure ? 'nobody chose yet (cairvio board --use cairvio, or --use github)' : board.use === 'cairvio' ? 'Cairvio’s own board, on this computer' : `GitHub (${board.repo})`}`);
+  }
+
+  const { mayCommit, commitFile } = settingsCommit(root);
+  if (what.includes('--work')) {
+    const { commit, ...said } = readWork(what, USAGE);
+    if (said.by === 'pr' && !onGithub(origin())) throw Error('Cairvio can work with pull requests when the code goes to GitHub. Choose that first.');
+    if (commit) mayCommit();
+    return setWork({ file, text, doc, root, runtimeRoot: context.runtimeRoot, commit: commit && commitFile }, said);
   }
 
   const options = { '--to': true, '--cards': true, '--here': false, '--commit': false }, said = {};
@@ -70,15 +81,13 @@ export function runCodeCli(args, context) {
   // the repo is named when the code is on GitHub, wherever the cards are: releases, updates and access read it
   if (repo) next.repo = repo;
   else if (cards === 'cairvio' && next.repo && next.repo === onGithub(was)) delete next.repo;
+  // pull requests are only there on GitHub
+  if (!repo && next.session?.flow === 'pr') straight(next);
   // cards that are on GitHub stay in the repo they are in, wherever the code goes
   if (stays && board.repo && repo !== board.repo) next.board = { ...next.board, repo: board.repo };
   const put = JSON.stringify(next) === JSON.stringify(doc) ? text : `${JSON.stringify(next, null, 2)}\n`;
   // the choice of the board comes first: a project on GitHub without one asks where its cards are
-  if (said['--commit']) {
-    if (git('status', '--porcelain', '--', 'cairvio.json')) throw Error('cairvio.json has changes that aren’t committed. Commit them first, so nothing of yours gets mixed in.');
-    // asked first, so no board is made on GitHub for a commit that can't be
-    if (spawnSync('git', ['var', 'GIT_COMMITTER_IDENT'], { cwd: root, windowsHide: true }).status !== 0) throw Error('Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.');
-  }
+  if (said['--commit']) mayCommit();
   const kept = keepChoice(root);
   chooseBoard(root, cards, cards === 'cairvio' ? board.repo : null);
   try {
@@ -87,13 +96,10 @@ export function runCodeCli(args, context) {
       const made = spawnSync(process.execPath, [join(context.runtimeRoot, 'bin/cairvio.mjs'), '--project', root, 'board', '--init'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 100_000 });
       if (made.status !== 0) throw Error(`The board on GitHub could not be made: ${`${made.stderr || made.stdout || made.error?.message || 'no answer'}`.trim().split('\n').at(-1).replace(/^(?:Cairvio|board): /, '')}`);
     }
-    if (said['--commit']) {
-      git('add', '--', 'cairvio.json');
-      const took = git('status', '--porcelain', '--', 'cairvio.json') ? spawnSync('git', ['commit', '-q', '-m', to ? 'Say where the code goes' : 'Keep the code on this computer', '--', 'cairvio.json'], { cwd: root, encoding: 'utf8', windowsHide: true }) : null;
-      if (took && took.status !== 0) { git('reset', '-q', '--', 'cairvio.json'); throw Error(`Git didn’t take it: ${`${took.stderr || took.stdout || 'a hook said no'}`.trim().split('\n').at(-1)}`); }
-    }
+    if (said['--commit']) commitFile(to ? 'Say where the code goes' : 'Keep the code on this computer');
     // last, because what git fetched from an address is gone with it
     setOrigin(to?.url ?? null);
+    if (doc.session?.flow === 'pr' && next.session?.flow !== 'pr') guardAgain(root, context.runtimeRoot);
   } catch (e) {
     writeFileSync(file, text);
     kept.back();

@@ -59,7 +59,7 @@ import { captureSessionStart } from '../tools/lib/history-session.mjs';
 import { archivePreCleanup, hasArchivedCandidate, recordSessionDelivery, reconcileLandedSession } from '../tools/lib/history-finish.mjs';
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import '../tools/lib/frommain.mjs'; // a session folder with an older kit than the main folder's: the main folder's copy runs instead (lib/frommain.mjs)
-import { merge, openPullRequest } from './session-pr.mjs';
+import { merge, openPullRequest, takeTheirs } from './session-pr.mjs';
 import { clean, list, resume } from './session-list.mjs';
 import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -192,6 +192,7 @@ async function finish(topic, o) {
   if (foundLinks.length) throw new Error(inMode`${dir} still has local link(s): ${foundLinks.join(', ')}. Unlink first (node workflow/scripts/session.mjs --unlink ${topic} <alias>), run npm install, and bump to a released version.`);
   if (looseWork(dir) && !o.subject) throw new Error(`${dir} has uncommitted work. Finish with --subject "<the approved subject>" (it goes into the feature's one commit), or ask the owner.`);
   if (looseWork(dir)) { stageLoose(dir); git(dir, 'commit', '-q', '-m', 'the work left at --finish'); } // squashed under the subject below
+  if (FLOW === 'pr') takeTheirs(topic, dir);
   const on = onOf(topic);
   // built on another session: that one is finished first (its check comes first), which moves this one onto main
   if (on && branchExists(on) && !isAncestor(main, on, MAIN)) throw new Error(`"${topic}" is built on top of "${on}", which is not finished yet. Finish "${on}" first (that moves "${topic}" onto main by itself), then this one.`);

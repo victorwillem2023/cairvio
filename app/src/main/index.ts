@@ -21,6 +21,10 @@ import { addressOf, answers, listens, localAddress, serve } from '../engine/live
 import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
+import { wayTools } from '../engine/pulls';
+import { handlePulls } from './pulls';
+import { handlePlaces } from './places';
+import { practicePulls } from '../engine/practice-pulls';
 import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
@@ -97,7 +101,7 @@ import { paceOf } from '../engine/pace';
 import { around, momentsOf, tryRule, wholeOf } from '../engine/shape';
 import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
-import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
+import { setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
 import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { clearAway, isOver, letGoOf } from '../engine/finished';
@@ -332,6 +336,7 @@ const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
   signIn: demo ? practiceSignIn : signIn,
+  pulls: demo ? practicePulls : wayTools(),
   env: cleanEnv(),
   asks: () => store.asks,
   held: (file) => atop.held(file),
@@ -1271,9 +1276,7 @@ handle('starting-make', async (id: string, name: string, place: CodePlace) => {
   if (s.path && !was) try { starts.copying(id, again.copies(s)); } catch { /* then its files come as they are */ }
   if (s.path && !was) void fitting?.look(s.path, 'start', [s.words, s.brief?.for, s.brief?.good].filter(Boolean).join('. '));
 });
-handle('places-services', async () => (await servicesOf(ownProgram, app.getPath('userData'))).map(({ cards, ...s }) => ({ ...s, ...(cards && !demo ? { cards } : {}) })));
-handle('places', (project: string) => placeOf(ownProgram, known(project)));
-handle('places-save', async (project: string, place: CodePlace) => { await setPlace(ownProgram, mayChange(project), demo ? { ...place, cards: 'cairvio' } : place); advising.clear(); return placeOf(ownProgram, project); });
+handlePlaces(handle, { ask: ownProgram, data: app.getPath('userData'), demo, known, mayChange, saved: () => advising.clear() });
 handle('starting-say', (id: string, text: string) => starts.say(id, text));
 handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(why ?? '')));
 handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
@@ -1678,6 +1681,7 @@ let shownNow: string | null = null;
 const unwatched = new Unwatched();
 const waking = new Map<string, Promise<unknown>>();
 const leaves = new Unwatched(LEAVES);
+const pulls = handlePulls(handle, { demo, sessions: () => store.sessions, session: (id) => sessionOf(id), here: () => Boolean(win?.isFocused()), seen: (id) => id === shownNow && Boolean(win?.isFocused()) });
 /** Finished sessions leave the list by themselves. */
 async function letLeave() {
   const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
@@ -2269,6 +2273,7 @@ function run(): Promise<void> {
     turns.watch();
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
+    pulls.start();
     setInterval(() => void letLeave().catch(() => undefined), 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();

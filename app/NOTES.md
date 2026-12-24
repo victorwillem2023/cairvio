@@ -276,6 +276,14 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 
+## Work that goes through a pull request
+
+A project on GitHub can choose this under Settings, Code and cards (`cairvio code --work pull-request`, `session.flow` in cairvio.json).
+Straight to main stays the default. `src/engine/pulls.ts` asks GitHub with `gh` how the pull request stands, about once a minute, and never
+takes that from what the agent says. `src/shared/pull.ts` makes the last step of the flow out of it. Opening one and merging it each wait
+for the person's own words. What reviewers write goes to the agent only after a press, in a file that says those are other people's words;
+only people of the project count. The session stays in the list until its work is on main here too.
+
 ## What an app can tell Cairvio
 
 While it is being built, an app may put one thing on its window. The preview then shows its switches, jumps and state beside it, and what

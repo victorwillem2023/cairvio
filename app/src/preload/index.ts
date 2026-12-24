@@ -265,7 +265,8 @@ const api: Api = {
   places: {
     services: () => ipcRenderer.invoke('places-services'),
     read: (project) => ipcRenderer.invoke('places', project),
-    save: (project, place) => ipcRenderer.invoke('places-save', project, place),
+    save: (project, place, work) => ipcRenderer.invoke('places-save', project, place, work),
+    asksForPulls: (project) => ipcRenderer.invoke('places-pulls', project),
   },
   settings: {
     read: (project) => ipcRenderer.invoke('settings', project),
@@ -309,6 +310,8 @@ const api: Api = {
   leg: (id, repo, words) => ipcRenderer.invoke('leg', id, repo, words),
   legGo: (id, session) => ipcRenderer.invoke('leg-go', id, session),
   second: (id) => ipcRenderer.invoke('second', id),
+  fixPull: (id) => ipcRenderer.invoke('pull-fix', id),
+  lookPull: (id) => ipcRenderer.invoke('pull-look', id),
   fix: (id, remarks) => ipcRenderer.invoke('fix', id, remarks),
   fixLater: (id, picked) => ipcRenderer.invoke('fix-later', id, picked),
   dropLater: (id, picked) => ipcRenderer.invoke('drop-later', id, picked),

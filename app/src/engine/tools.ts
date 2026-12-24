@@ -3,6 +3,7 @@ import type { Agent, Around, Changes, Effect, Example, LooseRule, Model, Pace, P
 import type { Fact } from './reader';
 import type { Watched } from './guards';
 import type { Pair } from './replay';
+import type { PullTools } from './pulls';
 import type { Found } from './reuse';
 import type { Shown } from './seen';
 import type { Line } from './timeline';
@@ -14,6 +15,8 @@ export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: 
 export interface Beside { promises: Promised[]; still: string[]; since?: { tree: string; base?: string; remarks: Remark[] }; signal: AbortSignal }
 
 export interface Tools<S> {
+  /** How work gets on main here, and what GitHub says about a pull request. */
+  pulls?: PullTools;
   /** Whether the person has a list of who does what. */
   listed?: () => boolean;
   /** Why no agent may write this file now: it is open in a real program. */

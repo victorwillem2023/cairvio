@@ -6,7 +6,7 @@ export const COMMANDS = new Map([
   ['setup', { summary: 'Prepare the local runtime and version cache', usage: 'setup [--version X.Y.Z] [--from PATH]', outsideGit: true, status: 'ready' }],
   ['computer', { summary: 'Keep the stop points and skill shortcuts on this computer, for every project', usage: 'computer [--agents claude,codex,opencode,antigravity,pi] [--check | --remove] [--dry-run]', outsideGit: true, status: 'ready' }],
   ['new', { summary: 'Scaffold a new project from a starter template and init Cairvio', usage: 'new DIR [--lang typescript|python|godot] [--agents ...] [--ci]', outsideGit: true, status: 'ready' }],
-  ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --services', outsideGit: true, status: 'ready' }],
+  ['code', { summary: 'Where the code goes and where the cards live: this computer, GitHub, GitLab or another address', usage: 'code [--json] | code --to ADDRESS [--cards cairvio|github] [--commit] | code --here [--commit] | code --work main|pull-request [--approval yes|no] [--commit] | code --services', outsideGit: true, status: 'ready' }],
   ['parts', { summary: 'Parts kept on this computer, to use again in any app', usage: 'parts [--json] | parts take NAME [--to FOLDER] | parts news', outsideGit: true, status: 'ready' }],
 
   ['turn', { summary: 'Take a turn on this computer, so heavy work and test windows of all projects wait for each other', usage: 'turn [--json] | turn --for "WHAT" [--screen | --all] [--quiet] [--wait MINUTES] -- COMMAND', outsideGit: true, status: 'ready' }],

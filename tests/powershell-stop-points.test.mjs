@@ -49,7 +49,8 @@ test('a commit or push written for PowerShell waits for the owner', (t) => {
 test('the ways PowerShell writes a commit or a push are all seen', () => {
   for (const c of ['if ($?) {git push}', 'git `\n  push', 'git `\r\n  push origin main', 'Git push', 'GIT.EXE PUSH', "& git 'push'", '& "git.exe" "push"', 'Start-Process git -ArgumentList "push"',
     "Start-Process -FilePath git.exe -WorkingDirectory C:\\app -Wait -ArgumentList 'push','origin'", 'saps git -Args:@("push")', 'Select-String "x" a.txt; git push', 'Select-String (git push) a.txt', 'rg "$(git push)"', "grep it\\'s a; git push",
-    'Select-String "a\\" b; git push', 'grep x a | git push', 'GH pr merge 3']) assert.equal(needsWord(c), 'push', c);
+    'Select-String "a\\" b; git push', 'grep x a | git push', 'GH pr create --fill']) assert.equal(needsWord(c), 'push', c);
+  assert.equal(needsWord('GH pr merge 3'), 'merge');
   for (const c of ['if ($?) {git commit -m x}', 'GIT.EXE commit -m x', "& git 'commit' -m x", 'Start-Process git -ArgumentList "commit","-m","x"', 'git -C C:\\app `\n commit -m x']) assert.equal(needsWord(c), 'commit', c);
 });
 
@@ -84,7 +85,8 @@ test('a message that names a push needs only the word for a commit', () => {
 
 test('options with spaces, a list for Start-Process and a repository name hide nothing', () => {
   assert.equal(needsWord('git.exe -c user.name="A B" commit -m x'), 'commit');
-  for (const c of ['Start-Process git -ArgumentList @("-C","C:\\app","push")', 'git --git-dir .git --work-tree . push', '& "C:\\Program Files\\Git\\cmd\\GIT.EXE" push', 'cmd /c GIT push', 'gh -R a/b pr merge 3']) assert.equal(needsWord(c), 'push', c);
+  for (const c of ['Start-Process git -ArgumentList @("-C","C:\\app","push")', 'git --git-dir .git --work-tree . push', '& "C:\\Program Files\\Git\\cmd\\GIT.EXE" push', 'cmd /c GIT push']) assert.equal(needsWord(c), 'push', c);
+  assert.equal(needsWord('gh -R a/b pr merge 3'), 'merge');
 });
 
 test('a Windows computer without Git Bash hears that the stop points may not work', (t) => {

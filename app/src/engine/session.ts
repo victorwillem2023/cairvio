@@ -40,6 +40,7 @@ import { Looks } from './looks';
 import { AGAIN, endedBy, unreached } from './offline';
 import { markOf, Offers, oneLine } from './offers';
 import { Runs } from './runs';
+import { Pulls } from './pulling';
 import type { AgentQuery, Tools as AllTools } from './tools';
 import { Vows } from './vows';
 import { UNKEPT, Work } from './work';
@@ -71,7 +72,7 @@ const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to 
 
 /** The same for a video or music, which is ready as it is. */
 const USE_THIS = `Use the one I made in the timeline and picked, where it belongs in this work, with its files as they are, ${NO_OTHERS}`;
-const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
+const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return Boolean(said.commit || said.push || said.merge); };
 /** A yes that says itself what it is for. */
 const NAMED = /\b(?:commit|push|ship|land|merge|done|finish)/i;
 const LOOSE_YES = 'I typed a short “yes” while the card about a plugin was open. Nothing is switched on or agreed to by that. Ask again what you need my answer for.';
@@ -241,6 +242,7 @@ export class Session {
   private readonly offers: Offers;
   private readonly handover: Handover;
   private readonly builders: Builders;
+  private readonly pulls: Pulls;
 
   constructor(readonly info: SessionInfo, private tools: Tools) {
     const desk = this.desk();
@@ -252,6 +254,7 @@ export class Session {
     this.heeds = new Heeds(desk, this.work);
     this.offers = new Offers(desk, this.work);
     this.handover = new Handover(desk, this.work, this.vows, this.looks, this.runs, this.heeds, this.offers);
+    this.pulls = new Pulls(desk);
     this.t = this.fresh();
     this.triedOut = Boolean(info.spike?.end);
     // The program closed while the agent was busy: that is a stop halfway, not a session that is still working.
@@ -299,7 +302,7 @@ export class Session {
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.mending(this.unreviewed(this.closing)))));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.heeds.difference() ?? this.heeds.clash() ?? this.heeds.place() ?? (this.handover.unread ? unanswered(this.closing) : this.heeds.reached() ?? this.heeds.style() ?? this.pulls.named(this.mending(this.unreviewed(this.closing))))));
   }
   /**
    * Finished work keeps its commit, whatever the talk went on about: the agent's last words can be about something else. Finished is what was handed over before, or what
@@ -314,7 +317,7 @@ export class Session {
     const { stages } = this.t, { due } = this.info;
     const commit = !stages.includes('commit') && this.work.planned && Boolean(this.info.changes?.length) && !this.work.halfway && (due === 'commit' || this.work.checkedWork);
     // a push while there is newer work would leave that work behind
-    if (!commit && !(due === 'push' && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
+    if (!commit && !(due === 'push' && !this.info.pull && !this.t.loose && stages.includes('commit') && !stages.includes('push'))) return q;
     const choice: Choice = commit ? { key: 'done', label: q ? 'Commit it as it is' : 'Done, commit it' } : { key: 'push', label: 'Push it' };
     const id = q?.id ?? was ?? this.nextId();
     this.added = id;
@@ -359,7 +362,7 @@ export class Session {
   view(): SessionView {
     const { spike, parts: _parts, ...info } = this.info, builds = this.builders.shown;
     return {
-      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, items: this.inWords(), live: this.live, question: this.question,
+      ...info, ...(spike && this.spiking ? { spike } : {}), stages: this.t.stages, ...(this.pulls.through ? { throughPull: true as const } : {}), items: this.inWords(), live: this.live, question: this.question,
       ...(this.info.state === 'working' && (this.glancing || lookingAt(this.t)) ? { looks: true } : {}),
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
@@ -540,6 +543,8 @@ export class Session {
     if (q.kind === 'style') { q.values.forEach((v) => this.heeds.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
     if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.work.failing.map((c) => c.label)), [], true); return; }
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
+    const opens = q.kind === 'reply' && q.choices.some((c) => c.key === keys[0]) ? this.pulls.yes(keys[0]!) : null;
+    if (opens) { this.say(opens); return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
@@ -839,6 +844,8 @@ export class Session {
   }
 
   // what the window asks for and one of the parts does
+  fixPull() { this.pulls.fix(); }
+  lookPull() { return this.pulls.look(); }
   secondLook() { return this.looks.secondLook(); }
   fixLater(picked: number[]) { return this.looks.fixLater(picked); }
   laterAt(picked: number[]): Remark[] { return this.looks.laterAt(picked); }
@@ -1843,6 +1850,7 @@ export class Session {
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
     if (this.trouble) { this.info.broken = true; this.info.halfway = true; } else delete this.info.broken;
     if (this.t.landed) this.info.landed = this.t.landed;
+    this.pulls.opened();
     this.keepLoose();
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }
     this.info.updated = this.now();

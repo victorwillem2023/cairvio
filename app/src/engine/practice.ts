@@ -1,3 +1,4 @@
+import { aboutPull, pullTurn } from './practice-pulls';
 import { isDuring } from './pointed';
 import { act, READY, readScene, roomPart, writeScene, type Blueprint, type Form, type Material, type Part, type Scene, type Three } from '../shared/scene';
 import { notedReel, SONGS, VIDEOS } from './practice-reel';
@@ -534,6 +535,9 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       four(options.cwd ?? '');
       yield* use('Edit', { file_path: 'src/routes/options.ts', old_string: 'const MAX_IN_CITY = 5;', new_string: 'const MAX_IN_CITY = 4;' });
       yield* talk('I changed that point in the plan and in the code. The rest stays as it was.\n\nNeeded from you: say "done" when it works, or tell me what is wrong.');
+      yield done();
+    } else if (aboutPull(text)) {
+      yield* pullTurn(text, use, talk, gateSays('ok   tests (8.1s)'));
       yield done();
     } else if (/remarks-\d+\.json/.test(text)) {
       const file = /^- (.+)$/m.exec(text)?.[1] ?? '';

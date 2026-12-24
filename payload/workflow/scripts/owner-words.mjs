@@ -8,6 +8,11 @@ const CONDITION = /\b(?:if|when|whenever|once|after|before|until|unless|as soon 
 const NOT = /\b(?:not|don'?t|do not|never|no|isn'?t|aren'?t|wait|hold on|stop)\b/;
 const YES = /^(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|do it|please do|sounds good|lgtm|approved|yes please|ok go)(?:\s*,?\s*(?:please|thanks|thank you|go ahead|do it|commit(?: it)?))?$/;
 const DONE = /\b(?:done|finish(?:ed)? (?:it|all|#\d+)|commit(?: it| this| that| them| the change| the work)?|ship it|land it|merge it)\b/;
+// a pull request goes on main on a word of its own: "done" and "push" only open it
+const MERGE = /\b(?:merge (?:(?:the |this |that )?(?:pull request|pr)|it|this|that|them)|(?:put|land) (?:it|this|that) on (?:the )?main(?: branch)?)\b/;
+const MERGE_ENDS = /^\s*(?:(?:now|then|please|too|as well|on github|(?:in|on)?to main)\b[\s,]*)*(?:$|[,!:)–-]|and\b)/;
+// "please don't merge it yet", "wait with the merge": wherever it stands, and whatever else they say yes to
+const NO_MERGE = /\b(?:don'?t|do not|not|never|wait|stop|hold (?:on|off))\b[^.!?;,\n]*\b(?:merg(?:e|ed|ing)|on (?:the )?main)\b/;
 const PUSH = /\bpush(?:ed)?\b/;
 // what may follow the word: nothing, a comma or a stop, small words, or "and" with the next stop point or other work ("finish it
 // and make a card"); work that must come first ("and fix the header first", "and ... before you commit") takes it back (saidAt)
@@ -44,7 +49,7 @@ function saidAt(plain, m, ends) {
     && !/\b(?:well|nicely|said|says|told me|thought|think|claimed|was|were)\s+(?:(?:it|that|this)\s+)?(?:(?:was|is)\s+)?$/.test(before);
 }
 
-/** What the owner's message allows: { commit, push, clear } (clear: they said wait or not yet, which takes an earlier word back). */
+/** What the owner's message allows: { commit, push, clear }, and { merge } or { noMerge } when they said that of a pull request (clear: they said wait or not yet, which takes an earlier word back). */
 export function saidInPrompt(prompt) {
   const text = String(prompt ?? '').toLowerCase().replace(/[‘’]/g, "'").trim();
   // a slash command's arguments are a topic or a description (/spec let riders mark a ride as done, /ship done-button), never
@@ -53,8 +58,9 @@ export function saidInPrompt(prompt) {
   const parts = sentences(unquoted(text));
   const commit = YES.test(text.replace(/[.!\s]+$/, '')) || parts.some((s) => saidIn(s, DONE, ENDS));
   const push = parts.some((s) => saidIn(s, PUSH, PUSH_ENDS));
-  const clear = !commit && !push && /^(?:wait|stop|hold on|not yet|not done|no\b|don'?t (?:commit|push)|do not (?:commit|push))/.test(text);
-  return { commit, push, clear };
+  const noMerge = NO_MERGE.test(unquoted(text)), merge = !noMerge && parts.some((s) => saidIn(s, MERGE, MERGE_ENDS));
+  const clear = !commit && !push && !merge && /^(?:wait|stop|hold on|not yet|not done|no\b|don'?t (?:commit|push|merge)|do not (?:commit|push|merge))/.test(text);
+  return { commit, push, clear, ...(merge ? { merge } : {}), ...(noMerge ? { noMerge } : {}) };
 }
 
 const unescaped = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -118,8 +124,10 @@ export function notedFromTranscript(jsonl, typed = new Set()) {
     const at = Date.parse(entry.timestamp ?? entry.created_at ?? '') || 0;
     const said = saidInPrompt(text); // a slash command ("/ship done-button") is never the word: saidInPrompt says so
     if (said.clear) noted = {};
+    if (said.noMerge) delete noted.merge;
     if (said.commit) noted.commit = at;
     if (said.push) noted.push = at;
+    if (said.merge) noted.merge = at;
   }
   return noted;
 }

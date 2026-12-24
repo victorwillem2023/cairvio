@@ -22,6 +22,8 @@ export interface Timeline {
   stages: Stage[];
   /** Where the last commit went, see SessionInfo. */
   landed?: string;
+  /** Its pull request, and how often the agent sent work to it. */
+  pull?: { url: string; turn: number };
   /** The sessions this work runs in: each has its own folder and branch. */
   topics: string[];
   /** What the approved plan said it would touch. */
@@ -261,7 +263,7 @@ export type Running = Map<string, Call>;
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
 function proved(command: Command, output: string, failed: boolean): Stage | null {
   if (command.stage === 'check') return gatePassed(output) ? 'check' : null;
-  if (failed || (command.stage === 'push' && /Nothing to push/.test(output))) return null;
+  if (failed || (command.stage === 'push' && /Nothing to push|^Merge not confirmed/m.test(output))) return null;
   return command.stage;
 }
 
@@ -333,6 +335,8 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = failed ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
+  const opened = failed || command.stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
+  if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };
   const stage = proved(command, output, failed);
   if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;

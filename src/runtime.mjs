@@ -1,4 +1,5 @@
 // Bind the project before importing any 5.x command with module-level Git or config reads.
+export { needsApproval } from '../payload/workflow/tools/lib/protect.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -9,18 +9,60 @@ import { findTrackedSessionForBranch, readSessionView, sessionIdOf } from '../to
 import { git, gitQuiet, gh, ghRun, folderOf, main, FLOW, mainState, catchUp, cardOf, sayPartial, moveAndSay,
   looseWork, stopServer, ensureShortcuts, dropSpecs, isAncestor } from './session-core.mjs';
 import { readConfig } from '../tools/lib/config.mjs';
-import { MAIN } from '../tools/lib/branch.mjs';
+import { MAIN, ORIGIN_MAIN } from '../tools/lib/branch.mjs';
 import { orcaNote } from './session-adopt.mjs';
 import { heldMessage, removeFolder } from './session-stop.mjs';
 import { inMode } from '../tools/lib/standalone.mjs';
+import { checksOf, needsApproval, reviewsOf } from '../tools/lib/protect.mjs';
 import { shareProof } from '../tools/lib/proof.mjs';
+
+/** This computer had this commit on the session's branch once, so it sent it. */
+const wasMine = (topic, commit) => gitQuiet(main, 'log', '-g', '--format=%H', `refs/heads/${topic}`, '--').split('\n').includes(commit);
+
+/** Before a finish touches the branch: what someone else added to it on GitHub comes into the session first, to be checked with the rest. */
+export function takeTheirs(topic, dir) {
+  const known = (key) => gitQuiet(main, 'config', '--get', `branch.${topic}.${key}`);
+  // a pull request from before kitSent was kept: what it sent is in the branch's own history
+  const sent = known('kitSent'), there = (sent || known('kitPR')) && gitQuiet(dir, 'ls-remote', 'origin', `refs/heads/${topic}`).split(/\s/)[0];
+  if (!there || there === sent || (!sent && wasMine(topic, there))) return;
+  git(dir, 'fetch', 'origin', `refs/heads/${topic}`);
+  const from = sent || git(dir, 'merge-base', there, 'HEAD');
+  if (!isAncestor(dir, there, 'HEAD')) {
+    try { git(dir, 'merge', '--no-edit', there); } catch {
+      gitQuiet(dir, 'merge', '--abort');
+      throw new Error(`Someone added work to this pull request on GitHub, and it changes the same lines as this session. Nothing was sent. In ${dir}, run: git merge ${there}, settle it, and finish again.`);
+    }
+  }
+  git(main, 'config', `branch.${topic}.kitSent`, there);
+  throw new Error(`Someone added work to this pull request on GitHub. It is in the session now: ${git(dir, 'log', '--format=%s', `${from}..${there}`).split('\n').join('; ')}. Show the owner what came in, run the gate and the review on it, and finish again.`);
+}
+
+/** What was saved on the local main meanwhile and goes along. */
+const alongIn = (dir) => git(dir, 'log', '--format=- %s', `${ORIGIN_MAIN}..${git(dir, 'merge-base', MAIN, 'HEAD')}`);
+/** What the pull request says: the commit's own text, and that. */
+function bodyOf(dir) {
+  const along = alongIn(dir);
+  return [git(dir, 'log', '-1', '--format=%b'), along && `Also in it, saved on ${MAIN} before:\n${along}`].filter(Boolean).join('\n\n');
+}
 
 /** The pull-request flow's finish: the checked branch goes to origin (its own branch, so rewriting it is fine) and becomes a pull request. */
 export async function openPullRequest(topic, dir, card, subject, o) {
-  try { git(dir, 'push', '--force-with-lease', '-u', 'origin', `${topic}:${topic}`); }
+  // the lease names what this computer sent last: work someone added there since is never written over
+  const there = gitQuiet(dir, 'ls-remote', 'origin', `refs/heads/${topic}`).split(/\s/)[0], known = (key) => gitQuiet(main, 'config', '--get', `branch.${topic}.${key}`);
+  // one that this computer never had is someone's
+  if (there && !known('kitSent') && !wasMine(topic, there)) {
+    gitQuiet(dir, 'fetch', 'origin', `refs/heads/${topic}`);
+    if (!isAncestor(dir, there, 'HEAD')) throw new Error(`GitHub has a branch "${topic}" already, with work this session doesn't have. Nothing was sent. Ask the owner whose it is: that branch goes or gets another name on GitHub first.`);
+  }
+  const sent = there && (known('kitSent') || there); // deleted there: it is made again
+  try { git(dir, 'push', `--force-with-lease=refs/heads/${topic}:${sent}`, '-u', 'origin', `${topic}:${topic}`); }
   catch (e) { throw new Error(`origin did not take branch "${topic}" (${(e.stderr?.toString() ?? '').trim().split('\n').pop() || 'refused'}).`); }
+  git(main, 'config', `branch.${topic}.kitSent`, git(dir, 'rev-parse', 'HEAD'));
   const seen = ghRun(['pr', 'view', topic, '--json', 'url,state', '--jq', 'select(.state=="OPEN") | .url']);
-  const url = seen.status === 0 && seen.stdout.trim() ? seen.stdout.trim() : gh('pr', 'create', '--base', MAIN, '--head', topic, '--fill');
+  const was = seen.status === 0 && seen.stdout.trim(), along = was && alongIn(dir);
+  // its text on GitHub can have been changed by someone, so it stays theirs
+  if (along) console.log(`Also in the pull request, saved on ${MAIN} before. Its text on GitHub may not say so yet, so tell the owner:\n${along}`);
+  const url = was || gh('pr', 'create', '--base', MAIN, '--head', topic, '--title', subject, '--body', bodyOf(dir));
   git(main, 'config', 'branch.' + topic + '.kitPR', url);
   git(main, 'config', 'branch.' + topic + '.kitPartial', o.partial?.trim() ?? '');
   recordSessionDelivery(main, {
@@ -39,22 +81,42 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   console.log(shareProof({ topic, url, base: git(dir, 'merge-base', MAIN, 'HEAD'), head: git(dir, 'rev-parse', 'HEAD'), git: (...args) => git(dir, ...args), gh: ghRun }));
 }
 
+/** GitHub has everything of this session and more: someone pressed "Update branch" or added a commit. Merged is merged; an open one is looked at again here first. */
+function newerThere(pr, topic, head) {
+  gitQuiet(main, 'fetch', 'origin', `refs/pull/${pr.number}/head`);
+  if (!isAncestor(main, head, pr.headRefOid)) return false;
+  if (pr.state === 'MERGED') return true;
+  const dir = folderOf(topic), newer = 'The pull request got newer work on GitHub (someone updated the branch or added a commit).';
+  if (!existsSync(dir) || looseWork(dir) || gitQuiet(dir, 'branch', '--show-current') !== topic) {
+    throw new Error(`${newer} It could not be brought into the session: ${dir} has uncommitted work, is gone, or is on another branch. Settle that first, then run --merge ${topic} again.`);
+  }
+  git(dir, 'merge', '--ff-only', pr.headRefOid);
+  git(main, 'config', `branch.${topic}.kitSent`, pr.headRefOid);
+  throw new Error(`${newer} It is in the session folder now. Run the gate and the review on it, show the owner what came in, and then run --merge ${topic} again.`);
+}
+
 function pullRequest(ref, topic, head) {
-  const pr = JSON.parse(gh('pr', 'view', ref, '--json', 'url,number,state,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,reviewDecision,mergeCommit'));
-  if (!Number.isInteger(pr.number) || pr.isCrossRepository !== false || pr.baseRefName !== MAIN || pr.headRefName !== topic || pr.headRefOid !== head) {
+  const pr = JSON.parse(gh('pr', 'view', ref, '--json', 'url,number,state,headRefOid,headRefName,baseRefName,isCrossRepository,isDraft,reviewDecision,reviews,mergeCommit'));
+  if (!Number.isInteger(pr.number) || pr.isCrossRepository !== false || pr.baseRefName !== MAIN || pr.headRefName !== topic || (pr.headRefOid !== head && !newerThere(pr, topic, head))) {
     throw new Error('The pull request does not match the local branch, commit and target. Review the changes before merging.');
   }
   return pr;
 }
 
-function requestMerge(pr, head, team) {
+function requestMerge(pr, head, team, own) {
   if (pr.state !== 'OPEN' || pr.isDraft) throw new Error('Only an open, ready pull request can merge.');
-  if (pr.reviewDecision === 'CHANGES_REQUESTED' || pr.reviewDecision === 'REVIEW_REQUIRED' || (team && pr.reviewDecision !== 'APPROVED')) {
+  const review = reviewsOf(pr);
+  if (review.asked || pr.reviewDecision === 'REVIEW_REQUIRED' || (team && !review.ok)) {
     throw new Error(inMode`Waiting for review approval. Check the pull request and the repository review rule (npm run protect -- --check).`);
   }
   const id = pr.url;
   const checks = ghRun(['pr', 'checks', id, '--json', 'name,bucket']);
   const said = ((checks.stdout ?? '') + (checks.stderr ?? '')).trim();
+  if (/no checks reported/i.test(said) && !own.any) {
+    // nothing on GitHub looks at this project, so the gate and the review that passed here are what there is
+    gh('pr', 'merge', id, '--squash', '--match-head-commit', head);
+    return;
+  }
   if (checks.error || checks.status !== 0 || /no checks reported/i.test(said)) {
     throw new Error(checks.status === 8 ? 'Checks are still running. Try again when they finish.' : 'The checks are not green, so it is not merged:\n' + (said || checks.error?.message));
   }
@@ -62,8 +124,8 @@ function requestMerge(pr, head, team) {
   if (!results.some(c => c.bucket === 'pass') || results.some(c => !['pass', 'skipping'].includes(c.bucket))) {
     throw new Error('Waiting for successful pull request checks.');
   }
-  if (team && !results.some(c => c.name === 'gate' && c.bucket === 'pass')) {
-    throw new Error('Waiting for the team gate to pass.');
+  if (own.gate && !results.some(c => c.name === 'gate' && c.bucket === 'pass')) {
+    throw new Error('Waiting for the gate on GitHub to pass.');
   }
   gh('pr', 'merge', id, '--squash', '--match-head-commit', head);
 }
@@ -117,7 +179,8 @@ function verifyOpenPullRequestWorktree(dir, topic, head, pr) {
 }
 
 export async function merge(topic) {
-  if (FLOW !== 'pr') throw new Error(inMode`This project sends features straight to main (node workflow/scripts/session.mjs --push).`);
+  // one that is open already still lands after the project went back to straight to main
+  if (FLOW !== 'pr' && !gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPR')) throw new Error(inMode`This project sends features straight to main (node workflow/scripts/session.mjs --push).`);
   if (topic === MAIN || topic.startsWith('-')) throw new Error('Name the session branch to merge.');
   const dir = folderOf(topic);
   const head = git(main, 'rev-parse', '--verify', 'refs/heads/' + topic);
@@ -125,14 +188,15 @@ export async function merge(topic) {
   let pr = pullRequest(ref, topic, head);
   if (pr.state !== 'MERGED') {
     verifyOpenPullRequestWorktree(dir, topic, head, pr);
-    requestMerge(pr, head, readConfig(main).project?.audience === 'team');
+    requestMerge(pr, head, needsApproval(readConfig(main)), checksOf((...a) => gitQuiet(main, ...a), head));
     pr = pullRequest(pr.url, topic, head);
   }
   if (pr.state !== 'MERGED' || !pr.mergeCommit?.oid) {
     console.log('Merge not confirmed. Session kept. Check the pull request and rerun --merge once it lands.');
     return;
   }
-  catchUp(mainState(true));
+  // commits of the local main that went along in it are on GitHub now, in another shape
+  catchUp(mainState(true), undefined, head);
   if (!isAncestor(main, pr.mergeCommit.oid, MAIN)) throw new Error('The merge is not on local main yet. Session kept.');
   const card = cardOf(topic);
   const partial = gitQuiet(main, 'config', '--get', 'branch.' + topic + '.kitPartial');

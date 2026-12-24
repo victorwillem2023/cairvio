@@ -140,6 +140,16 @@ describe('words sent while the agent works', () => {
     expect(p.s.info.unheard?.text.split('\n\n')).not.toContain('commit');
     p.s.close();
   });
+  it('the same for a yes to a merge: forget a yes at Stop too with an agent that never says what it read', async () => {
+    vi.useFakeTimers();
+    const p = played();
+    p.s.say('Build it'); await p.settle(); p.says('I start.'); await p.settle();
+    p.s.say('put it on main'); await p.settle(); await stop(p);
+    p.s.say('Make it blue'); await p.settle(); p.s.say('and round'); await p.settle();
+    expect(p.s.info.unheard?.text).toMatch(/Make it blue[^]*and round/);
+    expect(p.s.info.unheard?.text.split('\n\n')).not.toContain('put it on main');
+    p.s.close();
+  });
 
   it('wait in line as well when they answer an open question', async () => {
     const p = await atWork();

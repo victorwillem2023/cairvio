@@ -245,7 +245,7 @@ is the one `session.serve` names.
 With `session.flow` set to `"direct"`, `--finish` commits to local main and `--push` sends it.
 With `"pr"`, `--finish` publishes or updates a pull request. Run `npm run protect` after switching to PRs or upgrading a team.
 GitHub should require the gate and, for teams, one approval. After checks and review, `node workflow/scripts/session.mjs --merge <topic>`
-syncs main and cleans up the session once the merge lands. For a queued merge, rerun it after GitHub merges.
+waits for the owner's "merge it", syncs main and cleans up the session once the merge lands. Settings and docs saved on the local main go along with the next pull request. For a queued merge, rerun it after GitHub merges.
 
 ## Protecting main
 `npm run protect` does two things: a git hook on this computer that refuses a push that would delete `main` on GitHub or rewrite
@@ -302,9 +302,9 @@ gate prints what is loosened on every run, `--advice` too, so a quiet project ne
 shows everything in force.
 
 **The stop points** (Claude Code hooks in the tracked `.claude/settings.json`, so every clone and session has them; `workflow/scripts/stop-points.mjs`): an agent's Edit or Write of a code file in the main folder is refused (code is written only in a session folder; docs and settings, ignored files and other folders go through, but a script under `docs/` that node runs is code; `session.mainEdits: true` turns it off; a shell write such as `sed -i` is not seen here, and `--check-main` stops it at `/ship`). And an agent's `git commit`
-`git merge`, `cherry-pick`, `revert`, `am` or `rebase` (also as `/usr/bin/git` or `git.exe`), and `--finish`, `--merge` or `--commit-notes` of the session script (also
+`git merge`, `cherry-pick`, `revert`, `am` or `rebase` (also as `/usr/bin/git` or `git.exe`), and `--finish` or `--commit-notes` of the session script (also
 through `npm run session`), is refused until the owner has said "done" (or "commit", "finish it", or a short "yes" to the skill's
-question) in that same chat in the last 3 hours; a `git push`, `--push` or `gh pr merge` until they said "push". The word counts
+question) in that same chat in the last 3 hours; a `git push`, `--push` or `gh pr create` until they said "push" (with pull requests `--finish` too), and `--merge` or `gh pr merge` until they said "merge it". An agent never approves a pull request. The word counts
 only when it is the owner's word, not a description: "finish it and make a card" counts (the other work comes after), "finish
 it and fix the header first" does not; a question ("is it done?"), a condition ("when you are done, tell me"), another
 meaning ("push the button", "a commit button", "done reading the plan") or quoted text does not, and "wait" or "not yet" takes it

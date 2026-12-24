@@ -1,3 +1,4 @@
+import type { Pull, WorkWay } from './pull-types';
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { PaneOpen, PanesNow } from './pane';
 import type { Used } from './using';
@@ -474,7 +475,7 @@ export interface Service { value: string; name: string; newPage: string; address
 /** Where a project's code goes (no address: only this computer) and where its cards live. */
 export interface CodePlace { address?: string; cards: 'cairvio' | 'github' }
 /** The same as it is now. `cards`: null when nobody chose yet. */
-export interface PlaceNow { code: { value: string; name: string; address?: string }; cards: CodePlace['cards'] | null }
+export interface PlaceNow { code: { value: string; name: string; address?: string }; cards: CodePlace['cards'] | null; work: WorkWay }
 /** A choice about how the app is built that is hard to undo. `ways`: the advice stands first; `parts`: a small drawing, as names in a row. `picked`: the label of a way, the person's own words, or `unsure`. */
 export interface BigChoice {
   id: string; about: string; ask: string; why: string;
@@ -785,6 +786,8 @@ export interface SessionInfo {
   waiting?: string;
   /** Its last commit: the mark git gave it, 'main' when Cairvio put it there as one commit, or '?' when git didn't say. */
   landed?: string;
+  /** The pull request of this work. */
+  pull?: Pull;
   state: SessionState;
   stages: Stage[];
   wakeAt?: number;
@@ -932,6 +935,8 @@ export interface Doing { what: string; since: number; moved: number; helpers?: {
 
 export interface SessionView extends Omit<SessionInfo, 'parts'> {
   doing?: Doing;
+  /** Finished work goes through a pull request in this project. */
+  throughPull?: true;
   /** Who builds what in this card. */
   builds?: BuildPart[];
   items: Item[];
@@ -1498,7 +1503,9 @@ export interface Api {
     services(): Promise<Service[]>;
     read(project: string): Promise<PlaceNow>;
     /** Changes it and commits that. Nothing is sent. */
-    save(project: string, place: CodePlace): Promise<PlaceNow>;
+    save(project: string, place: CodePlace, work: WorkWay): Promise<PlaceNow>;
+    /** Whether GitHub takes work on main only through a pull request there. */
+    asksForPulls(project: string): Promise<boolean>;
   };
   settings: {
     /** Null: the project doesn't use Cairvio. */
@@ -1570,6 +1577,10 @@ export interface Api {
   legGo(id: string, session: string): Promise<void>;
   /** Lets the other agent check the change. Takes a few minutes, and a little of the plan of that agent. */
   second(id: string): Promise<void>;
+  /** Has the agent solve what GitHub says about the pull request. */
+  fixPull(id: string): Promise<void>;
+  /** Asks GitHub how it stands now. */
+  lookPull(id: string): Promise<void>;
   /** Sends the remarks at these places to the agent that does the work. */
   fix(id: string, remarks: number[]): Promise<void>;
   /** Has the picked small things repaired, or takes them off the list. */

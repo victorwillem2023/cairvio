@@ -3,7 +3,7 @@ import { Icon, type IconName } from './Icon';
 import './flowbar.css';
 
 const { cairvio } = window;
-const PICTURE: Record<StepId, IconName> = { plan: 'docs', build: 'terminal', checks: 'run', proof: 'point', review: 'search', yes: 'person' };
+const PICTURE: Record<StepId, IconName> = { plan: 'docs', build: 'terminal', checks: 'run', proof: 'point', review: 'search', yes: 'person', pull: 'pull' };
 const SAID: Record<FlowStep['state'], string> = { done: 'done', busy: 'busy', stuck: 'waits for you', open: 'not all there yet', later: 'later' };
 const TONE = { look: 'alert', good: 'ok', open: 'see', busy: null } as const;
 
@@ -15,6 +15,7 @@ export function act(session: string, what: FlowAct, { show, watch }: { show: (st
     case 'stop': void cairvio.app.stopTry(); return;
     case 'gap': void cairvio.promiseMissed(session, what.promise); return;
     case 'second': show('review'); void cairvio.second(session); return;
+    case 'fix-pull': void cairvio.fixPull(session); return;
     case 'say': void cairvio.say(session, what.text, [], false); return;
     case 'answer': void cairvio.answer(session, what.question, [what.key]);
   }

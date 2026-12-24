@@ -4,6 +4,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { deniedShell, editVerdict, HOLDS_MS, needsWord, nextNote, notedFromTranscript, saidInPrompt, siblingShell, typedPrint, verdict } from '../../payload/workflow/scripts/stop-points.mjs';
 
 describe('code is written only in a session folder', () => {
@@ -168,6 +171,65 @@ describe("the owner's own sign-off record", () => {
 });
 
 describe('commands that get around the plain spelling', () => {
+  it('opening a pull request waits for "push", landing one for a word of its own, and an agent never approves', () => {
+    for (const c of ['gh pr create --fill', 'gh -R me/app pr create', 'gh pr ready 7', 'gh api repos/me/app/pulls -f title=x', 'gh api -X POST repos/me/app/pulls --input a.json', 'gh pr new --fill', 'gh pr revert 5', 'cd app && gh.exe pr reopen 7']) assert.equal(needsWord(c), 'push', c);
+    for (const c of ['gh pr merge 7 --auto', 'gh pr -R me/app merge 7', 'gh api -X PUT repos/me/app/pulls/7/merge', 'gh api --method=PUT repos/me/app/pulls/7/merge', 'gh api repos/me/app/merges -f base=main -f head=x', "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'", 'cairvio session --merge tiles', 'node workflow/scripts/session.mjs --merge tiles']) assert.equal(needsWord(c), 'merge', c);
+    for (const c of ['gh pr view 7 --json state', 'gh pr checks 7', 'gh pr list', 'gh api repos/me/app/pulls', 'gh api -X GET repos/me/app/pulls -f state=open', 'gh api repos/me/app/pulls/7/merge', 'gh pr checkout 7', 'grep "gh pr create" a.md']) assert.equal(needsWord(c), null, c);
+    for (const c of ['gh pr review 7 --approve', 'gh pr review -a 7', 'gh pr review 7 -ab ok', 'gh pr -R me/app review 7 --approve', 'gh api -X POST repos/me/app/pulls/7/reviews -f event=APPROVE']) assert.match(deniedShell(c) ?? '', /for a person/, c);
+    assert.equal(deniedShell('gh pr review 7 --comment -b "x"'), null);
+    for (const c of ['cairvio code --work main --commit', 'node bin/cairvio.mjs --project ../b code --work pull-request --approval no']) assert.match(deniedShell(c) ?? '', /the owner's to choose/, c);
+    assert.equal(deniedShell('cairvio code --json'), null);
+  });
+
+  it('"done" and "push" open a pull request and never land it; without pull requests "done" is enough to finish', () => {
+    const now = Date.now(), finish = 'cairvio session --finish tiles', land = 'cairvio session --merge tiles';
+    assert.equal(verdict(finish, { commit: now }, now).ok, true);
+    assert.match(verdict(finish, { commit: now }, now, { pulls: true }).why ?? '', /push/);
+    assert.equal(verdict(finish, { commit: now, push: now }, now, { pulls: true }).ok, true);
+    assert.match(verdict(land, { commit: now, push: now }, now, { pulls: true }).why ?? '', /merge it/);
+    assert.equal(verdict(land, { merge: now }, now, { pulls: true }).ok, true);
+    // a merge says nothing about a commit or a push in the same line
+    assert.match(verdict('git commit -am x && git push && gh pr merge 5', { merge: now }, now).why ?? '', /this push/);
+    assert.match(verdict('git commit -am x && gh pr merge 5', { merge: now }, now).why ?? '', /this commit/);
+    assert.equal(verdict('git push && gh pr merge 5', { merge: now, push: now }, now).ok, true);
+    for (const t of ['merge it', 'ok, merge it please', 'Merge it onto main now.', 'put it on main', 'yes, merge the pull request']) assert.equal(saidInPrompt(t).merge, true, t);
+    for (const t of ['done', 'push', 'commit and push it', 'should I merge it?', "don't merge it", 'merge it with the other list first', 'when Anna is done, merge it', '"merge it"']) assert.equal(saidInPrompt(t).merge, undefined, t);
+    for (const t of ['merge this pull request', 'ok, merge that pr']) assert.equal(saidInPrompt(t).merge, true, t);
+    // taken back, whatever else is said yes to
+    for (const t of ["please don't merge it yet", "Anna found something, so don't merge it yet", "Wait, don't merge. Commit it and push it.", 'wait with the merge', 'do not put it on main']) {
+      assert.equal(saidInPrompt(t).noMerge, true, t);
+      assert.equal(nextNote({ a: { merge: now } }, 'a', saidInPrompt(t), now).a?.merge, undefined, t);
+      assert.equal(notedFromTranscript(['merge it', t].map((content) => JSON.stringify({ type: 'user', origin: { kind: 'human' }, timestamp: new Date(now).toISOString(), message: { role: 'user', content } })).join('\n')).merge, undefined, t);
+    }
+    assert.equal(saidInPrompt("Wait, don't merge. Commit it and push it.").commit, true);
+    assert.match(verdict('git commit -am x && gh pr create --fill', { push: now }, now).why ?? '', /this commit/);
+    assert.equal(needsWord('gh api -X PUT "repos/a/b/pulls/$(gh pr view --json number -q .number)/merge"'), 'merge');
+  });
+
+  it('never lets an agent approve, or choose how work gets on main', () => {
+    for (const c of ['gh pr review 5 --approve', '(gh pr review 5 --approve)', 'out=$(gh pr review 5 --approve)', 'echo 5 | xargs gh pr review --approve', 'echo 5 | xargs -n 1 gh pr review -a', `echo '{"event":"APPROVE"}' | gh api repos/a/b/pulls/5/reviews --input -`]) assert.match(deniedShell(c) ?? '', /for a person/, c);
+    for (const c of ['cairvio code --work main', 'npx cairvio@latest code --work main', 'cairvio --project ../x code --work pull-request', 'cairvio config set session.flow direct', 'cairvio config set session.approval false']) assert.match(deniedShell(c) ?? '', /owner's to choose/, c);
+    assert.match(verdict('cairvio code --here --commit', {}, Date.now(), { pulls: true }).why ?? '', /owner's to choose/);
+    for (const c of ['cairvio code --here --commit', 'cairvio code --json', 'rg "cairvio code --work" docs', 'echo "cairvio code --work main"', 'gh pr review 5 --comment -b "fine"', 'gh api repos/a/b/pulls/5/reviews', 'ls | xargs grep approve', 'cairvio config set project.commands.test "npm test"']) assert.equal(deniedShell(c), null, c);
+  });
+
+  it('asks for both words for a finish in another project that works with pull requests', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stop elsewhere '));
+    try {
+      for (const [name, flow] of [['a', 'direct'], ['b', 'pr']] as const) {
+        const dir = join(root, name);
+        mkdirSync(dir); execFileSync('git', ['init', '-q', dir]);
+        writeFileSync(join(dir, 'cairvio.json'), JSON.stringify({ session: { flow } }));
+      }
+      const at = join(root, 'a'), script = fileURLToPath(new URL('../../payload/workflow/scripts/stop-points.mjs', import.meta.url));
+      const hook = (mode: string, input: object) => spawnSync(process.execPath, [script, mode], { cwd: at, encoding: 'utf8', input: JSON.stringify({ session_id: 's', cwd: at, ...input }) });
+      assert.equal(hook('--prompt', { prompt: 'done' }).status, 0);
+      const tool = (command: string) => hook('--tool', { tool_name: 'Bash', tool_input: { command } });
+      assert.equal(tool('cairvio session --finish x').status, 0);
+      for (const c of [`cd "${join(root, 'b')}" && cairvio session --finish x`, 'cd ../b && cairvio session --finish x', 'cairvio --project ../b session --finish x']) { const r = tool(c); assert.equal(r.status, 2, c); assert.match(r.stderr, /this push waits/, c); }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it('holds git by its full path, the session script through npm, and a merge on GitHub', () => {
     assert.equal(needsWord('/usr/bin/git commit -m x'), 'commit');
     assert.equal(needsWord('"C:/Program Files/Git/bin/git.exe" commit -m x'), 'commit');
@@ -176,7 +238,7 @@ describe('commands that get around the plain spelling', () => {
     assert.equal(needsWord('git merge --abort'), null);
     for (const c of ['git cherry-pick abc', 'git revert HEAD', 'git am x.patch', 'git rebase main']) assert.equal(needsWord(c), 'commit', c);
     assert.equal(needsWord('git rebase --abort'), null);
-    assert.equal(needsWord('gh pr merge 12 --squash'), 'push');
+    assert.equal(needsWord('gh pr merge 12 --squash'), 'merge');
     // bringing main into a session mid-build puts nothing on main (at most a checkpoint on the session's own branch): no word needed (session.mjs --catch-up)
     assert.equal(needsWord('cd ../app-a && node workflow/scripts/session.mjs --catch-up a'), null);
   });

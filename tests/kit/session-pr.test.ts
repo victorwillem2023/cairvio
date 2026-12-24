@@ -21,7 +21,7 @@ if(cmd==='pr view'){
   if(a.includes('--jq'))process.exit(1);
   const merged=fs.existsSync(landed);
   console.log(JSON.stringify({url:'https://github.com/me/app/pull/7',number:7,state:merged?'MERGED':'OPEN',isDraft:false,isCrossRepository:false,baseRefName:'main',
-    headRefName:'tiles',headRefOid:process.env.WRONG_HEAD||g('rev-parse','tiles'),reviewDecision:process.env.REVIEW||'',
+    headRefName:'tiles',headRefOid:process.env.WRONG_HEAD||g('rev-parse','tiles'),reviewDecision:process.env.REVIEW||'',reviews:JSON.parse(process.env.REVIEWS||'[]').map(x=>({authorAssociation:'MEMBER',commit:{oid:g('rev-parse','tiles')},...x})),
     mergeCommit:merged?{oid:fs.readFileSync(landed,'utf8')}:null}));
 }
 else if(cmd==='pr create')console.log('https://github.com/me/app/pull/7');
@@ -49,7 +49,8 @@ function prRepo(team = false): Repo {
   const r = makeRepo();
   const cfg = JSON.parse(readFileSync(join(r.main, 'workflow/config.json'), 'utf8'));
   cfg.session.flow = 'pr';
-  cfg.project = { audience: team ? 'team' : 'me' };
+  if (team) { cfg.session.approval = true; mkdirSync(join(r.main, '.github/workflows'), { recursive: true }); writeFileSync(join(r.main, '.github/workflows/cairvio-gate.yml'), 'name: gate\n'); git(r.main, 'add', '.github'); }
+  cfg.project = { audience: 'me' };
   writeFileSync(join(r.main, 'workflow/config.json'), JSON.stringify(cfg));
   git(r.main, 'commit', '-am', 'pull requests'); git(r.main, 'push', 'origin', 'main');
   writeFileSync(join(r.root, 'fake-gh.cjs'), FAKE_GH);
@@ -157,7 +158,7 @@ describe('the pull-request flow', () => {
     assert.match(merge().out, /not green/);
     delete r.env.NO_CHECKS;
     r.env.UNRELATED = '1';
-    assert.match(merge().out, /team gate/);
+    assert.match(merge().out, /gate on GitHub/);
     delete r.env.UNRELATED;
     r.env.QUEUED = '1';
     assert.match(merge().out, /Merge not confirmed/);
@@ -168,6 +169,181 @@ describe('the pull-request flow', () => {
     assert.ok(final.ok, final.out);
     assert.match(readFileSync(r.ghLog, 'utf8'), /Merged into main\. Still open: finish labels/);
     assert.ok(originHas(r, 'b.txt'));
+  });
+
+  it('a project with nothing on GitHub that looks at it lands on the checks that passed here', () => {
+    const r = prRepo();
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); run(r, '--finish', 'tiles');
+    r.env.NO_CHECKS = '1';
+    const merged = run(r, '--merge', 'tiles');
+    assert.ok(merged.ok, merged.out);
+    assert.ok(originHas(r, 'b.txt'));
+  });
+
+  it('what was saved on the local main goes along with the next pull request, and never holds up a session', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    const theirs = (file: string) => { git(other, 'pull', '--rebase'); commitIn(other, file, 'o\n', `Other: ${file}`); git(other, 'push', 'origin', 'HEAD:main'); };
+    // the same line twice: the second can't be put on top of a main that has both
+    commitIn(r.main, 'rules.txt', 'pilot\n', 'Settings: pilot phase');
+    commitIn(r.main, 'rules.txt', 'production\n', 'Settings: production phase');
+    theirs('o1.txt');
+    const begun = run(r, 'tiles');
+    assert.ok(begun.ok, begun.out);
+    assert.ok(existsSync(join(r.main, 'o1.txt')) && existsSync(join(r.wt('tiles'), 'rules.txt')));
+    commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles');
+    const done = run(r, '--finish', 'tiles');
+    assert.ok(done.ok, done.out);
+    assert.match(readFileSync(r.ghLog, 'utf8'), /"--title","Map: tiles","--body","Also in it, saved on main before:\\n- Settings: production phase\\n- Settings: pilot phase"/);
+    // saved after the pull request was opened, so it isn't in it
+    commitIn(r.main, 'late.txt', 'x\n', 'Settings: later');
+    const merged = run(r, '--merge', 'tiles');
+    assert.ok(merged.ok, merged.out);
+    assert.equal(git(r.main, 'log', '--format=%s', 'origin/main..main'), 'Settings: later');
+    assert.equal(readFileSync(join(r.main, 'rules.txt'), 'utf8'), 'production\n');
+    assert.equal(git(r.main, 'worktree', 'list').split('\n').length, 1);
+  });
+
+  it('puts only its own commits on top, not what others landed and changed since', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    const theirs = (text: string) => { git(other, 'pull', '--rebase'); commitIn(other, 'o.txt', text, `Other: ${text.trim()}`); git(other, 'push', 'origin', 'HEAD:main'); };
+    assert.ok(run(r, 'tiles').ok);
+    commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles');
+    assert.ok(run(r, '--finish', 'tiles').ok);
+    commitIn(r.main, 'rules.txt', 'x\n', 'Settings: own');
+    theirs('one\n');
+    assert.ok(run(r, 'two').ok); // brings the local main up to date, with the setting on top
+    theirs('two\n');
+    const merged = run(r, '--merge', 'tiles');
+    assert.ok(merged.ok, merged.out);
+    assert.equal(git(r.main, 'log', '--format=%s', 'origin/main..main'), 'Settings: own');
+  });
+
+  it('leaves a branch of someone else alone, and makes its own again after GitHub deleted it', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    git(other, 'checkout', '-b', 'tiles'); commitIn(other, 'o.txt', 'o\n', 'Other: tiles'); git(other, 'push', 'origin', 'tiles');
+    const theirs = git(r.origin, 'rev-parse', 'tiles');
+    assert.ok(run(r, 'tiles').ok);
+    commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles');
+    const no = run(r, '--finish', 'tiles');
+    assert.equal(no.ok, false);
+    assert.match(no.out, /has a branch "tiles" already/);
+    assert.equal(git(r.origin, 'rev-parse', 'tiles'), theirs);
+    for (let i = 0; i < 2; i++) {
+      git(r.origin, 'update-ref', '-d', 'refs/heads/tiles');
+      const done = run(r, '--finish', 'tiles');
+      assert.ok(done.ok, done.out);
+      assert.equal(git(r.origin, 'rev-parse', 'tiles'), git(r.wt('tiles'), 'rev-parse', 'HEAD'));
+    }
+  });
+
+  it('lands with an approval of this commit where GitHub has no rule for it, and not while someone asks for a change', () => {
+    const r = prRepo(true);
+    assert.ok(run(r, 'tiles').ok);
+    commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles');
+    assert.ok(run(r, '--finish', 'tiles').ok);
+    for (const all of [[], [{ author: { login: 'a' }, state: 'APPROVED', commit: { oid: 'old' } }], [{ author: { login: 'a' }, state: 'APPROVED' }, { author: { login: 'b' }, state: 'CHANGES_REQUESTED' }]]) {
+      r.env.REVIEWS = JSON.stringify(all);
+      assert.match(run(r, '--merge', 'tiles').out, /Waiting for review approval/);
+    }
+    r.env.REVIEWS = JSON.stringify([{ author: { login: 'a' }, state: 'APPROVED' }]);
+    const ok = run(r, '--merge', 'tiles');
+    assert.ok(ok.ok, ok.out);
+  });
+
+  it('lands what it had from the local main once, also after main was put on top of others since', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    commitIn(r.main, 'rules.txt', 'one\n', 'Settings: one');
+    commitIn(r.main, 'gone.txt', 'x\n', 'Settings: gone');
+    assert.ok(run(r, 'tiles').ok);
+    commitIn(r.wt('tiles'), 'rules.txt', 'two\n', 'Map: tiles');
+    git(r.wt('tiles'), 'rm', '-q', 'gone.txt'); git(r.wt('tiles'), 'commit', '-qm', 'Take it away');
+    const done = run(r, '--finish', 'tiles', '--subject', 'Map: tiles');
+    assert.ok(done.ok, done.out);
+    commitIn(other, 'o.txt', 'o\n', 'Other'); git(other, 'push', 'origin', 'HEAD:main');
+    const begun = run(r, 'two');
+    assert.ok(begun.ok, begun.out);
+    const merged = run(r, '--merge', 'tiles');
+    assert.ok(merged.ok, merged.out);
+    assert.equal(git(r.main, 'log', '--format=%s', 'origin/main..main'), '');
+    assert.equal(existsSync(join(r.main, 'gone.txt')), false);
+  });
+
+  it('a merge on the local main with changes of its own is never dropped', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    git(r.main, 'checkout', '-qb', 'side'); commitIn(r.main, 's.txt', 's\n', 'Side'); git(r.main, 'checkout', '-q', 'main');
+    git(r.main, 'merge', '--no-ff', '--no-commit', 'side'); commitIn(r.main, 'own.txt', 'own\n', 'Merge side');
+    commitIn(other, 'o.txt', 'o\n', 'Other'); git(other, 'push', 'origin', 'HEAD:main');
+    const no = run(r, 'tiles');
+    assert.equal(no.ok, false);
+    assert.match(no.out, /a merge with changes of its own/);
+    assert.ok(existsSync(join(r.main, 'own.txt')));
+    git(r.main, 'merge', '--no-edit', 'origin/main');
+    assert.ok(run(r, 'tiles').ok);
+  });
+
+  it('keeps what a colleague added to a pull request from an older Cairvio', () => {
+    const r = prRepo();
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); assert.ok(run(r, '--finish', 'tiles').ok);
+    git(r.main, 'config', '--unset', 'branch.tiles.kitSent');
+    commitIn(r.wt('tiles'), 'c.txt', 'c\n', 'More');
+    const own = run(r, '--finish', 'tiles');
+    assert.ok(own.ok, own.out);
+    git(r.main, 'config', '--unset', 'branch.tiles.kitSent');
+    const anna = join(r.root, 'anna');
+    git(r.root, 'clone', '-b', 'tiles', r.origin, anna);
+    commitIn(anna, 'anna.txt', 'a\n', 'Anna: a fix'); git(anna, 'push', 'origin', 'tiles');
+    commitIn(r.wt('tiles'), 'd.txt', 'd\n', 'Even more');
+    assert.match(run(r, '--finish', 'tiles').out, /in the session now: Anna: a fix/);
+    const done = run(r, '--finish', 'tiles');
+    assert.ok(done.ok, done.out);
+    assert.ok(git(r.origin, 'ls-tree', '--name-only', 'tiles').includes('anna.txt'));
+  });
+
+  it('two changes of the same line leave main as it was, and say so', () => {
+    const r = prRepo();
+    const other = join(r.root, 'other');
+    git(r.root, 'clone', r.origin, other);
+    commitIn(r.main, 'rules.txt', 'mine\n', 'Settings: mine');
+    commitIn(other, 'rules.txt', 'theirs\n', 'Theirs'); git(other, 'push', 'origin', 'HEAD:main');
+    const was = git(r.main, 'rev-parse', 'main');
+    const no = run(r, 'tiles');
+    assert.equal(no.ok, false);
+    assert.match(no.out, /Settings: mine.*change the same lines/);
+    assert.equal(git(r.main, 'rev-parse', 'main'), was);
+  });
+
+  it('work that someone added to the pull request is taken in and never written over', () => {
+    const r = prRepo();
+    run(r, 'tiles'); commitIn(r.wt('tiles'), 'b.txt', 'b\n', 'Map: tiles'); assert.ok(run(r, '--finish', 'tiles').ok);
+    const anna = join(r.root, 'anna');
+    git(r.root, 'clone', '-b', 'tiles', r.origin, anna);
+    commitIn(anna, 'anna.txt', 'a\n', 'Anna: a small fix'); git(anna, 'push', 'origin', 'tiles');
+    git(r.origin, 'update-ref', 'refs/pull/7/head', 'tiles');
+    const merge = run(r, '--merge', 'tiles');
+    assert.match(merge.out, /got newer work on GitHub/);
+    assert.ok(existsSync(join(r.wt('tiles'), 'anna.txt')));
+    commitIn(anna, 'anna2.txt', 'a\n', 'Anna: one more'); git(anna, 'push', 'origin', 'tiles');
+    commitIn(r.wt('tiles'), 'c.txt', 'c\n', 'More');
+    const first = run(r, '--finish', 'tiles');
+    assert.equal(first.ok, false);
+    assert.match(first.out, /in the session now: Anna: one more/);
+    const second = run(r, '--finish', 'tiles');
+    assert.ok(second.ok, second.out);
+    assert.ok(git(r.origin, 'ls-tree', '--name-only', 'tiles').includes('anna2.txt'));
+    git(r.origin, 'update-ref', 'refs/pull/7/head', 'tiles');
+    const landed = run(r, '--merge', 'tiles');
+    assert.ok(landed.ok, landed.out);
+    assert.ok(originHas(r, 'anna2.txt') && originHas(r, 'c.txt'));
   });
 
   it('--merge with green checks lands it, brings the local main up to date and removes the session', () => {

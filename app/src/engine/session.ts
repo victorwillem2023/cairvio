@@ -1307,6 +1307,8 @@ export class Session {
   }
   /** Its last words are the hand-over itself, or ask nothing: a question of the agent goes before any look. */
   private get asksNothing() {
+    // beside "say done" the hand-over can hold questions of its own, and a repair would take them away unanswered
+    if (this.closing?.kind === 'reply' && this.closing.each?.some((q) => q.text.includes('?') && !q.choices.some((c) => c.key === 'done'))) return false;
     if (this.handsOver) return true;
     // the commit that Cairvio offers by itself is no question of the agent
     if (this.closing ? !(this.closing.kind === 'reply' && this.closing.title === UNKEPT) : !this.changedSince) return false;

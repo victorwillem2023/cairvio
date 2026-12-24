@@ -1,10 +1,15 @@
-# Settings
+<h1><img src="docs/assets/head-settings.webp" alt="Settings"></h1>
 
 [Start](README.md) · [Use the window](docs/WINDOW.md) · [Commands and skills](docs/FEATURES.md) · [Extras](docs/EXTRAS.md) · [Install and fix](docs/CAIRVIO-GUIDE.md)
 
-**You can start with the settings as they are.** In the window, most of them are under Settings. This page is for the terminal.
+**You can start with the settings as they are.** In the window, most of them are under Settings:
 
-Want help? Ask your agent: "Run `cairvio skill show setup` and follow it with me."
+![Settings, General: how many people rely on it, how it talks to you, and whether it asks before each step.](docs/assets/app-general.webp)
+
+The rest of this page also shows how to do it in the terminal.
+
+> [!TIP]
+> Want help? Ask your agent: "Run `cairvio skill show setup` and follow it with me."
 
 ## 1. See what you have
 
@@ -44,17 +49,19 @@ cairvio config set project.commands.test "pnpm test"
 
 ### How strict the checks are
 
+![Settings, Checks: each check stops you, warns you or is off.](docs/assets/app-checks.webp)
+
 ```sh
 cairvio config set owner.phase prototype
 ```
 
 | Phase | Choose it when |
 | --- | --- |
-| `prototype` | The app is only for you |
-| `pilot` | A few people use it |
-| `production` | People rely on it. **This is where you start** |
+| 🌱 `prototype` | The app is only for you |
+| 👥 `pilot` | A few people use it |
+| 🏛️ `production` | People rely on it. **This is where you start** |
 
-`cairvio levels` shows each check: `fail` stops the work, `advise` only tells you, `off` skips it. Some safety checks can't be switched off.
+`cairvio levels` shows each check: `fail` stops the work, `advise` only tells you, `off` skips it. The safety checks under "Always on" can't be changed.
 
 ### How replies read
 
@@ -71,6 +78,8 @@ cairvio config set owner.replies plain
 3. Run `cairvio sync`, then `cairvio doctor`.
 
 ### Which model does what
+
+![Settings, Agents: a model for planning, design, building, review and small jobs.](docs/assets/app-agents.webp)
 
 Leave this alone and your agent chooses. To change it, open Settings, Agents in the window, or ask your agent for the `models` skill. `cairvio models` shows the list.
 
@@ -97,4 +106,7 @@ Commit the settings you share, because each task starts from what is committed. 
 | `user` | `~/.cairvio/config.json` | Only you, in all projects |
 | `owner` | `.cairvio/levels.json` | The owner's rules. An agent can't change these |
 
-`cairvio config explain owner.replies` says where a value comes from. **Never put a password or key in a file that goes into git.**
+`cairvio config explain owner.replies` says where a value comes from.
+
+> [!CAUTION]
+> Never put a password or key in a file that goes into git.

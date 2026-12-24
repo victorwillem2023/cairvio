@@ -1,6 +1,15 @@
-# Install and fix
+<h1><img src="assets/head-install.webp" alt="Install and fix"></h1>
 
 [Start](../README.md) · [Use the window](WINDOW.md) · [Commands and skills](FEATURES.md) · [Extras](EXTRAS.md) · [Settings](../GUIDE.md)
+
+<table>
+<tr>
+<td width="25%" valign="top"><img src="assets/icons/terminal.svg" width="36" alt=""><br><a href="#install-the-command"><b>Install</b></a><br>Put the command on your computer</td>
+<td width="25%" valign="top"><img src="assets/icons/folder.svg" width="36" alt=""><br><a href="#add-it-to-a-project"><b>Add to a project</b></a><br>Two commands</td>
+<td width="25%" valign="top"><img src="assets/icons/start.svg" width="36" alt=""><br><a href="#your-first-change"><b>First change</b></a><br>From idea to commit</td>
+<td width="25%" valign="top"><img src="assets/icons/alert.svg" width="36" alt=""><br><a href="#when-something-goes-wrong"><b>Fix a problem</b></a><br>What you see, and what to do</td>
+</tr>
+</table>
 
 ## Install the command
 
@@ -30,6 +39,8 @@ cairvio init           # asks a few questions, each with a suggestion
 cairvio doctor         # says whether everything is in place
 ```
 
+![What cairvio init and cairvio doctor answer in a small project.](assets/term-init.webp)
+
 Then [check the two commands](../GUIDE.md#2-check-the-two-commands), and commit what it added.
 
 No project yet? Run `cairvio new my-app --lang typescript --agents claude`. `--lang` also takes `python` and `godot`.
@@ -55,7 +66,7 @@ The `github` choices need a project that is on GitHub. Cards there also need [Gi
 
 ## Your first change
 
-![Choose a change, open a task folder, build and check, try it yourself, then check before merging.](assets/cairvio-task.svg)
+![A terminal: cairvio work makes a folder, cairvio gate checks the change, a commit keeps it, and cairvio ship says it fits on main.](assets/term-first-change.webp)
 
 1. Go to your project, on `main`, with everything committed.
 2. Run `cairvio work fix-empty-state`. It makes a task folder and says where.
@@ -68,7 +79,8 @@ The `github` choices need a project that is on GitHub. Cards there also need [Gi
 6. Say yes, and let the agent commit.
 7. Run `cairvio ship --check`. It says whether the change fits on `main`.
 
-You decide when to merge and push.
+> [!NOTE]
+> You decide when to merge and push.
 
 ## Use it in the chat of your agent
 
@@ -93,11 +105,14 @@ cairvio computer --agents claude,codex
 - **Project with Cairvio:** set `"agentFiles": "computer"` in `cairvio.json`, then run `cairvio sync`.
 - **Codex:** open `/hooks` in Codex once, and trust the stop points.
 - **Working together:** everyone on the project has to run `cairvio computer`.
-- **Undo:** run `cairvio computer --remove` yourself. This removes the stop points for every project.
+
+> [!WARNING]
+> `cairvio computer --remove` undoes this. It removes the stop points for every project, so only you can run it.
 
 ## When something goes wrong
 
-Run `cairvio doctor` first. It often names the fix.
+> [!TIP]
+> Run `cairvio doctor` first. It often names the fix.
 
 | What you see | What to do |
 | --- | --- |
@@ -115,7 +130,8 @@ Still stuck? [Open an issue](https://github.com/victorwillem2023/cairvio/issues)
 
 ## Update, go back or remove
 
-Commit your work first. Add `--dry-run` to a `cairvio` command to see what it would do.
+> [!IMPORTANT]
+> Commit your work first. Add `--dry-run` to a `cairvio` command to see what it would do.
 
 | You want to | Run |
 | --- | --- |

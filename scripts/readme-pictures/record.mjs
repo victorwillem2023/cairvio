@@ -114,6 +114,13 @@ async function stills() {
   await button('Studio').click(); await wait(600); await button('More', false).click(); await p.getByText('Sprite', { exact: true }).click(); await wait(300);
   await words().fill('A hero with a lantern for a cave game'); await button('Send').click();
   await seen(p.getByText('The long cloak', { exact: true }).first()); await p.mouse.move(700, 800); await wait(3500); await still('sprites');
+  await button('Project').click(); await wait(700); await button('Collection', false).click(); await wait(500); await button('All my apps', false).click(); await p.mouse.move(700, 860); await wait(1500); await still('parts');
+  await button('Settings').click();
+  for (const [name, fold] of [['General'], ['Agents'], ['Checks', 'Shape of the code'], ['Extras'], ['Plugins', 'Free tools for games']]) {
+    await button(name).click(); await wait(500);
+    if (fold) await p.getByText(fold).first().click();
+    await p.mouse.move(700, 870); await wait(1200); await still(name.toLowerCase());
+  }
 }
 
 try { await { card, studio, stills }[what](); } catch (e) { console.error(String(e.message).slice(0, 400)); film?.stdin.write('q'); await wait(1000); process.exit(1); }

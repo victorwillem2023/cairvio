@@ -1,4 +1,4 @@
-# Use the window
+<h1><img src="assets/head-window.webp" alt="Use the window"></h1>
 
 [Start](../README.md) · [Commands and skills](FEATURES.md) · [Extras](EXTRAS.md) · [Settings](../GUIDE.md) · [Install and fix](CAIRVIO-GUIDE.md)
 
@@ -44,7 +44,8 @@ This also installs the `cairvio` command. It asks before it fetches Git or Node.
 | Plus | Adds a picture or a file. |
 | Stop | Stops the agent until you say something. |
 
-**On your phone:** others on the same Wi-Fi could read along. Use it at home, and press Stop when you are done.
+> [!WARNING]
+> **On your phone:** others on the same Wi-Fi could read along. Use it at home, and press Stop when you are done.
 
 ## Draw it first in the Studio
 

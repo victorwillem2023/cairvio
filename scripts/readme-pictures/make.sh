@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the pictures of the README again, from the window in its practice mode: nothing real is opened or shown.
+# Makes the pictures of the README and the guides again, from the window in its practice mode: nothing real is opened or shown.
 #   bash scripts/readme-pictures/make.sh
 # On Linux, with Xvfb, ffmpeg, Python with Pillow, and Playwright where Node finds it (npm install --no-save playwright). Takes about five minutes.
 # Look at every picture afterwards: a button with another name stops this script, but a changed screen doesn't.
@@ -31,4 +31,11 @@ still app-proof "" -ss "$proof" -i "$work/card.mkv"
 still app-board "" -i "$work/board.png"
 still app-architecture "crop=1660:830:380:0," -i "$work/architecture.png"
 still app-sprites "crop=1660:580:380:0," -i "$work/sprites.png"
-ls -l "$to"/app-*
+still app-parts "crop=880:352:395:257," -i "$work/parts.png"
+still app-general "crop=1190:350:740:90," -i "$work/general.png"
+still app-agents "crop=1190:585:740:90," -i "$work/agents.png"
+still app-checks "crop=1190:735:740:90," -i "$work/checks.png"
+still app-extras "crop=1190:850:740:85," -i "$work/extras.png"
+still app-tools "crop=1190:640:740:630," -i "$work/plugins.png"
+node "$here/guides.mjs" "$to" "$work"
+ls -l "$to"

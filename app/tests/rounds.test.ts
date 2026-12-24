@@ -130,7 +130,7 @@ describe('the look that starts by itself', () => {
     return { s, sent, seen, settled };
   }
   /** Has the session judge the work once more, like after an answer that changed nothing. */
-  const again = (s: Session) => (s as unknown as { judge(): Promise<void> }).judge();
+  const again = (s: Session) => (s as unknown as { handover: { judge(): Promise<void> } }).handover.judge();
   const words = (m: SDKUserMessage) => String(m.message.content);
 
   it('gives the builder what must still work, together with the yes', async () => {
@@ -234,7 +234,7 @@ describe('the look that starts by itself', () => {
     await vi.waitFor(() => { expect(words(sent.at(-1)!)).toBe('yes'); });
     // the lines are about another plan
     t.info.promises!.from = 'older';
-    expect((t as unknown as { musts(): string | null }).musts()).toBeNull();
+    expect((t as unknown as { vows: { musts(): string | null } }).vows.musts()).toBeNull();
     quiet.mockRestore();
     t.close();
   });
@@ -308,7 +308,7 @@ describe('the look that starts by itself', () => {
     delete s.info.looked;
     delete s.info.second;
     round = 0;
-    (s as unknown as { uncombed: string }).uncombed = '';
+    (s as unknown as { looks: { uncombed: string } }).looks.uncombed = '';
     void again(s);
     await vi.waitFor(() => { expect(s.info.second).toMatchObject({ remarks: [{ what: 'mine' }] }); });
     expect(Object.keys(s.info.looked!.topics)).not.toContain('other');
@@ -336,7 +336,7 @@ describe('the look that starts by itself', () => {
     s.close();
   });
 
-  type Inside = { info: SessionInfo; closing: unknown; lastSaid: string; look(): Promise<void>; judge(): Promise<void>; rest(): void; ended(m: unknown): void; t: { items: SessionInfo[] } };
+  type Inside = { info: SessionInfo; closing: unknown; lastSaid: string; look(): Promise<void>; handover: { judge(): Promise<void> }; rest(): void; ended(m: unknown): void; t: { items: SessionInfo[] } };
   const inside = (s: Session) => s as unknown as Inside;
   /** Code and tests that change when the test says so. */
   const by = (at: { code: number; tests: number }): Partial<Tools> => ({ look: async (...a) => { const c = await readChanges(...a); return c && { ...c, code: `code-${at.code}`, tree: at.code || at.tests ? `${c.tree}-${at.code}-${at.tests}` : c.tree }; } });
@@ -377,20 +377,20 @@ describe('the look that starts by itself', () => {
     await pause();
     expect(seen).toHaveLength(1);
     own.closing = null;
-    await own.judge(); await pause();
+    await own.handover.judge(); await pause();
     expect(seen).toHaveLength(1);
     const three = own.lastSaid = 'Built.\n\nNeeded from you:\n1. Does it work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names?\n3. Which city do you want to see first?';
     own.closing = askFrom(own.lastSaid, 'three') as never;
-    await own.judge(); await pause();
+    await own.handover.judge(); await pause();
     expect(seen).toHaveLength(1);
     expect(s.view().question).toMatchObject({ id: 'three', each: [{}, {}, {}] });
     own.closing = closing; own.lastSaid = lastSaid;
     const { items } = own.t;
     own.t = { ...own.t, items: [...items, { id: 'p', kind: 'plan', state: 'open', text: 'More' }] as never };
-    await own.judge(); await pause();
+    await own.handover.judge(); await pause();
     expect(seen).toHaveLength(1);
     own.t = { ...own.t, items };
-    await own.judge();
+    await own.handover.judge();
     await vi.waitFor(() => { expect(seen).toHaveLength(2); });
     // answered, and the agent changed nothing: the hand-over stands again, and now it is looked at
     at.code = 2;
@@ -401,7 +401,7 @@ describe('the look that starts by itself', () => {
     await s.answer('three', ['1:yes', '2=Bruges']);
     expect(say).toHaveBeenCalledOnce();
     say.mockRestore();
-    await own.judge();
+    await own.handover.judge();
     await vi.waitFor(() => { expect(seen).toHaveLength(3); });
     // one of them pressed: the other still waits. Typed words answer them all, also after a restart
     at.code = 3;
@@ -412,7 +412,7 @@ describe('the look that starts by itself', () => {
     await own.look(); await pause();
     expect(seen).toHaveLength(3);
     state.answered = [];
-    await own.judge();
+    await own.handover.judge();
     await vi.waitFor(() => { expect(seen).toHaveLength(4); });
     s.close();
   });
@@ -438,7 +438,7 @@ describe('the look that starts by itself', () => {
     await vi.waitFor(() => { expect(stopped).toBeDefined(); }, { timeout: 30_000 });
     await stopped;
     await vi.waitFor(() => { expect(s.info.state).not.toBe('working'); }, { timeout: 30_000 });
-    await inside(s).judge();
+    await inside(s).handover.judge();
     expect(s.info.second!.sent).toBeUndefined();
     expect(s.info.second!.repair).toBeUndefined();
     expect((s.view().items.findLast((it) => it.kind === 'second') as { sent?: number[] }).sent).toBeUndefined();
@@ -451,7 +451,7 @@ describe('the look that starts by itself', () => {
     own.info.changes!.push({ ...s.info.changes![0]!, topic: 'other', tree: 'x', code: 'x' });
     (s as unknown as { tools: Tools }).tools.second!.look = async (_p, c) => { if (c.topic === 'other') throw Error('no'); return [small('mine')]; };
     delete own.info.looked;
-    await own.judge();
+    await own.handover.judge();
     await vi.waitFor(() => { expect(s.info.looked?.code).toBe(''); });
     s.close();
   });
@@ -501,7 +501,7 @@ describe('the look that starts by itself', () => {
     expect(s.info.reading).toBeUndefined();
     // the same work without the Stop is read, so the test would notice
     delete s.info.halted;
-    await inside(s).judge();
+    await inside(s).handover.judge();
     await vi.waitFor(() => { expect(ran).toContain('compare'); });
     s.close();
   });
@@ -544,7 +544,7 @@ describe('the look that starts by itself', () => {
     (s as unknown as { tools: Tools }).tools.second!.look = async (_p, c) => { looked.push(c.topic); if (c.topic === 'other' && !works) throw Error('no'); return [small(c.topic)]; };
     delete own.info.looked;
     delete own.info.second;
-    await own.judge();
+    await own.handover.judge();
     const line = (id: string) => s.view().verdict?.lines.find((l) => l.id === id);
     await vi.waitFor(() => { expect(line('second')).toMatchObject({ tone: 'look', say: 'Codex couldn’t look at all of it' }); });
     expect(line('review')).toMatchObject({ tone: 'look', say: 'It changed after the review' });

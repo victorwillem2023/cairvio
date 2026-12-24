@@ -124,7 +124,7 @@ describe('proof belongs to the code it was about', () => {
       look: async (_p, topic) => { looking(); return { topic, base: 'b', tree: now.tree, code: now.tree, areas: [{ name: 'a', files: [] }] } as unknown as Changes; },
     };
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'quiet', stages: ['plan'], updated: 0 }, tools);
-    const inside = s as unknown as { t: Timeline; prove: (before: Timeline) => Promise<void> };
+    const inside = s as unknown as { t: Timeline; handover: { prove: (before: Timeline) => Promise<void> } };
     inside.t = { ...inside.t, stages: ['plan', 'build'], topics: ['x'] };
     let n = 0;
     const ran = async (command: string, output: string) => {
@@ -132,7 +132,7 @@ describe('proof belongs to the code it was about', () => {
       let t = applyLine(before, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command } }] }, parent_tool_use_id: null }, calls);
       t = applyLine(t, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] }, parent_tool_use_id: null }, calls);
       inside.t = t;
-      await inside.prove(before);
+      await inside.handover.prove(before);
     };
     const looked = () => { s.info.changes = [{ topic: 'x', base: 'b', tree: now.tree, code: now.tree, areas: [] } as unknown as Changes]; };
     const editOnLook = () => { looking = () => { now.tree = 'two'; inside.t = { ...inside.t, edits: inside.t.edits + 1, fresh: false, reviewed: false }; }; };
@@ -192,10 +192,10 @@ describe('the tests to watch', () => {
   const tests = [{ name: 'a', page: '/', steps: [{ do: 'see' as const, on: 'x', say: 'x' }] }];
   const session = (tries: Tools['tries']) => {
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'quiet', stages: [], updated: 0, changes: [{ topic: 'x', base: 'b', tree: 't', code: 'c', areas: [] } as unknown as Changes] }, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0), ...(tries ? { tries } : {}) });
-    const inside = s as unknown as { t: Timeline; handed: boolean; closing: unknown; propose: () => Promise<void> };
+    const inside = s as unknown as { t: Timeline; handed: boolean; closing: unknown; runs: { propose: () => Promise<void> } };
     inside.t = { ...inside.t, stages: ['plan'], app: { url: 'http://127.0.0.1:1/', turn: 1 } };
     inside.handed = true; inside.closing = { kind: 'reply', title: 'Good?', choices: [{ key: 'done' }] };
-    return { s, propose: () => inside.propose() };
+    return { s, propose: () => inside.runs.propose() };
   };
 
   it.each([['nothing to watch', async () => []], ['a reading that failed', async () => { throw Error('no'); }]])('asks once about the same code: %s', async (_name, answer) => {
@@ -218,7 +218,7 @@ describe('the tests to watch', () => {
 
 describe('answers that take a while', () => {
   const change = { topic: 'x', base: 'b', tree: 'one', code: 'one', areas: [{ name: 'a', files: [] }] } as unknown as Changes;
-  type Inside = { t: Timeline; closing: unknown; handed: boolean; typing: string; send: (text: string) => void; judge: () => Promise<void> };
+  type Inside = { t: Timeline; closing: unknown; handed: boolean; heeds: { typing: string }; send: (text: string) => void; handover: { judge: () => Promise<void> } };
   function waiting(more: Partial<Tools>) {
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'needs-you', stages: [], updated: 0, changes: [change] }, { history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0), ...more });
     const inside = s as unknown as Inside, sent: string[] = [];
@@ -233,7 +233,7 @@ describe('answers that take a while', () => {
     const reach = { of: async () => ({ hosts: [], data: [], rules: [] }), type: async () => {}, yes: () => {}, loose: () => new Promise<never[]>((r) => free.push(() => r([]))) } as unknown as NonNullable<Tools['reach']>;
     const { s, inside, sent } = waiting({ reach });
     s.info.reach = { key: 'one', hosts: [], data: [], rules: [{ id: 'r', say: 'x' }] } as unknown as NonNullable<typeof s.info.reach>;
-    inside.typing = 'typing';
+    inside.heeds.typing = 'typing';
     const { id } = s.question!;
     const all = [s.answer(id, ['done']), s.answer(id, ['done']), s.answer(id, ['out'])];
     free.forEach((f) => f());
@@ -247,7 +247,7 @@ describe('answers that take a while', () => {
     const asked = () => s.view().verdict?.lines.find((l) => l.id === 'asked');
     expect(asked()).toMatchObject({ tone: 'look', say: 'Nobody compared it with your request yet' });
     inside.handed = true;
-    void inside.judge();
+    void inside.handover.judge();
     await vi.waitFor(() => { expect(s.view().promised?.now).toBe('finding'); });
     expect(asked()?.tone).toBe('busy');
     // closed now, it starts again after opening
@@ -259,9 +259,9 @@ describe('answers that take a while', () => {
     const free: Record<string, () => void> = {}, read: string[] = [];
     const { s, inside } = waiting({ weigh: (_p, c) => new Promise((r) => { free[c.code!] = () => r(null); }), compare: async (_p, c) => { read.push(c.code!); return []; } });
     inside.handed = true;
-    const older = inside.judge();
+    const older = inside.handover.judge();
     s.info.changes = [{ ...change, tree: 'two', code: 'two' }];
-    const newer = inside.judge();
+    const newer = inside.handover.judge();
     free['one']!();
     await older;
     expect(read).toEqual([]);

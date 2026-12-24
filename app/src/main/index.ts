@@ -1696,17 +1696,22 @@ async function untilGone(id: string) {
   if (!url || watching === `${id} ${url}`) return;
   const mine = watching = `${id} ${url}`;
   const still = () => watching === mine && wanted === id && live?.opened === url;
-  let missed = 0, meant = false;
+  /** Since when nothing listens there, and the step that closed it before it came back: that one says nothing about a later time. */
+  let since = 0, spent = '';
   while (still()) {
-    await new Promise((r) => { setTimeout(r, meant ? 1000 : 4000).unref(); });
-    missed = await listens(url) ? 0 : missed + 1;
-    if (!missed || !still()) { meant = false; continue; }
-    const s = sessionOf(id), how = closedBy(s.view().items);
+    await new Promise((r) => { setTimeout(r, since ? 500 : 1000).unref(); });
+    // on Windows it takes two seconds to hear that nothing is there
+    const asked = Date.now(), on = await listens(url);
+    if (!still()) break;
+    if (on && !since) continue;
+    const s = sessionOf(id), by = closedBy(s.view().items);
+    if (on) { since = 0; spent = by?.step ?? ''; continue; }
+    since ||= asked;
+    const how = by && by.step !== spent ? by.how : null;
     // finishing work ends the app of its own folder, never the one of the project
-    meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
-    // one that is busy or starts again misses a turn or two
-    // a copy for one talk is started again by the window itself, and an agent at work can be doing that
-    if (missed < (meant ? 2 : 3) || (!meant && !s.info.stages.includes('commit') && (s.info.beside || s.info.state === 'working'))) continue;
+    const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
+    // one that stopped by itself can be starting again: a copy for one talk is started by the window, and others by an agent at work
+    if (Date.now() - since < (meant ? 1200 : 8000) || (!meant && (!s.info.stages.includes('commit') && (s.info.beside || s.info.state === 'working')))) continue;
     // what the person does there comes first
     if (live!.marked || live!.typing || game.going() || await writesBeside() || !still()) continue;
     live!.close();
@@ -1799,6 +1804,8 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const { project } = s.info, folder = await folderOfApp(s), own = folder !== project;
   const way = own && s.info.beside ? wayOf(folder) : null;
   const started = way ? await shop.start(id, folder, way) : own && topic ? await serve(project, topic, program) : null;
+  // finishing took the folder away meanwhile, so the work is in the project itself
+  if (started && !('url' in started) && own && !existsSync(folder)) return openApp(id, nth, pageAt(at), undefined, true);
   return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };
 });
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });

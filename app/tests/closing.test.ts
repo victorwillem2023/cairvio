@@ -21,9 +21,10 @@ it('counts only what the agent closed since the person last spoke, and didn’t 
   const you = (heard?: 'read'): Item => ({ id: 'y', kind: 'you', text: 'yes', ...(heard ? { heard } : {}) });
   const step = (more: object): Item => ({ id: 'w', kind: 'work', steps: [{ id: 's', kind: 'run', label: 'x', state: 'ok', ...more }] }) as Item;
   const ran = (detail: string, state = 'busy') => step({ detail, state }), end = 'cairvio session --finish a';
-  expect([closedBy([you(), ran(end)]), closedBy([ran(end), you()]), closedBy([you(), ran('kill 1')]), closedBy([you(), ran('ls')])]).toEqual(['ended', null, 'stopped', null]);
-  expect([closedBy([you(), ran(end), you('read')]), closedBy([you(), ran(end, 'failed')]), closedBy([you(), ran('kill 1'), ran('npm run dev')])]).toEqual(['ended', null, null]);
-  expect(closedBy([you(), step({ kind: 'other', label: 'KillShell' })])).toBe('stopped');
+  const how = (items: Item[]) => closedBy(items)?.how ?? null;
+  expect([how([you(), ran(end)]), how([ran(end), you()]), how([you(), ran('kill 1')]), how([you(), ran('ls')])]).toEqual(['ended', null, 'stopped', null]);
+  expect([how([you(), ran(end), you('read')]), how([you(), ran(end, 'failed')]), how([you(), ran('kill 1'), ran('npm run dev')])]).toEqual(['ended', null, null]);
+  expect(how([you(), step({ kind: 'other', label: 'KillShell' })])).toBe('stopped');
 });
 
 it('starts the finished app with its plain start too, and tells the agent', () => {

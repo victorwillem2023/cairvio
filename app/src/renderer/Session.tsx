@@ -40,7 +40,9 @@ import { VerdictCard } from './Verdict';
 import { BriefCard } from './Brief';
 import { DecidedCard } from './Decided';
 import { Ending } from './Ending';
-import { ChatCardRow, KeepSystem, LostCard } from './ChatCard';
+import { ideaOf, offerNow } from '../shared/ending';
+import { ChatCardRow, keptOf, KeepSystem, LostCard } from './ChatCard';
+import { useFinds } from './Worth';
 import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
@@ -70,6 +72,9 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const saving = Boolean(first && isPlaying(first) && (first.quick!.going || (first.doing && first.quick!.look?.open)));
   const [again, setAgain] = useState(false);
   const q = view.question;
+  const [finds, setFinds] = useFinds();
+  const system = keptOf(view, sessions, finds), offer = offerNow(view, { keep: Boolean(system && !system.find.into) });
+  const idea = ideaOf(view), ideaCard = idea && <ChatCardRow key={idea.id} view={view} now={idea} sessions={sessions} onSession={onSession} />;
   /** Also after a stop halfway: what is there can be good enough to go on with. */
   const bar = first && (!q || q.kind === 'trouble') ? first : null;
   /** Only the newest pictures stand open. */
@@ -207,15 +212,16 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {!flow && view.verdict && <VerdictCard verdict={view.verdict} waits={Boolean(q) || busy} behind={ran && lit('ran') ? { ran } : {}}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
           {heavy.length > 0 && <DecidedCard session={view.id} all={heavy} done={view.stages.includes('commit')} busy={busy} />}
-          {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
+          {view.chatCards?.filter((c) => c !== idea).map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.cardLost && !busy && <LostCard session={view.id} />}
-          {view.card !== undefined && !busy && !(view.wanted && !view.wanted.choice) && !view.chatCards?.some((c) => !c.choice) && sessions.filter((s) => s.project === view.project).flatMap((s) => (s.cards ?? []).filter((c) => c.number === view.card && c.idea?.found).map((c) => <KeepSystem key={c.id} card={c} onSession={onSession} />))}
+          {system && !busy && (system.find.into || offer === 'keep') && <KeepSystem key={system.card.id} card={system.card} find={system.find} onNow={setFinds} onSession={onSession} />}
+          {offer === 'idea' && ideaCard}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
-          {!busy && !q && !(first && isPlaying(first)) && !view.wanted && !view.handy && !view.cardLost && !view.spike?.note && !view.chatCards?.some((c) => !c.choice) && view.stages.includes('commit') && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
+          {offer === 'rest' && !(first && isPlaying(first)) && !view.wanted && !view.handy && <><HabitCard project={view.project} session={view.id} /><FitCard project={view.project} session={view.id} /></>}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
-          {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
+          {offer === 'rest' && view.stages.includes('push') && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.pull && !busy && <PullCard session={view.id} pull={view.pull} here={view.landed === 'main'} />}
-          {!busy && <Ending view={view} onAct={onAct} />}
+          {!busy && <Ending view={view} idea={offer !== 'idea' && ideaCard} onAct={onAct} />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {(busy ? !view.live : view.doing) && <Now doing={view.doing} looks={view.looks === true} onStop={busy ? () => void cairvio.stop(view.id) : undefined} />}
           {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. Keep this program open.{!busy && <button className="link" onClick={() => void cairvio.stop(view.id)}>Stop</button>}</li>}

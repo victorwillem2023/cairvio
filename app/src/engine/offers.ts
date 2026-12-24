@@ -119,7 +119,8 @@ export class Offers extends Part {
     // the same card again takes the place of the one that still waits
     if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button !== 'answer' || !more.some((m) => m.title === c.title)), ...more].slice(-MOST_KEPT_CARDS);
   }
-  get showing() { return this.chatCards.some((c) => !c.choice); }
+  /** An idea waits behind a quiet line, so nothing has to wait for it. */
+  get showing() { return this.chatCards.some((c) => !c.choice && !c.idea); }
   get asksOnCard() { return this.chatCards.some((c) => c.button === 'answer' && !c.choice); }
   /** The ones without an answer. One that went to the board says so until the person goes on, and comes back when this work is committed. */
   get chatCards(): ChatCard[] {

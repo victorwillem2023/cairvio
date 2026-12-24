@@ -1,5 +1,5 @@
 import { flowOf, isProven, type FlowStop } from './flow';
-import type { Effect, Question, Reviewer, SessionView } from './types';
+import type { ChatCard, Effect, Question, Reviewer, SessionView } from './types';
 
 /** What a number that went up means for the person, in everyday words. */
 const MEANS: Record<string, string> = {
@@ -34,14 +34,30 @@ export function askedOf({ promised, state }: Pick<SessionView, 'promised' | 'sta
 }
 
 /** What waits behind the quiet line, in a few words each. */
-export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy'>, calm: Pick<Effect, 'result'>[], worse = false): string[] {
+export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy'>, calm: Pick<Effect, 'result'>[], worse = false, idea = ''): string[] {
   const n = decided?.length ?? 0, scripts = handy?.list.length ?? 0;
   return [
     ...(worse ? ['Your code got harder to follow'] : []),
+    ...(idea ? [`An idea for this game: ${idea}`] : []),
     ...(calm.length ? [calm.some((e) => e.result === 'simpler') ? 'Your code got simpler' : 'Your code stayed as simple as it was'] : []),
     ...(n ? [`${n} small ${n === 1 ? 'choice' : 'choices'} made for you`] : []),
     ...(scripts ? [`${scripts} ${scripts === 1 ? 'script' : 'scripts'} you can save`] : handy?.kept ? ['About your saved scripts'] : []),
   ];
+}
+
+/** An idea of the agent that the person hasn't answered. It has no hurry, so it never takes the place of something else. */
+export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard | undefined => chatCards?.find((c) => c.idea && !c.choice);
+
+/**
+ * After the commit one thing is offered at a time. `keep`: a system the person chose to keep for other games is ready, and that goes first because
+ * they asked for it; `next`: there is a card to go on with. Then an idea of the agent, and then the rest: newer packages, a habit, a plugin.
+ */
+export function offerNow(view: SessionView, { keep = false, next = false }: { keep?: boolean; next?: boolean }): 'keep' | 'next' | 'idea' | 'rest' | null {
+  if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || (view.wanted && !view.wanted.choice) || view.chatCards?.some((c) => !c.choice && !c.idea)) return null;
+  if (keep) return 'keep';
+  // the agent still asks something, so the rest can wait
+  if (view.question || view.spike?.note) return null;
+  return next ? 'next' : ideaOf(view) ? 'idea' : 'rest';
 }
 
 /** Whether the bar on top warns about the code now. While something else goes first there, the warning waits behind the quiet line. */

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatBlock, ChatCard, ChatOption, LivesIn, PieceOpen, SessionInfo, SessionView } from '../shared/types';
+import type { ChatBlock, ChatCard, ChatOption, FindRow, FindsNow, LivesIn, PieceOpen, SessionInfo, SessionView } from '../shared/types';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import { useUnsent } from './unsent';
-import { useFinds } from './Worth';
 import './chatcard.css';
 
 const { cairvio } = window;
@@ -82,23 +81,27 @@ function Lives({ advised, now, onPick }: { advised: LivesIn; now: LivesIn; onPic
   );
 }
 
-/** The work on a system for more games is on main: it can go in the Collection now, in the same way as on "Found in your projects". */
-export function KeepSystem({ card, onSession }: { card: ChatCard; onSession: (id: string) => void }) {
-  const [now, setNow] = useFinds();
+/** The system this work built that the person chose to keep for other games, once it is on main. */
+export function keptOf(view: SessionView, sessions: SessionInfo[], now: FindsNow | undefined): { card: ChatCard; find: FindRow } | undefined {
+  if (view.card === undefined) return undefined;
+  const all = sessions.filter((s) => s.project === view.project).flatMap((s) => s.cards ?? []).flatMap((card) => { const find = card.number === view.card && now?.finds.find((f) => f.id === card.idea?.found); return find ? [{ card, find }] : []; });
+  return all.find((k) => !k.find.into) ?? all[0];
+}
+
+/** It can go in the Collection now, in the same way as on "Found in your projects". */
+export function KeepSystem({ card, find, onNow, onSession }: { card: ChatCard; find: FindRow; onNow: (now: FindsNow) => void; onSession: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
-  const find = now?.finds.find((f) => f.id === card.idea?.found);
-  if (!find) return null;
   const act = async (run: () => Promise<void>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const go = () => act(async () => {
     if (find.into) { onSession(find.into); return; }
     const next = await cairvio.finds.save(find.id), into = next.finds.find((f) => f.id === find.id)?.into;
-    setNow(next);
+    onNow(next);
     if (into) onSession(into);
   });
   return (
-    <li className={find.into ? 'report chatcard' : 'report chatcard system-done'}>
-      <div className="stored"><span>{card.title}<span className="soft">{find.into ? 'is copied for your Collection' : 'works in this game. Keep it for your other games?'}</span></span>{!find.into && <button className="button small quiet" disabled={busy} title="It isn’t brought up again" onClick={() => void act(async () => setNow(await cairvio.finds.no(find.id)))}>Not needed</button>}<button className="button small" disabled={busy} onClick={() => void go()}>{busy && <span className="spin" />}{find.into ? 'Follow it' : 'Put it in my Collection'}</button></div>
+    <li className="report chatcard">
+      <div className="stored"><span>{card.title}<span className="soft">{find.into ? 'is copied for your Collection' : 'works in this game. Keep it for your other games?'}</span></span>{!find.into && <button className="button small quiet" disabled={busy} title="It isn’t brought up again" onClick={() => void act(async () => onNow(await cairvio.finds.no(find.id)))}>Not needed</button>}<button className="button small" disabled={busy} onClick={() => void go()}>{busy && <span className="spin" />}{find.into ? 'Follow it' : 'Put it in my Collection'}</button></div>
       {why && <p className="red" role="alert">{why}</p>}
     </li>
   );

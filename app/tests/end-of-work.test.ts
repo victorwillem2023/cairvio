@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { askedOf, endingOf, gotWorse, meaning, quietOf, warnsOnTop } from '../src/shared/ending';
+import { askedOf, endingOf, gotWorse, ideaOf, meaning, offerNow, quietOf, warnsOnTop } from '../src/shared/ending';
 import { flowOf, simplerOf } from '../src/shared/flow';
 import type { Effect, SessionView } from '../src/shared/types';
 
@@ -55,4 +55,18 @@ it('warns in the bar on top, and behind the quiet line while something else goes
   expect(warnsOnTop(now(shape))).toBe(true);
   expect(warnsOnTop(now({ id: 'checks', tone: 'look', say: 'The checks didn’t run yet' }, shape))).toBe(false);
   expect(quietOf({}, [], true)).toEqual(['Your code got harder to follow']);
+});
+
+it('offers one thing at a time after the commit, and what the person asked for goes first', () => {
+  const idea = { id: 'i', title: 'Combo meter', blocks: [], button: 'board', idea: { why: 'x', lives: 'game' } }, asks = { id: 'c', title: 'Which one?', blocks: [], button: 'answer' };
+  const done = (more: Record<string, unknown> = {}) => view({ state: 'quiet', stages: ['commit'], question: null, chatCards: [idea], ...more });
+  expect(offerNow(done(), { keep: true, next: true })).toBe('keep');
+  expect(offerNow(done(), { next: true })).toBe('next');
+  expect(offerNow(done(), {})).toBe('idea');
+  expect(offerNow(done({ chatCards: [{ ...idea, choice: 'yes' }] }), {})).toBe('rest');
+  // an open question keeps back what wasn't asked for
+  expect([offerNow(done({ question: { kind: 'reply' } }), { next: true }), offerNow(done({ question: { kind: 'reply' } }), { keep: true })]).toEqual([null, 'keep']);
+  for (const more of [{ state: 'working' }, { stages: ['build'] }, { chatCards: [idea, asks] }, { cardLost: 'why' }, { wanted: { id: 'w' } }]) expect(offerNow(done(more), { keep: true, next: true })).toBeNull();
+  expect(ideaOf(done())).toBe(idea);
+  expect(quietOf({}, [], false, 'Combo meter')).toEqual(['An idea for this game: Combo meter']);
 });

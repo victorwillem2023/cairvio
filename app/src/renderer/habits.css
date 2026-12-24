@@ -1,5 +1,5 @@
 /* what the person said again and again, and the rule it can become */
 .moments { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; } .moments li, .liked .moments li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; border: 0; padding: 0; } .moments small { margin-left: 8px; }
 .noticed .notices { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 10px; } .noticed .off .words { opacity: .55; } .noticed .grow .moments { margin-top: 8px; } .noticed .liked > li:has([aria-expanded="true"]) { align-items: start; }
-/* one offer at a time: a system you chose to keep comes first, then newer packages, a rule and a plugin */
-.system-done ~ :is(.system-done, .habit, .fit, li:has(> .packages)), .habit ~ .fit, .packages ~ .habit, .packages ~ .fit, .timeline:has(.packages) .habit { display: none; }
+/* one offer at a time: a rule goes before a plugin, and newer packages before both. What goes before these is in offerNow */
+.habit ~ .fit, .packages ~ .habit, .packages ~ .fit, .timeline:has(.packages) .habit { display: none; }

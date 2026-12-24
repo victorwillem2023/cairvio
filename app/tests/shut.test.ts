@@ -11,6 +11,10 @@ import { onlyLooks, onlySaves } from '../src/engine/steps';
 import { applyLine, empty, type Line, type Running } from '../src/engine/timeline';
 import type { SessionInfo, SessionState } from '../src/shared/types';
 
+it('keeps a session with a card that nobody pressed yet', () => {
+  const card = { id: 'c', title: 'A roof', blocks: [], button: 'board' as const };
+  expect([is({ cards: [card] }), is({ cards: [{ ...card, choice: 'no' }] })]).toEqual([false, true]);
+});
 const is = (more: Partial<SessionInfo>) => finished({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
 
 it('only a session with nothing left to do leaves the list by itself', () => {

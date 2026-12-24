@@ -19,7 +19,7 @@ export function askFrom(text: string, id: string): Question | null {
     return last.endsWith('?') || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices } : null;
   }
   const rest = clean.slice(at + 'needed from you:'.length).trim();
-  const raw = rest.split('\n').filter((l) => l.trim()), lines = raw.map((l) => l.trim());
+  const raw = ownLines(clean.slice(at + 'needed from you:'.length)), lines = raw.map((l) => l.trim());
   const numbered = lines.map((l) => /^(\d)[.)]\s+(.+)$/.exec(l)).filter((m) => m !== null);
   const first = lines.findIndex((l) => /^\d[.)]\s/.test(l));
   // what stands under the numbers is no title for them
@@ -38,6 +38,19 @@ export function askFrom(text: string, id: string): Question | null {
   return { kind: 'reply', id, title: each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
 }
 
+/** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */
+function ownLines(rest: string): string[] {
+  const all = rest.replace(/\t/g, '    ').split('\n'), deep = (l: string) => /^ *(?=\d[.)]\s)/.exec(l)?.[0].length ?? -1;
+  // what stands on the line of "Needed from you:" itself says nothing about how deep the others are
+  const least = Math.min(...all.slice(1).map(deep).filter((n) => n >= 0));
+  const out: string[] = [];
+  all.forEach((l, i) => {
+    if (!l.trim()) return;
+    if (i && out.length && deep(l) > least + 1) out[out.length - 1] += ` ${l.trim()}`; else out.push(i ? l : l.trim());
+  });
+  return out;
+}
+
 /** Each numbered question with its own buttons, and a "say done" under them. Without buttons it is answered in words. */
 function questionsIn(raw: string[]): Asks[] {
   const all: { n: string; text: string }[] = [];
@@ -50,12 +63,13 @@ function questionsIn(raw: string[]): Asks[] {
   return all.map((q) => ({ ...q, choices: approvals(q.text.toLowerCase()).flatMap(({ main: _main, ...c }): Choice[] => (c.key === 'yes' ? [{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }] : [c])) }));
 }
 
-/** What the person answered, as they would type it: under the agent's own numbers, and only the ones they answered. `keys`: "0:yes" for a button, "1=blue" for words. */
+const quoted = (s: string) => { const words = s.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); return words && `“${words}”`; };
+/** What the person answered, as they would type it: under the agent's own numbers, and only the ones they answered. `keys`: "0:yes" for a button, "1=blue" for words. Typed words stand between quotes: a "done" about something else is no yes to a commit. */
 export function answersTo(each: Asks[], keys: string[]): string {
   return each.flatMap((q, i) => {
     const key = keys.find((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`));
     const said = key?.slice(`${i}:`.length) ?? '';
-    const text = key?.[`${i}`.length] === '=' ? said.replace(/\s+/g, ' ').trim() : q.choices.some((c) => c.key === said) ? said : '';
+    const text = key?.[`${i}`.length] === '=' ? quoted(said) : q.choices.some((c) => c.key === said) ? said : '';
     return text ? [q.n ? `${q.n}. ${text}` : text] : [];
   }).join('\n');
 }

@@ -12,7 +12,7 @@ export const onlyTried = (s: SessionInfo) => Boolean(s.spike?.end) && !s.changes
  * talk that the person has read. Work that isn't committed, also a small change after a commit, a question and an alarm keep it there.
  */
 export function finished(s: SessionInfo): boolean {
-  if (s.state !== 'quiet' || s.alarm || s.wakeAt || s.unheard || s.unread || s.loose || s.legs?.some((l) => l.state === 'busy')) return false;
+  if (s.state !== 'quiet' || s.alarm || s.wakeAt || s.unheard || s.unread || s.loose || s.cards?.some((c) => !c.choice) || s.legs?.some((l) => l.state === 'busy')) return false;
   return s.stages.includes('commit') || s.stages.includes('push') || onlyTried(s) || (!s.stages.length && !s.changes?.length && !s.beside && !s.spike);
 }
 

@@ -3,6 +3,7 @@ import type { ChatBlock, ChatCard, SessionInfo, SessionView } from '../shared/ty
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 import { said } from './Studio';
+import { useUnsent } from './unsent';
 import './chatcard.css';
 
 const { cairvio } = window;
@@ -19,7 +20,7 @@ function Block({ b, at, session, card, given, onGive }: { b: ChatBlock; at: numb
   if (b.is === 'text') return <p>{agentSaid(b.say)}</p>;
   if (b.is === 'points') return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
   if (b.is === 'picture') return <figure><Shot session={session} card={card} name={b.picture} alt={b.say} />{b.say && <figcaption className="soft">{agentSaid(b.say)}</figcaption>}</figure>;
-  if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
+  if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
   const picked = (given[at] ?? []) as string[];
   const press = (name: string) => onGive({ ...given, [at]: picked.includes(name) ? picked.filter((n) => n !== name) : b.many ? [...picked, name] : [name] });
   return (
@@ -30,11 +31,22 @@ function Block({ b, at, session, card, given, onGive }: { b: ChatBlock; at: numb
   );
 }
 
+/** A card that can't be shown may have held a question, so it never goes away without a word. */
+export function LostCard({ session }: { session: string }) {
+  const [why, setWhy] = useState('');
+  return (
+    <li className="report chatcard">
+      <div className="stored"><span>The agent made a card that can’t be shown.</span><button className="button small" onClick={() => { setWhy(''); cairvio.chatCard.words(session).catch((e) => setWhy(said(e))); }}>Ask me in words</button></div>
+      {why && <p className="red" role="alert">{why}</p>}
+    </li>
+  );
+}
+
 /** A card the agent put together from Cairvio's blocks. What its button does is always one of the two things Cairvio knows. */
 export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionView; now: ChatCard; sessions: SessionInfo[]; onSession: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
-  const [given, setGiven] = useState<Given>(() => Object.fromEntries(now.blocks.flatMap((b, i) => (b.is === 'choose' && b.advise ? [[i, [b.advise]]] : []))));
+  const [given, setGiven, clear] = useUnsent<Given>(`${view.id} ${now.id}`, () => Object.fromEntries(now.blocks.flatMap((b, i) => (b.is === 'choose' && b.advise ? [[i, [b.advise]]] : []))));
   const press = async (run: () => Promise<unknown>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const failed = why && <p className="red" role="alert">{why}</p>;
   if (now.choice === 'yes') {
@@ -60,8 +72,8 @@ export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionV
         {now.blocks.map((b, i) => <Block key={i} b={b} at={i} session={view.id} card={now.id} given={given} onGive={setGiven} />)}
         {failed}
         <span className="keep-or">
-          {board && <button className="button small" disabled={busy} onClick={() => void press(() => cairvio.chatCard.later(view.id, now.id))}>Not now</button>}
-          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void press(() => (board ? cairvio.chatCard.board(view.id, now.id) : cairvio.chatCard.answer(view.id, now.id, given)))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{board ? 'Add to the board' : 'Send my answer'}</button>
+          <button className="button small" disabled={busy} onClick={() => void press(() => cairvio.chatCard.later(view.id, now.id).then(clear))}>Not now</button>
+          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void press(() => (board ? cairvio.chatCard.board(view.id, now.id) : cairvio.chatCard.answer(view.id, now.id, given).then(clear)))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{board ? 'Add to the board' : 'Send my answer'}</button>
         </span>
       </div>
     </li>

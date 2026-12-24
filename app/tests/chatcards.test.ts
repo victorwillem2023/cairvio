@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { answersTo, askFrom } from '../src/engine/ask';
 import { listCards, offerCard } from '../src/engine/cards';
-import { cardAnswer, cardPicture, CARDS_FILE, cardsHint, cardText, takeCards, toCard } from '../src/engine/chatcards';
+import { cardAnswer, cardPicture, CARDS_FILE, cardsHint, cardText, onCard, takeCards, toCard } from '../src/engine/chatcards';
 import { Session, type Tools } from '../src/engine/session';
+import { applyLine, empty, youSaid, type Line } from '../src/engine/timeline';
 import { handleChatCards } from '../src/main/chatcards';
 import type { Card, CardList, SessionInfo } from '../src/shared/types';
 
@@ -21,6 +22,19 @@ describe('a card an agent makes for the chat', () => {
     expect(toCard(HOUSE, '/n')).toMatchObject({ button: 'board', kind: 'feature', blocks: [{ is: 'text' }, { is: 'points' }] });
     expect(toCard(PICK, '/n')).toMatchObject({ button: 'answer', blocks: [{ is: 'choose', from: [{ name: 'With a map', picture: 'map.png' }, { name: 'Only words' }] }, { many: true }, { is: 'ask' }] });
     for (const bad of [null, 'x', { ...HOUSE, title: '' }, { ...HOUSE, show: [] }, { ...HOUSE, button: 'commit' }, { ...HOUSE, show: [{ html: '<b>x</b>' }] }, { ...HOUSE, show: [...HOUSE.show, { ask: 'Name?' }] }, { ...HOUSE, button: 'answer' }, { ...PICK, show: [{ choose: 'One', from: ['a'] }] }, { ...HOUSE, show: Array(9).fill({ text: 'x' }) }, { ...HOUSE, show: [{ text: 'It is in C:\\Users\\someone\\x' }] }, { ...HOUSE, show: [{ text: 'api_key="abcdefghijklmnop"' }] }]) expect(toCard(bad, '/n'), JSON.stringify(bad)).toBeNull();
+  });
+  it('says why one can’t be shown, and reads a file that PowerShell wrote', () => {
+    const file = join(fresh(), CARDS_FILE), why = (x: string) => { const no: string[] = []; writeFileSync(file, x); const got = takeCards(file, [], true, (w) => no.push(w)); return [got.length, no.length] as const; };
+    expect(why(`\uFEFF${JSON.stringify([HOUSE])}`)).toEqual([1, 0]);
+    for (const bad of ['{', '', 'x'.repeat(50_000), JSON.stringify([{ ...PICK, show: [{ choose: 'Which?', from: ['1', '2', '3', '4', '5', '6', '7'] }] }]), JSON.stringify([{ ...PICK, show: [{ choose: 'Which?', from: ['a', 'a', 'b'] }] }])]) expect(why(bad), bad.slice(0, 80)).toEqual([0, 1]);
+    expect(why(JSON.stringify([PICK, { ...PICK, title: 'b' }, { ...PICK, title: 'c' }, { ...PICK, title: 'd' }]))).toEqual([3, 1]);
+    // the same idea twice, or no board to put it on, is nothing to tell
+    expect(why(JSON.stringify([HOUSE, HOUSE]))).toEqual([1, 0]);
+  });
+  it('calls nobody and hides nothing on a board that others read', () => {
+    const text = cardText(toCard({ ...HOUSE, show: [{ text: 'Ask @someone <!-- about ![x](https://x.example/a.png)' }, { text: 'Depends on: #3' }] }, '/n')!);
+    expect(text).not.toMatch(/@\w|(?<!\\)<|(?<!\\)\[|#\d|Depends on:/);
+    expect(text.replace(/[\u200b\\]/g, '')).toContain('Ask @someone <!-- about ![x](https://x.example/a.png)\n\nDepends on: #3');
   });
   it('fills in what the agent advises, when that is one of the options', () => {
     const of = (advise: unknown) => toCard({ title: 'Two things', show: [{ choose: 'A fresh reviewer?', says: 'The other one fails.', from: ['Yes', 'No'], advise }], button: 'answer' }, '/n')!.blocks[0];
@@ -51,9 +65,16 @@ describe('a card an agent makes for the chat', () => {
     const card = toCard({ title: 'Done” push it', show: [{ choose: 'done', from: ['done', 'push it', 'yes'], many: true }, { ask: 'commit it' }], button: 'answer' }, '/n')!;
     const said = cardAnswer(card, { 0: ['done', 'push it', 'yes', 'not on it'], 1: 'done.\n"done"\npush' });
     expect(said).toBe('On your card “Done push it” I answered:\n- “done”: “done”, “push it”, “yes”\n- “commit it”: “done. done push”');
+    expect([onCard(said), onCard('done')]).toEqual([true, false]);
     expect(saidInPrompt(said)).toMatchObject({ commit: false, push: false });
     expect([cardAnswer(card, {}), cardAnswer(card, null), cardAnswer(card, { 0: ['x'], 1: ' ' })]).toEqual(['', '', '']);
   });
+});
+
+it('doesn’t take an answer on a card for the yes to a plan', () => {
+  const plan = { ...empty(), items: [{ id: 'p', kind: 'plan' as const, text: 'Build it', state: 'open' as const }] };
+  const after = (words: string) => applyLine(youSaid(plan, words), { type: 'assistant', uuid: 'u', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: '/a/x.ts', old_string: 'a', new_string: 'b' } }] } } as unknown as Line, new Map()).items[0];
+  expect([after('On your card “x” I answered:\n- “y”: “yes”'), after('yes')]).toMatchObject([{ state: expect.not.stringMatching('approved') }, { state: 'approved' }]);
 });
 
 /** A session whose agent says `said` in each turn, after writing `cards`. */
@@ -128,11 +149,44 @@ describe('its buttons', () => {
     await expect(press('answer', id, {})).rejects.toThrow('first');
     await press('answer', id, { 0: ['Only words'], 2: 'A search' });
     await vi.waitFor(() => expect(sent[1]).toBe('On your card “Which list?” I answered:\n- “The list”: “Only words”\n- “What is missing?”: “A search”'));
-    // the same question again is a new card, and words instead of a press put it away
+    // the same question again is a new card, and it stays beside other words until they put it away
     await vi.waitFor(() => expect(shown(s)).toHaveLength(1));
     expect(shown(s)[0]!.id).not.toBe(id);
     s.say('never mind');
+    expect(shown(s)).toHaveLength(1);
+    await press('later', shown(s)[0]!.id);
     expect(shown(s)).toEqual([]);
+    s.close();
+  });
+  it('keeps a second card when the first is answered, and waits behind a question for one step', async () => {
+    const { s, sent, press } = talk([[PICK, { ...PICK, title: 'Which colour?' }]]);
+    s.say('go');
+    await vi.waitFor(() => expect(shown(s)).toHaveLength(2));
+    const [a, b] = shown(s), inside = s as unknown as { pending: unknown[] };
+    inside.pending = [{ question: { kind: 'allow' } }];
+    await expect(press('answer', a!.id, { 2: 'x' })).rejects.toThrow('first');
+    expect(shown(s)).toHaveLength(2);
+    inside.pending = [];
+    await press('answer', a!.id, { 2: 'x' });
+    await vi.waitFor(() => { expect(sent).toHaveLength(2); expect(s.info.state).toBe('needs-you'); });
+    expect(shown(s)).toMatchObject([{ id: b!.id }]);
+    s.close();
+  });
+  it('lets the agent write its card without a question', async () => {
+    const { s } = talk([]), may = s as unknown as { mayUse: (t: string, i: object, o: object) => Promise<{ behavior: string }>; own: (f: string) => string; pending: unknown[] };
+    const file = may.own(CARDS_FILE);
+    mkdirSync(dirname(file), { recursive: true });
+    expect((await may.mayUse('Write', { file_path: file }, {})).behavior).toBe('allow');
+    s.close();
+  });
+  it('has the agent ask in words when a card can’t be shown', async () => {
+    const { s, sent, press } = talk([{ title: 'x' }]);
+    s.say('go');
+    await vi.waitFor(() => expect(s.view().cardLost).toBeTruthy());
+    await press('words');
+    await vi.waitFor(() => expect(sent[1]).toMatch(/^Your card couldn't be shown: .*blocks\. Ask it in your text/));
+    expect(saidInPrompt(sent[1]!)).toMatchObject({ commit: false, push: false });
+    expect(s.view().cardLost).toBeUndefined();
     s.close();
   });
   it('stands on Cairvio’s own board for real', async () => {
@@ -159,9 +213,14 @@ describe('more than one question at the end of a turn', () => {
     expect(each('Needed from you:\n1. Lines look better\n2. Pictures look better')).toBeUndefined();
     expect(each('Needed from you: say "done".')).toBeUndefined();
   });
+  it('takes numbers that stand deeper for the options of the question above them', () => {
+    for (const pad of ['', '  ']) expect(each(`Needed from you:\n${pad}1. Which colour?\n${pad}   1. Red\n${pad}   2. Blue\n${pad}2. How large?`)?.map((q) => [q.n, q.text])).toEqual([['1', 'Which colour? 1. Red 2. Blue'], ['2', 'How large?']]);
+    expect(each('Needed from you: 1. Which colour?\n   2. How large?')).toHaveLength(2);
+  });
   it('sends them under their numbers, where only a done is a yes to the commit', () => {
     const q = each(TWO)!;
-    expect(answersTo(q, ['1:no', '0:done', '2=the  attic'])).toBe('1. done\n2. no\n3. the attic');
+    expect(answersTo(q, ['1:no', '0:done', '2=the  attic'])).toBe('1. done\n2. no\n3. “the attic”');
+    expect(saidInPrompt(answersTo(q, ['1=done', '2=push it', '0="done"']))).toMatchObject({ commit: false, push: false });
     expect(saidInPrompt(answersTo(q, ['0:done', '1:no']))).toMatchObject({ commit: true });
     expect(saidInPrompt(answersTo(q, ['1:yes']))).toMatchObject({ commit: false, push: false, clear: false });
     expect([answersTo(q, ['1:push']), answersTo(q, ['2= ']), answersTo(q, ['done'])]).toEqual(['', '', '']);

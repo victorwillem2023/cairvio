@@ -18,9 +18,9 @@ const LARGE = 40_000, LARGE_PICTURE = 5_000_000;
 const PICTURE = /^[\w][\w.-]{0,80}\.(png|jpe?g|webp)$/i;
 
 /** For an agent that starts. `board`: whether this project has one to add to. */
-export const cardsHint = (file: string, board: boolean): string => `You can show the person a card in the chat, made of Cairvio's own blocks. Write ${JSON.stringify(file)} at the end of your turn, a list of at most ${MOST_CARDS}:
+export const cardsHint = (file: string, board: boolean): string => `You can show the person a card in the chat, made of Cairvio's own blocks. Write ${JSON.stringify(file)} at the end of your turn, JSON, a list of at most ${MOST_CARDS} cards with at most ${MOST_BLOCKS} blocks each:
 [{ "title": "Which list do you like?", "show": [{ "text": "Both hold the same routes." }, { "choose": "The list", "from": [{ "name": "With a map", "says": "You see the shape at once.", "picture": "map.png" }, { "name": "Only words", "says": "More routes fit on a phone." }], "advise": "With a map" }, { "choose": "May a fresh reviewer look at it?", "says": "The other one keeps failing.", "from": ["Yes", "No"], "advise": "Yes" }, { "ask": "What is missing?" }], "button": "answer" }]
-- Blocks: "text"; "points" (a list of short lines); "picture" with "says"; "choose" with "from" ("advise" is the one you would take, picked already; "many": true for more than one); "ask" (they type the answer). A picture is a png, jpg or webp that you put in the folder of that file.
+- Blocks: "text"; "points" (at most ${MOST_POINTS} short lines); "picture" with "says"; "choose" with 2 to ${MOST_OPTIONS} different options in "from" ("advise" is the one you would take, picked already; "many": true for more than one); "ask" (they type the answer). A picture is a png, jpg or webp that you put in the folder of that file.
 - "button": "answer" sends you what they picked and typed. Use it for two or more questions at once, and for ways that differ. One plain question stays in your text. A yes to a plan, a commit or a push you always ask in your text, after "Needed from you:": an answer on a card never counts for those.${board ? `
 - "button": "board" puts the card on their board. Use it when they bring up something new that isn't part of the work of this talk (another feature, a much bigger version, something broken elsewhere): answer them, don't build it here, and offer it: [{ "title": "Stack the floors into one house", "show": [{ "text": "You see your whole house, and pick a floor to look inside." }], "button": "board", "kind": "feature" }]. "kind" is "feature" or "bug". One card for each separate thing. None for a change to what you are making now, for an idea of your own, for what is on the board already, or when in doubt. Put it there yourself only when they tell you to.` : ''}
 - They see the card under your text, so don't say the same there or under "Needed from you". Short plain words in their language, without file names.`;
@@ -43,52 +43,56 @@ function toBlock(raw: unknown, folder: string): ChatBlock | null {
     const say = line(r.choose, 160), from = list(r.from).flatMap((o): ChatOption[] => {
       const x = (typeof o === 'string' ? { name: o } : o ?? {}) as Record<string, unknown>, name = line(x.name, 60), says = line(x.says, 160), picture = pictureIn(x.picture, folder);
       return name ? [{ name, ...(says ? { says } : {}), ...(picture ? { picture } : {}) }] : [];
-    }).filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i).slice(0, MOST_OPTIONS);
+    }).filter((o, i, all) => all.findIndex((x) => x.name === o.name) === i);
     const why = line(r.says, 200), advise = from.find((o) => o.name === line(r.advise, 60))?.name;
-    return say && from.length > 1 ? { is: 'choose', say, from, ...(r.many === true ? { many: true } : {}), ...(why ? { why } : {}), ...(advise ? { advise } : {}) } : null;
+    return say && from.length > 1 && from.length === list(r.from).length && from.length <= MOST_OPTIONS ? { is: 'choose', say, from, ...(r.many === true ? { many: true } : {}), ...(why ? { why } : {}), ...(advise ? { advise } : {}) } : null;
   }
   if ('ask' in r) { const say = line(r.ask, 160); return say ? { is: 'ask', say } : null; }
   if ('picture' in r) { const picture = pictureIn(r.picture, folder), say = line(r.says, 160); return picture ? { is: 'picture', picture, say } : null; }
-  if ('points' in r) { const points = list(r.points).map((p) => line(p, 160)).filter(Boolean).slice(0, MOST_POINTS); return points.length ? { is: 'points', points } : null; }
+  if ('points' in r) { const points = list(r.points).map((p) => line(p, 160)).filter(Boolean); return points.length && points.length <= MOST_POINTS ? { is: 'points', points } : null; }
   const say = line(r.text, 400);
   return say ? { is: 'text', say } : null;
 }
 const answered = (b: ChatBlock) => b.is === 'choose' || b.is === 'ask';
 const saidIn = (b: ChatBlock): string[] => (b.is === 'points' ? b.points : b.is === 'choose' ? [b.say, b.why ?? '', ...b.from.flatMap((o) => [o.name, o.says ?? ''])] : [b.say]);
 
-/** A whole card, or null: one that lost a question on the way would ask something else than the agent meant. */
-export function toCard(raw: unknown, folder: string): ChatCard | null {
-  if (!raw || typeof raw !== 'object') return null;
+/** A whole card, or null: one that lost a question on the way would ask something else than the agent meant. `no`: hears why, in words of Cairvio alone. */
+export function toCard(raw: unknown, folder: string, no: (why: string) => void = () => {}): ChatCard | null {
+  const not = (why: string) => { no(why); return null; };
+  if (!raw || typeof raw !== 'object') return not('it is no card');
   const r = raw as Record<string, unknown>, title = line(r.title, 80).replace(/^[-\s]+/, '');
   const given = list(r.show), show = given.map((b) => toBlock(b, folder));
-  if (!title || !given.length || given.length > MOST_BLOCKS) return null;
+  if (!title || !given.length || given.length > MOST_BLOCKS) return not(`it needs a title and 1 to ${MOST_BLOCKS} blocks`);
   const blocks = show.filter((b) => b !== null);
-  if (blocks.length < show.length) return null;
+  if (blocks.length < show.length) return not(`block ${show.indexOf(null) + 1} is none of Cairvio's blocks, is empty, or holds too few or too many options or lines`);
   const said = [title, ...blocks.flatMap(saidIn)].join('\n');
   // a board on GitHub is read by others
-  if (holdsKey(said) || holdsHome(said)) return null;
+  if (holdsKey(said) || holdsHome(said)) return not('it holds a key or the path of a personal folder');
   const card = { id: createHash('sha256').update(JSON.stringify([title, blocks])).digest('hex').slice(0, 12), title, blocks };
-  if (r.button === 'answer') return blocks.some(answered) ? { ...card, button: 'answer' } : null;
-  if (r.button === 'board') return blocks.some((b) => b.is === 'text' || b.is === 'points') && !blocks.some(answered) ? { ...card, button: 'board', kind: r.kind === 'bug' ? 'bug' : 'feature' } : null;
-  return null;
+  if (r.button === 'answer') return blocks.some(answered) ? { ...card, button: 'answer' } : not('it has nothing to answer');
+  if (r.button === 'board') return blocks.some((b) => b.is === 'text' || b.is === 'points') && !blocks.some(answered) ? { ...card, button: 'board', kind: r.kind === 'bug' ? 'bug' : 'feature' } : not('a card for the board needs words, and no questions');
+  return not('its button is not "answer" or "board"');
 }
 
-/** Reads the cards of a session and takes the file away, so each comes by once. The same thing for the board isn't offered twice in one talk. */
-export function takeCards(file: string, before: ChatCard[], board: boolean): ChatCard[] {
+/** Reads the cards of a session and takes the file away, so each comes by once. The same thing for the board isn't offered twice in one talk. `no`: hears why one can't be shown. */
+export function takeCards(file: string, before: ChatCard[], board: boolean, no: (why: string) => void = () => {}): ChatCard[] {
   try {
     const at = lstatSync(file, { throwIfNoEntry: false });
     if (!at?.isFile()) return [];
     const text = at.size <= LARGE ? readFileSync(file, 'utf8') : '';
     rmSync(file, { force: true });
-    const all: unknown = JSON.parse(text), out: ChatCard[] = [];
+    if (!text) { no(`the file is empty or larger than ${LARGE / 1000} kB`); return []; }
+    // PowerShell puts a mark in front that JSON doesn't know
+    const all: unknown = JSON.parse(text.replace(/^\uFEFF/, '')), out: ChatCard[] = [];
     for (const raw of Array.isArray(all) ? all : [all]) {
-      const c = toCard(raw, dirname(file));
-      if (!c || out.length >= MOST_CARDS || (c.button === 'board' && (!board || [...before, ...out].some((b) => b.button === 'board' && alikeName(b.title, c.title))))) continue;
+      const c = toCard(raw, dirname(file), no);
+      if (!c || (c.button === 'board' && (!board || [...before, ...out].some((b) => b.button === 'board' && alikeName(b.title, c.title))))) continue;
+      if (out.length >= MOST_CARDS) { no(`there were more than ${MOST_CARDS}`); break; }
       // the same question can come back after an answer
       out.push(before.some((b) => b.id === c.id) ? { ...c, id: `${c.id}-${before.length}` } : c);
     }
     return out;
-  } catch { return []; }
+  } catch { no('the file is no valid JSON'); return []; }
 }
 
 /** One of its pictures, for the window. */
@@ -102,9 +106,11 @@ export function cardPicture(folder: string, card: ChatCard, name: string): strin
   } catch { return null; }
 }
 
+/** On GitHub these words would call a person, load a picture, hide what follows or name another card. A space without width, or a stroke, keeps them words. */
+const onlyWords = (s: string) => s.replace(/[<[]/g, '\\$&').replace(/@(?=\w)/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b').replace(/\b(GH-)(?=\d)/gi, '$1\u200b').replace(/\b(github\.com)(?=\/)/gi, '$1\u200b').replace(/\b(depends on)(?=\s*:)/gi, '$1\u200b');
 /** What stands in the card on the board, in the shape of the other cards. */
 export function cardText({ blocks }: ChatCard): string {
-  const [first, ...rest] = blocks.flatMap((b) => (b.is === 'text' ? [b.say] : b.is === 'points' ? [b.points.map((p) => `- ${p}`).join('\n')] : []));
+  const [first, ...rest] = blocks.flatMap((b) => (b.is === 'text' ? [onlyWords(b.say)] : b.is === 'points' ? [b.points.map((p) => `- ${onlyWords(p)}`).join('\n')] : []));
   return `**What it would do.**${first!.startsWith('- ') ? '\n\n' : ' '}${[first, ...rest].join('\n\n')}\n`;
 }
 
@@ -123,3 +129,5 @@ export function cardAnswer({ title, blocks }: ChatCard, given: unknown): string 
   });
   return lines.length ? `On your card “${title}” I answered:\n${lines.join('\n')}` : '';
 }
+/** Whether these words came from a card. They answer its questions, and nothing that stands above it. */
+export const onCard = (text: string) => text.startsWith('On your card “');

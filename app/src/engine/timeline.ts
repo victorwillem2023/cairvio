@@ -1,3 +1,4 @@
+import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
@@ -220,7 +221,7 @@ function reach(t: Timeline, stage: Stage): Timeline {
   const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state !== 'older');
   if (plan >= 0) {
     // Without a card nothing saves the plan, and the work just starts. A plan the person never said yes to isn't called approved.
-    const said = t.items.slice(plan).findLast((it) => it.kind === 'you');
+    const said = t.items.slice(plan).findLast((it) => it.kind === 'you' && !onCard(it.text));
     next = answered(next, said?.kind === 'you' && agreed(said.text, stage === 'plan' || stage === 'build') ? 'approved' : 'older');
     if (stage === 'plan') return next;
   }

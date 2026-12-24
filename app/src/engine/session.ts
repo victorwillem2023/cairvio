@@ -1486,8 +1486,10 @@ export class Session {
 
   private get cardsFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, CARDS_FILE) : ''; }
   private takeCards() {
-    const all = this.info.cards ?? [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project)) : [];
-    if (more.length) this.info.cards = [...all, ...more].slice(-MOST_KEPT_CARDS);
+    const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why)) : [];
+    if (no.length) this.info.cardLost = no[0]!; else if (more.length) delete this.info.cardLost;
+    // the same card again takes the place of the one that still waits
+    if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button !== 'answer' || !more.some((m) => m.title === c.title)), ...more].slice(-MOST_KEPT_CARDS);
   }
   private get showing() { return this.chatCards.some((c) => !c.choice); }
   private get asksOnCard() { return this.chatCards.some((c) => c.button === 'answer' && !c.choice); }
@@ -1496,10 +1498,18 @@ export class Session {
     const free = this.t.stages.includes('commit') && this.info.state !== 'working';
     return (this.info.cards ?? []).filter((c) => !c.choice || (c.choice === 'yes' && c.button === 'board' && !c.into && (free || c.fresh)));
   }
-  /** The person went on: a question on a card had its turn, and what went to the board is known. */
+  /** The person went on: what went to the board is known. A question on a card stays until they answer it or put it away. */
   private passCards() {
-    if (this.info.cards) this.info.cards = this.info.cards.map(({ fresh: _fresh, ...c }) => (c.button === 'answer' && !c.choice ? { ...c, choice: 'no' } : c));
+    if (this.info.cards) this.info.cards = this.info.cards.map(({ fresh: _fresh, ...c }) => c);
+    delete this.info.cardLost;
   }
+  /** The answers on a card go to the agent. A question for one step goes first: these words would turn that step down. */
+  sayFromCard(said: string) {
+    if (this.pending.length) throw Error('Answer the question at the bottom first.');
+    this.say(said, [], true);
+  }
+  /** A card that can't be shown can hold questions, so the person can have them asked in words. */
+  askInWords() { const why = this.info.cardLost; if (why) this.sayFromCard(`Your card couldn't be shown: ${why}. Ask it in your text now, or write the card again.`); }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     this.touch();
@@ -2316,9 +2326,9 @@ export class Session {
   }
 
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
-    // its suggestion, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
+    // its suggestion, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
-    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+    if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && [WANTED_FILE, HEARD_FILE, BRIEF_FILE, CARDS_FILE].some((f) => file === this.own(f)) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;
     if (always && this.agreed.covers(always)) return Promise.resolve({ behavior: 'allow', updatedInput: input, updatedPermissions: always });

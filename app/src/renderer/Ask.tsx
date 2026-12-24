@@ -5,39 +5,42 @@ import { Looser } from './Allow';
 import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Sides } from './Points';
+import { useUnsent } from './unsent';
 import { ToolWish } from './ToolAsk';
 import './chatcard.css';
 import { Facts, Swatches, Web } from './Shape';
 
 type Each = Extract<Question, { kind: 'reply' }>;
 /** More than one question: each gets its own answer, and they go in one message. */
-function AskEach({ q, each, onAnswer }: { q: Each; each: NonNullable<Each['each']>; onAnswer: (keys: string[]) => void }) {
-  const [said, setSaid] = useState<Record<number, string>>({});
+function AskEach({ q, each, session, onAnswer }: { q: Each; each: NonNullable<Each['each']>; session: string; onAnswer: (keys: string[]) => void }) {
+  const [said, setSaid, clear] = useUnsent<Record<number, string>>(`${session} ${each.map((e) => e.text).join(' ')}`, () => ({}));
   const keys = Object.values(said).filter(Boolean);
   // what belongs to none of the questions, such as repairing a check that fails, stands beside them
   const apart = q.choices.filter((c) => !each.some((e) => e.choices.some((x) => x.key === c.key)));
-  const send = () => { if (keys.length) onAnswer(keys); };
+  const send = () => { if (keys.length) { clear(); onAnswer(keys); } };
+  const typed = (i: number) => (said[i]?.startsWith(`${i}=`) ? said[i].slice(`${i}=`.length) : '');
   return (
     <section className="ask each" aria-label="Questions for you">
       <strong>{agentSaid(q.title)}</strong>
       <ol>{each.map((e, i) => (
         <li key={i}>
           <span id={`${q.id}-${i}`}>{e.n && `${e.n}. `}{agentSaid(e.text)}</span>
-          <div role="group" aria-labelledby={`${q.id}-${i}`}>{e.choices.length
-            ? e.choices.map((c) => { const key = `${i}:${c.key}`; return <button key={key} className="button small" aria-pressed={said[i] === key} onClick={() => setSaid({ ...said, [i]: said[i] === key ? '' : key })}>{agentSaid(c.label)}</button>; })
-            : <input aria-labelledby={`${q.id}-${i}`} placeholder="Your answer" onChange={(ev) => setSaid({ ...said, [i]: ev.target.value.trim() && `${i}=${ev.target.value}` })} onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.nativeEvent.isComposing) send(); }} />}</div>
+          <div role="group" aria-labelledby={`${q.id}-${i}`}>
+            {e.choices.map((c) => { const key = `${i}:${c.key}`; return <button key={key} className="button small" aria-pressed={said[i] === key} onClick={() => setSaid({ ...said, [i]: said[i] === key ? '' : key })}>{agentSaid(c.label)}</button>; })}
+            <input aria-labelledby={`${q.id}-${i}`} placeholder={e.choices.length ? 'Or in your own words' : 'Your answer'} value={typed(i)} onChange={(ev) => setSaid({ ...said, [i]: ev.target.value.trim() && `${i}=${ev.target.value}` })} onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.nativeEvent.isComposing && each.every((_, n) => said[n])) send(); }} />
+          </div>
         </li>
       ))}</ol>
       <div className="choices">
-        {apart.map((c) => <button key={c.key} className="button" onClick={() => onAnswer([c.key])}>{agentSaid(c.label)}</button>)}
+        {apart.map((c) => <button key={c.key} className="button" onClick={() => { clear(); onAnswer([c.key]); }}>{agentSaid(c.label)}</button>)}
         <button className="button main" disabled={!keys.length} onClick={send}>{keys.length > 1 ? 'Send my answers' : 'Send my answer'}</button>
       </div>
     </section>
   );
 }
 
-export function Ask({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
-  return q.kind === 'reply' && q.each ? <AskEach q={q} each={q.each} onAnswer={onAnswer} /> : <AskOne q={q} onAnswer={onAnswer} />;
+export function Ask({ q, session, onAnswer }: { q: Question; session: string; onAnswer: (keys: string[]) => void }) {
+  return q.kind === 'reply' && q.each ? <AskEach q={q} each={q.each} session={session} onAnswer={onAnswer} /> : <AskOne q={q} onAnswer={onAnswer} />;
 }
 
 function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {

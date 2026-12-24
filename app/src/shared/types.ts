@@ -734,6 +734,8 @@ export interface SessionInfo {
   missing?: Wanted[];
   /** The cards the agent made for the chat. */
   cards?: ChatCard[];
+  /** Why its newest card couldn't be shown, in words for the agent. */
+  cardLost?: string;
   /** What this work is for, when it makes something new. */
   brief?: Brief;
   /** What this work will give the person, taken from the plan and their own words. */
@@ -1119,7 +1121,7 @@ export interface Api {
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
-  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
+  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** What the person likes. Each of them gives the list as it is then. */

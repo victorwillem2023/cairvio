@@ -101,7 +101,7 @@ const api: Api = {
     why: (id, name, why) => ipcRenderer.invoke('likes-why', id, name, why),
     drop: (id, said) => ipcRenderer.invoke('likes-drop', id, said),
   },
-  chatCard: { picture: (session, id, name) => ipcRenderer.invoke('chat-card-picture', session, id, name), answer: (session, id, given) => ipcRenderer.invoke('chat-card-answer', session, id, given), board: (session, id) => ipcRenderer.invoke('chat-card-board', session, id), later: (session, id) => ipcRenderer.invoke('chat-card-later', session, id), start: (session, id) => ipcRenderer.invoke('chat-card-start', session, id) },
+  chatCard: { picture: (session, id, name) => ipcRenderer.invoke('chat-card-picture', session, id, name), answer: (session, id, given) => ipcRenderer.invoke('chat-card-answer', session, id, given), board: (session, id) => ipcRenderer.invoke('chat-card-board', session, id), words: (session) => ipcRenderer.invoke('chat-card-words', session), later: (session, id) => ipcRenderer.invoke('chat-card-later', session, id), start: (session, id) => ipcRenderer.invoke('chat-card-start', session, id) },
   wanted: { choose: (session, id, choice) => ipcRenderer.invoke('wanted-choose', session, id, choice) },
   studio: {
     list: (project) => ipcRenderer.invoke('studio', project),

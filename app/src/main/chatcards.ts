@@ -30,9 +30,10 @@ export function handleChatCards(handle: Handle, { notes, sessionOf, mayChange, l
     if (card?.button !== 'answer' || card.choice) return;
     const said = cardAnswer(card, given);
     if (!said) throw Error('Pick or type something first.');
-    s.say(said, [], true);
+    s.sayFromCard(said);
     s.settleCard(id, { choice: 'yes' });
   });
+  handle('chat-card-words', (session: string) => sessionOf(session).askInWords());
   handle('chat-card-later', (session: string, id: string) => { const { s, card } = find(session, id); if (card && !card.choice && !busy.has(`${session} ${id}`)) s.settleCard(id, { choice: 'no' }); });
   handle('chat-card-board', async (session: string, id: string) => {
     await once(`${session} ${id}`, async () => {

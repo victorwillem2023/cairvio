@@ -100,7 +100,7 @@ export function decidedInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];
   if (!folder) return;
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, DECIDED_FILE), JSON.stringify([{ about: 'Order of the five routes', chose: 'Quietest first', instead: ['Shortest first'], why: 'You asked for quiet loops.' }, { about: 'Name of the button', chose: 'Show all five', instead: ['More routes', 'See the rest'] }]));
+  writeFileSync(join(folder, DECIDED_FILE), JSON.stringify([{ about: 'Order of the five routes', chose: 'Quietest first', instead: ['Shortest first'], why: 'You asked for quiet loops.' }, { about: 'Name of the button', chose: 'Show all five', instead: ['More routes', 'See the rest'] }, { about: 'Old test routes', chose: 'Deleted all 40', instead: ['Keep them'], why: 'Nothing used them.' }]));
 }
 export function briefInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];

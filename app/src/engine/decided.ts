@@ -6,6 +6,8 @@ import { holdsHome, holdsKey } from './scripts';
 // A small choice that is easy to undo doesn't have to wait for the person: the agent makes it, goes on and writes it down. The
 // person sees them together afterwards, and one press has the agent take the other way.
 
+// Which of them aren't small is seen in shared/decided.ts: those stand open.
+
 /** The file an agent writes them in, in the folder of its session. */
 export const DECIDED_FILE = 'decided.json';
 const LARGE = 20_000, AT_ONCE = 8, MOST = 30;

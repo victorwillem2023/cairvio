@@ -201,7 +201,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
           {!flow && view.verdict && <VerdictCard verdict={view.verdict} waits={Boolean(q) || busy} behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
           {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
-          {!busy && view.decided && <DecidedCard session={view.id} all={view.decided} done={view.stages.includes('commit')} />}
+          {view.decided && <DecidedCard session={view.id} all={view.decided} done={view.stages.includes('commit')} busy={busy} />}
           {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
           {view.cardLost && !busy && <LostCard session={view.id} />}
           {view.card !== undefined && !busy && !(view.wanted && !view.wanted.choice) && !view.chatCards?.some((c) => !c.choice) && sessions.filter((s) => s.project === view.project).flatMap((s) => (s.cards ?? []).filter((c) => c.number === view.card && c.idea?.found).map((c) => <KeepSystem key={c.id} card={c} onSession={onSession} />))}

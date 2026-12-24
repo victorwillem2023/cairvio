@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isHeavy } from '../shared/decided';
 import type { Decided } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Notes';
@@ -20,8 +21,21 @@ function Row({ session, d, open }: { session: string; d: Decided; open: boolean 
   );
 }
 
-/** The small choices the agent made by itself. Folded, because nothing waits for them. `done`: the work is committed. */
-export function DecidedCard({ session, all, done }: { session: string; all: Decided[]; done: boolean }) {
+/** The choices the agent made by itself. The small ones stand folded, because nothing waits for them, and are away while it works. What isn't small stands open, always. `done`: the work is committed. */
+export function DecidedCard({ session, all, done, busy }: { session: string; all: Decided[]; done: boolean; busy: boolean }) {
+  const heavy = all.filter(isHeavy), small = all.filter((d) => !isHeavy(d));
+  return (
+    <>
+      {heavy.length > 0 && <li className="report decided bad">
+        <div className="head"><span className="amber"><Icon name="alert" /></span><span className="name">It chose this without asking you</span></div>
+        <ul>{heavy.map((d) => <Row key={d.id} session={session} d={d} open={!done && !busy} />)}</ul>
+      </li>}
+      {small.length > 0 && !busy && <Small session={session} all={small} done={done} />}
+    </>
+  );
+}
+
+function Small({ session, all, done }: { session: string; all: Decided[]; done: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="report decided">

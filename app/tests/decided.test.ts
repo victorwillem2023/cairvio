@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { DECIDED_FILE, OTHERWISE, ownWay, takeDecided, toDecided, withDecided } from '../src/engine/decided';
+import { isHeavy } from '../src/shared/decided';
 import { Session, type Tools } from '../src/engine/session';
 import type { SessionInfo } from '../src/shared/types';
 
@@ -24,6 +25,12 @@ it('leaves a half written file for later, and never follows a link', () => {
   writeFileSync(other, JSON.stringify([D]));
   try { symlinkSync(other, link); } catch { return; } // Windows asks a right for this
   expect([takeDecided(link), existsSync(other)]).toEqual([[], true]);
+});
+it('never calls it small when it is about deleting, money, people or going out', () => {
+  const heavy = (chose: string, about = 'Order of the list') => isHeavy({ id: 'x', about, chose, instead: ['y'] });
+  for (const chose of ['Deleted 400 customers and pushed it to GitHub', 'Emptied the database', 'Paid tier for $20', 'It costs 20 euro', 'Sent it to everyone', 'The site is live', 'Oude klanten verwijderd', 'Gewist', 'Foto’s geüpload', 'Verstuurd', 'Betaald plan', 'Het wachtwoord staat in het bestand']) expect(heavy(chose), chose).toBe(true);
+  expect(heavy('Yes', 'Delete the old photos')).toBe(true);
+  for (const chose of ['Newest first', 'Show all five', 'Blue', 'A delivery icon', 'Nieuwste eerst', 'Kleine letters']) expect(heavy(chose), chose).toBe(false);
 });
 it('puts a newer one in the place of the old, but never over what the person decided', () => {
   const [a] = toDecided([D]), [b] = toDecided([{ ...D, chose: 'By name', instead: ['Newest first'] }]);

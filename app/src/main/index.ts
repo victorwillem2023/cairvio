@@ -25,7 +25,7 @@ import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
+import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, workFolders } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
@@ -52,7 +52,7 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
-import { allCommitted, asksFirst, asksGit, finished, LEAVES } from '../engine/shut';
+import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
@@ -340,8 +340,11 @@ async function lookAtLegs() {
     for (const leg of busy) {
       const version = await arrived(leg, store.sessions.find((s) => s.id === leg.session), linked, demo ? async () => true : undefined);
       if (version === null) { store.save(); continue; }
+      // it can have been closed while this looked
+      if (app.closed) break;
       const s = sessionOf(app.id);
       await s.load();
+      if (app.closed) break;
       s.legCame(leg.session, version);
     }
   }
@@ -508,6 +511,7 @@ async function openTerminal(id: string) {
   // the person goes on with it there, so it doesn't start by itself here as well
   if (s.info.wakeAt) await s.stop();
   s.close();
+  s.elsewhere();
   const by = s.info.agent ?? 'claude';
   terminalWith(s.cwd, isNewer(by) ? others.resume(by, agent) : by === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
 }
@@ -1189,7 +1193,7 @@ handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
 handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });
 handle('shut', (id: string, sure?: boolean) => {
   const info = store.sessions.find((s) => s.id === id);
-  if (info && sure !== true && asksFirst(info, Boolean(open.get(id)?.busy))) return false;
+  if (info && sure !== true && asksFirst(info, Boolean(open.get(id)?.busy || open.get(id)?.unsure))) return false;
   void shutNow(id, true).catch(() => undefined);
   return true;
 });
@@ -1212,8 +1216,11 @@ async function shutIt(id: string, pressed: boolean) {
   if (s?.topic) topics.set(id, s.topic);
   // practice keeps its talks only here
   if (demo) { if (s?.busy) await s.stop(); s?.close(); if (info.state === 'working') info.state = 'quiet'; }
-  else if (s || info.wakeAt || info.state === 'working') {
-    await sessionOf(id).letGo();
+  else if (s || info.wakeAt || info.alarm || info.state === 'working') {
+    const gone = sessionOf(id).letGo();
+    // how it stands now is kept, also when Cairvio closes before the agent is gone
+    store.save();
+    await gone;
     open.delete(id);
     sessionOf(id);
   }
@@ -1400,16 +1407,21 @@ const waking = new Map<string, Promise<unknown>>();
 const leaves = new Unwatched(LEAVES);
 /** Finished sessions leave the list by themselves. */
 async function letLeave() {
-  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.serving.length); };
+  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
   const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: needed(id) }));
-  for (const id of leaves.look(runs, Date.now())) {
-    const s = sessionOf(id), { info } = s;
-    // its talk says what it did, also from before this was kept
-    await s.load();
-    const folder = await folderOfApp(s);
-    if (asksGit(info, folder !== info.project, Boolean(s.topic)) && !await allCommitted(folder)) continue;
-    if (finished(info) && !info.closed && !needed(id)) await shutNow(id);
-  }
+  // one that can't be read stays, and keeps no other one here
+  for (const id of leaves.look(runs, Date.now())) await leaveNow(id, needed).catch(() => undefined);
+}
+async function leaveNow(id: string, needed: (id: string) => boolean) {
+  const s = sessionOf(id), { info } = s;
+  // its talk says what it did, also from before this was kept
+  await s.load();
+  // the code of a try-out that ended is thrown away
+  const topics = [...new Set([...s.topics, ...(info.changes ?? []).map((c) => c.topic)])].filter((t) => !(isSpike(t) && info.spike?.end));
+  const own = await workFolders(info.project, topics), copy = info.beside?.folder;
+  if (!own) return;
+  for (const folder of mustBeClean(info, [...own, ...(copy && existsSync(copy) ? [copy] : [])], topics.length > 0)) if (!await allCommitted(folder)) return;
+  if (finished(info) && !info.closed && !needed(id)) await shutNow(id);
 }
 /** The page can also show the app of a talk for the Studio, or for the whole project. */
 const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };

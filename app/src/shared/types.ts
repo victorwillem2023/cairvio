@@ -637,6 +637,8 @@ export interface SessionInfo {
   loose?: true;
   /** A command that can have changed files ran since then. */
   ran?: true;
+  /** It can have changed files in the project itself, outside the folders of its sessions. */
+  home?: true;
   /** Something came while the person looked at something else. */
   unread?: true;
   id: string;

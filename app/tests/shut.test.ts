@@ -2,11 +2,13 @@ import type { CanUseTool, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { workFolders } from '../src/engine/changes';
 import { Session, type AgentQuery } from '../src/engine/session';
-import { allCommitted, asksFirst, asksGit, finished } from '../src/engine/shut';
+import { allCommitted, asksFirst, finished, mustBeClean } from '../src/engine/shut';
 import { onlyLooks, onlySaves } from '../src/engine/steps';
+import { applyLine, empty, type Line, type Running } from '../src/engine/timeline';
 import type { SessionInfo, SessionState } from '../src/shared/types';
 
 const is = (more: Partial<SessionInfo>) => finished({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, ...more });
@@ -32,8 +34,8 @@ it('asks before it stops anything', () => {
 });
 
 it('knows a command that only looks, and a folder where everything is committed', async () => {
-  for (const c of ['ls -la', 'cd src && grep -rn "a > b" . | head -5', 'git log --oneline', 'cat a.txt 2>/dev/null', 'git push', 'npm test', "sed -n '1,5p' a", 'find . -name x']) expect(onlyLooks(c), c).toBe(true);
-  for (const c of ["sed -i 's/a/b/' x.ts", 'git mv a b', 'npx codemod .', 'cat a > b', 'ls; rm x', 'echo $(rm x)', 'echo "$(rm x)"', 'find . -delete', 'ls & npm run fix', 'git diff --output=x']) expect(onlyLooks(c), c).toBe(false);
+  for (const c of ['ls -la', 'cd src && grep -rn "a > b" . | head -5', 'git log --oneline', 'cat a.txt 2>/dev/null', 'git push', "sed -n '1,5p' a", 'find . -name x']) expect(onlyLooks(c), c).toBe(true);
+  for (const c of ["sed -i 's/a/b/' x.ts", 'git mv a b', 'npx codemod .', 'cat a > b', 'ls; rm x', 'echo $(rm x)', 'echo "$(rm x)"', 'find . -delete', 'ls & npm run fix', 'git diff --output=x', 'git log --outpu=x', 'git diff "--output=x"', 'npm run lint -- --fix', 'npm test -- -u', 'npm run gate -- --update-baseline', "sed -n -i 5p x", "sed -n 5p x -i", "sed -n --in-place 5p x", 'sed -n "w out" x', 'find . "-delete"']) expect(onlyLooks(c), c).toBe(false);
   const dir = mkdtempSync(join(tmpdir(), 'shut-'));
   expect(await allCommitted(dir)).toBe(false);
   execFileSync('git', ['init', '-q'], { cwd: dir });
@@ -45,9 +47,10 @@ it('knows a command that only looks, and a folder where everything is committed'
 it('asks git where work can be left, and not for a talk beside someone else’s changes', () => {
   const s: SessionInfo = { id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0 }, done: SessionInfo = { ...s, stages: ['commit'] };
   // a talk, and work that was brought to main from a folder of its own
-  expect([asksGit(s, false, false), asksGit(done, false, true)]).toEqual([false, false]);
-  expect([asksGit({ ...s, ran: true }, false, false), asksGit(done, true, true), asksGit(done, false, false)]).toEqual([true, true, true]);
-  expect([onlySaves('git add x && git commit -m "a > b"'), onlySaves('git commit -m x && npm run make'), onlySaves("sed -i s/a/b/ x && git commit -am y")]).toEqual([true, false, false]);
+  expect([mustBeClean(s, [], false), mustBeClean(done, [], true)]).toEqual([[], []]);
+  // a command that can have changed something, a commit in the project itself, and each folder that is still there
+  expect([mustBeClean({ ...s, ran: true }, [], false), mustBeClean({ ...done, home: true }, [], true), mustBeClean(done, [], false), mustBeClean(done, ['/p-a', '/p-b'], true)]).toEqual([['/p'], ['/p'], ['/p'], ['/p-a', '/p-b']]);
+  expect([onlySaves('git add x && git commit -m "a > b"'), onlySaves('npx cairvio session foo --finish'), onlySaves('git commit -m x && npm run make'), onlySaves("sed -i s/a/b/ x && git commit -am y")]).toEqual([true, true, false, false]);
 });
 
 /** An agent that does one step for the first words, and asks for it when they say so. */
@@ -146,4 +149,84 @@ it('the code of a try-out goes with it, and what changes after that is work', as
   s.say('edit');
   await vi.waitFor(() => expect([s.info.loose, s.busy]).toEqual([true, false]));
   s.close();
+});
+
+it('finds every folder the work still has, and says so when it can’t tell', async () => {
+  const project = join(mkdtempSync(join(tmpdir(), 'shut-')), 'shop'), at = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b', ...args], { cwd, stdio: 'pipe' });
+  execFileSync('git', ['init', '-q', project]);
+  at(project, 'commit', '-q', '--allow-empty', '-m', 'x');
+  for (const t of ['one', 'two', 'dark-one']) at(project, 'worktree', 'add', '-q', '-b', t, `../shop-${t}`);
+  const names = async (...topics: string[]) => (await workFolders(project, topics))?.map((f) => basename(f)) ?? null;
+  expect([await names('one', 'two'), await names('one', 'gone'), await names()]).toEqual([['shop-one', 'shop-two'], ['shop-one'], []]);
+  // on another branch it is still its folder
+  at(`${project}-two`, 'checkout', '-q', '-b', 'other');
+  expect(await names('two')).toEqual(['shop-two']);
+  // halfway a rebase it stands on no branch
+  at(`${project}-one`, 'checkout', '-q', '--detach');
+  expect([await names('one'), await names('two')]).toEqual([null, ['shop-two']]);
+  expect(await workFolders(tmpdir(), ['one'])).toBeNull();
+});
+
+/** What a talk with these steps leaves behind. */
+function after(...steps: [name: string, input: object, output?: string][]) {
+  const running: Running = new Map();
+  return steps.reduce((t, [name, input, content = 'ok'], i) => [
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: `${i}`, name, input }] } },
+    { type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: `${i}`, content }] } },
+  ].reduce((u, line) => applyLine(u, line as Line, running), t), empty());
+}
+
+it('a tool nobody knows can have changed files, and so can a helper', () => {
+  expect([after(['mcp__files__write', {}]).ran, after(['Agent', { description: 'x' }]).ran]).toEqual([true, true]);
+  expect([after(['Read', { file_path: 'x' }]).ran, after(['Agent', { subagent_type: 'Explore' }]).ran]).toEqual([undefined, undefined]);
+});
+
+it('work from before a try-out stays known when the try-out ends', async () => {
+  const edit: [string, object] = ['Edit', { file_path: '/p/x.ts', old_string: 'a', new_string: 'b' }], start: [string, object] = ['Bash', { command: 'npx cairvio session spike-a' }];
+  expect([after(edit, start).before, after(start, edit).before]).toEqual([{ loose: true, ran: false }, { loose: false, ran: false }]);
+  const commit = (branch: string): [string, object, string] => ['Bash', { command: 'git commit -am x' }, `[${branch} 1234567] x`];
+  // a commit in the try-out's own folder holds nothing of it, and one elsewhere does
+  expect([after(edit, start, commit('spike-a')).before?.loose, after(edit, start, commit('main')).before]).toEqual([true, undefined]);
+  const lines = (...steps: [string, object][]) => steps.flatMap(([name, input], i) => [
+    { type: 'assistant', session_id: 'a', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: `${i}`, name, input }] } },
+    { type: 'user', session_id: 'a', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: `${i}`, content: 'ok' }] } }]);
+  const ends = async (...steps: [string, object][]) => {
+    const s = new Session({ id: 's', project: '/p', title: 'T', state: 'quiet', stages: [], updated: 0, agentId: 'a', spike: { question: 'q', topic: 'spike-a' } }, { query: (() => undefined) as never, history: async () => lines(...steps) as never, signIn: async () => true, changed: () => undefined });
+    await s.load();
+    s.builds('other');
+    return [s.info.loose, finished(s.info)];
+  };
+  expect([await ends(edit, start), await ends(start, edit)]).toEqual([[true, false], [undefined, true]]);
+});
+
+it('a closed one never starts by itself, also not after a restart', async () => {
+  const { s, again } = talk({ state: 'waiting', wakeAt: Date.now() + 60_000, closed: 1 });
+  expect([s.info.wakeAt, s.info.state]).toEqual([undefined, 'needs-you']);
+  s.info.legs = [{ session: 'x', name: 'X', state: 'busy' }] as never;
+  await s.letGo();
+  s.legCame('x', '1');
+  // the engine is still told about when it opens
+  expect(again().info.legs?.[0]?.state).toBe('busy');
+});
+
+it('only Claude says what it still runs, so another agent is never sure', async () => {
+  const { s } = talk({ agent: 'codex' }), { s: claude } = talk();
+  expect(s.unsure).toBe(false);
+  for (const x of [s, claude]) { x.say('edit'); await vi.waitFor(() => expect([x.info.loose, x.busy]).toEqual([true, false])); }
+  expect([s.unsure, claude.unsure]).toEqual([true, false]);
+  s.close(); claude.close();
+});
+
+it('going on in a terminal can change files', () => {
+  const { s } = talk();
+  s.elsewhere();
+  expect(s.info.ran).toBe(true);
+});
+
+it('remembers a change in the project itself, whatever is committed in a folder after it', () => {
+  const edit = (path: string): [string, object] => ['Edit', { file_path: path, old_string: 'a', new_string: 'b' }];
+  const start: [string, object] = ['Bash', { command: 'npx cairvio session foo' }], commit: [string, object, string] = ['Bash', { command: 'git commit -am x' }, '[foo 1234567] x'];
+  const { loose, ran, home } = after(edit('/p/x.ts'), start, edit('/p-foo/y.ts'), commit);
+  expect([loose, ran, home]).toEqual([false, false, true]);
+  expect([after(start, edit('/p-foo/y.ts'), commit).home, after(start, edit('C:\\p-foo\\y.ts')).home, after(start, edit('/p/x.ts'), commit).home]).toEqual([undefined, undefined, true]);
 });

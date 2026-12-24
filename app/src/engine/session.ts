@@ -334,7 +334,7 @@ export class Session {
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
     if (info.unheard) { this.trouble = info.unheard.why; this.unheard = { text: info.unheard.text, person: false }; }
-    if (info.wakeAt && info.state === 'waiting') this.sleepUntil(info.wakeAt);
+    if (info.wakeAt && info.state === 'waiting' && !info.closed) this.sleepUntil(info.wakeAt);
     // it was stopped, or closed halfway in something else: then only the person has it go on
     else if (info.wakeAt) { delete info.wakeAt; this.trouble ??= { kind: 'stopped' }; info.state = 'needs-you'; }
   }
@@ -600,6 +600,8 @@ export class Session {
     // a question in the middle of a step ends with it, and one that waited for its time doesn't go on by itself
     if (busy) info.state = 'working';
     else if (info.wakeAt) info.state = 'needs-you';
+    // an alarm only rings while its program runs
+    this.alarms(false);
     let late: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([Promise.all([this.following, waited]), new Promise((r) => { late = setTimeout(r, 5000); })]);
     clearTimeout(late);
@@ -636,11 +638,13 @@ export class Session {
   /** Its agent is in the middle of something, or waits for an answer in the middle of it. */
   get busy(): boolean { return this.info.state === 'working' || this.pending.length > 0 || Boolean(this.run && (this.run.turn || behind(this.run))); }
 
+  /** Its agent runs, and only Claude says what it still has running beside the talk. Of the others nobody would know what ends with them. */
+  get unsure(): boolean { return Boolean(this.run?.query) && (this.info.agent ?? 'claude') !== 'claude'; }
+
   /** Since when its agent has nothing to do; null when there is none, or when stopping it would break something off. */
   get idleSince(): number | null {
     const { run } = this;
-    // only Claude says what it still has running beside the talk; of the others nobody would know what ends with them
-    if ((this.info.agent ?? 'claude') !== 'claude') return null;
+    if (this.unsure) return null;
     if (!run?.query || !this.info.agentId || run.turn || behind(run) || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing || this.underway.size || this.afterStop?.length) return null;
     return run.heard;
   }
@@ -670,6 +674,9 @@ export class Session {
 
   /** The session's own name in Cairvio, once it has a folder. */
   get topic(): string | undefined { return this.t.topics.at(-1); }
+  get topics(): string[] { return this.t.topics; }
+  /** The person goes on with it in a terminal, where nobody sees what changes. */
+  elsewhere() { this.t = { ...this.t, ran: true, home: true }; this.touch(); }
   get liveUrl(): string | undefined { return this.handedAt?.topic === this.topic ? this.handedAt?.url : undefined; }
   get appUrl(): string | undefined { return this.t.app.url; }
 
@@ -1084,6 +1091,7 @@ export class Session {
 
   /** An engine this work waited for is ready. It goes on by itself, unless something else is open here first. */
   legCame(session: string, version: string) {
+    if (this.left) return;
     this.info.legs = (this.info.legs ?? []).map((l) => (l.session === session && l.state === 'busy' ? { ...l, state: 'ready' as const, ...(version ? { version } : {}) } : l));
     this.touch();
     this.takeLegs();
@@ -2282,13 +2290,14 @@ export class Session {
     this.info.made = together(this.info.made, now);
   }
 
-  /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone. */
+  /** `known`: from before the talk was read back. It leaves out what helpers did, so what was known stays; the code of an ended try-out is gone, and the work from before it isn't. */
   private keepLoose(known?: Pick<SessionInfo, 'loose' | 'ran'>) {
+    if (this.t.home) this.info.home = true;
     const ended = Boolean(this.info.spike?.end);
-    if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false }; delete this.info.loose; delete this.info.ran; }
+    if (ended && !this.triedOut) { this.t = { ...this.t, loose: false, ran: false, ...this.t.before }; }
     this.triedOut = ended;
     for (const k of ['loose', 'ran'] as const) {
-      if (known) this.t = { ...this.t, [k]: Boolean(known[k] || (this.t[k] && !ended)) };
+      if (known) this.t = { ...this.t, [k]: Boolean(known[k] || (ended ? this.t.before : this.t)?.[k]) };
       if (this.t[k]) this.info[k] = true; else if (this.t[k] === false) delete this.info[k];
     }
   }

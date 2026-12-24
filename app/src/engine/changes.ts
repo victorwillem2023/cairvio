@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -31,6 +32,22 @@ export async function folderOf(project: string, topic: string): Promise<string |
     if (new RegExp(`^branch refs/heads/${topic}$`, 'm').test(block)) return /^worktree (.+)$/m.exec(block)?.[1]?.trim() ?? null;
   }
   return null;
+}
+
+/** The folders these sessions still have; null when git can't say, or when one stands on no branch, such as halfway a rebase. One that is not in the list was finished. */
+export async function workFolders(project: string, topics: string[]): Promise<string[] | null> {
+  if (!topics.length) return [];
+  const list = await git(project, ['worktree', 'list', '--porcelain']).catch(() => null);
+  if (list === null) return null;
+  const found: string[] = [];
+  for (const [i, block] of list.split(/\r?\n\r?\n/).entries()) {
+    const folder = /^worktree (.+)$/m.exec(block)?.[1]?.trim(), branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim();
+    // the first one is the project itself; the others are called after their session, whatever branch they stand on now
+    if (!folder || !topics.some((t) => t === branch || (i > 0 && (branch ? basename(folder) === `${basename(project)}-${t}` : folder.endsWith(`-${t}`)))) || !existsSync(folder)) continue;
+    if (!branch) return null;
+    found.push(folder);
+  }
+  return found;
 }
 
 /** Every folder of a project, by its branch. */

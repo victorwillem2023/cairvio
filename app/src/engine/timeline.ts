@@ -8,6 +8,7 @@ import { openLine, servedAt } from './live';
 import { isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
+import { isSpike } from './spike';
 import { onlyLooks, onlySaves, readCommand, stepFor, type Command } from './steps';
 import { tidiedIn } from './verdict';
 
@@ -34,6 +35,10 @@ export interface Timeline {
   loose?: boolean;
   /** A command that can have changed files ran since its last commit. */
   ran?: boolean;
+  /** It can have changed files in the project itself, outside the folders of its sessions. Commits don't take that away: git says whether they held all of it. */
+  home?: boolean;
+  /** Loose and ran from before a try-out began: its code goes away, and the work from before it doesn't. */
+  before?: { loose: boolean; ran: boolean };
   reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
   fails: Record<string, { what: string; times: number }>;
@@ -56,6 +61,15 @@ export type Line = Pick<Extract<SDKMessage, { type: 'user' | 'assistant' }>, 'ty
 const MAX_OUTPUT = 4000;
 /** Tools that become a question above the chat instead of a step. */
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+const SHELLS = new Set(['Bash', 'PowerShell', 'Monitor']);
+/** Tools that surely change no file. Any other one can, such as one of a plugin. */
+const READS = new Set(['Read', 'LS', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Skill', 'ToolSearch', 'TodoRead', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'question', 'todowrite', 'todoread']);
+/** Helpers that can only read. What another one did is not in a saved talk. */
+const READERS = new Set(['Explore', 'Plan']);
+const canChange = (tool: string, input: Record<string, unknown>) => {
+  if (SHELLS.has(tool)) return typeof input.command !== 'string' || !onlyLooks(input.command);
+  return !READS.has(tool) && !EDITS.has(tool) && !((tool === 'Agent' || tool === 'Task') && READERS.has(String(input.subagent_type)));
+};
 const QUESTIONS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 const blocksOf = (message: unknown): Block[] => {
@@ -226,7 +240,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** When it began. */ at: number }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
@@ -266,10 +280,11 @@ export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fail
 function finished(t: Timeline, call: Call, content: unknown, failed: boolean): Timeline {
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
-  if (call.ran && !onlyLooks(call.ran)) t = { ...t, ran: true };
+  const was = { loose: Boolean(t.loose), ran: Boolean(t.ran) };
+  if (call.acts) t = { ...t, ran: true, ...(t.topics.length || onlySaves(call.ran) ? {} : { home: true }) };
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, loose: true, fresh: false, reviewed: false };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, loose: true, fresh: false, reviewed: false, ...(t.topics.some((topic) => call.path.replaceAll('\\', '/').includes(`-${topic}/`)) ? {} : { home: true }) };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
@@ -284,12 +299,12 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
   if (round) t = { ...withRound(t, round), reviewed: true };
-  if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };
+  if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic], ...(isSpike(command.topic) ? { before: was } : {}) };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = failed ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
   const stage = proved(command, output, failed);
-  if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran) };
+  if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;
 }
 
@@ -301,7 +316,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), at: Date.now() });
+        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), acts: canChange(String(b.name), input), at: Date.now() });
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1, doing: doingNow(stepFor('', String(b.name), input)) }));
         else if (!QUESTIONS.has(String(b.name)) && !isLook(String(input.file_path ?? ''))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }

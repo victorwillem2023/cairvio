@@ -19,8 +19,12 @@ export function finished(s: SessionInfo): boolean {
 /** Whether closing it breaks something off, so the person is asked first. `busy`: its agent is in the middle of something, or runs something. */
 export const asksFirst = (s: SessionInfo, busy: boolean) => busy || s.state === 'working' || Boolean(s.alarm || s.wakeAt);
 
-/** Whether git has to say if everything is committed. Not for each session: the project itself can hold changes of someone else, and then none would ever leave. */
-export const asksGit = (s: SessionInfo, ownFolder: boolean, topic: boolean) => Boolean(s.ran) || (!onlyTried(s) && (ownFolder || (!topic && s.stages.includes('commit'))));
+/**
+ * The folders where git has to say that everything is committed. `own`: those its work still has, `topic`: it had one of its own. The
+ * project itself only when something can be left there: it can hold changes of someone else, and then no talk would ever leave.
+ */
+export const mustBeClean = (s: SessionInfo, own: string[], topic: boolean) => [...new Set([...own,
+  ...(s.ran || s.home || (!topic && !onlyTried(s) && (s.stages.includes('commit') || s.stages.includes('push'))) ? [s.project] : [])])];
 
 /** Everything in this folder is committed. One that can't be read may hold work. */
 export const allCommitted = (folder: string) => git(folder, ['status', '--porcelain']).then((s) => !s.trim(), () => false);

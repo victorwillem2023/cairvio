@@ -324,8 +324,9 @@ export class Session {
     if (info.state === 'working') { this.trouble = { kind: 'stopped' }; info.state = 'needs-you'; }
     // It goes on as words the program sends: a yes in it has to be given again.
     if (info.unheard) { this.trouble = info.unheard.why; this.unheard = { text: info.unheard.text, person: false }; }
-    // it can have closed with the question of a helper over that
-    if (info.wakeAt) { info.state = 'waiting'; this.sleepUntil(info.wakeAt); }
+    if (info.wakeAt && info.state === 'waiting') this.sleepUntil(info.wakeAt);
+    // it was stopped, or closed halfway in something else: then only the person has it go on
+    else if (info.wakeAt) { delete info.wakeAt; this.trouble ??= { kind: 'stopped' }; info.state = 'needs-you'; }
   }
 
   get question(): Question | null {
@@ -1620,7 +1621,6 @@ export class Session {
     // it goes on by itself: something it had running is done, or it had the person's words after all
     if ((m.type === 'assistant' || m.type === 'stream_event') && !m.parent_tool_use_id && !('error' in m && m.error) && (this.info.state === 'quiet' || this.info.state === 'needs-you') && !(this.pending.length && this.under === 'working')) {
       this.becomes('working');
-      this.awake();
       this.closing = null;
       this.trouble = null;
       this.touch();
@@ -1831,7 +1831,7 @@ export class Session {
     this.closing = askFrom(this.lastSaid, this.nextId());
     this.restored = back && this.closing ? { id: this.closing.id, key: standing.key } : null;
     // a helper that ends doesn't change that it goes on later
-    this.becomes(this.info.wakeAt ? 'waiting' : this.closing ? 'needs-you' : 'quiet');
+    if (this.info.wakeAt) this.later(this.info.wakeAt); else this.becomes(this.closing ? 'needs-you' : 'quiet');
     this.handed = true;
     this.takeWanted();
     this.takeBrief();
@@ -1852,9 +1852,10 @@ export class Session {
     this.behind.clear();
     if (this.afterStop?.length) { this.untold = this.afterStop.map((w) => w.text).join('\n\n'); this.afterStop = null; }
     this.more = false;
+    // the person let it go on at a time: what ends before that changes nothing about it
+    if (this.info.wakeAt) { this.t = cut(this.t); this.later((trouble.kind === 'limit' && trouble.resetsAt) || this.info.wakeAt); return; }
     this.t = add(cut(this.t), { id: `t${this.nextId()}`, kind: 'trouble', trouble, by: this.info.agent ?? 'claude' });
     this.trouble = trouble;
-    this.awake();
     if (this.info.unheard) this.info.unheard = { ...this.info.unheard, why: trouble };
     this.becomes('needs-you');
   }
@@ -1936,10 +1937,9 @@ export class Session {
       this.again();
     } else if (key === 'go-on') this.again();
     if (key === 'later' && this.trouble?.kind === 'limit' && this.trouble.resetsAt) {
-      this.info.wakeAt = this.trouble.resetsAt;
-      this.becomes('waiting');
+      const { resetsAt } = this.trouble;
       this.trouble = null;
-      this.sleepUntil(this.info.wakeAt);
+      this.later(resetsAt);
       this.touch();
     }
     if (key === 'sign-in' && await this.tools.signIn()) {
@@ -1952,6 +1952,12 @@ export class Session {
     }
   }
 
+  /** It goes on by itself then. Only the person ends that: with a message, or with Stop. */
+  private later(at: number) {
+    this.info.wakeAt = at;
+    this.becomes('waiting');
+    this.sleepUntil(at);
+  }
   private sleepUntil(at: number) {
     if (this.timer) clearTimeout(this.timer);
     const left = at - this.now();

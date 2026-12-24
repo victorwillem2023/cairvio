@@ -266,6 +266,53 @@ describe('asking in the middle of the work', () => {
     await expect.poll(() => sent.length + Number(s.info.wakeAt === undefined)).toBeGreaterThan(1);
     over(''); s.close();
   });
+  it('keeps the time it said when something else ends first, and only the person ends it', async () => {
+    type M = Parameters<Session['take']>[0];
+    const says = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'The helper is done.' }] } } as unknown as M;
+    const waits = async (card: boolean) => {
+      const t = await talk();
+      t.over('The map is there.');
+      await expect.poll(() => t.s.info.state).toBe('quiet');
+      t.s['later'](Date.now() + 60_000);
+      if (card) { void t.ask({ why: 'I miss it.', use: 'recipe-check' }); await expect.poll(() => t.s.view().question?.kind).toBe('tool'); }
+      return t.s;
+    };
+    for (const card of [false, true]) {
+      // a turn that works, one that runs into the limit again, and the program that ends
+      const fine = await waits(card);
+      fine['take'](says); fine['ended']({ type: 'result', subtype: 'success', is_error: false } as Parameters<Session['ended']>[0]);
+      const full = await waits(card), at = Date.now() + 120_000;
+      full['take'](says); full['failure'] = { kind: 'limit', resetsAt: at };
+      full['ended']({ type: 'result', subtype: 'success', is_error: true } as Parameters<Session['ended']>[0]);
+      expect(full.info.wakeAt).toBe(at);
+      const gone = await waits(card);
+      gone['halt']({ kind: 'stopped' });
+      for (const s of [fine, full, gone]) {
+        expect([s['under'], s.info.wakeAt! > Date.now(), s['trouble']]).toEqual(['waiting', true, null]);
+        await s.stop();
+        expect([s.info.wakeAt, s['trouble']?.kind]).toEqual([undefined, 'stopped']);
+        s.close();
+      }
+    }
+  });
+  it('goes on when its time passed in the middle of a question that went away with the turn', async () => {
+    const { s, options, sent, over } = await talk();
+    over('The map is there.');
+    await expect.poll(() => s.info.state).toBe('quiet');
+    s['later'](Date.now());
+    s['becomes']('working');
+    void options.canUseTool!('Bash', { command: 'ls' }, { signal: new AbortController().signal, toolUseID: 't1' } as Parameters<NonNullable<Options['canUseTool']>>[2]);
+    await expect.poll(() => s.view().question?.kind).toBe('allow');
+    await s['wakeUp']();
+    s['ended']({ type: 'result', subtype: 'success', is_error: false } as Parameters<Session['ended']>[0]);
+    await expect.poll(() => sent[1], { timeout: 5000 }).toBe(GO_ON);
+    s.close();
+  });
+  it('leaves an old time alone in a session that was stopped before Cairvio closed', () => {
+    const s = new Session({ id: 's', project: '/p', title: 'T', state: 'needs-you', wakeAt: 1, stages: [], updated: 0 }, { history: async () => [], signIn: async () => true, changed: () => {} } as unknown as Tools);
+    expect([s.info.wakeAt, s.info.state, s['timer'], s.view().question?.kind]).toEqual([undefined, 'needs-you', null, 'trouble']);
+    s.close();
+  });
   it('says why it stopped now, when it went on by itself and stopped again', async () => {
     const { s, over } = await talk();
     over('', true);

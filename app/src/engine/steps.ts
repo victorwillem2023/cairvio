@@ -102,7 +102,7 @@ const joined = (base: string, to: string) => {
 };
 const from = (bases: string[], to: string) => (ABSOLUTE.test(to) ? [to] : [...new Set(['.', ...bases].map((b) => (b === '.' || b === UNSURE ? to : joined(b, to))))].sort((a, b) => a.length - b.length).slice(0, MOST));
 /** What is only written to a file is no command. A shell that is fed does run it. */
-const withoutText = (command: string) => command.replace(/^([^\n]*)<<-?[ \t]*(["']?)(\w+)\2([^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\n|$)/gm, (all, before: string, _q, _end, after: string) => (/(?:^|[\s;&|(/])(?:ba|z|da)?sh\b/.test(before) ? all : `${before}${after}`));
+export const withoutText = (command: string) => command.replace(/^([^\n]*)<<-?[ \t]*(["']?)(\w+)\2([^\n]*)\n[\s\S]*?\n[ \t]*\3(?=\n|$)/gm, (all, before: string, _q, _end, after: string) => (/(?:^|[\s;&|(/])(?:ba|z|da)?sh\b/.test(before) ? all : `${before}${after}`));
 /** Fills in the names whose value stands in the command itself. */
 function filled(command: string) {
   let words = home(withoutText(command)).replace(/"?(?:\$\(|`)git rev-parse --show-toplevel(?:\)|`)"?/g, '.').replace(/(\bmkdir[ \t][^\n;&|]*?)([^\s;&|]+)([ \t]*&&[ \t]*cd[ \t]+)"?\$_"?/g, '$1$2$3$2');

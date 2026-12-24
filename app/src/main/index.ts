@@ -114,6 +114,7 @@ import { barCard } from '../engine/barcards';
 import { planner } from '../engine/atop';
 import { stepAside } from './aside';
 import { handleAtop } from './atop';
+import { handlePrograms } from './programs';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
 import { getNeed, nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
@@ -344,6 +345,7 @@ const tools: Tools = {
   asks: () => store.asks,
   held: (file) => atop.held(file),
   tookBack: (id) => atop.tookBack(id),
+  heard: (id, m) => programs.heard(id, m),
   listed: () => demo || hasOwnList(rolesFile),
   who: (project) => (demo ? Promise.resolve(practiceAnswers.who) : who(project, program)),
   historyOf: (agent) => toolsFor(agent).history,
@@ -412,7 +414,7 @@ const tools: Tools = {
   worked: (info, from) => { beside.worked(info, from); atop.worked(); },
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { programs.works(s.info.id, s.info.state === 'working'); tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); follows?.after(); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -1439,6 +1441,7 @@ async function shutIt(id: string, pressed: boolean) {
   if (testing?.hidden && testing.id === id) { testing.stop.abort('This session was closed.'); await testing.ended; }
   seen.letGo(id);
   using.letGo(id);
+  programs.letGo(id);
   notices.get(id)?.close();
   notices.delete(id);
   // One that left by itself can still be open in the person's own browser, so that app waits for its hours. After a press its page closes a moment later, but its line to the app can stay for some seconds, and on Windows in the list for two minutes, where it counts as someone using the app
@@ -1782,6 +1785,7 @@ function finishing(s: Session) {
   dropCopy(id);
   seen.letGo(id);
   using.letGo(id);
+  programs.letGo(id);
 }
 const emptying = new Set<string>();
 /** The work of a talk beside the app is finished: its app stops at once, and the agent lets go of the folder once it is done. */
@@ -2031,6 +2035,10 @@ const game = handleGame(handle, {
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
   busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
+const programs = handlePrograms(handle, {
+  keeps: join(app.getPath('userData'), 'programs'), aside: (where) => stepAside(win, where), tell: (now) => win?.webContents.send('program', now),
+  folders: async (id) => { const s = sessionOf(id); return [...new Set([await folderOfApp(s).catch(() => s.cwd), s.cwd, s.info.project])]; },
+});
 const atop = handleAtop(handle, {
   from: join(dirname(dirname(program)), 'templates', 'bars', 'godot'), keeps: join(app.getPath('userData'), 'atop'),
   folder: (id) => folderOfApp(sessionOf(id)), mayChange: (id) => { if (demo) throw Error('Practice opens no real programs.'); mayChange(sessionOf(id).info.project); },
@@ -2184,7 +2192,7 @@ function createWindow() {
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
   win.on('focus', () => { win?.flashFrame(false); atop.home(); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
-  win.on('closed', () => { win = null; live = null; atop.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
+  win.on('closed', () => { win = null; live = null; atop.close(); programs.close(); using.closeAll(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
     return { action: 'deny' };

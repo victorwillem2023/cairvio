@@ -648,6 +648,11 @@ export interface AtopNow { session: string; open: boolean; ready: boolean; /** N
 export type AtopOpened = { ok: true } | { ok: false; runs: string[]; print: string };
 /** Something big they asked for in the bar. `offer`: it waits for their yes; `into`: the talk that makes it. */
 export interface BarCard { id: string; state: 'offer' | 'waits' | 'busy' | 'plan' | 'asks' | 'ready'; text: string; into?: string }
+/**
+ * What the agent does in a real program. `window`: a picture of its window; `away`: it has none on the screen now; `unseen`: it runs without one; `many`: there are
+ * more, and nothing says which; `other`: what is open there is something else. `at`: when the picture was taken; `made`: the program made it itself; `file`: what can be opened then.
+ */
+export interface ProgramNow { session: string; program: string; how: 'window' | 'away' | 'unseen' | 'many' | 'other'; at: number; picture?: string; made?: true; file?: string }
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
@@ -1688,6 +1693,13 @@ export interface Api {
   };
   /** Looks at the page behind a link while the person points at it. Null when it can't be shown. */
   peek(link: string): Promise<Peek | null>;
+  /** What the agent does in a real program. */
+  program: {
+    now(session: string): Promise<ProgramNow | null>;
+    /** Brings the program to the front, or opens what was made in it. Gives why that didn't work. */
+    open(session: string): Promise<string>;
+    onNow(cb: (n: ProgramNow | { session: string; gone: true }) => void): () => void;
+  };
   /** Changing an app while it is open. */
   /** The game of a session in the real Godot, with Cairvio's bar on top. */
   atop: {

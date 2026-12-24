@@ -1209,6 +1209,7 @@ export class Session {
     }
     if (this.away !== unreached(m)) { this.away = !this.away; this.touch(); }
     if (m.type !== 'tool_progress' && !this.away) this.moved = this.now();
+    this.tools.heard?.(this.info.id, m);
     const tokens = heldBy(m);
     if (tokens) this.info.holds = { tokens, at: this.now() };
     if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;

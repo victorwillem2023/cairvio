@@ -279,6 +279,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   stays, and nothing is pushed. Opening the folder again brings its sessions back. A folder that goes stays where it is
   for thirty days, and then `src/engine/bin.ts` hands it to the computer's own bin with the folders of its sessions, unless
   something in it changed after you threw it away. A folder that isn't one whole git project, or that has another project in it, always stays. Nothing online is touched.
+- **What the agent does in a real program shows in the talk.** After each step in Blender, Unity, Unreal or Godot, `src/main/programs.ts` takes one still of that program's
+  window and says how old it is. It never takes the rest of the screen, keeps nothing on the disk and sends nothing away. A press brings the program to the front,
+  and Cairvio steps aside when it lies over it (`src/main/aside.ts`).
+  `src/engine/programs.ts` knows the window by its title: one of another project is never shown, and with two that can be it, it says so instead of guessing.
+  Without a window it shows the last picture the program made, and opens the saved model.
 - **Nothing lives only here.** The program keeps a list of projects and sessions. The work is in your repo, on GitHub and in
   Claude Code's own history.
 

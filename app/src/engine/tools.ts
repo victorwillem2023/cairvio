@@ -24,6 +24,8 @@ export interface Tools<S> {
   /** What the person took back in a real program since this agent last heard of that. Told once. */
   tookBack?: (session: string) => string | null;
   query: AgentQuery;
+  /** Everything the agent says and does, as it comes. */
+  heard?: (session: string, m: SDKMessage) => void;
   history: (agentId: string, project: string) => Promise<Line[]>;
   /** Opens the agent in a terminal of the person's own, in the project. */
   terminal?: (info: SessionInfo) => void;

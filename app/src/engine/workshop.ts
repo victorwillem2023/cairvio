@@ -202,6 +202,12 @@ export class Workshop {
 
   /** It ended, though nobody stopped it. */
   isOver(id: string): boolean { return this.all.get(id)?.over === true; }
+  /** It is being started, so soon it answers. */
+  comes(id: string): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over && !r.url); }
+  /** What watches it still runs, and the app itself is gone: it only comes back when it is started again. */
+  async fell(id: string): Promise<boolean> { const r = this.all.get(id); return Boolean(r?.child && !r.over && r.url && !(await held(r.url))); }
+  /** Starts it for the person, also when only what watches it is left. */
+  async revive(id: string, folder: string, way: Way) { if (await this.fell(id)) await this.again(id, folder, way); return this.start(id, folder, way); }
   /** It runs since before then, and it is ours to stop. */
   olderThan(id: string, then: number): boolean { const r = this.all.get(id); return Boolean(r?.child && !r.over && r.since < then); }
 

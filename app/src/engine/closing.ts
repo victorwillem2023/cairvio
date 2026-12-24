@@ -34,6 +34,14 @@ export class Closer {
   gone(by: ReturnType<typeof closedBy>, working: boolean) { return by && by.step !== this.spent && (by.over || working) ? by.how : null; }
 }
 
+/** How the app stands that doesn't answer. `down`: for so long; `meant`: it was closed on purpose; `watched`: what watches it still runs; `starting`: the window is starting the copy of this talk. */
+interface Down { down: number; meant: boolean; watched: boolean; committed: boolean; working: boolean; starting: boolean }
+/**
+ * Whether it can still come back without a press. An agent at work starts it again, also when it waits for an answer on the way, and the window
+ * starts the copy of one talk. What watches an app can be building it anew, and that takes longer.
+ */
+export const comesBack = ({ down, meant, watched, committed, working, starting }: Down): boolean => (meant ? down < 1200 : down < (watched ? 20_000 : 8000) || (!committed && (working || starting)));
+
 /** How the finished app starts, in the project's own folder: as while it is made, or with its plain start. A program with a window of its own is not for here. */
 export function mainWay(project: string): Way | null {
   const read = (file: string) => { try { return JSON.parse(readFileSync(join(project, file), 'utf8')) as { scripts?: { start?: unknown }; session?: { mainPort?: unknown } }; } catch { return null; } };

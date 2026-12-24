@@ -99,7 +99,7 @@ import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
-import { closedBy, Closer, mainWay, startHint } from '../engine/closing';
+import { closedBy, Closer, comesBack, mainWay, startHint } from '../engine/closing';
 import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
@@ -1790,10 +1790,9 @@ async function untilGone(id: string) {
     const how = closer.gone(by, s.info.state === 'working');
     // finishing work ends the app of its own folder, never the one of the project
     const meant = (how === 'stopped' && s.info.state !== 'working') || (openedIn !== s.info.project && (how === 'ended' || !existsSync(openedIn)));
-    // one that stopped by itself can be starting again: a copy for one talk is started by the window, and others by an agent at work
-    if (Date.now() - since < (meant ? 1200 : 8000) || (!meant && (!s.info.stages.includes('commit') && (s.info.beside || s.info.state === 'working')))) continue;
-    // what the person does there comes first
-    if (live!.marked || live!.typing || game.going() || await writesBeside() || !still()) continue;
+    if (comesBack({ down: Date.now() - since, meant, watched: shop.url(id) !== null, committed: s.info.stages.includes('commit'), working: s.busy, starting: Boolean(s.info.beside) && (waking.has(id) || shop.comes(id)) })) continue;
+    // what the person does there comes first, and it can have come up while the answer was on its way
+    if (live!.marked || live!.typing || game.going() || await writesBeside() || await listens(url) || !still()) continue;
     live!.close();
     win?.webContents.send('app-gone', { session: id, meant });
   }
@@ -1890,7 +1889,7 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const nth = ++asks;
   const { project } = s.info, folder = await folderOfApp(s), own = folder !== project;
   const way = own && s.info.beside ? wayOf(folder) : null;
-  const started = way ? await shop.start(id, folder, way) : own && topic ? await serve(project, topic, program) : null;
+  const started = way ? await shop.revive(id, folder, way) : own && topic ? await serve(project, topic, program) : null;
   // finishing took the folder away meanwhile, so the work is in the project itself
   if (started && !('url' in started) && own && !existsSync(folder)) return openApp(id, nth, pageAt(at), undefined, true);
   return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };

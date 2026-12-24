@@ -1,11 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { answers } from '../src/engine/live';
 import { freePort } from '../src/engine/ports';
-import { closedBy, Closer, mainWay, startHint } from '../src/engine/closing';
+import { closedBy, Closer, comesBack, mainWay, startHint } from '../src/engine/closing';
 import { doesToApp } from '../src/engine/steps';
 import { standsStill, Workshop } from '../src/engine/workshop';
 import type { Item } from '../src/shared/types';
@@ -71,3 +71,25 @@ it('doesn’t blame a step that closed something else for a crash later', () => 
   two.up(by('a'), 0, true);
   expect(two.gone(by('a'), false)).toBeNull();
 });
+
+it('says that the app is gone when nobody is bringing it back, also beside a talk that isn’t committed', () => {
+  const is = (more: Partial<Parameters<typeof comesBack>[0]>) => comesBack({ down: 9000, meant: false, watched: false, committed: false, working: false, starting: false, ...more });
+  expect([is({}), is({ down: 7000 }), is({ working: true }), is({ starting: true }), is({ working: true, committed: true })]).toEqual([false, true, true, true, false]);
+  expect([is({ watched: true }), is({ watched: true, down: 21_000 }), is({ meant: true, down: 1000 }), is({ meant: true, working: true })]).toEqual([true, false, true, false]);
+});
+
+it('starts an app again that is gone while what watches it still runs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cairvio-fell-')), way = { command: 'node watcher.js' }, shop = new Workshop(() => process.env, 15_000);
+  onTestFinished(() => { shop.stop('a'); });
+  writeFileSync(join(dir, 'app.js'), "require('http').createServer((_q, a) => a.end('here')).listen(Number(process.env.PORT), '127.0.0.1'); require('fs').writeFileSync('pid', String(process.pid));");
+  writeFileSync(join(dir, 'watcher.js'), "require('child_process').spawn(process.execPath, ['app.js'], { stdio: 'inherit' }); setInterval(() => {}, 1000);");
+  const starting = shop.start('a', dir, way);
+  await vi.waitFor(() => expect(shop.comes('a')).toBe(true));
+  const got = await starting as { url: string };
+  expect([shop.comes('a'), await shop.fell('a')]).toEqual([false, false]);
+  process.kill(Number(readFileSync(join(dir, 'pid'), 'utf8')));
+  await vi.waitFor(async () => expect(await shop.fell('a')).toBe(true), 5000);
+  expect(await shop.revive('a', dir, way)).toEqual(got);
+  expect(await answers(got.url)).toBe(true);
+  expect(await shop.fell('a')).toBe(false);
+}, 40_000);

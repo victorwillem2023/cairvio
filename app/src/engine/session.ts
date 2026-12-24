@@ -206,7 +206,7 @@ const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|ENETUNREA
 /** "02:00", with the day in front when it is not within the next day. */
 export function clock(at: number, now: number): string {
   const time = { hour: '2-digit', minute: '2-digit' } as const;
-  return new Date(at).toLocaleString([], at - now > 20 * 3600_000 ? { weekday: 'long', ...time } : time);
+  return new Date(at).toLocaleString('en-GB', at - now > 20 * 3600_000 ? { weekday: 'long', ...time } : time);
 }
 
 /** How often the agent gets a picture of its work before the person speaks again. After that it only stands on the timeline. */

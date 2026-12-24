@@ -14,7 +14,7 @@ import type { BigChoice, Chosen, Start, Weighed } from '../shared/types';
 const text = { type: 'string' } as const;
 const list = (properties: Record<string, unknown>) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties } });
 const properties = {
-  big: list({ about: text, ask: text, why: text, ways: list({ label: text, means: text, parts: { type: 'array', items: text } }), because: text, again: text, undo: text }),
+  big: list({ about: text, ask: text, why: text, ways: list({ label: text, means: text, parts: { type: 'array', items: text }, again: text }), because: text, undo: text }),
   small: list({ about: text, chose: text }),
   gone: { type: 'array', items: { type: 'integer' } },
 };
@@ -37,10 +37,9 @@ Not big: names, folders, colours, tools, anything that can be changed in a day, 
 - "big": the big choices, the one with the most consequences first.
   - "about": what it is about, at most six words, like "Where the 3D model is kept".
   - "ask": the question, at most twelve words. "why": in one sentence, why it is hard to change later.
-  - "ways": two or three real ways, your advice first. "label": at most six words. "means": what the owner gets and what it costs them, in at most twenty-five words. "parts": a small drawing as two or three names in a row, from where something starts to where it ends, each at most fourteen letters, like "Your phone", "Our storage", "Everyone".
+  - "ways": two or three real ways, your advice first. "label": at most six words. "means": what the owner gets and what it costs them, in at most twenty-five words. "parts": a small drawing as two or three names in a row, from where something starts to where it ends, each at most fourteen letters, like "Your phone", "Our storage", "Everyone". "again": the sign, later, that this one way no longer fits when the owner chose it, in one sentence that somebody can check, like "More than one person works on the same model".
   - "because": why you advise the first one for this app, in one sentence.
-  - "again": the sign, later, that this choice no longer fits, in one sentence that somebody can check, like "More than one person works on the same model".
-  - "undo": what changing it later takes, in one short sentence.
+  - "undo": what changing it later takes, whichever way they chose, in one short sentence.
 - "small": at most four choices about how it is built that you make yourself, because they are easy to change. "about": at most four words. "chose": what you chose and why, in one short sentence.
 - "gone": the numbers of the settled choices that no longer fit what the app is now. Usually empty. Ask each of those again in "big", with the same "about".`;
 
@@ -51,10 +50,10 @@ const rows = (v: unknown) => (Array.isArray(v) ? v.filter((r): r is Record<strin
 export function toFound(out: Record<string, unknown>): { big: BigChoice[]; small: Weighed['small']; gone: number[] } {
   const big = rows(out.big).flatMap((r): BigChoice[] => {
     const seen = new Set<string>();
-    const ways = rows(r.ways).map((w) => ({ label: words(w.label, 70), means: words(w.means, 260), parts: (Array.isArray(w.parts) ? w.parts : []).map((p) => words(p, 22)).filter(Boolean).slice(0, 3) }))
+    const ways = rows(r.ways).map((w) => ({ label: words(w.label, 70), means: words(w.means, 260), parts: (Array.isArray(w.parts) ? w.parts : []).map((p) => words(p, 22)).filter(Boolean).slice(0, 3), again: words(w.again, 200) }))
       .filter((w) => w.label && w.label !== UNSURE && !seen.has(w.label.toLowerCase()) && seen.add(w.label.toLowerCase())).slice(0, 3);
     const about = words(r.about, 70).replace(/^#+\s*/, ''), ask = words(r.ask, 140);
-    return about && ask && ways.length > 1 ? [{ id: randomUUID(), about, ask, why: words(r.why, 260), ways, because: words(r.because, 260), again: words(r.again, 200), undo: words(r.undo, 200) }] : [];
+    return about && ask && ways.length > 1 ? [{ id: randomUUID(), about, ask, why: words(r.why, 260), ways, because: words(r.because, 260), undo: words(r.undo, 200) }] : [];
   }).slice(0, MOST);
   const small = rows(out.small).map((r) => ({ about: words(r.about, 50), chose: words(r.chose, 200) })).filter((x) => x.about && x.chose).slice(0, 4);
   return { big, small, gone: (Array.isArray(out.gone) ? out.gone : []).filter((n): n is number => Number.isInteger(n)) };
@@ -69,7 +68,7 @@ export function choicesPart(s: Start, date: string): string {
   const chosen = given.map((b) => {
     const chose = choseOf(b), way = b.ways.findIndex((x) => x.label === chose);
     return choiceText({
-      about: b.about, chose, why: way === 0 && b.because ? b.because : way >= 0 ? b.ways[way]!.means : '', instead: b.ways.filter((x) => x.label !== chose).map((x) => x.label), again: b.again, undo: b.undo,
+      about: b.about, chose, why: way === 0 && b.because ? b.because : way >= 0 ? b.ways[way]!.means : '', instead: b.ways.filter((x) => x.label !== chose).map((x) => x.label), again: b.ways[way]?.again ?? '', undo: b.undo,
       by: `${b.picked === UNSURE ? 'Cairvio, because the owner wasn’t sure' : 'the owner'}, ${date}`,
     });
   });

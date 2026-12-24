@@ -154,7 +154,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
           {view.live && <li className="say"><Markdown text={agentSaid(view.live)} /></li>}
           {(busy ? !view.live : view.doing) && <Now doing={view.doing} looks={view.looks === true} onStop={busy ? () => void cairvio.stop(view.id) : undefined} />}
-          {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Keep this program open.{!busy && <button className="link" onClick={() => void cairvio.stop(view.id)}>Stop</button>}</li>}
+          {view.wakeAt && <li className="soft thinking"><Icon name="clock" />Goes on by itself at {new Date(view.wakeAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}. Keep this program open.{!busy && <button className="link" onClick={() => void cairvio.stop(view.id)}>Stop</button>}</li>}
         </ol>
         <div ref={end} />
       </div>

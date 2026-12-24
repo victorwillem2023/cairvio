@@ -11,14 +11,15 @@ import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { Starts, type Thinker } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
 import { choicesChanged, choseOf, isWeighing, nextBig } from '../src/shared/choices';
+import { UNSURE } from '../src/shared/starting';
 import type { BigChoice, Start } from '../src/shared/types';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-choices-'));
 beforeAll(() => { for (const [k, v] of [['GIT_AUTHOR_NAME', 'T'], ['GIT_AUTHOR_EMAIL', 't@example.invalid'], ['GIT_COMMITTER_NAME', 'T'], ['GIT_COMMITTER_EMAIL', 't@example.invalid']] as const) process.env[k] = v; });
 
 const ANSWERS = { who: 'house', where: 'phone', offline: 'no', first: 'Pick meals' } as const;
-const way = (label: string) => ({ label, means: `${label} means this`, parts: ['You', 'There'] });
-const raw = (about: string, ...labels: string[]) => ({ about, ask: `${about}?`, why: 'hard', ways: labels.map(way), because: 'It fits', again: 'More people', undo: 'Moving all of it' });
+const way = (label: string) => ({ label, means: `${label} means this`, parts: ['You', 'There'], again: `${label} is too small` });
+const raw = (about: string, ...labels: string[]) => ({ about, ask: `${about}?`, why: 'hard', ways: labels.map(way), because: 'It fits', undo: 'Moving all of it' });
 
 function begun(weigh: Thinker['weigh']) {
   const dir = temp(), file = join(dir, 'starts.json');
@@ -45,11 +46,20 @@ test('a big choice is asked after the questions, and stands on the page with why
   await all.make(id, 'Dinners', dir);
   const made = all.get(id).path!;
   const { big, small } = chosenIn(made);
-  expect(big).toMatchObject([{ about: 'Where the model is kept', chose: 'On a server', why: 'On a server means this', instead: ['In one file'], again: 'More people', undo: 'Moving all of it' }]);
+  expect(big).toMatchObject([{ about: 'Where the model is kept', chose: 'On a server', why: 'On a server means this', instead: ['In one file'], again: 'On a server is too small', undo: 'Moving all of it' }]);
   expect(big[0]!.by).toMatch(/^the owner, \d{4}-\d\d-\d\d$/);
   expect(small).toEqual([{ about: 'Old weeks', chose: 'They stay' }]);
   expect(() => all.choose(id, b.id, null)).toThrow('made already');
-  expect(choicesHint(made)).toContain('**Look again when:** More people');
+  expect(choicesHint(made)).toContain('**Look again when:** On a server is too small');
+});
+
+test('the sign to look again belongs to the way that was chosen, and own words get none', () => {
+  const [b] = toFound({ big: [raw('A', 'First', 'Second')], small: [], gone: [] }).big;
+  const page = (picked: string) => choicesPart({ weighed: { big: [{ ...b!, picked }], small: [] } } as unknown as Start, '2026-01-02');
+  expect(page('Second')).toContain('**Look again when:** Second is too small');
+  expect(page('Second')).not.toContain('First is too small');
+  expect(page(UNSURE)).toContain('**Look again when:** First is too small');
+  expect(page('On paper')).not.toContain('Look again when:**');
 });
 
 test('whoever isn’t sure gets the advice, own words count too, and a change is remembered once', async () => {

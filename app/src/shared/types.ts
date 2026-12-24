@@ -437,8 +437,9 @@ export interface PlaceNow { code: { value: string; name: string; address?: strin
 /** A choice about how the app is built that is hard to undo. `ways`: the advice stands first; `parts`: a small drawing, as names in a row. `picked`: the label of a way, the person's own words, or `unsure`. */
 export interface BigChoice {
   id: string; about: string; ask: string; why: string;
-  ways: { label: string; means: string; parts: string[] }[];
-  because: string; again: string; undo: string;
+  /** `again`: the sign, later, that this way no longer fits. */
+  ways: { label: string; means: string; parts: string[]; again: string }[];
+  because: string; undo: string;
   picked?: string;
 }
 /** The choices Cairvio looked for in a new project. `small`: what it chose itself. `failed`: it couldn't look. */

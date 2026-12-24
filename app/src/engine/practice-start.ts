@@ -28,11 +28,11 @@ export function practiceThinker(pace = 1500): Thinker {
       ], big: settled.length ? [] : [{
         about: 'How a meal is kept', ask: 'Is a meal just a name, or a recipe with its ingredients?', why: 'Every week and every list is built on it, so changing it later means going through all your meals again.',
         ways: [
-          { label: 'A recipe with ingredients', means: 'The shopping list can write itself. Adding a new meal takes a minute longer.', parts: ['Recipe', 'Week', 'Shopping list'] },
-          { label: 'Only a name', means: 'You fill a week in seconds. You write the shopping list yourself.', parts: ['Name', 'Week'] },
-          { label: 'A link to a recipe site', means: 'Nothing to type over. A meal is gone when that site removes it.', parts: ['Recipe site', 'Link', 'Week'] },
+          { label: 'A recipe with ingredients', means: 'The shopping list can write itself. Adding a new meal takes a minute longer.', parts: ['Recipe', 'Week', 'Shopping list'], again: 'Most meals in the plan have no ingredients.' },
+          { label: 'Only a name', means: 'You fill a week in seconds. You write the shopping list yourself.', parts: ['Name', 'Week'], again: 'You look up the ingredients of a meal more than once a week.' },
+          { label: 'A link to a recipe site', means: 'Nothing to type over. A meal is gone when that site removes it.', parts: ['Recipe site', 'Link', 'Week'], again: 'A meal in the plan has lost its recipe.' },
         ],
-        because: 'You also want a shopping list, and that needs to know what is in a meal.', again: 'Most meals in the plan have no ingredients.', undo: 'Going through every meal you saved, one by one.',
+        because: 'You also want a shopping list, and that needs to know what is in a meal.', undo: 'Going through every meal you saved, one by one.',
       }] });
     },
     async cards() {

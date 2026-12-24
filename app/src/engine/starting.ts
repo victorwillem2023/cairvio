@@ -344,7 +344,7 @@ export class Starts {
     // one the person took back while it looked was named as chosen, so it wasn't asked anew
     const left = old.filter((b) => (b.picked !== undefined || kept.some((k) => k.id === b.id)) && !gone.some((g) => g.id === b.id)), fresh = found.big.filter((b) => !named(left, b));
     // one that isn't asked anew is asked as it was, with the way that no longer fits last and no longer advised
-    const open = gone.map((b): BigChoice => fresh.find((f) => named([b], f)) ?? { id: b.id, about: b.about, ask: b.ask, why: b.why, again: b.again, undo: b.undo, because: b.ways[0]!.label === choseOf(b) ? '' : b.because, ways: [...b.ways.filter((w) => w.label !== choseOf(b)), ...b.ways.filter((w) => w.label === choseOf(b))] });
+    const open = gone.map((b): BigChoice => fresh.find((f) => named([b], f)) ?? { id: b.id, about: b.about, ask: b.ask, why: b.why, undo: b.undo, because: b.ways[0]!.label === choseOf(b) ? '' : b.because, ways: [...b.ways.filter((w) => w.label !== choseOf(b)), ...b.ways.filter((w) => w.label === choseOf(b))] });
     const more = fresh.filter((f) => !named(open, f)).slice(0, Math.max(0, MOST - left.length - open.length));
     this.set(id, { weighed: { big: [...left, ...open, ...more], small: found.small } });
   }

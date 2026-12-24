@@ -70,7 +70,7 @@ export function ChangesCard({ session, changes, other }: { session: string; chan
 }
 
 /** "14:30", with the day in front when that isn't today. */
-const opens = (at: number) => new Date(at).toLocaleString([], { hour: '2-digit', minute: '2-digit', ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: 'long' }) });
+const opens = (at: number) => new Date(at).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit', ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: 'long' }) });
 /** Has the reviewer look for mistakes in the change. */
 export const AskOther = ({ session, other: { agent, model, full } }: { session: string; other: Reviewer }) => (
   <div className="under"><button className="button" onClick={() => void cairvio.second(session)}><Icon name="search" />Let {NAMES[agent].short} check it</button><span className="soft">{full && `Your ${NAMES[full.agent].short} plan is used up until ${opens(full.until)}. `}{full?.agent !== agent && `Fresh eyes${model ? ` with ${model}` : ''}, a few minutes of your ${NAMES[agent].short} plan.`}</span></div>

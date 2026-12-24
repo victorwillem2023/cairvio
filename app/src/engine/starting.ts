@@ -6,8 +6,8 @@ import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, pieces
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart } from './again';
-import { ideaOf, twistOf } from '../shared/scout';
-import { scoutPart, type Scout } from './scout';
+import { ideaOf } from '../shared/scout';
+import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
@@ -385,11 +385,18 @@ export class Starts {
       await Promise.race([this.thinking.get(`again ${id}`), new Promise((r) => setTimeout(r, 60_000).unref())]);
       const made = (this.all.find((x) => x.id === id)?.again?.found ?? []).map((a) => ({ name: a.name, does: a.does }));
       const found = await scout({ idea: words, goal, made }, (busy) => now((old) => ({ ...old, busy })), stop.signal);
-      // twists that were picked from an older look are gone with it; the plan then starts from the idea itself
-      const had = twistOf(this.all.find((x) => x.id === id) ?? s);
-      now(({ busy: _busy, twist: _twist, ...old }) => ({ ...old, found: { ...found, words } }));
-      if (had) this.turned(id);
-    })().catch((e: unknown) => { now(({ busy: _busy, ...old }) => ({ ...old, failed: e instanceof Error && !/abort/i.test(e.message) ? e.message : 'It took too long.' })); }).catch(() => undefined).finally(() => { if (this.scouting.get(id) === stop) this.scouting.delete(id); });
+      now(({ busy: _busy, twist, ...old }) => {
+        const x = this.get(id), had = twist === undefined ? undefined : old.found?.twists[twist];
+        // the project is made from the answer that stood there, so that one stays
+        if (old.found && (x.path || x.doing)) return { ...old, ...(had ? { twist } : {}), failed: 'The project was made in the meantime.' };
+        // a twist they took stays theirs, also when a new look doesn't name it
+        const others = had ? found.twists.filter((t) => t.idea !== had.idea) : found.twists;
+        return { ...old, found: { ...found, words, twists: had ? [...others, had] : others }, ...(had ? { twist: others.length } : {}) };
+      });
+    })().catch((e: unknown) => {
+      if (!(e instanceof Plain) && !stop.signal.aborted) console.error('Cairvio could not look at what exists already:', e instanceof Error ? e.message : e);
+      now(({ busy: _busy, ...old }) => ({ ...old, failed: e instanceof Plain ? e.message : 'Something went wrong on the way. Look whether you are online and whether Claude works in a session.' }));
+    }).catch(() => undefined).finally(() => { if (this.scouting.get(id) === stop) this.scouting.delete(id); });
   }
   scoutStop(id: string) {
     const s = this.get(id);

@@ -64,46 +64,56 @@ export function pageOf(link: string): string | null {
   return `${u.hostname.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${u.search}`;
 }
 const flat = (t: string) => t.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').toLowerCase();
-/** Words between quotation marks have to stand in what was read. */
-const isQuoted = (t: string, heard: string) => [...flat(t).matchAll(/"([^"]+)"/g)].every(([, q]) => heard.includes(q!.replace(/[.,!?…]+$/, '').trim()));
+const quotes = (t: string) => [...flat(t).matchAll(/"([^"]+)"/g)].map(([, q]) => q!.replace(/[.,!?…]+$/, '').trim());
 
-/** What really came by while it searched. */
+/** A reason that can stand on the screen as it is. */
+export class Plain extends Error {}
+
+/** What really came by while it searched. It counts only what the tools themselves report: the text the agent gets back repeats its own words. */
 export class Seen {
   readonly trail: Trail = { searches: 0, pages: 0 };
-  private readonly asked = new Map<string, { page?: string }>();
+  private readonly asked = new Map<string, string>();
   private readonly named = new Set<string>();
   private readonly opened = new Set<string>();
   private text = '';
+  /** Its own searches and questions. Words out of these prove nothing. */
+  private own = '';
   /** Says whether there is something new to count. */
   take(m: SDKMessage): boolean {
     if (m.type !== 'assistant' && m.type !== 'user') return false;
     const { content } = m.message;
     if (!Array.isArray(content)) return false;
-    let more = false;
-    for (const b of content) {
-      if (b.type === 'tool_use' && (b.name === 'WebSearch' || b.name === 'WebFetch')) this.asked.set(b.id, b.name === 'WebFetch' ? { page: String((b.input as { url?: unknown }).url ?? '') } : {});
-      if (b.type !== 'tool_result') continue;
-      const of = this.asked.get(b.tool_use_id);
-      if (!of || b.is_error) continue;
-      const said = typeof b.content === 'string' ? b.content : (b.content ?? []).map((c) => (c.type === 'text' ? c.text : '')).join('\n');
-      if (of.page !== undefined) {
-        // an address that sends you on, or isn't there, shows nothing about the product
-        const code = (m as { tool_use_result?: { code?: unknown } }).tool_use_result?.code;
-        if (typeof code === 'number' ? code < 200 || code > 299 : /^\s*(?:redirect|the url redirect)/i.test(said)) continue;
-        const page = pageOf(of.page);
-        if (page) { this.opened.add(page); this.named.add(page); }
-        this.trail.pages++;
-      } else {
-        for (const [link] of said.matchAll(/https:\/\/[^\s"'<>\\)\]]+/g)) { const page = pageOf(link); if (page) this.named.add(page); }
-        this.trail.searches++;
-      }
-      this.text += ` ${flat(said)}`;
-      more = true;
+    for (const b of content) if (b.type === 'tool_use' && (b.name === 'WebSearch' || b.name === 'WebFetch')) {
+      this.asked.set(b.id, b.name);
+      this.own += ` ${Object.values(raw(b.input)).map((v) => (typeof v === 'string' ? flat(v) : '')).join(' ')}`;
     }
-    return more;
+    const back = content.filter((b) => b.type === 'tool_result');
+    // one report stands beside one answer; with more it isn't clear whose it is
+    if (m.type !== 'user' || back.length !== 1 || back[0]!.is_error) return false;
+    const name = this.asked.get(back[0]!.tool_use_id), r = raw(m.tool_use_result);
+    if (name === 'WebFetch') {
+      // an address that sends you on, or isn't there, shows nothing about the product
+      const page = typeof r.url === 'string' ? pageOf(r.url) : null;
+      if (!page || typeof r.code !== 'number' || r.code < 200 || r.code > 299) return false;
+      this.opened.add(page);
+      this.named.add(page);
+      if (typeof r.result === 'string') this.text += ` ${flat(r.result)}`;
+      this.trail.pages++;
+      return true;
+    }
+    if (name !== 'WebSearch' || !Array.isArray(r.results)) return false;
+    // what stands loose between the hits is written by a model, so only the hits count
+    for (const hit of raws(r.results).flatMap((x) => raws(x.content))) {
+      const page = typeof hit.url === 'string' ? pageOf(hit.url) : null;
+      if (page) this.named.add(page);
+      if (typeof hit.title === 'string') this.text += ` ${flat(hit.title)}`;
+    }
+    this.trail.searches++;
+    return true;
   }
   saw(link: string): 'opened' | 'named' | null { const p = pageOf(link); return !p ? null : this.opened.has(p) ? 'opened' : this.named.has(p) ? 'named' : null; }
-  says(t: string) { return isQuoted(t, this.text); }
+  /** Words between quotation marks have to stand in what was read, and not in what it asked. */
+  says(t: string) { return quotes(t).every((q) => this.text.includes(q) && !this.own.includes(q)); }
 }
 
 type Raw = Record<string, unknown>;
@@ -131,7 +141,7 @@ export function toAdvice(out: unknown, rivals: Rival[], made: Asked['made']): Pi
   const r = raw(out), t = raw(r.test);
   const of = (g: Goal): Worth => { const v = raw(r[g]); return { say: oneOf(SAYS, v.say, 'maybe'), head: line(v.head, 80), why: line(v.why, 480) }; };
   const verdicts = { fun: of('fun'), known: of('known'), earn: of('earn') };
-  if (Object.values(verdicts).some((v) => !v.head || !v.why)) throw Error('The advice came back empty.');
+  if (Object.values(verdicts).some((v) => !v.head || !v.why)) throw new Plain('The advice came back empty.');
   return {
     verdicts, dropped: line(r.dropped, 320), test: { do: line(t.do, 300), works: line(t.works, 240), stop: line(t.stop, 240) },
     twists: raws(r.twists).flatMap((x): Twist[] => {
@@ -144,10 +154,10 @@ export function toAdvice(out: unknown, rivals: Rival[], made: Asked['made']): Pi
 
 export const scout = (query: OneShot, cwd: string, env?: Record<string, string | undefined>): Scout => async (asked, on, signal) => {
   const from = Date.now(), seen = new Seen();
-  let cost = 0;
+  let cost = 0, slow = false;
   const abortController = new AbortController(), stop = () => abortController.abort();
   if (signal.aborted) stop(); else signal.addEventListener('abort', stop);
-  const late = setTimeout(stop, MINUTES * 60_000);
+  const late = setTimeout(() => { slow = true; stop(); }, MINUTES * 60_000);
   const ask = async (prompt: string, schema: Record<string, unknown>, more: Options, hear?: (m: SDKMessage) => void): Promise<unknown> => {
     for await (const m of query({ prompt, options: { cwd, abortController, model: 'sonnet', permissionMode: 'dontAsk', settingSources: [], strictMcpConfig: true, persistSession: false, outputFormat: { type: 'json_schema', schema }, ...more, ...(env ? { env } : {}) } })) {
       hear?.(m);
@@ -156,12 +166,12 @@ export const scout = (query: OneShot, cwd: string, env?: Record<string, string |
       if (m.subtype !== 'success' || m.is_error || !m.structured_output) break;
       return m.structured_output;
     }
-    throw Error('It stopped before there was an answer.');
+    throw new Plain('It stopped before there was an answer.');
   };
   try {
     const web = ['WebSearch', 'WebFetch'];
     const out = await ask(searchPrompt(asked.idea), FOUND, { tools: web, allowedTools: web, maxTurns: 60 }, (m) => { if (seen.take(m)) on({ ...seen.trail }); });
-    if (!seen.trail.searches) throw Error('Searching the web didn’t work.');
+    if (!seen.trail.searches) throw new Plain('Searching the web didn’t work.');
     const { rivals, left } = toRivals(out, seen), r = raw(out);
     const found = rivals.length ? { rivals, crowd: oneOf(CROWDS, r.crowd, 'busy'), crowdWhy: line(r.crowdWhy, 360) }
       : { rivals, crowd: 'quiet' as const, crowdWhy: 'Nothing close turned up. That can also mean that it goes by other words, or that nobody asked for it yet.' };
@@ -171,6 +181,8 @@ export const scout = (query: OneShot, cwd: string, env?: Record<string, string |
     ];
     const advice = toAdvice(await ask(advicePrompt(asked, found), ADVICE, { tools: [], maxTurns: 4 }), rivals, asked.made);
     return { at: Date.now(), ...found, gaps, ...advice, took: { ms: Date.now() - from, ...seen.trail, ...(cost ? { cost } : {}) } };
+  } catch (e) {
+    throw slow ? new Plain('It took too long.') : e;
   } finally {
     clearTimeout(late);
     signal.removeEventListener('abort', stop);

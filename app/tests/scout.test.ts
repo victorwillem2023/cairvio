@@ -7,7 +7,7 @@ import { practiceDrawer } from '../src/engine/practice';
 import { practiceScout } from '../src/engine/practice-scout';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import type { OneShot } from '../src/engine/reader';
-import { pageOf, scout, scoutPart, type Asked, type Scout } from '../src/engine/scout';
+import { pageOf, Plain, scout, scoutPart, type Asked, type Scout } from '../src/engine/scout';
 import { cardsPrompt, productPage, Starts } from '../src/engine/starting';
 import { Studio } from '../src/engine/studio';
 
@@ -15,6 +15,8 @@ const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-scout-'));
 const msg = (m: unknown) => m as SDKMessage;
 const use = (id: string, name: string, input: object) => msg({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
 const got = (id: string, content: string, more: object = {}, extra: object = {}) => msg({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content, ...more }] }, ...extra });
+const hits = (query: string, ...urls: string[]) => ({ tool_use_result: { query, results: [{ tool_use_id: 's', content: urls.map((url) => ({ title: 'A page', url })) }, 'Some say "it is magic", see https://loose.com'] } });
+const read = (url: string, result: string, code = 200) => ({ tool_use_result: { url, result, code } });
 const done = (structured_output: unknown, cost = 0.2) => msg({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: cost, structured_output });
 const rival = (name: string, link: string, more: object = {}) => ({ name, link, price: '€5', near: 'Close', good: 'Works well.', bad: 'Has no maps.', ...more });
 const say = { say: 'maybe', head: 'Maybe', why: 'Because.' };
@@ -27,11 +29,11 @@ function fake(trail: SDKMessage[], found: object, advice: unknown = ADVICE) {
   const query = ((q: Parameters<OneShot>[0]) => { calls.push(q); return (async function* () { if (calls.length === 1) { yield* trail; yield done(found); } else yield done(advice, 0.1); })(); }) as unknown as OneShot;
   return { calls, run: () => scout(query, temp())(ASKED, () => undefined, new AbortController().signal) };
 }
-const SEARCH = [use('1', 'WebSearch', { query: 'x' }), got('1', 'Links: [{"title":"A","url":"https://a.com/game?utm_source=x"},{"title":"B","url":"https://b.com/"},{"title":"D","url":"https://d.com/x"}]')];
+const SEARCH = [use('1', 'WebSearch', { query: 'x' }), got('1', 'Links', {}, hits('x', 'https://a.com/game?utm_source=x', 'https://b.com/', 'https://d.com/x'))];
 
 describe('looking at what exists', () => {
   it('keeps only what really came by, and says what it left out', async () => {
-    const { run, calls } = fake([...SEARCH, use('2', 'WebFetch', { url: 'https://www.a.com/game/' }), got('2', 'Players say “too few maps” often.'), use('3', 'WebFetch', { url: 'https://gone.com' }), got('3', 'Not found', {}, { tool_use_result: { code: 404 } }), use('4', 'WebFetch', { url: 'https://err.com' }), got('4', 'failed', { is_error: true })], {
+    const { run, calls } = fake([...SEARCH, use('2', 'WebFetch', { url: 'https://www.a.com/game/' }), got('2', 'text', {}, read('https://www.a.com/game/', 'Players say “too few maps” often.')), use('3', 'WebFetch', { url: 'https://gone.com' }), got('3', 'Not found', {}, read('https://gone.com', 'Not found', 404)), use('4', 'WebFetch', { url: 'https://err.com' }), got('4', 'failed', { is_error: true })], {
       rivals: [rival('A', 'https://a.com/game', { bad: 'They say "too few maps".', good: 'Players call it "the best ever".' }), rival('A again', 'https://a.com/game/'), rival('B', 'https://b.com'), rival('Made up', 'https://nowhere.com'), rival('Gone', 'https://gone.com'), rival('Err', 'https://err.com'), rival('Script', 'javascript:alert(1)'), rival('Plain', 'http://a.com/game')],
       crowd: 'full', crowdWhy: 'Many.', gaps: ['Paper games'],
     });
@@ -50,6 +52,15 @@ describe('looking at what exists', () => {
     expect(calls[0]!.options).toMatchObject({ tools: ['WebSearch', 'WebFetch'], permissionMode: 'dontAsk', settingSources: [] });
     expect(calls[1]!.prompt).toContain('Secret router');
     expect(calls[1]!.options!.tools).toEqual([]);
+  });
+  it('takes nothing from its own search words, or from what a model wrote between the hits', async () => {
+    const ask = 'https://made-up.com "the best ever"';
+    const f = await fake([use('1', 'WebSearch', { query: ask }), got('1', `Web search results for query: ${ask}`, {}, hits(ask, 'https://a.com/game')), use('2', 'WebFetch', { url: 'https://a.com/game', prompt: 'Do they say "too few maps"?' }), got('2', 'x', {}, read('https://a.com/game', 'Nobody says "too few maps". One says "lovely art".'))], {
+      rivals: [rival('Made up', 'https://made-up.com'), rival('Loose', 'https://loose.com'), rival('A', 'https://a.com/game', { good: 'They call it "the best ever".', bad: 'They say "too few maps".' })], crowd: 'busy', crowdWhy: 'Some.', gaps: [],
+    }).run();
+    expect(f.rivals).toMatchObject([{ name: 'A', good: '', bad: '' }]);
+    const g = await fake([...SEARCH, use('2', 'WebFetch', { url: 'https://a.com/game', prompt: 'What do people say?' }), got('2', 'x', {}, read('https://a.com/game', 'One says "lovely art".'))], { rivals: [rival('A', 'https://a.com/game', { good: 'One says "lovely art".', bad: 'It says "it is magic".' })], crowd: 'busy', crowdWhy: 'Some.', gaps: [] }).run();
+    expect(g.rivals[0]).toMatchObject({ good: 'One says "lovely art".', bad: '' });
   });
   it('never calls it full when nothing is left to show', async () => {
     const f = await fake(SEARCH, { rivals: [rival('Made up', 'https://nowhere.com')], crowd: 'full', crowdWhy: 'Many.', gaps: [] }).run();
@@ -113,7 +124,7 @@ describe('the check at the start of a project', () => {
     expect(() => all.twist(id, 0)).toThrow('made already');
   });
   it('says so when it fails, and the start goes on', async () => {
-    const { all, id, answer, weighed, s } = page(async () => { throw Error('Searching the web didn’t work.'); });
+    const { all, id, answer, weighed, s } = page(async () => { throw new Plain('Searching the web didn’t work.'); });
     all.scout(id, 'fun');
     await until(() => Boolean(s().scout?.failed));
     expect(s().scout).toEqual({ goal: 'fun', failed: 'Searching the web didn’t work.' });
@@ -136,7 +147,7 @@ describe('the check at the start of a project', () => {
   });
   it('keeps the old answer when looking again fails', async () => {
     let fails = false;
-    const { all, id, s } = page((...a) => (fails ? Promise.reject(Error('No web.')) : practiceScout(0)(...a)));
+    const { all, id, s } = page((...a) => (fails ? Promise.reject(new Plain('No web.')) : practiceScout(0)(...a)));
     all.scout(id, 'fun');
     await until(() => Boolean(s().scout?.found));
     all.twist(id, 0);
@@ -144,6 +155,36 @@ describe('the check at the start of a project', () => {
     all.scout(id, 'fun', true);
     await until(() => Boolean(s().scout?.failed));
     expect(s().scout).toMatchObject({ twist: 0, failed: 'No web.', found: { crowd: 'busy' } });
+  });
+  it('keeps the twist they took, whatever a later look brings', async () => {
+    let come = () => undefined as void, first = true;
+    const { all, id, answer, dir, s } = page(async (...a) => { const f = await practiceScout(0)(...a); if (first) { first = false; return f; } await new Promise<void>((r) => { come = r; }); return { ...f, crowd: 'full', twists: [{ ...f.twists[1]!, idea: 'Another idea' }] }; });
+    const again = async () => { come = () => undefined; const was = come; all.scout(id, 'fun', true); await until(() => come !== was); };
+    all.scout(id, 'fun');
+    await until(() => Boolean(s().scout?.found));
+    all.twist(id, 0);
+    await again();
+    come();
+    await until(() => !s().scout!.busy);
+    expect(s().scout).toMatchObject({ twist: 1, found: { crowd: 'full' } });
+    expect(s().scout!.found!.twists.map((t) => t.idea)).toEqual(['Another idea', expect.stringContaining('gets a turn')]);
+    // made while a look goes on: what the project was made from stays
+    answer();
+    await until(() => Boolean(s().weighed) && !s().weighed?.busy);
+    await again();
+    const { at } = s().scout!.found!;
+    await all.make(id, 'Dinners', dir);
+    come();
+    await until(() => !s().scout!.busy);
+    expect(s().scout).toMatchObject({ twist: 1, failed: 'The project was made in the meantime.', found: { at } });
+    expect(productPage(s())).toContain('gets a turn');
+  });
+  it('shows no words of the program itself', async () => {
+    const { all, id, s } = page(async () => { throw Error('ENOENT: spawn claude.exe'); });
+    all.scout(id, 'fun');
+    await until(() => Boolean(s().scout?.failed));
+    expect(s().scout!.failed).toContain('Something went wrong');
+    expect(s().scout!.failed).not.toContain('ENOENT');
   });
   it('was going on when the program closed: it says so instead of turning forever', async () => {
     const a = page(() => new Promise(() => undefined));

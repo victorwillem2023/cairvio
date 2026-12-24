@@ -70,7 +70,7 @@ export class Reviewers {
     if (round !== this.round) return; // picked anew meanwhile, and that is read by itself
     this.busy.delete(project);
     if (until) this.full.set('codex', until); else if (until === null) this.full.delete('codex');
-    this.choice.set(project, { at: this.now, who });
+    this.choice.set(project, { at: this.now, who: who?.off ? undefined : who });
     this.ways.changed();
   }
 }

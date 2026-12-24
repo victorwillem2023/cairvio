@@ -359,7 +359,7 @@ export interface Settings {
 }
 /** Who does a step of the work, from the person's own choice of models. */
 export type Job = 'plan' | 'design' | 'build' | 'review' | 'small';
-export interface Who { step: Job; model: string; /** Other models that do a part of this step. */ also?: string[]; /** The name the agent knows it by. */ id?: string; /** With the service it comes from, where the agent has more of them. */ ref?: string; agent?: string; effort?: string }
+export interface Who { step: Job; model: string; /** Picked, but it can't be used now. */ off?: true; /** Other models that do a part of this step. */ also?: string[]; /** The name the agent knows it by. */ id?: string; /** With the service it comes from, where the agent has more of them. */ ref?: string; agent?: string; effort?: string }
 /** A model a step can be given to. `id`: as its agent knows it. */
 export interface Pickable { agent: Agent; id: string; name: string }
 /** What the person pays for, or has running here. `large`: the bigger plan of that service. */

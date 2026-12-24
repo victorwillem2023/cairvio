@@ -140,6 +140,8 @@ test('who does what comes from the person’s own models', () => {
   const routes = [{ task: 'work', stage: null, model: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { task: 'build', stage: 'complexBuild', model: 'x' }, { task: 'build', stage: null, model: 'openai/gpt-5.5', agent: 'codex', effort: 'providerDefault' }];
   expect(readWho(JSON.stringify({ version: 1, profiles: [{ name: 'a', default: false, routes: [] }, { name: 'b', default: true, routes }] }))).toEqual([{ step: 'plan', model: 'Claude Opus 5.6', id: 'claude-opus-5-6', agent: 'claude', effort: 'high' }, { step: 'build', model: 'GPT 5.5', id: 'gpt-5.5', agent: 'codex', also: ['X'] }]);
   expect(readWho(JSON.stringify({ profiles: [{ default: true, routes: [{ task: 'build', stage: null, model: 'm', effort: 'high' }, { task: 'build', stage: 'repair', model: 'm', effort: 'low' }] }] }))[0]!.also).toEqual(['M on another effort']);
+  // a model that can't be used is not the same as none picked
+  expect(readWho(JSON.stringify({ profiles: [{ default: true, routes: [{ task: 'ui', stage: null, error: 'No available model for own (profile legacy)' }, { task: 'build', stage: null, model: 'm' }] }] })).map((w) => [w.step, w.off])).toEqual([['design', true], ['build', undefined]]);
   expect(readWho('Cairvio: No models configured')).toEqual([]);
   expect(model('claude-haiku-5-5-20261001')).toBe('Claude Haiku 5.5');
 });

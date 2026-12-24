@@ -117,6 +117,9 @@ export function nextStep(ctx, state) {
   return ctx.due ? 'review' : 'skip';
 }
 
+/** What to do when the review asks the owner something: a changed file is no answer, their words in the plan are. */
+export const askOwner = (topic) => `The review needs the owner. Tell them what it says, and write their answer in their own words in the plan of this work: ${standalone?.specDir ?? 'workflow/specs'}/${topic}.md in the session folder (make it when there is none). Then run the gate and the review again, which starts a fresh look.`;
+
 export function recordVerdict(ctx, state, verdict, seconds) {
   const step = nextStep(ctx,state);
   if (!['review','recheck'].includes(step)) throw Error('No review pending: ' + step);
@@ -491,6 +494,7 @@ export function requireReview(dir, opts) {
   }
   if (step !== 'ready') {
     if (readiness.summaryText) console.log(readiness.summaryText);
+    if (step === 'owner') throw Error('Review pending (owner). ' + askOwner(ctx.topic));
     throw Error('Review pending (' + step + '). Follow the independent review step in /build in ' + dir + ' before handover or finish.');
   }
   if (readiness.summaryText) console.log(readiness.summaryText);

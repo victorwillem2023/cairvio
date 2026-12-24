@@ -216,6 +216,24 @@ function project(t) {
   return {root,main,git};
 }
 
+test('a question for the owner says where their answer goes, and that starts a fresh review', t => {
+  const {main,git} = project(t);
+  writeFileSync(join(main,'.gitignore'),'workflow/specs/\n');
+  git('add','.'); git('commit','-qm','start'); git('checkout','-qb','score');
+  writeFileSync(join(main,'score.ts'),'export const a = 1;\n');
+  git('add','.'); git('commit','-qm','score');
+  recordShipPass(main);
+  const asked = recordVerdict(reviewContext(main),{history:[],repairs:0},{...clean,findings:[{...finding,action:'owner'}]},1);
+  saveReview(main,asked);
+  assert.throws(() => requireReview(main),/needs the owner.*workflow\/specs\/score\.md/);
+  // a changed file is no answer
+  writeFileSync(join(main,'score.ts'),'export const a = 2;\n');
+  assert.equal(nextStep(reviewContext(main),asked),'owner');
+  mkdirSync(join(main,'workflow/specs'),{recursive:true});
+  writeFileSync(join(main,'workflow/specs/score.md'),'The owner said: yes, that is meant.\n');
+  assert.equal(nextStep(reviewContext(main),asked),'review');
+});
+
 test('landing snapshots main even when the main folder is on another branch', t => {
   const {main,git} = project(t);
   mkdirSync(join(main,'workflow/tools'),{recursive:true});

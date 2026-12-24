@@ -1,7 +1,7 @@
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { FreeTool, Plugin, ToolAsk } from '../shared/types';
+import type { FindKind, FreeTool, Plugin, ToolAsk } from '../shared/types';
 import { folderNameOf } from '../shared/wanted';
 import { words } from './reader';
 import { holdsHome, holdsKey } from './scripts';
@@ -12,7 +12,7 @@ import { alikeName, isName } from './wanted';
 
 /** What stands ready here besides what is on: plugins that are off, and the free tools that come with Cairvio. */
 /** `have`: what the person made in another project already, and could use here. */
-export interface Have { id: string; name: string; app: string; does: string }
+export interface Have { id: string; name: string; app: string; does: string; kind?: FindKind }
 export interface Ready { plugins: Plugin[]; free: FreeTool[]; have?: Have[] }
 /** What an agent can start in Cairvio's own editors. */
 export const DRAWS = ['sprite', 'scene', 'screen', 'video', 'music', 'post', 'story', 'banner'] as const;

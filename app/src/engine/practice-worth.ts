@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Hands } from './practice-spike';
 import { askThrough, drawThrough, type Have } from './toolbox';
+import type { Matcher } from './again';
 import { type Finder, type Seen, toSeen } from './worth';
 
 /** What the person says to see the agent start the sprite editor, and to see it stop before it builds something twice. */
@@ -18,6 +19,12 @@ export const practiceFinder = (pace = 900): Finder => async (_folder, pieces, th
   await new Promise((r) => setTimeout(r, pace));
   const named = pieces.map((p) => ({ ...WORDS[p.kind]!, name: p.path.split('/').at(-1)!.replace(/\.\w+$/, '').replace(/[-_.]+/g, ' ').replace(/^./, (c) => c.toUpperCase()), files: [p.path] }));
   return toSeen({ points: named }, pieces, there, Math.min(most, 3));
+};
+
+/** Takes the first two there are, so the practice window shows how it goes. */
+export const practiceMatcher: Matcher = async (_idea, things) => {
+  await new Promise((r) => setTimeout(r, 900));
+  return things.slice(0, 2).map((t) => ({ key: t.key, why: `The new app needs this too: ${t.does.charAt(0).toLowerCase()}${t.does.slice(1)}` }));
 };
 
 const ROUTER: Have = { id: 'practice', name: 'Router', app: 'Loop engine', does: 'Finds the quietest way between two points on the map.' };

@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
+import { toChoose } from '../shared/again';
+import { againPart } from './again';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
+import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
 import { besideIn } from './engine';
 import { git } from './changes';
@@ -48,6 +50,7 @@ ${fence('about', about)}
 
 - After each piece there is something new that they can see and try themselves. No piece is only preparation.
 - The first piece is the smallest one that makes the first screen work with what it must do first. What someone types in is still there the next day.
+- When it says what the app builds on, the first piece that needs one of those uses it, and its "what" says so.
 - "title" starts with a verb and has at most seven words. "what" is one sentence on what they can do when it is finished. "size" compares the three.`;
 
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
@@ -118,7 +121,7 @@ ${QUESTIONS.map((q) => `- **${q.ask}** ${q.id === 'first' ? `${cell(firstOf(s) ?
 
 ## The smallest useful version
 ${cell(firstOf(s) ?? '')}. The rest can wait.
-${s.cards?.length ? `
+${againPart(s)}${s.cards?.length ? `
 ## First cards
 ${s.cards.map((c, i) => `${i + 1}. **${cell(c.title)}** (${c.size.toLowerCase()}): ${cell(c.what)}`).join('\n')}
 ` : ''}`;
@@ -241,6 +244,8 @@ interface Tools {
   think: Thinker;
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
+  /** What the person's other projects already have for this idea. */
+  again?: { fits(idea: string): Promise<Again[]>; unseen(): number; look(): Promise<void> };
   likes?: { picked(d: Drawing, version: string): void; turnedDown(d: Drawing, why: string): void };
   /** Says where its code goes and its cards live, once it is there. */
   place(path: string, place: CodePlace): Promise<void>;
@@ -260,8 +265,8 @@ export class Starts {
   private readonly thinking = new Map<string, Promise<void>>();
 
   constructor(private readonly file: string, private readonly tools: Tools) {
-    if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, ...s }) => s); } catch { /* unreadable: only unfinished starts are lost */ }
-    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && (!s.weighed || s.weighed.busy)) this.look(s.id); }
+    if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, ...s }) => { if (!s.again) return s; const { looking: _looking, ...again } = s.again; return { ...s, again }; }); } catch { /* unreadable: only unfinished starts are lost */ }
+    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && !toChoose(s).length && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 
   list(): Start[] { return this.all; }
@@ -278,6 +283,7 @@ export class Starts {
     this.all = [s, ...this.all];
     this.save();
     void this.wish(s.id);
+    void this.before(s.id);
     return s.id;
   }
   /** Comes in while the person answers the first questions. Without it they say the last one in their own words. */
@@ -289,6 +295,41 @@ export class Starts {
       if (s?.wishes?.length && (!found.wishes.length || s.path || s.doing || s.answers.first !== undefined)) return;
       if (s) this.set(id, s.path || s.doing ? { wishes: [] } : { wishes: found.wishes, name: s.name || found.name, ...(found.brief ? { brief: keptOwn(s.brief, found.brief) } : {}) });
     });
+  }
+  /** Lays the idea beside what their other projects have. It holds nothing up: what comes in after the project is made is left alone. */
+  private before(id: string): Promise<void> {
+    const { again } = this.tools;
+    if (!again) return Promise.resolve();
+    return this.once(`again ${id}`, async () => {
+      const fits = await again.fits(this.get(id).words).catch(() => null);
+      const s = this.all.find((x) => x.id === id);
+      if (!s || s.path || s.doing) return;
+      const old = s.again?.found ?? [], said = old.filter((a) => a.use !== undefined), fresh = (fits ?? []).filter((f) => !said.some((a) => a.key === f.key));
+      const { settled: _settled, unseen: _unseen, ...rest } = s.again ?? { found: [] }, unseen = again.unseen();
+      // what they said stays, and only something new asks them again; when it couldn't be read, all stays as it was
+      this.set(id, { again: { ...rest, found: fits ? [...said, ...fresh] : old, ...(s.again?.settled && !(fits && fresh.length) ? { settled: true as const } : {}), ...(unseen ? { unseen } : {}) } });
+      // the choices that are hard to undo wait for this one
+      if (toChoose(this.get(id)).length) this.reweigh(id);
+    });
+  }
+  /** What it builds on. The plan, its big choices and its first cards start from that. */
+  again(id: string, keys: string[] | null) {
+    const s = this.get(id);
+    if (s.path || s.doing) throw Error('The project is made already. Say in a session what it should use.');
+    if (!s.again?.found.length) return;
+    const { settled: _settled, ...rest } = s.again;
+    this.set(id, { again: keys ? { ...rest, settled: true, found: rest.found.map((a) => ({ ...a, use: keys.includes(a.key) })) } : rest });
+    this.reweigh(id);
+  }
+  /** The person wants the projects looked through that nobody looked at yet. */
+  async lookBack(id: string) {
+    const { again } = this.tools, s = this.get(id);
+    if (!again || s.path || s.doing || s.again?.looking) return;
+    this.set(id, { again: { found: [], ...s.again, looking: true } });
+    try { await again.look(); await this.thinking.get(`again ${id}`); await this.before(id); } finally {
+      const now = this.all.find((x) => x.id === id);
+      if (now?.again) { const { looking: _looking, ...rest } = now.again; this.set(id, { again: rest }); }
+    }
   }
   /** The person corrects a line of it. Once the project is made it stands in its pages, and changes there. */
   brief(id: string, to: unknown) {
@@ -326,7 +367,7 @@ export class Starts {
   private reweigh(id: string) {
     const s = this.get(id);
     this.weighing.delete(id);
-    if (!nextQuestion(s)) this.look(id);
+    if (!nextQuestion(s) && !toChoose(s).length) this.look(id);
     else if (s.weighed) this.set(id, { weighed: { big: s.weighed.big, small: [] } });
   }
   /** When what it found can't be saved, the start goes on without it. */
@@ -426,6 +467,7 @@ export class Starts {
       this.did(id, { kind: 'words', text: more });
       this.set(id, { words });
       this.reweigh(id);
+      void (this.thinking.get(`again ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.before(id); });
       // ideas for what it does first came from the old words
       if (s.answers.first === undefined) void (this.thinking.get(`wishes ${id}`) ?? Promise.resolve()).then(() => { if (this.all.some((x) => x.id === id)) void this.wish(id); });
       return;
@@ -457,6 +499,7 @@ export class Starts {
     const s = this.get(id);
     if (s.path) return;
     if (nextQuestion(s)) throw Error('Answer the questions first.');
+    if (toChoose(s).length) throw Error('Say first what it builds on.');
     if (nextBig(s)) throw Error('Answer the big choice first.');
     this.unweighed(id);
     await this.busy(id, 'Making the project', async () => {

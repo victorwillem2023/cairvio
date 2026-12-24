@@ -124,8 +124,13 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
   };
 
   handle('finds', () => now());
-  handle('finds-scan', async () => {
-    if (scan?.now) return;
+  /** Projects a press looked at while the program is open, also when they couldn't be read. */
+  const tried = new Set<string>();
+  let scanning: Promise<void> | undefined;
+  /** One at a time: a second press waits for the first. */
+  const scanAll = () => (scanning ??= scanEach().finally(() => { scanning = undefined; }));
+  handle('finds-scan', () => scanAll());
+  async function scanEach() {
     const all = projects();
     let found = 0;
     const missed: string[] = [];
@@ -135,12 +140,12 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       scan = { now: p.name, done: i, of: all.length, found, missed };
       say();
       // one that can't be read keeps the others from nothing
-      try { found += await look(p.path, false); } catch { missed.push(p.name); }
+      try { tried.add(p.path); found += await look(p.path, false); } catch { missed.push(p.name); }
       scan = { done: i + 1, of: all.length, found, missed };
     }
     scan ??= { done: 0, of: 0, found: 0, missed };
     say();
-  });
+  }
   handle('finds-stop', () => { stopped = true; });
   handle('finds-alone', (on: boolean) => { alone.on = on === true; if (!alone.on) waits.clear(); return now(); });
 
@@ -213,10 +218,13 @@ export function handleWorth(handle: Handle, { shelf, home, notes, find, known, m
       const f = shelf.finds().find((x) => x.into === session);
       if (f) shelf.change(f.project, (k) => ({ ...k, finds: k.finds.filter((x) => x.id !== f.id), no: kept ? k.no : [...k.no, f.name].slice(-100) }));
     },
+    scan: scanAll,
+    /** How many projects nobody ever looked through. */
+    unseen: () => projects().filter((p) => shelf.of(p.path).at === undefined && !tried.has(p.path)).length,
     /** What another project has already, for an agent that starts here. From the list as it was saved: every start waits for this, so no other project is read for it. Whether the files are still there shows when they are lent. */
     have: (project: string): Have[] => {
       const there = taken();
-      return projects().flatMap((p) => (p.path === project ? [] : shelf.of(p.path).finds.filter((f) => f.files.length && f.kind !== 'media' && !there.some((n) => alikeName(n, f.name))).map((f) => ({ id: f.id, name: f.name, does: f.does, app: p.name }))));
+      return projects().flatMap((p) => (p.path === project ? [] : shelf.of(p.path).finds.filter((f) => f.files.length && f.kind !== 'media' && !there.some((n) => alikeName(n, f.name))).map((f) => ({ id: f.id, name: f.name, does: f.does, app: p.name, kind: f.kind }))));
     },
     /** The licence it is under, for the person before their yes. */
     terms: async (id: string) => { const f = one(id); return (await termsOf(f.project, f.files)).name; },

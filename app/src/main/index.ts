@@ -39,7 +39,7 @@ import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
-import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks } from '../engine/pointed';
+import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
 import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
 import { promiser, sturdy, specIn } from '../engine/promises';
@@ -124,6 +124,8 @@ import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleWorth, type Worth, WorthShelf } from './worth';
+import { againTools } from './again';
+import { matcher } from '../engine/again';
 import { saidFirst, handleBecomes } from './becomes';
 import { becomesOf, orderOf } from '../shared/becomes';
 import { handleHabits, type Habits, HabitsShelf } from './habits';
@@ -133,7 +135,7 @@ import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
 import { Room } from '../engine/room';
 import { finder } from '../engine/worth';
-import { practiceFinder, practiceHave } from '../engine/practice-worth';
+import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { handleChatCards } from './chatcards';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
@@ -280,6 +282,7 @@ const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 /** Set once the pages are answered; a session can only change after that. */
 let worth: Worth | undefined;
+const again = againTools({ home, notes, worth: () => worth!, match: demo ? practiceMatcher : matcher(query, notes, cleanEnv()) });
 /** Which plugin would help in a project, and what the person said about it. */
 let fitting: Fitting | undefined;
 /** What each session makes of the words it began with. */
@@ -1146,6 +1149,8 @@ handle('choices-look', (project: string, about?: string) => {
 handle('starting', () => starts.list());
 handle('starting-begin', (words: string) => starts.begin(words));
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
+handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
+handle('starting-look-back', (id: string) => starts.lookBack(id));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
 handle('starting-answer', (id: string, q: About, answer: string | null) => starts.answer(id, q, answer));
 /** Beside the project the person worked on last, unless they choose another folder. */
@@ -1169,12 +1174,17 @@ handle('starting-looks', (id: string, why?: string) => starts.looks(id, String(w
 handle('starting-brief', (id: string, brief: unknown) => starts.brief(id, brief));
 handle('starting-pick', (id: string, version: string) => starts.pick(id, version));
 handle('starting-agree', (id: string) => starts.agree(id));
-handle('starting-build', (id: string, card: number) => {
+handle('starting-build', async (id: string, card: number) => {
   const s = starts.get(id);
   const c = s.cards?.[card];
   if (!s.path || !s.taste || !c) throw Error('This card isn’t there anymore.');
   if (c.session && store.sessions.some((x) => x.id === c.session)) return c.session;
-  const session = start(s.path, `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`, null, c.title);
+  const bring = await again.bring(s);
+  // it could be pressed twice while that was laid ready
+  const twice = starts.get(id).cards?.[card]?.session;
+  if (twice && store.sessions.some((x) => x.id === twice)) return twice;
+  const words = `/work Build “${c.title.replace(/[“”\s]+/g, ' ').trim()}”, one of the “First cards” in docs/PRODUCT.md of this new project. It has no number on the board. The screen I picked is docs/design/first-screen.html, ${NO_OTHERS} The project isn’t on GitHub yet, so show me the plan here.`;
+  const session = start(s.path, words, null, c.title, bring ? (of) => withShelf(words, bring(of)) : undefined);
   starts.started(id, card, session);
   return session;
 });
@@ -2012,6 +2022,7 @@ function run(): Promise<void> {
     gate?.clear();
     store = new Store(join(app.getPath('userData'), 'cairvio.json'));
     starts = new Starts(join(app.getPath('userData'), 'starts.json'), {
+      again,
       think: demo ? practiceThinker() : thinker(query, notes, cleanEnv()),
       maker: demo ? practiceMaker() : maker(ownCairvio, always, ownPackages),
       draw: { make: (project, words) => studio.make(project, 'screen', words, 'The first screen'), others: (id, words) => studio.others(id, words), change: (id, version, words) => studio.again(id, version, words, false), halt: (id) => studio.halt(id), get: (id) => studio.get(id), html: (id, version) => studio.html(id, version), beside: async (id, name) => ({ bytes: (await studio.kept(id, name)).bytes, scene: studio.sceneOf(id, name) }) },

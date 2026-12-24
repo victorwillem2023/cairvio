@@ -486,6 +486,8 @@ export interface Did {
   /** It was asked again together with what came next. */
   joined?: true;
 }
+/** Something of another project that fits a new one. `app`: where it comes from; `why`: what it would do here; `licence`: only when it has one of someone's. */
+export interface Again { key: string; name: string; app: string; does: string; why: string; kind: FindKind; licence?: string; use?: boolean }
 export interface Start {
   id: string;
   at: number;
@@ -497,6 +499,8 @@ export interface Start {
   brief?: Brief;
   /** The key of a choice, `unsure`, or for the last question the words of the choice itself. */
   answers: Partial<Record<About, string>>;
+  /** What fits from their other projects. `settled`: they said which ones it builds on; `unseen`: so many projects were never looked through; `looking`: that goes on now. */
+  again?: { found: Again[]; settled?: true; unseen?: number; looking?: true };
   /** The choices that are hard to undo, looked for once the questions are answered. */
   weighed?: Weighed;
   /** Where the project is, once it is made. */
@@ -1231,6 +1235,10 @@ export interface Api {
     choose(id: string, choice: string, answer: string | null): Promise<void>;
     /** Goes on without looking for big choices. */
     unweighed(id: string): Promise<void>;
+    /** What it builds on from the other projects, by key. `null` opens that again. */
+    again(id: string, keys: string[] | null): Promise<void>;
+    /** Looks through the projects nobody looked at yet, for what fits here. */
+    lookBack(id: string): Promise<void>;
     /** The folder new projects go in. `pick`: the person chooses another one. */
     where(pick: boolean): Promise<string>;
     /** Words of the person along the way: about the idea, about the looks, or about the look they picked. */

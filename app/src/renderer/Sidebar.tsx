@@ -1,4 +1,5 @@
 import type { Linked, Project, SessionInfo, SessionState, Start } from '../shared/types';
+import { toChoose } from '../shared/again';
 import { nextBig } from '../shared/choices';
 import { nextQuestion, QUESTIONS } from '../shared/starting';
 import logo from './brand/logo-small.svg';
@@ -46,7 +47,7 @@ export const placesIn = (project: Project, start?: Start): Where[] => MENUS.filt
 
 const whereIn = (s: Start) => {
   const q = nextQuestion(s);
-  return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : nextBig(s) ? 'A big choice' : !s.path ? 'How it fits together' : !s.taste ? 'The look' : 'The first cards');
+  return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? 'How it fits together' : !s.taste ? 'The look' : 'The first cards');
 };
 
 interface Props {

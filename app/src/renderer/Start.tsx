@@ -10,6 +10,8 @@ import { Composer } from './Composer';
 import { Icon, type IconName } from './Icon';
 import { PlacePick, useServices } from './Places';
 import { Along, Say } from './Say';
+import { AgainList, AskAgain, LookBack } from './Again';
+import { toChoose } from '../shared/again';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
 import { Easel, said, Sheet } from './Studio';
@@ -97,7 +99,9 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
   const [why, setWhy] = useState('');
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); return what; };
 
-  const asked = nextQuestion(s);
+  const asked = nextQuestion(s), builds = toChoose(s).length > 0;
+  /** What fits from other projects, and they left out. */
+  const [off, setOff] = useState<string[]>([]);
   const big = nextBig(s), weighing = isWeighing(s);
   const pieces = piecesOf(s);
   const look = d ? chosen(s, d) : undefined;
@@ -107,7 +111,7 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
   const story = storyOf(s, d);
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
-  const at = [Object.keys(s.answers).length, weighing, big?.id, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
+  const at = [Object.keys(s.answers).length, weighing, big?.id, s.again?.found.length, s.again?.settled, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
   const open = (version: string) => { left.current = { at, top: scroller.current?.scrollTop ?? 0 }; setCloser(version); };
   useEffect(() => {
     if (closer) return;
@@ -138,6 +142,8 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
             <Changed list={answersChanged(s)} />
           </Moment>
           {s.brief && <Moment icon="light" title="In short" side={s.path ? 'Kept in your docs' : 'Press a line that isn’t right'}><div className="frame"><BriefLines brief={s.brief} onChange={s.path || s.doing ? undefined : (to) => cairvio.starting.brief(s.id, to)} /></div><Changed list={briefChanged(s)} /></Moment>}
+          {s.again && s.again.found.length > 0 && <Moment icon="collection" title={s.again.settled ? 'What it builds on' : 'You already have this'} side={s.path ? 'Kept in your docs' : s.again.settled ? 'From your other projects' : 'Untick what you don’t want here'}><AgainList s={s} off={off} onOff={(k) => setOff((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))} onOpen={s.path || s.doing ? undefined : () => run(cairvio.starting.again(s.id, null))} /></Moment>}
+          {!s.path && !s.doing && <LookBack s={s} onLook={() => run(cairvio.starting.lookBack(s.id))} />}
           {pieces.length > 0 && <Moment icon="shape" title="How it fits together" side={s.path ? 'Kept in your docs' : 'Grows with every answer'}><div className="frame"><Fits s={s} /></div></Moment>}
           {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
           {s.path && story.map((b) => {
@@ -182,6 +188,7 @@ export function Start({ s, project, onSession, onGone, onAgents }: { /** To the 
         {(why || s.why || (d?.state === 'stopped' && d.why)) && <p className="notice" role="status">{why || s.why || d?.why}</p>}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
           : asked ? <Ask key={asked.id} s={s} q={asked} onAnswer={(a) => run(cairvio.starting.answer(s.id, asked.id, a))} />
+          : builds ? <AskAgain s={s} off={off} onAnswer={(keys) => run(cairvio.starting.again(s.id, keys))} />
           : weighing ? <p className="thinking soft"><span className="spin" /><span className="grow">Looking for choices that are hard to undo later</span><button className="button" onClick={() => run(cairvio.starting.unweighed(s.id))}>Skip this</button></p>
           : big && !s.path ? <AskBig key={big.id} s={s} b={big} onAnswer={(a) => run(cairvio.starting.choose(s.id, big.id, a))} />
           : !s.path ? <Make s={s} place={place} setPlace={setPlace} name={name} setName={setName} onMake={(as, at) => run(cairvio.starting.make(s.id, as, at))} />

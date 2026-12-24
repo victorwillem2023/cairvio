@@ -13,9 +13,23 @@ const game = project('/p/jump', 'Jump Game'), trails = project('/p/trails', 'Tra
 const all = [session('one', '/p/jump', 'needs-you'), session('two', '/p/trails', 'needs-you'), session('three', '/p/trails', 'needs-you'), session('four', '/p/maps', 'needs-you'), session('five', '/p/trails', 'working')];
 const family: Linked[] = [{ name: 'Trails', repo: 'o/trails', path: '/p/trails', root: true }, { name: 'Maps', repo: 'o/maps', path: '/p/maps' }];
 const nothing = () => undefined;
-const draw = (open: Project, projects: Project[], linked: Linked[] = [], whole = false, under: Record<string, string> = {}) => renderToStaticMarkup(createElement(Sidebar, {
-  projects, project: open, unmade: [], linked, whole, under, onWhole: nothing, sessions: all, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onPlace: nothing, onFind: nothing, onThrow: () => undefined, binned: 0, onBin: () => undefined, onOwn: nothing,
+const draw = (open: Project, projects: Project[], linked: Linked[] = [], whole = false, under: Record<string, string> = {}, sessions = all) => renderToStaticMarkup(createElement(Sidebar, {
+  projects, project: open, unmade: [], linked, whole, under, onWhole: nothing, sessions, openId: null, place: 'board', onStart: nothing, onLinked: nothing, onProject: nothing, onAdd: nothing, onOpen: nothing, onShut: nothing, onPlace: nothing, onFind: nothing, onThrow: () => undefined, binned: 0, onBin: () => undefined, onOwn: nothing,
 }));
+
+describe('a session that was closed', () => {
+  const closed = all.map((s) => (s.id === 'one' || s.id === 'two' ? { ...s, closed: 5 } : s));
+  it('stands apart, asks nothing anymore, and can still be opened', () => {
+    const page = draw(game, [game, trails, maps], [], false, {}, closed);
+    expect(page).not.toContain('Needs you');
+    expect(page).toMatch(/<details class="shut"><summary>.*Closed<span>1<\/span><\/summary>.*Work one/);
+    expect(page).not.toContain('Close “Work one”');
+    expect(page).toMatch(/Trails<small class="amber">1 waits for you/);
+  });
+  it('has a button of its own for that while it is open', () => {
+    expect(draw(game, [game])).toContain('Close “Work one”');
+  });
+});
 
 describe('two projects stay apart', () => {
   it('lists only the work of the open project, also what needs the person', () => {

@@ -49,6 +49,8 @@ pre, code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; fon
 .row.session { align-items: flex-start; }
 .row.session > :first-child { margin-top: 2px; }
 .row.session > .dot { margin-top: 7px; }
+.shuts { position: relative; } .shuts > .row { padding-right: 34px; } .shuts > .tool { position: absolute; top: 2px; right: 4px; width: 28px; height: 28px; opacity: .55; } .shuts:hover > .tool, .shuts > .tool:focus-visible { opacity: 1; }
+.shut { margin-top: 20px; } .shut summary { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 7px; font-size: 12px; font-weight: 500; color: var(--dim); cursor: pointer; list-style: none; } .shut summary:hover { background: var(--hover); } .shut summary > svg { transition: transform 160ms; transform: rotate(-90deg); } .shut[open] summary > svg { transform: none; } .shut summary > span { margin-left: auto; } .shut .name { color: var(--soft); }
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name small { display: block; font-size: 12px; color: var(--dim); }
 .name small.amber { color: var(--amber); }

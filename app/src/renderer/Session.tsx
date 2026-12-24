@@ -42,7 +42,7 @@ const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check',
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks }: { /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onShut }: { /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -124,6 +124,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
         {(view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
         <Menu label="More" className="tool" onPick={(v) => (v === 'engine' ? setAdding(!adding) : void cairvio.terminal(view.id))} items={[...(engines.length ? [{ value: 'engine', label: 'Change an engine first', act: true }] : []), { value: 'terminal', label: 'Go on in your terminal', act: true, off: !view.agentId || busy }]}><Icon name="more" /></Menu>
+        <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>
       </header>
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}

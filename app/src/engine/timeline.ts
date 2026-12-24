@@ -30,6 +30,8 @@ export interface Timeline {
   fresh: boolean;
   /** How many edits there were. */
   edits: number;
+  /** Files changed since its last commit. */
+  loose?: boolean;
   reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
   fails: Record<string, { what: string; times: number }>;
@@ -264,7 +266,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, fresh: false, reviewed: false };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, loose: true, fresh: false, reviewed: false };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
@@ -284,6 +286,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   const landed = failed ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
   const stage = proved(command, output, failed);
+  if (landed || stage === 'commit') t = { ...t, loose: false };
   return stage ? reach(t, stage) : t;
 }
 

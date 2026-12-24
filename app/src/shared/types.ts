@@ -618,6 +618,12 @@ export interface Backup { folder?: string; at?: number; why?: string; busy?: boo
 export interface SessionInfo {
   /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */
   alarm?: true;
+  /** Since when it is out of the list: the person closed it, or it was finished. Opening it brings it back. */
+  closed?: number;
+  /** It changed files after its last commit, or without one. */
+  loose?: true;
+  /** Something came while the person looked at something else. */
+  unread?: true;
   id: string;
   /** Left out: Claude Code. */
   agent?: Agent;
@@ -1208,6 +1214,12 @@ export interface Api {
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
+  /** The person looks at something else now. */
+  left(id: string): Promise<void>;
+  /** Out of the list. What still runs for it stops, and nothing is thrown away. */
+  shut(id: string): Promise<void>;
+  /** Back in the list. */
+  unshut(id: string): Promise<void>;
   scripts: {
     list(project: string): Promise<Script[]>;
     /** Runs one in the project. `sure`: what can't be undone, as it stood on the page when the person said yes. */

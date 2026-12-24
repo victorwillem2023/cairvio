@@ -47,6 +47,7 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
+import { finished, LEAVES } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
 import { second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
@@ -325,6 +326,8 @@ let looking: Promise<void> | null = null;
 const legsSoon = () => { looking ??= lookAtLegs().catch(() => undefined).finally(() => { looking = null; }); };
 async function lookAtLegs() {
   for (const app of store.sessions) {
+    // a closed one goes on when it is opened
+    if (app.closed) continue;
     const busy = (app.legs ?? []).filter((l) => l.state === 'busy');
     if (!busy.length) continue;
     const linked = await linkedRepos(app.project, store.projects.map((p) => p.path));
@@ -391,6 +394,7 @@ function tell(s: Session) {
   const where = store.projects.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
   const say = noticeFor(before, s.info, s.view().question, where);
   states.set(id, state);
+  if (id !== shownNow || !win?.isFocused()) s.info.unread = true;
   notices.get(id)?.close();
   notices.delete(id);
   if (!say || !win || win.isFocused()) return;
@@ -1102,7 +1106,48 @@ handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
 handle('sessions', () => store.sessions);
-handle('open', async (id: string) => { shownNow = id; const s = sessionOf(id); await s.load(); return s.view(); });
+handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
+handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
+handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });
+handle('shut', (id: string) => shutNow(id));
+/** The sessions that are being closed. Opening one waits for that, so two programs never write in one talk. */
+const shutting = new Map<string, Promise<void>>();
+/** Out of the list. Its agent and its app stop; its talk, its folder and its work stay as they are. */
+function shutNow(id: string) {
+  const now = shutting.get(id) ?? shutIt(id).finally(() => shutting.delete(id));
+  shutting.set(id, now);
+  return now;
+}
+async function shutIt(id: string) {
+  const s = open.get(id), info = store.sessions.find((x) => x.id === id);
+  if (!info) return;
+  info.closed = Date.now();
+  // practice keeps its talks only here
+  if (demo) { if (s?.busy) await s.stop(); s?.close(); if (info.state === 'working') info.state = 'quiet'; }
+  else if (s || info.wakeAt || info.state === 'working') {
+    await sessionOf(id).letGo();
+    open.delete(id);
+    sessionOf(id);
+  }
+  info.closed = Date.now();
+  delete info.unread;
+  if (info.beside && shop.has(id)) shop.rest(id);
+  dropCopy(id);
+  seen.letGo(id);
+  notices.get(id)?.close();
+  notices.delete(id);
+  // its page closes a moment later, and Windows keeps that line in its list for two minutes, where it counts as someone using the app
+  if (!demo) for (const after of [2000, 180_000]) setTimeout(() => void served.end(id, (other) => !store.sessions.find((x) => x.id === other)?.closed).catch(() => undefined), after).unref();
+  sendNews();
+}
+function unshut(id: string) {
+  const info = store.sessions.find((s) => s.id === id);
+  if (!info?.closed) return;
+  delete info.closed;
+  sendNews();
+  // an engine it waits for can be ready by now
+  legsSoon();
+}
 handle('begin', (what: Begin, scans: string[]) => begin(what, scans));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
@@ -1205,6 +1250,8 @@ handle('spike-drop', async (id: string) => {
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */
 async function say(id: string, text: string, found: PointedAt[], typed = false) {
+  await shutting.get(id);
+  unshut(id);
   const s = sessionOf(id);
   const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
@@ -1261,6 +1308,12 @@ const leaveCopies = () => { for (const [id, timer] of copies) if (!timer && id !
 let shownNow: string | null = null;
 const unwatched = new Unwatched();
 const waking = new Map<string, Promise<unknown>>();
+const leaves = new Unwatched(LEAVES);
+/** Finished sessions leave the list by themselves. */
+function letLeave() {
+  const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: id === shownNow || id === wanted || Boolean(open.get(id)?.busy) || Boolean(open.get(id)?.serving.length) }));
+  for (const id of leaves.look(runs, Date.now())) void shutNow(id).catch(() => undefined);
+}
 /** What still runs for a session that nothing happens in goes to sleep. Practice has no real agents, and theirs remember nothing. */
 function letRest() {
   const now = Date.now();
@@ -1584,7 +1637,7 @@ function createWindow() {
   });
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
-  win.on('focus', () => win?.flashFrame(false));
+  win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
   win.on('closed', () => { win = null; live = null; closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
@@ -1670,6 +1723,7 @@ function run(): Promise<void> {
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
+    setInterval(letLeave, 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
     void thrownAway.mend();

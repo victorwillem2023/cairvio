@@ -553,6 +553,18 @@ export class Session {
   /** Its project was thrown away: what still runs for it may end, and never wakes the agent again. */
   leave() { this.left = true; this.close(); }
 
+  /** Out of the list: its agent ends, and the talk is read anew as after a restart of Cairvio. So what it was in the middle of stands as stopped, with the words it didn't read. Resolves once the agent is gone. */
+  async letGo(): Promise<void> {
+    const { info } = this, busy = this.busy && !this.glancing, waited = this.leaving?.gone;
+    this.leave();
+    // a question in the middle of a step ends with it, and one that waited for its time doesn't go on by itself
+    if (busy) info.state = 'working';
+    else if (info.wakeAt) info.state = 'needs-you';
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all([this.following, waited]), new Promise((r) => { late = setTimeout(r, 5000); })]);
+    clearTimeout(late);
+  }
+
   /** A yes from before Stop is no yes of the person anymore, whoever says it again. */
   private oldYes() { if (this.unheard && holdsYes(this.unheard.text)) this.unheard = { ...this.unheard, person: false }; }
 
@@ -2201,6 +2213,7 @@ export class Session {
     // Before the timeline is read back it knows no stages; after a run of the checks an empty list means they are not green anymore.
     if (this.t.stages.length || this.t.items.some((it) => it.kind === 'checks')) this.info.stages = this.t.stages;
     if (this.t.landed) this.info.landed = this.t.landed;
+    if (this.t.loose) this.info.loose = true; else if (this.t.items.length) delete this.info.loose;
     if (this.kept !== this.t.items) { this.kept = this.t.items; this.collect(); }
     this.info.updated = this.now();
     this.tools.changed(this);

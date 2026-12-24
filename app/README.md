@@ -221,6 +221,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   The localhost app of a work card ends after three hours in which nobody used it: not shown here, no browser connected to it, and no agent
   at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
   running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
+- **A closed session is only out of the list.** The cross beside a session, or "Close" in it, ends its agent and its app and puts it under "Closed". Its talk, folder and
+  work stay, and opening it brings it back as after a restart. A finished one goes there by itself, ten minutes after the person last had it open (`src/engine/shut.ts`):
+  committed work, or a talk that changed nothing. One that asks something, was not read, or has a change that isn't committed never does.
 - **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
   goes too. A project that is only taken out keeps its folder. After thirty days `src/engine/unlink.ts` takes Cairvio's own files out of it with `cairvio eject`, as one
   commit on this computer: without that commit the stop points would hold every agent there. Its settings stay in git's history, what you changed in its part of a file

@@ -87,7 +87,7 @@ function point(board: Board, advice: Advice) {
   }
   const blocker = board.next.map((s) => ranked(s)?.after).find(Boolean);
   const stuck = blocker !== undefined || advice.start?.length === 0;
-  const finish = board.doing.find((s) => s.session?.state === 'needs-you') ?? (full ? undefined : board.doing.find((s) => keyOf(s.card) === blocker)) ?? (full || stuck ? board.doing[0] : undefined);
+  const finish = board.doing.find((s) => s.session?.state === 'needs-you' && !s.session.closed) ?? (full ? undefined : board.doing.find((s) => keyOf(s.card) === blocker)) ?? (full || stuck ? board.doing[0] : undefined);
   if (!finish) return;
   finish.glow = 'finish';
   finish.tag = 'Finish this first';

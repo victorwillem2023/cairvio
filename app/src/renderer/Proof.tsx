@@ -3,10 +3,11 @@ import { catches, gateOf, linesOf, repairOf, solveOf, type FlowAct } from '../sh
 import { kitSaid } from '../shared/plain';
 import type { Check, SessionView } from '../shared/types';
 import { Icon } from './Icon';
-import { PromiseList, type Opened } from './Promises';
+import { Musts, PromiseList, type Opened } from './Promises';
 import { ProofLine } from './ProofLine';
 import { Examples } from './Replay';
 import { AskOther, Review, TipText } from './Reports';
+import { LaterList } from './Later';
 import { SecondCard } from './Second';
 import { Film } from './TryIt';
 import { Told } from './Verdict';
@@ -16,7 +17,7 @@ export const PANELS: [Panel, string][] = [['proof', 'Proof'], ['checks', 'Checks
 const HEAD: Record<Panel, string> = { proof: 'What you get, and what shows it', checks: 'Is the code all right?', review: 'What fresh eyes said' };
 
 /** What the change stands on, beside the talk. The flow on top says how far it is, and this is where to look at it. */
-export function ProofPanel({ view, at, busy, onAct, onWatch, onClose, ...open }: Opened & { view: SessionView; at: Panel; busy: boolean; onAct: (what: FlowAct) => void; onWatch: (tests: number[]) => void; onClose: () => void }) {
+export function ProofPanel({ view, at, busy, onAct, onWatch, onSession, onClose, ...open }: Opened & { onSession: (id: string) => void; view: SessionView; at: Panel; busy: boolean; onAct: (what: FlowAct) => void; onWatch: (tests: number[]) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null);
   // its pictures and its code come in a moment later, and make it longer
   useEffect(() => {
@@ -31,7 +32,7 @@ export function ProofPanel({ view, at, busy, onAct, onWatch, onClose, ...open }:
   return (
     <section className="proofs" aria-label={HEAD[at]}>
       <header><h2>{HEAD[at]}</h2><button className="tool" aria-label="Close this" onClick={onClose}><Icon name="close" /></button></header>
-      <div className="scroll" ref={page}>{at === 'proof' ? <Shown view={view} busy={busy} onWatch={onWatch} {...open} /> : at === 'checks' ? <Checked view={view} onAct={onAct} /> : <Reviewed view={view} busy={busy} />}</div>
+      <div className="scroll" ref={page}>{at === 'proof' ? <Shown view={view} busy={busy} onWatch={onWatch} {...open} /> : at === 'checks' ? <Checked view={view} onAct={onAct} /> : <Reviewed view={view} busy={busy} onSession={onSession} />}</div>
     </section>
   );
 }
@@ -57,6 +58,7 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
       {promised?.now && <p className="soft mark now"><span className="spin" />{promised.now === 'finding' ? 'Reading the plan' : 'Reading the code'}</p>}
       {promised?.failed && !promised.now && <p className="soft nothing">Cairvio couldn’t read the code this time.</p>}
       {promised && rows.length > 0 ? <PromiseList session={view.id} view={promised} trying={trying} busy={busy} done={done} row={row} onRow={onRow} onWatch={onWatch} /> : !promised?.now && <Nothing>What you get stands here once there is a plan.</Nothing>}
+      {Boolean(view.promises?.still?.length) && rows.length > 0 && <div className="still"><Musts lines={view.promises!.still!} name="And what you have now must keep working" /></div>}
       {loose.length > 0 && <><h3>Also tried in your app</h3><ul className="vows">{loose.map(({ t, n }) => {
         const id = `t${n}`, on = row === id, now = trying?.now?.test === n;
         const [tone, icon] = !t.run ? ['', 'more'] as const : t.run.state === 'good' ? ['green', 'ok'] as const : [t.run.state === 'bad' ? 'amber' : '', 'alert'] as const;
@@ -106,13 +108,14 @@ function Stop({ check }: { check: Check }) {
   return <li><strong>{check.label}</strong>{why && <small className="dim">It looks for: {why.charAt(0).toLowerCase()}{why.slice(1)}</small>}{check.note && <details><summary>What it said</summary><pre>{kitSaid(check.note)}</pre></details>}</li>;
 }
 
-function Reviewed({ view, busy }: { view: SessionView; busy: boolean }) {
+function Reviewed({ view, busy, onSession }: { view: SessionView; busy: boolean; onSession: (id: string) => void }) {
   const lines = linesOf(view, 'review'), review = view.items.findLast((it) => it.kind === 'review'), second = view.items.findLast((it) => it.kind === 'second');
   return (
     <>
       {lines.length > 0 && <Told lines={lines} />}
       {!review && !second && <Nothing>Nobody but the agent itself has read this change. That isn’t always needed.</Nothing>}
-      <ol className="cards">{second && <SecondCard session={view.id} item={second} agent={view.agent ?? 'claude'} busy={busy} />}{review && <Review rounds={review.rounds} />}{view.other && <li className="report"><AskOther session={view.id} other={view.other} /></li>}</ol>
+      <ol className="cards">{second && <SecondCard session={view.id} item={second} agent={view.agent ?? 'claude'} busy={busy} later={view.later} />}{review && <Review rounds={review.rounds} />}{view.other && <li className="report"><AskOther session={view.id} other={view.other} /></li>}</ol>
+      {Boolean(view.later?.length) && <LaterList session={view.id} list={view.later!} busy={busy} kept={view.stages.includes('commit')} onSession={onSession} />}
     </>
   );
 }

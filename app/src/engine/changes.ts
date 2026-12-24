@@ -144,9 +144,17 @@ export async function readPatch(project: string, c: Changes, path: string): Prom
   return from < 0 ? '' : out.slice(from + 1, from + 200_000);
 }
 
+const WRITTEN = ['--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)];
+/** What came after an earlier look at the same work, and the files it is in. */
+export async function readSince(project: string, from: string, c: Changes): Promise<{ patch: string; files: string[] }> {
+  const diff = (...how: string[]) => git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', ...how, from, c.tree, ...WRITTEN]);
+  const [patch, names] = await Promise.all([diff(), diff('--name-only', '-z')]);
+  return { patch, files: names.split('\0').filter(Boolean) };
+}
+
 /** The whole change in one text, for the agent that reads it back. Lists a program writes itself say nothing about it. */
 export const readWhole = (project: string, c: Changes) =>
-  git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, '--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)]);
+  git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, ...WRITTEN]);
 
 /** App parts first, then tests and docs, then settings. */
 const rank = (area: string) => (area.startsWith('src') ? 0 : /^tests?\b/.test(area) ? 1 : /^docs?\b/.test(area) ? 2 : area ? 3 : 4);

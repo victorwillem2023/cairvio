@@ -22,7 +22,7 @@ export const LINES: Record<Told, VerdictLine['id'][]> = {
 };
 export const linesOf = (view: Pick<SessionView, 'verdict'>, step: Told): VerdictLine[] => view.verdict?.lines.filter((l) => LINES[step].includes(l.id)) ?? [];
 
-/** Said when the code changed after a review, whatever that review said. */
+/** Said when the code changed after a review, whatever that review said, and nobody could look at the change by itself. */
 export const OLD_REVIEW = 'It changed after the review';
 
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -71,7 +71,7 @@ function reviewStop(view: SessionView, look: VerdictLine): FlowStop {
   const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
   // a remark is something to read; a review of older code is something to do again
   if (look.say !== OLD_REVIEW) return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'review' } } };
-  return { ...said, more: 'So nobody has read the newest code yet.', button: { label: 'Review again', act: view.other ? { do: 'second' } : { do: 'say', text: AGAIN.review } } };
+  return { ...said, button: { label: 'Review again', act: view.other ? { do: 'second' } : { do: 'say', text: AGAIN.review } } };
 }
 
 function proofStop(view: SessionView, look: VerdictLine | undefined): FlowStop | null {

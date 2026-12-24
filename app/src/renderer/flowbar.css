@@ -46,5 +46,7 @@
 .spot24 { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 1.5px solid var(--edge); border-radius: 50%; color: var(--dim); transition: background 300ms, border-color 300ms; }
 .spot24:has(.spin) { border-color: transparent; } .spot24.green { border-color: var(--green); background: #16291f; } .spot24.amber { border-color: var(--amber); background: #241d10; } .spot24.mine { border-color: #93a99e; color: #c5d4cc; }
 .vowbody { padding: 2px 12px 14px 44px; animation: come 160ms ease-out; } .vowbody .vowtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; } .vowbody .vowdo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .vowbody .film { padding: 0; } .vowbody .behind { border: 1px solid var(--line); border-radius: var(--in); } .vowbody .by { padding: 0 0 4px; }
+.musts { margin-bottom: 12px; } .musts small { font-size: 12px; } .musts ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; color: var(--soft); } .musts li { padding: 2px 0; }
+.still { padding: 14px 20px 0; } .gate.later { margin: 6px 0 16px; } .gate.later .report { margin: 6px 0 0; }
 @container (max-width: 520px) { .vow .vowhas { display: none; } .vowbody { padding-left: 12px; } }
 @media (prefers-reduced-motion: reduce) { .flowbar *, .spot24, .vowbody { transition: none; animation: none; } }

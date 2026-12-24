@@ -139,8 +139,9 @@ export function toPoints(out: unknown, promises: Promised[] = []): Point[] {
 }
 
 /** Asks one agent one thing about a folder. It can read there and nothing more: no commands, no edits, no web, no settings or helpers of the project. */
-export async function readOnce(query: OneShot, cwd: string, prompt: string, schema: Record<string, unknown>, how: Pick<Options, 'model' | 'env' | 'maxTurns'>, minutes = 6): Promise<unknown> {
-  const abortController = new AbortController();
+export async function readOnce(query: OneShot, cwd: string, prompt: string, schema: Record<string, unknown>, how: Pick<Options, 'model' | 'env' | 'maxTurns'>, minutes = 6, signal?: AbortSignal): Promise<unknown> {
+  const abortController = new AbortController(), stop = () => abortController.abort();
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop);
   const late = setTimeout(() => abortController.abort(), minutes * 60_000);
   try {
     for await (const m of query({
@@ -158,6 +159,7 @@ export async function readOnce(query: OneShot, cwd: string, prompt: string, sche
     throw Error('The reading stopped halfway.');
   } finally {
     clearTimeout(late);
+    signal?.removeEventListener('abort', stop);
   }
 }
 

@@ -10,14 +10,14 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { isPromise } from '../shared/flow';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
-import { answersTo, askFrom } from './ask';
+import { answersTo, askFrom, agreed, plainYes } from './ask';
 import { accepted, askedFor, choices, CHOSE, MISSED, differs, open } from './intent';
-import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
+import { TAKEN_BACK, withDuring, withStopped, withCorrected, withBeside, withChoices, withoutPointed, withHanded, withDrawing, withKept, withMissed, withMusts, withPointed, withRan as withRanFile, withRemarks, withSwap, withWrong, withWeak, isPointed } from './pointed';
 import { cameIn } from './legs';
-import { asWritten, inForce, inSpec, perPromise, promised, sourceOf, unseen, whenSaved } from './promises';
+import { asWritten, withAlso, inForce, inSpec, perPromise, promised, sourceOf, unseen, whenSaved } from './promises';
 import { CHANGED, pointsOf } from './ways';
 import { NO_FILM } from './film';
-import { FIX } from './second';
+import { FIX, repairFirst, repairIn } from './second';
 import { ofChange, STRONGER, watchedIn, type Watched } from './guards';
 import { FIX_TRY, triedAgain } from './trying';
 import { again, FIX_RAN, judged, MEANT_RAN, runnable, settled, UNDO_RAN, withRan, withRuns } from './behave';
@@ -42,6 +42,12 @@ import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
 export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
+/** What the other agent looks with. `since`: the change it saw last, and what it said about it then. */
+export interface Beside { promises: Promised[]; still: string[]; since?: { tree: string; remarks: Remark[] }; signal: AbortSignal }
+/** How often mistakes go back by themselves before the person decides. */
+const MOST_REPAIRS = 2;
+const MOST_LATER = 40;
+
 export interface Tools {
   query: AgentQuery;
   history: (agentId: string, project: string) => Promise<Line[]>;
@@ -63,7 +69,7 @@ export interface Tools {
   /** The first half of that: what the change does, read without what was asked. */
   facts?: (project: string, changes: Changes) => Promise<Fact[]>;
   /** What this work promises the person, out of its plan or its spec. */
-  promises?: { read: (project: string, plan: string, asked: string, card?: number) => Promise<Promised[]>; spec: (project: string, topic: string) => Promise<string> };
+  promises?: { read: (project: string, plan: string, asked: string, card?: number) => Promise<Promised[]>; spec: (project: string, topic: string) => Promise<string>; /** When each of them must still be true. */ also?: (project: string, plan: string, asked: string, promises: Promised[]) => Promise<string[][]> };
   /** The other agent with what it needs to take the work over; null when it isn't on this computer. */
   /** Puts Cairvio's stop points for this agent on the computer; true when they are there. */
   hold?: () => Promise<boolean>;
@@ -73,7 +79,7 @@ export interface Tools {
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** Who looks at a change that `built` made, and that look. */
-  second?: { by: (project: string, built: Agent) => Reviewer | null; look: (project: string, changes: Changes, asked: string, by: Reviewer) => Promise<Remark[]> };
+  second?: { by: (project: string, built: Agent) => Reviewer | null; look: (project: string, changes: Changes, asked: string, by: Reviewer, more: Beside) => Promise<Remark[]> };
   /** The plan of the agent is used up. */
   spent?: (agent: Agent, until?: number) => void;
   /** What a person could do in the app to see that the change works. */
@@ -160,6 +166,8 @@ const LIKE_THIS = `Yes, build it like the drawing I picked. It is the design to 
 /** The same for a video or music, which is ready as it is. */
 const USE_THIS = `Use the one I made in the timeline and picked, where it belongs in this work, with its files as they are, ${NO_OTHERS}`;
 
+/** What is new behind what was there already, each once. */
+const joined = (old: Remark[] = [], more: Remark[]): Remark[] => [...old, ...more.filter((r) => !old.some((o) => o.what === r.what))].slice(-MOST_LATER);
 const holdsYes = (text: string) => { const said = saidInPrompt(withoutPointed(text)); return said.commit || said.push; };
 /** A yes that says itself what it is for. */
 const NAMED = /\b(?:commit|push|ship|land|merge|done|finish)/i;
@@ -330,6 +338,8 @@ export class Session {
   private handed = false;
   private reading = '';
   private checking = false;
+  /** That look started by itself, and the yes waits for it. */
+  private combing = false;
   private met: Met | null = null;
   private lookAgain: ReturnType<typeof setTimeout> | null = null;
   /** A step can have changed something since the last picture; the picture that is being taken; and how many the agent got since the person spoke. */
@@ -387,7 +397,7 @@ export class Session {
   }
   /** Committing goes before a review when the person wants that, and they know it then. */
   private unreviewed(q: Question): Question {
-    return q.kind === 'reply' && q.title === UNKEPT && this.outdated && this.info.second?.key !== this.lookedKey() ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    return q.kind === 'reply' && q.title === UNKEPT && this.outdated && !this.reviewedAgain && this.info.second?.key !== this.lookedKey() ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
@@ -496,7 +506,9 @@ export class Session {
     if (!unheard) return;
     const words = withoutPointed(unheard.text);
     const last = this.t.items.findLast((it) => it.kind === 'you');
-    if (last?.kind !== 'you' || last.text !== words) this.t = youSaid(this.t, words);
+    const wrong = repairIn(words);
+    if (wrong) this.t = sentBack(this.t, wrong, true);
+    else if (last?.kind !== 'you' || last.text !== words) this.t = youSaid(this.t, words);
     this.t = add(this.t, { id: `t${this.nextId()}`, kind: 'trouble', trouble: unheard.why });
     this.closing = null;
     this.touch();
@@ -514,6 +526,7 @@ export class Session {
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
     if (typed && !button) this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED);
+    const musts = this.waits && (plainYes(words) || agreed(words, false)) ? this.musts() : null;
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
     if (!button && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
       const reply = busyWords(this.doing, this.now());
@@ -524,7 +537,7 @@ export class Session {
     }
     // the card of a plugin can lie over "Say yes to commit it?", so a short yes says too little here for either of them
     if (!button && this.question?.kind === 'tool' && holdsYes(words) && !NAMED.test(words)) { this.send(LOOSE_YES, true); return; }
-    this.send(withBeside(withPointed(words, pointed.flatMap((p) => p.files)), beside), true);
+    this.send(withBeside(withPointed(musts ? withMusts(words, musts) : words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
   async answer(id: string, keys: string[]) {
@@ -634,6 +647,7 @@ export class Session {
   /** Lets go of the agent, so the session can go on somewhere else. Nothing is lost: the agent keeps it. */
   close() {
     this.closes += 1;
+    this.dropLook();
     if (this.timer) clearTimeout(this.timer);
     if (this.lookAgain) clearTimeout(this.lookAgain);
     const lost = this.under === 'working' || this.left ? [] : this.pending.flatMap((p) => (p.question.kind === 'tool' ? [p.question.ask.name] : []));
@@ -928,9 +942,13 @@ export class Session {
     await weighed;
     // a newer look at the work does all of this itself
     if (turn !== this.judging || this.tidy()) return;
-    this.readFacts();
+    // read early when nothing is going to change the code first
+    if (!this.combs()) this.readFacts();
     const first = this.promise();
     if (first) await first;
+    // what goes back is another change a moment later, so nothing else is read before that
+    if (turn !== this.judging || await this.comb() || turn !== this.judging) return;
+    this.readFacts();
     void this.compare();
     void this.guard();
     void this.propose();
@@ -983,6 +1001,8 @@ export class Session {
 
   /** The code changed after its last review. */
   private get outdated() { const review = this.t.items.findLast((it) => it.kind === 'review'), { proven } = this.info; return review?.kind === 'review' && review.rounds.at(-1)?.result !== 'skipped' && (proven?.review ? proven.review !== this.changeKey() : !this.t.reviewed); }
+  /** The other agent looks at the newest code by itself: still busy, or done. */
+  private get reviewedAgain(): 'busy' | 'done' | null { return this.info.looked?.code === this.changeKey() ? 'done' : this.combs() ? 'busy' : null; }
   private get verdict(): Verdict | null {
     if ((!this.info.changes?.length && !this.blind.size) || !this.planned || !(this.finished || this.stillOn) || this.info.state === 'working' || this.t.stages.includes('commit') || this.pending.length || this.trouble) return null;
     const last = <K extends Item['kind']>(kind: K) => this.t.items.findLast((it) => it.kind === kind) as Extract<Item, { kind: K }> | undefined;
@@ -993,7 +1013,7 @@ export class Session {
       ...(this.blind.size ? { intent: 'blind' as const } : {}),
       ...(checks ? { checks: checks.checks } : {}), passed: this.t.stages.includes('check'), fresh: this.checkedNow,
       guards: this.guarded, tries: this.tests, reach: reachLine(this.nowReach(), this.info.heeded ?? []), effects: this.nowEffects(), unseen: unseen(this.promised), measuring: this.weighing, timing: this.timing !== '' && this.timing === this.changeKey(), tidied: this.info.tidied === true,
-      ...(review ? { rounds: review.rounds, outdated: this.outdated } : {}),
+      ...(review ? { rounds: review.rounds, outdated: this.outdated, ...(this.reviewedAgain ? { again: this.reviewedAgain } : {}) } : {}),
       ...(second && (second.state === 'reading' || this.info.second?.key === this.lookedKey()) ? { second } : {}),
     }), this.replayed);
   }
@@ -1067,7 +1087,7 @@ export class Session {
 
   /** The reading of handed-over work is still busy, or about to start: no button says "done" yet. Typing it still works. */
   private get unread() {
-    return Boolean(this.tools.compare) && this.delivered && this.planned && !this.t.stages.includes('commit') && (this.looking || this.weighing || this.finding !== null || this.reading !== '');
+    return Boolean(this.tools.compare || this.tools.second) && this.delivered && this.planned && !this.t.stages.includes('commit') && (this.looking || this.weighing || this.combing || this.finding !== null || this.reading !== '');
   }
 
   /** The code as it is now was laid beside the request. */
@@ -1141,24 +1161,159 @@ export class Session {
     return this.tools.second?.by(this.info.project, this.info.agent ?? 'claude') ?? null;
   }
 
-  /** The other agent looks for mistakes, only when the person asks for it: it costs some of that agent's plan. */
+  /** The other agent looks for mistakes in the work as it is now, because the person asked. */
   async secondLook() {
     const eyes = this.other;
-    if (!eyes) return;
-    const by = eyes.agent;
-    const key = this.lookedKey();
-    const asked = this.request;
+    if (eyes) await this.lookedAt(eyes);
+  }
+
+  /** The look that runs now, and the change it is about. */
+  private glass: { code: string; stop: AbortController } | null = null;
+  /** The change whose mistakes go back by themselves once the work stands still. */
+  private due = '';
+  /** The change nobody could look at. */
+  private uncombed = '';
+
+  /** Nobody waits for that look anymore: the work goes on, or the session closes. */
+  private dropLook() {
+    this.due = '';
+    this.combRun = null;
+    this.combing = false;
+    if (!this.glass) return;
+    this.glass.stop.abort();
+    this.glass = null;
+    this.checking = false;
+    this.t = withSecond(this.t, null, { by: 'claude', remarks: [] });
+  }
+
+  /** What it finds stands in the session after this, unless the work went on meanwhile. After its first look it only gets what came after that. */
+  private lookedAt(eyes: Reviewer): Promise<void> {
+    const by = eyes.agent, key = this.lookedKey(), code = this.changeKey(), asked = this.request, stop = new AbortController();
+    const { looked, changes = [] } = this.info, topics = looked?.topics ?? {};
+    const promises = this.unsettled, still = this.info.promises?.still ?? [];
     this.checking = true;
     this.t = withSecond(this.t, 'reading', { by, remarks: [] });
+    const mine = { code, stop };
+    this.glass = mine;
+    const look = async () => {
+      const work = changes.filter((c) => topics[c.topic]?.tree !== c.tree);
+      const all = await Promise.allSettled(work.map(async (c) => this.tools.second!.look(this.info.project, c, asked, eyes, { promises, still, signal: stop.signal, ...(topics[c.topic] ? { since: topics[c.topic]! } : {}) })));
+      if (this.glass !== mine) return;
+      this.glass = null;
+      this.checking = false;
+      // the work went on meanwhile, so what it read is not what is there now
+      if (key !== this.lookedKey()) { this.t = withSecond(this.t, null, { by, remarks: [] }); this.touch(); return; }
+      const found = all.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+      // with nothing found, one that couldn't finish may not count as "no mistakes"
+      const failed = !found.length && all.some((r) => r.status === 'rejected');
+      if (!failed) {
+        this.info.second = { by, key, remarks: found };
+        const seen = work.flatMap((c, i) => { const r = all[i]!; return r.status === 'fulfilled' ? [[c.topic, { tree: c.tree, remarks: joined(topics[c.topic]?.remarks, r.value) }] as const] : []; });
+        this.info.looked = { code, topics: { ...topics, ...Object.fromEntries(seen) }, repairs: this.info.looked?.repairs ?? 0 };
+        const small = joined(this.info.later, found.filter((r) => r.weight === 'advice'));
+        if (small.length) this.info.later = small;
+      }
+      this.t = withSecond(this.t, failed ? 'failed' : 'read', { by, remarks: found });
+      this.touch();
+    };
     this.touch();
-    const found = await Promise.all((this.info.changes ?? []).map((c) => this.tools.second!.look(this.info.project, c, asked, eyes))).then((all) => all.flat(), () => null);
-    this.checking = false;
-    // the work went on meanwhile, so what it read is not what is there now
-    if (key !== this.lookedKey()) this.t = withSecond(this.t, null, { by, remarks: [] });
-    else {
-      if (found) this.info.second = { by, key, remarks: found };
-      this.t = withSecond(this.t, found ? 'read' : 'failed', { by, remarks: found ?? [] });
+    return look();
+  }
+
+  /** It was reviewed before and is other code now. Then the agent can stop without a question, and it still has to be looked at. */
+  private get changedSince() {
+    const { proven, looked } = this.info, code = this.changeKey();
+    return Boolean((looked && looked.code !== code) || (proven?.review && proven.review !== code));
+  }
+  /** Handed-over work that stands still, with nothing the person has to answer first. */
+  private get still() { return this.planned && this.delivered && (this.closing !== null || this.changedSince) && !this.spiking && this.info.state !== 'working' && !this.t.stages.includes('commit') && !this.pending.length && !this.trouble && !this.info.wakeAt; }
+  private combs() {
+    const code = this.changeKey();
+    return Boolean(this.tools.second && code) && this.still && !this.failing.length && (this.combing || this.due === code || (this.glass?.code !== code && this.info.looked?.code !== code && this.uncombed !== code));
+  }
+
+  /** Handed-over work is looked at by the other agent before the person has to, and mistakes go back to be repaired. True when they did, or when the work isn't there anymore to go on with. */
+  private async comb(): Promise<boolean> {
+    if (!this.combs()) return false;
+    const code = this.changeKey(), { closes } = this;
+    // a look at older code says nothing about this
+    if (this.combRun ? this.combRun.code !== code : this.glass && this.glass.code !== code) this.dropLook();
+    if (this.due !== code) await (this.combRun ??= this.startLook(code)).end;
+    return this.closes !== closes || this.left || this.sendBack(code);
+  }
+  /** The look that started by itself, from finding out who looks to what came of it. */
+  private combRun: { code: string; end: Promise<void> } | null = null;
+
+  private startLook(code: string) {
+    const run = { code, end: Promise.resolve() };
+    const mine = () => this.combRun === run;
+    this.combing = true;
+    // closing the program before this is done means doing it again after opening it
+    this.info.reading = true;
+    this.touch();
+    const go = async () => {
+      // the caller has to know this run before it can end
+      await null;
+      // who looks is read from the project's settings, and that takes a moment the first time
+      for (let i = 0; i < 20 && mine() && !this.other && this.still; i++) await new Promise((r) => { setTimeout(r, 150).unref?.(); });
+      if (!mine()) return;
+      const eyes = this.other;
+      if (eyes && !eyes.full && this.still && code === this.changeKey()) await this.lookedAt(eyes);
+      if (!mine()) return;
+      this.combRun = null;
+      this.combing = false;
+      if (this.info.looked?.code === code) this.due = code;
+      // it costs some of the plan, so what gave nothing isn't asked again about the same code
+      else if (this.still && code === this.changeKey()) this.uncombed = code;
+      if (!this.weighing && !this.reading && !this.guarding) delete this.info.reading;
+      this.touch();
+    };
+    run.end = go();
+    return run;
+  }
+
+  /** Sends the mistakes of the look at this code back, at most twice in a row. */
+  private sendBack(code: string): boolean {
+    const { second, looked } = this.info, { notes } = this.tools;
+    if (this.due !== code || !second || second.sent || !looked || !notes || !this.still) return false;
+    const wrong = second.remarks.flatMap((r, i) => (r.weight === 'fix' ? [i] : []));
+    this.due = '';
+    if (!wrong.length || looked.repairs >= MOST_REPAIRS || this.tools.asks?.()) return false;
+    const file = this.note(`remarks-${this.now()}.json`, wrong.map((i) => second.remarks[i]));
+    // without the file the person still has the button that sends them
+    if (!file) return false;
+    this.info.looked = { ...looked, repairs: looked.repairs + 1 };
+    this.info.second = { ...second, sent: wrong };
+    this.t = withSecond(this.t, 'read', this.info.second);
+    const text = repairFirst(wrong.length, file);
+    // said again after opening the program, when it closed before the agent read it
+    this.info.unheard = { text, why: { kind: 'stopped' } };
+    this.send(text, false);
+    return true;
+  }
+
+  /** A file for the agent, or null when it couldn't be written, like on a full disk. */
+  private note(name: string, about: unknown): string | null {
+    const folder = join(this.tools.notes!, this.info.id), file = join(folder, name);
+    try { mkdirSync(folder, { recursive: true }); writeFileSync(file, JSON.stringify(about, null, 2)); return file; } catch (e) {
+      console.error('Cairvio could not write a file for the agent:', e instanceof Error ? e.message : e);
+      return null;
     }
+  }
+
+  /** The small things the person wants repaired after all. */
+  fixLater(picked: number[]) {
+    const chosen = this.laterAt(picked);
+    if (!chosen.length || !this.tools.notes || this.over) return;
+    this.dropLater(picked);
+    this.tell(FIX, `remarks-${this.now()}.json`, chosen, withRemarks);
+  }
+  laterAt(picked: number[]): Remark[] { return (this.info.later ?? []).filter((_, i) => picked.includes(i)); }
+  /** It is committed: nothing goes to its agent anymore. */
+  get over(): boolean { return this.t.stages.includes('commit'); }
+  dropLater(picked: number[]) {
+    const left = (this.info.later ?? []).filter((_, i) => !picked.includes(i));
+    if (left.length) this.info.later = left; else delete this.info.later;
     this.touch();
   }
 
@@ -1413,6 +1568,8 @@ export class Session {
     this.touch();
   }
 
+  /** The promises that get their "also when" lines now. */
+  private adding: SessionInfo['promises'] | null = null;
   /** What this work promises, with what the person changed since. */
   private get promises(): Promised[] { return inForce(this.info.promises ?? { list: [] }, this.info.swaps); }
 
@@ -1439,7 +1596,21 @@ export class Session {
       this.touch();
       const list = inSpec(spec).length ? inSpec(spec) : await promises.read(this.info.project, plan, this.request, this.info.card).catch(() => asWritten(plan));
       // a newer plan came meanwhile, and that one gets its own; the mark in each id keeps proof of an older promise from counting here
-      if (plan === this.plan) this.info.promises = { from, list: list.map((p) => ({ ...p, id: `${from.slice(0, 6)}-${p.id}` })), ...(inSpec(spec).length ? { spec: true as const } : {}) };
+      if (plan !== this.plan) return;
+      const before = this.info.promises;
+      const still = inSpec(spec).length ? [...(before?.still ?? []), ...(before?.list ?? []).flatMap((p) => p.also ?? [])] : [];
+      const mine = this.info.promises = { from, list: list.map((p) => ({ ...p, id: `${from.slice(0, 6)}-${p.id}` })), ...(inSpec(spec).length ? { spec: true as const } : {}), ...(still.length ? { still } : {}) };
+      if (!promises.also || mine.spec || !this.waits) return;
+      // the promises stand there already while this is read
+      this.touch();
+      // apart from the rest, so a newer plan doesn't have to wait for it
+      this.adding = mine;
+      void promises.also(this.info.project, plan, this.request, mine.list).catch(() => []).then((also) => {
+        // after a yes nothing is added anymore: the person didn't read it
+        if (plan === this.plan && this.info.promises === mine && this.waits) this.info.promises = { ...mine, list: withAlso(mine.list, also) };
+        if (this.adding === mine) this.adding = null;
+        this.touch();
+      });
     };
     this.finding = find().finally(() => {
       this.finding = null;
@@ -1458,7 +1629,7 @@ export class Session {
     const now = this.changeKey();
     const read = this.t.items.findLast((it) => it.kind === 'intent');
     const view = withRuns(promised({
-      promises: this.promises, reading: this.reading !== '', finding: this.derives, waits: this.waits,
+      promises: this.promises, reading: this.reading !== '', finding: this.derives || (this.adding !== null && this.waits), waits: this.waits,
       failed: read?.kind === 'intent' && read.state === 'failed',
       built: changes.length > 0 && !this.waits && (this.info.state !== 'working' || intent !== undefined),
       ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.readKey() } } : {}),
@@ -1496,6 +1667,8 @@ export class Session {
     if (!second || second.sent || !sent.length || !notes || this.t.stages.includes('commit')) return;
     this.info.second = { ...second, sent };
     this.t = withSecond(this.t, 'read', this.info.second);
+    const went = new Set(sent.map((i) => second.remarks[i]!.what));
+    this.dropLater((this.info.later ?? []).flatMap((r, i) => (went.has(r.what) ? [i] : [])));
     this.tell(FIX, `remarks-${this.now()}.json`, sent.map((i) => second.remarks[i]), withRemarks);
   }
 
@@ -1521,6 +1694,14 @@ export class Session {
     this.send(how(words, file), true);
   }
 
+  /** The promises with what must still work, for the agent that is going to build them. Null when nothing stands under them. */
+  private musts(): string | null {
+    const { promises } = this;
+    // an older plan promised something else
+    if (!this.tools.notes || this.info.promises?.from !== sourceOf('', this.plan) || !promises.some((p) => p.also)) return null;
+    return this.note(`musts-${this.now()}.json`, promises.map((p) => ({ promise: p.say, ...(p.also ? { also: p.also } : {}) })));
+  }
+
   /** Has it built like the drawing the person picked. The button that calls this says yes to an open plan too. */
   drawn(version: string, files: string[], plays = false) {
     if (!this.info.concepts || this.t.stages.includes('commit')) return;
@@ -1531,7 +1712,8 @@ export class Session {
     this.info.concepts = { ...this.info.concepts, picked: version };
     const words = plays ? USE_THIS : waits ? LIKE_THIS : `${LIKE_THIS.slice(5, 6).toUpperCase()}${LIKE_THIS.slice(6)}`;
     this.t = youSaid(this.t, words);
-    this.send(withDrawing(words, files), true);
+    const musts = waits ? this.musts() : null;
+    this.send(withDrawing(musts ? withMusts(words, musts) : words, files), true);
   }
 
   /** Keeps the person's answer to one difference; after the last one, the agent gets them all. */
@@ -1574,6 +1756,9 @@ export class Session {
     }
     this.unglance();
     if (person && this.info.state === 'working') this.more = true;
+    // new words of the person are new work, and that may go back again
+    if (person) this.dropLook();
+    if (person && this.info.looked) this.info.looked = { ...this.info.looked, repairs: 0 };
     if (person) { this.glances = 0; this.offered = ''; if (this.info.state !== 'working') this.tools.see?.before(this.info, { topic: this.topic, url: this.liveUrl }); }
     const { untold, takenBack } = this;
     if (person && !text.startsWith('/')) {

@@ -25,7 +25,7 @@ import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
-import type { Promiser } from './promises';
+import type { Promiser, Sturdy } from './promises';
 import type { Reader } from './reader';
 import type { SecondLook } from './second';
 import type { Tools } from './session';
@@ -127,6 +127,11 @@ export const practicePromiser = (pace = 900): Promiser => async (_folder, plan) 
     { say: 'A city shows five routes' }, { say: 'Outside a city you still get three' }, { say: 'The best one stays on top', point: 'The best one stays on top.' }, { say: 'On a phone you scroll to the last two', point: 'On a phone you scroll to the last two.' },
     { say: ON_MAP, ...(plan.includes('on the map') ? {} : { asked: true as const }) },
   ].map((p, i) => ({ id: `p${i + 1}`, ...p }));
+};
+/** When the practice promises must still be true. */
+export const practiceSturdy = (pace = 1200): Sturdy => async (_folder, _plan, _asked, promises) => {
+  await new Promise((r) => setTimeout(r, pace));
+  return promises.map((p) => (p.say === 'A city shows five routes' ? ['Also in a city with only two good routes: then you see two', 'Also when the place has no name'] : p.say === 'The best one stays on top' ? ['Also after you go back and open the city again'] : []));
 };
 const ON_MAP = 'Each route shows on the map';
 

@@ -20,6 +20,8 @@ export interface Known {
   rounds?: Extract<Item, { kind: 'review' }>['rounds'];
   /** The code changed after that review. */
   outdated?: boolean;
+  /** The other agent looks at what changed after it by itself: still busy, or done for the code as it is now. */
+  again?: 'busy' | 'done';
   second?: { by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] };
   /** What came of breaking the promises in a copy. */
   guards?: Guarded | 'busy' | undefined;
@@ -113,18 +115,24 @@ function tried(k: Known): VerdictLine[] {
   return [{ id: 'tried', tone: 'good', say: 'It works in your app', more: many(ran.length, 'test done', 'tests done') }];
 }
 
+const AFTER: Record<'busy' | 'done' | 'none', VerdictLine> = {
+  busy: { id: 'review', tone: 'busy', say: 'Reviewing what changed after the review' },
+  done: { id: 'review', tone: 'good', say: 'What changed after the review is reviewed too' },
+  none: { id: 'review', tone: 'look', say: OLD_REVIEW, more: 'Nobody could look at it again yet' },
+};
 function eyes(k: Known): VerdictLine[] {
   const out: VerdictLine[] = [];
   const round = k.rounds?.at(-1);
   // other eyes that read the code as it is now make up for a review of older code
-  const again = k.outdated === true && k.second !== undefined && k.second.state !== 'failed';
-  if (round && round.result !== 'skipped' && !again) out.push(k.outdated ? { id: 'review', tone: 'look', say: OLD_REVIEW } : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
+  const again = k.again ?? (k.second && k.second.state !== 'failed' ? (k.second.state === 'reading' ? 'busy' : 'done') : 'none');
+  if (round && round.result !== 'skipped') out.push(k.outdated ? AFTER[again] : round.result === 'ready' ? { id: 'review', tone: 'good', say: 'A fresh agent reviewed it' } : { id: 'review', tone: 'look', say: 'The review found something', more: many(round.findings.length, 'remark', 'remarks') });
   const { second } = k;
   if (second && second.state !== 'failed') {
     const name = NAMES[second.by].short;
-    const left = second.sent ? 0 : second.remarks.filter((r) => r.weight === 'fix').length;
+    const left = second.sent ? 0 : second.remarks.filter((r) => r.weight === 'fix').length, small = second.remarks.filter((r) => r.weight === 'advice').length;
     out.push(second.state === 'reading' ? { id: 'second', tone: 'busy', say: `${name} is looking for mistakes` }
-      : left ? { id: 'second', tone: 'look', say: `${name} found ${many(left, 'mistake', 'mistakes')}` } : { id: 'second', tone: 'good', say: `${name} found no mistakes` });
+      : second.sent?.length ? { id: 'second', tone: 'note', say: `${name} found ${many(second.sent.length, 'mistake', 'mistakes')}, and the code stayed as it was`, more: 'The chat says why' }
+      : left ? { id: 'second', tone: 'look', say: `${name} found ${many(left, 'mistake', 'mistakes')}` } : { id: 'second', tone: 'good', say: `${name} found ${small ? 'nothing serious' : 'no mistakes'}`, ...(small ? { more: `${many(small, 'small thing', 'small things')} for later` } : {}) });
   }
   return out;
 }

@@ -10,6 +10,7 @@ import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
 import { isSpike } from './spike';
 import { onlyLooks, onlySaves, readCommand, stepFor, type Command } from './steps';
+import { repairIn } from './second';
 import { tidiedIn } from './verdict';
 
 export interface Timeline {
@@ -104,7 +105,7 @@ const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
 export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 /** Cairvio sent it back by itself. */
-export const sentBack = (t: Timeline, facts: string[]) => add(t, { id: newId('b'), kind: 'back', facts });
+export const sentBack = (t: Timeline, facts: string[], repair = false) => add(t, { id: newId('b'), kind: 'back', facts, ...(repair ? { repair: true as const } : {}) });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -333,9 +334,10 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
     } else if (b.type === 'text' && !helper) {
       const text = typed(String(b.text ?? ''));
-      const back = text && tidiedIn(text), look = text && lookedIn(text);
+      const back = text && tidiedIn(text), wrong = text && repairIn(text), look = text && lookedIn(text);
       if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });
       else if (back) t = sentBack(t, back);
+      else if (wrong) t = sentBack(t, wrong, true);
       else if (text) t = youSaid(t, text);
     }
   }

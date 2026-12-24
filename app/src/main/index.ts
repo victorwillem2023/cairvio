@@ -25,7 +25,7 @@ import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/c
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, workFolders } from '../engine/changes';
+import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
@@ -39,10 +39,10 @@ import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
-import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks } from '../engine/pointed';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
-import { promiser, specIn } from '../engine/promises';
+import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
 import { aboutApp, dreamer, StormShelf } from '../engine/storm';
@@ -54,7 +54,7 @@ import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
 import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
-import { second, type SecondLook } from '../engine/second';
+import { FIX_SMALL, second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
 import { practiceDrop } from '../engine/practice-spike';
@@ -246,6 +246,7 @@ async function workOf(project: string, c: Changes, asked: string, promises: Prom
 }
 const compare: Tools['compare'] = async (project, c, asked, promises, known) => eyes.work(await workOf(project, c, asked, promises), known);
 const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
+const alsoOf = demo ? practiceSturdy() : sturdy(query, cleanEnv());
 /** One command of Cairvio in a folder, with what it printed also when it ended with a fault: a page that got slower is one. */
 const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
   runNode([program, ...args], { cwd: folder, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
@@ -283,6 +284,7 @@ const tools: Tools = {
   facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
   compare,
   promises: {
+    also: (project, plan, asked, list) => alsoOf(project, plan, asked, list),
     read: async (project, plan, asked, card) => {
       // the card says more than its title, and a plan can miss that too
       const about = card && !demo ? await listCards(project, program).then((all) => (all.ok ? all.cards.find((c) => c.number === card)?.summary : ''), () => '') : '';
@@ -302,7 +304,12 @@ const tools: Tools = {
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w)),
   likes: likesTools(likes),
-  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
+  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
+    const work = { ...await workOf(project, c, asked, promises), still, signal };
+    // an earlier change can be gone from git: then it is a first look again
+    const after = since && await readSince(project, since.tree, c).catch(() => null);
+    return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);
+  } },
   spent: (agent, until) => reviewers.spent(agent, until),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
@@ -1398,6 +1405,21 @@ handle('leg', async (id: string, repo: string, words: string) => {
 });
 handle('leg-go', (id: string, session: string) => sessionOf(id).legGo(String(session)));
 handle('second', (id: string) => sessionOf(id).secondLook());
+const picks = (all: unknown) => (Array.isArray(all) ? all.map(Number).filter(Number.isInteger) : []);
+handle('fix-later', (id: string, picked: number[]) => {
+  const s = sessionOf(id), chosen = s.laterAt(picks(picked));
+  if (!s.over) { s.fixLater(picks(picked)); return null; }
+  if (!chosen.length) return null;
+  const to = start(s.info.project, FIX_SMALL, null, `Repair ${chosen.length === 1 ? 'a small thing' : `${chosen.length} small things`}`, (mine) => {
+    const folder = join(notes, mine), file = join(folder, `remarks-${Date.now()}.json`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, JSON.stringify(chosen, null, 2));
+    return withRemarks(FIX_SMALL, file);
+  });
+  s.dropLater(picks(picked));
+  return to;
+});
+handle('drop-later', (id: string, picked: number[]) => sessionOf(id).dropLater(picks(picked)));
 handle('fix', (id: string, remarks: number[]) => sessionOf(id).fix(remarks));
 handle('picture', (id: string, picture: string) => sessionOf(id).picture(picture));
 handle('patch', (id: string, tree: string, path: string) => {

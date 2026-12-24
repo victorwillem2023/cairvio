@@ -35,10 +35,11 @@ export function PromiseList({ session, view: { rows }, trying, busy, done, row: 
           <button className="vow" aria-expanded={on} onClick={() => onRow(on ? null : r.id)}>
             <span className={`spot24 ${tone}`} role="img" aria-label={says}>{icon ? <Icon name={icon} size={14} /> : <span className="spin" />}</span>
             <span className="say">{r.say}{r.says && <small className={tone === 'amber' ? 'amber' : 'dim'}>{r.says}</small>}</span>
-            <small className="vowhas dim">{proof.map((p) => FEW[p.by]).join(', ')}</small>
+            <small className="vowhas dim">{proof.map((p) => FEW[p.by]).join(', ') || (r.also?.length ? `also in ${r.also.length} ${r.also.length === 1 ? 'case' : 'cases'}` : '')}</small>
             <span className={on ? 'flip' : ''}><Icon name="down" size={14} /></span>
           </button>
           {on && <div className="vowbody">
+            {Boolean(r.also?.length) && <Musts lines={r.also!} />}
             {proof.length > 0 && <Tabs key={proof.map((p) => p.by).join()} session={session} promise={r.id} proof={proof} busy={busy || done} fixable={!done && Boolean(trying)} />}
             {!proof.length && !r.gap && <p className="by soft">{r.stage === 'planned' ? 'What shows this comes here once it is built.' : 'There is nothing to show for this yet.'}</p>}
             {!busy && !done && (r.gap || r.watch !== undefined || r.stage === 'built' || r.mine) && <div className="vowdo">
@@ -52,6 +53,9 @@ export function PromiseList({ session, view: { rows }, trying, busy, done, row: 
     })}</ul>
   );
 }
+
+/** When it must still be true. The builder and the reviewers get these lines too. */
+export const Musts = ({ lines, name = 'It must still work' }: { lines: string[]; name?: string }) => <div className="musts"><small className="dim">{name}</small><ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul></div>;
 
 function Tabs({ session, promise, proof, busy, fixable }: { session: string; promise: string; proof: Shown[]; busy: boolean; fixable: boolean }) {
   const [by, setBy] = useState<Shown['by']>(proof[0]!.by);

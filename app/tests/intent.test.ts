@@ -41,7 +41,8 @@ describe('the code read back', () => {
       history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, notes: join(temp(), 'cairvio-pointed'),
       query: ({ prompt, options }) => real({ prompt: (async function* () { for await (const m of prompt) { sent.push(m); yield m; } })(), ...(options ? { options } : {}) }),
       compare: async (p, c, asked) => { asks.push(asked); return first ?? eyes.work({ folder: p, patch: await readWhole(p, c), files: [], asked }); },
-      second: { by: () => ({ agent: 'codex' }), look: async (p, c, asked) => practiceSecond(0)({ folder: p, patch: await readWhole(p, c), files: [], asked }) },
+      // its plan is used up, so it doesn't look by itself
+      second: { by: () => ({ agent: 'codex', full: { agent: 'codex', until: 1 } }), look: async (p, c, asked) => practiceSecond(0)({ folder: p, patch: await readWhole(p, c), files: [], asked }) },
     };
     const s = new Session({ id: 's', project, title: 'Five routes', card: 1, state: 'quiet', stages: [], updated: 0 }, tools);
     const until = (kind: string) => vi.waitFor(() => { if (s.view().question?.kind !== kind) throw Error(JSON.stringify(s.view().question)); }, { timeout: 30_000, interval: 10 });

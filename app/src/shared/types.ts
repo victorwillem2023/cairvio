@@ -125,16 +125,17 @@ export type Guard = { state: 'caught'; /** Not this test but another in the same
 /** By the id of the promise. */
 export type Guarded = Record<string, Guard>;
 /** Something the person will notice in the app once the work is done. `point`: the point of the plan it says; `asked`: the person asked it, and the plan doesn't have it; `test`: the name the spec gives its test. */
-export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string }
+/** `also`: when it must still be true, in cases the plan is easily silent about. */
+export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string; also?: string[] }
 /** `from`: the mark of the plan, the spec or the request they were taken from. */
-export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true }
+export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true; /** What the person read under the promises of the plan, before a spec took their place. */ still?: string[] }
 /** What shows that a promise is kept. `code`: read back by someone who didn't know it was asked. */
 export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; at: string; guard?: Guard } | { by: 'film'; test: number; of: TryTest } | { by: 'ran'; input: string; after: string };
 /**
  * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
  * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
  */
-export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true; /** Nothing could show it, and the person looked at it in the app. */ mine?: true }
+export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; also?: string[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true; /** Nothing could show it, and the person looked at it in the app. */ mine?: true }
 /** All promises of a session. `now`: what is being read; `open`: there is something in it for the person to see. */
 export interface PromiseView { rows: PromiseRow[]; now?: 'finding' | 'reading'; failed?: true; open: boolean }
 /** The code read back by an agent that didn't know the request, and laid beside it. */
@@ -537,6 +538,8 @@ export interface PageCheck { at: number; points: Point[]; old?: boolean }
 export interface Remark { what: string; why: string; where?: string; weight: 'fix' | 'advice' }
 /** The other agent's look at the change with this key. `sent`: the remarks that went back to be fixed. */
 export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[] }
+/** What the other agent saw so far. `code`: the change its last look was about; `topics`: per piece of work the change it saw and all it said about it; `repairs`: how often mistakes went back since the person last said something. */
+export interface Looked { code: string; topics: Record<string, { tree: string; remarks: Remark[] }>; repairs: number }
 
 export interface Picture { id: string; name: string }
 
@@ -587,7 +590,7 @@ export type Item =
   | { id: string; kind: 'hands'; from: Agent; to: Agent }
   | { id: string; kind: 'came'; name: string; version?: string; byHand?: true }
   /** Cairvio sent the work back by itself, because the change made this worse. */
-  | { id: string; kind: 'back'; facts: string[] };
+  | { id: string; kind: 'back'; facts: string[]; /** Because of mistakes, and not to tidy up. */ repair?: true };
 
 export interface Choice {
   key: string;
@@ -687,6 +690,10 @@ export interface SessionInfo {
   intent?: Intent;
   /** The other agent's last look at the change. */
   second?: Second;
+  /** What the other agent has to remember for its next look. */
+  looked?: Looked;
+  /** Small things it saw, that hold nothing up. */
+  later?: Remark[];
   /** What each change did to the shape of the code, kept because the change can be gone from git later. */
   effects?: Effect[];
   /** What the change reaches that main doesn't, as it was read last. */
@@ -1336,6 +1343,10 @@ export interface Api {
   second(id: string): Promise<void>;
   /** Sends the remarks at these places to the agent that does the work. */
   fix(id: string, remarks: number[]): Promise<void>;
+  /** Has the picked small things repaired, or takes them off the list. */
+  /** Gives the new session when the work was committed already. */
+  fixLater(id: string, picked: number[]): Promise<string | null>;
+  dropLater(id: string, picked: number[]): Promise<void>;
   terminal(id: string): Promise<void>;
   /** What the change also moved: names, versions, decisions and pages. */
   also(id: string, tree: string): Promise<Also[]>;

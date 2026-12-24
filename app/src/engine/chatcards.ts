@@ -17,6 +17,8 @@ const MOST_CARDS = 3, MOST_BLOCKS = 8, MOST_OPTIONS = 6, MOST_POINTS = 6;
 const LARGE = 40_000, LARGE_PICTURE = 5_000_000;
 const PICTURE = /^[\w][\w.-]{0,80}\.(png|jpe?g|webp)$/i, PIECE = /^[\w][\w.-]{0,80}\.[jt]sx?$/i;
 
+/** Whether an agent may write this one down without a question: it only ever runs closed off. */
+export const isPiece = (name: string) => PIECE.test(name);
 /** The command an agent tries a working version with. Without one it isn't told that it can make them. */
 let tryPiece = '';
 export const piecesWith = (command: string) => { tryPiece = command; };

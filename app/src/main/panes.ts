@@ -48,7 +48,7 @@ export function plainly(e: unknown): string {
   const first = (e as { errors?: { text: string; pluginName?: string; location?: { file: string; line: number } | null }[] } | null)?.errors?.[0];
   if (e instanceof NotNow) return e.message;
   console.error('Cairvio could not put this code together:', first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ''}` : e instanceof Error ? e.message : e);
-  const own = first && /^(?:This (?:project|version) has no .+|This file is outside the project\.?|It needs “.+”, and that file is (?:too large|in large file storage).+|A \w+ file can't run in a card)$/.exec(first.text)?.[0], missing = first && /^Could not resolve "([^"]{1,120})"/.exec(first.text)?.[1];
+  const own = first && /^(?:This (?:project|version) has no .+|This file is outside the project, or holds keys\.?|It needs “.+”, and that file is (?:too large|in large file storage).+|A \w+ file can't run in a card)$/.exec(first.text)?.[0], missing = first && /^Could not resolve "([^"]{1,120})"/.exec(first.text)?.[1];
   if (own) return /[.!?]$/.test(own) ? own : `${own}.`;
   if (missing) return `It needs “${missing}”, and that isn’t there.`;
   if (first && /^No matching export/.test(first.text)) return 'It asks the project for something that isn’t there by that name.';

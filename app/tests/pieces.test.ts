@@ -37,11 +37,11 @@ describe('a small working version on a card', () => {
     expect(text).toContain('Hold me');
     const styles = /<style>([\s\S]*?)<\/style>/.exec(text.slice(text.indexOf('</style>') + 8))![1]!;
     expect(styles.replace(/\s/g, '')).toMatch(/^\.start\{color:#123456;background:url\(["']?data:image\/svg/);
-    // two ends of a style and two scripts, all of them Cairvio's own
-    expect([text.match(/<\/style>/g)?.length, text.match(/<script nonce/g)?.length]).toEqual([3, 2]);
+    // two ends of a style and one script, all of them Cairvio's own
+    expect([text.match(/<\/style>/g)?.length, text.match(/<\/div><script>/g)?.length]).toEqual([3, 1]);
     const rules = r.headers.get('content-security-policy')!;
     for (const no of ["default-src 'none'", "connect-src 'none'", "frame-src 'none'", 'sandbox allow-scripts']) expect(rules).toContain(no);
-    expect(rules).not.toMatch(/https?:|allow-same-origin|'self'|script-src[^;]*unsafe-inline/);
+    expect(rules).not.toMatch(/https?:|allow-same-origin|'self'|script-src[^;]*unsafe-inline|nonce/);
     expect(all.answer('/nothing').status).toBe(404);
   });
   it('says when nothing of the app is in it, and why one can’t be shown', async () => {
@@ -49,6 +49,7 @@ describe('a small working version on a card', () => {
     expect((await go("export default (el: HTMLElement) => { el.textContent = 'x'; };")).own).toBe(false);
     await expect(go("import x from 'part/src/Gone'; export default x;")).rejects.toThrow('has no src/Gone');
     await expect(go(`import x from ${JSON.stringify(put(join(fresh(), 'secret.txt'), 'x'))}; export default () => x;`)).rejects.toThrow('outside the project');
+    for (const f of ['.env', '.env.local', 'cert.pem']) { put(join(dir, f), 'KEY=x'); await expect(go(`import x from 'part/${f}?raw'; export default () => x;`), f).rejects.toThrow('holds keys'); }
     put(join(dir, 'src/A.vue'), '<template/>');
     await expect(go("import x from 'part/src/A.vue'; export default x;")).rejects.toThrow('vue file');
   });

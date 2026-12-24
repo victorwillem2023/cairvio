@@ -185,6 +185,9 @@ describe('its buttons', () => {
     const file = may.offers.own(CARDS_FILE);
     mkdirSync(dirname(file), { recursive: true });
     expect((await may.mayUse('Write', { file_path: file }, {})).behavior).toBe('allow');
+    // the small working versions of it too, and no script that would run outside the page
+    const asked = (f: string) => Promise.race([may.mayUse('Write', { file_path: f }, { signal: new AbortController().signal }).then((r) => r.behavior), new Promise((ok) => { setTimeout(() => ok('asks'), 30); })]);
+    expect([await asked(may.offers.own('hold.tsx')), await asked(may.offers.own('hold.mjs')), await asked('/a/src/hold.tsx')]).toEqual(['allow', 'asks', 'asks']);
     s.close();
   });
   it('has the agent ask in words when a card can’t be shown', async () => {

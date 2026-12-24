@@ -7,6 +7,8 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 const ownRequire = createRequire(import.meta.url);
 const CODE = /\.(?:[cm]?[jt]sx?|json)$/i, WORDS = /\.(?:txt|md|csv|svg|html|css|brf|glsl|wgsl)$/i;
 const NODE = new Set(builtinModules);
+/** Files that hold keys are never part of a page. */
+const SECRET = /[\\/](?:\.env[^\\/]*|\.npmrc|\.netrc|id_(?:rsa|ed25519|ecdsa)|[^\\/]+\.(?:pem|key|p12|pfx))$/i;
 /** @param {string} folder @param {string} file */
 const inside = (folder, file) => { const r = relative(folder, file); return r !== '' && !r.startsWith('..') && !isAbsolute(r); };
 /** @param {string} path */
@@ -63,11 +65,11 @@ export async function makePane({ look, root, modules = [], project = root, piece
           whole(path);
           return (await import('node:fs/promises')).readFile(path);
         };
-        const mine = (/** @type {string} */ path) => { const p = real(path); return inside(own, p) || inside(at, p) || modules.some((m) => inside(real(m), p)) || /[\\/]node_modules[\\/]/.test(p); };
-        b.onLoad({ filter: /.*/, namespace: 'as-words' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'text' } : { errors: [{ text: 'This file is outside the project.' }] }));
-        b.onLoad({ filter: /.*/, namespace: 'as-address' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'dataurl' } : { errors: [{ text: 'This file is outside the project.' }] }));
+        const mine = (/** @type {string} */ path) => { const p = real(path); return !SECRET.test(path) && !SECRET.test(p) && (inside(own, p) || inside(at, p) || modules.some((m) => inside(real(m), p)) || /[\\/]node_modules[\\/]/.test(p)); };
+        b.onLoad({ filter: /.*/, namespace: 'as-words' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'text' } : { errors: [{ text: 'This file is outside the project, or holds keys.' }] }));
+        b.onLoad({ filter: /.*/, namespace: 'as-address' }, async (a) => (mine(a.path) ? { contents: await read(a.path), loader: 'dataurl' } : { errors: [{ text: 'This file is outside the project, or holds keys.' }] }));
         b.onLoad({ filter: /.*/, namespace: 'file' }, async (a) => {
-          if (!mine(a.path)) return { errors: [{ text: 'This file is outside the project.' }] };
+          if (!mine(a.path)) return { errors: [{ text: 'This file is outside the project, or holds keys.' }] };
           whole(a.path);
           if (CODE.test(a.path) || /\.css$/i.test(a.path)) return undefined;
           if (piece && /\.(?:vue|svelte|astro|gd|tscn)$/i.test(a.path)) return { errors: [{ text: `A ${a.path.split('.').pop()} file can't run in a card` }] };

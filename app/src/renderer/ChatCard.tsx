@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChatBlock, ChatCard, ChatOption, PieceOpen, SessionInfo, SessionView } from '../shared/types';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
@@ -14,14 +14,23 @@ function Shot({ session, card, name, alt }: { session: string; card: string; nam
   return src ? <img src={src} alt={alt} /> : <span className="noshot">{src === null && 'This picture isn’t there anymore'}</span>;
 }
 
+const MOST_CALLS = 20;
 /** A small working version of the person's own app, closed off from everything around it. */
 function Piece({ session, card, name, title }: { session: string; card: string; name: string; title: string }) {
   const [now, setNow] = useState<PieceOpen>();
+  const frame = useRef<HTMLIFrameElement>(null);
   const [why, setWhy] = useState('');
   useEffect(() => { let here = true; cairvio.chatCard.piece(session, card, name).then((p) => { if (here) setNow(p); }, (e) => { if (here) setWhy(said(e)); }); return () => { here = false; }; }, [session, card, name]);
+  // nothing here listens to it, so one that keeps calling only slows the window down
+  useEffect(() => {
+    let calls = 0;
+    const heard = (e: MessageEvent) => { if (e.source && e.source === frame.current?.contentWindow && ++calls > MOST_CALLS) { setNow(undefined); setWhy('This version kept calling Cairvio, so it was stopped.'); } };
+    window.addEventListener('message', heard);
+    return () => window.removeEventListener('message', heard);
+  }, []);
   return (
     <div className="tryout">
-      {why ? <span className="noshot" role="alert">{why}</span> : now ? <iframe src={now.page} sandbox="allow-scripts" title={`Try “${title}”`} /> : <span className="noshot"><span className="spin" /></span>}
+      {why ? <span className="noshot" role="alert">{why}</span> : now ? <iframe ref={frame} src={now.page} sandbox="allow-scripts" title={`Try “${title}”`} /> : <span className="noshot"><span className="spin" /></span>}
       {now && <small className="dim">{now.own ? 'Try it. It uses parts of your app.' : 'Try it. It’s only an example, not your app.'}</small>}
     </div>
   );

@@ -20,7 +20,9 @@ const RIGHTS = scripted(`
 $sid = [Security.Principal.SecurityIdentifier]; $acl = Get-Acl -LiteralPath $env:CAIRVIO_FOLDER -ErrorAction Stop
 @{ me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; owner = $acl.GetOwner($sid).Value; who = @($acl.GetAccessRules($true, $true, $sid) | Where-Object { $_.AccessControlType -eq 'Allow' } | ForEach-Object { $_.IdentityReference.Value }) } | ConvertTo-Json -Compress`);
 export async function rightsOf(folder: string): Promise<Rights | null> {
-  try { return JSON.parse((await run(powershell, RIGHTS, { ...process.env, CAIRVIO_FOLDER: folder }))!) as Rights; } catch { return null; }
+  // a newer PowerShell above Cairvio leaves its own modules in here, and with those this one can't look at rights
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
+  try { return JSON.parse((await run(powershell, RIGHTS, { ...env, CAIRVIO_FOLDER: folder }))!) as Rights; } catch { return null; }
 }
 
 const sure = new Set<string>();
@@ -38,7 +40,10 @@ export async function claim(folder: string, shared = outside(folder)): Promise<v
   if (fresh || !sure.has(known)) {
     if (windows) {
       let r = await rightsOf(folder);
-      const theirs = () => { if (r ? r.owner !== r.me && r.owner !== ADMINS : shared) throw no('it belongs to someone else on this computer'); };
+      const theirs = () => {
+        if (!r && shared) throw no('Windows didn’t tell whose it is');
+        if (r && r.owner !== r.me && r.owner !== ADMINS) throw no('it belongs to someone else on this computer');
+      };
       // an empty one can have been there already, so this comes before anything about it changes
       theirs();
       if (shared && fresh && r) {

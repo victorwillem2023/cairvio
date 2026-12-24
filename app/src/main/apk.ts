@@ -8,6 +8,7 @@ import { appIn, Keys, placeOf } from '../engine/apk-key';
 import { PRACTICE_DOOR, practiceApk } from '../engine/practice-apk';
 import { lanAddress } from '../engine/phone';
 import { qrOf } from '../engine/qr';
+import { saveFile } from '../engine/save';
 import type { ApkDoor, ApkFailed, ApkFirst, ApkLook, ApkMade, ApkReady, ApkShown, ApkState } from '../shared/apk';
 import type { PointedAt } from './live';
 
@@ -52,7 +53,7 @@ export class Apk {
   private get toolsFile() { return join(this.o.data, 'apk-tools.json'); }
   /** Where the Android tools stand: what the person chose, or the usual place. */
   async tools(): Promise<string> { return readFile(this.toolsFile, 'utf8').then((t) => { const { folder } = JSON.parse(t) as { folder?: unknown }; return typeof folder === 'string' && folder ? folder : toolsAt(); }).catch(() => toolsAt()); }
-  async useTools(folder: string) { await writeFile(this.toolsFile, JSON.stringify({ folder })); }
+  useTools(folder: string) { saveFile(this.toolsFile, JSON.stringify({ folder })); }
 
   private made(place: string): ApkMade | null {
     if (this.o.demo) return this.played.get(place) ?? null;
@@ -182,7 +183,7 @@ export function handleApk(handle: Handle, apk: Apk, o: { copy: boolean; where: (
   handle('apk-cancel', () => apk.cancel());
   handle('apk-show', async (id: string) => apk.show(placeOf(await here(id))));
   handle('apk-shut', () => apk.shut());
-  handle('apk-tools', async (id: string) => { const app = await here(id), picked = await o.pickFolder(await apk.tools()); if (picked) await apk.useTools(picked); return apk.look(app); });
+  handle('apk-tools', async (id: string) => { const app = await here(id), picked = await o.pickFolder(await apk.tools()); if (picked) apk.useTools(picked); return apk.look(app); });
   handle('apk-node', async (id: string) => { const app = await here(id); await o.node(); return apk.look(app); });
   handle('apk-solve', async (id: string) => o.hand(id, await apk.note(placeOf(await here(id)), o.notes(id)), 'Making the app file for Android went wrong. Find out why, and fix it.'));
 }

@@ -7,7 +7,7 @@ import type { Play } from '../shared/played';
 import { PlayPlace } from './PlayPlace';
 import './phone.css';
 
-const LIMIT = 'Camera, offline use and your real location can’t be tried over Wi-Fi.';
+const LIMIT = 'Live camera, offline use and your real location can’t be tried over Wi-Fi. Taking a photo in your app works.';
 
 const EXPO_LIMIT = 'You see the messages and errors of the app here. Its requests don’t pass through Cairvio.';
 
@@ -81,7 +81,7 @@ function Scan({ qr, expo, onApk }: { qr: string | null; expo?: ExpoApp | undefin
         <ul>
           <li>Does Windows ask for your permission? Say yes, or your phone can’t get in.</li>
           <li>Guest Wi-Fi often keeps devices apart. Use your normal Wi-Fi on both.</li>
-          {expo ? <li>While this is on, others on your Wi-Fi can open the app too. Press Stop when you’re done.</li> : <li>Over Wi-Fi, a phone’s browser blocks your real location, the camera and offline use on this address. Cairvio can play a location instead.</li>}
+          {expo ? <li>While this is on, others on your Wi-Fi can open the app too. Press Stop when you’re done.</li> : <li>Over Wi-Fi, a phone’s browser blocks your real location, the live camera and offline use on this address. Cairvio can play a location instead, and a button that takes a photo works.</li>}
         </ul>
       </details>
       {onApk && <div className="or"><span className="soft">Or try the real app on an Android phone, also away from home.</span><ToApk onApk={onApk} /></div>}

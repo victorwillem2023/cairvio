@@ -275,6 +275,9 @@ describe('a change that reaches further', () => {
     expect(reach.rules.map(({ say, before, after }) => [say, before, after])).toEqual([['How long a file may be', '400', '500'], ['How long “Routes” may be', '460', '520']]);
     put(folder, { 'cairvio.json': CONFIG });
     expect((await reachOf(root, (await readChanges(root, 's1', []))!, folder, never)).hosts[0]!.unlisted).toBe(true);
+    // no list at all stops it just the same, so the yes has to be written down too
+    put(folder, { 'cairvio.json': '{}' });
+    expect((await reachOf(root, (await readChanges(root, 's1', []))!, folder, never)).hosts.every((h) => h.unlisted)).toBe(true);
   });
 
   it('takes no answer out of a list the change wrote itself, and sees data that git doesn’t hold', async () => {

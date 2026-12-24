@@ -46,10 +46,18 @@ export function mayUse(e: Entry | undefined, forMe: boolean): Source['may'] {
 }
 const folderOf = (f: string) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '');
 
+/** Nothing is said about services in the project's file. `null` there switches the check off. */
+const unwritten = (text: string | undefined): boolean => {
+  if (text === undefined) return false;
+  const { security } = object(text);
+  return security === undefined || (typeof security === 'object' && security !== null && (security as Record<string, unknown>).egress === undefined);
+};
+
 /** What a change reaches that main doesn't: services nobody allowed, and data whose licence nobody looked up. */
 export function newIn(was: Moment, now: Moment, names: Names): Pick<Reach, 'hosts' | 'data'> {
   const known = was.config.security?.egress ?? [];
-  const list = now.config.security?.egress;
+  // a project with Cairvio that wrote no list has an empty one: its network check then stops every service
+  const list = now.config.security?.egress ?? (unwritten(now.files.get('cairvio.json')) ? [] : undefined);
   const hosts = [...now.hosts].filter(([h]) => !was.hosts.has(h) && !allowed(h, known)).map(([host, at]) => ({
     host, parts: [...new Set(at.map((a) => nameOf(a.replace(/:\d+$/, ''), names)))].slice(0, 3), ...(list && !allowed(host, list) ? { unlisted: true as const } : {}),
   }));

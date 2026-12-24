@@ -1183,7 +1183,8 @@ async function untilGone(id: string) {
   if (watching === mine) watching = '';
 }
 
-const folderOfApp = async (s: Session) => s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null) ?? s.info.project;
+/** The session's own folder. Finishing takes that one away, and then its work is in the project itself. */
+const folderOfApp = async (s: Session) => [s.info.beside?.folder, s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project;
 /**
  * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
  * What answers there can be another project's app: then this one gets a copy of its own. `pressed`: the person asked to start it.
@@ -1212,11 +1213,12 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     phone.follow(at);
     void live!.open(at, project, join(notes, id));
     beside.opened(id);
-    finishing(s);
+    // the app of the project itself stays: nothing has to let go of that folder
+    if (folder !== project) finishing(s); else if (s.info.stages.includes('commit')) closing.add(id);
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, start: Boolean(s.topic) || ((found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, start: s.topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null, ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1254,8 +1256,9 @@ handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   if (!s.topic && !wayOf(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   const nth = ++asks;
-  const way = s.info.beside && wayOf(s.info.beside.folder);
-  const started = way ? await shop.start(id, s.info.beside!.folder, way) : s.topic ? await serve(s.info.project, s.topic, program) : null;
+  const { project } = s.info, folder = await folderOfApp(s), own = folder !== project;
+  const way = own && s.info.beside ? wayOf(folder) : null;
+  const started = way ? await shop.start(id, folder, way) : own && s.topic ? await serve(project, s.topic, program) : null;
   return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };
 });
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
@@ -1296,7 +1299,7 @@ handle('app-try', async (id: string, tests: number[]): Promise<string | null> =>
 let turned: { at: string | undefined } | null = null;
 const game = handleGame(handle, {
   live: (id) => (wanted === id ? live : null),
-  folder: async (id) => { const s = sessionOf(id); return s.info.beside?.folder ?? (s.topic ? await folderOf(s.info.project, s.topic) : null); },
+  folder: async (id) => { const s = sessionOf(id); const own = s.info.beside?.folder; return own && existsSync(own) ? own : (s.topic ? await folderOf(s.info.project, s.topic) : null); },
   mayChange: (id) => { mayChange(sessionOf(id).info.project); },
   project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },

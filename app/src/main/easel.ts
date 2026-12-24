@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { BrowserWindow, nativeImage, protocol } from 'electron';
-import { atNight, sizesOf, type Shot } from '../engine/draw';
+import { atNight, bySide, sizesOf, type Shot } from '../engine/draw';
 import type { Fonts } from '../engine/fonts';
 import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
@@ -55,7 +55,7 @@ export function serveDrawings(from: { model: (from: string, name: string, path: 
     if (page === null) return new Response('', { status: 404 });
     const nonce = randomBytes(16).toString('base64');
     const still = url.searchParams.has('still');
-    const shown = still && url.searchParams.has('dark') ? atNight(page) : page;
+    const shown = !still ? page : url.searchParams.has('dark') ? atNight(page) : bySide(page, false);
     return new Response(still ? shown : `${page}<script nonce="${nonce}">(${touch.toString()})()</script>`, {
       headers: {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -242,6 +242,8 @@ export async function film(id: string, version: string, size: { width: number; h
     page.attach();
     await page.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await page.sendCommand('Emulation.setScrollbarsHidden', { hidden: true });
+    // an app can follow the computer: it gets the side that was asked for
+    await page.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
     const run = <T>(code: string) => win.webContents.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T>;
     const ends = await run<number>(`(() => {
       document.documentElement.setAttribute('data-theme', '${dark ? 'dark' : 'light'}');

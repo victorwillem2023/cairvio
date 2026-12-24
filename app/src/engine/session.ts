@@ -111,6 +111,7 @@ export interface Tools {
 }
 
 /** Said by the buttons under a warning. */
+const MEND = (checks: string[]) => `${checks.length === 1 ? 'A check fails' : 'Some checks fail'}: ${checks.join(', ')}. Repair that in the code, and run the checks again.`;
 const ROOM = 'Make room first: reshape this part before you build the card. Show me the new plan.';
 const MY_STYLE = 'Use my style here: take what my style already has, and add nothing new to it.';
 const NEW_STYLE = 'These new values belong in my style. Add them to my style file and its page, and use them from there.';
@@ -261,7 +262,14 @@ export class Session {
   }
 
   get question(): Question | null {
-    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? { ...this.closing, choices: this.closing.choices.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes') } as Question : this.reached() ?? this.style() ?? this.closing)));
+    return this.pending[0]?.question ?? (this.trouble ? this.troubleQuestion(this.trouble) : this.closing && this.spiking ? (this.info.spike?.note && !this.info.spike.end ? null : this.closing) : this.closing && (this.difference() ?? this.clash() ?? this.place() ?? (this.unread ? { ...this.closing, choices: this.closing.choices.filter((c) => c.key !== 'done' && c.key !== 'push' && c.key !== 'yes') } as Question : this.reached() ?? this.style() ?? this.mending(this.closing))));
+  }
+  /** The checks that failed on the code as it is now. */
+  private get failing() { const last = this.t.items.findLast((it) => it.kind === 'checks'); return last?.kind === 'checks' && this.checkedNow ? last.checks.filter((c) => c.state === 'failed') : []; }
+  /** Work with a failed check can't be committed, so repairing it comes first. */
+  private mending(q: Question): Question {
+    if (q.kind !== 'reply' || !this.planned || !q.choices.some((c) => c.key === 'done' || c.key === 'push') || !this.failing.length) return q;
+    return { ...q, choices: [...q.choices.map(({ main: _main, ...c }) => c), { key: 'repair', label: 'Repair it', main: true }] };
   }
 
   /** Something about it changed from outside. */
@@ -386,6 +394,7 @@ export class Session {
     }
     if (q.kind === 'reach') return this.allow(q.ask, keys[0] ?? '');
     if (q.kind === 'style') { q.values.forEach((v) => this.heeded(styleKey(v))); this.say(keys[0] === 'new' ? NEW_STYLE : MY_STYLE); return; }
+    if (q.kind === 'reply' && keys[0] === 'repair') { this.say(MEND(this.failing.map((c) => c.label)), [], true); return; }
     if (q.kind === 'reply') { if (q.choices.some((c) => c.key === keys[0])) this.say(keys[0]!); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);

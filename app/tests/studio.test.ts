@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { atNight, clean, drawer, drawPrompt, patch, type Drawer, type Sheet } from '../src/engine/draw';
+import { atNight, bySide, clean, drawer, drawPrompt, patch, type Drawer, type Sheet } from '../src/engine/draw';
 import { withDrawing, withoutPointed } from '../src/engine/pointed';
 import { practiceDrawer } from '../src/engine/practice';
 import { fontsOf } from '../src/engine/fonts';
@@ -46,6 +46,10 @@ describe('a drawing', () => {
     expect(atNight('<html lang="en" data-theme="light"><body>')).toBe('<html lang="en" data-theme="dark"><body>');
     expect(atNight("<html data-theme='light' lang=en>")).toBe('<html lang=en data-theme="dark">');
     expect(atNight('<html>')).toBe('<html data-theme="dark">');
+    // most apps follow the computer: the drawing shows the side that was asked for, whatever this computer has
+    const follows = '<html><style>@media (prefers-color-scheme: dark) { :root { --paper: #000 } }</style><p>(prefers-color-scheme: dark)</p>';
+    expect(atNight(follows)).toBe('<html data-theme="dark"><style>@media (min-width: 0px) { :root { --paper: #000 } }</style><p>(prefers-color-scheme: dark)</p>');
+    expect(bySide(follows, false)).toContain('@media (min-width: 99999px)');
   });
 });
 

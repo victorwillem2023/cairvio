@@ -178,7 +178,7 @@ export interface Effect {
 /** One rule that got looser: the old and the new value when Cairvio's line could be read. `id`: how the project's own list knows it. */
 export interface LooseRule { id: string; say: string; before?: string; after?: string }
 /**
- * What a change reaches that main doesn't. `key`: the code it was read from; `unlisted`: the project keeps a list, and it isn't on it;
+ * What a change reaches that main doesn't. `key`: the code it was read from; `unlisted`: the project's network check stops it, because it isn't on its list;
  * `no`: its licence forbids it here; `away`: the code reads it and git doesn't hold it; `unread`: what nobody could look at this time.
  */
 export interface Reach { key: string; hosts: { host: string; parts: string[]; unlisted?: true }[]; data: { folder: string; files: string[]; no?: true; away?: true }[]; rules: LooseRule[]; unread?: 'rules' | 'all'; /** The debug menu is in the build people would get, or nobody could look. */ left?: 'in' | 'unknown' }

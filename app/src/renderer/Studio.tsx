@@ -32,7 +32,7 @@ const PIECES: [Piece, string][] = [['title', 'Title'], ['text', 'Text'], ['butto
 export { said };
 
 /** Where you see something before it is built: ask for it, pick one, change it, and have it built. */
-export function Studio({ project, first = null, kind = null, onSession }: { kind?: string | null; first?: string | null; project: Project; onSession: (id: string) => void }) {
+export function Studio({ project, first = null, kind = null, onSession, onBack }: { /** To where the first drawing was opened from. */ onBack?: (() => void) | undefined; kind?: string | null; first?: string | null; project: Project; onSession: (id: string) => void }) {
   const [all, setAll] = useState<Drawing[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(first);
   const [app, setApp] = useState(false);
@@ -43,7 +43,7 @@ export function Studio({ project, first = null, kind = null, onSession }: { kind
     return () => { here = false; off(); };
   }, [project.path]);
   const open = all?.find((d) => d.id === openId);
-  if (open) return <Easel key={open.id} d={open} onBack={() => { setOpenId(null); void cairvio.studio.list(project.path).then(setAll); }} onSession={onSession} />;
+  if (open) return <Easel key={open.id} d={open} onBack={() => { if (onBack && openId === first) { onBack(); return; } setOpenId(null); void cairvio.studio.list(project.path).then(setAll); }} onSession={onSession} />;
   if (app) return <FromApp project={project} onMade={(id) => { setApp(false); setOpenId(id); }} onClose={() => setApp(false)} />;
   return (
     <main className="main">
@@ -85,7 +85,7 @@ function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; d
       {shape === 'scene' && <div className="kinds" role="group" aria-label="Style">{STYLES.map(([s, label]) => <button key={label} className="button quiet" aria-pressed={style === s} onClick={() => setStyle(s)}>{label}</button>)}</div>}
       <Composer placeholder={own ? `Say what this one is about: ${own.name}` : (SHAPES.find(([s]) => s === shape) ?? SHAPES[0]!)[2]} onSend={(t) => { cairvio.studio.make(project.path, shape, t, shape === 'scene' ? style : undefined, shape === 'own' ? ownId ?? undefined : undefined).then(onMade, (e) => setWhy(said(e))); }} />
       {own && <p className="own-kind soft"><span>{own.gives}</span>{own.holds.map((h) => <span key={h} className="slot">{h}</span>)}<button className="link" onClick={() => { void cairvio.studio.dropKind(own.id).then(setKinds); setShape('screen'); }}>Remove this kind</button></p>}
-      <p className="soft">{why || 'You get three versions in the style of your app. Nothing in your project changes until you say so.'}</p>
+      <p className="soft">{why || `You get three versions in the style of your app. ${shape === 'video' ? 'The pictures in it are drawn, not filmed. You can put your own film in it afterwards.' : 'Nothing in your project changes until you say so.'}`}</p>
     </section>
   );
 }

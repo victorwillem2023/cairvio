@@ -37,7 +37,7 @@ const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check',
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ view, sessions, linked, onSession, onDrawing, onStudio, onChecks }: { /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks }: { /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
@@ -63,7 +63,7 @@ export function Session({ view, sessions, linked, onSession, onDrawing, onStudio
   const turn = view.app?.turn ?? 0;
   /** The app is open beside it from the start, and takes changes in by itself. */
   const live = Boolean(view.beside) && !view.stages.includes('push');
-  const [app, setApp] = useState(live);
+  const [app, setApp] = useState(live || appOpen);
   const [page, setPage] = useState<{ url: string }>();
   const [pointed, setPointed] = useState<Pointed[]>([]);
   const [draft, setDraft] = useState<{ text: string }>();

@@ -116,6 +116,23 @@ export function touch() {
   };
 
   const values = getComputedStyle(root);
+  /** An app can also follow the computer: then the side comes from here, not from the computer Cairvio runs on. */
+  const both = /light/.test(values.colorScheme) && /dark/.test(values.colorScheme);
+  const asked = new Map<CSSMediaRule, string>();
+  const followed = () => {
+    const dark = root.getAttribute('data-theme') === 'dark';
+    const walk = (rules: CSSRuleList) => {
+      for (const r of rules) {
+        if (r instanceof CSSMediaRule) {
+          const said = asked.get(r) ?? r.media.mediaText;
+          if (/prefers-color-scheme/.test(said)) { asked.set(r, said); r.media.mediaText = said.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/g, (_, side: string) => ((side === 'dark') === dark ? '(min-width: 0px)' : '(min-width: 99999px)')); }
+        }
+        if ('cssRules' in r) walk((r as CSSGroupingRule).cssRules);
+      }
+    };
+    for (const s of document.styleSheets) walk(s.cssRules);
+    if (both) { const s = new CSSStyleSheet(); s.replaceSync(`:root{color-scheme:${dark ? 'dark' : 'light'}!important}`); document.adoptedStyleSheets = [sheet, s]; }
+  };
   const named = new Set<string>();
   for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule instanceof CSSStyleRule && /:root|^html/.test(rule.selectorText)) for (const p of rule.style) if (p.startsWith('--')) named.add(p);
   const colours = () => {
@@ -123,7 +140,7 @@ export function touch() {
     return all.filter((c, i) => all.findIndex((x) => x.value === c.value) === i).slice(0, 14);
   };
   const tellColours = () => tell({ cairvio: 'colours', list: colours() });
-  const sized = (kind: RegExp) => [...named].filter((n) => kind.test(n) && /^[\d.]+px$/.test(values.getPropertyValue(n).trim()));
+  const sized = (kind: RegExp) => [...named].filter((n) => kind.test(n) && /^[\d.]+(?:px|rem)$/.test(values.getPropertyValue(n).trim()));
   const kinds = { corners: sized(/radius|corner|round/i), spaces: sized(/space|gap|pad/i) };
 
   const colour = (...names: RegExp[]) => { for (const n of names) { const c = colours().find((x) => n.test(x.name)); if (c) return `var(${c.name})`; } return null; };
@@ -202,7 +219,7 @@ export function touch() {
     if (m.do === 'pick') { pick(m.at && find(m.at), false); return; }
     if (m.do === 'play') { play(); return; }
     if (m.do === 'outer') { pick(on?.parentElement ?? null); return; }
-    if (m.do === 'theme') { root.setAttribute('data-theme', m.dark ? 'dark' : 'light'); tellColours(); return; }
+    if (m.do === 'theme') { root.setAttribute('data-theme', m.dark ? 'dark' : 'light'); followed(); tellColours(); return; }
     if (m.do === 'notes') {
       for (const n of notes) n.pin.remove();
       notes = m.list.map((n) => { const pin = frame('place-items:center;width:28px;height:28px;border-radius:50%;background:#e5ae52;color:#1a160d;font:600 15px sans-serif;box-shadow:0 2px 8px rgb(0 0 0 / 40%)'); pin.textContent = String(n.n); return { ...n, pin }; });
@@ -212,15 +229,23 @@ export function touch() {
     if (m.do === 'paint') {
       // in the rule of the day or of the night, whichever is on, so the other one keeps its own colour
       const night = root.getAttribute('data-theme') === 'dark';
-      let done = false;
-      for (const s of document.querySelectorAll('style')) {
-        const next = s.textContent!.replace(/((?::root|html)[^{}]*)\{([^{}]*)\}/g, (whole, who: string, body: string) => {
-          if (done || who.includes('dark') !== night) return whole;
-          const to = body.replace(/(--[\w-]+)(\s*:\s*)[^;]+/g, (one, n: string, mid: string) => { if (n !== m.name) return one; done = true; return `${n}${mid}${m.value}`; });
-          return `${who}{${to}}`;
+      const sheets = [...document.querySelectorAll('style')].filter((x) => !x.hasAttribute('data-own-letters'));
+      /** Goes past each rule that says this colour here. `of`: the side it is only for, when it is for one. */
+      const each = (text: string, to: (of: 'dark' | 'light' | null) => boolean) => {
+        const media = [...text.matchAll(/@media[^{]*prefers-color-scheme:\s*(dark|light)[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g)].map((x) => [x.index, x.index + x[0].length, x[1]!] as const);
+        return text.replace(/((?::root|html)[^{}]*)\{([^{}]*)\}/g, (all, who: string, body: string, from: number) => {
+          try { if (!root.matches(who)) return all; } catch { return all; }
+          const said = who.replace(/:not\([^)]*\)/g, ''), side = media.find(([a, b]) => from > a && from < b)?.[2] ?? /dark|light/.exec(said)?.[0];
+          return `${who}{${body.replace(/(--[\w-]+)(\s*:\s*)[^;]+/g, (one, n: string, mid: string) => (n === m.name && to((side as 'dark' | 'light' | undefined) ?? null) ? `${n}${mid}${m.value}` : one))}}`;
         });
-        if (next !== s.textContent) s.textContent = next;
-      }
+      };
+      const has = new Set<'dark' | 'light' | null>();
+      for (const s of sheets) each(s.textContent!, (of) => { has.add(of); return false; });
+      const mine = night ? 'dark' : 'light', other = night ? 'light' : 'dark';
+      // a rule for both sides is the one of this side when only the other side has its own
+      const paints = has.has(mine) ? mine : has.has(null) && (!night || has.has(other)) ? null : undefined;
+      const done = paints !== undefined;
+      if (done) for (const s of sheets) { const next = each(s.textContent!, (of) => of === paints); if (next !== s.textContent) s.textContent = next; }
       if (!done && root.style.getPropertyValue(m.name)) root.style.setProperty(m.name, m.value);
       else if (!done) {
         // no rule for this side yet: it gets its own. The one of the day comes first, so one of the night still wins
@@ -228,11 +253,22 @@ export function touch() {
         own.textContent = `${night ? ':root[data-theme="dark"]' : ':root'}{${m.name}:${m.value}}`;
         if (night) document.head.append(own); else document.head.prepend(own);
       }
+      followed();
       tellColours();
       keep();
       return;
     }
-    if (m.do === 'all') { for (const n of kinds[m.what]) root.style.setProperty(n, `${Math.round(parseFloat(getComputedStyle(root).getPropertyValue(n)) * m.by * 10) / 10}px`); lay(); keep(); return; }
+    if (m.do === 'all') {
+      for (const n of kinds[m.what]) {
+        const said = values.getPropertyValue(n).trim(), one = said.endsWith('rem') ? 16 : 1, size = parseFloat(said) * one;
+        // a small corner needs a step one can see, and one that makes a pill stays a pill
+        const next = m.what === 'spaces' ? size * m.by : size > 99 ? size : m.by > 1 ? Math.max(size * m.by, size + 4) : Math.max(0, Math.min(size * m.by, size - 4));
+        root.style.setProperty(n, `${Math.round((next / one) * 100) / 100}${one === 1 ? 'px' : 'rem'}`);
+      }
+      lay();
+      keep();
+      return;
+    }
     if (m.do === 'add') { const made = piece(m.what, m.src); const beside = m.at && find(m.at); if (beside) beside.after(made); else (document.querySelector('main') ?? document.body).append(made); const see = () => { window.scrollBy(0, Math.max(0, made.getBoundingClientRect().bottom + 24 - innerHeight)); lay(); }; see(); made.addEventListener('load', see, { once: true }); pick(made); keep(); return; }
     const el = find(m.at) as HTMLElement | SVGElement | null;
     if (!el) return;
@@ -270,5 +306,5 @@ export function touch() {
     keep();
   });
 
-  tell({ cairvio: 'ready', corners: kinds.corners.length > 0, spaces: kinds.spaces.length > 0, dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => r.cssText.includes('data-theme'))) });
+  tell({ cairvio: 'ready', corners: kinds.corners.length > 0, spaces: kinds.spaces.length > 0, dark: [...document.styleSheets].some((s) => [...s.cssRules].some((r) => /data-theme|prefers-color-scheme/.test(r.cssText))) });
 }

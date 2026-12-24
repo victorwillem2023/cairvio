@@ -8,7 +8,8 @@ import { practice, practiceProject, practiceSignIn } from '../src/engine/practic
 import { Session, type Tools } from '../src/engine/session';
 import { applyLine, empty, typed, type Timeline } from '../src/engine/timeline';
 import { tidiedIn, tidyFirst, verdict, type Known } from '../src/engine/verdict';
-import type { Changes, Effect } from '../src/shared/types';
+import { askFrom } from '../src/engine/ask';
+import type { Changes, Effect, Question } from '../src/shared/types';
 
 vi.setConfig({ testTimeout: 60_000 });
 const effect = (before: number, after: number): Effect => ({ topic: 't', code: 'c', result: after > before ? 'tangled' : after < before ? 'simpler' : 'same', moved: before === after ? [] : [{ what: 'Very long functions', before, after, where: ['Option "picker"'] }], links: [], parts: [], usedBy: [] });
@@ -132,6 +133,26 @@ describe('proof belongs to the code it was about', () => {
     const editOnLook = () => { looking = () => { now.tree = 'two'; inside.t = { ...inside.t, edits: inside.t.edits + 1, fresh: false, reviewed: false }; }; };
     return { s, now, ran, looked, editOnLook, light: () => s.view().verdict?.lines.find((l) => l.id === 'checks') };
   }
+
+  it('makes repairing the main button while a check fails, and gives the old one back once it passes', async () => {
+    const { s, now, ran, looked } = working();
+    const inside = s as unknown as { closing: Question | null; agreed: string };
+    const buttons = () => { const q = s.view().question; return q?.kind === 'reply' ? q.choices.map((c) => `${c.label}${c.main ? ' *' : ''}`) : []; };
+    looked();
+    inside.closing = askFrom('It is built. Say "done" and I commit it.', 'q1');
+    s.info.heeded = [];
+    await ran('npm run gate', 'ok   tests (3.1s)\nFAIL network\n\ngate failed');
+    expect(buttons()).toEqual(['Done, commit it', 'Repair it *']);
+    const said: string[] = [];
+    s.say = (text) => { said.push(text); };
+    await s.answer('q1', ['repair']);
+    expect(said[0]).toMatch(/^A check fails: .+\. Repair that in the code, and run the checks again\.$/);
+    now.tree = 'two';
+    looked();
+    await ran('npm run gate', 'ok   tests (3.1s)\nok   network\n\ngate passed');
+    expect(buttons()).toEqual(['Done, commit it *']);
+    s.close();
+  });
 
   it('ties a failed run to no code either when an edit came in meanwhile', async () => {
     const { s, ran, editOnLook } = working();

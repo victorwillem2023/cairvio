@@ -73,8 +73,11 @@ export function clean(html: string, most = MOST): string {
   return /^<!doctype/i.test(still) ? still : `<!doctype html>\n${still}`;
 }
 
+/** An app can follow the computer it runs on. A drawing shows the side that was asked for, on every computer. */
+const BOTH = /(?<!prefers-)color-scheme[^;}>]*(?:light[^;}>]*dark|dark[^;}>]*light)/i;
+export const bySide = (html: string, dark: boolean) => (BOTH.test(html) ? html.replace(/<\/head\s*>|<body\b/i, (at) => `<style>:root{color-scheme:${dark ? 'dark' : 'light'}!important}</style>${at}`) : html).replace(/<style\b[\s\S]*?<\/style\s*>/gi, (css) => css.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, side: string) => ((side.toLowerCase() === 'dark') === dark ? '(min-width: 0px)' : '(min-width: 99999px)')));
 /** The page in its night look, whatever look it says it has. */
-export const atNight = (html: string) => html.replace(/<html\b[^>]*>/i, (tag) => `${tag.replace(/\sdata-theme\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').slice(0, -1)} data-theme="dark">`);
+export const atNight = (html: string) => bySide(html, true).replace(/<html\b[^>]*>/i, (tag) => `${tag.replace(/\sdata-theme\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '').slice(0, -1)} data-theme="dark">`);
 
 /** Changes a few places in a page. Each has to be found exactly once, or it would land somewhere else than was meant. */
 export function patch(html: string, changes: { find: string; replace: string }[]): string {

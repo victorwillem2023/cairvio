@@ -83,14 +83,14 @@ export const isThere = (w: Wanted, there: { kinds: string[]; plugins: string[]; 
 export const kindOf = (w: Wanted): OwnKind => ({ id: w.id, name: w.name, gives: w.gives, holds: w.holds, width: w.width!, height: w.height! });
 
 /** The person's own kinds, and per project what they didn't want and when. */
-export interface Known { kinds: OwnKind[]; quiet: Record<string, { at: number; names: string[]; /** Plugins they didn't want, also when an agent asked during the work. */ plugins?: string[] }> }
+export interface Known { kinds: OwnKind[]; quiet: Record<string, { at: number; names: string[]; /** Plugins they didn't want, also when an agent asked during the work. */ plugins?: string[]; /** Ideas for the game they didn't want. */ ideas?: string[] }> }
 export function readKnown(text: string): Known {
   const k = JSON.parse(text) as Partial<Known> | null;
   const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((t) => typeof t === 'string');
   // what is damaged is left out, so it can't stop a session from starting
   return {
     kinds: (Array.isArray(k?.kinds) ? k.kinds : []).filter((x) => x && texts([x.id, x.name, x.gives]) && texts(x.holds) && side(x.width) && side(x.height)),
-    quiet: Object.fromEntries(Object.entries(k?.quiet ?? {}).filter(([, q]) => q && typeof q.at === 'number' && texts(q.names) && (q.plugins === undefined || texts(q.plugins)))),
+    quiet: Object.fromEntries(Object.entries(k?.quiet ?? {}).filter(([, q]) => q && typeof q.at === 'number' && texts(q.names) && (q.plugins === undefined || texts(q.plugins)) && (q.ideas === undefined || texts(q.ideas)))),
   };
 }
 /** Adds what a backup has and isn't here yet. What is here stays as it is. */
@@ -99,7 +99,7 @@ export function withKnown(here: Known, back: Known): Known {
   for (const [project, q] of Object.entries(back.quiet)) {
     const mine = quiet[project];
     const both = (back: string[] = [], here: string[] = []) => [...back.filter((n) => !here.some((m) => alikeName(m, n))), ...here];
-    quiet[project] = mine ? { at: Math.max(mine.at, q.at), names: both(q.names, mine.names), ...(q.plugins || mine.plugins ? { plugins: both(q.plugins, mine.plugins) } : {}) } : q;
+    quiet[project] = mine ? { at: Math.max(mine.at, q.at), names: both(q.names, mine.names), ...(q.plugins || mine.plugins ? { plugins: both(q.plugins, mine.plugins) } : {}), ...(q.ideas || mine.ideas ? { ideas: both(q.ideas, mine.ideas) } : {}) } : q;
   }
   return { kinds: [...here.kinds, ...back.kinds.filter((k) => !here.kinds.some((h) => h.id === k.id || alikeName(h.name, k.name)))], quiet };
 }

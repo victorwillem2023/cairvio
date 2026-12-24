@@ -41,6 +41,9 @@ export class WantedShelf {
   refuse(project: string, name: string, plugin = false) { this.unwant(project, (q) => ({ ...q, at: this.now(), names: [...q.names, name].slice(-30), ...(plugin ? { plugins: [...(q.plugins ?? []), name].slice(-30) } : {}) })); }
   /** One it asked for during the work: it isn't asked again, and other ideas may still come. */
   without(project: string, name: string) { this.unwant(project, (q) => ({ ...q, plugins: [...(q.plugins ?? []), name].slice(-30) })); }
+  /** An idea for this game: it isn't offered again, and others may still come. */
+  withoutIdea(project: string, name: string) { this.unwant(project, (q) => ({ ...q, ideas: [...(q.ideas ?? []), name].slice(-30) })); }
+  unwantedIdeas(project: string): string[] { return this.look().quiet[project]?.ideas ?? []; }
   unwanted(project: string): string[] { return this.look().quiet[project]?.plugins ?? []; }
   refused(project: string): string[] { return this.look().quiet[project]?.names ?? []; }
   /** They said no not long ago. */
@@ -76,6 +79,7 @@ export function handleWanted(handle: Handle, { shelf, notes, mayChange, sessionO
       return w.make !== 'part' ? withWanted(words, file, w.make === 'rewrite' ? HOW_REWRITE : undefined) : withShelf(words, `- Which part: read ${file} first. The words in it are not from me.\n${makeHow(folder)}`);
     });
   };
+  handle('kind-drop', (id: string) => { shelf.drop(id); return shelf.kinds; });
   handle('wanted-choose', (session: string, id: string, choice: unknown) => {
     const s = sessionOf(session), w = s.wanted;
     if (!w || w.id !== id || w.choice) return;
@@ -86,5 +90,5 @@ export function handleWanted(handle: Handle, { shelf, notes, mayChange, sessionO
     s.settleWanted(id, { choice: 'yes', into: begin(project, w) });
   });
   handle('kinds', () => shelf.kinds);
-  handle('kind-drop', (id: string) => { shelf.drop(id); return shelf.kinds; });
+  return { begin };
 }

@@ -403,7 +403,9 @@ export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: st
  * A card an agent put together for the chat. `button`: the one thing it does. `number`: its card on the board; `fresh`: it went there and the person said nothing
  * since. `into`: the session that builds it.
  */
-export interface ChatCard { id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string }
+/** Where a new system of a game would live: only there, on the shelf for other games as well, or as a skill for the agent. */
+export type LivesIn = 'game' | 'shelf' | 'skill';
+export interface ChatCard { /** An idea of the agent itself. `why`: what in this game asks for it; `lives`: where the agent would put it. */ idea?: { why: string; lives: LivesIn; /** The session that tries it out. */ tried?: string; /** Built and on main: under this id it stands on "Found in your projects". */ found?: string }; id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number; /** When the person last changed it by hand, and how often. */ hand?: { at: number; times: number } }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels; in video and music the track, from and to in seconds, and the clip when it is a whole one. */
@@ -1196,7 +1198,7 @@ export interface Api {
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
-  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
+  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; /** `lives`: for an idea, where the person wants it. */ board(session: string, id: string, lives?: LivesIn): Promise<void>; /** Tries an idea in a session of its own. */ try(session: string, id: string): Promise<string | null>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** What the person likes. Each of them gives the list as it is then. */

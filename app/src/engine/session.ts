@@ -25,7 +25,7 @@ import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
-import { CARDS_FILE, cardsHint, isPiece } from './chatcards';
+import { CARDS_FILE, cardsHint, ideaHint, isPiece } from './chatcards';
 import { BECOMES_FILE } from './becomes';
 import { alikeName, isPlain, WANTED_FILE } from './wanted';
 import { alsoSaid, ANEW, ASK_TOOL, askOf, DRAW_TOOL, folderOf, HAD, holding, laid, letGo, MOST_NO, nowDraws, nowHave, nowMake, nowOn, patient, toolboxHint, toolServer, WITHOUT, type Asked, type Draws, type Toolbox } from './toolbox';
@@ -859,6 +859,8 @@ export class Session {
     this.touch();
   }
   askInWords() { return this.offers.askInWords(); }
+  settleIdea(id: string, how: Partial<NonNullable<ChatCard['idea']>>) { return this.offers.settleIdea(id, how); }
+  addWanted(w: Wanted) { return this.offers.addWanted(w); }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) { return this.offers.settleCard(id, how); }
   keepScripts(ids: string[], choice: 'keep' | 'no' | 'clear') { return this.offers.keepScripts(ids, choice); }
   test(n: number): { key: string; test: TryTest } | null { return this.runs.test(n); }
@@ -1033,11 +1035,12 @@ export class Session {
       await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
-      const { toolbox } = this.tools, [own, ready] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined)]);
+      const { toolbox } = this.tools, [own, ready, game] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined), this.tools.cards?.(this.info.project) ? this.tools.ideas?.game(this.cwd).catch(() => false) : false]);
       if (this.run !== run) return;
+      this.offers.game = game === true;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.offers.briefs;
-      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [(this.tools.listed?.() ?? true) ? CHOSEN : UNPICKED, this.tools.scripts?.hint(this.info.project), notes && this.offers.liked(notes), briefs && briefHint(this.offers.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project), Boolean(toolbox.draw)), this.offers.cardsFile && this.tools.cards && cardsHint(this.offers.cardsFile, this.tools.cards(this.info.project)), this.offers.game && this.offers.cardsFile && ideaHint(this.tools.ideas!.refused(this.info.project)), this.offers.wantedFile && this.tools.wanted?.hint(this.info.project, this.offers.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
       run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal), toolbox.draw && ((kind, words) => this.drawFor(run, toolbox, kind, words))) } : {}) };
       run.query = this.tools.query({

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatBlock, ChatCard, ChatOption, PieceOpen, SessionInfo, SessionView } from '../shared/types';
+import type { ChatBlock, ChatCard, ChatOption, LivesIn, PieceOpen, SessionInfo, SessionView } from '../shared/types';
 import { agentSaid } from '../shared/plain';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import { useUnsent } from './unsent';
+import { useFinds } from './Worth';
 import './chatcard.css';
 
 const { cairvio } = window;
@@ -66,11 +67,48 @@ export function LostCard({ session }: { session: string }) {
   );
 }
 
+const LIVES: [LivesIn, string, string][] = [
+  ['game', 'Only in this game', 'It becomes a card on your board.'],
+  ['shelf', 'In your other games too', 'Built here first. Once it works, it goes in your Collection.'],
+  ['skill', 'As a skill for the agent', 'Not a part of the game. The agent learns to do it, in every project.'],
+];
+/** Where it would live. The words are Cairvio's own, so they always mean the same. */
+function Lives({ advised, now, onPick }: { advised: LivesIn; now: LivesIn; onPick: (l: LivesIn) => void }) {
+  return (
+    <div className="choose" role="group" aria-label="Where should it live?">
+      <span>Where should it live?</span>
+      <div className="ways">{LIVES.map(([id, name, says]) => <button key={id} aria-pressed={now === id} onClick={() => onPick(id)}><strong>{name}{id === advised && <small className="soft"> advised</small>}</strong><span className="soft">{says}</span></button>)}</div>
+    </div>
+  );
+}
+
+/** The work on a system for more games is on main: it can go in the Collection now, in the same way as on "Found in your projects". */
+export function KeepSystem({ card, onSession }: { card: ChatCard; onSession: (id: string) => void }) {
+  const [now, setNow] = useFinds();
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  const find = now?.finds.find((f) => f.id === card.idea?.found);
+  if (!find) return null;
+  const go = async () => {
+    if (find.into) { onSession(find.into); return; }
+    setBusy(true); setWhy('');
+    try { const next = await cairvio.finds.save(find.id), into = next.finds.find((f) => f.id === find.id)?.into; setNow(next); if (into) onSession(into); } catch (e) { setWhy(said(e)); }
+    setBusy(false);
+  };
+  return (
+    <li className="report chatcard system-done">
+      <div className="stored"><span>{card.title}<span className="soft">{find.into ? 'is copied for your Collection' : 'works in this game. Keep it for your other games?'}</span></span><button className="button small" disabled={busy} onClick={() => void go()}>{busy && <span className="spin" />}{find.into ? 'Follow it' : 'Put it in my Collection'}</button></div>
+      {why && <p className="red" role="alert">{why}</p>}
+    </li>
+  );
+}
+
 /** A card the agent put together from Cairvio's blocks. What its button does is always one of the two things Cairvio knows. */
 export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionView; now: ChatCard; sessions: SessionInfo[]; onSession: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
   const [given, setGiven, clear] = useUnsent<Given>(`${view.id} ${now.id}`, () => Object.fromEntries(now.blocks.flatMap((b, i) => (b.is === 'choose' && b.advise ? [[i, [b.advise]]] : []))));
+  const [lives, setLives] = useState<LivesIn>(now.idea?.lives ?? 'game');
   const press = async (run: () => Promise<unknown>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const failed = why && <p className="red" role="alert">{why}</p>;
   if (now.choice === 'yes') {
@@ -91,13 +129,15 @@ export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionV
   return (
     <li className="report chatcard">
       <div className="blocks">
-        {board && <small className="dim">{now.kind === 'bug' ? 'Something else to repair' : 'Something new'}</small>}
+        {board && <small className="dim">{now.idea ? 'An idea for this game' : now.kind === 'bug' ? 'Something else to repair' : 'Something new'}</small>}
         <strong className="title">{agentSaid(now.title)}</strong>
         {now.blocks.map((b, i) => <Block key={i} b={b} at={i} session={view.id} card={now.id} given={given} onGive={setGiven} />)}
+        {now.idea && <><p className="soft">{agentSaid(now.idea.why)}</p><Lives advised={now.idea.lives} now={lives} onPick={setLives} /></>}
         {failed}
         <span className="keep-or">
-          <button className="button small" disabled={busy} onClick={() => void press(() => cairvio.chatCard.later(view.id, now.id).then(clear))}>Not now</button>
-          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void press(() => (board ? cairvio.chatCard.board(view.id, now.id) : cairvio.chatCard.answer(view.id, now.id, given).then(clear)))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{board ? 'Add to the board' : 'Send my answer'}</button>
+          <button className="button small" disabled={busy} onClick={() => void press(() => cairvio.chatCard.later(view.id, now.id).then(clear))}>{now.idea ? 'Not for this game' : 'Not now'}</button>
+          {now.idea && <button className="button small" disabled={busy} title="Built apart, so your game stays as it is" onClick={() => void press(async () => { const to = await cairvio.chatCard.try(view.id, now.id); if (to) onSession(to); })}>{now.idea.tried ? 'Open the try-out' : 'Try it first'}</button>}
+          <button className="button small main" disabled={busy || (!board && !any)} onClick={() => void press(() => (board ? cairvio.chatCard.board(view.id, now.id, now.idea && lives) : cairvio.chatCard.answer(view.id, now.id, given).then(clear)))}>{busy ? <span className="spin" /> : board && <Icon name="plus" size={14} />}{now.idea && lives === 'skill' ? 'Make the skill' : board ? 'Add to the board' : 'Send my answer'}</button>
         </span>
       </div>
     </li>

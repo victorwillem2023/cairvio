@@ -25,7 +25,7 @@ import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/c
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
+import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
@@ -314,6 +314,7 @@ let becomes: ReturnType<typeof handleBecomes> | undefined;
 /** What the person corrects again and again, and the rules they made of it. */
 let habits: Habits | undefined;
 const room = new Room();
+let chatCards: ReturnType<typeof handleChatCards> | undefined;
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
@@ -348,6 +349,7 @@ const tools: Tools = {
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home), startHint(project)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
+  ideas: { game: (folder) => (demo ? Promise.resolve(true) : isForGame(folder)), refused: (project) => wantedShelf.unwantedIdeas(project) },
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
   wanted: ((w) => ({ ...w, hint: (project, file) => [habits?.hint(project), becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: ((l) => ({ ...l, heard: (info, typed, folder) => { l.heard(info, typed, folder); void habits?.heard(info, typed); } }) satisfies typeof l)(likesTools(likes)),
@@ -388,7 +390,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (worth) starts?.standing(worth.copying, s.info.id); panes?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); void chatCards?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -896,12 +898,15 @@ handlePackages(handle, {
 const working = pieces(DRAWING, join(app.getPath('userData'), 'pieces'));
 // without it the cards still work, with pictures
 try { piecesWith(working.command()); } catch { /* the folder can't be written */ }
-handleChatCards(handle, {
+chatCards = handleChatCards(handle, {
   piece: async (s, folder, file) => { const topic = s.info.changes?.at(-1)?.topic; return working.open(folder, file, demo ? folder : (topic && await folderOf(s.info.project, topic).catch(() => undefined)) || s.cwd, s.info.project); },
   notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
+  refuse: (project, name) => wantedShelf.withoutIdea(project, name), spike: (project, question, title) => beginSpike(project, question, undefined, title),
+  plugin: (project, w) => wantedMaker.begin(project, w), sessions: () => store.sessions,
+  meant: (project, w) => worth!.meant(project, w), onMain: async (project, at) => at === 'main' || git(project, ['merge-base', '--is-ancestor', at, await mainOf(project)]).then(() => true, () => false),
   put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); void fitting?.look(project, 'card', card.title); return n; },
 });
-handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
+const wantedMaker = handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
 worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), along: (project, name) => panes?.along(project, name) ?? '', ...(demo ? { soon: 1500 } : {}) });
 panes = handlePanes(handle, {
   data: join(app.getPath('userData'), 'windows'), trees: join(app.getPath('temp'), 'cairvio-versions'), home, notes, demo, scheme: DRAWING, script: panePage, known, mayChange,

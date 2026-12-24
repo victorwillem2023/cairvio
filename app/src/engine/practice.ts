@@ -20,7 +20,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { becomesInPractice, briefInPractice, choiceInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, gameIdeaInPractice, offerInPractice, piecesInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -438,6 +438,10 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
     } else if (/which ways|how could the list look/i.test(text)) {
       choiceInPractice(options);
       yield* talk('I drew two ways for the list, with the same routes in them.');
+      yield done();
+    } else if (/jump feels/i.test(text)) {
+      gameIdeaInPractice(options);
+      yield* talk('The jump is a bit higher now, and you land softer.\n\nNeeded from you: say "done" when it feels right, or tell me what is wrong.');
       yield done();
     } else if (/^On your card/.test(text)) {
       yield* talk('Clear. I’ll make the list that way.');

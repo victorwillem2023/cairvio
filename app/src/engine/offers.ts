@@ -94,8 +94,12 @@ export class Offers extends Part {
   }
 
   get cardsFile() { return this.tools.notes ? join(this.tools.notes, this.info.id, CARDS_FILE) : ''; }
+  /** It is a game, as far as was seen when the agent started. */
+  game = false;
+  /** Finished work was handed over, so an idea interrupts nothing. */
+  private get calm() { return this.s.handsOver || this.t.stages.includes('commit'); }
   takeCards() {
-    const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why)) : [];
+    const all = this.info.cards ?? [], no: string[] = [], more = this.cardsFile && this.tools.cards ? takeCards(this.cardsFile, all, this.tools.cards(this.info.project), (why) => no.push(why), this.tools.ideas && this.game && this.calm ? this.tools.ideas.refused(this.info.project) : null) : [];
     if (no.length) this.info.cardLost = no[0]!; else if (more.length) delete this.info.cardLost;
     // the same card again takes the place of the one that still waits
     if (more.length) this.info.cards = [...all.filter((c) => c.choice || c.button !== 'answer' || !more.some((m) => m.title === c.title)), ...more].slice(-MOST_KEPT_CARDS);
@@ -119,6 +123,13 @@ export class Offers extends Part {
   }
   /** A card that can't be shown can hold questions, so the person can have them asked in words. */
   askInWords() { const why = this.info.cardLost; if (why) this.sayFromCard(`${LOST}${why}. Ask it in your text now, or write the card again.`); }
+  /** The person's choice about an idea. */
+  settleIdea(id: string, how: Partial<NonNullable<ChatCard['idea']>>) {
+    this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id && c.idea ? { ...c, idea: { ...c.idea, ...how } } : c));
+    this.touch();
+  }
+  /** A plugin the person said yes to on a card shows how far it is, like one that was suggested as a plugin. */
+  addWanted(w: Wanted) { this.info.missing = [...(this.info.missing ?? []), w]; this.touch(); }
   settleCard(id: string, how: Pick<ChatCard, 'choice' | 'number' | 'into'>) {
     this.info.cards = (this.info.cards ?? []).map((c) => (c.id === id ? { ...c, ...how, ...(how.choice === 'yes' && c.button === 'board' ? { fresh: true as const } : {}) } : c));
     // it waited for this card alone

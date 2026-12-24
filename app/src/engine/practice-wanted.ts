@@ -76,6 +76,24 @@ export function becomesInPractice(options: Options) {
   writeFileSync(join(folder, BECOMES_FILE), JSON.stringify({ kind: 'plugin', why: 'You want it in all your apps, so a plugin fits best.' }));
 }
 
+const COMBO = png(Buffer.from(Array.from({ length: 321 * 200 }, (_, at) => {
+  if (at % 321 === 0) return [0];
+  const x = at % 321 - 1, y = Math.floor(at / 321), near = (cx: number, cy: number, r: number) => (x - cx) ** 2 + (y - cy) ** 2 < r * r;
+  const top = x < 90 ? 150 : x > 120 && x < 200 ? 130 : x > 230 ? 108 : 999, arc = (from: number, to: number, base: number) => x > from && x < to && x % 9 < 3 && Math.abs(y - (base - 34 * Math.sin(((x - from) / (to - from)) * Math.PI))) < 1.6;
+  for (let i = 0; i < 5; i++) if (x > 110 + i * 21 && x < 127 + i * 21 && y > 36 && y < 43) return i < 3 ? [240, 180, 70] : [60, 62, 80];
+  if (near(268, 98, 9)) return [120, 200, 255];
+  if (arc(50, 160, 140) || arc(160, 262, 118)) return [240, 180, 70];
+  return y >= top ? (y < top + 5 ? [92, 170, 120] : [44, 62, 66]) : near(60, 60, 12) ? [230, 226, 200] : [22, 24 + Math.floor(y / 12), 44 + Math.floor(y / 6)];
+}).flat()));
+/** The practice agent comes with an idea of its own for a game. */
+export function gameIdeaInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'combo.png'), COMBO);
+  writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'Combo meter', show: [{ picture: 'combo.png', says: '' }, { text: 'Jumps without a stop fill a meter, and a full one gives you a short burst of speed.' }], why: 'Your levels are already short and fast, but nothing rewards a run without a stop yet.', lives: 'shelf', button: 'board' }]));
+}
+
 /** The practice agent says what new work is for, before it begins. */
 export function briefInPractice(options: Options) {
   const folder = options.additionalDirectories?.[0];

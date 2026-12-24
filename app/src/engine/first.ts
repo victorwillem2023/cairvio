@@ -8,7 +8,7 @@ import { refused } from './starting';
 
 /** Files that hold keys or passwords, by their name. */
 const PRIVATE = [
-  /^\.env(?!\.(?:example|sample|template|defaults)$)(?:rc|[._-].*)?$/i, /.\.env(?:\.\w+)?$/i, /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i, /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_\w+)?$/i,
+  /^\.env(?!\.(?:example|sample|template|defaults)$)(?:rc|[._-].*)?$/i, /.\.env(?:\.(?:local|dev|development|prod|production|test|staging))?$/i, /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/i, /^id_(?:rsa|dsa|ecdsa|ed25519)(?:_\w+)?$/i,
   /^[._](?:netrc|pgpass|git-credentials|htpasswd|pypirc)$/i, /^(?:.*[-_.])?(?:credentials?|secrets?|client[-_]secret|service[-_]?account(?:[-_]?key)?)(?:[-_.][\w-]+)*\.(?:json|ya?ml|toml|ini|cfg|txt)$/i,
 ];
 const isPrivate = (path: string) => PRIVATE.some((r) => r.test(posix.basename(path))) || /(?:^|\/)\.(?:aws|ssh|gnupg|env)\/|(?:^|\/)\.docker\/config\.json$/i.test(path);

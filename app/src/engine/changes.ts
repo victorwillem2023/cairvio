@@ -58,17 +58,12 @@ export async function foldersOf(project: string): Promise<Map<string, string>> {
   }));
 }
 
-/**
- * The branch a session works on: the last of its names that has a folder, or else the last folder it worked in that is a worktree of
- * the project. The project itself is none.
- */
-export async function topicAt(project: string, names: string[], places: string[]): Promise<string | undefined> {
-  if (!names.length && !places.length) return undefined;
+/** The branch a session works on: the last of its names that has a folder of its own. */
+export async function topicAt(project: string, names: string[]): Promise<string | undefined> {
+  if (!names.length) return undefined;
   const same = (p: string) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
-  const own = same(project), folders = await foldersOf(project), by = new Map([...folders].map(([branch, folder]) => [same(folder), branch]));
-  const named = names.findLast((n) => { const at = folders.get(n); return at !== undefined && same(at) !== own; });
-  if (named) return named;
-  return places.map(same).filter((p) => p !== own).flatMap((p) => by.get(p) ?? []).at(-1);
+  const folders = await foldersOf(project);
+  return names.findLast((n) => { const at = folders.get(n); return at !== undefined && same(at) !== same(project); });
 }
 
 /** What the person told Git to ignore in every project. */

@@ -488,6 +488,12 @@ describe('the look that starts by itself', () => {
     await pause();
     expect(after).not.toHaveBeenCalled();
     expect(s.info.halted).toBe(true);
+    // a no changes nothing about it, and an answer lets it go on
+    const { finish } = s as unknown as { finish: (p: unknown, r: { behavior: string }) => void }, answer = (behavior: string) => finish.call(s, { settle: () => {} }, { behavior });
+    answer('deny');
+    expect(s.info.halted).toBe(true);
+    answer('allow');
+    expect(s.info.halted).toBeUndefined();
     s.close();
   });
 

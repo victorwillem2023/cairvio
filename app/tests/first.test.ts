@@ -31,13 +31,12 @@ describe('a project without a first commit', () => {
     expect(await inIt(dir)).toEqual(GOES);
     expect(existsSync(join((await makeFolder(dir, 'aaaa0000')).folder, 'main.js'))).toBe(true);
   });
-  it('knows the folder of a session by the name that has one, or by where it worked', async () => {
+  it('knows the folder of a session by the name that has one', async () => {
     const dir = game();
     await makeFirst(dir);
-    const { folder, topic } = await makeFolder(dir, 'aaaa0000');
-    expect(await topicAt(dir, [topic, 'build'], [])).toBe(topic);
-    expect(await topicAt(dir, ['main'], [dir, folder])).toBe(topic);
-    expect(await topicAt(dir, ['build'], [dir])).toBeUndefined();
+    const { topic } = await makeFolder(dir, 'aaaa0000');
+    expect(await topicAt(dir, [topic, 'build', 'main'])).toBe(topic);
+    expect(await topicAt(dir, ['build'])).toBeUndefined();
   });
   it('starts git where it was never started', async () => {
     const dir = game(false);
@@ -72,6 +71,7 @@ describe('a project without a first commit', () => {
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ token: key }));
     writeFileSync(join(dir, 'api.js'), `const key = '${key}';`);
     writeFileSync(join(dir, 'secrets.js'), 'export const read = 1;');
+    writeFileSync(join(dir, 'prod.env.js'), 'export default {};');
     writeFileSync(join(dir, 'later.txt'), 'x');
     run(dir, 'add', '-A', '-f', '--', ...held, '.env', 'later.txt');
     // a file they ignored after it stood ready
@@ -79,7 +79,7 @@ describe('a project without a first commit', () => {
     const look = await lookAtFirst(dir);
     expect([look?.left.sort(), look?.keys]).toEqual([[...held, '.env', 'later.txt', 'release.keystore'].sort(), ['api.js']]);
     await makeFirst(dir);
-    expect(await inIt(dir)).toEqual([...GOES, 'api.js', 'secrets.js'].sort());
+    expect(await inIt(dir)).toEqual([...GOES, 'api.js', 'prod.env.js', 'secrets.js'].sort());
     expect(existsSync(join(dir, '.env')) && existsSync(join(dir, 'later.txt'))).toBe(true);
   });
   it('leaves a folder with a history of its own out, and says so', async () => {

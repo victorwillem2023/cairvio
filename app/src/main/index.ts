@@ -1584,7 +1584,7 @@ async function untilGone(id: string) {
 /** The session's own folder. Finishing takes that one away, and then its work is in the project itself. */
 const folderOfApp = async (s: Session) => { const topic = await topicOf(s); return [s.info.beside?.folder, topic ? await folderOf(s.info.project, topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project; };
 /** Its name in Cairvio, as its folder has it. */
-const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics, s.info.places ?? []).catch(() => undefined)) ?? s.topic;
+const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics).catch(() => undefined)) ?? s.topic;
 /**
  * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
  * What answers there can be another project's app: then this one gets a copy of its own. `pressed`: the person asked to start it.

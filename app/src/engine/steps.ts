@@ -129,7 +129,7 @@ const ran = (command: string, git: 'push' | 'commit') => new RegExp(String.raw`$
 
 /** Cairvio's own commands, by both of their names: `cairvio session` in a project, `session.mjs` in an older one. */
 /** The verb stands right behind the name: `cairvio skill work build` reads a text, and makes nothing called build. */
-const CAIRVIO = String.raw`\bcairvio(?:\.\w+)?(?:\s+--?\S+)*\s+`;
+const CAIRVIO = String.raw`\bcairvio(?:\.\w+|@[\w.-]+)?(?:\s+--?\S+)*\s+`;
 const SESSION = String.raw`(?:${CAIRVIO}session\b|\bsession\.mjs\b|\bnpm run session\b)`;
 const session = (flag: string) => new RegExp(String.raw`${SESSION}[^&|;]*?--${flag}\b`);
 const TOPIC = new RegExp(String.raw`(?:${SESSION}(?:\s+--)?|${SESSION}[^&|;]*?--(?:beside|handover|serve|catch-up|finish)|${CAIRVIO}work)\s+([a-z0-9][\w-]*)(?=[\s;&|)]|$)`);

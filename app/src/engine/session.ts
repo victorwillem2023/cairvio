@@ -2608,6 +2608,8 @@ export class Session {
   private finish(p: Pending, r: PermissionResult) {
     if (this.run && p.tool === 'ExitPlanMode') this.run.planning = r.behavior !== 'allow';
     this.pending = this.pending.filter((x) => x !== p);
+    // an answer after a Stop lets it go on, just like new words
+    if (r.behavior === 'allow') delete this.info.halted;
     p.settle(r);
     this.afterPending();
   }

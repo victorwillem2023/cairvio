@@ -27,17 +27,18 @@ export const markOf = (q: OpenQuestion): string => `${q.id} ${q.question?.id ?? 
 /** What is left after these were answered, until the next look says so itself. */
 export const unanswered = (all: OpenQuestion[], sent: string[]): OpenQuestion[] => all.filter((q) => !q.question || !sent.includes(markOf(q)));
 
-/** Answers that lean on something this list doesn't show, such as a plan or finished work. */
-const ON_SIGHT = ['yes', 'done', 'push'];
-/** The same in the agent's own words, and what is hard to take back. */
-const LOOK_FIRST = /\b(?:yes|ok(?:ay)?|go ahead|approve\w*|plans?|commit\w*|push\w*|merg\w+|delet\w+|remov\w+|drop\w*|eras\w+|wip\w+|overwrit\w+|reset\w*|releas\w+|publish\w*|deploy\w*|ship\w*|send\w*|pay\w*|buy\w*)\b/i;
-const plain = (words: string[], choices: Choice[]) => !choices.some((c) => ON_SIGHT.includes(c.key)) && ![...words, ...choices.flatMap((c) => [c.label, c.hint ?? ''])].some((w) => LOOK_FIRST.test(w));
-/** Whether the question says enough by itself. Nobody says yes here to a plan or to work they didn't see, and only a command stands here with everything it does. */
+/** Only a question of this shape can be answered from the list: which of these, in one sentence that asks one thing. Every other one is opened first, whatever its words or its language: a list of words that need a look is never whole. */
+const WHICH = /^(?:which|welke?)\b[^?!\n]*\?$/i;
+/** It says or asks something beside that. */
+const MORE = /[.!](?:\s|$)|[,;:()–—]|\s[-&+/]\s|\b(?:and|then|also|en|dan|ook)\b/i;
+/** A button that is a yes or a no, or does what is hard to take back. It comes on top of the shape. */
+const NO_THING = /^\W*(?:y(?:es|ep|eah)?|no(?:pe)?|not|don['’]?t|ok(?:ay|é|e)?|sure|fine|go|do|ja|nee|niet|prima|goed|akkoord|doe|klopt|oui|non|si|sí|nein)\b|\b(?:approve\w*|plans?|commit\w*|push\w*|merg\w+|delet\w+|remov\w+|drop\w*|eras\w+|wip\w+|overwrit\w+|reset\w*|releas\w+|publish\w*|deploy\w*|ship\w*|live|online|send\w*|pay\w*|paid|buy\w*|verwijder\w*|wis\w*|overschrijv\w*|publice\w*|verstuur\w*|stuur\w*|betaal\w*|betalen|koop\w*|kopen)\b/i;
+const between = (title: string, choices: Choice[]) => WHICH.test(title.trim()) && !MORE.test(title.trim().slice(0, -1)) && choices.length > 1
+  && new Set(choices.map((c) => c.key)).size === choices.length && !choices.some((c) => [c.key, c.label, c.hint ?? ''].some((w) => NO_THING.test(w)));
+/** Whether it is a choice between things and the list shows all of it. A yes or a no is never given here, also not to a command: what it is about stands in the session. */
 export function answerHere(q: Question): boolean {
-  if (q.kind === 'reply') return plain([q.title], q.choices) && !(q.each ?? []).some((e) => !plain([e.text], e.choices));
-  if (q.kind === 'pick') return plain([q.title], q.choices);
-  if (q.kind === 'allow') return q.command === true;
-  return ['clash', 'style', 'reach', 'tool'].includes(q.kind);
+  if (q.kind === 'reply') return q.whole === true && !q.each && between(q.title, q.choices);
+  if (q.kind === 'pick') return between(q.title, q.choices);
+  // Cairvio's own questions, as long as nothing falls behind "and 2 more"
+  return (q.kind === 'clash' && q.files.length <= 3) || (q.kind === 'style' && q.values.length <= 8);
 }
-/** The question as it stands in the list: what is allowed for good is decided in the session. */
-export const askedHere = (q: Question): Question => (q.kind === 'allow' ? { ...q, choices: q.choices.filter((c) => c.key !== 'always') } : q);

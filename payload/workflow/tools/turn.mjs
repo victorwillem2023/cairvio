@@ -46,16 +46,19 @@ if (!command.length) {
   const over = (code) => { turn.free(); process.exit(code); };
   // everything the command started stops with it, and the turn is free only when all of it is gone
   let stopping = null;
+  const tell = (pids, signal) => { for (const pid of pids) try { process.kill(pid, signal); } catch { /* gone */ } };
   const stop = (how) => {
     if (!run.pid || process.platform === 'win32') { run.kill(how); return; }
-    const tree = new Set([...(stopping?.tree ?? []), ...treeOf(run.pid)]), tell = (signal) => { for (const pid of tree) try { process.kill(pid, signal); } catch { tree.delete(pid); } };
-    tell(how);
-    if (stopping) { stopping.tree = tree; return; }
-    stopping = { tree };
+    // read again in every look: a program can start another one after it heard the signal
+    const now = () => treeOf([run.pid, ...(stopping?.tree ?? [])], turn.id);
+    if (stopping) { stopping.tree = now(); tell(stopping.tree, how); return; }
+    stopping = { tree: now() };
+    tell(stopping.tree, how);
     const until = Date.now() + 5000, code = 128 + constants.signals[how];
     const look = setInterval(() => {
-      for (const pid of stopping.tree) try { process.kill(pid, 0); } catch { stopping.tree.delete(pid); }
-      if (!stopping.tree.size) { clearInterval(look); over(code); } else if (Date.now() > until) for (const pid of stopping.tree) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
+      const before = stopping.tree;
+      stopping.tree = now();
+      if (!stopping.tree.length) { clearInterval(look); over(code); } else if (Date.now() > until) tell(stopping.tree, 'SIGKILL'); else tell(stopping.tree.filter((pid) => !before.includes(pid)), how);
     }, 100);
   };
   for (const how of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(how, () => stop(how));

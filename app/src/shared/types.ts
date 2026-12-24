@@ -700,10 +700,10 @@ export interface Asks { n: string; text: string; choices: Choice[] }
 
 /** The one question above the chat. */
 export type Question =
-  | { kind: 'reply'; id: string; title: string; choices: Choice[]; /** More than one question. */ each?: Asks[] }
+  | { kind: 'reply'; id: string; title: string; choices: Choice[]; /** More than one question. */ each?: Asks[]; /** The title and the choices are all the agent asked, and no line of it is left out. */ whole?: true }
   | { kind: 'pick'; id: string; title: string; choices: Choice[]; many: boolean; nth: number; of: number }
   /** `why`: the reason in the agent's own words. */
-  | { kind: 'allow'; id: string; title: string; detail: string; /** The detail is the whole command, and nothing is left out. */ command?: true; why?: string; choices: Choice[] }
+  | { kind: 'allow'; id: string; title: string; detail: string; why?: string; choices: Choice[] }
   | { kind: 'plan'; id: string; title: string; plan: string; choices: Choice[] }
   | { kind: 'differs'; id: string; title: string; point: Point; nth: number; of: number; choices: Choice[] }
   | { kind: 'place'; id: string; title: string; heed: Heed; choices: Choice[] }

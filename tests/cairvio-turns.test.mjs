@@ -198,14 +198,29 @@ test('the command says who has the computer, passes the end code on, and runs no
   assert.match((await start(home, []).end).out, /Nobody uses this computer/);
 });
 
+/** Not there, or ended and not cleared away yet. */
+const ended = (pid) => /^(?:Z.*)?$/.test(spawnSync('ps', ['-o', 'stat=', '-p', pid], { encoding: 'utf8' }).stdout.trim());
 test('stopped, everything the command started stops too before the next one goes', { skip: process.platform === 'win32' }, async () => {
   const { home, dir } = place(), code = 'const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore" }); console.log("under " + c.pid); setTimeout(() => {}, 30000)';
   const mine = start(home, ['--', process.execPath, '-e', code]);
   await until(() => /under \d+/.test(mine.out()));
   mine.run.kill('SIGTERM');
   assert.equal((await mine.end).code, 143);
-  assert.throws(() => process.kill(Number(/under (\d+)/.exec(mine.out())[1]), 0));
+  assert.ok(ended(/under (\d+)/.exec(mine.out())[1]));
   assert.deepEqual(readdirSync(dir), []);
+});
+
+test('what starts after the stop ends too, also when its parent is gone or it does not listen', { skip: process.platform === 'win32' }, async () => {
+  const { home, dir } = place(), late = 'require("child_process").spawn(process.execPath, ["-e", "process.on(\\"SIGTERM\\", () => {}); setTimeout(() => {}, 30000)"], { stdio: "ignore" })';
+  const stays = 'setTimeout(() => process.exit(), 1500)';
+  for (const then of process.platform === 'linux' ? ['process.exit()', stays] : [stays]) {
+    const mine = start(home, ['--', process.execPath, '-e', `process.on("SIGTERM", () => { console.log("late " + ${late}.pid); ${then}; }); console.log("ready"); setTimeout(() => {}, 30000)`]);
+    await until(() => /ready/.test(mine.out()));
+    mine.run.kill('SIGTERM');
+    assert.equal((await mine.end).code, 143);
+    assert.ok(ended(/late (\d+)/.exec(mine.out())[1]), then);
+    assert.deepEqual(readdirSync(dir), []);
+  }
 });
 
 test('the command of a turn that was cut off keeps its turn as long as it runs, but not another program with its number', async () => {

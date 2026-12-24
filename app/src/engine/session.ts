@@ -1711,7 +1711,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, ...(s.kind === 'run' && s.detail && s.detail === input.command ? { command: true as const } : {}), detail: s.detail ?? (typeof input.asks === 'string' && isAsking(tool) ? input.asks.slice(0, 600) : typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.asks === 'string' && isAsking(tool) ? input.asks.slice(0, 600) : typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {

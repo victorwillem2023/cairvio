@@ -51,9 +51,13 @@ function goesOn(child, lastSign) {
   return began <= lastSign + 2000;
 }
 
-/** A program with everything it started, the last ones first. */
-export function treeOf(top) {
-  const rows = ask('ps', ['-A', '-o', 'pid=,ppid=']).split('\n').map((l) => l.trim().split(/\s+/).map(Number)), tree = [top];
+/** These programs with everything they started, the last ones first. With the id of a turn, on Linux also what lost its parent: it still carries that id. */
+export function treeOf(tops, turn) {
+  // what ended but was never cleared away counts as gone
+  const rows = ask('ps', ['-A', '-o', 'pid=,ppid=,stat=']).split('\n').map((l) => l.trim().split(/\s+/)).filter((r) => r.length > 2 && !r[2].startsWith('Z')).map((r) => r.map(Number));
+  if (!rows.length) return tops.filter(alive);
+  const carries = (pid) => { try { return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`CAIRVIO_TURN=${turn}`); } catch { return false; } };
+  const tree = rows.map(([pid]) => pid).filter((pid) => tops.includes(pid) || (turn && process.platform === 'linux' && carries(pid)));
   for (let i = 0; i < tree.length; i++) for (const [pid, of] of rows) if (of === tree[i] && !tree.includes(pid)) tree.push(pid);
   return tree.reverse();
 }

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Card, OpenQuestion, Question } from '../src/shared/types';
 import { askFrom } from '../src/engine/ask';
-import { answerHere, askedHere, heldUp, keepOrder, markOf, mostFirst, unanswered } from '../src/shared/waiting';
+import { answerHere, heldUp, keepOrder, markOf, mostFirst, unanswered } from '../src/shared/waiting';
 
 const card = (number: number, needs: (number | string)[] = [], more: Partial<Card> = {}): Card => ({ number, title: `Card ${number}`, labels: [], summary: '', needs, ...more });
 const s = (more: object = {}) => ({ id: 'a', project: '/app', ...more });
@@ -41,20 +41,25 @@ it('takes only the answered question off the list, also when another session has
   expect(unanswered([asks('a'), asks('b'), q('c')], [markOf(asks('a'))]).map((x) => x.id)).toEqual(['b', 'c']);
 });
 
-const ask = (kind: string, title: string, keys: string[] = [], more: object = {}) => ({ kind, id: '1', title, choices: keys.map((key) => ({ key, label: key })), ...more }) as unknown as Question;
-it('lets finished work, a plan and a mistake be looked at first', () => {
-  expect([ask('reply', 'Which colour?', ['1', '2']), ask('pick', 'Which map?', ['Light', 'Dark']), ask('tool', 'Use it?', ['yes'])].map(answerHere)).toEqual([true, true, true]);
-  expect([ask('reply', 'Good?', ['yes']), ask('reply', 'Good?', ['a', 'done']), ask('reply', 'Send it?', ['push']), ask('plan', 'Good?', ['yes']), ask('trouble', 'Oh', ['again']), ask('differs', 'Which?', ['a']), ask('pick', 'Does this plan look good?', ['Sure', 'No']), ask('pick', 'The old database?', ['Keep it', 'Delete it'])].map(answerHere)).toEqual(Array(8).fill(false));
+const ask = (kind: string, title: string, labels: string[] = [], more: object = {}) => ({ kind, id: '1', title, choices: labels.map((label) => ({ key: label, label })), ...more }) as unknown as Question;
+const pick = (title: string, labels = ['Light', 'Dark']) => answerHere(ask('pick', title, labels));
+it('answers only a choice between things here', () => {
+  for (const title of ['Which map?', 'Which colour do you want for the button?', 'Welke kleur wil je?', 'Welk lettertype past het best?']) expect(pick(title), title).toBe(true);
+  for (const title of ['Shall I put the site online?', 'Upgrade to the paid tier for $20?', 'Ready to start building?', 'Zal ik de oude database verwijderen?', 'Mag de site online?', 'Zal ik betalen voor het domein?', 'Klopt dit voorstel?', 'Darf ich das löschen?', 'What now?',
+    'I erase the old data. Which colour?', 'Which colour? I erase the old data.', 'Which colour, and shall I put it online?', 'Which colour do you want and may it go online?', 'Welke kleur en mag het online?', 'Which colour (the old data goes)?', 'Which colour?\nThe old data goes.', '']) expect(pick(title), title).toBe(false);
 });
-
-it('looks at each of several questions, as the agent really asks them', () => {
-  const says = (first: string) => answerHere(askFrom(`Needed from you:\n1. ${first}\n2. Which colour do you want?`, 'q')!);
-  expect(says('Which name do you want?')).toBe(true);
-  for (const first of ['Shall I push it?', 'Shall I commit and push it?', 'Does this plan look good?', 'Shall I delete the old database?', 'Shall I go on?']) expect(says(first), first).toBe(false);
+it('takes no yes or no as a thing, and needs two of them', () => {
+  for (const labels of [['Yes', 'No'], ['Ja, bouw het', 'Nee'], ['Keep it', 'Delete it'], ['Go live', 'Wait'], ['Blue'], ['Blue', 'Blue'], [], ['Blue', 'push']]) expect(pick('Which one?', labels), labels.join()).toBe(false);
+  expect(answerHere({ ...ask('pick', 'Which one?'), choices: [{ key: 'A', label: 'A', hint: 'This will delete the old data' }, { key: 'B', label: 'B' }] } as Question)).toBe(false);
 });
-
-it('allows only a whole command here, and nothing for good', () => {
-  const allow = ask('allow', 'May it run this?', ['no', 'always', 'yes'], { detail: 'npm test' });
-  expect([answerHere(allow), answerHere({ ...allow, command: true } as Question)]).toEqual([false, true]);
-  expect(askedHere(allow).choices.map((c) => c.key)).toEqual(['no', 'yes']);
+it('opens the session for a plan, a command, a tool and what the list can’t show whole', () => {
+  for (const kind of ['plan', 'trouble', 'differs', 'place', 'reach', 'tool', 'allow']) expect(answerHere(ask(kind, 'Which one?', ['Light', 'Dark'], { detail: 'git push', command: true })), kind).toBe(false);
+  const clash = (n: number) => answerHere(ask('clash', 'Another session changes the same place', ['wait', 'join'], { files: Array(n).fill('a') }));
+  expect([clash(3), clash(4)]).toEqual([true, false]);
+});
+it('shows every line an agent asks with, or none can be answered here', () => {
+  const says = (text: string) => answerHere(askFrom(text, 'q')!);
+  expect(says('It works.\n\nNeeded from you:\nWhich colour?\n1. Blue\n2. Red')).toBe(true);
+  expect(says('Needed from you:\n1. Blue\n2. Red')).toBe(true);
+  for (const text of ['Which colour?\nI will erase the old data.\n1. Blue\n2. Red', 'I will erase the old data.\nWhich colour?\n1. Blue\n2. Red', 'Which colour?\n1. Blue\n2. Red\nThe old data goes.', 'Which colour?\n1. Blue\n- the old data goes\n2. Red', '1. Which name?\n2. Which colour?', '1. Shall I push it?\n2. Which colour?', 'Shall I go on?', 'Which colour?', 'say "done" when it works.']) expect(says(`Needed from you:\n${text}`), text).toBe(false);
 });

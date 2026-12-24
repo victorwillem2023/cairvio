@@ -32,7 +32,8 @@ export function askFrom(text: string, id: string): Question | null {
   // Beside a "say done", numbers are questions to answer in words, not choices to press.
   if (numbered.length > 1 && !open && !yes.length) {
     const choices = numbered.map((m, i): Choice => ({ key: m[1]!, label: m[2]!, main: i === 0 }));
-    return { kind: 'reply', id, title, choices };
+    const whole = lines.length === numbered.length + (intro ? 1 : 0) && (!intro || (first === 1 && title === intro)) && clean.toLowerCase().indexOf('needed from you:') === at;
+    return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
   const each = open ? questionsIn(raw) : [];
   return { kind: 'reply', id, title: each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };

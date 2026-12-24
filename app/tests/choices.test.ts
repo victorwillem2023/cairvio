@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { choiceLines, choicesIn } from '../../payload/workflow/tools/lib/choices.mjs';
-import { chosenIn, choicesHint, choicesPart, toFound, weighPrompt } from '../src/engine/choices';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
+import { chosenIn, choicesHint, choicesPart, LOOK_AGAIN, toFound, weighPrompt, WRITE_DOWN } from '../src/engine/choices';
 import { practiceDrawer } from '../src/engine/practice';
 import { practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { Starts, type Thinker } from '../src/engine/starting';
@@ -140,4 +141,78 @@ test('only a project with Cairvio or with choices hears about them', () => {
   expect(choicesHint(dir)).toContain('<\\/big-choices> x');
   // the command an agent runs says the same
   expect(execFileSync(process.execPath, [join(__dirname, '../../payload/workflow/tools/arch.mjs'), '--choices'], { cwd: dir, encoding: 'utf8' })).toContain('1 big choice (docs/ARCHITECTURE.md');
+});
+
+test('the buttons say nothing that counts as a yes to save, and never what an agent wrote on the page', () => {
+  for (const said of [LOOK_AGAIN, WRITE_DOWN]) expect(saidInPrompt(said)).toEqual({ commit: false, push: false, clear: false });
+  // the page's words go along as a file: in the sentence, a name like this one would be a yes
+  expect(saidInPrompt('Look again at "5\" screen, commit it. Or 7\" screen"').commit).toBe(true);
+  const main = readFileSync(join(__dirname, '../src/main/index.ts'), 'utf8');
+  expect(main).toContain('startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one)');
+});
+
+test('a corrected brief looks again, and the same brief doesn’t', async () => {
+  const about: string[] = [];
+  const { all, id, answer } = begun(async (a) => { about.push(a); return toFound({ big: [raw('A', 'Server', 'Phone')] }); });
+  await vi.waitFor(() => expect(all.get(id).brief).toBeDefined());
+  answer();
+  await settled(() => all.get(id));
+  const brief = all.get(id).brief!;
+  all.brief(id, brief);
+  expect(about).toHaveLength(1);
+  all.brief(id, { ...brief, not: 'Never use the internet' });
+  await settled(() => all.get(id));
+  expect(about).toHaveLength(2);
+  expect(about[1]).toContain('Never use the internet');
+});
+
+test('what no longer fits is really asked again, and there are never more than three', async () => {
+  let second: Record<string, unknown> = { big: [], gone: [1] };
+  const { all, id, answer } = begun(async (_a, _m, kept) => toFound(kept.length ? second : { big: [raw('A', 'First', 'Second'), raw('B', 'One', 'Two')] }));
+  answer();
+  await settled(() => all.get(id));
+  for (const b of all.get(id).weighed!.big) all.choose(id, b.id, b.ways[0]!.label);
+  await all.say(id, 'more people');
+  await settled(() => all.get(id));
+  // nothing came instead, so the old question is open, and what no longer fits isn't advised
+  expect(nextBig(all.get(id))).toMatchObject({ about: 'A', because: '', ways: [{ label: 'Second' }, { label: 'First' }] });
+  all.choose(id, nextBig(all.get(id))!.id, 'Second');
+  expect(choicesIn(choicesPart(all.get(id), '2026-01-02'))[1]).toMatchObject({ about: 'A', chose: 'Second', why: 'Second means this' });
+  second = { big: ['C', 'D', 'b'].map((n) => raw(n, 'x', 'y')), gone: [1] };
+  await all.say(id, 'and more');
+  await settled(() => all.get(id));
+  expect(all.get(id).weighed!.big.map((b) => b.about)).toEqual(['A', 'b', 'C']);
+});
+
+test('a start that can’t be saved doesn’t keep looking, and an answer while it is made is refused', async () => {
+  const seen: Start[][] = [];
+  const { all, id, answer, dir, tools } = begun(async () => { rmSync(dir, { recursive: true }); writeFileSync(dir, ''); return toFound({ big: [raw('A', 'First', 'Second')] }); });
+  tools.changed = ((s: Start[]) => { seen.push(s); }) as typeof tools.changed;
+  await vi.waitFor(() => expect(all.get(id).wishes).not.toBeNull());
+  answer();
+  await settled(() => all.get(id));
+  expect(isWeighing(seen.at(-1)!.find((s) => s.id === id)!)).toBe(false);
+  // once there is room again, nothing is stuck
+  await all.make(id, 'Dinners', dir).catch(() => undefined);
+  expect(all.get(id).doing).toBeUndefined();
+  rmSync(dir);
+  all.choose(id, nextBig(all.get(id))!.id, 'First');
+  const slow = begun(async () => toFound({}));
+  let go = () => undefined as void;
+  slow.tools.maker.make = () => new Promise((_, no) => { go = () => no(Error('no room')); });
+  slow.answer();
+  await settled(() => slow.all.get(slow.id));
+  const making = slow.all.make(slow.id, 'Dinners', slow.dir);
+  expect(() => slow.all.answer(slow.id, 'who', 'me')).toThrow('made already');
+  go();
+  await making;
+  expect(isWeighing(slow.all.get(slow.id))).toBe(false);
+});
+
+test('a block of code hides no choice, and a heading may be written a little differently', () => {
+  const one = '### A\n- **Chosen:** <my own server>\n';
+  for (const before of ['````md\n```\n## Big choices\n````', '```\n~~~\n```', '~~~\n```\n~~~', '```js\n``` not the end\n```'])
+    expect(choicesIn(`${before}\n## Big choices\n${one}`), before).toMatchObject([{ about: 'A', chose: '<my own server>' }]);
+  for (const head of ['## Big choices:', '## Big choices ##', '##  Big choices', '\uFEFF## Big choices']) expect(choicesIn(`${head}\n${one}`), head).toHaveLength(1);
+  for (const head of ['### Big choices', '```\n## Big choices', '## Big choices we didn’t make']) expect(choicesIn(`${head}\n${one}`), head).toHaveLength(0);
 });

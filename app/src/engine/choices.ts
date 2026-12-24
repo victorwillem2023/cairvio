@@ -20,7 +20,7 @@ const properties = {
 };
 export const WEIGHED = { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
 
-const MOST = 3;
+export const MOST = 3;
 const fence = (name: string, body: string) => `<${name}>\n${body.replaceAll(`</${name}`, `<\\/${name}`)}\n</${name}>`;
 
 /** `madeAs`: what the project is made with, which is no choice anymore. `settled`: what the person chose before they changed something. */
@@ -30,7 +30,7 @@ The owner doesn't read code. Write short, everyday words in the language they wr
 ${fence('about', about)}
 
 It is made as ${madeAs}. That and the answers above are fixed.
-${settled.length ? `\nThe owner already chose these, so don't ask them again:\n${fence('settled', settled.map((b, i) => `${i + 1}. ${b.about}: ${choseOf(b)}`).join('\n'))}\n` : ''}
+${settled.length ? `\nThe owner already chose these, so don't ask them again, unless one no longer fits:\n${fence('settled', settled.map((b, i) => `${i + 1}. ${b.about}: ${choseOf(b)}`).join('\n'))}\n` : ''}
 A choice is big only when all of this is true: changing it after a few months means rebuilding a large part or moving what people already put in; two ways are both sensible for this app; and the owner would notice the difference, in what it can do, what it costs, who can see their things, or how easily it grows. Think of the form and the place in which the most important thing is kept, an outside service the app can't do without, heavy work on the device or somewhere else, and a difficult part that has to stay apart so it can be replaced.
 Not big: names, folders, colours, tools, anything that can be changed in a day, and something that can be added later beside what is there. What the app offers people is no choice about how it is built, and neither is a question the answers or the parts above already settle. Most small apps have no big choice or one. Never give more than ${MOST}, and never make one up: an empty list is a good answer.
 
@@ -42,7 +42,7 @@ Not big: names, folders, colours, tools, anything that can be changed in a day, 
   - "again": the sign, later, that this choice no longer fits, in one sentence that somebody can check, like "More than one person works on the same model".
   - "undo": what changing it later takes, in one short sentence.
 - "small": at most four choices about how it is built that you make yourself, because they are easy to change. "about": at most four words. "chose": what you chose and why, in one short sentence.
-- "gone": the numbers of the settled choices that no longer fit what the app is now. Usually empty.`;
+- "gone": the numbers of the settled choices that no longer fit what the app is now. Usually empty. Ask each of those again in "big", with the same "about".`;
 
 const words = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, most) : '');
 const rows = (v: unknown) => (Array.isArray(v) ? v.filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null) : []);
@@ -69,7 +69,7 @@ export function choicesPart(s: Start, date: string): string {
   const chosen = given.map((b) => {
     const chose = choseOf(b), way = b.ways.findIndex((x) => x.label === chose);
     return choiceText({
-      about: b.about, chose, why: way === 0 ? b.because : way > 0 ? b.ways[way]!.means : '', instead: b.ways.filter((x) => x.label !== chose).map((x) => x.label), again: b.again, undo: b.undo,
+      about: b.about, chose, why: way === 0 && b.because ? b.because : way >= 0 ? b.ways[way]!.means : '', instead: b.ways.filter((x) => x.label !== chose).map((x) => x.label), again: b.again, undo: b.undo,
       by: `${b.picked === UNSURE ? 'Cairvio, because the owner wasn’t sure' : 'the owner'}, ${date}`,
     });
   });
@@ -108,5 +108,5 @@ ${CHOICE_SHAPE}
 
 When you can't find why something was chosen, write that it isn't known. Change nothing else and no code. Then tell me in everyday words what you found, and whether one of them no longer fits where the app is going. If so, show me two or three ways with your advice, and let me choose.`;
 
-/** Said by the button at a choice. The name comes from the project's own page. */
-export const lookAgain = (about: string) => `Look again at one big choice of my app, ${JSON.stringify(words(about, 100))}. It stands in ${CHOICES_PAGE} under "${BIG}". Read it and the code it is about, and show me in everyday words how it works out now, and two or three ways to go on, your advice first. Keeping it is one of them. Say for each what I get, what it costs to change to it now, and what has to be moved. Change nothing before I choose. Then write my answer on that page, and make the work it takes a card.`;
+/** Said by the button at a choice. It counts as the person's own words, and agents write the page, so the choice itself goes along as a file. */
+export const LOOK_AGAIN = `Look again at one big choice of my app. Which one it is goes along with this message. It stands in ${CHOICES_PAGE} under "${BIG}". Read it and the code it is about, and show me in everyday words how it works out now, and two or three ways to go on, your advice first. Keeping it is one of them. Say for each what I get, what it costs to change to it now, and what has to be moved. Change nothing before I choose. Then write my answer on that page, and make the work it takes a card.`;

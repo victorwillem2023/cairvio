@@ -95,7 +95,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   const [night, setNight] = useState(() => localStorage.getItem(`night:${s.id}`) === 'yes');
   const see = (to: boolean) => { setNight(to); localStorage.setItem(`night:${s.id}`, to ? 'yes' : 'no'); };
   const [why, setWhy] = useState('');
-  const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
+  const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); return what; };
 
   const asked = nextQuestion(s);
   const big = nextBig(s), weighing = isWeighing(s);
@@ -195,7 +195,7 @@ export function Start({ s, project, onSession, onGone }: { s: Started; project: 
   );
 }
 
-function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => void }) {
+function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => unknown }) {
   const first = q.id === 'first';
   const choices: [string, string][] = first ? (s.wishes ?? []).map((w) => [w.label, w.label]) : q.choices;
   return (

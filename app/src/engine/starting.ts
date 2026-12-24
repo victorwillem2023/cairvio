@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
 import { saidBefore } from '../shared/story';
-import { choicesPart, toFound, weighPrompt, WEIGHED } from './choices';
+import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
 import type { BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Start, Taste, Version, Wish } from '../shared/types';
 import { coloursOf } from './taste';
@@ -256,7 +256,7 @@ export class Starts {
 
   constructor(private readonly file: string, private readonly tools: Tools) {
     if (existsSync(file)) try { this.all = (JSON.parse(readFileSync(file, 'utf8')) as Start[]).map(({ doing: _doing, ...s }) => s); } catch { /* unreadable: only unfinished starts are lost */ }
-    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && (!s.weighed || s.weighed.busy)) void this.weigh(s.id); }
+    for (const s of this.all) { if (!s.wishes && !s.path) void this.wish(s.id); if (!s.path && !nextQuestion(s) && (!s.weighed || s.weighed.busy)) this.look(s.id); }
   }
 
   list(): Start[] { return this.all; }
@@ -291,8 +291,9 @@ export class Starts {
     if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
     const b = corrected(s.brief, to);
     if (!b) return;
-    for (const k of ['for', 'good', 'not'] as const) if (s.brief && s.brief[k] !== b[k]) this.did(id, { kind: 'brief', about: k, text: b[k], was: s.brief[k] });
-    this.set(id, { brief: b });
+    const other = (['for', 'good', 'not'] as const).filter((k) => s.brief?.[k] !== b[k]);
+    for (const k of other) if (s.brief) this.did(id, { kind: 'brief', about: k, text: b[k], was: s.brief[k] });
+    try { this.set(id, { brief: b }); } finally { if (other.length) this.reweigh(id); }
   }
   private once(key: string, run: () => Promise<void>): Promise<void> {
     const asked = this.thinking.get(key) ?? run().finally(() => this.thinking.delete(key));
@@ -302,7 +303,7 @@ export class Starts {
 
   answer(id: string, q: About, answer: string | null) {
     const s = this.get(id);
-    if (s.path) throw Error('The project is made already. Say in a session what should be different.');
+    if (s.path || s.doing) throw Error('The project is made already. Say in a session what should be different.');
     const known = QUESTIONS.find((x) => x.id === q);
     if (!known) throw Error('This isn’t one of the questions.');
     const { [q]: old, ...others } = s.answers;
@@ -311,8 +312,7 @@ export class Starts {
     // an answer is taken away first and then given again: together that is one change
     const key = `${id} ${q}`, was = old ?? this.taken.get(key);
     if (said) { this.taken.delete(key); if (was !== undefined && was !== said) this.did(id, { kind: 'answer', about: q, text: said, was }); } else if (old !== undefined) this.taken.set(key, old);
-    this.set(id, { answers: said ? { ...others, [q]: said } : others });
-    this.reweigh(id);
+    try { this.set(id, { answers: said ? { ...others, [q]: said } : others }); } finally { this.reweigh(id); }
   }
 
   /** What a start was when its choices were looked for. An answer for an older one is thrown away. */
@@ -321,9 +321,11 @@ export class Starts {
   private reweigh(id: string) {
     const s = this.get(id), big = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [];
     this.weighing.delete(id);
-    if (!nextQuestion(s)) void this.weigh(id);
+    if (!nextQuestion(s)) this.look(id);
     else if (s.weighed) this.set(id, { weighed: { big, small: [] } });
   }
+  /** When what it found can't be saved, the start goes on without it. */
+  private look(id: string) { void this.weigh(id).catch(() => { try { this.unweighed(id); } catch { /* it can't be saved either; what the person sees is right */ } }); }
   private async weigh(id: string) {
     const s = this.get(id), kept = s.weighed?.big.filter((b) => b.picked !== undefined) ?? [], mine = randomUUID();
     this.weighing.set(id, mine);
@@ -337,8 +339,12 @@ export class Starts {
     if (!found) { this.set(id, { weighed: { big: old, small: [], failed: true } }); return; }
     const gone = kept.filter((_, i) => found.gone.includes(i + 1));
     for (const b of gone) this.did(id, { kind: 'unfit', about: b.about, text: '', was: choseOf(b) });
-    const left = old.filter((b) => !gone.some((g) => g.id === b.id)), names = new Set(left.map((b) => b.about.toLowerCase()));
-    this.set(id, { weighed: { big: [...left, ...found.big.filter((b) => !names.has(b.about.toLowerCase()))], small: found.small } });
+    const named = (all: BigChoice[], b: BigChoice) => all.some((x) => x.about.toLowerCase() === b.about.toLowerCase());
+    const left = old.filter((b) => !gone.some((g) => g.id === b.id)), fresh = found.big.filter((b) => !named(left, b));
+    // one that isn't asked anew is asked as it was, with the way that no longer fits last and no longer advised
+    const open = gone.map((b): BigChoice => fresh.find((f) => named([b], f)) ?? { id: b.id, about: b.about, ask: b.ask, why: b.why, again: b.again, undo: b.undo, because: b.ways[0]!.label === choseOf(b) ? '' : b.because, ways: [...b.ways.filter((w) => w.label !== choseOf(b)), ...b.ways.filter((w) => w.label === choseOf(b))] });
+    const more = fresh.filter((f) => !named(open, f)).slice(0, Math.max(0, MOST - left.length - open.length));
+    this.set(id, { weighed: { big: [...left, ...open, ...more], small: found.small } });
   }
   /** The person doesn't want to wait for it. */
   unweighed(id: string) {
@@ -546,15 +552,14 @@ export class Starts {
   private async busy(id: string, doing: string, run: () => Promise<void>) {
     if (this.get(id).doing) throw Error('It is still busy.');
     const { why: _why, ...rest } = this.get(id);
-    this.put(id, { ...rest, doing });
-    try { await run(); } catch (e) { this.set(id, { why: e instanceof Error ? e.message : 'That didn’t work.' }); }
+    // what can't be saved still stands here, so it never stays busy
+    try { this.put(id, { ...rest, doing }); await run(); } catch (e) { try { this.set(id, { why: e instanceof Error ? e.message : 'That didn’t work.' }); } catch { /* it stands here, only not in the file */ } }
     const { doing: _doing, ...now } = this.get(id);
     this.put(id, now);
   }
   private set(id: string, more: Partial<Start>) { this.put(id, { ...this.get(id), ...more }); }
   private put(id: string, next: Start) { this.all = this.all.map((s) => (s.id === id ? next : s)); this.save(); }
   private save() {
-    saveFile(this.file, JSON.stringify(this.all, null, 2));
-    this.tools.changed(this.all);
+    try { saveFile(this.file, JSON.stringify(this.all, null, 2)); } finally { this.tools.changed(this.all); }
   }
 }

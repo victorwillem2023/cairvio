@@ -80,7 +80,7 @@ import { alwaysAllowed, takeBack as askAgain } from '../engine/always';
 import { readSettings, saveRules } from '../engine/settings';
 import { placeOf, servicesOf, setPlace, type Ask } from '../engine/places';
 import { maker, ownCairvio, ownPackages, Starts, thinker } from '../engine/starting';
-import { choicesHint, chosenIn, lookAgain, WRITE_DOWN } from '../engine/choices';
+import { choicesHint, chosenIn, LOOK_AGAIN, WRITE_DOWN } from '../engine/choices';
 import { NO_OTHERS } from '../shared/starting';
 import { shippedLately, takeBack } from '../engine/shipped';
 import { onComputer, projectAt, Store } from '../engine/store';
@@ -1049,7 +1049,7 @@ handle('choices-look', (project: string, about?: string) => {
   if (about === undefined) return start(project, WRITE_DOWN, null, 'Write down the big choices');
   const one = chosenIn(known(project)).big.find((c) => c.about === about);
   if (!one) throw Error('This choice isn’t on the page anymore.');
-  return start(project, lookAgain(one.about), null, `Look again: ${one.about}`);
+  return startAbout(project, LOOK_AGAIN, `Look again: ${one.about}`, one);
 });
 handle('starting', () => starts.list());
 handle('starting-begin', (words: string) => starts.begin(words));

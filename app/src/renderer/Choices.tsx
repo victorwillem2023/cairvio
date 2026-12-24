@@ -13,17 +13,17 @@ const { cairvio } = window;
 const Row = ({ parts }: { parts: string[] }) => (parts.length > 1 ? <span className="big-row" aria-hidden="true">{parts.map((p, i) => <span key={`${i} ${p}`}>{i > 0 && <Icon name="right" size={12} />}<i>{p}</i></span>)}</span> : null);
 
 /** One choice that is hard to undo, with the ways to go. The advice stands first. */
-export function AskBig({ s, b, onAnswer }: { s: Start; b: BigChoice; onAnswer: (a: string) => void }) {
+export function AskBig({ s, b, onAnswer }: { s: Start; b: BigChoice; onAnswer: (a: string) => unknown }) {
   const all = s.weighed!.big;
   return (
     <div className="ask tall">
       <div className="words"><strong>{b.ask}</strong><span className="soft">{all.length > 1 && `Big choice ${all.indexOf(b) + 1} of ${all.length}. `}{b.why}</span></div>
       <div className="big-ways">{b.ways.map((w, i) => (
         <button key={w.label} className={i ? 'big-way' : 'big-way first'} onClick={() => onAnswer(w.label)}>
-          <strong>{w.label}{!i && <span className="tag">Our advice</span>}</strong><Row parts={w.parts} /><span className="soft">{w.means}</span>{!i && b.because && <span className="soft because">{b.because}</span>}
+          <strong>{w.label}{!i && b.because && <span className="tag">Our advice</span>}</strong><Row parts={w.parts} /><span className="soft">{w.means}</span>{!i && b.because && <span className="soft because">{b.because}</span>}
         </button>
       ))}</div>
-      <div className="big-say"><Composer placeholder="Or say it in your own words" onSend={onAnswer} /><button className="button quiet" onClick={() => onAnswer(UNSURE)}>Not sure, take the advice</button></div>
+      <div className="big-say"><Composer keep={`big ${s.id} ${b.about}`} placeholder="Or say it in your own words" onSend={onAnswer} /><button className="button quiet" onClick={() => onAnswer(UNSURE)}>{b.because ? 'Not sure, take the advice' : 'Not sure, take the first'}</button></div>
     </div>
   );
 }

@@ -9,6 +9,7 @@ const why = (e: unknown) => (e as Error).message.replace(/^Error invoking remote
 const WHAT: Record<Wanted['make'], [what: string, go: string, where: string]> = {
   kind: ['A new kind for your Studio', 'Add it', 'is in your Studio'],
   plugin: ['A plugin for your agents', 'Make it', 'is being made. You see what it can do before you switch it on.'],
+  rewrite: ['A part this app has outgrown', 'Make a plan', 'has a session of its own. It makes a plan first, and changes nothing before your yes.'],
   part: ['A part for all your apps', 'Make it', 'is being made. You look at it first, under Collection, All my apps.'],
 };
 const HAVE: [string, number, number][] = [['Screen', 1280, 800], ['Post', 1080, 1080], ['Story', 1080, 1920], ['Banner', 1500, 500]];
@@ -24,13 +25,19 @@ function Sheets({ w }: { w: Wanted }) {
   );
 }
 /** Where a plugin or a part stands: between the agent and what it can do then, or between this app and the next ones. */
-const Row = ({ w }: { w: Wanted }) => (
+const Row = ({ w }: { w: Wanted }) => (w.make === 'rewrite' ? (
+  <div className="between" aria-hidden="true">
+    <span className="box"><Icon name="app" />{w.name}, as it is</span><i />
+    <span className="box new"><Icon name="change" />A plan</span><i />
+    <span className="box"><Icon name="ok" />Rebuilt in steps</span>
+  </div>
+) : (
   <div className="between" aria-hidden="true">
     <span className="box"><Icon name={w.make === 'plugin' ? 'helper' : 'app'} />{w.make === 'plugin' ? 'Your agents' : 'This app'}</span><i />
     <span className="box new"><Icon name={w.make === 'plugin' ? 'plus' : 'collection'} />{w.name}</span><i />
     <span className="box">{w.make === 'plugin' ? w.holds[0] : 'Your other apps'}</span>
   </div>
-);
+));
 
 /** A plugin they said yes to: being made, ready with what it can do and the switch right there, or on. */
 function Made({ now, project, making, onSession }: { now: Wanted; project: string; making: SessionInfo['state'] | undefined; onSession: (id: string) => void }) {

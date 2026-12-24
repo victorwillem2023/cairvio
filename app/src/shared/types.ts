@@ -371,7 +371,7 @@ export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' 
 /** A kind of drawing the person added: a still page of one size. `holds`: what is always in it. */
 export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
-export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string }
+export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part' | 'rewrite'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string; }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number; /** When the person last changed it by hand, and how often. */ hand?: { at: number; times: number } }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels; in video and music the track, from and to in seconds, and the clip when it is a whole one. */
@@ -572,7 +572,12 @@ export type Question =
   | { kind: 'clash'; id: string; title: string; other: { id: string; title: string }; files: string[]; choices: Choice[] }
   | { kind: 'style'; id: string; title: string; values: Drifted[]; choices: Choice[] }
   | { kind: 'reach'; id: string; title: string; ask: ReachAsk; choices: Choice[] }
+  /** The agent misses a skill or a tool in the middle of its work. */
+  | { kind: 'tool'; id: string; title: string; ask: ToolAsk; choices: Choice[] }
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
+
+/** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. */
+export interface ToolAsk { what: 'use' | 'skill' | 'code'; name: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[] }
 
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 

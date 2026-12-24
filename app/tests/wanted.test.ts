@@ -150,6 +150,15 @@ describe('the person decides', () => {
     expect(started[0]!.sent).toMatch(/wanted-\w+\.json[\s\S]*Put it in/);
     expect(withoutPointed(started[0]!.sent)).toBe(started[0]!.words);
   });
+  it('plans a rewrite of a part in a session of its own, and changes nothing before the plan has a yes', async () => {
+    const { s, choose, started } = await session({ ...PLUGIN, make: 'rewrite', name: 'Route list' });
+    choose(s.wanted!.id, 'yes');
+    const [{ words, sent, title }] = started as [typeof started[0]];
+    expect(`${title} ${sent}`).not.toContain('Route list');
+    expect(words).toContain('Change nothing before my yes');
+    expect(sent).toMatch(/wanted-\w+\.json[\s\S]*smaller repair/);
+    expect(withoutPointed(sent)).toBe(words);
+  });
   it('keeps the words of the person apart from the file', () => expect(withoutPointed(withWanted('Make it.', '/x/wanted-1.json'))).toBe('Make it.'));
 });
 

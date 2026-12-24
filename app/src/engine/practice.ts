@@ -21,6 +21,7 @@ import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practi
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
 import { briefInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { MISSES, missesTool } from './practice-tool';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
 import type { Promiser } from './promises';
@@ -307,11 +308,12 @@ const said = new Map<string, number>();
 const signedIn = new Set<string>();
 export const practiceSignIn = async () => { for (const id of said.keys()) signedIn.add(id); return true; };
 
-export function practice(pace = 350): AgentQuery {
+/** `lay`: adds a plugin the practice agent made, the way an agent does it. */
+export function practice(pace = 350, lay: (project: string, folder: string) => Promise<unknown> = async () => undefined): AgentQuery {
   return ({ prompt, options }) => {
     const stop = { now: false };
     const line: SDKUserMessage[] = [];
-    const play = run(prompt, options ?? {}, pace, stop, line);
+    const play = run(prompt, options ?? {}, pace, stop, line, lay);
     return Object.assign(play, {
       interrupt: async () => { stop.now = true; return undefined; },
       cancelAsyncMessage: async (id: string) => { const at = line.findIndex((m) => m.uuid === id); if (at >= 0) line.splice(at, 1); return at >= 0; },
@@ -328,7 +330,7 @@ async function* inTurn(prompt: AsyncIterable<SDKUserMessage>, line: SDKUserMessa
   while (line.length || !over) { const m = line.shift(); if (m) yield m; else await new Promise<void>((r) => { wake = r; }); }
 }
 
-async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number, stop: { now: boolean }, line: SDKUserMessage[]): AsyncGenerator<SDKMessage> {
+async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pace: number, stop: { now: boolean }, line: SDKUserMessage[], lay: (project: string, folder: string) => Promise<unknown>): AsyncGenerator<SDKMessage> {
   const id = options.resume ?? uuid();
   const base = { session_id: id, parent_tool_use_id: null };
   const rest = (k = 1) => new Promise((r) => setTimeout(r, pace * k));
@@ -401,6 +403,9 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
         yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('FAIL tests (6.1s)\nThe map is empty after a refresh'), true);
       }
       yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
+    } else if (MISSES.test(text)) {
+      yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
+      yield done();
     } else if (/^\/debug/.test(text)) {
       yield* use('Read', { file_path: 'src/map/load.ts' });
       yield* use('Grep', { pattern: 'draw(list)' }, 'src/map/load.ts');

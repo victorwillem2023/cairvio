@@ -38,41 +38,80 @@ export const REPAIR = 'Repair the page for claude.ai.';
 export const repairFor = (file: string, stops: string[]) => withBrief(REPAIR, `- The page is ${JSON.stringify(file)}. Change only that file, and nothing in the project.\n- It can't go online yet:\n${stops.map((s) => `  - ${s}`).join('\n')}\n- Don't put it online yourself.`);
 
 const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;
-const ATTRIBUTE = /<(?:script|img|iframe|audio|video|source|link)\b[^>]{0,2000}?\s(?:src|href)\s*=\s*["']?([^"'\s>]+)/gi;
+const ATTRIBUTE = /<(?:script|img|iframe|audio|video|source|link)\b[^<>]{0,2000}?\s(?:src|href)\s*=\s*["']?([^"'\s>]+)/gi;
 const IMPORT = /(?:^|[;}\n])[ \t]*import\s*(?:[\w$\s{},*]{0,500}?\bfrom\s*)?["']((?:https?:)?\/\/[^"']+|\.{0,2}\/[^"']+)["']/g;
-/** Keys by their real shape. Those of letters only can't begin inside a picture or model: there a letter, + or / stands before them. */
+/** Keys by their real shape. Those of letters only can't begin inside a picture or model: there a letter, + or / stands before them. Each has an end, because a pattern breaks on a row of millions of letters. */
 const KEYS = new RegExp([
-  /(?<![\w-])sk-(?=[\w-]*\d)(?=[\w-]*[A-Z])[\w-]{20,}/, /(?<![\w-])sk-(?:[a-z]{1,10}-)?(?:v\d-)?(?=[a-z]*\d)[a-z0-9]{32,}/,
-  /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_\w{20,}/, /(?<![\w+/])AKIA[A-Z0-9]{16}\b/, /(?<![\w+/])AIza[\w-]{35}/, /(?<![\w-])xox[abprs]-[\w-]{10,}/,
-  /\b[sr]k_(?:live|test)_\w{16,}/, /(?<![\w-])glpat-[\w-]{20}/, /(?<![\w-])(?:whsec|hf|npm|sbp|sb_secret|shpat|dop_v1)_(?=[\w-]*\d)[\w-]{24,}/,
-  /(?<![\w-])eyJ[\w-]{10,}\.eyJ[\w-]{10,}/, /\bBearer (?=[\w.~+/-]*\d)[\w.~+/-]{20,}/, /-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----/,
+  /(?<![\w-])sk-(?=[\w-]{0,200}\d)(?=[\w-]{0,200}[A-Z])[\w-]{20,400}/, /(?<![\w-])sk-(?:[a-z]{1,10}-)?(?:v\d-)?(?=[a-z]{0,99}\d)[a-z0-9]{32,400}/,
+  /\bgh[pousr]_[A-Za-z0-9]{30,400}/, /\bgithub_pat_\w{20,400}/, /(?<![\w+/])AKIA[A-Z0-9]{16}\b/, /(?<![\w+/])AIza[\w-]{35}/, /(?<![\w-])xox[abprs]-[\w-]{10,400}/,
+  /\b[sr]k_(?:live|test)_\w{16,400}/, /(?<![\w-])glpat-[\w-]{20}/, /(?<![\w-])(?:(?:whsec|hf|npm|sbp|sb_secret|shpat|dop_v1|gsk)_|xai-)(?=[\w-]{0,200}\d)[\w-]{24,400}/,
+  /(?<![\w-])SG\.[\w-]{22}\.[\w-]{43}(?![\w-])/, /(?<![\w-])eyJ[\w-]{10,4000}\.eyJ[\w-]{10,400}/, /-----BEGIN [A-Z ]{0,20}PRIVATE KEY-----/,
+  /\bBearer (?=[\w.~+/-]{0,200}\d)[\w.~+/-]{20,400}/, /["'`]Basic (?=[\w+/]{0,200}[\d=])[\w+/]{12,400}/,
+  // who has such an address can post in that channel
+  /\bhooks\.slack(?:-gov)?\.com\\{0,3}\/(?:services|workflows|triggers)\\{0,3}\/\w{6,40}\\{0,3}\/[\w/\\-]{12,200}/,
+  /\bdiscord(?:app)?\.com\\{0,3}\/api\\{0,3}\/(?:v\d{1,2}\\{0,3}\/)?webhooks\\{0,3}\/\d{15,25}\\{0,3}\/[\w-]{30,200}/,
   // a line of an .env file
-  /(?:^|>)[ \t]{0,20}(?:export )?[A-Z0-9_]{0,40}(?:(?:KEY|TOKEN|SECRET)[A-Z0-9_]{0,40}=(?=[^\s"'`;,(){}<]*\d)|PASSWORD=)[^\s"'`;,(){}<]{8,}/,
-  // a password in an address. That of http is often only an example
-  /(?<!\bhttps?):\/\/[^\s:/?#@"'`$<{]{0,100}:[^\s@/?#"'`$<{]{3,200}@[\w[]/, /(?<=\bhttps?):\/\/(?!user(?:name)?:pass(?:word)?@)[^\s:/?#@"'`$<{]{0,100}:[^\s@/?#"'`$<{]{3,200}@[\w[]/,
-].map((r) => r.source).join('|'), 'm');
+  /(?:^|>)[ \t]{0,20}(?:export )?[A-Z0-9_]{0,40}(?:(?:KEY|TOKEN|SECRET)[A-Z0-9_]{0,40}=(?=[^\s"'`;,(){}<]{0,200}\d)|PASSWORD=)[^\s"'`;,(){}<]{8,400}/,
+  // a password in an address
+  /:\/\/[^\s:/?#@"'`$<{]{0,100}:[^\s@/?#"'`$<{]{3,200}@[\w[]/,
+].map((r) => r.source).join('|'), 'gm');
+/** Such a one stands in an explanation, or waits for the real one. */
+const EXAMPLE = /x{6}|0{8}|your[_-]|example|placeholder/i;
+/** Of what was found, only the secret itself says whether it is an example: a real key can stand under YOUR_API_KEY. */
+function isExample(found: string): boolean {
+  const address = /^:\/\/([^:]*):(.*)@.$/.exec(found);
+  if (address) return /^user(?:name)?:pass(?:word)?$/i.test(`${address[1]}:${address[2]}`) || EXAMPLE.test(address[2]!);
+  return EXAMPLE.test(found.replace(/^[>\s]*(?:export )?[A-Z0-9_]+=/, ''));
+}
+/** "Basic" also begins many a title. After it stands a name and a password, written in base64. */
+const isTitle = (found: string) => /^["'`]Basic /.test(found) && !/^[\x20-\x7e]*:[\x20-\x7e]*$/.test(Buffer.from(found.slice(7), 'base64').toString('latin1'));
+const DEMO = /(?<![a-z])(?:demo|test|example|sample|dummy|fake|placeholder|change[_-]?me|your|passw(?:or)?d|x{4,}|12345678\d*)(?![a-z])/gi;
+/** A word that stands by itself, and no long row beside it that can be a real key. */
+const isDemo = (value: string) => { const rest = value.replace(DEMO, ' '); return rest !== value && !/(?=[a-z]*\d)[a-z\d]{16}/i.test(rest); };
 /** Something in quotes under a name like apiKey or password. `key` alone says nothing: the built code of an app is full of it. */
-const NAMED = /(?:((?:api|access|private|secret|signing|encryption|role|auth|_)[_-]?key|token|secret)|(passw(?:or)?d|passphrase|pwd|_pass))(\w{0,20})\\{0,3}["'`]?\s{0,5}(?::|!?={1,3})\s{0,5}\\{0,3}(["'`])([^"'`\s\\]{8,4000})\\{0,3}\4/gi;
+const NAMED = /(?:((?:api|access|private|secret|signing|encryption|role|auth|_)[_-]?key|token|secret)|(passw(?:or)?d|passphrase|pwd|_pass(?!w(?:or)?d)))(\w{0,20})\\{0,3}["'`]?\]?\s{0,5}(?::|!?={1,3})\s{0,5}\\{0,3}(["'`])([^"'`\s\\]{8,4000})\\{0,3}\4/gi;
 /** Words, versions and small numbers with something between them, like todo-app-state-v1 or color-blue-500: a name, no key. */
 const WORDS = /^[-#./_]*[a-z]+\d{0,4}(?:[-_./:]+(?:[a-z]+\d{0,4}|\d{1,4}))*$/i;
 /** An address, a pattern, something filled in later, or dots where a password will stand. */
 const NOTHING = /^(?:https?:\/\/|\/[a-z]+(?:[/?-]|$)|\^|var\(|<[^>]*>$)|\$\{|\{\{|^[*•.x]+$/i;
-/** `is`: where it stands, so the agent can find it. Not `sure`: a password of only letters, which the person has to judge. */
+/** `is`: where it stands, so the agent can find it. Not `sure`: an example, or a password of only letters, which the person has to judge. */
 function secretIn(text: string): { sure: boolean; is: string } | null {
-  const key = KEYS.exec(text)?.[0].trim();
-  // only its start: what stands here goes to the screen and to the agent
-  if (key) return { sure: true, is: `it starts with ${key.replace(/^>\s*/, '').slice(0, 6)}` };
   let maybe: string | null = null;
+  KEYS.lastIndex = 0;
+  for (let m; (m = KEYS.exec(text)); ) {
+    const [found] = m;
+    // a real one can stand inside what only looks like an example
+    KEYS.lastIndex = m.index + 1;
+    if (isTitle(found)) continue;
+    // only its start: what stands here goes to the screen and to the agent
+    const is = `it starts with ${found.replace(/^[>"'`\s]+/, '').slice(0, 6)}`;
+    if (!isExample(found)) { KEYS.lastIndex = 0; return { sure: true, is }; }
+    maybe ??= is;
+  }
   for (const [, name, pass, more, , value] of text.matchAll(NAMED)) {
     if (NOTHING.test(value!)) continue;
     const digit = /\d/.test(value!), is = `behind ${`${name ?? ''}${pass ?? ''}${more}`.slice(0, 40)}`;
-    if (pass ? !more && digit : value!.length >= 16 && digit && /[a-z]/i.test(value!) && !WORDS.test(value!)) return { sure: true, is };
-    if (pass) maybe ??= is;
+    const like = pass ? !more && digit : value!.length >= 16 && digit && /[a-z]/i.test(value!) && !WORDS.test(value!);
+    if (like && !isDemo(value!)) return { sure: true, is };
+    if (like || pass) maybe ??= is;
   }
   return maybe ? { sure: false, is: maybe } : null;
 }
-/** An address in the app, like /users/12, is no folder of a computer. */
-const HOMES = /\b[A-Z]:[\\/]{1,4}Users[\\/]{1,4}[^\\/\s"'%$<]+|(?<![\w.-])\/(?:home|Users)\/[\w.-]+\//;
+const HOMES = /\b[A-Z]:[\\/]{1,4}Users[\\/]{1,4}[^\\/\s"'%$<]{1,100}|(?<![\w.-])\/(?:home|Users)\/[\w.-]{1,100}(?=\/([\w.-]{0,40}))/g;
+/** What stands in a person's folder on a Mac or Linux. An address in the app, like /Users/list/all, looks the same but for this. */
+const OWN_FOLDERS = /^(?:Desktop|Documents|Downloads|Library|Pictures|Music|Movies|Videos|Public|OneDrive|Dropbox|My|[Pp]rojects?|Developer|dev|code|src|repos?|work|workspace|git|\.[\w-]+)$/;
+/** Whether a folder of a computer is named: `sure`, or the first that only looks like one. */
+function homeIn(text: string, home: string): { sure: boolean; is: string } | null {
+  // in code each \ of it can stand there twice
+  const own = home.split(/[\\/]+/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]{1,4}');
+  if (home.length > 5 && new RegExp(`${own}(?![\\w-])`).test(text)) return { sure: true, is: home };
+  let maybe: string | null = null;
+  for (const [found, inside] of text.matchAll(HOMES)) {
+    if (/^[A-Z]:/.test(found) ? !/[\\/](?:you|your[\w-]*|username|name|example|public)$/i.test(found) : OWN_FOLDERS.test(inside ?? '')) return { sure: true, is: found };
+    maybe ??= inside ? `${found}/${inside}` : found;
+  }
+  return maybe ? { sure: false, is: maybe } : null;
+}
 
 /** Takes out what stands between two marks, and gives it. By hand, because a pattern is slow on marks that never close. */
 function cutOut(text: string, open: RegExp, close: string): { rest: string; parts: string[] } {
@@ -98,10 +137,12 @@ export function checkPage(html: string, bytes = Buffer.byteLength(html), home = 
   // nothing is taken out first: a key can be a long row of letters too
   const text = html, secret = secretIn(text);
   if (secret?.sure) stops.push(`It holds something that looks like a password or a key (${secret.is}).`);
-  else if (secret) notes.push(`It may hold a password (${secret.is}). Look whether that is a real one.`);
-  if (HOMES.test(text) || (home.length > 5 && text.includes(home))) stops.push('It names a folder of your computer.');
+  else if (secret) notes.push(`It may hold a password or a key (${secret.is}). Look whether that is a real one.`);
+  const named = homeIn(text, home);
+  if (named?.sure) stops.push('It names a folder of your computer.');
+  else if (named) notes.push(`It may name a folder of a computer (${named.is}).`);
   // what a script writes can look like a tag, so only the page itself is read for these
-  const { rest, parts } = cutOut(text, /<script\b[^>]{0,2000}>/gi, '</script'), tags = cutOut(rest, /<!--/g, '-->').rest;
+  const { rest, parts } = cutOut(text, /<script\b[^<>]{0,2000}>/gi, '</script'), tags = cutOut(rest, /<!--/g, '-->').rest;
   const beside = new Set<string>(), others = new Set<string>();
   const hostOf = (to: string) => /^(?:https?:)?\/\/([^/?#]+)/i.exec(to)?.[1];
   const needs = (to: string) => { if (/^(?:data:|blob:|#|about:|javascript:)/i.test(to)) return; const host = hostOf(to); if (host) others.add(host); else beside.add(to.slice(0, 80)); };
@@ -199,7 +240,10 @@ export class Sharing {
   }
 
   /** The project is thrown away: a new one in the same place starts without its page. What stands on claude.ai stays there. */
-  forget(project: string) { rmSync(this.folder(project), { recursive: true, force: true, maxRetries: 3 }); }
+  forget(project: string) {
+    // the page that was looked at last can be of this project, and looking makes it again
+    try { rmSync(join(this.pages, 'look'), { recursive: true, force: true, maxRetries: 3 }); } finally { rmSync(this.folder(project), { recursive: true, force: true, maxRetries: 3 }); }
+  }
 
   /** The window didn't open, or the person waits for it no longer. */
   stop(project: string) { rmSync(join(this.folder(project), SENT_FILE), { force: true }); }

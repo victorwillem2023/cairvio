@@ -30,16 +30,39 @@ describe('what a page may hold', () => {
     const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ role: 'service_role', ref: 'x'.repeat(300) })}.${long}`;
     const hex = 'a8f3k2l9q0z7x5c4'.repeat(4);
     for (const key of [jwt, `sk-proj-A1${long}`, `sk-or-v1-${hex}`, `sk-${hex.slice(0, 32)}`, `Bearer ${hex}`]) expect(checkPage(page(`<script>go("${key}")</script>`)).stops.join(), key.slice(0, 12)).toMatch(/password or a key/);
-    for (const code of ['const API_KEY="a8f3k2l9q0z7x5c4";', '{"service_role_key": "a8f3k2l9q0z7x5c4"}', 'JSON.parse("{\\"apiKey\\":\\"a8f3k2l9q0z7x5c4\\"}")', "login({password:'hunter2hunter'})", 'x={password:"Pa$$w0rd{123"}', 'if(p.password==="Summer2024!")go()', 'DB_PASS="Summer2024!"',
+    for (const code of ['const API_KEY="a8f3k2l9q0z7x5c4";', '{"service_role_key": "a8f3k2l9q0z7x5c4"}', 'JSON.parse("{\\"apiKey\\":\\"a8f3k2l9q0z7x5c4\\"}")', "login({password:'hunter2hunter'})", 'x={password:"Pa$$w0rd{123"}', 'if(p.password==="Summer2024!")go()', 'DB_PASS="Summer2024!"', 'DB_PASSWORD="Summer2024!"',
       'open("postgres://app:s3cretpass@db.example.com/x")', 'open("redis://:s3cretpass@db.example.com")', '\n  S3_API_KEY=a8f3k2l9q0z7x5c4\n', '\nexport DB_PASSWORD=correcthorse\n'])
       expect(checkPage(page(`<script>${code}</script>`)).stops.join(), code).toMatch(/password or a key/);
+    const in24 = hex.slice(0, 24), in68 = long.slice(0, 68);
+    for (const hook of [`https://hooks.slack.com/services/T0A1B2C3D/B0A1B2C3D/${in24}`, `https://hooks.slack.com/workflows/T0A1B2C3D/A0A1B2C3D/123456/${in24}`, `https://hooks.slack.com/triggers/E0A1B2C3D/123456/${in24}`, `https://hooks.slack-gov.com/services/T0A1B2C3D/B0A1B2C3D/${in24}`,
+      `https://discord.com/api/webhooks/123456789012345678/${in68}`, `https://discordapp.com/api/v10/webhooks/123456789012345678/${in68}`])
+      for (const as of [hook, hook.replaceAll('/', '\\/'), hook.replaceAll('/', '\\\\/')]) expect(checkPage(page(`<script>post("${as}")</script>`)).stops.join(), as.slice(0, 40)).toMatch(/password or a key/);
+    for (const code of [`"gsk_${hex.slice(0, 52)}"`, `"xai-${hex}"`, `"SG.${hex.slice(0, 22)}.${hex.slice(0, 43)}"`, `"Basic ${Buffer.from('sam:Summer2024').toString('base64')}"`, 'env["DB_PASSWORD"]="Summer2024!"']) expect(checkPage(page(`<script>go(${code})</script>`)).stops.join(), code).toMatch(/password or a key/);
     // the agent hears where it stands, and not the whole of it
     expect(checkPage(page('<script>const API_KEY="a8f3k2l9q0z7x5c4"</script>')).stops).toEqual(['It holds something that looks like a password or a key (behind API_KEY).']);
     expect(checkPage(page('<script>login({password:"correcthorsebattery"})</script>'))).toEqual({ stops: [], notes: [expect.stringMatching(/may hold a password/)] });
   });
+  it('only mentions examples, and still finds a real one behind them', () => {
+    for (const code of ['login({password:"demo1234"})', 'x={API_KEY:"YOUR_API_KEY_123456789"}', `post("https://hooks.slack.com/services/T00000000/B00000000/${'X'.repeat(24)}")`, `post("https://discord.com/api/webhooks/123456789012345678/${'x'.repeat(68)}")`, 'open("postgres://user:password@localhost")'])
+      expect(checkPage(page(`<script>${code}</script>`)), code).toEqual({ stops: [], notes: [expect.stringMatching(/may hold a password or a key/)] });
+    expect(checkPage(page('<script>a="postgres://user:password@localhost";b="postgres://app:s3cretpass@db.example.org"</script>')).stops).toHaveLength(1);
+    expect(checkPage(page('<script>login({password:"demo1234"});login({password:"Summer2024!"})</script>')).stops).toHaveLength(1);
+    // the name around it, or a word inside a longer one, makes no example of it
+    for (const code of [`\nYOUR_API_KEY=${'a8f3k2l9q0z7x5c4'}\n`, 'open("postgres://your-shop:Zk39!qpL@db.host.org")', `\nAPI_KEY=xxxxxxxx&k=ghp_${'a8F3k2L9q0'.repeat(4)}\n`, 'x={password:"Latest2024!"}', 'x={password:"MyPassword1!"}', 'x={apiKey:"acme-test-a8f3k2l9q0z7x5c4b6n1"}'])
+      expect(checkPage(page(`<script>${code}</script>`)).stops, code).toHaveLength(1);
+    expect(checkPage(page('go("/Users/list/all")'))).toEqual({ stops: [], notes: [expect.stringContaining('/Users/list/all')] });
+    for (const at of ['/Users/list/all /home/sam/projects/app', 'C:\\Users\\sam', 'C:/Users/you C:/Users/sam/x', 'C:\\\\Users\\\\User\\\\Documents', '/home/sam/My Projects']) expect(checkPage(page(at)).stops, at).toHaveLength(1);
+  });
+  it('knows the folder of this computer, also as code writes it', () => {
+    for (const at of ['C:\\\\work\\\\sam\\\\x', 'C:\\work\\sam', 'C:/work/sam/x']) expect(checkPage(page(at), 1, 'C:\\work\\sam').stops, at).toHaveLength(1);
+    expect(checkPage(page('C:/work/samples'), 1, 'C:\\work\\sam').stops).toEqual([]);
+  });
+  it('reads a row of millions of letters without breaking', () => {
+    for (const t of ['sk-', 'ghp_', 'eyJ', 'Bearer ', 'npm_', 'https://hooks.slack.com/services/T0A1B2C3D/', '\nAPI_KEY=']) expect(() => checkPage(page(t + 'a1'.repeat(5_000_000))), t).not.toThrow();
+  }, 30_000);
   it('takes names and settings for no key', () => {
     for (const code of ['x={token:"color-blue-500",key:"route-item-12345678"}', 'a={autoComplete:"password",token:"punctuation"}', 'const password="${typed}12345"', 'at="https://example.com:8080/@sam"', 'const STORAGE_KEY="todo-app-state-v1"', 'const SAVE_KEY="snakeGameHighScore2024"', 'const TOKEN_KEY="myApp.auth.token.v2"',
-      'a={"password":"********",tokenUrl:"https://auth.example.com/oauth2/token",passwordResetUrl:"/auth/reset?step=1",passwordPattern:"^(?=.*[0-9]).+"}', 'a={"password":"Passwort!",passwordHint:"Minstens-8-tekens",passwordField:"_passwordField_1x9zq_12"}', '// http://user:pass@example.com', 'go("https://fonts.example.com?family=Inter:wght@400")', '.sk-folding-cube-animation-delay-100{}'])
+      'a={"password":"********",tokenUrl:"https://auth.example.com/oauth2/token",passwordResetUrl:"/auth/reset?step=1",passwordPattern:"^(?=.*[0-9]).+"}', 'a={"password":"Passwort!",passwordHint:"Minstens-8-tekens",passwordField:"_passwordField_1x9zq_12"}', '// http://user:pass@example.com', 'go("https://fonts.example.com?family=Inter:wght@400")', '.sk-folding-cube-animation-delay-100{}', 'SG.getDerivedStateFromProps.someLongMethodName()', 'a="Basic Mathematics101";b="Basic Introduction/Part2"'])
       expect(checkPage(page(`<script>${code}</script>`)).stops, code).toEqual([]);
   });
   it('sees what styles and scripts load, and not what is only a remark', () => {
@@ -50,7 +73,7 @@ describe('what a page may hold', () => {
   it('is quick on marks that never close', () => {
     const from = performance.now();
     for (const t of ['-hf_a', '-sk-a', '-eyJ', 'xoxb-', 'password="', '://a', '_key']) checkPage(page(t.repeat(200_000)));
-    checkPage(page('<script '.repeat(20_000) + '<!-- '.repeat(20_000)));
+    checkPage(page('<script '.repeat(200_000) + '<!-- '.repeat(20_000)));
     expect(performance.now() - from).toBeLessThan(2000);
   });
   it('stops a key, a folder of this computer, a file that is no page, and one that is too large', () => {
@@ -142,6 +165,7 @@ describe('sharing a page', () => {
     s.ready(project, file, s.page(file)!.mark);
     s.forget(project);
     expect(existsSync(s.folder(project))).toBe(false);
+    expect(existsSync(join(root, 'shared/look'))).toBe(false);
     expect(s.look(project, file)).toMatchObject({ link: null, sent: false });
     expect(s.ready(project, file, s.page(file)!.mark).words).toMatch(/as a new artifact/);
   });

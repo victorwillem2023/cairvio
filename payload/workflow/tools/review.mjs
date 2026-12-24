@@ -6,10 +6,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { reviewContext, reviewFile } from './lib/reviewcontext.mjs';
 import { launchReview } from './lib/reviewer.mjs';
-import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput } from './lib/reviewstate.mjs';
+import { checkDecisionReadiness, finalizeReviewPass, flushPendingEvidence, gatePassed, loadReview, nextStep, sanitizeReviewEntryForOutput, saveReview } from './lib/reviewstate.mjs';
 import { standalone } from './lib/standalone.mjs';
 
-function run(dir, { shouldRun = false, builder } = {}) {
+function run(dir, { shouldRun = false, builder, by } = {}) {
   const flushed = flushPendingEvidence(dir);
   if (!flushed.ok) throw Error(`Pending review evidence write could not be saved (${flushed.error}). Fix local history and retry.`);
   const ctx = reviewContext(dir);
@@ -26,7 +26,18 @@ function run(dir, { shouldRun = false, builder } = {}) {
     console.log('Independent ' + step + ' required. ' + ctx.why.join(', '));
     if (!shouldRun) throw Error(standalone ? 'Run cairvio review --run [builder] in the session.' : 'Run node workflow/tools/review.mjs --run [builder] in the session.');
     const started = Date.now();
-    const verdict = launchReview(dir,ctx,state.history.at(-1),builder);
+    // another reviewer than the owner's is only for when theirs said nothing about these very files
+    if (by && state.silent?.key !== ctx.key) throw Error('--by is only for when the reviewer the owner chose gave no answer on these files. Run review --run without it first.');
+    let verdict;
+    try { verdict = launchReview(dir,ctx,state.history.at(-1),builder,{ by }); }
+    catch (e) {
+      if (e.noAnswer && !by) saveReview(dir, { ...state, silent: { key: ctx.key, model: e.noAnswer } });
+      throw e;
+    }
+    if (by) {
+      verdict = { ...verdict, insteadOf: state.silent.model };
+      console.log('Reviewed by ' + verdict.model + ', because ' + state.silent.model + ' gave no answer. Say so to the owner.');
+    }
     const finalized = finalizeReviewPass(dir, {
       ctx,
       state,
@@ -74,8 +85,10 @@ if (isMain) {
     const args = process.argv.slice(2), at = args.indexOf('--run');
     const raw = at >= 0 ? args[at + 1] : undefined;
     const builder = raw && !raw.startsWith('--') ? raw.replace(/^builder=/, '') : undefined;
+    const other = args.indexOf('--by'), by = other >= 0 ? args[other + 1] : undefined;
+    if (other >= 0 && (!by || by.startsWith('--'))) throw Error('--by needs the name of a model role.');
     claim(lock);
-    try { run(dir, { shouldRun: at >= 0, builder }); }
+    try { run(dir, { shouldRun: at >= 0, builder, by }); }
     finally { rmSync(lock); }
   } catch (e) { console.error('Review stopped. ' + e.message); process.exitCode = 1; }
 }

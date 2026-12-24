@@ -163,6 +163,13 @@ describe('Pi as the agent', () => {
     s.close();
   });
 
+  it('takes the model that was picked while it still started', async () => {
+    const f = fake({ turns: [[{ say: 'Hi.' }]] });
+    const q = pi(f.program, f.own)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'go' }, parent_tool_use_id: null }; })(), options: { cwd: f.dir, env: f.env } });
+    await q.setModel!('basalt/other');
+    for await (const m of q) if (m.type === 'system' && m.subtype === 'init') { expect(m.model).toBe('basalt/other'); break; }
+  });
+
   it('answers one question in a fixed form with tools that only read', async () => {
     const f = fake({ turns: [[{ tool: 'write', input: { path: 'a.md' } }, { say: 'Here:\n```json\n{"points":[]}\n```' }]] });
     const seen: unknown[] = [];

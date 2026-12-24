@@ -3,7 +3,9 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { asksFor, yesTo } from './confirming';
 import { forCodex } from './plugins';
+import type { Model } from '../shared/types';
 import type { ModelInfo, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { OneShot } from './reader';
 import type { AgentQuery } from './session';
@@ -97,7 +99,7 @@ export function callsOf(item: Item): Call[] {
       const one = does.length === 1 ? does[0]! : null;
       if (one?.type === 'read' && one.path) return [call('Read', { file_path: str(one.path) }, out)];
       if (one?.type === 'search' && one.query) return [call('Grep', { pattern: str(one.query) }, out)];
-      return [call('Bash', { command }, out)];
+      return [call('Bash', { command, ...(str(item.cwd) ? { cwd: item.cwd } : {}) }, out)];
     }
     case 'fileChange': return ((item.changes as { path: string; diff: string; kind?: { type?: string } }[] | undefined) ?? []).map((c, i) => call(c.kind?.type === 'add' ? 'Write' : 'Edit', { file_path: c.path, diff: whole(c.kind?.type, c.diff) }, '', `${item.id}-${i}`));
     case 'webSearch': return [call('WebSearch', { query: str(item.query) })];
@@ -259,8 +261,7 @@ class Run {
   }
 
   async models(): Promise<ModelInfo[]> {
-    const r = await this.server?.ask<{ data: { model: string; displayName: string; description: string; hidden: boolean }[] }>('model/list', {});
-    return (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+    return offered(await this.server?.ask<ModelList>('model/list', {}));
   }
 
   /** The model it takes itself. Codex keeps the last one a thread was given, so going back to its own needs the name. */
@@ -438,10 +439,10 @@ class Run {
         return;
       }
       case 'mcpServer/elicitation/request': {
-        // Codex asks this way whether a tool of a plugin may be used. A form of the tool itself has fields, which this window can't show
-        const fields = (p.requestedSchema as { properties?: Json } | undefined)?.properties ?? {};
-        const yes = p.mode === 'form' && !Object.keys(fields).length && (await may(`mcp__${str(p.serverName)}`, { why: str(p.message) }, false)).behavior === 'allow';
-        server.answer(id, { action: yes ? 'accept' : 'decline', content: yes ? {} : null, _meta: null });
+        // Codex asks this way whether a tool of a plugin may be used. A form with more than one tick box can't be shown in this window
+        const content = yesTo(p.mode, p.requestedSchema);
+        const yes = p.mode === 'form' && content && (await may(`mcp__${str(p.serverName)}`, asksFor(str(p.message), p.requestedSchema), false)).behavior === 'allow';
+        server.answer(id, { action: yes ? 'accept' : 'decline', content: yes ? content : null, _meta: null });
         return;
       }
       default: server.refuse(id);
@@ -474,6 +475,12 @@ async function once<T>(program: Program, env: NodeJS.ProcessEnv, run: (s: Server
 
 export const codexHistory = (find: () => Program, env: NodeJS.ProcessEnv) => async (id: string) =>
   once(find(), env, async (s) => linesOf((await s.ask<{ thread: { turns: Turn[] } }>('thread/read', { threadId: id, includeTurns: true })).thread.turns));
+
+type ModelList = { data: { model: string; displayName: string; description: string; hidden: boolean }[] };
+const offered = (r?: ModelList): ModelInfo[] => (r?.data ?? []).filter((m) => !m.hidden).map((m) => ({ value: m.model, displayName: m.displayName, description: m.description }));
+/** The models it offers, also before its first session. */
+export const codexModels = (find: () => Program, env: NodeJS.ProcessEnv): Promise<Model[]> =>
+  once(find(), env, async (s) => offered(await s.ask<ModelList>('model/list', {})).map((m) => ({ value: m.value, name: m.displayName, about: m.description })));
 
 /** When the plan opens again, if it is used up now. */
 export const codexFull = (find: () => Program, env: NodeJS.ProcessEnv): Promise<number | null> =>

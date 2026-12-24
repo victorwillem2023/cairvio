@@ -3,6 +3,12 @@
 This repository is Cairvio itself: **`bin/cairvio.mjs`** + **`src/`** implement the standalone Cairvio 6.0 CLI (`npm run pack:cairvio` builds the distribution tarball).
 This file is never installed (projects receive a managed `<!-- cairvio:rules -->` block in `CLAUDE.md` or `AGENTS.md` via `cairvio init`/`sync`).
 
+## What we build, and what we leave to a real program
+The owner's rule for all software Cairvio works with, such as game engines, Blender and sprite, video and music editors:
+- **Built in: the quick first version.** Useful within a minute, without learning a program: describe it, pick one, point at what is wrong. When it starts to need panels full of settings, stop there.
+- **In the real program: the deep work**, such as levels, bones, animation and fine pixel work. Reach it through a connection that exists (MCP), free and maintained. Build one only when it adds to what exists and works with more than one program.
+- **Between them: the bridge.** What was made here opens there, and the result comes back into the project. Nobody's change by hand is overwritten: with the program open, change things through it and never in its files.
+
 ## Every change
 - **Scripts first, checks that fit the risk**: run `npm run test:quick` (seconds) and `node scripts/text-sizes.mjs` before judging by hand. Pick the smallest reliable check for each risk; test behaviour rather than grepping prompt wording. Text agents read may not grow without a reason: `node scripts/text-sizes.mjs`
   says which grew and how to record why (`--accept <file> "<why>"`). Shorten first.

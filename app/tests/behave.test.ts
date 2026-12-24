@@ -128,7 +128,9 @@ describe('what two runs say', () => {
     expect(is(gave([1], { vague: true }), gave([1], { vague: true })).is).toBe('unknown');
     expect(is({ state: 'threw', why: 'a' }, { state: 'threw', why: 'a' }).is).toBe('unknown');
     expect(is(gave(1), { state: 'absent' }).is).toBe('unknown');
-    expect(is({ state: 'absent' }, gave(5)).is).toBe('unknown');
+    expect(is({ state: 'absent' }, gave(5))).toMatchObject({ is: 'new', before: { say: 'Not there yet' }, after: { say: '5' } });
+    expect(is({ state: 'absent' }, gave({ $: 'nothing' }, { empty: true })).is).toBe('unknown');
+    expect(is({ state: 'absent' }, { state: 'threw', why: 'a' }).is).toBe('unknown');
     expect(is({ state: 'absent' }, gave(5), five).is).toBe('agreed');
     expect(is(gave(5), { state: 'threw', why: 'a' }).is).toBe('changed');
   });
@@ -171,6 +173,10 @@ describe('what it means for the rest', () => {
   it('never turns green with something unchecked', () => {
     expect(ranLine([ran('agreed'), ran('unknown')])).toMatchObject({ tone: 'note', more: '1 of 2 couldn’t be checked' });
     expect(ranLine([ran('agreed'), ran('same')])!.tone).toBe('good');
+    // what is new was never agreed, so it says so, and alone it is no proof
+    expect(ranLine([ran('agreed'), ran('new'), ran('new')])).toMatchObject({ tone: 'good', say: 'What you agreed on comes out', more: '2 of 3 are new, with nothing to compare' });
+    expect(ranLine([ran('new')])!.tone).toBe('note');
+    expect(ranLine([ran('agreed'), ran('new'), ran('unknown')])!.tone).toBe('note');
     expect(ranLine([ran('also')])!.tone).toBe('look');
     expect(ranLine([ran('also', { choice: 'keep' })])!.tone).toBe('good');
     expect(withRan({ state: 'good', look: 0, lines: [] }, 'busy').state).toBe('busy');

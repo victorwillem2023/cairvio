@@ -1,8 +1,9 @@
 import { BrowserWindow, nativeImage } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { apart, sheet } from '../engine/seen';
-import type { TryStep } from '../shared/types';
+import type { TryRun, TryStep, TryTest } from '../shared/types';
 import { drive } from './drive';
-import { OVERLAY, placeOf } from './live';
+import { asksFew, OVERLAY, placeOf } from './live';
 
 export const SIZE = { browser: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 export const small = (shot: Electron.NativeImage, width: number) => (shot.getSize().width > width ? shot.resize({ width }) : shot);
@@ -19,7 +20,7 @@ const MOVES = 500;
 const FRAMES = 6, BEAT = 330;
 
 /** Runs in the page: a game out of Godot still shows its loading bar. Its page is in long before the game is. */
-const LOADING = `(() => { const bar = document.querySelector('#status #status-progress'); return Boolean(bar && bar.checkVisibility()); })()`;
+export const LOADING = `(() => { const bar = document.querySelector('#status #status-progress'); return Boolean(bar && bar.checkVisibility()); })()`;
 /** How long a game may load before its picture is taken anyway. */
 const LOADS = 25_000;
 
@@ -72,6 +73,35 @@ export async function unseen(project: string, url: string, { steps = [], page = 
     }
     return { url: c.getURL(), title: c.getTitle(), errors, shot, frames, why: run.why, away };
   } finally { clearTimeout(timer); open.delete(win); if (!win.isDestroyed()) win.destroy(); }
+}
+
+/** Does one test out of the person's sight, so their own app stays as they left it. `clean`: in an app that remembers nothing; else with what theirs remembers, like who is signed in. */
+export async function tryUnseen(project: string, url: string, test: TryTest, clean: boolean, how: Pick<Parameters<typeof drive>[1], 'start' | 'shot' | 'at' | 'signal'>): Promise<TryRun> {
+  const home = new URL(url).origin;
+  const win = new BrowserWindow({ ...SIZE.browser, useContentSize: true, show: false, webPreferences: { offscreen: true, partition: clean ? `try-${randomUUID()}` : placeOf(project), sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true } });
+  open.add(win);
+  const c = win.webContents, errors: string[] = [], own = c.session, { id } = c;
+  // nobody is there to say yes to a camera, or to say where a file goes
+  const refuse = (e: { preventDefault: () => void }, _item: unknown, from: { id: number } | undefined) => { if (from?.id === id) e.preventDefault(); };
+  // The app can stand on real data, and no word on a link tells what it does. So nothing that hands something in leaves this window.
+  if (clean) own.webRequest.onBeforeRequest((r, go) => go({ cancel: !/^(?:GET|HEAD|OPTIONS)$/.test(r.method) }));
+  if (clean) own.setPermissionRequestHandler((_w, _permission, allow) => allow(false));
+  else asksFew(own);
+  own.on('will-download', refuse);
+  c.setAudioMuted(true);
+  c.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const stay = (e: { preventDefault: () => void; url: string }) => { if (!URL.canParse(e.url) || new URL(e.url).origin !== home) e.preventDefault(); };
+  c.on('will-navigate', stay);
+  c.on('will-redirect', stay);
+  c.on('console-message', (e) => { if (e.level === 'error' && errors.length < 20) errors.push(e.message.slice(0, 1000)); });
+  const late = new AbortController(), timer = setTimeout(() => late.abort('It took too long.'), 75_000);
+  const signal = AbortSignal.any([how.signal, late.signal]);
+  try {
+    // a window without any page doesn't answer yet
+    if (clean) { await c.loadURL('about:blank'); c.debugger.attach('1.3'); await c.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); }
+    const run = await drive(test, { ...how, alone: true, signal, page: c, faults: () => errors, run: <T>(code: string) => c.executeJavaScriptInIsolatedWorld(1207, [{ code }]) as Promise<T> });
+    return late.signal.aborted ? { ...run, silent: true } : run;
+  } catch { return { state: 'stuck', steps: 0, why: 'Your app was closed halfway.', silent: true }; } finally { clearTimeout(timer); own.off('will-download', refuse); open.delete(win); if (!win.isDestroyed()) win.destroy(); }
 }
 
 /** The pictures of a clip in one, three in a row. */

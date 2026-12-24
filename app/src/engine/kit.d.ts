@@ -4,7 +4,7 @@ declare module '*/commands.mjs' {
 }
 /** The parts kept on this computer, to use again in any app. */
 declare module '*/parts.mjs' {
-  export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
+  export interface KitPart { name: string; title: string; description: string; version: string; license: string; from: string; files: string[]; needs: string[]; packages: string[]; look: Record<string, string>; picture?: string; kind?: 'script' | 'media'; system?: { guide: string; madeFor: string; slots: { title: string; adds: string; example?: string }[] } }
   export interface KeptPart extends KitPart { folder: string; mine?: true; plugin?: string }
   export function readPart(folder: string): KitPart;
   export function shelfOf(home: string): KeptPart[];

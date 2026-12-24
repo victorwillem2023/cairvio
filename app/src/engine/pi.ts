@@ -255,6 +255,7 @@ class Run {
   private model: PiModel | undefined;
   /** The model it started with, for going back to its own. */
   private first: PiModel | undefined;
+  private early: { model: string | undefined } | undefined;
   private skills = new Set<string>();
   private folders: string[] = [];
   private busy = false;
@@ -311,8 +312,11 @@ class Run {
   }
 
   async useModel(model?: string): Promise<void> {
-    const to = model ?? (this.first && nameOf(this.first));
-    if (!to || !this.rpc) return;
+    // picked while it still starts, so it is set as soon as that is done
+    if (!this.first) { this.early = { model }; return; }
+    this.early = undefined;
+    const to = model ?? nameOf(this.first);
+    if (!this.rpc) return;
     const cut = to.indexOf('/');
     this.model = await this.rpc.ask<PiModel>('set_model', { provider: to.slice(0, cut), modelId: to.slice(cut + 1) });
   }
@@ -352,7 +356,8 @@ class Run {
       blocked = 'hooks';
     }
     if (state) { this.session = state.sessionId; this.model = this.first = state.model; }
-    const account = state?.model && !blocked ? await this.account(program, env, state.model) : 'none';
+    if (this.early?.model && this.first && !blocked) await this.useModel(this.early.model);
+    const account = state?.model && !blocked ? await this.account(program, env, this.model ?? state.model) : 'none';
     if (!blocked && (!state?.model || account === 'missing')) blocked = 'authentication_failed';
     if (blocked) {
       for await (const _ of sent) { this.agent([{ type: 'text', text: '' }], { error: blocked, unheard: true }); this.result({ is_error: true }); }
@@ -361,7 +366,7 @@ class Run {
       return;
     }
     this.folders = await foldersOf(cwd ?? process.cwd());
-    this.give({ type: 'system', subtype: 'init', uuid: `pi-${++this.said}`, session_id: this.session, model: nameOf(state!.model!), apiKeySource: account });
+    this.give({ type: 'system', subtype: 'init', uuid: `pi-${++this.said}`, session_id: this.session, model: nameOf(this.model ?? state!.model!), apiKeySource: account });
     for await (const { message: { message: m }, off } of sent) if (off()) { if (!this.busy) this.result({}); } else await this.send(typeof m.content === 'string' ? m.content : words(m.content as Block[]));
     if (this.busy) await new Promise<void>((done) => { this.rest = done; });
     rpc.close();

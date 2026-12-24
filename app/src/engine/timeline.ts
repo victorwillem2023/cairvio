@@ -1,3 +1,4 @@
+import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
@@ -5,10 +6,12 @@ import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
 import { gateChecks, gatePassed, readChecks, readReview } from './report';
 import { openLine, servedAt } from './live';
-import { isPointed, withoutPointed } from './pointed';
+import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
-import { readCommand, stepFor, type Command } from './steps';
+import { isSpike } from './spike';
+import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, stepFor, type Command } from './steps';
+import { repairIn } from './second';
 import { tidiedIn } from './verdict';
 
 export interface Timeline {
@@ -30,6 +33,16 @@ export interface Timeline {
   fresh: boolean;
   /** How many edits there were. */
   edits: number;
+  /** Files changed since its last commit. */
+  loose?: boolean;
+  /** A command that can have changed files ran since its last commit. */
+  ran?: boolean;
+  /** Where it can have changed files: paths as the agent wrote them, '.' for the folder it began in and '?' for one that can't be read. Commits don't take these away: git says whether they held all of it. */
+  places?: string[];
+  /** Where it went meanwhile, and so where its next commands can run. */
+  went?: string[];
+  /** Loose and ran from before a try-out began: its code goes away, and the work from before it doesn't. */
+  before?: { loose: boolean; ran: boolean };
   reviewed: boolean;
   /** What failed the same way, and how often in a row. Words of the person start the count again. */
   fails: Record<string, { what: string; times: number }>;
@@ -52,6 +65,19 @@ export type Line = Pick<Extract<SDKMessage, { type: 'user' | 'assistant' }>, 'ty
 const MAX_OUTPUT = 4000;
 /** Tools that become a question above the chat instead of a step. */
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+/** Notes in the computer's temporary folder or in the agent's own: nobody commits those. */
+const ASIDE = /^(?:\/private)?\/(?:tmp|var\/folders)\/|[\\/]AppData[\\/]Local[\\/]Temp[\\/]|^(?:~|\/(?:home|Users)\/[^/]+|\/root|[A-Za-z]:[\\/]Users[\\/][^\\/]+)[\\/]\.claude[\\/](?:projects|plans)[\\/]/;
+const SHELLS = new Set(['Bash', 'PowerShell', 'Monitor']);
+/** Tools that surely change no file. Any other one can, such as one of a plugin. */
+const READS = new Set(['Read', 'LS', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Skill', 'ToolSearch', 'TodoRead', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'question', 'todowrite', 'todoread']);
+/** Helpers that can only read. What another one did is not in a saved talk. */
+const READERS = new Set(['Explore', 'Plan']);
+/** All words a tool was given, how deep they stand in it. */
+const wordsIn = (v: unknown): string => (typeof v === 'string' ? v : v && typeof v === 'object' ? Object.values(v).map(wordsIn).join('\n') : '');
+const canChange = (tool: string, input: Record<string, unknown>) => {
+  if (SHELLS.has(tool)) return typeof input.command !== 'string' || !onlyLooks(input.command);
+  return !READS.has(tool) && !EDITS.has(tool) && !((tool === 'Agent' || tool === 'Task') && READERS.has(String(input.subagent_type)));
+};
 const QUESTIONS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 const blocksOf = (message: unknown): Block[] => {
@@ -86,7 +112,7 @@ const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
 export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {} }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
 
 /** Cairvio sent it back by itself. */
-export const sentBack = (t: Timeline, facts: string[]) => add(t, { id: newId('b'), kind: 'back', facts });
+export const sentBack = (t: Timeline, facts: string[], repair = false) => add(t, { id: newId('b'), kind: 'back', facts, ...(repair ? { repair: true as const } : {}) });
 
 function withStep(t: Timeline, step: Step): Timeline {
   const last = t.items.at(-1);
@@ -145,7 +171,7 @@ export function withSecond(t: Timeline, state: Extract<Item, { kind: 'second' }>
   const at = t.items.findLast((it) => it.kind === 'second' && it.state !== 'read') ?? (look.sent ? t.items.findLast((it) => it.kind === 'second' && !it.sent) : undefined);
   // remarks nothing was done with go once there are newer ones: what the person ticks there would be taken from the new list
   const items = t.items.filter((it) => it.kind !== 'second' || it === at || (it.state === 'read' && (it.sent || state !== 'read')));
-  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}) };
+  const card = { kind: 'second' as const, state, by: look.by, remarks: look.remarks, ...(look.sent ? { sent: look.sent } : {}), ...(look.partial ? { partial: true as const } : {}) };
   // a look that ends stays where it began, also when the person said something meanwhile
   if (at) return { ...t, items: items.map((it) => (it === at ? { id: at.id, ...card } : it)) };
   return { ...renew({ ...t, items }, 'second', () => ({ id: newId('o'), ...card })), live: t.live };
@@ -201,7 +227,7 @@ function reach(t: Timeline, stage: Stage): Timeline {
   const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state !== 'older');
   if (plan >= 0) {
     // Without a card nothing saves the plan, and the work just starts. A plan the person never said yes to isn't called approved.
-    const said = t.items.slice(plan).findLast((it) => it.kind === 'you');
+    const said = t.items.slice(plan).findLast((it) => it.kind === 'you' && !onCard(it.text));
     next = answered(next, said?.kind === 'you' && agreed(said.text, stage === 'plan' || stage === 'build') ? 'approved' : 'older');
     if (stage === 'plan') return next;
   }
@@ -222,7 +248,7 @@ function said(t: Timeline, text: string): Timeline {
 }
 
 /** Calls still running, by id, so a stage counts only once its command worked. Helpers' calls are in here too. */
-interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** When it began. */ at: number }
+interface Call { command: Command | null; path: string; ran: string; edits?: boolean; /** It can have changed files. */ acts?: boolean; /** The paths an unknown tool was given. */ paths: string[]; /** The folder it surely ran in. */ cwd?: string; /** It moves the agent to a folder of its own, or back. */ moves?: 'in' | 'out'; /** Something ran before it that wasn't committed. */ after: boolean; /** When it began. */ at: number }
 export type Running = Map<string, Call>;
 
 /** What a finished command proves. A gate piped through another command ends well even when a check failed, so its own last line decides. */
@@ -259,12 +285,29 @@ function counted(fails: Timeline['fails'], { command, ran }: Call, output: strin
 /** The check or command that keeps failing the same way. */
 export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fails).find((f) => f.times >= TRIES)?.what;
 
-function finished(t: Timeline, call: Call, content: unknown, failed: boolean): Timeline {
+const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
+
+/** What a call can change counts from its start: a program that stops halfway never says how it ended. */
+function begun(t: Timeline, call: Call): Timeline {
+  if (call.edits) return isPointed(call.path) ? t : at(t, [call.path || '.']);
+  const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
+  // each command of Codex says where it ran
+  if (!call.cwd && went !== t.went) t = { ...t, went };
+  if (!call.acts) return t;
+  t = { ...t, ran: true };
+  return call.ran && onlySaves(call.ran) ? t : at(t, places);
+}
+
+function finished(t: Timeline, call: Call, content: unknown, failed: boolean, running: Running): Timeline {
   // what the person pointed at stands beside their own words already
   if (!isPointed(call.path)) t = withPictures(t, blocksOf({ content }), call.path);
+  // how it stood before this one; a commit beside it can have ended meanwhile
+  const before = { loose: Boolean(t.loose), ran: call.after && Boolean(t.ran) };
+  if (call.acts) t = { ...t, ran: true };
+  if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, fresh: false, reviewed: false };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(ASIDE.test(call.path) ? {} : { loose: true }), fresh: false, reviewed: false };
   const { command } = call;
   if (!command) return t;
   const output = textOf(content);
@@ -279,11 +322,12 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean): T
   if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
   if (round) t = { ...withRound(t, round), reviewed: true };
-  if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic] };
+  if (!failed && command.topic && !t.topics.includes(command.topic)) t = { ...t, topics: [...t.topics, command.topic], ...(isSpike(command.topic) ? { before } : {}) };
   if (!failed && command.touches) t = { ...t, touches: [...new Set([...t.touches, ...command.touches])] };
   const landed = failed ? null : landedAt(command, output);
   if (landed) t = { ...t, landed };
   const stage = proved(command, output, failed);
+  if (landed || stage === 'commit') t = { ...t, loose: false, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;
 }
 
@@ -295,7 +339,9 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
         t = said(t, String(b.text));
       } else if (b.type === 'tool_use') {
         const input = (b.input ?? {}) as Record<string, unknown>;
-        running.set(String(b.id), { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: typeof input.file_path === 'string' ? input.file_path : '', edits: EDITS.has(String(b.name)), at: Date.now() });
+        const call: Call = { command: typeof input.command === 'string' ? readCommand(input.command) : null, ran: typeof input.command === 'string' ? input.command : '', path: String(input.file_path ?? input.notebook_path ?? ''), edits: EDITS.has(String(b.name)), acts: canChange(String(b.name), input), paths: EDITS.has(String(b.name)) ? [] : pathsIn(wordsIn(input)), ...(typeof input.cwd === 'string' && input.cwd ? { cwd: input.cwd } : {}), ...(b.name === 'EnterWorktree' ? { moves: 'in' as const } : b.name === 'ExitWorktree' ? { moves: 'out' as const } : {}), after: Boolean(t.ran), at: Date.now() };
+        running.set(String(b.id), call);
+        t = begun(t, call);
         if (helper) t = patch(t, helper, (s) => ({ ...s, inner: (s.inner ?? 0) + 1, doing: doingNow(stepFor('', String(b.name), input)) }));
         else if (!QUESTIONS.has(String(b.name)) && !isLook(String(input.file_path ?? ''))) t = withStep(t, stepFor(String(b.id), String(b.name), input));
       }
@@ -307,14 +353,17 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       running.delete(id);
       if (!call) continue;
       const cards = t.items;
-      t = finished(t, call, b.content, failed);
+      t = finished(t, call, b.content, failed, running);
       // A check or a review that found something did its work: its card says what it found.
       if (failed && t.items !== cards && (call.command?.review || (call.command?.gate && /^FAIL\s/m.test(textOf(b.content))))) t = patch(t, id, (s) => ({ ...s, state: 'ok' }));
     } else if (b.type === 'text' && !helper) {
+      // the session keeps what was asked there itself
+      if (isAtBar(String(b.text ?? ''))) continue;
       const text = typed(String(b.text ?? ''));
-      const back = text && tidiedIn(text), look = text && lookedIn(text);
+      const back = text && tidiedIn(text), wrong = text && repairIn(text), look = text && lookedIn(text);
       if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });
       else if (back) t = sentBack(t, back);
+      else if (wrong) t = sentBack(t, wrong, true);
       else if (text) t = youSaid(t, text);
     }
   }

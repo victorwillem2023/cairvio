@@ -87,6 +87,27 @@ describe('the localhost apps of work cards', () => {
     } finally { Object.defineProperty(process, 'platform', { value: was }); vi.unstubAllEnvs(); server.close(); }
   });
 
+  it('end right away with a closed session, unless other work or a browser still needs them', async () => {
+    const main = project('a', 'b'), rested: string[] = [], shut = new Set(['a', 'b1', 'b2']);
+    let browser = true;
+    const s = new Served({
+      works: (): Work[] => [{ id: 'a', project: main, topic: 'a' }, { id: 'b1', project: main, topic: 'b' }, { id: 'b2', project: main, topic: 'b' }],
+      needed: () => false, connected: async (port) => port === 8800 && browser, listens: async () => true, gone: () => undefined,
+      rest: async (_p, topic) => { rested.push(topic); return `The dev server of ${topic} rests.`; },
+    }, 0);
+    const end = (id: string) => s.end(id, (other) => !shut.has(other));
+    await end('a');
+    expect(rested).toEqual([]);
+    browser = false;
+    await end('a');
+    shut.delete('b2');
+    await end('b1');
+    expect(rested).toEqual(['a']);
+    shut.add('b2');
+    await end('b1');
+    expect(rested).toEqual(['a', 'b']);
+  });
+
   it('are told from other work beside the talk by their command', () => {
     expect(serves('npm run dev')).toEqual({});
     expect(serves('cd "../my shop" && npm run dev')).toEqual({ at: '../my shop' });

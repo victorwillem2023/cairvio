@@ -1,10 +1,11 @@
 // The scripts in the free tools (templates/plugins): notes to sound, and looking at a map of Tiled.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { check, draw, readLevel, readPng, writePng } from '../templates/plugins/levels/skills/levels/level.mjs';
@@ -96,6 +97,7 @@ if (code === 'slow') { require('node:child_process').spawn(process.execPath, ['-
 if (code === 'left') require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'], { stdio: 'inherit', detached: true }).unref();
 if (code === 'warn') console.error('SCRIPT ERROR: an add-on of the editor');
 if (code.includes('bad')) { console.error('SCRIPT ERROR: Parse Error: <bad>'); process.exit(1); }
+console.log('\\x1b[92m[  40% ]\\x1b[0m \\x1b[1mreimport\\x1b[22m | a.png');
 fs.writeFileSync('main.gd.uid', String(Math.random()));
 fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"index.service.worker.js","x":1}' : ''));
 `, { mode: 0o755 });
@@ -106,11 +108,14 @@ fs.writeFileSync(out, 'made of ' + code + (code === 'app' ? '{"serviceWorker":"i
     const run = spawn(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/preview.mjs')], { cwd: game, env: { ...process.env, PATH: join(dir, 'bin'), GODOT: '', PORT: '0', GODOT_PREVIEW_LIMIT: '1000' } });
     t.after(() => run.kill());
     const url = await new Promise((done, fail) => { run.stdout.on('data', d => { const m = /http:\S+/.exec(d); if (m) done(m[0]); }); run.on('exit', () => fail(Error('it stopped'))); });
+    run.url = url;
     return { run, get: async (path = '') => { const r = await fetch(url + path); return { code: r.status, text: await r.text() }; } };
   };
   const { run, get } = await start();
+  const shown = await (await fetch(run.url, { headers: { accept: 'text/html,*/*' } })).text();
+  assert.match(shown, /^<!doctype html>[\s\S]*Your game is being made[\s\S]*cairvioMaking\("Starting Godot", null\)[\s\S]*cairvioMaking\("Taking in your pictures, models and sounds", 40\)[\s\S]*\.remove\(\);[^<]*<\/script>made of one$/, 'who looks sees what happens, and then the game in the same page');
   assert.equal((await get()).text, 'made of one');
-  assert.equal((await get()).text, 'made of one');
+  assert.equal(await (await fetch(run.url, { headers: { accept: 'text/html,*/*' } })).text(), 'made of one', 'nothing to wait for, nothing shown');
   assert.deepEqual(exports(), ['Web'], 'nothing changed, so nothing is made again');
   const presets = readFileSync(join(game, 'export_presets.cfg'), 'utf8');
   assert.match(presets, /^\[preset\.0\][\s\S]*x=1\n\n\[preset\.1\]\n\nname="Web"/, 'the export of the person stays, and one for the web comes after it');
@@ -379,4 +384,32 @@ fs.writeFileSync(a.at(-1), a[a.indexOf('--export-release') + 1]);
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Cannot export project[\s\S]*No template found/);
   assert.ok(!existsSync(join(dir, 'other')) && existsSync(join(main, 'dist/windows/Moon One.exe')), 'the one that worked stays');
+});
+
+test('a key that is held stays down when the window loses attention, and a menu of the game is no such loss', { skip: !engine && 'there is no Godot here' }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'godot-held-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'project.godot'), 'config_version=5\n[application]\nconfig/name="h"\nrun/main_scene="res://m.tscn"\n');
+  writeFileSync(join(dir, 'm.tscn'), '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://m.gd" id="1"]\n[node name="M" type="Node2D"]\nscript = ExtResource("1")\n');
+  // at frame 30 the keys are let go, the way Godot does it then; at 60 only the attention goes, the way a menu takes it
+  writeFileSync(join(dir, 'm.gd'), `extends Node2D
+var n := 0
+var held := 0
+var pressed := 0
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed: pressed += 1
+func _process(_d: float) -> void:
+	n += 1
+	if Input.is_physical_key_pressed(KEY_RIGHT): held += 1
+	if n == 30:
+		var k := InputEventKey.new()
+		k.keycode = KEY_RIGHT
+		k.physical_keycode = KEY_RIGHT
+		Input.parse_input_event(k)
+	if n == 30 or n == 60: get_window().focus_exited.emit()
+`);
+  writeFileSync(join(dir, 'play.gd'), 'extends RefCounted\nfunc state(g: Node) -> Dictionary: return { "held": g.held, "pressed": g.pressed, "end": "done" if g.n > 100 else "" }\nfunc by(_g: Node, _how: String) -> Array: return ["Right"]\n');
+  const { stdout } = await promisify(execFile)(process.execPath, [join(kit, 'templates/plugins/godot/skills/godot/play.mjs'), 'runs', dir, '--times', '1']);
+  assert.match(stdout, /pressed 2\b/, stdout);
+  assert.ok(Number(/held (\d+)/.exec(stdout)?.[1]) > 90, stdout);
 });

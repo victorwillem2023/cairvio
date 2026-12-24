@@ -1,103 +1,136 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import type { Made, MadeBy, Project, Source, Start } from '../shared/types';
+import { useEffect, useMemo, useState } from 'react';
+import type { Linked, Project, SessionInfo, Start } from '../shared/types';
 import { worthALook } from '../shared/drift';
-import { bigParts, SmallPlan } from './Architecture';
+import { groupOf, layBoard, only } from './board';
+import { Refused } from './FirstCommit';
+import { useWhileHere } from './here';
+import { remembered, sum, type Known } from './Cards';
 import { Thumb } from './Collection';
-import { Flow } from './Flow';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
+import { fills, goOn, lookable, type Next, type Seen } from './landing';
 import { MENUS, type Where } from './Sidebar';
-import { Sheet } from './Studio';
-import { versionsIn } from './versions';
+import { ratio, said, Sheet } from './Studio';
+import './landing.css';
 
 const { cairvio } = window;
-/** The pages behind the tiles. */
+/** The pages behind the project. */
 export const BEHIND = ['ideas', 'architecture', 'docs', 'collection', 'goes', 'allow', 'scripts'] as const satisfies Where[];
-type Behind = (typeof BEHIND)[number];
-/** What a tile shows. Undefined while it is read, null when there is nothing behind it. */
-type Shown = { face: ReactNode; says?: string } | null | undefined;
-/** So many pages still show as squares; the line below always counts them all. */
-const SQUARES = 72;
-/** So many steps of an idea fit in a tile. */
-const STEPS = 5;
+/** So many of the last things stand under the big picture; the rest is one press away. */
+const LAST = 5;
 
-/** The project at a glance: a picture of each page, and the page behind it one press away. */
-export function ProjectPage({ project, start, places, onPlace }: { project: Project; start?: Start | undefined; /** The pages that have something in them by now. */ places: Where[]; onPlace: (to: Where) => void }) {
-  const [tiles, setTiles] = useState<Partial<Record<Behind, Shown>>>({});
+interface Props {
+  project: Project;
+  start?: Start | undefined;
+  /** The pages that have something in them by now. */
+  places: Where[];
+  /** The project and its parts, null as long as they are looked up. */
+  linked: Linked[] | null;
+  whole: boolean;
+  sessions: SessionInfo[];
+  onPlace: (to: Where) => void;
+  onOpen: (id: string) => void;
+  onDrawing: (id: string) => void;
+}
+
+/** Where a project opens the first time: how it looks now, one button to go on, and the last things that were made. */
+export function ProjectPage({ project, start, places, linked, whole, sessions, onPlace, onOpen: opened, onDrawing }: Props) {
+  const [all, setAll] = useState<Seen[] | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  /** Pictures that aren’t saved anymore, so the next one takes their place. */
+  const [gone, setGone] = useState<string[]>([]);
+  const onOpen = useWhileHere(opened);
+  const [can, setCan] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
+  /** What asks for a look on the pages behind this one. */
+  const [news, setNews] = useState<Partial<Record<Where, string>>>({});
   useEffect(() => {
     let here = true;
-    const icon = (name: IconName) => ({ face: <Icon name={name} size={26} /> });
-    const read: Record<Behind, () => Promise<Shown>> = {
-      ideas: async () => {
-        const { ideas } = await cairvio.ideas.list(project.path);
-        const old = ideas.filter((i) => i.old).length;
-        return ideas[0] ? { face: <Flow steps={ideas[0].steps.slice(0, STEPS)} />, says: old ? `The code moved on for ${old} of ${ideas.length}` : `${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'}` } : icon('light');
-      },
-      architecture: async () => {
-        const level = bigParts(await cairvio.whole(project.path));
-        return level.parts.length > 1 ? { face: <SmallPlan level={level} />, says: `${level.parts.length} parts` } : level.parts.length || start ? icon('shape') : null;
-      },
-      docs: async () => {
-        const all = await cairvio.docs.list(project.path);
-        const old = all.filter(worthALook).length;
-        return all.length ? { face: <span className={`squares ${all.length > 24 ? '' : 'few'}`}>{all.slice(0, SQUARES).map((d) => <i key={d.path} className={worthALook(d) ? 'old' : ''} />)}</span>, says: old ? `The code moved on for ${old} of ${all.length}` : `${all.length} ${all.length === 1 ? 'page' : 'pages'}` } : null;
-      },
-      collection: async () => {
-        const [made, drawings, tried] = await Promise.all([cairvio.made.list(project.path), cairvio.studio.list(project.path), cairvio.spikes.list(project.path)]);
-        const last = made.flatMap((by) => versionsIn(by.things).map((g) => ({ by, thing: g.at(-1)! })));
-        const drawn = drawings.flatMap((d) => { const v = d.rounds.findLast((r) => r.versions.length)?.versions[0]; return v ? [{ d, v }] : []; });
-        const faces = [...last.filter((x) => x.thing.kind === 'picture').map(picture), ...drawn.map(({ d, v }) => <span key={d.id}><Sheet d={d} v={v} /></span>)].slice(0, 3);
-        return faces.length ? { face: <span className="last">{faces}</span> } : last.length || tried.length ? icon('collection') : null;
-      },
-      goes: async () => {
-        if (!project.cairvio) return null;
-        const bars = (await cairvio.settings.ask(project.path, 'weeks')).blocks.find((b) => b.kind === 'bars');
-        if (bars?.kind !== 'bars' || !bars.rows.length) return icon('goes');
-        const most = Math.max(...bars.rows.map((r) => r.value), 1);
-        return { face: <span className="weeks">{bars.rows.map((r) => <i key={r.label} title={`${r.label}: ${r.says}`} style={{ height: `${Math.max((r.value / most) * 100, 3)}%` }} />)}</span>, says: bars.title };
-      },
-      allow: async () => {
-        if (!project.cairvio) return null;
-        const { on, sources, loose } = await cairvio.allow.get(project.path);
-        const look = sources.filter((s) => s.tone !== 'good').length + loose.length;
-        return on && sources.length ? { face: <Reach tones={sources.map((s) => s.tone)} />, says: look ? `${look} to look at` : `${sources.length} from outside` } : icon('lock');
-      },
-      scripts: async () => {
-        const all = await cairvio.scripts.list(project.path);
-        return all.length ? { face: <span className="pills">{all.slice(0, 6).map((s) => <i key={s.id}><Icon name="run" size={13} />{s.name}</i>)}</span>, says: `${all.length} ${all.length === 1 ? 'script' : 'scripts'}` } : null;
-      },
-    };
-    const names = { ideas: 'light', allow: 'lock', architecture: 'shape', docs: 'docs', collection: 'collection', goes: 'goes', scripts: 'run' } as const;
-    // a page that can't be read says why itself, so its tile stays
-    for (const p of BEHIND) if (places.includes(p)) read[p]().catch(() => icon(names[p])).then((shown) => { if (here) setTiles((t) => ({ ...t, [p]: shown })); });
+    void Promise.all([cairvio.made.list(project.path).catch(() => []), cairvio.studio.list(project.path).catch(() => [])]).then(([made, drawings]) => { if (here) setAll(lookable(made, drawings)); });
+    cairvio.live.can(project.path).then((c) => { if (here) setCan(c.open); }, () => undefined);
+    const learn = (to: Where, n: number, of: string) => { if (here && n) setNews((k) => ({ ...k, [to]: `${n} ${of}` })); };
+    if (places.includes('docs')) cairvio.docs.list(project.path).then((l) => learn('docs', l.filter(worthALook).length, 'behind the code'), () => undefined);
+    if (project.cairvio && places.includes('allow')) cairvio.allow.get(project.path).then(({ on, sources, loose }) => learn('allow', on ? sources.filter((s) => s.tone !== 'good').length + loose.length : 0, 'to look at'), () => undefined);
     return () => { here = false; };
-    // what is behind them is read once for each visit
+    // read once for each visit
   }, [project.path]);
-  const seen = BEHIND.filter((p) => places.includes(p) && tiles[p] !== null);
+
+  const { group, top } = groupOf(project.path, linked, whole);
+  const [known, setKnown] = useState<Known>(() => remembered(top));
+  useEffect(() => {
+    if (!linked) return;
+    let here = true;
+    setKnown(remembered(top));
+    const learn = (more: Partial<Known>) => { if (here) setKnown((k) => ({ ...k, ...more })); };
+    (group ? cairvio.linked.cards(project.path, top).then(sum) : cairvio.cards(project.path)).then((list) => learn({ list }), () => learn({ list: { ok: false, why: '' } }));
+    if (project.cairvio) cairvio.advice(top).then((advice) => learn({ advice }), () => undefined);
+    return () => { here = false; };
+  }, [project.path, project.cairvio, !linked, group, top]);
+  const next = useMemo(() => {
+    const { list, advice } = known;
+    const board = list?.ok ? layBoard(list.cards, advice, sessions) : null;
+    return goOn(sessions, list, board && group && !whole ? only(board, project.path) : board, start);
+  }, [sessions, known, start, group, whole, project.path]);
+
+  const run = async (begin: () => Promise<string>) => { setBusy(true); setWhy(''); try { onOpen(await begin()); } catch (e) { setWhy(said(e)); setBusy(false); } };
+  const openApp = () => void run(() => cairvio.live.begin(project.path));
+  const go = ({ session, card, first }: Next) => run(async () => {
+    if (session) return session;
+    if (first !== undefined) return cairvio.starting.build(start!.id, first);
+    const part = card!.part;
+    const home = !part || part.path === project.path ? project.path : (await cairvio.linked.open(project.path, part.repo, top)).path;
+    return cairvio.begin({ project: home, card: card! });
+  });
+
+  const there = all?.filter((s) => !gone.includes(s.key));
+  const now = there?.find((s) => s.key === at) ?? there?.[0];
+  const last = there?.slice(0, LAST) ?? [];
+  const lost = (key: string) => setGone((g) => (g.includes(key) ? g : [...g, key]));
+  const behind = MENUS.filter(([to]) => (BEHIND as readonly Where[]).includes(to) && places.includes(to));
   return (
-    <main className="main">
-      <header className="top"><h1>Project</h1>{start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}</header>
-      <div className="scroll"><div className="column wide">
-        {seen.length ? (
-          <ul className="glance">{seen.map((p) => (
-            <li key={p}><button className="tile" onClick={() => onPlace(p)}>
-              <span className="face" aria-hidden="true">{tiles[p]?.face ?? <span className="spin" />}</span>
-              <span className="name">{MENUS.find(([to]) => to === p)![2]}{tiles[p]?.says && <small>{tiles[p].says}</small>}</span>
-            </button></li>
-          ))}</ul>
-        ) : <p className="soft">This page fills as the work goes on.</p>}
-      </div></div>
+    <main className="main landing">
+      <header className="top">
+        <h1>{project.name}{now && <span className="soft">{now.name}</span>}</h1>
+        {start?.done && <button className="button quiet" onClick={() => onPlace('start')}>How it began</button>}
+        {can && <button className="button" disabled={busy} title="Open your app and change it while you look at it" onClick={openApp}><Icon name="app" size={14} />Open your app</button>}
+      </header>
+      <div className="scroll">
+        {now ? <Stage key={now.key} seen={now} onGone={() => lost(now.key)} onOpen={() => ('drawing' in now ? onDrawing(now.drawing.id) : onOpen(now.by.session))} /> : all ? <div className="hero bare">{start && <p>{start.words}</p>}</div> : <div className="hero" />}
+        <div className="column wide">
+          {next ? (
+            <section className={`goon ${next.tone}`} aria-label="Go on">
+              <div><p className="why">{next.tag}</p><h2>{next.title}</h2>{next.says && <p className="soft">{next.says}</p>}</div>
+              <button className="button main-one" disabled={busy} onClick={() => void go(next)}>{busy && <span className="spin" />}{next.button}</button>
+            </section>
+          ) : !known.list ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
+            : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
+          {why && <Refused why={why} project={project.path} onDone={openApp} />}
+          <section className="lately">
+            <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
+            <ul>
+              {last.map((s) => <li key={s.key}><button className="tile" aria-pressed={s === now} onClick={() => setAt(s.key)}><span className="face"><Small seen={s} onGone={() => lost(s.key)} /></span><span className="name">{s.name}</span></button></li>)}
+              {all && last.length < LAST && <li><span className="lands">What you make next lands here</span></li>}
+            </ul>
+          </section>
+          {behind.length > 0 && <nav className="further" aria-label="More of this project">{behind.map(([to, , label]) => <button key={to} onClick={() => onPlace(to)}>{label}{news[to] && <small className="amber">{news[to]}</small>}</button>)}</nav>}
+        </div>
+      </div>
     </main>
   );
 }
-/** The app in the middle of what it uses from outside. */
-function Reach({ tones }: { tones: Source['tone'][] }) {
-  const spots = tones.slice(0, 12).map((tone, i, l) => { const a = (i / l.length) * 2 * Math.PI - Math.PI / 6; return { tone, x: 150 + Math.cos(a) * 118, y: 80 + Math.sin(a) * 62 }; });
+
+const newest = (s: Extract<Seen, { drawing: unknown }>) => s.drawing.rounds.findLast((r) => r.versions.length)!.versions[0]!;
+function Small({ seen, onGone }: { seen: Seen; onGone: () => void }) {
+  return 'drawing' in seen ? <Sheet d={seen.drawing} v={newest(seen)} /> : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} />;
+}
+
+/** One thing big. It leads to where it was made. */
+function Stage({ seen, onGone, onOpen }: { seen: Seen; onGone: () => void; onOpen: () => void }) {
+  const [full, setFull] = useState(false);
   return (
-    <svg className="reach" viewBox="0 0 300 160">
-      {spots.map((s, i) => <path key={i} d={`M150 80L${s.x} ${s.y}`} />)}
-      {spots.map((s, i) => <circle key={i} className={s.tone} cx={s.x} cy={s.y} r="11" />)}
-      <rect x="122" y="60" width="56" height="40" rx="10" />
-    </svg>
+    <button className={`hero ${full ? 'full' : ''}`} title={'drawing' in seen ? 'Open it in the Studio' : 'Open the session it was made in'} aria-label={`${seen.name}, big`} onClick={onOpen}>
+      {'drawing' in seen ? <span className="drawn" style={{ aspectRatio: ratio(seen.drawing) }}><Sheet d={seen.drawing} v={newest(seen)} /></span>
+        : <Thumb by={seen.by} thing={seen.thing} onGone={onGone} onLoad={(e) => setFull(fills(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} />}
+    </button>
   );
 }
-const picture = ({ by, thing }: { by: MadeBy; thing: Made }) => <Thumb key={thing.id} by={by} thing={thing} />;

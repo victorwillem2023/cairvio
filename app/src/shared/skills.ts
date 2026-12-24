@@ -57,8 +57,3 @@ export function ask(name: string, words = '', title?: string): { text: string; t
   const more = words.trim();
   return { text: `/${name}${more ? ` ${more}` : ''}`, title: title ?? (more ? cut(more.split('\n')[0]!) : skill.about) };
 }
-/** Switching an extra of Cairvio on or off is work for the agent, with the person's yes on the commit. */
-export const extraAsk = (id: string, name: string, on: boolean) => ({
-  text: `Switch the Cairvio extra "${id}" ${on ? 'on' : 'off'} in this project with \`cairvio module ${on ? 'add' : 'remove'} ${id}\`. Tell me in plain words what it changed, and wait for my yes before you commit.`,
-  title: `Switch “${name}” ${on ? 'on' : 'off'}`,
-});

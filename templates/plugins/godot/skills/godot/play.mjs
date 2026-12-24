@@ -20,7 +20,7 @@ const HELPERS = ['play.gd', 'tests/play.gd', 'tools/play.gd'];
 
 export function godot() {
   const { env } = process;
-  const found = [env.GODOT, onPath(['godot', 'godot4']), join(env.USERPROFILE ?? '', 'Godot', 'Godot.exe'), join(env.ProgramFiles ?? '', 'Godot', 'Godot.exe'), '/Applications/Godot.app/Contents/MacOS/Godot'].find(f => f && isFile(f));
+  const found = [env.GODOT, onPath(['godot', 'godot4']), join(env.LOCALAPPDATA ?? '', 'Microsoft', 'WinGet', 'Links', 'godot.exe'), join(env.USERPROFILE ?? '', 'Godot', 'Godot.exe'), join(env.ProgramFiles ?? '', 'Godot', 'Godot.exe'), '/Applications/Godot.app/Contents/MacOS/Godot'].find(f => f && isFile(f));
   if (!found) throw Error('Godot was not found on this computer. It is free: https://godotengine.org/download/');
   return found;
 }

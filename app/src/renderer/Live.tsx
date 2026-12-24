@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppState, Opened, Pointed } from '../shared/types';
 import { FeelPanel, GameBar, Moment, TesterPanel, useGame } from './Game';
 import { Icon } from './Icon';
+import { GetNeed } from './GetNeed';
 import { InsidePanel } from './Inside';
 import { Apk } from './Apk';
 import { Phone } from './Phone';
@@ -14,7 +15,7 @@ const { cairvio } = window;
 /** The app that was just built, beside the timeline. The page itself is drawn by the program, in the room this leaves for it. */
 /** `page`: the page of it that the person asked for. */
 /** `own`: it runs only for this talk, so it starts by itself. */
-export function Live({ session, turn, page, own = false, busy = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; busy?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
+export function Live({ session, turn, page, own = false, busy = false, away = false, onPointed, onSay, onDraw, onClose }: { /** The person's own words, typed beside the app, with the moment they are about. */ onSay?: ((text: string, moment: Pointed | null) => void) | undefined; onDraw: () => Promise<void>; session: string; turn: number; own?: boolean; busy?: boolean; /** Something else stands in its place. The app stays open behind it. */ away?: boolean; page?: { url: string } | undefined; onPointed: (p: Pointed) => void; onClose: () => void }) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [starting, setStarting] = useState(false);
   const [app, setApp] = useState<AppState | null>(null);
@@ -23,6 +24,8 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const [missed, setMissed] = useState(false);
   const [side, setSide] = useState<Side>(null);
   const [expo, setExpo] = useState(false);
+  /** The engine this game needs and this computer misses. */
+  const [engine, setEngine] = useState<Awaited<ReturnType<typeof cairvio.plugins.engine>>>(null);
   const room = useRef<HTMLDivElement>(null);
   /** How often something else was opened here, so a late start doesn't take its place. */
   const asks = useRef(0);
@@ -38,11 +41,12 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
     return () => { here = false; };
   }, [session, turn, page]);
   useEffect(() => () => { void cairvio.app.close(); }, []);
+  useEffect(() => { let here = true; void cairvio.plugins.engine(session).then((e) => { if (here) setEngine(e); }, () => undefined); return () => { here = false; }; }, [session, turn]);
   // that was about the screen that was there
   useEffect(() => { setMissed(false); }, [session, turn, page, app?.url]);
 
   const game = useGame(session, opened?.ok === true, app?.url, app?.loading === true);
-  useRoom(room, opened?.ok === true && !game.back, phone);
+  useRoom(room, opened?.ok === true && !game.back && !away, phone);
   useMenusClear(room);
 
   const start = async () => { setStarting(true); const nth = asks.current; const o = await cairvio.app.start(session, page?.url).catch((e): Opened => ({ ok: false, start: true, why: said(e) })); if (nth === asks.current) setOpened(o); setStarting(false); };
@@ -65,7 +69,7 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
   const path = live?.url ? new URL(live.url).pathname + new URL(live.url).search : '';
 
   return (
-    <section className="live" aria-label="Your app">
+    <section className={away ? 'live stepped' : 'live'} aria-label="Your app">
       <header>
         {/* at the left: at the right it would stand against the button that closes all of Cairvio */}
         <button className="tool" onClick={onClose} aria-label="Close the app"><Icon name="close" /></button>
@@ -83,6 +87,12 @@ export function Live({ session, turn, page, own = false, busy = false, onPointed
 <button className={`button small ${live?.drawing ? 'on' : ''}`} disabled={!live || live.pointing || drawing || (live.loading && !live.drawing)} aria-pressed={live?.drawing ?? false} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(live?.drawing ? cairvio.app.drawn('done').then(() => null) : cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
       </header>
       {own && <Make session={session} busy={busy} />}
+      {engine && (
+        <div className="hint drawbar">
+          <span className="grow">Your game is made in {engine.need}, and that isn’t on this computer yet. It is free, about 90 MB.</span>
+          <GetNeed {...engine} onHere={() => { setEngine(null); cairvio.app.reload(); }} />
+        </div>
+      )}
       {missed && <p className="hint">This screen could not be copied.</p>}
       {live?.pointing && <p className="hint">Click what you mean in your app. Esc stops.</p>}
       {live?.drawing && (

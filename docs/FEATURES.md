@@ -247,7 +247,7 @@ cairvio plugin off recipes
 
 ### Free tools for games
 
-These come with Cairvio as plugins, ready to add: in the app under Settings, Plugins, or with `cairvio plugin free`. Like any plugin, one is off until your yes, and nothing is fetched or installed before that. Cairvio looks whether the programs it needs are on your computer and says where to get them; it never installs them.
+These come with Cairvio as plugins, ready to add: in the app under Settings, Plugins, or with `cairvio plugin free`. Like any plugin, one is off until your yes, and nothing is fetched or installed before that. Cairvio looks whether the programs it needs are on your computer and says where to get them. On Windows it can install Godot for you, after your press on Install Godot; the other programs you get yourself.
 
 | Tool | For | Through | Tried |
 | --- | --- | --- | --- |
@@ -261,7 +261,7 @@ These come with Cairvio as plugins, ready to add: in the app under Settings, Plu
 
 - **Blender** runs code of the agent. Its safe mode is on and stops most risky code, but not all: a script can still get around it. While Blender is open, other programs on your computer can reach its add-on too. What it sends about its use is switched off. Its add-on still asks GitHub for a newer version each time Blender opens, and installs one only when you press it. [Blender's own server](https://projects.blender.org/lab/blender_mcp) works too, but has no such safe mode, so Cairvio doesn't offer it.
 - **Godot** can be played by your agent: it jumps to a spot, presses keys and looks at pictures of the game while it builds, and plays many whole games in seconds without a picture to see how hard it is. It also finds the slowest moments of the game and the parts that cost the most to draw. What you saved in the game stays out of it. On Windows and Mac a window of the game opens far outside your screen for the pictures.
-- **Open in Godot** stands above a session whose project has a Godot game. It opens the real Godot editor on that session's files, with a bar of Cairvio on top: draw a circle in your level, say what should change, and it happens there as one step you can take back. It stands in the chat too, and "Back to Cairvio" brings you there. You save in Godot yourself, or with "Save them" in Cairvio. The bar talks to Godot through a small add-on that Cairvio puts in the game while Godot is open, out of sight of git, and takes away when it closes. When something in the game runs by itself as soon as Godot opens it, Cairvio asks first. The bar moves, copies, adds and removes parts and sets their values; code, pictures, sounds and materials go to the agent in the chat. Tested on Linux and Windows with Godot 4.8, on one screen; it uses Claude.
+- **Open in Godot** stands above a session whose project has a Godot game. It opens the real Godot editor on that session's files, with a bar of Cairvio on top: draw a circle in your level, say what should change, and it happens there as one step you can take back. It stands in the chat too, and "Back to Cairvio" brings you there. You save in Godot yourself, or with "Save them" in Cairvio. The bar talks to Godot through a small add-on that Cairvio puts in the game while Godot is open, out of sight of git, and takes away when it closes. When something in the game runs by itself as soon as Godot opens it, Cairvio asks first. The bar moves, copies, adds and removes parts and sets their values itself, in a few seconds. What has to be made, like a picture, a sound or a script, goes to the agent in the chat by itself while you stay in Godot: the bar shows what it does, and what comes of it goes in your open level as one step you can take back. The chat has the request, the work and the pictures, and those stand in the collection too. Tested on Linux and Windows with Godot 4.8, on one screen; it uses Claude.
 - **A Windows version** of a Godot game is one file that starts with a double click, here or on another computer, without Godot. Ask your agent for it. The first time it fetches about 40 MB from Godot itself instead of the whole set of over 1 GB, and the web version now does the same with 20 MB. Windows warns when it is started, because the program has no paid signature.
 - **Free scans** says how big each model is, how many triangles it has and how much there is to fetch. Where each came from is written in `SOURCES.md` beside it.
 - **Versions stand still.** Blender, Godot and Unity's tools are started in the exact version you said yes to, with nothing they use newer than one fixed day. Unreal's tool is part of Unreal itself. A newer one comes with a newer Cairvio, and asks again.
@@ -272,6 +272,9 @@ These come with Cairvio as plugins, ready to add: in the app under Settings, Plu
 A part is a piece of an app that works on its own, like a menu or a date picker. Keep it once, and use it in every app you make.
 
 - **Keep one**: in the app under Collection, All my apps, say which part you want. An agent makes a loose copy, and you look at it before it goes on your shelf. Only your press puts it there.
+- **Found in your projects**: under the same page, Cairvio lists what it thinks you could use again, with the project it is in. It looks quietly once a piece of work is on main, which uses a little of your Claude plan: you can switch that off there, and it waits while your plan is nearly used up. "Scan my projects" looks when you press it. What somebody else made and stands in a folder like vendor is never brought up, and before you use something from another project you see which licence it has. Everything stays in its project; only Save makes a loose copy, which you look at before it goes on your shelf. "Not needed" takes it off the list for good. A script that did the same job three times or more in one piece of work is still asked about there.
+- **You already have this**: when an agent is about to build something the list shows in another project, it asks first whether to use that one. It then gets a copy to build from.
+- **Scripts, pictures, models and sound** can stand on the shelf too: `"kind": "script"` or `"kind": "media"` in `part.json`.
 - **Use one**: open it there and say where you want it. Agents also see the names of your parts when they start, and can take one by themselves.
 - **The copy belongs to the app.** What an app changed in it is never overwritten. When a part gets a newer version, the Collection says which apps still have the older one.
 
@@ -280,6 +283,8 @@ cairvio parts                       # what is on the shelf
 cairvio parts take date-picker      # copies it into this project, with the parts it needs
 cairvio parts news                  # which parts here have a newer version
 ```
+
+When the work needs a new character, 3D scene, video or music, a Claude agent starts it in the sprite editor, the Studio or the timeline. You see it in the talk, change it and pick one. When nothing here fits, it looks for a free tool and asks you to add it as a plugin.
 
 The colours and sizes of all parts stand in one `look.css` beside them. Your shelf is on this computer, in `~/.cairvio/plugins/my-parts`; earlier versions stay in `~/.cairvio/parts-before`.
 

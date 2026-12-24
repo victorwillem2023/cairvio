@@ -4,9 +4,9 @@ import { Icon, type IconName } from './Icon';
 
 const { cairvio } = window;
 const MARK: Record<Ran['is'], [tone: string, icon: IconName, say: string]> = {
-  else: ['red', 'alert', 'Not what you agreed'], also: ['amber', 'alert', 'Changed, and you never asked'], changed: ['blue', 'change', 'Changed. Is this what you want?'], agreed: ['green', 'ok', 'As you agreed'], same: ['soft', 'ok', 'Stayed the same'], unknown: ['dim', 'other', 'Couldn’t be checked'],
+  else: ['red', 'alert', 'Not what you agreed'], also: ['amber', 'alert', 'Changed, and you never asked'], changed: ['blue', 'change', 'Changed. Is this what you want?'], agreed: ['green', 'ok', 'As you agreed'], same: ['soft', 'ok', 'Stayed the same'], new: ['soft', 'plus', 'New, with nothing to compare it with'], unknown: ['dim', 'other', 'Couldn’t be checked'],
 };
-const ORDER: Ran['is'][] = ['else', 'also', 'changed', 'agreed', 'same', 'unknown'];
+const ORDER: Ran['is'][] = ['else', 'also', 'changed', 'agreed', 'same', 'new', 'unknown'];
 const WHY = {
   language: 'Cairvio can only run JavaScript and TypeScript here for now, so it couldn’t run the old and the new code beside each other.',
   screens: 'This change is in the screens. Cairvio can’t run those beside each other here yet.',
@@ -26,7 +26,7 @@ export function Examples({ session, now }: { session: string; now: Now | 'busy' 
   return (
     <div className="replay" aria-live="polite">
       <div className="head"><span className="name">Before and after</span>
-        <span className="tally">{counts.map(([is, n]) => <span key={is} className={MARK[is][0]} title={MARK[is][2]}><Icon name={MARK[is][1]} size={14} />{n}<span className="cut"> {is === 'unknown' ? 'not checked' : is === 'same' ? 'the same' : is === 'agreed' ? 'as agreed' : is === 'also' ? 'not asked' : is === 'changed' ? 'changed' : 'wrong'}</span></span>)}</span>
+        <span className="tally">{counts.map(([is, n]) => <span key={is} className={MARK[is][0]} title={MARK[is][2]}><Icon name={MARK[is][1]} size={14} />{n}<span className="cut"> {is === 'unknown' ? 'not checked' : is === 'same' ? 'the same' : is === 'agreed' ? 'as agreed' : is === 'also' ? 'not asked' : is === 'changed' ? 'changed' : is === 'new' ? 'new' : 'wrong'}</span></span>)}</span>
       </div>
       <ul>{rows.slice(0, all ? undefined : FEW).map(({ e, n }) => <Row key={n} session={session} e={e} n={n} />)}</ul>
       {rows.length > FEW && <button className="more-of" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}<Icon name={all ? 'up' : 'down'} size={14} /></button>}
@@ -44,7 +44,7 @@ function Row({ session, e, n }: { session: string; e: Example; n: number }) {
     <li className={`is-${ran.is}`}>
       <div className="goes-in"><strong>{e.input}</strong>{e.limit && <Limit at={e.limit} />}</div>
       {ran.before && ran.after ? (
-        <div className="fromto"><Side name="Before" o={ran.before} /><span className="to"><Icon name="right" size={16} /></span><Side name="Now" o={ran.after} was={ran.before} tone={ran.is === 'same' ? '' : tone} /></div>
+        <div className="fromto"><Side name="Before" o={ran.before} /><span className="to"><Icon name="right" size={16} /></span><Side name="Now" o={ran.after} was={ran.before} tone={ran.is === 'same' || ran.is === 'new' ? '' : tone} /></div>
       ) : <div className="fromto nil"><span>?</span><p>{ran.why ?? 'It didn’t run'}</p></div>}
       <div className="says-it">
         <span className={`${tone} mark`}><Icon name={icon} size={14} />{e.choice === 'keep' ? 'You kept this' : say}</span>

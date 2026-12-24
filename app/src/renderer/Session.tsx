@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, memo } from 'react';
 import type { Agent, Item, Linked, Pointed, Reviewer, SessionInfo, SessionView, Stage, Step, Trouble } from '../shared/types';
 import { summary } from '../engine/steps';
 import { NAMES } from '../shared/agents';
+import { ModelNow } from './ModelNow';
 import { Ask } from './Ask';
 import { Composer, hasUnsent } from './Composer';
 import { Diff } from './Diff';
@@ -12,7 +13,9 @@ import { Icon } from './Icon';
 import { Now } from './Now';
 import { Live } from './Live';
 import { LOCAL, Markdown } from './Markdown';
-import { Promises } from './Promises';
+import { act, FlowBar } from './FlowBar';
+import { PANELS, ProofPanel, type Panel } from './Proof';
+import { flowOf, type FlowAct, type StepId } from '../shared/flow';
 import { ProofLine } from './ProofLine';
 import { Looks } from './Looks';
 import { EffectCard } from './Shape';
@@ -28,6 +31,7 @@ import { HandyCard } from './Scripts';
 import { TryIt } from './TryIt';
 import { VerdictCard } from './Verdict';
 import { BriefCard } from './Brief';
+import { ChatCardRow, LostCard } from './ChatCard';
 import { WantedCard } from './Wanted';
 import { LearnedCard, SpikeTop } from './Spike';
 import { Concepts, useDrawing } from './Concepts';
@@ -39,25 +43,19 @@ const { cairvio } = window;
 const PAGE = 150;
 /** A scan leaves the list once it really went along: then it comes in as news. */
 const unsent = (l: Pointed[]) => l.filter((p) => p.scan);
-const RAIL: [Stage, string][] = [['plan', 'Plan'], ['build', 'Build'], ['check', 'Checks'], ['commit', 'Your yes'], ['push', 'On GitHub']];
 const REACHED: Record<Stage, string> = { plan: 'You approved the plan', build: 'It works in its own folder, main stays safe', check: 'All checks passed', commit: 'Committed after your yes', push: 'On GitHub' };
 const TROUBLE = (name: string): Record<Trouble['kind'], string> => ({ limit: `Your ${name} plan was used up`, signin: `${name} no longer knew you`, hooks: `${name} didn’t follow the stop points yet`, offline: 'The connection was gone', stopped: 'It stopped halfway', stuck: 'It hit the same mistake three times' });
 
-export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks }: { /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
+export function Session({ appOpen = false, view, sessions, linked, onSession, onDrawing, onStudio, onChecks, onAgents, uses, onShut }: { /** Closes this session. */ onShut: () => void; /** Its app is open from the start. */ appOpen?: boolean; /** To the checks in Settings. */ onChecks: () => void; /** To the agents there. */ onAgents: () => void; /** Its project uses Cairvio. */ uses: boolean; onStudio: (kind: string) => void; onDrawing: (id: string) => void; view: SessionView; sessions: SessionInfo[]; linked: Linked[]; onSession: (id: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const top = useRef(0);
   const list = useRef<HTMLOListElement>(null);
   const toEnd = () => { if (follow.current) end.current?.scrollIntoView({ block: 'end' }); };
   useEffect(toEnd, [view]);
-  // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
-  useEffect(() => {
-    const watch = new ResizeObserver(toEnd);
-    watch.observe(list.current!);
-    return () => watch.disconnect();
-  }, []);
   const busy = view.state === 'working';
   const q = view.question;
+  const newestChecks = view.items.findLast((it) => it.kind === 'checks');
   const lastChange = view.items.findLast((it) => it.kind === 'changes');
 
   // only the app on top asks its engines for something, and only while its own work isn't on main yet
@@ -90,19 +88,40 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   useEffect(() => { if (!busy && turn > shown.current) { shown.current = turn; setPage(undefined); setApp(true); } }, [turn, busy]);
 
   const atop = useAtop(view.id, turn);
-  // open once there is something in it to see, unless the person folded it away
   const { promised } = view;
-  const [folded, setUnfolded] = useState<boolean | null>(null);
-  const unfolded = folded ?? (!busy && promised?.open === true && (!q || (q.kind !== 'place' && promised.rows.some((r) => r.gap))));
-  const watch = () => { if (!app) { setPage(undefined); setApp(true); } };
+  /** What stands beside the talk in the place of the app. */
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
+  /** The person watches a test: it needs the app on the screen until it is done. */
+  const [watching, setWatching] = useState(false);
+  useEffect(() => { setHeld(null); }, [view.verdict?.look, view.state]);
+  const flow = flowOf(view);
+  const watch = () => { setPanel(null); if (!app) { setPage(undefined); setApp(true); } };
+  /** Does tests while the person watches, and then shows what came of it. */
+  const watchThese = (tests: number[]) => {
+    watch(); setHeld(null); setWatching(true);
+    void cairvio.app.try(view.id, tests).catch(() => 'That didn’t work. Try it again.').then((why) => { setWatching(false); setHeld(why); if (!why) { setOpened(tests.length === 1 ? rowOf(view, tests[0]!) : null); setPanel('proof'); } });
+  };
+  const show = (step: StepId, row?: string) => {
+    if (watching) return;
+    if (step === 'checks' || step === 'proof' || step === 'review') { setPanel(row === undefined && panel === step ? null : step); if (row !== undefined) setOpened(row); return; }
+    follow.current = step === 'yes';
+    if (step === 'yes') toEnd(); else list.current?.querySelector(step === 'plan' ? '.plancard' : '.changedcard')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+
+  const onAct = (what: FlowAct) => act(view.id, what, { show, watch: watchThese });
 
   const drawing = useDrawing(view.project, view.concepts?.drawing);
   const [version, setVersion] = useState<string | null>(null);
+  // It also gets longer without news: a picture comes in, or the app opens beside it and leaves less room.
+  // A drawing takes its place, so what comes back after it is watched again.
+  useEffect(() => {
+    const watch = new ResizeObserver(toEnd);
+    if (list.current) watch.observe(list.current);
+    return () => watch.disconnect();
+  }, [version]);
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
-  if (drawing && version) {
-    const waits = plan?.kind === 'plan' && plan.state === 'open';
-    return <Easel key={version} d={drawing} first={version} use={!waits ? 'Build it like this' : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: (v: string) => { setVersion(null); void cairvio.concepts.pick(view.id, v); } })} />;
-  }
 
   const lit = (id: string) => view.verdict?.lines.some((l) => l.id === id);
   /** The light that stands for other eyes on the code, where asking for more of them belongs. */
@@ -116,23 +135,33 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [hidden, setHidden] = useState(newest);
   const before = Math.min(hidden, newest);
   useEffect(() => { if (follow.current && newest - before > PAGE) setHidden(newest); }, [newest, before]);
+  // after everything the page remembers, or it can't be shown when it opens
+  if (drawing && version) {
+    const waits = plan?.kind === 'plan' && plan.state === 'open';
+    return <Easel key={version} d={drawing} first={version} use={!waits ? (view.concepts?.by ? 'Use this one' : 'Build it like this') : view.concepts?.plan === plan.text ? 'Yes, build it like this' : ''} {...(view.concepts?.by ? { notYet: 'Answer the plan first' } : {})} onBack={() => setVersion(null)} onSession={onSession} {...(view.stages.includes('commit') ? {} : { onUse: async (v: string, made?: { name: string; bytes: Uint8Array }[]) => { await cairvio.concepts.pick(view.id, v, made); setVersion(null); } })} />;
+  }
   const firstWords = view.items.find((it) => it.kind === 'you');
   const trying = view.trying && <TryIt session={view.id} trying={view.trying} promises={promised?.rows} first={!q && view.verdict?.state !== 'look'} onWatch={watch} />;
   return (
-    <main className={app ? 'main split' : 'main'} style={app ? talkWide() : undefined}>
-      <div className="talk">
+    <main className="main">
       <header className="top">
         <h1>{view.spike ? 'Trying an idea first' : view.title}{view.card && <span className="soft"> #{view.card}</span>}</h1>
         {waiter && <button className="button quiet" title={waiter.title} onClick={() => onSession(waiter.id)}><Icon name="back" /><span className="cut">For “{waiter.title}”</span></button>}
-        {(view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
+        {flow && (app || panel) ? <div className="switch sidetabs" role="group" aria-label="Beside the talk">
+          {(view.app || live) && <button aria-pressed={app && !panel} onClick={watch}>Your app</button>}
+          {PANELS.map(([id, name]) => <button key={id} disabled={watching} aria-pressed={panel === id} onClick={() => setPanel(id)}>{name}</button>)}
+        </div> : (view.app || live) && !app && <button className="button quiet" title="Open the app" onClick={() => setApp(true)}><Icon name="app" />Open the app</button>}
         {atop.now && !view.spike && <button className="button quiet" disabled={atop.opening} title="The real level editor, with Cairvio’s bar on top" onClick={() => void atop.open()}>{atop.opening ? <span className="spin" /> : <Icon name="pad" />}<span className="cut">{atop.now.open && !atop.opening ? 'Back to Godot' : 'Open in Godot'}</span></button>}
         <Menu label="More" className="tool" onPick={(v) => (v === 'engine' ? setAdding(!adding) : void cairvio.terminal(view.id))} items={[...(engines.length ? [{ value: 'engine', label: 'Change an engine first', act: true }] : []), { value: 'terminal', label: 'Go on in your terminal', act: true, off: !view.agentId || busy }]}><Icon name="more" /></Menu>
+        <button className="button quiet" title="Close this session" onClick={onShut}><Icon name="close" />Close</button>
       </header>
       <AtopHint {...atop} />
       {adding && engines.length > 0 && <AddLeg session={view.id} engines={engines} onClose={() => setAdding(false)} />}
       {view.legs && <Legs id={view.id} legs={view.legs} app={view.project.split(/[\\/]/).at(-1)!} sessions={sessions} onSession={onSession} />}
-      {view.spike ? <SpikeTop view={view} spike={view.spike} /> : view.card && <Rail reached={view.stages} />}
-      {promised && <Promises session={view.id} view={promised} trying={view.trying} busy={busy} done={view.stages.includes('commit')} open={unfolded} onOpen={setUnfolded} onWatch={watch} />}
+      {view.spike && <SpikeTop view={view} spike={view.spike} />}
+      {flow && <FlowBar flow={flow} held={held} at={panel} onStep={show} onAct={onAct} />}
+      <div className={app || panel ? 'halves split' : 'halves'} style={app || panel ? talkWide() : undefined}>
+      <div className="talk">
       <div className="scroll" onScroll={(e) => {
         // only scrolling up lets go of the end, not a timeline that got longer
         const el = e.currentTarget;
@@ -143,16 +172,18 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         {live && !view.items.length && <div className="column soft"><p>Your app is open here. Say what you want to change, or press Point and click it.</p><p>What the agent changes shows here a moment later, and it sees what you see.</p></div>}
         <ol className="column timeline" ref={list} onClick={(e) => {
           const link = (e.target as Element).closest('a');
-          if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setApp(true); }
+          if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setApp(true); }
         }}>
           {before > 0 && <li><button className="button quiet" onClick={() => setHidden(Math.max(0, before - PAGE))}>Show what came before</button></li>}
-          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} />{it === plan && drawing && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
-          {!view.verdict && trying && <li className="report">{trying}</li>}
-          {!view.verdict && ran && <li className="report">{ran}</li>}
+          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : it === newestChecks ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} {...(it.kind === 'second' && view.looked ? { listed: true } : {})} />{it === plan && drawing && !view.concepts?.by && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
+          {!flow && !view.verdict && trying && <li className="report">{trying}</li>}
+          {!flow && !view.verdict && ran && <li className="report">{ran}</li>}
+          {drawing && view.concepts?.by && <Concepts d={drawing} asked picked={view.concepts.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}
           {view.handy && <HandyCard session={view.id} now={view.handy} />}
-          {view.verdict && <VerdictCard verdict={view.verdict} asked={view.items.reduce((n, it) => (it.kind === 'intent' ? it.points.filter((p) => p.state !== 'same' && !p.right).length : n), 0)} onAsked={promised ? () => setUnfolded(!unfolded) : undefined} waits={Boolean(q) || busy}
-            behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
-          {!view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
+          {!flow && view.verdict && <VerdictCard verdict={view.verdict} waits={Boolean(q) || busy} behind={{ ...(ran && lit('ran') ? { ran } : {}), ...(eyes && other ? { [eyes]: other } : {}) }}>{ran && !lit('ran') && ran}{trying}</VerdictCard>}
+          {!flow && !view.spike && Boolean(view.changes?.length) && !busy && ((view.verdict && !(view.verdict.state === 'busy' && view.verdict.lines.some((l) => l.tone === 'busy' && l.id !== 'guards'))) || view.stages.includes('commit')) && <li><ProofLine session={view.id} /></li>}
+          {view.chatCards?.map((c) => <ChatCardRow key={c.id} view={view} now={c} sessions={sessions} onSession={onSession} />)}
+          {view.cardLost && !busy && <LostCard session={view.id} />}
           {view.wanted && <WantedCard key={view.wanted.id} session={view.id} now={view.wanted} project={view.project} making={sessions.find((s) => s.id === view.wanted!.into)?.state} onStudio={onStudio} onSession={onSession} />}
           {view.spike?.note && <LearnedCard view={view} spike={view.spike} onSession={onSession} />}
           {view.stages.includes('push') && !busy && !q && <PackageNews project={view.project} onOpen={onSession} row />}
@@ -163,15 +194,17 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         <div ref={end} />
       </div>
       <footer className="dock"><div className="column">
-        {q && <Ask key={q.id} q={q} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
+        {q && <Ask key={q.id} q={q} session={view.id} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
-        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+        <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
           onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>
-      {app && <Divider />}
-      {app && <Live session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {(app || panel) && <Divider />}
+      {app && <Live away={panel !== null} session={view.id} turn={live ? 0 : turn} own={live} busy={busy} page={page} onDraw={() => cairvio.studio.copy(view.project).then(onDrawing)} onPointed={(p) => setPointed((l) => [...l, p])} onSay={(t, now) => { follow.current = true; void cairvio.say(view.id, t, [...pointed, ...(now ? [now] : [])].map((p) => p.id)); setPointed(unsent); }} onClose={() => { setApp(false); setPage(undefined); }} />}
+      {panel && <ProofPanel view={view} at={panel} busy={busy} row={opened} onRow={setOpened} onAct={onAct} onWatch={watchThese} onSession={onSession} onClose={() => setPanel(null)} />}
+      </div>
     </main>
   );
 }
@@ -180,40 +213,31 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
 const CARDS = new Set<Item['kind']>(['stage', 'checks', 'review', 'pictures', 'changes']);
 const onlyProof = (it: Item, next?: Item) => it.kind === 'work' && next !== undefined && CARDS.has(next.kind) && it.steps.length === 1 && it.steps[0]!.state === 'ok';
 
-function Rail({ reached }: { reached: Stage[] }) {
-  const now = RAIL.findIndex(([s]) => !reached.includes(s));
-  return (
-    <ol className="rail" aria-label="Steps of this card">
-      {RAIL.map(([s, name], i) => {
-        const state = reached.includes(s) ? 'done' : i === now ? 'now' : 'later';
-        return <li key={s} className={state} aria-current={state === 'now' ? 'step' : undefined}><span>{state === 'done' ? <Icon name="ok" size={13} /> : i + 1}</span>{name}</li>;
-      })}
-    </ol>
-  );
-}
+/** Where a test stands in the list of what you get: with the promise it shows, or on its own. */
+const rowOf = (view: SessionView, test: number) => view.promised?.rows.find((r) => view.trying?.tests[test]?.proves?.includes(r.id))?.id ?? `t${test}`;
 
 const HEARD = { waits: 'Sent. It reads this in a moment', read: 'It read this', back: 'Not passed on, because you pressed Stop' };
 
-/** `other`: the agent that can check this change now; `view`: only for the plan that counts. */
-const Row = memo(function Row({ session, item, last, busy, agent, other, view }: { view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
+/** `other`: the agent that can check this change now; `view`: only for the plan that counts, and for the newest checks. */
+const Row = memo(function Row({ session, item, last, busy, agent, other, view, listed = false }: { listed?: boolean; view?: SessionView; session: string; item: Item; last: boolean; busy: boolean; agent: Agent; other?: Reviewer }) {
   switch (item.kind) {
     case 'you': return <li className={`you${item.heard ? ` ${item.heard}` : ''}`}><p>{item.shown ?? item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}{item.heard && (item.heard !== 'read' || busy) && <small className="heard" role="status">{item.heard === 'read' && <Icon name="ok" size={12} />}{HEARD[item.heard]}</small>}</li>;
-    case 'elsewhere': return <><li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li><li className="soft from-us"><p>{item.reply}</p></li></>;
+    case 'elsewhere': return !item.text ? <li className="soft from-us"><p>{item.reply}</p></li> : <><li className="you"><p>{item.text}</p>{item.pointed?.map((p) => <span key={p.id} className="at">{p.picture && <img src={p.picture} alt="" />}{p.label}</span>)}</li><li className="soft from-us"><p>{item.reply}</p></li></>;
     case 'busy': return <li className="soft from-us"><p>{item.text}</p></li>;
     case 'say': return <li className="say"><Markdown text={agentSaid(item.text)} /></li>;
     case 'plan': return view?.spike ? <li className="say"><Markdown text={agentSaid(item.text)} /></li> : <Plan item={item} view={view} />;
     case 'changes': return <ChangesCard session={session} changes={item.changes} {...(other ? { other } : {})} />;
     case 'effect': return <EffectCard effect={item.effect} />;
     case 'intent': return null; // the promises on top show it
-    case 'second': return <SecondCard session={session} item={item} agent={agent} busy={busy} />;
-    case 'checks': return <Checks checks={item.checks} tries={item.tries} />;
+    case 'second': return <SecondCard session={session} item={item} agent={agent} busy={busy} listed={listed} />;
+    case 'checks': return <Checks checks={item.checks} tries={item.tries} {...(view ? { view } : {})} />;
     case 'review': return <Review rounds={item.rounds} />;
     case 'pictures': return <Pictures session={session} pictures={item.pictures} />;
     case 'seen': return <Looks session={session} looks={item.looks} busy={busy} />;
     case 'stage': return <li className="stage"><Icon name="ok" />{REACHED[item.stage]}</li>;
     case 'trouble': return <li className="stage bad"><Icon name="alert" />{TROUBLE(NAMES[item.by ?? agent].short)[item.trouble.kind]}{item.trouble.kind === 'stopped' && item.trouble.detail && <details><summary>Details</summary><pre>{item.trouble.detail}</pre></details>}</li>;
     case 'came': return <li className="stage"><Icon name="ok" />{item.byHand ? `This goes on without waiting for ${item.name}` : `${item.name} ${item.version ? `${item.version} is out` : 'is ready'}, so this goes on`}</li>;
-    case 'back': return <li className="stage"><Icon name="reload" />Cairvio sent it back once to tidy up<span className="dim">{item.facts.join(', ')}</span></li>;
+    case 'back': return <li className="stage"><Icon name="reload" />{item.repair ? 'Cairvio sent it back to repair' : 'Cairvio sent it back once to tidy up'}<span className="dim">{item.facts.join(', ')}</span></li>;
     case 'hands': return <li className="stage"><Icon name="start" />{NAMES[item.to].short} goes on where {NAMES[item.from].short} stopped</li>;
     case 'work': return <Work steps={item.steps} />;
   }

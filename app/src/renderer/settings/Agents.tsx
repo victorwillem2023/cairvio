@@ -1,24 +1,60 @@
 import { useEffect, useState } from 'react';
-import type { Agent, Agents as All, Project, Who } from '../../shared/types';
-import { LACKS, LESS, NAMES } from '../../shared/agents';
-import { ask } from '../../shared/skills';
+import type { Agent, Agents as All, Pickable, Project, Who } from '../../shared/types';
+import { LACKS, LESS, NAMES, STEPS } from '../../shared/agents';
 import { Icon } from '../Icon';
 import { Menu, type Item } from '../Menu';
+import { said } from '../Studio';
+import { Ready } from './Roles';
 import { Line } from './rows';
 import { OnThisComputer } from './Local';
 
 const { cairvio } = window;
-const STEPS: [Who['step'], string][] = [['plan', 'Plan'], ['design', 'Design'], ['build', 'Build'], ['review', 'Review']];
+
+const mark = (m: Pickable) => `${m.agent} ${m.id}`;
 
 /** Who does the work, and with which model. */
-export function Agents({ project, agents, onAgents, uses, onSession }: { project: Project; agents: All; onAgents: (a: All) => void; /** The project uses Cairvio. */ uses: boolean; onSession: (id: string) => void }) {
+export function Agents({ project, agents, onAgents, uses }: { project: Project; agents: All; onAgents: (a: All) => void; /** The project uses Cairvio. */ uses: boolean }) {
   const [who, setWho] = useState<Who[] | null>(null);
+  const [can, setCan] = useState<Pickable[]>([]);
+  const [busy, setBusy] = useState<Who['step'] | 'list' | null>(null);
+  const [why, setWhy] = useState('');
   useEffect(() => {
     if (!uses) return;
     let here = true;
     cairvio.settings.who(project.path).then((w) => { if (here) setWho(w); }, () => { if (here) setWho([]); });
     return () => { here = false; };
   }, [project.path, uses]);
+  useEffect(() => {
+    let here = true;
+    // asking what can be picked also asks Codex for its models, so the lists above can fill
+    cairvio.settings.pickable().then(async (l) => { if (here) setCan(l); const now = await cairvio.agents(); if (here) onAgents(now); }).catch(() => undefined);
+    return () => { here = false; };
+  }, [agents.pick]);
+  const give = async (step: Who['step'], v: string) => {
+    const to = can.find((m) => mark(m) === v);
+    setWhy(''); setBusy(step);
+    try { setWho(await cairvio.settings.give(project.path, step, to ? { agent: to.agent, id: to.id } : null)); } catch (e) { setWhy(said(e)); }
+    setBusy(null);
+  };
+  const step = (id: Who['step'], name: string, what?: string) => {
+    const now = who?.find((w) => w.step === id), by = now?.agent as Agent | undefined;
+    const at = now && can.find((m) => m.agent === by && (now.ref ? m.id === now.ref : m.id === now.id));
+    const items: Item[] = [
+      // Cairvio has to know who builds, so that one can't be left open
+      ...(id === 'build' && now ? [] : [{ value: '', label: id === 'review' ? 'The model that builds' : 'The model of the session' }]),
+      // one that isn't on offer here still shows as what it is
+      ...(now && !at ? [{ value: 'now', label: now.model, hint: by && NAMES[by] && agents.here.includes(by) ? undefined : 'Not on this computer now' }] : []),
+      ...agents.here.flatMap((a) => can.filter((m) => m.agent === a).map((m, i): Item => ({ value: mark(m), label: m.name, ...(i ? {} : { heading: NAMES[a].full }) }))),
+    ];
+    const says = [
+      now?.also && `A part of it goes to ${now.also.join(' and ')}. What you pick here will do all of it.`,
+      id === 'review' && now && who?.some((w) => w.step === 'build' && w.model === now.model) && 'This model builds too. A fresh agent with it does the review, but another model may notice more.',
+      by && NAMES[by] && id === 'review' && by !== 'claude' && by !== 'codex' && `Your agent asks it for a review. The extra look in this window still goes to Claude or Codex: ${NAMES[by].short} can’t do that here yet.`,
+      by && NAMES[by] && id !== 'review' && by !== agents.pick && `Counts when ${NAMES[by].full} does the work. New work goes to ${NAMES[agents.pick].full}, which then does this step itself.`,
+    ].filter(Boolean);
+    const about = [...(what ? [what] : []), ...says].join(' ') || undefined;
+    return <Line key={id} name={name} about={about}>{busy === id && <span className="spin" />}{now?.also && at && busy !== id && <button type="button" className="button" onClick={() => { if (!busy) void give(id, mark(at)); }}>Use it for all of it</button>}<Menu label={name} items={items} value={at ? mark(at) : now ? 'now' : ''} onPick={(v) => { if (!busy) void give(id, v); }} className="boxed" /></Line>;
+  };
   const models = (a: Agent) => {
     // "default" is what it takes itself, and that is the first choice already
     const list = (agents.models[a] ?? []).filter((m) => m.value !== 'default');
@@ -31,6 +67,15 @@ export function Agents({ project, agents, onAgents, uses, onSession }: { project
   };
   return (
     <>
+      {uses && who && (
+        <section>
+          <header><h2>Who does what</h2></header>
+          <p className="soft">One list, for all your projects. It counts from the next step on.</p>
+          <Ready project={project.path} who={who} onWho={setWho} busy={busy !== null} onBusy={(b) => setBusy(b ? 'list' : null)} />
+          <ul className="lines">{STEPS.map(([id, name, what]) => step(id, name, what))}</ul>
+          {why && <p className="notice" role="alert">{why}</p>}
+        </section>
+      )}
       <ul className="lines">
         {agents.here.length > 1 && (
           <Line name="New work goes to" about="Work that runs already stays where it is.">
@@ -42,12 +87,6 @@ export function Agents({ project, agents, onAgents, uses, onSession }: { project
         {agents.missing.map(({ agent, why }) => <Line key={agent} name={<span className="soft">{NAMES[agent].full}</span>} about={LACKS[agent]?.[why] ?? LACKS[agent]?.gone} />)}
       </ul>
       <OnThisComputer agents={agents} onAgents={onAgents} />
-      {uses && who && (
-        <section>
-          <header><h2>Who does what</h2><button className="button quiet" onClick={() => void cairvio.begin({ project: project.path, ...ask('models') }).then(onSession)}>Change</button></header>
-          <ul className="lines">{STEPS.map(([step, name]) => <Line key={step} name={name}><span className="soft">{who.find((w) => w.step === step)?.model ?? 'The model of the session'}</span></Line>)}</ul>
-        </section>
-      )}
     </>
   );
 }

@@ -13,6 +13,9 @@ const GROUPS: [title: string, states: SessionState[]][] = [
   ['Earlier', ['quiet']],
 ];
 
+/** So many closed sessions stand in the list. Search finds the others. */
+const SHOWN = 8;
+
 const STAGE = { plan: 'Plan approved', build: 'Building', check: 'Checked', commit: 'Committed', push: 'On GitHub' } as const;
 
 function note(s: SessionInfo): string {
@@ -35,7 +38,7 @@ export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'architecture' | 'col
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
  * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found'][] = [
-  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['project', 'collection', 'Project', 'made'], ['ideas', 'light', 'How it works', 'later'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['ideas', 'light', 'How it works', 'later'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */
@@ -72,6 +75,8 @@ interface Props {
   binned: number;
   onBin: () => void;
   onOpen: (id: string | null) => void;
+  /** Takes a session out of the list. */
+  onShut: (id: string) => void;
   place: Where;
   onPlace: (place: Where) => void;
   onFind: () => void;
@@ -86,7 +91,7 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
       <button className="row" aria-current={whole} onClick={onWhole}><Icon name="shape" size={15} /><span className="name">Everything together</span></button>
       <ul>
         {linked.map((l) => {
-          const mine = sessions.filter((s) => s.project === l.path);
+          const mine = sessions.filter((s) => s.project === l.path && !s.closed);
           const n = mine.filter((s) => s.state === 'needs-you').length;
           const more = !l.path ? 'Not on this computer' : l.latest ? `${l.latest} is out` : l.root ? 'The app' : l.at;
           return (
@@ -103,9 +108,9 @@ function Tree({ linked, project, sessions, whole, onWhole, onLinked }: Pick<Prop
   );
 }
 
-export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, place, onPlace, onFind, onOwn }: Props) {
+export function Sidebar({ projects, project, unmade, start, onStart, linked, onLinked, under, whole, onWhole, sessions, openId, onProject, onAdd, onThrow, binned, onBin, onOpen, onShut, place, onPlace, onFind, onOwn }: Props) {
   const letter = (name: string) => <span className="letter" aria-hidden="true">{name[0]?.toUpperCase()}</span>;
-  const seen = inSight(sessions, project.path, linked);
+  const near = inSight(sessions, project.path, linked), seen = near.filter((s) => !s.closed), shut = near.filter((s) => s.closed).sort((a, b) => b.closed! - a.closed!);
   // what waits in another project is only said in this list, and a dot on its button says that there is something
   const waits = waitElsewhere(sessions, project.path, linked, under);
   /** The project on top of the open one: the list and its button name the group, and the tree under it the parts. */
@@ -122,6 +127,12 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
     ...(project.path ? [{ value: 'throw', label: `Throw away ${project.name}`, mark: <Icon name="bin" />, apart: true, act: true }] : []),
     ...(binned ? [{ value: 'bin', label: 'Bin', hint: `${binned} ${binned === 1 ? 'project' : 'projects'}`, mark: <Icon name="undo" />, apart: !project.path, act: true }] : []),
   ];
+  const row = (s: SessionInfo) => (
+    <button className="row session" aria-current={s.id === openId} onClick={() => onOpen(s.id)}>
+      <Mark state={s.closed ? 'quiet' : s.state} />
+      <span className="name" title={s.title}>{s.title}<small className={s.state === 'needs-you' && !s.closed ? 'amber' : ''}>{[s.project === project.path ? '' : (projects.find((p) => p.path === s.project) ?? linked.find((l) => l.path === s.project))?.name, note(s)].filter(Boolean).join(' · ')}</small></span>
+    </button>
+  );
   // menus appear once there is something in them
   const places = placesIn(project, start);
   const at = openId !== null ? null : place === 'storm' ? 'board' : (BEHIND as readonly Where[]).includes(place) ? 'project' : place;
@@ -145,15 +156,17 @@ export function Sidebar({ projects, project, unmade, start, onStart, linked, onL
         return list.length > 0 && (
           <section key={title}>
             <h2>{title}</h2>
-            {list.map((s) => (
-              <button key={s.id} className="row session" aria-current={s.id === openId} onClick={() => onOpen(s.id)}>
-                <Mark state={s.state} />
-                <span className="name">{s.title}<small className={s.state === 'needs-you' ? 'amber' : ''}>{[s.project === project.path ? '' : (projects.find((p) => p.path === s.project) ?? linked.find((l) => l.path === s.project))?.name, note(s)].filter(Boolean).join(' · ')}</small></span>
-              </button>
-            ))}
+            {list.map((s) => <div key={s.id} className="shuts">{row(s)}<button className="tool" aria-label={`Close “${s.title}”`} title="Close this session" onClick={() => onShut(s.id)}><Icon name="close" size={14} /></button></div>)}
           </section>
         );
       })}
+      {shut.length > 0 && (
+        <details className="shut">
+          <summary><Icon name="down" size={13} />Closed<span>{shut.length}</span></summary>
+          {shut.slice(0, SHOWN).map((s) => <div key={s.id}>{row(s)}</div>)}
+          {shut.length > SHOWN && <button className="row" onClick={onFind}><Icon name="search" size={15} /><span className="name">Find an older one</span></button>}
+        </details>
+      )}
       <button className="row own" title="Change this program while it is open" onClick={onOwn}><Icon name="change" /><span className="name">Change Cairvio</span></button>
     </nav>
   );

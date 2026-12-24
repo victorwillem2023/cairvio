@@ -1,6 +1,6 @@
 import type { Linked, SessionInfo } from '../shared/types';
 
-type Of = Pick<SessionInfo, 'project' | 'state'>;
+type Of = Pick<SessionInfo, 'project' | 'state' | 'closed'>;
 const near = (path: string, linked: Linked[], project: string) => project === path || linked.some((l) => l.path === project);
 
 /** The sessions of the open project and of the repos that belong with it. What is of another project stays out of sight. */
@@ -9,7 +9,7 @@ export const inSight = <S extends Of>(sessions: S[], path: string, linked: Linke
 /** The sessions that wait for the person in other projects, under the folder of each, or of the project it is a part of. The list of projects says how many there are. */
 export function waitElsewhere<S extends Of>(sessions: S[], path: string, linked: Linked[], under: Record<string, string> = {}): Map<string, S[]> {
   const all = new Map<string, S[]>();
-  for (const s of sessions) if (s.state === 'needs-you' && !near(path, linked, s.project)) { const at = under[s.project] ?? s.project; all.set(at, [...(all.get(at) ?? []), s]); }
+  for (const s of sessions) if (s.state === 'needs-you' && !s.closed && !near(path, linked, s.project)) { const at = under[s.project] ?? s.project; all.set(at, [...(all.get(at) ?? []), s]); }
   return all;
 }
 

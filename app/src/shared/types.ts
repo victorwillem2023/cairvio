@@ -1,4 +1,5 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { FirstCommit } from './first';
 import type { Found, From } from './found';
 import type { Scene, Style } from './scene';
 import type { LetIn, LetInTo } from './letin';
@@ -125,16 +126,17 @@ export type Guard = { state: 'caught'; /** Not this test but another in the same
 /** By the id of the promise. */
 export type Guarded = Record<string, Guard>;
 /** Something the person will notice in the app once the work is done. `point`: the point of the plan it says; `asked`: the person asked it, and the plan doesn't have it; `test`: the name the spec gives its test. */
-export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string }
+/** `also`: when it must still be true, in cases the plan is easily silent about. */
+export interface Promised { id: string; say: string; point?: string; asked?: true; test?: string; also?: string[] }
 /** `from`: the mark of the plan, the spec or the request they were taken from. */
-export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true }
+export interface Promises { from: string; list: Promised[]; /** They stand in a spec, in its own words. */ spec?: true; /** What the person read under the promises of the plan, before a spec took their place. */ still?: string[] }
 /** What shows that a promise is kept. `code`: read back by someone who didn't know it was asked. */
 export type Shown = { by: 'code'; where: string } | { by: 'test'; name: string; at: string; guard?: Guard } | { by: 'film'; test: number; of: TryTest } | { by: 'ran'; input: string; after: string };
 /**
  * One promise and how far it is. `look`: something is wrong, and `says` tells what; `settled`: the person decided it may differ.
  * `gap`: asked, and not in the plan that waits for a yes; `extra`: in the code, and never asked; `watch`: the test that would show it.
  */
-export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true }
+export interface PromiseRow { id: string; say: string; stage: 'planned' | 'built' | 'proven' | 'look' | 'settled'; proof: Shown[]; also?: string[]; says?: string; gap?: true; extra?: true; watch?: number; asking?: true; /** Settled because the person said yes to all of the work, not to this. */ saved?: true; /** Nothing could show it, and the person looked at it in the app. */ mine?: true }
 /** All promises of a session. `now`: what is being read; `open`: there is something in it for the person to see. */
 export interface PromiseView { rows: PromiseRow[]; now?: 'finding' | 'reading'; failed?: true; open: boolean }
 /** The code read back by an agent that didn't know the request, and laid beside it. */
@@ -352,7 +354,18 @@ export interface Settings {
   why?: string;
 }
 /** Who does a step of the work, from the person's own choice of models. */
-export interface Who { step: 'plan' | 'design' | 'build' | 'review'; model: string; /** The name the agent knows it by. */ id?: string; agent?: string; effort?: string }
+export type Job = 'plan' | 'design' | 'build' | 'review' | 'small';
+export interface Who { step: Job; model: string; /** Other models that do a part of this step. */ also?: string[]; /** The name the agent knows it by. */ id?: string; /** With the service it comes from, where the agent has more of them. */ ref?: string; agent?: string; effort?: string }
+/** A model a step can be given to. `id`: as its agent knows it. */
+export interface Pickable { agent: Agent; id: string; name: string }
+/** What the person pays for, or has running here. `large`: the bigger plan of that service. */
+export type Paid = 'claude' | 'codex' | 'antigravity';
+export type Plans = Partial<Record<Paid | 'local', 'normal' | 'large'>>;
+/** A ready list of who does what. `own`: a list the person had before. */
+export interface ReadyList { id: string; name: string; about: string; steps: (Pickable & { step: Job })[]; own?: true }
+export interface Suits { id: string; why: string }
+/** `asked`: the person said what they have. `chosen`: they have a list of their own already. `now`: the preset that is in it. */
+export interface ReadyLists { plans: Plans; asked: boolean; chosen: boolean; here: (Paid | 'local')[]; list: ReadyList[]; advised: Suits | null; /** Services the person has, whose models aren't known here yet. */ unknown: Paid[]; now?: string }
 /** Who looks at a change. `full`: the one that should do it, but its plan is used up until then. */
 export interface Reviewer { agent: Agent; model?: string; id?: string; full?: { agent: Agent; until: number } }
 
@@ -367,6 +380,8 @@ export interface Answer { blocks: Block[]; raw: string }
 export interface Asking { /** The part of “How it goes” it stands in. */ tab: 'week' | 'safety'; id: string; group: string; title: string; about: string }
 /** A part of Cairvio a project can do without. */
 export interface Extra { id: string; name: string; about: string; on: boolean }
+/** What switching one changes. `why`: it can't be done right now. */
+export interface ExtraChange { files: string[]; why?: string }
 
 /** What a drawing is for. A screen is shown for a browser and a phone, a scene is 3D and can be turned, a sprite is pixels that move, video and music play; the others are pictures of one size. */
 export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' | 'video' | 'music' | 'own';
@@ -374,6 +389,14 @@ export type Shape = 'screen' | 'post' | 'story' | 'banner' | 'scene' | 'sprite' 
 export interface OwnKind { id: string; name: string; gives: string; holds: string[]; width: number; height: number }
 /** Something an agent missed here and suggests to add. `kind`: a kind of drawing, with its size. `into`: the session that makes it. */
 export interface Wanted { id: string; make: 'kind' | 'plugin' | 'part' | 'rewrite'; name: string; why: string; gives: string; holds: string[]; width?: number; height?: number; choice?: 'yes' | 'no'; into?: string; }
+export interface ChatOption { name: string; says?: string; picture?: string }
+/** What a card in the chat can be made of. `picture`: the name of a file in the folder of the session. `advise`: the option the agent would take, picked already. */
+export type ChatBlock = { is: 'text'; say: string } | { is: 'points'; points: string[] } | { is: 'picture'; picture: string; say: string } | { is: 'choose'; say: string; from: ChatOption[]; many?: true; why?: string; advise?: string } | { is: 'ask'; say: string };
+/**
+ * A card an agent put together for the chat. `button`: the one thing it does. `number`: its card on the board; `fresh`: it went there and the person said nothing
+ * since. `into`: the session that builds it.
+ */
+export interface ChatCard { id: string; title: string; blocks: ChatBlock[]; button: 'answer' | 'board'; kind?: NewCard['kind']; choice?: 'yes' | 'no'; number?: number; fresh?: true; into?: string }
 /** One way to draw it. `stamp` changes when the drawing changed without the person's own hand, so the window reads it again. */
 export interface Version { id: string; letter: string; name: string; idea: string; stamp: number; /** How many of the person's own changes can be undone. */ back?: number; /** When the person last changed it by hand, and how often. */ hand?: { at: number; times: number } }
 /** Something the person wants changed, at the part they clicked. `at`: the way to that part, child by child; in a 3D scene the number of the thing; in a sprite the picture, 1 when it is for every picture of the movement, and the area in pixels; in video and music the track, from and to in seconds, and the clip when it is a whole one. */
@@ -515,7 +538,9 @@ export interface PageCheck { at: number; points: Point[]; old?: boolean }
 /** Something the other agent saw in a change: `what` in plain words, `why` for whoever opens it. */
 export interface Remark { what: string; why: string; where?: string; weight: 'fix' | 'advice' }
 /** The other agent's look at the change with this key. `sent`: the remarks that went back to be fixed. */
-export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[] }
+export interface Second { by: Agent; key: string; remarks: Remark[]; sent?: number[]; /** It couldn't look at all of the work. */ partial?: true; /** The agent is at the mistakes that were sent, or was stopped in the middle of that. */ repair?: 'busy' | 'cut' }
+/** What the other agent saw so far. `code`: the change its last look was about; `topics`: per piece of work the change it saw and all it said about it; `repairs`: how often mistakes went back since the person last said something. */
+export interface Looked { code: string; topics: Record<string, { tree: string; /** What the work stood on then. */ base?: string; remarks: Remark[] }>; repairs: number }
 
 export interface Picture { id: string; name: string }
 
@@ -537,17 +562,19 @@ export interface Place { x: number; y: number; width: number; height: number; ph
 
 export interface AppState { url: string; loading: boolean; canBack: boolean; errors: number; pointing: boolean; /** The person draws on top of it. */ drawing?: boolean; /** The app tells Cairvio what goes on inside it. */ inside?: boolean }
 /** How the real program stands that this session's work is open in. `ready`: the bar can be used; `unsaved`: something in it isn't in the files yet. */
-export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null }
+export interface AtopNow { session: string; open: boolean; ready: boolean; /** Null: this Godot can't tell. */ unsaved: boolean | null; /** The agent made something for a level, and Godot is closed. */ waits?: true }
 /** `runs`: what in this game runs by itself as soon as Godot opens it, for the person to say yes to first. */
 export type AtopOpened = { ok: true } | { ok: false; runs: string[] };
 /** What the bar on top of a real program can do. */
 export interface BarApi {
   tall(px: number): void; back(): void; draw(): void; undraw(): void; unmark(): void; drawn(line: [number, number][]): void; picture(full: string, thumb: string): void;
-  say(words: string): void; stop(): void; undo(): void; chat(words: string): void;
+  say(words: string): void; stop(): void; undo(): void; job(what: 'stop' | 'put' | 'away'): void;
+  /** What the agent in the chat makes for this level. */
+  onJob(cb: (j: { text: string; state: 'busy' | 'wait' | 'asks' | 'put' } | null) => void): () => void;
   onNow(cb: (n: { selected: string[]; level: string } | null) => void): () => void; onDrawing(cb: (on: boolean) => void): () => void; onMoving(cb: (on: boolean) => void): () => void; onBusy(cb: (on: boolean) => void): () => void;
   onPicture(cb: (p: { picture: string; line: [number, number][] }) => void): () => void;
-  /** `chat`: these words need the agent in the chat; `again`: words that weren't done, to go back in the box. */
-  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; chat?: string; again?: string }) => void): () => void;
+  /** `again`: words that weren't done, to go back in the box; `see`: there is more about it in the chat. */
+  onSaid(cb: (s: { text: string; wrong?: boolean; undo?: boolean; again?: string; see?: boolean }) => void): () => void;
 }
 /** One thing the app says about itself. `under`: the part it belongs to; `many`: how many there are in a list. */
 export type InsideFact = { name: string; under?: string } & ({ kind: 'number' | 'many'; value: number } | { kind: 'yes'; value: boolean } | { kind: 'text'; value: string });
@@ -575,13 +602,13 @@ export type Item =
   | { id: string; kind: 'seen'; looks: Seen[] }
   | { id: string; kind: 'intent'; state: 'reading' | 'read' | 'failed'; points: Point[] }
   | { id: string; kind: 'effect'; effect: Effect }
-  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[] }
+  | { id: string; kind: 'second'; by: Agent; state: 'reading' | 'read' | 'failed'; remarks: Remark[]; sent?: number[]; partial?: true }
   | { id: string; kind: 'stage'; stage: Stage }
   | { id: string; kind: 'trouble'; trouble: Trouble; by?: Agent }
   | { id: string; kind: 'hands'; from: Agent; to: Agent }
   | { id: string; kind: 'came'; name: string; version?: string; byHand?: true }
   /** Cairvio sent the work back by itself, because the change made this worse. */
-  | { id: string; kind: 'back'; facts: string[] };
+  | { id: string; kind: 'back'; facts: string[]; /** Because of mistakes, and not to tidy up. */ repair?: true };
 
 export interface Choice {
   key: string;
@@ -590,9 +617,12 @@ export interface Choice {
   main?: boolean;
 }
 
+/** One of several questions, answered on its own. `n`: its number in the agent's words, empty for a line after the numbers. */
+export interface Asks { n: string; text: string; choices: Choice[] }
+
 /** The one question above the chat. */
 export type Question =
-  | { kind: 'reply'; id: string; title: string; choices: Choice[] }
+  | { kind: 'reply'; id: string; title: string; choices: Choice[]; /** More than one question. */ each?: Asks[] }
   | { kind: 'pick'; id: string; title: string; choices: Choice[]; many: boolean; nth: number; of: number }
   /** `why`: the reason in the agent's own words. */
   | { kind: 'allow'; id: string; title: string; detail: string; why?: string; choices: Choice[] }
@@ -607,8 +637,8 @@ export type Question =
   | { kind: 'tool'; id: string; title: string; ask: ToolAsk; choices: Choice[] }
   | { kind: 'trouble'; id: string; title: string; detail: string; choices: Choice[] };
 
-/** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. */
-export interface ToolAsk { what: 'use' | 'skill' | 'code'; name: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[] }
+/** `use`: a plugin that is there, with what it can do; `skill` or `code`: a new one to make. `why`: the agent's own words. `needs`: programs that aren't on this computer. `have`: something from another project, `app`. */
+export interface ToolAsk { what: 'use' | 'skill' | 'code' | 'have'; name: string; app?: string; plugin?: string; print?: string; why: string; gives: string; reach: string[]; needs: string[]; /** Of something from another project: the licence there, null for one Cairvio doesn't know by its words, empty when there is none. */ licence?: string | null; /** Everyone can read the project it would come in. */ open?: true }
 
 export type SessionState = 'working' | 'needs-you' | 'waiting' | 'quiet';
 
@@ -633,6 +663,16 @@ export interface Backup { folder?: string; at?: number; why?: string; busy?: boo
 export interface SessionInfo {
   /** Its agent set itself an alarm or watches something, which only goes on while its program runs. */
   alarm?: true;
+  /** Since when it is out of the list: the person closed it, or it was finished. Opening it brings it back. */
+  closed?: number;
+  /** It changed files after its last commit, or without one. */
+  loose?: true;
+  /** A command that can have changed files ran since then. */
+  ran?: true;
+  /** The repos it can have changed files in, by their folders. The project itself is one of them, and '?' stands for one nobody can tell, such as after it went on in a terminal. */
+  places?: string[];
+  /** Something came while the person looked at something else. */
+  unread?: true;
   id: string;
   /** Left out: Claude Code. */
   agent?: Agent;
@@ -666,6 +706,12 @@ export interface SessionInfo {
   intent?: Intent;
   /** The other agent's last look at the change. */
   second?: Second;
+  /** What the other agent has to remember for its next look. */
+  looked?: Looked;
+  /** Small things it saw, that hold nothing up. */
+  later?: Remark[];
+  /** The person pressed Stop and said nothing since: no look and no repair starts by itself. */
+  halted?: true;
   /** What each change did to the shape of the code, kept because the change can be gone from git later. */
   effects?: Effect[];
   /** What the change reaches that main doesn't, as it was read last. */
@@ -675,7 +721,7 @@ export interface SessionInfo {
   /** What the person changed in the plan after their yes. */
   swaps?: Swap[];
   /** The drawing with three ways it can look, the plan it was drawn from, and the version the person picked. */
-  concepts?: { drawing: string; plan?: string; picked?: string };
+  concepts?: { drawing: string; plan?: string; picked?: string; /** The agent asked for it, for something this work needs. */ by?: 'agent'; /** With these words, to try it again when it came to nothing. */ asked?: string };
   /** How its last changes work, by the mark of their code: kept because it costs a little of the plan to tell again. */
   stories?: Record<string, Story>;
   /** Its handed-over work is being read back. */
@@ -684,6 +730,13 @@ export interface SessionInfo {
   unheard?: { text: string; why: Trouble };
   /** A hand-over that still stands though the talk went on, and the code it was about. */
   stands?: { said: string; key: string };
+  /** What the agent offered to do with the finished work. It stays on offer until that is done. */
+  due?: 'commit' | 'push';
+  /** It broke off halfway and still stands like that. */
+  broken?: true;
+  /** It was stopped after its last hand-over. That stays so while the talk goes on, until the agent hands over again or the code is as it was then (`whole`) or checked. */
+  halfway?: true;
+  whole?: string;
   /** What was said while the agent worked. Its own saved talk doesn't give those words back. `after`: the line they came after; `reply`: what Cairvio said to them itself. */
   midway?: { text: string; after: string; reply?: string; /** Said in a real program. */ elsewhere?: true; /** What they drew there. Its small picture stands in the notes of this session. */ drew?: { id: string; label: string } }[];
   /** The warnings about a place or the style that the person answered here. */
@@ -692,6 +745,8 @@ export interface SessionInfo {
   proven?: { checks?: string; review?: string };
   /** What to try in the app, and what came of it. */
   tries?: Tries;
+  /** The promises the person looked at by themselves, and the code that was about. */
+  mine?: { key: string; ids: string[] };
   /** The same input on the old and the new code. */
   examples?: Examples;
   /** What came of breaking the promises in a copy. `key`: the code and the reading it was about. */
@@ -700,6 +755,10 @@ export interface SessionInfo {
   reuse?: Reuse;
   /** What it suggested to add to Cairvio, the newest last. */
   missing?: Wanted[];
+  /** The cards the agent made for the chat. */
+  cards?: ChatCard[];
+  /** Why its newest card couldn't be shown, in words for the agent. */
+  cardLost?: string;
   /** What this work is for, when it makes something new. */
   brief?: Brief;
   /** What this work will give the person, taken from the plan and their own words. */
@@ -725,14 +784,14 @@ export interface Peek { title: string; picture: string }
 /** One thing Cairvio does in the app to try it. `on`: the words a person sees on it, or the name of a key; `text`: what gets filled in. */
 export interface TryStep { do: 'press' | 'fill' | 'key' | 'see' | 'gone'; on: string; text?: string; say: string }
 /** `bad`: the app didn't do what it should; `stuck`: Cairvio couldn't do a step, which says nothing about the app. */
-export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string }
+export interface TryRun { state: 'good' | 'bad' | 'stuck'; /** How many steps were done, the last one with it. Each has a picture. */ steps: number; why?: string; /** The folder its pictures are in. */ film?: string; /** What a step works on wasn't on the screen. */ missed?: true; /** Done in an app that remembered nothing. */ clean?: true; /** The app gave no answer, which says nothing about the test. */ silent?: true }
 /** Something a person would do in the app to see that the change works. `page`: where it starts. */
-export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true }
+export interface TryTest { name: string; page: string; steps: TryStep[]; /** The promises it shows, by their id. */ proves?: string[]; run?: TryRun; sent?: true; /** It isn't done without the person: Cairvio may not do it by itself, or they stopped it. */ waits?: true }
 /**
  * What came of running an example on the old and the new code. `agreed`: the plan says so; `else`: the plan says something else; `also`: it
  * changed and should have stayed the same; `changed`: it changed, and nobody said to what, `asked` with the words that asked for it; `unknown`: Cairvio couldn't check it, which is never good news.
  */
-export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'changed' | 'unknown'; asked?: string; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
+export interface Ran { is: 'agreed' | 'else' | 'same' | 'also' | 'changed' | /** It wasn't there before, and nobody said what it should give. */ 'new' | 'unknown'; asked?: string; before?: Outcome; after?: Outcome; why?: string; /** All that came out of both runs, in short. */ mark?: string }
 /** What a person reads of a result. `count`: when it is a number of things small enough to draw. */
 export interface Outcome { say: string; count?: number }
 /** One real run of one function. `input`: what goes in, in plain words; `expect`: what has to come out, taken from `agreed`: the words of the plan or the person; `asked`: their words that ask for another result, without saying which. */
@@ -773,7 +832,7 @@ export interface Spike { question: string; card?: number; note?: SpikeNote; /** 
 export interface SpikeRow { topic: string; question: string; answer?: string; at: number; page?: string; session?: string; state: 'trying' | 'decide' | 'building' | 'built' | 'build' | 'change' | 'drop' | 'known' }
 
 /** `look`: needs the person's eye; `note`: good to know, and no reason to wait. */
-export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string }
+export interface VerdictLine { id: 'asked' | 'checks' | 'shape' | 'grow' | 'fast' | 'tests' | 'guards' | 'tried' | 'ran' | 'reach' | 'review' | 'second'; tone: 'good' | 'look' | 'note' | 'busy'; say: string; more?: string; /** Why something couldn't be looked at, each reason once. */ whys?: string[] }
 /** Can the person say yes to this change? `look`: how many lines need their eye. */
 export interface Verdict { state: 'busy' | 'good' | 'look'; look: number; lines: VerdictLine[]; /** The checks ran on older code. */ stale?: true }
 /** What the agent does now. `since`: when that began; `moved`: when something last came in. */
@@ -794,17 +853,23 @@ export interface SessionView extends SessionInfo {
   /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
   asks?: 'chosen' | 'agent';
   models?: Model[];
+  /** The agent that can take it over now. */
+  hands?: Agent;
   /** The one that can check this change now. */
   other?: Reviewer;
   /** Work that is handed over and not committed yet. */
   verdict?: Verdict;
   /** The tests for the change as it is now. `now`: the one that runs, and the step it is at. */
-  trying?: { tests: TryTest[]; now?: { test: number; step: number } };
+  /** It is committed, and a try-out or the comparison with the request showed that it works. */
+  wasShown?: true;
+  trying?: { tests: TryTest[]; now?: { test: number; step: number; /** Out of the person's sight. */ hidden?: true } };
   promised?: PromiseView;
   /** What the change does with real input, as the code is now. */
   replayed?: Examples | 'busy';
   /** Scripts to keep for later, and the ones that were kept. */
   handy?: Pick<Reuse, 'list' | 'kept'>;
+  /** The agent's cards to show now. */
+  chatCards?: ChatCard[];
   /** One thing it suggests to add, or that was added after a yes. */
   wanted?: Wanted;
 }
@@ -842,12 +907,22 @@ export interface ShelfPart {
   shows?: { picture: string } | { page: string };
   /** It is a whole system or a way of working: how it works, what it was made for, and where a project can add something of its own. */
   system?: { guide: string; madeFor: string; slots: { title: string; adds: string }[] };
+  /** It is a script, or pictures, models or sound. Left out: a piece of an app. */
+  kind?: 'script' | 'media';
   /** The apps on this computer that have it, and in which version. `old`: the one on the shelf is newer. */
   apps: { project: string; name: string; version: string; old?: true }[];
 }
 /** A copy an agent laid ready. `print`: what the person saw, which their yes is for; `why`: it can't go on the shelf like this. */
 export interface LaidPart { id: string; session: string; print: string; why?: string; part?: Omit<ShelfPart, 'apps' | 'plugin'>; /** The version it follows on the shelf. */ after?: string }
 export interface PartsNow { shelf: ShelfPart[]; laid: LaidPart[] }
+
+export type FindKind = 'part' | 'system' | 'script' | 'media';
+/** Something in a project that could be of use in another one. Cairvio found it, and the person didn't choose it yet. `used`: where it is used there; `from`: the file that says what a script did, when it isn't in the project itself; `into`: the session that makes a loose copy of it, after a press on Save. */
+export interface Find { id: string; project: string; kind: FindKind; name: string; does: string; files: string[]; used: string[]; from?: string; into?: string }
+/** `app`: the name of its project; `making`: how the session that copies it stands. */
+export interface FindRow extends Find { app: string; making?: SessionState }
+/** `scan`: the look that goes on now, or what came of the last one. */
+export interface FindsNow { finds: FindRow[]; /** It looks by itself after finished work. */ alone?: boolean; scan?: { now?: string; done: number; of: number; found: number; missed: string[] } }
 
 /** One of the person's own plugins. `print`: the fingerprint of what they are shown, which a yes is for; `changed`: it was on, and is something else now. */
 export interface Plugin {
@@ -869,8 +944,8 @@ export type PluginWhere = 'here' | 'all' | 'only';
 /** A free tool that comes with Cairvio as a plugin, to add. `untried`, `first`, `also`: what the person should know about it, in whole sentences. */
 export interface FreeTool {
   name: string; title: string; use: string; does: string; by: string; web?: string; untried?: string; first?: string; also?: string;
-  /** `least`: the oldest version that will do. Nothing looks at which one is here. */
-  needs: { name: string; least?: string; web: string; here: boolean }[];
+  /** `least`: the oldest version that will do. Nothing looks at which one is here. `winget`: Windows' own installer knows it by this name. */
+  needs: { name: string; least?: string; web: string; winget?: string; here: boolean }[];
   /** `older`: one that differs from this is here, an earlier version or a changed copy; `other`: the person has a plugin of their own with this name. */
   added: 'yes' | 'older' | 'other' | 'no';
 }
@@ -978,12 +1053,18 @@ export interface Api {
   holdAgent(agent: Agent): Promise<Agents>;
   /** The models on this computer, how they are doing, and turning one on or off. `start`: one of its `starts`. */
   local: { list(): Promise<Local[]>; start(url: string, start: string): Promise<Local[]>; stop(url: string): Promise<Local[]> };
-  /** The model of an agent, for new and open sessions; null is the one it takes itself. */
+  /** The model of an agent, for new work and the open sessions that didn't get one of their own; null is the one it takes itself. */
   wantModel(agent: Agent, model: string | null): Promise<Agents>;
+  /** The model of one session, from its next step. */
+  useModel(id: string, model: string | null): Promise<void>;
+  /** The other agent takes a session over, when the one at work rests. */
+  handOver(id: string): Promise<void>;
   cards(project: string): Promise<CardList>;
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;
   advice(project: string): Promise<Advice | null>;
+  /** The first commit of a project that has none. Null: it has one. */
+  first: { look(project: string): Promise<FirstCommit | null>; make(project: string): Promise<void> };
   switchOn: { look(project: string, picks?: Picks): Promise<SwitchOn>; /** Adds it and commits only that. */ go(project: string, phase: Phase, picks?: Picks): Promise<void> };
   shipped: {
     list(project: string): Promise<Shipped[]>;
@@ -1066,6 +1147,8 @@ export interface Api {
   made: { looks(project: string): Promise<Look[]>; list(project: string): Promise<MadeBy[]>; open(session: string, id: string): Promise<string> };
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
+  /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
+  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; board(session: string, id: string): Promise<void>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** What the person likes. Each of them gives the list as it is then. */
@@ -1186,6 +1269,20 @@ export interface Api {
     no(project: string, id: string): Promise<PartsNow>;
     drop(project: string, name: string): Promise<PartsNow>;
   };
+  /** What Cairvio found in the projects that could be of use again. */
+  finds: {
+    list(): Promise<FindsNow>;
+    /** Looks through every project that changed since the last time. */
+    scan(): Promise<void>;
+    stop(): Promise<void>;
+    /** Whether it looks by itself after finished work. */
+    alone(on: boolean): Promise<FindsNow>;
+    /** Starts a session in its own project that makes a loose copy. */
+    save(id: string): Promise<FindsNow>;
+    /** It isn't brought up again. */
+    no(id: string): Promise<FindsNow>;
+    onChange(run: (now: FindsNow) => void): () => void;
+  };
   /** Each gives the plugins as they are after it. */
   plugins: {
     list(project: string): Promise<Plugin[]>;
@@ -1194,6 +1291,10 @@ export interface Api {
     /** `game`: this project is a game, and these are tools for games. */
     free(project: string): Promise<{ tools: FreeTool[]; game: boolean }>;
     addFree(project: string, name: string): Promise<Plugin[]>;
+    /** Gets a program that a free tool needs, with Windows' own installer. Says whether it is there afterwards. */
+    get(project: string, tool: string, need: string): Promise<boolean>;
+    /** The engine that the game of this session is made in, when it isn't on this computer yet and Cairvio can get it. */
+    engine(session: string): Promise<{ project: string; tool: string; need: string; web: string } | null>;
     on(project: string, name: string, print: string, where: PluginWhere): Promise<Plugin[]>;
     off(project: string, name: string): Promise<Plugin[]>;
     remove(project: string, name: string): Promise<Plugin[]>;
@@ -1213,16 +1314,34 @@ export interface Api {
     /** What a phase still asks for. */
     before(project: string, phase: Phase): Promise<string[]>;
     who(project: string): Promise<Who[]>;
+    /** What can be picked for a step. */
+    pickable(): Promise<Pickable[]>;
+    /** Gives a step to a model, in all projects of the person; null is the model of the session. */
+    give(project: string, step: Job, to: { agent: Agent; id: string } | null): Promise<Who[]>;
+    /** The lists that fit what the person has. `phase`: when it isn't saved yet. */
+    presets(project: string, plans?: Plans, phase?: Phase): Promise<ReadyLists>;
+    /** Fills in the list with one of them. */
+    usePreset(project: string, id: string, plans?: Plans): Promise<Who[]>;
     /** What can be asked, and one answer. */
     askings(): Promise<Asking[]>;
     ask(project: string, id: string): Promise<Answer>;
     extras(project: string): Promise<Extra[]>;
+    /** What switching an extra would change, and nothing changes yet. */
+    extraLook(project: string, id: string, on: boolean): Promise<ExtraChange>;
+    /** Switches it and commits only that. */
+    extraSwitch(project: string, id: string, on: boolean): Promise<Extra[]>;
     learned(project: string): Promise<Learned>;
     /** Brings up again what the person said to leave for later. */
     lookNow(project: string, id: string): Promise<void>;
   };
   sessions(): Promise<SessionInfo[]>;
   open(id: string): Promise<SessionView>;
+  /** The person looks at something else now. */
+  left(id: string): Promise<void>;
+  /** Out of the list. What still runs for it stops, and nothing is thrown away. False: it is in the middle of something, so the person says first that they are `sure`. */
+  shut(id: string, sure?: boolean): Promise<boolean>;
+  /** Back in the list. */
+  unshut(id: string): Promise<void>;
   scripts: {
     list(project: string): Promise<Script[]>;
     /** Runs one in the project. `sure`: what can't be undone, as it stood on the page when the person said yes. */
@@ -1259,6 +1378,10 @@ export interface Api {
   second(id: string): Promise<void>;
   /** Sends the remarks at these places to the agent that does the work. */
   fix(id: string, remarks: number[]): Promise<void>;
+  /** Has the picked small things repaired, or takes them off the list. */
+  /** Gives the new session when the work was committed already. */
+  fixLater(id: string, picked: number[]): Promise<string | null>;
+  dropLater(id: string, picked: number[]): Promise<void>;
   terminal(id: string): Promise<void>;
   /** What the change also moved: names, versions, decisions and pages. */
   also(id: string, tree: string): Promise<Also[]>;
@@ -1272,11 +1395,15 @@ export interface Api {
   promiseCode(id: string, where: string): Promise<CodeAt>;
   /** Asks for a plan that has this in it too. */
   promiseMissed(id: string, promise: string): Promise<void>;
+  /** The person looked at it in the app; a second time takes that back. */
+  promiseMine(id: string, promise: string): Promise<void>;
   concepts: {
     /** Draws three ways it can look. */
     draw(id: string): Promise<void>;
-    /** Has it built like this one. */
-    pick(id: string, version: string): Promise<void>;
+    /** The drawing its agent asked for stopped before there was one: once more, with the same words. */
+    again(id: string): Promise<void>;
+    /** Has it built like this one. `made`: of a video or music, the files that were made of it. */
+    pick(id: string, version: string, made?: { name: string; bytes: Uint8Array }[]): Promise<void>;
   };
   patch(id: string, tree: string, path: string): Promise<string>;
   picture(id: string, picture: string): Promise<string>;

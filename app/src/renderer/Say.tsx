@@ -3,6 +3,7 @@ import type { Pointed, Project, Start } from '../shared/types';
 import { ask, SKILLS } from '../shared/skills';
 import { Composer } from './Composer';
 import { Menu, type Item } from './Menu';
+import { ModelNext } from './ModelNow';
 import { AddButton, useAdd, useScans } from './Scan';
 import { said } from './Studio';
 
@@ -12,7 +13,7 @@ const { cairvio } = window;
 const WITH_WORDS: Item[] = [{ value: '', label: 'Build it' }, ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : []))];
 
 /** The box to say something in. It starts a session, and stands at the same place on every page of a project that has no box of its own there. */
-export function Say({ project, onOpen }: { project: Project; onOpen: (id: string) => void }) {
+export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (id: string) => void; /** To the agents in Settings. */ onAgents: () => void }) {
   /** The skill the words are for; empty builds it. */
   const [box, setBox] = useState('');
   /** What the phone sent for the words. */
@@ -29,7 +30,7 @@ export function Say({ project, onOpen }: { project: Project; onOpen: (id: string
     <>
       {why && <p className="notice" role="alert">{why}</p>}
       <Composer keep={`project ${project.path}`} placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
-        before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /></>} onSend={send} />
+        before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /><ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
     </>
   );
 }

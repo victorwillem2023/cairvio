@@ -12,6 +12,8 @@ var job: Dictionary
 ## The game's own helper: state, go, turn and by. Null when it has none.
 var helper: Object
 var held := {}
+## The window lost the person's attention. Then Godot can let go of every key by itself; for a menu inside the game it doesn't.
+var let_go := false
 var guard_mouse := false
 var told_mouse := false
 ## How long the game itself took for each frame, in thousandths of a millisecond, when job.speed asks.
@@ -36,6 +38,7 @@ func _go() -> void:
 	RenderingServer.render_loop_enabled = false
 	if job["pictures"] and guard_mouse:
 		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+	root.focus_exited.connect(func() -> void: let_go = true)
 	# what starts with the game by itself is ready after this
 	await process_frame
 	if job["helper"]:
@@ -108,6 +111,11 @@ func _event(name: String, down: bool) -> bool:
 
 ## Holds exactly these keys. One that was held and still is stays down.
 func _hold(names: Array) -> bool:
+	if let_go:
+		let_go = false
+		for n: String in held.keys():
+			if not (Input.is_action_pressed(n) if InputMap.has_action(n) else Input.is_physical_key_pressed(OS.find_keycode_from_string(n))):
+				held.erase(n)
 	for n: String in held.keys():
 		if n not in names:
 			_event(n, false)
@@ -229,10 +237,8 @@ func _look() -> void:
 			_:
 				if step["do"] == "by" and not _has("by"):
 					return _stop("To play by itself, the helper needs func by(game, how).")
-				if step["do"] == "hold" and not _hold(step["keys"]):
-					return
 				for i in roundi(step["seconds"] / TICK):
-					if step["do"] == "by" and not _by(step["what"]):
+					if not (_by(step["what"]) if step["do"] == "by" else _hold(step["keys"])):
 						return
 					await _tick()
 		await _picture(step["say"])

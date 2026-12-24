@@ -19,7 +19,7 @@ new work goes to. Cards come from GitHub through `gh`.
 
 ## Change it while it is open
 
-- **Your app:** "Open your app" on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
+- **Your app:** "Open your app" on the project or on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
   script can; another way to start goes under `"cairvio": { "live": "…" }` in its `package.json`.
 - **Cairvio itself:** "Change Cairvio" at the bottom of the menu. A live copy runs beside the talk, with made-up projects. "Make it my Cairvio" builds the exe from that copy and installs it.
 - `node beside/run.mjs` starts such a copy by hand, as a page.
@@ -77,7 +77,7 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **The real program opens with a bar on top.** "Open in Godot" starts the editor on the session's own files. `src/engine/atop.ts` is everything without a window, `src/main/atop.ts` the bar, and `templates/bars/godot` the
   add-on that reads and changes the open level. They talk through files in a folder of the program's own, so no port is opened. Claude gets the level as data and no tools, and gives back a list of plain changes: no code and no files
-  can be in it. The add-on checks the whole list first and does it as one step to undo. While Godot is open, Claude in the chat can't write that game's levels with its own editing tools, because Godot would wipe that out.
+  can be in it. The add-on checks the whole list first and does it as one step to undo. What has to be made goes to the agent of the session (`fromBar`), never as words of the person that could be a yes. That one makes new files and writes `godot-ready.json`; only a list from there may name files of the game. While Godot is open, Claude in the chat can't write that game's levels with its own editing tools, because Godot would wipe that out.
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **Your phone can hand in papers.** The phone button beside the words takes scans, photos, PDFs, drawings and 3D scans (`src/engine/scan.ts`,
@@ -146,6 +146,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   for one of those, or to make a new one, as a skill or as code. That is one card with its reason, and the agent waits. A yes to a new one lets it make it, and a second card shows what it can do before it is switched on. That counts for this project
   only, and the agent goes on in the same talk: skills are read by command, tools are given to the program that runs. After a no it goes on without, and after two it stops asking in that talk. Of a plugin that is off the agent hears only the name, since its
   own words could be instructions. Only Claude can ask; the other agents have no way in for a tool of this window.
+- **An agent can make a card for the chat, out of Cairvio's own blocks**: text, points, a picture, a choice (with its advice picked already) and a question to type at (`src/engine/chatcards.ts`). It writes the card as words in a file of its session, so
+  every agent can, and the window draws it. A card has one of two buttons, and an agent can't make others: "Add to the board", for something new you bring up in the middle of other work, and "Send my answer". What you send stands between quotes,
+  so a card never counts as your yes to a commit or a push. Pictures come only from the folder of that session. The idea is that of A2UI; its own library isn't used, because it brings a second way of drawing and older packages.
+- **More than one question under "Needed from you" gets an answer each**, a button or a few words, and they go in one message (`askFrom` and `answersTo` in `src/engine/ask.ts`).
 - **An agent can suggest what is missing.** A new kind of still drawing for the Studio, a plugin, a part to keep, or a part of the app that the work has outgrown and should be rewritten. It writes that in a file of its own session (`src/engine/wanted.ts`),
   and the window shows it as one folded line once the work is handed over. Nothing is made before your yes: a kind is added at once, a plugin or part is made in a session of its own, and a plugin still waits
   for your switch. It never suggests what is there or what you refused, at most twice in a session, and after a no it rests for a week in that project. Your own kinds stand in `kinds.json` in the program's own folder. Codex and Claude know about
@@ -224,6 +228,9 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
   The localhost app of a work card ends after three hours in which nobody used it: not shown here, no browser connected to it, and no agent
   at work. `src/engine/served.ts` asks `cairvio session --rest` for that, which only ends what `--serve` started. One that Claude keeps
   running with a plain `npm run dev` ends with Claude after the same time. Opening it starts it again in the same place.
+- **A closed session is only out of the list.** The cross beside a session, or "Close" in it, ends its agent and its app and puts it under "Closed". Its talk, folder and
+  work stay, and opening it brings it back as after a restart. A finished one goes there by itself, ten minutes after the person last had it open (`src/engine/shut.ts`):
+  committed work, or a talk that changed nothing. One that asks something, was not read, or has a change that isn't committed never does.
 - **Throwing a project away can be undone.** "Throw away" stands in the menu with your projects. It either only takes the project out of Cairvio, or its folder
   goes too. A project that is only taken out keeps its folder. After thirty days `src/engine/unlink.ts` takes Cairvio's own files out of it with `cairvio eject`, as one
   commit on this computer: without that commit the stop points would hold every agent there. Its settings stay in git's history, what you changed in its part of a file

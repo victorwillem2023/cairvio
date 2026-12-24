@@ -185,14 +185,19 @@ export const ownPackages = (cwd: string) => own('npm')(cwd, ['install', '--no-au
 const TAKEN_NAME = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 export interface Maker { make(s: Start, parent: string): Promise<string>; keep(s: Start, files: Record<string, string | Buffer>, says: string): Promise<void> }
 
+/** Why git didn't take a commit, for the person. */
+export function refused(e: unknown): Error {
+  const why = lastLine(e);
+  return Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
+}
 export async function commit(project: string, files: string[], says: string) {
+  if (!files.length) return; // without a name git takes everything that stands ready
   try {
     await git(project, ['add', '--', ...files]);
     // the files of someone else's work stay out of it
     if ((await git(project, ['status', '--porcelain', '--', ...files])).trim()) await git(project, ['commit', '-m', says, '--', ...files]);
   } catch (e) {
-    const why = lastLine(e);
-    throw Error(/user\.(?:name|email)|identity|tell me who you are/i.test(`${(e as { stderr?: string }).stderr} ${(e as Error).message}`) ? 'Git doesn’t know your name yet. Set it once with “git config --global user.name” and “user.email”, then try again.' : `Git didn’t take it: ${why}`);
+    throw refused(e);
   }
 }
 function write(project: string, files: Record<string, string | Buffer>) {

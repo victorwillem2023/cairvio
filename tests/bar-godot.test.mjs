@@ -86,6 +86,26 @@ test('a copy has what the same list changed before it', { skip: !here }, async (
   await ask('undo');
 });
 
+test('what the agent in the chat made goes in, and the quick one can’t name files', { skip: !here }, async () => {
+  const game = join(root, 'game');
+  writeFileSync(join(game, 'hat.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>');
+  writeFileSync(join(game, 'spin.gd'), 'extends Node2D\n'); writeFileSync(join(game, 'bad.gd'), '@tool\nextends Node2D\n'); writeFileSync(join(game, 'flat.gd'), 'extends Control\n');
+  writeFileSync(join(game, 'berry.tscn'), '[gd_scene format=3]\n[node name="Berry" type="Node2D"]\n');
+  await ask('take', { start: true });
+  for (let i = 0; i < 200 && !(await ask('take')).done; i++) await wait(50);
+  const was = await parts(), list = [{ do: 'add', node: '.', type: 'Sprite2D', name: 'Hat', set: { texture: 'res://hat.svg', script: 'res://spin.gd', position: [3, 4] } }, { do: 'add', node: '.', scene: 'res://berry.tscn', name: 'Berry1' }, { do: 'remove', node: 'A' }];
+  const put = (changes, files = true) => ask('change', { level: 'res://level.tscn', words: 'a hat', changes, files });
+  assert.ok((await put(list, false)).wrong);
+  for (const set of [{ texture: 'res://no.png' }, { texture: 'res://spin.gd' }, { texture: 'res://../hat.svg' }, { texture: '/etc/passwd' }, { script: 'res://bad.gd' }, { script: 'res://hat.svg' }]) assert.ok((await put([{ do: 'add', node: '.', type: 'Sprite2D', name: 'X', set }])).wrong, JSON.stringify(set));
+  assert.ok((await put([{ do: 'add', node: '.', scene: 'res://level.tscn', name: 'X' }])).wrong);
+  assert.deepEqual(await parts(), was);
+  assert.deepEqual(await put(list), { done: 3 });
+  await ask('save');
+  assert.match(saved(), /path="res:\/\/hat\.svg"/); assert.match(saved(), /path="res:\/\/spin\.gd"/); assert.match(saved(), /name="Berry1".*instance=/);
+  assert.deepEqual(await ask('undo'), { done: 1 });
+  assert.deepEqual(await parts(), was);
+});
+
 test('only the last change of the bar is taken back, and only once', { skip: !here }, async () => {
   await change({ do: 'set', node: 'A', set: { position: [1, 0] } });
   await change({ do: 'set', node: 'A', set: { position: [2, 0] } });

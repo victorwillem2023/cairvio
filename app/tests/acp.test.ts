@@ -245,6 +245,13 @@ describe('an agent over ACP', () => {
     expect(f.heard().filter((h) => h.method === 'session/set_config_option').map((h) => h.params.value)).toEqual(['a/other', 'a/own']);
   });
 
+  it('takes the model that was picked while it still started', async () => {
+    const f = fake({ turns: [[]] });
+    const q = acp(f.agent)({ prompt: (async function* () { yield { type: 'user' as const, message: { role: 'user' as const, content: 'go' }, parent_tool_use_id: null }; })(), options: { cwd: f.dir, env: f.env } });
+    await q.setModel!('a/other');
+    for await (const m of q) if (m.type === 'system' && m.subtype === 'init') { expect(m.model).toBe('a/other'); break; }
+  });
+
   it('answers one question in a form, says yes to nothing meanwhile and leaves no session behind', async () => {
     const f = fake({ turns: [[permission('c1', 'rm x'), { say: 'Here:\n```json\n{"points":[]}\n```' }]] });
     let form: unknown;

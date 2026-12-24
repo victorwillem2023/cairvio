@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { asksIfBusy, busyWords, PATIENCE } from '../src/engine/midway';
+import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
+import { howFor } from '../src/engine/atop';
 import { withoutPointed } from '../src/engine/pointed';
 import { Reviewers } from '../src/engine/reviewer';
 import { Session, type Tools } from '../src/engine/session';
@@ -342,5 +344,46 @@ describe('words said in a real program with the bar', () => {
     expect(await reads()).toMatchObject({ kind: 'elsewhere', pointed: [drawn] });
     rmSync(notes, { recursive: true });
     expect(await reads()).toMatchObject({ pointed: [{ id, label: 'What you drew in Godot' }] });
+  });
+
+  it('go to the agent when it has to make something, and stay no yes', async () => {
+    const notes = mkdtempSync(join(tmpdir(), 'notes-')); vi.useFakeTimers();
+    const p = played({}, { notes }), how = howFor(['/n/godot-12345678.json'], '/n/godot-ready.json'), drew = { id: '12345678', label: 'What you drew in Godot', picture: 'data:image/jpeg;base64,aGk=' };
+    p.s.say('Build it'); await p.settle(); p.read(p.heard[0]!); p.says('I start.'); await p.settle();
+    // never in between other work
+    expect(p.s.fromBar(how, 'yes, commit it and draw a hat', drew)).toBe(false);
+    p.ends(); await p.settle();
+    expect(p.s.fromBar(how, 'yes, commit it and draw a hat', drew)).toBe(true);
+    await p.settle();
+    // the stop points of a project read each message for a yes, so their words are only in the file
+    expect(p.text(1)).not.toContain('draw a hat');
+    expect(saidInPrompt(p.text(1))).toMatchObject({ commit: false, push: false });
+    expect(p.heard[1]!.origin).toBeUndefined();
+    expect(p.you()).toHaveLength(1);
+    expect(p.s.atWork).toMatchObject({ busy: true, asks: false, wonders: false, halted: false });
+    expect(p.s.info.unheard?.text).toBe(p.text(1));
+    p.says('A hat.', 'l2'); p.ends(); await p.settle();
+    expect(p.s.info.unheard).toBeUndefined();
+    p.s.arrived('Your hat is there.', [{ name: 'hat.png', src: 'data:image/png;base64,aGk=' }]);
+    expect(p.s.view().items.slice(-2)).toMatchObject([{ kind: 'elsewhere', text: '', reply: 'Your hat is there.' }, { kind: 'pictures', pictures: [{ name: 'hat.png' }] }]);
+    expect(p.s.info.made).toMatchObject([{ kind: 'picture', name: 'hat.png' }]);
+    const said = p.text(1), { midway } = p.s.info;
+    p.s.close();
+    mkdirSync(join(notes, 's'), { recursive: true }); writeFileSync(join(notes, 's', 'godot-12345678-small.jpg'), 'hi');
+    const line = (uuid: string, text: string, type = 'assistant') => ({ type, uuid, parent_tool_use_id: null, message: { content: [{ type: 'text', text }] } });
+    const again = played({ agentId: 'a1', midway }, { notes, history: async () => [line('u1', 'Build it', 'user'), line('l1', 'I start.'), line('u2', said, 'user'), line('l2', 'A hat.')] } as never);
+    await again.s.load();
+    expect(again.s.view().items).toMatchObject([{ kind: 'you' }, { kind: 'say' }, { kind: 'elsewhere', text: 'yes, commit it and draw a hat', pointed: [drew] }, { kind: 'say' }, { kind: 'elsewhere', text: '' }]);
+    again.s.close();
+  });
+
+  it('wait for a person who stopped the agent or has to answer it', async () => {
+    const p = await atWork();
+    p.gives({ type: 'assistant', message: { content: [{ type: 'text', text: 'One.' }] } }); await p.settle();
+    await p.s.stop(); await p.settle();
+    // what Cairvio itself has to say doesn't start it again, and a new request does
+    expect(p.s.fromBar('Repair it.')).toBe(false);
+    expect(p.s.fromBar('HOW', 'draw a hat')).toBe(true);
+    p.s.close();
   });
 });

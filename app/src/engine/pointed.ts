@@ -61,6 +61,11 @@ const MISSED = '\n\nWhat I asked for is in this file (read it first):\n';
 /** Something the person asked for that the plan doesn't have. */
 export const MISSED_FILE = /^missed-\d+\.json$/;
 
+const MUSTS = '\n\nWhat I get, and when it must still work, is in this file (read it first). Build it so, and add a test for each "also" that a test can show:\n';
+/** The promises as the person read them when they said yes. */
+export const MUSTS_FILE = /^musts-\d+\.json$/;
+export const withMusts = (text: string, file: string) => `${text}${MUSTS}- ${file}`;
+
 const DRAWN = '\n\nThe drawing I picked is in these files (read them first):\n';
 /** The drawing the person picked in the studio, and pictures of it. */
 export const DRAWN_FILE = /^drawing-\d+/;
@@ -120,5 +125,10 @@ const AT_ONCE = '\n\nFrom Cairvio: I pressed Stop so you would hear this. Answer
 export const isDuring = (text: string) => text.endsWith(DURING);
 export const withStopped = (text: string) => `${text}${AT_ONCE}`;
 
+const AT_BAR = 'From Cairvio, for the person at the bar on top of a real program:\n';
+/** Something from that bar. Their words stand only in the file, because the stop points read a message for a yes, and nothing said there is one. */
+export const fromBarText = (how: string) => `${AT_BAR}${how}`;
+export const isAtBar = (text: string) => text.includes(AT_BAR);
+
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(CHOICES)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

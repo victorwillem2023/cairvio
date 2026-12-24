@@ -37,6 +37,7 @@ export function AtopHint({ now, opening, runs, why, open, leave, save }: Atop) {
       )}
       {opening && <p className="hint">Godot is opening your game. The first time it can take a few minutes.</p>}
       {why && <p className="hint amber" role="alert">{why}</p>}
+      {now?.waits && !now.open && !opening && <div className="hint drawbar"><span className="grow">Your agent made something for your level. Open Godot, and it is put in.</span><button className="button small" onClick={() => void open()}>Open in Godot</button></div>}
       {now?.open && now.unsaved !== false && !opening && (
         <div className="hint drawbar"><span className="grow">{now.unsaved ? 'Your last changes in Godot aren’t saved yet, so the game here doesn’t have them.' : 'What you changed in Godot comes in the game here once it is saved.'}</span><button className="button small" onClick={() => void save()}>Save them</button></div>
       )}

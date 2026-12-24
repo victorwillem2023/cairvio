@@ -124,7 +124,17 @@ async function main(rawArgs) {
     createContext(start, { allowOutsideGit: true, allowUninitialized: true });
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }
-  const context = seen ?? createContext(start);
+  if (!seen) try { seen = createContext(start); } catch (e) {
+    // the agent stands outside the project it was opened in: it is judged from there, or refused as it was
+    if (verb !== 'stop-points' || rest.length !== 1 || !process.env.CLAUDE_PROJECT_DIR) throw e;
+    const { outsideEvent } = await import('../src/everywhere.mjs');
+    const found = outsideEvent(rest[0], start, process.env.CLAUDE_PROJECT_DIR, readFileSync(0, 'utf8'));
+    if (!found) throw e;
+    ({ start, text: event } = found);
+    seen = createContext(start);
+    rawArgs = ['--project', start, 'stop-points', ...rest];
+  }
+  const context = seen;
   if (spec.status === 'planned') {
     throw Error(`Command "${verb}" is not yet available in the ${version} source prototype (planned for step ${spec.step}).`);
   }

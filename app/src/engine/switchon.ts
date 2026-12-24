@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { NO_COMMIT } from '../shared/first';
 import type { Phase, Picks, SwitchOn, Uses } from '../shared/types';
 import { git, mainOf } from './changes';
 import { ON_COMPUTER, putStopPoints } from './computer';
+import { unborn } from './first';
 import { commit, lastLine } from './starting';
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
@@ -31,7 +33,7 @@ function answers(uses: Uses | undefined, agents: string[], picks?: Picks): strin
 export async function lookAtSwitch(cairvio: Cairvio, project: string, agents: string[], picks?: Picks, where?: string[]): Promise<SwitchOn> {
   let uses: Uses | undefined;
   const no = (why: string): SwitchOn => ({ files: [], why, ...(uses ? { uses } : {}) });
-  try { await git(project, ['rev-parse', '--verify', '-q', 'HEAD']); } catch { return no('This folder has no saved history yet. Cairvio needs git with at least one commit in it.'); }
+  try { if (await unborn(project)) return no(NO_COMMIT); } catch (e) { return no((e as Error).message); }
   if ((await git(project, ['rev-parse', '--show-prefix'])).trim()) return no('This is a folder inside a project, and Cairvio belongs in the top one. Open that folder instead.');
   // sessions start from main, so on another branch they would not have it
   const [main, here] = await Promise.all([mainOf(project), git(project, ['symbolic-ref', '-q', 'HEAD']).then((s) => s.trim(), () => '')]);

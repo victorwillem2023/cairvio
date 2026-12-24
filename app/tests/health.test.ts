@@ -98,7 +98,11 @@ describe('what Cairvio measures', () => {
   });
 
   it('says so when Cairvio gives no answer, instead of “nothing to review”', async () => {
-    await expect(askHealth(tmpdir(), join(tmpdir(), 'no-such-program.mjs'))).rejects.toThrow('couldn’t measure');
+    const dir = mkdtempSync(join(tmpdir(), 'cairvio-'));
+    // a project without Cairvio has nothing to measure, and that is no fault
+    expect(await askHealth(dir, join(tmpdir(), 'no-such-program.mjs'))).toEqual([]);
+    writeFileSync(join(dir, 'cairvio.json'), '{}');
+    await expect(askHealth(dir, join(tmpdir(), 'no-such-program.mjs'))).rejects.toThrow('couldn’t measure');
   });
 
   it('reads the warning on a card', () => {

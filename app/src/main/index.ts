@@ -10,17 +10,22 @@ import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-age
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
+import { lookAtExtra, switchExtra } from '../engine/extras';
+import { advise, listInUse, presetsFor } from '../engine/presets';
+import { giveSteps, hasOwnList, keepList, markReady, ownSetups, pickable, useSetup } from '../engine/roles';
+import { STEPS } from '../shared/agents';
+import { modelName } from '../shared/agents';
 import { alsoIn } from '../engine/also';
 import { buttonSaid } from '../shared/plain';
 import { addressOf, answers, listens, localAddress, serve } from '../engine/live';
-import { codex, codexFull, codexHistory, codexOnce, codexSignIn, findCodex } from '../engine/codex';
+import { codex, codexFull, codexHistory, codexModels, codexOnce, codexSignIn, findCodex } from '../engine/codex';
 import { clashing } from '../engine/beside';
 import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit, onPath, ownNode, putCommand, putModels, putStopPoints, runNode, takenOff } from '../engine/computer';
-import { addCard, boardRepo, cardsHere, listCards } from '../engine/cards';
+import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontsOf, type Fonts } from '../engine/fonts';
-import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole } from '../engine/changes';
+import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
@@ -34,10 +39,10 @@ import { learnedOf } from '../engine/learned';
 import { looksOf } from '../engine/taste';
 import { noticeFor } from '../engine/notice';
 import { moveTo, practiceWay } from '../engine/scandesk';
-import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap } from '../engine/pointed';
-import { practice, practiceAnswers, practiceApp, practiceBoard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays } from '../engine/practice';
+import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks } from '../engine/pointed';
+import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
-import { promiser, specIn } from '../engine/promises';
+import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
 import { aboutApp, dreamer, StormShelf } from '../engine/storm';
@@ -47,12 +52,13 @@ import { qrOf } from '../engine/qr';
 import { reader, type ReadWork } from '../engine/reader';
 import { Reviewers } from '../engine/reviewer';
 import { toRest, Unwatched } from '../engine/rest';
+import { allCommitted, asksFirst, finished, LEAVES, mustBeClean } from '../engine/shut';
 import { HANDED, inUse, portIn, Served } from '../engine/served';
-import { second, type SecondLook } from '../engine/second';
+import { FIX_SMALL, second, type SecondLook } from '../engine/second';
 import { Session, type Tools } from '../engine/session';
 import { buildIt, dropSpike, headOf, isSpike, lookAtSpike, spikeIn, spikesOf, trySomething } from '../engine/spike';
 import { practiceDrop } from '../engine/practice-spike';
-import { startOf, tester } from '../engine/trying';
+import { better, byItself, onlyLooks, saysNothing, fromClean, startOf, tester } from '../engine/trying';
 import { caser } from '../engine/behave';
 import { guard, stopGuards } from '../engine/guards';
 import { replay, sweep } from '../engine/replay';
@@ -88,6 +94,7 @@ import { Stills } from '../engine/stills';
 import { planner } from '../engine/atop';
 import { handleAtop } from './atop';
 import { godotEngine, godotIn, hasGodot } from '../engine/engine';
+import { getNeed, nameGodot } from '../engine/getting';
 import { Studio } from '../engine/studio';
 import { Keep } from '../engine/keep';
 import { Models, takenIn } from '../engine/models';
@@ -101,6 +108,7 @@ import foundSource from '../shared/found.ts?raw';
 import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
+import { lookAtFirst, makeFirst } from '../engine/first';
 import { lookAtSwitch, switchOn } from '../engine/switchon';
 import { repair, unlink } from '../engine/unlink';
 import { declareDrawings, DRAWING, film, photograph, serveDrawings, SHELF, shotsOf, stillOf, photographReel, isFilming, reelFrames } from './easel';
@@ -111,25 +119,31 @@ import { handleBin } from './bin';
 import { handleGame } from './game';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
-import type { PluginWhere } from '../shared/types';
+import type { FreeTool, PluginWhere, Plans, Job, ReadyLists } from '../shared/types';
 import { addFree, addPlugin, askPlugins, listFree, listPlugins, pluginsFor, removePlugin, stopPlugin, switchPlugin } from '../engine/plugins';
 import { keepCopy } from '../engine/toolbox';
 import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
+import { handleWorth, type Worth, WorthShelf } from './worth';
+import { everyoneReads } from '../engine/open-repo';
+import { Room } from '../engine/room';
+import { finder } from '../engine/worth';
+import { practiceFinder, practiceHave } from '../engine/practice-worth';
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
+import { handleChatCards } from './chatcards';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
 import { handleSeen } from './seen';
-import { closeUnseen, soon } from './shoot';
+import { closeUnseen, soon, tryUnseen } from './shoot';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
 import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, Version } from '../shared/types';
+import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, Made, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -193,6 +207,7 @@ function lettersOf(project: string): Promise<Fonts> {
 }
 /** Claude for everything in this window. In the exe the SDK looks for its program inside the archive, where it can't be started. */
 const query: typeof askClaude = (p) => askClaude(app.isPackaged ? { ...p, options: { pathToClaudeCodeExecutable: claudeProgram(), ...p.options } } : p);
+const godotScript = (name: string) => join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', name);
 /** The shelf with ready-made models for 3D scenes. */
 const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('userData'), 'models'), (url, how) => net.fetch(String(url), how), join(home, 'models'));
 /** What the person kept from their scenes. */
@@ -200,7 +215,7 @@ const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
 const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : drawer(query, cleanEnv(), models, kept), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
-  const script = join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', 'play.mjs');
+  const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
 });
@@ -238,6 +253,7 @@ async function workOf(project: string, c: Changes, asked: string, promises: Prom
 }
 const compare: Tools['compare'] = async (project, c, asked, promises, known) => eyes.work(await workOf(project, c, asked, promises), known);
 const promisesOf = demo ? practicePromiser() : promiser(query, cleanEnv());
+const alsoOf = demo ? practiceSturdy() : sturdy(query, cleanEnv());
 /** One command of Cairvio in a folder, with what it printed also when it ended with a fault: a page that got slower is one. */
 const askCairvio: Asked = demo ? practiceAllow(practiceKit()) : (folder, args, seconds) => new Promise((done, fail) => {
   runNode([program, ...args], { cwd: folder, maxBuffer: 16 << 20, timeout: seconds * 1000 }, (e, out) => (e && (e.killed || !out) ? fail(Error('Cairvio couldn’t measure this.')) : done(out)));
@@ -257,6 +273,10 @@ const lookers: Partial<Record<Agent, SecondLook>> = demo ? { claude: practiceSec
 
 const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
+const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
+/** Set once the pages are answered; a session can only change after that. */
+let worth: Worth | undefined;
+const room = new Room();
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
   query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
@@ -265,6 +285,7 @@ const tools: Tools = {
   env: cleanEnv(),
   asks: () => store.asks,
   held: (file) => atop.held(file),
+  listed: () => demo || hasOwnList(rolesFile),
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes,
@@ -273,6 +294,7 @@ const tools: Tools = {
   facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
   compare,
   promises: {
+    also: (project, plan, asked, list) => alsoOf(project, plan, asked, list),
     read: async (project, plan, asked, card) => {
       // the card says more than its title, and a plan can miss that too
       const about = card && !demo ? await listCards(project, program).then((all) => (all.ok ? all.cards.find((c) => c.number === card)?.summary : ''), () => '') : '';
@@ -280,22 +302,31 @@ const tools: Tools = {
     },
     spec: async (project, topic) => { const folder = await folderOf(project, topic); return folder ? specIn(folder, topic) : ''; },
   },
+  watch: (s) => tryQuietly(s),
   tries: async (project, c, asked, promises) => testsFor(await workOf(project, c, asked, promises)),
   examples: {
     pick: async (project, c, asked, plan, promises) => { const w = await workOf(project, c, asked, promises); return examplesFor(w, [asked, plan, await specIn(w.folder, c.topic)].join('\n\n')); },
     run: async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return replay(project, c, folder, list); },
   },
   guard: demo ? practiceGuard() : async (project, c, list) => { const folder = await folderOf(project, c.topic); if (!folder) throw Error('The session has no folder anymore.'); return guard(project, c, folder, list); },
-  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n')),
-  wanted: wantedTools(wantedShelf, home),
+  scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
+  // where nobody said yet which board it uses, there is nothing to add to
+  cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
+  wanted: wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w)),
   likes: likesTools(likes),
-  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by) => lookers[by.agent]!(await workOf(project, c, asked), by.id) },
+  second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
+    const work = { ...await workOf(project, c, asked, promises), still, signal };
+    // an earlier change can be gone from git: then it is a first look again
+    const after = since && await readSince(project, since.tree, c, since.base).catch(() => null);
+    return lookers[by.agent]!(after ? { ...work, ...after, before: since.remarks } : work, by.id);
+  } },
   spent: (agent, until) => reviewers.spent(agent, until),
+  room: (r) => room.heard(r),
   beside: {
     others: (info) => store.sessions.filter((s) => s.id !== info.id && s.project === info.project),
     clash: clashing,
     // its earlier conversation is read back first: once new words are in, it can't be put above them anymore
-    tell: (id, words) => { const s = sessionOf(id); void s.load().then(() => s.say(words)); },
+    tell: (id, words) => { void (async () => { await shutting.get(id); const s = sessionOf(id); unshut(id); await s.load(); s.say(words); })().catch(() => undefined); },
   },
   weigh: async (project, c) => weighed(project, c, await folderOf(project, c.topic).catch(() => null), askCairvio),
   pace: async (project, c, due, on) => { const folder = await folderOf(project, c.topic); return folder ? paceOf(folder, due, askCairvio, on) : null; },
@@ -320,7 +351,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -328,14 +359,19 @@ let looking: Promise<void> | null = null;
 const legsSoon = () => { looking ??= lookAtLegs().catch(() => undefined).finally(() => { looking = null; }); };
 async function lookAtLegs() {
   for (const app of store.sessions) {
+    // a closed one goes on when it is opened
+    if (app.closed) continue;
     const busy = (app.legs ?? []).filter((l) => l.state === 'busy');
     if (!busy.length) continue;
     const linked = await linkedRepos(app.project, store.projects.map((p) => p.path));
     for (const leg of busy) {
       const version = await arrived(leg, store.sessions.find((s) => s.id === leg.session), linked, demo ? async () => true : undefined);
       if (version === null) { store.save(); continue; }
+      // it can have been closed while this looked
+      if (app.closed) break;
       const s = sessionOf(app.id);
       await s.load();
+      if (app.closed) break;
       s.legCame(leg.session, version);
     }
   }
@@ -394,6 +430,7 @@ function tell(s: Session) {
   const where = store.projects.length > 1 ? starts.list().find((x) => x.path === s.info.project)?.name || basename(s.info.project) : undefined;
   const say = noticeFor(before, s.info, s.view().question, where);
   states.set(id, state);
+  if (id !== shownNow || !win?.isFocused()) s.info.unread = true;
   notices.get(id)?.close();
   notices.delete(id);
   if (!say || !win || win.isFocused()) return;
@@ -501,6 +538,7 @@ async function openTerminal(id: string) {
   // the person goes on with it there, so it doesn't start by itself here as well
   if (s.info.wakeAt) await s.stop();
   s.close();
+  s.elsewhere();
   const by = s.info.agent ?? 'claude';
   terminalWith(s.cwd, isNewer(by) ? others.resume(by, agent) : by === 'codex' ? ['codex', 'resume', agent] : ['claude', '--resume', agent]);
 }
@@ -565,6 +603,7 @@ const thrownAway = handleBin(handle, {
   forget: async (project, sessions) => {
     for (const d of studio.list(project)) studio.drop(d.id);
     starts.forget(project);
+    try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
     await Promise.all([...['ideas', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
@@ -594,7 +633,15 @@ handle('add-project', async (path?: string) => {
   const picked = win && await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Open a project' });
   return picked && picked.filePaths[0] ? thrownAway.open(picked.filePaths[0]) : null;
 });
-const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); return agents(); };
+/** Codex tells its models without a session, and without costing anything. */
+let learning: Promise<unknown> | undefined;
+const learnCodex = async () => {
+  if (demo || store.models('codex').length || !agents().here.includes('codex')) return;
+  learning ??= codexModels(ownCodex, cleanEnv()).then((m) => store.keepModels('codex', m)).catch(() => undefined).finally(() => { learning = undefined; });
+  // a Codex that says nothing may not hold up the settings
+  await Promise.race([learning, new Promise((r) => { setTimeout(r, 8000).unref(); })]);
+};
+const agentsNow = async () => { if (!demo) await Promise.all([seek.look(), locals.look()]).catch(() => undefined); void learnCodex(); return agents(); };
 handle('agents', agentsNow);
 handle('pick-agent', (agent: Agent) => { store.agent = agents().here.find((a) => a === agent) ?? 'claude'; return agents(); });
 handle('hold-agent', async (which: Agent) => {
@@ -602,6 +649,8 @@ handle('hold-agent', async (which: Agent) => {
   if (!agent || !await holdOn(agent)) throw Error('Cairvio couldn’t put its stop points there. “Is everything set up right?” under How it goes says why.');
   return agents();
 });
+handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
+handle('hand-over', (id: string) => sessionOf(id).giveOver());
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
 handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));
@@ -609,10 +658,6 @@ handle('want-model', (which: Agent, model: string | null) => {
   const agent = AGENTS.find((a) => a === which) ?? 'claude';
   const value = modelsOf(agent).find((m) => m.value === model)?.value;
   store.want(agent, value);
-  for (const info of store.sessions) if ((info.agent ?? 'claude') === agent) {
-    if (value) info.wants = value; else delete info.wants;
-    void open.get(info.id)?.useModel(value).catch(() => undefined);
-  }
   store.save();
   return agents();
 });
@@ -737,6 +782,8 @@ handle('linked-update', async (project: string, repo: string) => {
 handle('whole', async (project: string, moment?: string, before?: string) => (moment ? wholeOf(known(project), [], { commit: moment, before }) : wholeOf(known(project), (await family(project)).filter((l) => !l.root).map((l) => l.name))));
 handle('moments', (project: string) => momentsOf(known(project)));
 handle('try-rule', (project: string, name: string, kind: Rule['kind']) => tryRule(known(project), name, kind));
+handle('first-look', (project: string) => lookAtFirst(known(project)));
+handle('first-make', (project: string) => makeFirst(mayChange(project)));
 handle('switch-look', (project: string, picks?: Picks) => lookAtSwitch(ownCairvio, known(project), always(), picks));
 handle('switch-on', (project: string, phase: Phase, picks?: Picks) => switchOn(ownCairvio, mayChange(project), always(), (['pilot', 'production'] as const).find((p) => p === phase) ?? 'prototype', picks));
 handle('shipped', (project: string) => shippedLately(known(project)));
@@ -774,8 +821,13 @@ handlePackages(handle, {
   store: () => store, demo, bare: (project) => starts.list().some((s) => s.path === project && (demo || Date.now() - s.at < 3 * 864e5)) && !store.sessions.some((s) => s.project === project && s.stages.includes('commit')), known, start: startAbout,
   here: async (project) => Object.fromEntries((await family(project)).flatMap((l) => (l.latest ? [[l.repo, l.latest]] : []))),
 });
+handleChatCards(handle, {
+  notes, sessionOf, mayChange, list: cardsOf, start: (project, card) => begin({ project, card }),
+  put: async (project, card) => { const n = demo ? practiceCard(card) : await offerCard(project, program, card); advising.clear(); return n; },
+});
 handleWanted(handle, { shelf: wantedShelf, notes, mayChange, sessionOf, start: (project, words, title, send) => start(project, words, null, title, send) });
-handleParts(handle, { home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
+worth = handleWorth(handle, { alone: { get on() { return store.looksAlone; }, set on(on) { store.looksAlone = on; } }, tight: () => room.tight, shelf: worthShelf, home, notes, find: demo ? practiceFinder() : finder(query, cleanEnv()), known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send), tell: (now) => win?.webContents.send('finds', now), ...(demo ? { soon: 1500 } : {}) });
+handleParts(handle, { making: () => worth!.making(), settled: (session, kept) => worth!.settled(session, kept), home, notes, demo, known, mayChange, projects: () => store.projects, sessions: () => store.sessions, start: (project, words, title, send) => start(project, words, null, title, send) });
 handle('docs', (project: string) => listDocs(known(project)));
 const markOf = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 handle('doc', async (project: string, path: string) => {
@@ -1007,15 +1059,24 @@ handle('brief-correct', (id: string, brief: unknown) => sessionOf(id).correct(br
 handle('concepts-draw', (id: string) => {
   const s = sessionOf(id);
   if (!s.plan) throw Error('There is no plan to draw yet.');
+  if (s.info.concepts?.by && !s.info.concepts.picked && tools.toolbox?.waits?.(s.info.concepts.drawing)) throw Error('Pick the drawing below first. Then this can be drawn.');
   s.info.concepts = { plan: s.plan, drawing: studio.make(s.info.project, 'screen', `The screen this plan changes most, as it will look once the plan is built.\n\n${s.info.title}\n\n${s.plan}`, undefined, { session: id, name: s.info.title }) };
   s.show();
 });
-handle('concepts-pick', async (id: string, version: string) => {
+handle('concepts-again', (id: string) => {
+  const s = sessionOf(id), c = s.info.concepts;
+  if (!c?.by || c.picked || s.view().stages.includes('commit')) throw Error('This work doesn’t wait for a drawing anymore.');
+  const d = studio.get(c.drawing);
+  if (d.state === 'drawing' || d.rounds.some((r) => r.versions.length)) throw Error('There is something to pick already, or soon.');
+  studio.others(d.id, c.asked ?? d.name);
+  s.show();
+});
+handle('concepts-pick', async (id: string, version: string, made?: ReelFile[]) => {
   const s = sessionOf(id);
   if (!s.info.concepts) return;
   if (studio.get(s.info.concepts.drawing).state === 'drawing') throw Error('It is still being drawn.');
-  const { drawing } = s.info.concepts;
-  s.drawn(version, (await filesOf(drawing, version))(id));
+  const { drawing } = s.info.concepts, { shape } = studio.get(drawing);
+  s.drawn(version, (await filesOf(drawing, version, Array.isArray(made) ? made : []))(id), shape === 'video' || shape === 'music');
   if (s.info.concepts?.picked === version) likes.picked(studio.get(drawing), version);
 });
 handle('also', (id: string, tree: string) => {
@@ -1049,6 +1110,7 @@ handle('promise-code', async (id: string, where: string) => {
   return codeAt((s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project, String(where), ['--cached', '--others', '--exclude-standard']);
 });
 handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
+handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
 handle('choices', (project: string) => chosenIn(known(project)));
 handle('choices-look', (project: string, about?: string) => {
   if (about === undefined) return start(project, WRITE_DOWN, null, 'Write down the big choices');
@@ -1100,12 +1162,129 @@ handle('learned', async (project: string): Promise<Learned> => {
 handle('look-now', (project: string, id: string) => { for (const part of id === ASIDE ? store.asides(known(project)).map((a) => a.id).filter((a) => a.startsWith(ASIDE)) : [String(id)]) store.lookNow(known(project), part); });
 handle('looks', (project: string) => looksOf(known(project)));
 handle('settings-before', (project: string, phase: Phase) => (demo ? practiceAnswers.before(phase) : before(known(project), program, phase === 'production' ? phase : 'pilot')));
+const rolesFile = join(home, 'config.json');
+const canPick = () => { const { here } = agents(); return pickable(rolesFile, here, modelsOf); };
+handle('settings-pickable', async () => { await learnCodex(); return canPick(); });
+const isLocal = (m: { agent: Agent; id: string }) => (demo ? practiceLocal.of(m.agent) : locals.of(m.agent)).some((l) => l.value === m.id);
+const target = ({ agent, id }: { agent: Agent; id: string }) => ({ agent, id, local: isLocal({ agent, id }) });
+/** What new work uses now. */
+const sessionModel = () => {
+  const { pick, wants, models: all } = agents();
+  const own = all[pick]?.find((m) => m.value === (wants[pick] ?? 'default'));
+  const id = (own?.full ?? (own && own.value !== 'default' ? own.value : canPick().find((m) => m.agent === pick)?.id ?? '')).replace(/\[[^\]]*\]$/, '');
+  return id ? target({ agent: pick, id }) : null;
+};
+const PAID = ['claude', 'codex', 'antigravity'] as const;
+const plansIn = (said: unknown): Plans => Object.fromEntries([...PAID, 'local' as const].flatMap((s) => { const v = (said as Plans | null)?.[s]; return v === 'normal' || v === 'large' ? [[s, v]] : []; }));
+async function presets(project: string, said?: Plans, phase?: Phase): Promise<ReadyLists> {
+  known(project);
+  await learnCodex();
+  const { here } = agents(), can = canPick(), own = can.some(isLocal);
+  const has = [...PAID.filter((s) => here.includes(s)), ...(own ? ['local' as const] : [])];
+  // until the person says it, what is on the computer is the best guess
+  const plans = said ? plansIn(said) : store.plans ?? Object.fromEntries(has.map((s) => [s, 'normal' as const]));
+  const list = presetsFor(plans, can, isLocal);
+  // no advice that leaves out what the person pays for, only because its models aren't known yet
+  const unknown = PAID.filter((s) => plans[s] && here.includes(s) && !can.some((m) => m.agent === s && !isLocal(m)));
+  const [who_, rules, files] = await Promise.all([demo ? practiceAnswers.who : who(project, program), readSettings(project).catch(() => null), git(project, ['ls-files']).then((o) => o.split('\n').length, () => 0)]);
+  const now = listInUse(list, who_);
+  return { plans, asked: Boolean(store.plans), chosen: demo || hasOwnList(rolesFile), here: has, list: [...list, ...(demo ? [] : ownSetups(rolesFile))], unknown, advised: unknown.length ? null : advise(list, plans, phase ?? rules?.rules.phase ?? 'prototype', files), ...(now ? { now } : {}) };
+}
+handle('settings-presets', presets);
+handle('settings-preset', async (project: string, id: string, said?: Plans) => {
+  const { list, plans } = await presets(project, said);
+  const one = list.find((p) => p.id === id);
+  if (!one) throw Error('This list doesn’t fit what you have anymore. Pick another one.');
+  if (demo) practiceAnswers.who = one.steps.map((s) => ({ step: s.step, model: modelName(s.id), id: s.id, agent: s.agent }));
+  // what the person made or changed is their own work, so it stays to go back to
+  else { keepList(rolesFile, new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }));
+    if (one.own) useSetup(rolesFile, one.id); else { giveSteps(rolesFile, Object.fromEntries(one.steps.map((s) => [s.step, target(s)])), null, true); markReady(rolesFile); } }
+  if (said) store.plans = plans;
+  reviewers.forget();
+  return demo ? practiceAnswers.who : who(project, program);
+});
+handle('settings-give', (project: string, step: Job, to: { agent: Agent; id: string } | null) => {
+  known(project);
+  if (!STEPS.some(([s]) => s === step)) throw Error('Cairvio doesn’t know this step.');
+  const picked = to && canPick().find((m) => m.agent === to.agent && m.id === to.id);
+  if (to && !picked) throw Error('Cairvio doesn’t know this model.');
+  if (demo) {
+    const rest = practiceAnswers.who.filter((w) => w.step !== step);
+    return practiceAnswers.who = picked ? [...rest, { step, model: modelName(picked.id), id: picked.id, agent: picked.agent }] : rest;
+  }
+  giveSteps(rolesFile, { [step]: picked ? target(picked) : null }, sessionModel());
+  reviewers.forget();
+  return who(project, program);
+});
 handle('settings-who', (project: string) => (demo ? practiceAnswers.who : who(known(project), program)));
 handle('askings', askings);
 handle('ask', (project: string, id: string) => (demo ? drawn(id, practiceAnswers.raw[id] ?? 'The practice project has no answer to this.') : ask(known(project), program, id)));
 handle('extras', (project: string) => (demo ? practiceAnswers.extras : extras(known(project), program)));
+handle('extra-look', (project: string, id: string, on: boolean) => (demo ? { files: ['cairvio.json', 'package.json'] } : lookAtExtra(ownCairvio, known(project), String(id), on === true)));
+handle('extra-switch', async (project: string, id: string, on: boolean) => {
+  if (demo) return practiceAnswers.extras = practiceAnswers.extras.map((x) => (x.id === id ? { ...x, on: on === true } : x));
+  const x = (await extras(mayChange(project), program)).find((e) => e.id === id);
+  if (!x) throw Error('Cairvio doesn’t know this extra.');
+  await switchExtra(ownCairvio, project, x.id, x.name, on === true);
+  return extras(project, program);
+});
 handle('sessions', () => store.sessions);
-handle('open', async (id: string) => { shownNow = id; const s = sessionOf(id); await s.load(); return s.view(); });
+handle('open', async (id: string) => { shownNow = id; await shutting.get(id); const s = sessionOf(id); unshut(id); delete s.info.unread; await s.load(); return s.view(); });
+handle('left', (id: string) => { if (shownNow === id) shownNow = null; });
+handle('unshut', async (id: string) => { await shutting.get(id); unshut(id); });
+handle('shut', (id: string, sure?: boolean) => {
+  const info = store.sessions.find((s) => s.id === id);
+  if (info && sure !== true && asksFirst(info, Boolean(open.get(id)?.busy || open.get(id)?.unsure))) return false;
+  void shutNow(id, true).catch(() => undefined);
+  return true;
+});
+/** The sessions that are being closed. Opening one waits for that, so two programs never write in one talk. */
+const shutting = new Map<string, Promise<void>>();
+/** The folder each closed one worked in: its talk, that says so, is only read back when it opens. */
+const topics = new Map<string, string>();
+/** Out of the list. Its agent and its app stop; its talk, its folder and its work stay as they are. */
+function shutNow(id: string, pressed = false) {
+  const now = shutting.get(id) ?? shutIt(id, pressed).finally(() => shutting.delete(id));
+  shutting.set(id, now);
+  return now;
+}
+async function shutIt(id: string, pressed: boolean) {
+  const s = open.get(id), info = store.sessions.find((x) => x.id === id);
+  if (!info) return;
+  info.closed = Date.now();
+  // it leaves the list right away; its agent can need a moment
+  sendNews();
+  if (s?.topic) topics.set(id, s.topic);
+  // practice keeps its talks only here
+  if (demo) { if (s?.busy) await s.stop(); s?.close(); if (info.state === 'working') info.state = 'quiet'; }
+  else if (s || info.wakeAt || info.alarm || info.state === 'working') {
+    const gone = sessionOf(id).letGo();
+    // how it stands now is kept, also when Cairvio closes before the agent is gone
+    store.save();
+    await gone;
+    open.delete(id);
+    sessionOf(id);
+  }
+  info.closed = Date.now();
+  delete info.unread;
+  if (info.beside && shop.has(id)) shop.rest(id);
+  dropCopy(id);
+  if (testing?.hidden && testing.id === id) { testing.stop.abort('This session was closed.'); await testing.ended; }
+  seen.letGo(id);
+  notices.get(id)?.close();
+  notices.delete(id);
+  // One that left by itself can still be open in the person's own browser, so that app waits for its hours. After a press its page closes a moment later, but its line to the app can stay for some seconds, and on Windows in the list for two minutes, where it counts as someone using the app
+  if (pressed && !demo) for (const after of [2000, 10_000, 180_000]) setTimeout(() => void served.end(id, (other) => !store.sessions.find((x) => x.id === other)?.closed).catch(() => undefined), after).unref();
+  sendNews();
+}
+function unshut(id: string) {
+  const info = store.sessions.find((s) => s.id === id);
+  if (!info?.closed) return;
+  delete info.closed;
+  sendNews();
+  // an engine it waits for can be ready by now
+  legsSoon();
+}
 handle('begin', (what: Begin, scans: string[]) => begin(what, scans));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url));
 /** The Cairvio from before the last one that was made here. */
@@ -1154,7 +1333,14 @@ const askPlugin = askPlugins(program);
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
 const askQuick = askPlugins(program, 8000);
 tools.toolbox = {
-  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free }; },
+  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free, have: demo ? practiceHave.list : worth!.have(project) }; },
+  terms: async (id, project) => {
+    const [licence, open] = await Promise.all([demo ? '' : worth!.terms(id).then((name) => name ?? (name === null ? null : ''), () => undefined), demo ? false : everyoneReads(project)]);
+    return { ...(licence === undefined ? {} : { licence }), ...(open ? { open: true } : {}) };
+  },
+  lend: (id, session) => (demo ? practiceHave.lend(join(notes, session)) : worth!.lend(id, session)),
+  waits: (drawing) => { try { const d = studio.get(drawing); return d.state === 'drawing' || d.rounds.some((r) => r.versions.length > 0); } catch { return false; } },
+  draw: (project, session, kind, words) => studio.make(known(project), kind, words, undefined, { session, name: words.split(/[\n.:]/)[0]!.trim().slice(0, 70) || 'Drawing' }),
   lay: (project, name) => addFree(askPlugin, mayChange(project), name),
   away: async (project, name) => { const p = (await listPlugins(askPlugin, project)).find((x) => x.name === name); if (p?.state === 'off' && !p.everywhere && !p.elsewhere) await removePlugin(askPlugin, mayChange(project), name); },
   on: async (project, name, print, session) => {
@@ -1174,7 +1360,19 @@ handle('plugin-add', async (project: string) => {
   await addPlugin(askPlugin, mayChange(project), picked.filePaths[0]);
   return listPlugins(askPlugin, project);
 });
-handle('plugins-free', async (project: string) => ({ tools: await listFree(askPlugin, known(project)), game: await isForGame(project).catch(() => false) }));
+/** Only Windows has the installer that gets them. */
+const freeHere = async (project: string) => (await listFree(askPlugin, project)).map((t): FreeTool => (process.platform === 'win32' ? t : { ...t, needs: t.needs.map(({ winget: _, ...n }) => n) }));
+handle('plugin-get', (project: string, tool: string, need: string) => getNeed(String(tool), String(need), {
+  list: () => freeHere(known(project)),
+  parts: () => new Promise<void>((done) => { runNode([godotScript('windows.mjs'), 'parts', 'web'], { cwd: app.getPath('temp'), timeout: 10 * 60_000, maxBuffer: 1 << 20 }, () => done()); }),
+}));
+handle('plugin-engine', async (session: string) => {
+  const s = sessionOf(session), { project } = s.info;
+  if (demo || !godotIn(await folderOfApp(s))) return null;
+  const need = (await freeHere(project)).find((t) => t.name === 'godot')?.needs.find((n) => n.name === 'Godot');
+  return need?.winget && !need.here ? { project, tool: 'godot', need: need.name, web: need.web } : null;
+});
+handle('plugins-free', async (project: string) => ({ tools: await freeHere(known(project)), game: await isForGame(project).catch(() => false) }));
 handle('plugin-free', async (project: string, name: string) => { keepCopy(name); await addFree(askPlugin, mayChange(project), name); return listPlugins(askPlugin, project); });
 handle('plugin-on', async (project: string, name: string, print: string, where: PluginWhere) => { await switchPlugin(askPlugin, mayChange(project), name, String(print), where); return renewed(project, where === 'here'); });
 handle('plugin-off', async (project: string, name: string) => { await stopPlugin(askPlugin, mayChange(project), name); return renewed(project); });
@@ -1208,6 +1406,8 @@ handle('spike-drop', async (id: string) => {
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */
 async function say(id: string, text: string, found: PointedAt[], typed = false) {
+  await shutting.get(id);
+  unshut(id);
   const s = sessionOf(id);
   const files = [...(s.info.beside ? await beside.filesFor(id).catch(() => []) : []), ...atop.filesFor(id)];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
@@ -1239,6 +1439,21 @@ handle('leg', async (id: string, repo: string, words: string) => {
 });
 handle('leg-go', (id: string, session: string) => sessionOf(id).legGo(String(session)));
 handle('second', (id: string) => sessionOf(id).secondLook());
+const picks = (all: unknown) => (Array.isArray(all) ? all.map(Number).filter(Number.isInteger) : []);
+handle('fix-later', (id: string, picked: number[]) => {
+  const s = sessionOf(id), chosen = s.laterAt(picks(picked));
+  if (!s.over) { s.fixLater(picks(picked)); return null; }
+  if (!chosen.length) return null;
+  const to = start(s.info.project, FIX_SMALL, null, `Repair ${chosen.length === 1 ? 'a small thing' : `${chosen.length} small things`}`, (mine) => {
+    const folder = join(notes, mine), file = join(folder, `remarks-${Date.now()}.json`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(file, JSON.stringify(chosen, null, 2));
+    return withRemarks(FIX_SMALL, file);
+  });
+  s.dropLater(picks(picked));
+  return to;
+});
+handle('drop-later', (id: string, picked: number[]) => sessionOf(id).dropLater(picks(picked)));
 handle('fix', (id: string, remarks: number[]) => sessionOf(id).fix(remarks));
 handle('picture', (id: string, picture: string) => sessionOf(id).picture(picture));
 handle('patch', (id: string, tree: string, path: string) => {
@@ -1264,13 +1479,39 @@ const leaveCopies = () => { for (const [id, timer] of copies) if (!timer && id !
 let shownNow: string | null = null;
 const unwatched = new Unwatched();
 const waking = new Map<string, Promise<unknown>>();
+const leaves = new Unwatched(LEAVES);
+/** Finished sessions leave the list by themselves. */
+async function letLeave() {
+  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
+  const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: needed(id) }));
+  // one that can't be read stays, and keeps no other one here
+  for (const id of leaves.look(runs, Date.now())) await leaveNow(id, needed).catch(() => undefined);
+}
+async function leaveNow(id: string, needed: (id: string) => boolean) {
+  const s = sessionOf(id), { info } = s;
+  // its talk says what it did, also from before this was kept
+  await s.load();
+  if (s.unknown && !demo) return;
+  s.placesNow();
+  // the code of a try-out that ended is thrown away
+  const thrown = (branch: string) => isSpike(branch) && Boolean(info.spike?.end);
+  const topics = [...new Set([...s.topics, ...(info.changes ?? []).map((c) => c.topic)])].filter((t) => !thrown(t));
+  const own = await workFolders(info.project, topics), copy = info.beside?.folder;
+  if (!own) return;
+  for (const folder of mustBeClean(info, [...own, ...(copy ? [copy] : [])], topics.length > 0)) {
+    // a folder that is gone was finished
+    if (!existsSync(folder) || thrown((await git(folder, ['branch', '--show-current']).catch(() => '')).trim())) continue;
+    if (!await allCommitted(folder)) return;
+  }
+  if (finished(info) && !info.closed && !needed(id)) await shutNow(id);
+}
+/** The page can also show the app of a talk for the Studio, or for the whole project. */
+const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
 /** What still runs for a session that nothing happens in goes to sleep. Practice has no real agents, and theirs remember nothing. */
 function letRest() {
   const now = Date.now();
   if (!demo) void restServed().catch(() => undefined);
   if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && !s.serving.length && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
-  // the page can also show the app of a talk for the Studio, or for the whole project
-  const onScreen = (id: string) => { const at = live?.at, app = shop.url(id); return Boolean(at && app && new URL(at).port === new URL(app).port); };
   const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
   for (const id of unwatched.look(runs, now)) shop.rest(id);
 }
@@ -1278,7 +1519,7 @@ function letRest() {
 const napping = new Set<string>();
 const shownAt = (port: number) => { const at = live?.at; return Boolean(at && Number(new URL(at).port) === port); };
 const served = new Served({
-  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
+  works: () => store.sessions.flatMap((s) => { const topic = open.get(s.id)?.topic ?? topics.get(s.id) ?? s.changes?.at(-1)?.topic; return s.beside || !topic ? [] : [{ id: s.id, project: s.project, topic }]; }),
   needed: (id, port) => id === wanted || shownAt(port) || Boolean(open.get(id)?.busy),
   connected, listens: portListens, gone: (id) => napping.add(id),
   rest: (project, topic) => { mayChange(project); return askCairvio(project, ['session', '--rest', topic], 60); },
@@ -1344,7 +1585,9 @@ async function untilGone(id: string) {
 }
 
 /** The session's own folder. Finishing takes that one away, and then its work is in the project itself. */
-const folderOfApp = async (s: Session) => [s.info.beside?.folder, s.topic ? await folderOf(s.info.project, s.topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project;
+const folderOfApp = async (s: Session) => { const topic = await topicOf(s); return [s.info.beside?.folder, topic ? await folderOf(s.info.project, topic).catch(() => null) : null].find((f) => f && existsSync(f)) ?? s.info.project; };
+/** Its name in Cairvio, as its folder has it. */
+const topicOf = async (s: Session) => (await topicAt(s.info.project, s.topics).catch(() => undefined)) ?? s.topic;
 /**
  * Opens the session's app when it answers. The agent's own link counts first, then where it was just started, or its folder's port.
  * What answers there can be another project's app: then this one gets a copy of its own. `pressed`: the person asked to start it.
@@ -1352,14 +1595,14 @@ const folderOfApp = async (s: Session) => [s.info.beside?.folder, s.topic ? awai
 async function openApp(id: string, nth: number, page: string | null, started?: string, pressed = false): Promise<Opened> {
   const s = sessionOf(id);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
-  const { project } = s.info, folder = await folderOfApp(s), way = wayOf(folder);
+  const { project } = s.info, folder = await folderOfApp(s), topic = await topicOf(s), way = wayOf(folder);
   if (copies.has(id)) { clearTimeout(copies.get(id) ?? undefined); copies.set(id, null); }
   // a copy that reads its code only once would go on showing the old code
   if (!s.info.beside && way && shop.since(id) && standsStill(folder, way)) {
     const { served } = await seenIn(project, folder, () => isGame(folder)).catch(() => ({ served: 0 }));
     if (served && shop.olderThan(id, served)) await shop.again(id, folder, way);
   }
-  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (s.topic ? await addressOf(project, s.topic) : null)], { inside: demo, handed: [page, s.liveUrl] });
+  const found = await shop.find(id, folder, [page, shop.url(id), s.appUrl, started ?? (topic ? await addressOf(project, topic) : null)], { inside: demo, handed: [page, s.liveUrl] });
   let { url: at, sure } = found, why: string | undefined;
   // an answer can take a while, and the person may have gone to another session by then
   const still = () => Boolean(live) && wanted === id && nth === asks;
@@ -1379,7 +1622,7 @@ async function openApp(id: string, nth: number, page: string | null, started?: s
     return { ok: true };
   }
   if (wanted === id && nth === asks) phone.follow(null);
-  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || (s.topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
+  return { ok: false, ...(napping.has(id) ? { asleep: true } as const : {}), start: napping.has(id) || (topic ? folder !== project || way !== null : (found.other || found.unknown) && way !== null), ...(why === undefined ? {} : { why }) };
 }
 const pageAt = (at: unknown) => (typeof at === 'string' ? localAddress(at) : null);
 /** The page the window asked for last. A turn that ends asks for the same one again. */
@@ -1414,50 +1657,110 @@ handle('app-show', async (project: string, at?: string): Promise<Opened> => {
 });
 handle('app-start', async (id: string, at?: string): Promise<Opened> => {
   const s = sessionOf(id);
-  if (!s.topic && !wayOf(s.info.project)) return { ok: false, start: false };
+  const topic = await topicOf(s);
+  if (!topic && !wayOf(s.info.project)) return { ok: false, start: false };
   mayChange(s.info.project);
   await Promise.all([served.ending(id), napping.has(id) && s.ending]);
   napping.delete(id);
   const nth = ++asks;
   const { project } = s.info, folder = await folderOfApp(s), own = folder !== project;
   const way = own && s.info.beside ? wayOf(folder) : null;
-  const started = way ? await shop.start(id, folder, way) : own && s.topic ? await serve(project, s.topic, program) : null;
+  const started = way ? await shop.start(id, folder, way) : own && topic ? await serve(project, topic, program) : null;
   return !started || 'url' in started ? openApp(id, nth, pageAt(at), started?.url, true) : { ok: false, start: true, why: started.why };
 });
 const stopScripts = handleScripts(handle, { shelf: scriptShelf, known, mayChange, env: cleanEnv, tell: (now) => win?.webContents.send('script', now), sessionOf });
 handle('peek', (link: string) => peekAt(link, async (own) => (await live?.pictureOf(own)) ?? null));
 /** The session whose tests run, and what stops them; null when none do. */
-let testing: { id: string; stop: AbortController } | null = null;
+let testing: { id: string; stop: AbortController; /** Out of the person's sight: it makes room for anything they start. */ hidden: boolean; ended: Promise<void> } | null = null;
+const MAKES_ROOM = 'Something else goes first.', STOPPED = 'You stopped it.';
 const films = (id: string) => new Films(join(notes, id));
 const filmOf = (key: string, n: number) => `film-${createHash('sha256').update(key).digest('hex').slice(0, 12)}-${n}`;
-handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
-  const s = sessionOf(id);
-  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
-  if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
-  const stop = new AbortController();
-  testing = { id, stop };
+type Doer = (test: TryTest, how: Pick<Parameters<typeof tryUnseen>[4], 'shot' | 'at' | 'signal'>) => Promise<TryRun>;
+/** Does these tests one after the other and keeps their films. `ways`: how each is done, how it is done once more when that says nothing, and which of the two counts then. */
+async function tryAll(s: Session, tests: number[], hidden: boolean, ways: (test: TryTest, signal: AbortSignal) => Promise<{ first: Doer; again?: (run: TryRun, go: (how: Doer) => Promise<Took>) => Promise<Took | null>; counts?: (first: Took, again: Took) => Took; /** Whether it is left as it was: not tried. */ skip?: (run: TryRun) => boolean }>) {
+  const { id } = s.info, stop = new AbortController();
+  let end = () => undefined as void;
+  const ended = new Promise<void>((done) => { end = done; });
+  testing = { id, stop, hidden, ended };
   try {
     for (const n of tests) {
       const now = s.test(n);
       if (!now || stop.signal.aborted) break;
-      s.tryingAt({ test: n, step: 0 });
-      // the window is making room for the app
-      for (let i = 0; i < 100 && !stop.signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
-      const at = wanted === id && live?.shown ? live.opened : null;
-      const film = await films(id).start(filmOf(now.key, n));
-      const run = film.seen(at && live && !stop.signal.aborted ? await live.try(now.test, {
-        start: startOf(at, now.test.page), signal: stop.signal,
-        at: (step) => s.tryingAt({ test: n, step }),
-        shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
-      }) : { state: 'stuck', steps: 0, why: stop.signal.aborted ? String(stop.signal.reason) : 'Your app isn’t running.' });
+      const quiet = hidden ? { hidden } : {};
+      s.tryingAt({ test: n, step: 0, ...quiet });
+      const go = async (how: Doer): Promise<Took> => {
+        const film = await films(id).start(filmOf(now.key, n));
+        return { film, run: film.seen(stop.signal.aborted ? { state: 'stuck', steps: 0, why: String(stop.signal.reason) } : await how(now.test, {
+          signal: stop.signal,
+          // the work went on, so what the app shows from here on is no answer about this code
+          at: (step) => { if (s.test(n)?.key === now.key) s.tryingAt({ test: n, step, ...quiet }); else stop.abort('The agent went on working.'); },
+          shot: (step, picture) => film.shot(step, (picture.getSize().width > 1200 ? picture.resize({ width: 1200 }) : picture).toJPEG(84)),
+        })) };
+      };
+      const way = await ways(now.test, stop.signal);
+      const took = await go(way.first), again = await way.again?.(took.run, go) ?? null;
+      const { film, run } = again ? (way.counts ?? better)(took, again) : took;
+      if (again) await (film === again.film ? took : again).film.end(false);
+      // nobody saw it stop, so it says nothing and is done another time
+      if (hidden && stop.signal.aborted) { await film.end(false); break; }
+      // an app that didn't answer says nothing about the test, so out of sight it is done another time
+      if (hidden && run.silent) { await film.end(false); continue; }
+      if (way.skip?.(run)) { await film.end(false); s.leaves(now.key, [n]); continue; }
       // the new film takes the place of the old one only when it has something to say
       const keep = s.keeps(now.key, n, run);
       s.tried(now.key, n, run);
       await film.end(keep);
     }
-  } finally { testing = null; s.tryingAt(null); }
+  } finally { testing = null; s.tryingAt(null); end(); }
+  return String(stop.signal.reason ?? '');
+}
+type Took = { film: Awaited<ReturnType<Films['start']>>; run: TryRun };
+
+handle('app-try', async (id: string, tests: number[]): Promise<string | null> => {
+  const s = sessionOf(id);
+  if (game.playing()) return 'Cairvio is playing your game. Stop that first.';
+  while (testing?.hidden) { testing.stop.abort(MAKES_ROOM); await testing.ended; }
+  if (testing) return testing.id === id ? 'The last one is still stopping. Try it again in a moment.' : `Cairvio is still trying something in “${sessionOf(testing.id).info.title}”.`;
+  await tryAll(s, tests, false, async (_test, signal) => {
+    // the window is making room for the app
+    for (let i = 0; i < 100 && !signal.aborted && !(wanted === id && live?.shown); i++) await new Promise((r) => setTimeout(r, 100));
+    const at = wanted === id && live?.shown ? live.opened : null, app = live;
+    const first: Doer = async (test, how) => (at && app ? app.try(test, { ...how, start: startOf(at, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app isn’t running.' });
+    return { first, again: async (run, go) => {
+      const clean = fromClean(run) && app ? await app.clean(s.info.project, signal, () => go(first)) : null;
+      return clean && { ...clean, run: { ...clean.run, clean: true } };
+    } };
+  });
   return null;
 });
+/** Work that was just handed over is tried out of sight, one session after the other. An app that can't be opened without the person noticing waits for their press. */
+let trials: Promise<unknown> = Promise.resolve();
+function tryQuietly(s: Session) {
+  trials = trials.then(async () => {
+    const tests = () => s.view().trying?.tests.flatMap((t, n) => (t.run || t.waits || !byItself(t) ? [] : [n])) ?? [];
+    // an app that was still starting when the session closed goes again as soon as it is there
+    const running = async () => { const url = await seen.fresh(s.info, s.topic, s.appUrl); if (!s.info.closed) return url; seen.letGo(s.info.id); if (s.info.beside && shop.has(s.info.id)) shop.rest(s.info.id); return null; };
+    const off = () => s.info.closed || s.info.halted || !tests().length;
+    if (off() || !await running()) return;
+    // what the person watches goes first
+    while (testing) await testing.ended;
+    if (off()) return;
+    const key = s.test(tests()[0]!)?.key;
+    const why = await tryAll(s, tests(), true, async (asked, signal) => {
+      // asked for each test, because an app that was started for this stops by itself after a while
+      const stopped = new Promise<null>((r) => { if (signal.aborted) r(null); signal.addEventListener('abort', () => r(null), { once: true }); });
+      const fresh = () => Promise.race([running(), stopped]);
+      const url = await fresh();
+      const how = (clean: boolean): Doer => async (test, h) => (url ? tryUnseen(s.info.project, url, test, clean, { ...h, start: startOf(url, test.page) }) : { state: 'stuck', steps: 0, why: 'Your app didn’t answer.', silent: true });
+      // Clean first, so it goes the same each time and leaves nothing behind in the person's own app. One that asks who you are stops at its first step: a test that only
+      // looks is then done as the person, and any other waits for their press.
+      return { first: how(true), again: async (run, go) => (run.state !== 'good' && onlyLooks(asked) && await fresh() ? go(how(false)) : null), counts: (_clean, own) => own, skip: (run) => saysNothing(asked, run) };
+    });
+    if (why === MAKES_ROOM) tryQuietly(s);
+    // the person wants none of it now, and not again after the next answer either
+    if (why === STOPPED && key) s.leaves(key, tests());
+  }).catch(() => undefined);
+}
 /** The agent finished something while its game was played. */
 let turned: { at: string | undefined } | null = null;
 const game = handleGame(handle, {
@@ -1467,25 +1770,32 @@ const game = handleGame(handle, {
   project: (id) => sessionOf(id).info.project, notes: (id) => join(notes, id), isGame,
   reopen: async (id, page) => { const to = pageAt(turned ? turned.at : page); turned = null; return (await openApp(id, ++asks, to)).ok; },
   tester: demo ? practicePlaytester() : playtester(query, cleanEnv()),
-  busy: () => testing !== null, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
+  busy: () => testing !== null && !testing.hidden, tell: (now) => win?.webContents.send('game', now), forWindow: (p) => forWindow(p)!,
 });
-const godotScript = (name: string) => join(dirname(dirname(program)), 'templates', 'plugins', 'godot', 'skills', 'godot', name);
 const atop = handleAtop(handle, {
   from: join(dirname(dirname(program)), 'templates', 'bars', 'godot'), keeps: join(app.getPath('userData'), 'atop'),
   folder: (id) => folderOfApp(sessionOf(id)), mayChange: (id) => { if (demo) throw Error('Practice opens no real programs.'); mayChange(sessionOf(id).info.project); },
   godot: () => new Promise((done, fail) => { runNode([godotScript('play.mjs'), 'where'], { cwd: app.getPath('temp'), maxBuffer: 1 << 20, timeout: 20_000 }, (e, out) => (e ? fail(Error('Godot isn’t on this computer yet. Get it under Settings, Plugins.')) : done(out.trim()))); }),
   env: cleanEnv, plan: planner(query, app.getPath('temp'), cleanEnv()), notes: (id) => join(notes, id),
   heard: (id, words, reply, note) => { const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' }; void (async () => { const s = sessionOf(id); await s.load(); s.doneElsewhere(words, reply, note ? shown : undefined); })().catch(() => undefined); },
+  pass: async (id, how, words, note) => {
+    await shutting.get(id);
+    const s = sessionOf(id);
+    await s.load();
+    const { files: _files, ...shown } = note ?? { files: [], id: '', label: '' };
+    if (!s.fromBar(how, words, note?.picture ? shown : undefined)) return false;
+    unshut(id);
+    return true;
+  },
+  work: (id) => sessionOf(id).atWork, halt: (id) => { void sessionOf(id).stop(); }, arrived: (id, say, pictures) => sessionOf(id).arrived(say, pictures),
   aside: () => { if (process.platform === 'win32') win?.minimize(); },
-  back: (id, words, note) => {
+  back: (id) => {
     if (win?.isMinimized()) win.restore();
     win?.show(); win?.focus(); win?.webContents.send('show', id);
-    // the page of that talk has to be there before it can take the words in
-    if (words) setTimeout(() => win?.webContents.send('app-said', { session: id, text: words, ...(note ? { pointed: forWindow(note)! } : {}) }), 500);
   },
   tell: (now) => win?.webContents.send('atop', now),
 });
-handle('app-try-stop', () => testing?.stop.abort('You stopped it.'));
+handle('app-try-stop', () => testing?.stop.abort(STOPPED));
 const asPicture = (p: Buffer | null) => (p ? `data:image/jpeg;base64,${p.toString('base64')}` : '');
 async function filmed(id: string, n: number): Promise<string[]> {
   const now = sessionOf(id).filmed(n);
@@ -1513,7 +1823,7 @@ handle('app-close', () => {
   wanted = null;
   leaveCopies();
   game.closed();
-  testing?.stop.abort('Your app was closed halfway.');
+  if (!testing?.hidden) testing?.stop.abort('Your app was closed halfway.');
   live?.close();
   return phone.close();
 });
@@ -1603,7 +1913,7 @@ function createWindow() {
   });
   live = new LiveApp(win, (s) => win?.webContents.send('app', s), join(here, '../preload/beside.cjs'), () => { const to = wanted; return (text, note) => { if (to && to === wanted) win?.webContents.send('app-said', { session: to, text, ...(note ? { pointed: forWindow(note)! } : {}) }); }; });
   win.once('ready-to-show', () => win?.show());
-  win.on('focus', () => win?.flashFrame(false));
+  win.on('focus', () => { win?.flashFrame(false); const at = shownNow && open.get(shownNow); if (at) delete at.info.unread; });
   win.on('closed', () => { win = null; live = null; atop.close(); closeUnseen(); void phone.close(); void scanWay.close(); apk.stopNow(); });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);
@@ -1623,6 +1933,7 @@ function createWindow() {
 
 /** The exe is all a person installs: it asks for Git and Node.js when they are missing, and keeps the stop points on the computer. */
 async function settleIn() {
+  if (process.platform === 'win32') try { nameGodot(); } catch { /* then it is offered again */ }
   if (bin) void keepOnPath(bin, true);
   const kit = dirname(dirname(program)), npm = npmKit();
   void keepVersion(kit, String(statSync(process.execPath).mtimeMs)).then(() => (npm ? keepVersion(npm) : undefined)).catch(() => undefined);
@@ -1689,6 +2000,7 @@ function run(): Promise<void> {
     if (bin) win!.once('show', () => void settleIn().catch(() => undefined));
     setInterval(legsSoon, 60_000).unref();
     setInterval(letRest, 60_000).unref();
+    setInterval(() => void letLeave().catch(() => undefined), 60_000).unref();
     setTimeout(backup.daily, 60_000).unref();
     setInterval(backup.daily, 3600_000).unref();
     void thrownAway.mend();

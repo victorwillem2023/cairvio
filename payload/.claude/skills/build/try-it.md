@@ -4,10 +4,10 @@ Used by `/build` step 5, `/work` step 4, `/ui` stage 2, and every feedback round
 
 ## Independent review
 
-Before every handover, catch up with main (`node workflow/scripts/session.mjs --catch-up <topic>`), run the gate, then run `node workflow/tools/review.mjs --run [builder]` in the session. Pass the writer model/role whenever the reviewer could match a writer (fails closed if independence is unestablished). Stop and name the agent if unavailable; never submit your own verdict.
+Before every handover, catch up with main (`node workflow/scripts/session.mjs --catch-up <topic>`), run the gate, then run `node workflow/tools/review.mjs --run [builder]` in the session. Pass the writer model/role when you know it. No answer from the reviewer: ask the owner at once which of the reviewers it lists does it (`--by <role>`), or to try again; never submit your own verdict.
 - Ready or skipped: continue (repeat if inputs change). Include fixes, observed checks, and uncertainty in plain words.
 - Repair (exit 2): send all evidenced blockers to the builder together, fix within plan with regression coverage, rerun gate and review (2 repair rounds max; never relax checks, expectations, limits, or sign-offs).
-- Owner (exit 3), scope change, disputed evidence, or unavailable review: stop, show the decision summary, hold *Waiting for your check* until resolved, and resume with updated requirements. Advice never blocks.
+- Owner (exit 3), scope change, or disputed evidence: stop, show the decision summary, hold *Waiting for your check* until resolved, and resume with updated requirements. Advice never blocks.
 
 ## 1. Make it ready to try
 

@@ -20,6 +20,7 @@ import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs
 import { GUARD_PATHS, homeGuards, needsWord, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
+import { cdTo } from './shell-words.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -257,7 +258,7 @@ export function runHook(mode, input, strict = false, asked = null) {
     let command = agy ? (args.CommandLine ?? args.command ?? args.Input ?? '') : input.tool_input?.command;
     // where Antigravity runs it counts too, as if the agent had typed the cd itself
     if (agy && command && typeof args.Cwd === 'string' && resolve(cwd, args.Cwd) !== resolve(cwd)) {
-      const cd = `cd "${resolve(cwd, args.Cwd)}" && `;
+      const cd = cdTo(resolve(cwd, args.Cwd));
       if (!command.startsWith(cd)) command = cd + command;
     }
     const wts = (known?.worktrees ?? worktreesOf([cwd])).map(realExisting);

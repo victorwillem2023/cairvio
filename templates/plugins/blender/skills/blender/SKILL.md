@@ -10,7 +10,7 @@ Everything here is free. Never use `generate_3d`, `generate_image`, `generate_vi
 ## The first time
 Call `get_scene_info`. When it can't reach Blender:
 1. Is Blender on this computer? If not, say that it is free, where to get it (https://www.blender.org/download/) and that it is about 400 MB. Installing it is the person's choice.
-2. The add-on needs Blender to have been opened once. After the person's yes, run `uvx --exclude-newer 2026-12-22 mcp-for-blender==2.7.0 install-addon`.
+2. The add-on needs Blender to have been opened once. After the person's yes, run `uvx --exclude-newer 2026-12-22 mcp-for-blender==2.7.0 install-addon`, on Windows with `PYTHONUTF8=1` set, or it stops at a special letter.
 3. Ask them to open Blender and switch on "MCP for Blender" under Edit, Preferences, Add-ons. The server then starts together with Blender.
 
 While Blender is open, other programs on this computer can reach that add-on too. Each time Blender opens, the add-on asks GitHub whether there is a newer one, and installs it only when the person presses that. Tell the person both once. Never call `get_addon_status` with `update=True`: that fetches a version the person said no yes to.

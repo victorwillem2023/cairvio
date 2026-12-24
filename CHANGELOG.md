@@ -2,6 +2,18 @@
 
 What changed in each version of the kit, newest first. Build on the latest tag (the README says which).
 
+- **6.7.0**: **Every step from the plan to your yes in one line, a page for each project, sessions you can close, and one list for who does what.**
+  1. *A session (`app/`)*: one line shows every step, where it stands still and the button that solves it. What shows each promise, the checks and the review stand beside the talk. Finished work is tried out of sight in a clean app that can't change your data.
+  2. *Fewer rounds*: each promise says when it must still hold, the other agent looks for mistakes before the hand-over, and they are repaired first. After Stop nothing starts until you say something.
+  3. *Closing sessions*: a cross in the side list and "Close" in the session. A finished one leaves by itself after ten minutes, never with work that isn't committed. "Closed" and Search bring it back.
+  4. *Your project*: it opens on a page of its own with how it looks now, what to go on with and what was made last. Switching projects no longer ends in Settings, and "Open the app" shows the work of this session.
+  5. *Who does what*: one list in Settings for plan, design, build, review and small jobs, with ready lists for your subscriptions. The message box shows the model.
+  6. *Cards in the chat*: an agent asks its questions on one card with buttons, and "Add to the board" keeps an idea for later.
+  7. *Found in your projects*: Cairvio finds parts worth using again, and only Save makes a copy.
+  8. *A project without a first commit*: it says so, and one press makes it. Keys and passwords stay out.
+  9. *Games*: Cairvio installs Godot on Windows and shows what Godot is doing. A plugin that asks for your yes, like Godot before it starts a game, now reaches you. The AI player waits for a slow start and keeps its keys held.
+  10. *Looks*: everything that loads or works moves in the colours of the logo.
+  After updating: run `cairvio setup --version 6.7.0 --from <tarball>`, `cairvio update --to 6.7.0`, and `cairvio sync` in projects you want to upgrade.
 - **6.6.0**: **Point and draw on your live app, the big choices first, and an agent that asks for the plugin it misses.**
   1. *Your app beside the chat (`app/`)*: drag the line between the two. "Point" stands in the message box too, and "Draw" draws on the live app itself; the Studio is a button beside it. Menus no longer open under the app.
   2. *Choices that are hard to undo*: before a project is made, Cairvio asks the one to three that matter, and keeps them with their why under Architecture. `cairvio arch --choices` lists them.

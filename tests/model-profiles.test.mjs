@@ -178,7 +178,7 @@ test('normalizes retry and local policies with safe defaults', () => {
   assert.equal(localCodingPolicy(noRetry), null);
 });
 
-test('independence uses canonical model identity across aliases/providers/effort and excludes fallback/test-only writers', () => {
+test('a reviewer that also wrote is told by its canonical model, across aliases, providers, effort and fallback writers', () => {
   const c = exampleConfig();
   c.models.writer = { model: 'same-model', opencode: 'local/coder-a', effort: 'high', local: true };
   c.models.alias = { model: 'same-model', opencode: 'other/coder-b', effort: 'low' };
@@ -190,15 +190,22 @@ test('independence uses canonical model identity across aliases/providers/effort
   c.localCoding = { maxEffort: 'high', maxOutputTokens: 4096 };
   c.models.alias.available = false;
   validate(c);
-  // reviewer cannot be an alias of the writer
+  const same = (req) => resolveRoute(c, { task: 'review', stage: 'independentReview', ...req }).sameAsBuilder;
+  assert.equal(same({ builder: 'writer' }), undefined);
+  // the owner's choice counts, and says so when it is an alias of the writer
   c.models.reviewer = { model: 'same-model', opencode: 'vendor/alias-of-writer', effort: 'medium' };
-  assert.throws(() => resolveRoute(c, { task: 'review', stage: 'independentReview', builder: 'writer' }), /must differ/);
+  assert.equal(same({ builder: 'writer' }), true);
   // same model via a different provider alias is still the writer
   c.models.reviewer = { model: 'same-model', opencode: 'another/provider', effort: 'high' };
-  assert.throws(() => resolveRoute(c, { task: 'review', stage: 'independentReview', builder: 'writer' }), /must differ/);
-  // a test-only/fallback writer model is excluded too
+  assert.equal(same({ builder: 'writer' }), true);
+  // a test-only/fallback writer counts too
   c.models.reviewer = { model: 'review-model', opencode: 'vendor/review', effort: 'medium' };
-  assert.throws(() => resolveRoute(c, { task: 'review', stage: 'independentReview', writers: [{ role: 'writer', model: 'same-model', opencode: 'local/coder-a' }, { role: 'repairer', model: 'review-model', opencode: 'vendor/review' }] }), /must differ/);
+  assert.equal(same({ writers: [{ role: 'writer', model: 'same-model', opencode: 'local/coder-a' }, { role: 'repairer', model: 'review-model', opencode: 'vendor/review' }] }), true);
+  // someone else named beside it goes first, and a reviewer that can't be used never does
+  c.models.reviewer.fallbacks = ['writer'];
+  assert.equal(resolveRoute(c, { task: 'review', stage: 'independentReview', builder: 'review-model' }).role, 'writer');
+  c.models.reviewer = { ...c.models.reviewer, fallbacks: undefined, available: false };
+  assert.throws(() => same({ builder: 'review-model' }), /No available alternative/);
   const other = exampleConfig();
   assert.throws(() => resolveRoute(other, { task: 'review', stage: 'independentReview', builder: undefined }), /requires builder/);
   const fallback = exampleConfig();
@@ -207,7 +214,7 @@ test('independence uses canonical model identity across aliases/providers/effort
   assert.throws(() => resolveRoute(fallback, { task: 'build', profile: 'budget' }), /No available model/, 'never silently fall back from local to remote');
   const sameReviewer = exampleConfig();
   sameReviewer.models.flash.model = 'coder-model';
-  assert.throws(() => resolveRoute(sameReviewer, { task: 'review', stage: 'independentReview', builder: 'coder', profile: 'budget' }), /must differ/, 'fixed reviewer matching the actual writer fails');
+  assert.equal(resolveRoute(sameReviewer, { task: 'review', stage: 'independentReview', builder: 'coder', profile: 'budget' }).sameAsBuilder, true);
 });
 
 test('profile switching retains counters and writers and only tightens limits and deadline', () => {

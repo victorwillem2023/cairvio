@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -33,6 +34,22 @@ export async function folderOf(project: string, topic: string): Promise<string |
   return null;
 }
 
+/** The folders these sessions still have; null when git can't say, or when one stands on no branch, such as halfway a rebase. One that is not in the list was finished. */
+export async function workFolders(project: string, topics: string[]): Promise<string[] | null> {
+  if (!topics.length) return [];
+  const list = await git(project, ['worktree', 'list', '--porcelain']).catch(() => null);
+  if (list === null) return null;
+  const found: string[] = [];
+  for (const [i, block] of list.split(/\r?\n\r?\n/).entries()) {
+    const folder = /^worktree (.+)$/m.exec(block)?.[1]?.trim(), branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]?.trim();
+    // the first one is the project itself; the others are called after their session, whatever branch they stand on now
+    if (!folder || !topics.some((t) => t === branch || (i > 0 && (branch ? basename(folder) === `${basename(project)}-${t}` : folder.endsWith(`-${t}`)))) || !existsSync(folder)) continue;
+    if (!branch) return null;
+    found.push(folder);
+  }
+  return found;
+}
+
 /** Every folder of a project, by its branch. */
 export async function foldersOf(project: string): Promise<Map<string, string>> {
   return new Map((await git(project, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).flatMap((b) => {
@@ -41,8 +58,16 @@ export async function foldersOf(project: string): Promise<Map<string, string>> {
   }));
 }
 
+/** The branch a session works on: the last of its names that has a folder of its own. */
+export async function topicAt(project: string, names: string[]): Promise<string | undefined> {
+  if (!names.length) return undefined;
+  const same = (p: string) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
+  const folders = await foldersOf(project);
+  return names.findLast((n) => { const at = folders.get(n); return at !== undefined && same(at) !== same(project); });
+}
+
 /** What the person told Git to ignore in every project. */
-async function ownRules(folder: string): Promise<string> {
+export async function ownRules(folder: string): Promise<string> {
   const set = (await git(folder, ['config', '--type=path', '--get', 'core.excludesFile']).catch(() => '')).trim();
   const file = set ? resolve(folder, set) : join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore');
   return readFile(file, 'utf8').catch(() => '');
@@ -127,9 +152,20 @@ export async function readPatch(project: string, c: Changes, path: string): Prom
   return from < 0 ? '' : out.slice(from + 1, from + 200_000);
 }
 
+const WRITTEN = ['--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)];
+/** What came after an earlier look at the same work, and the files it is in. `base`: what that work stood on then. When main came in since, only the files of this work count. */
+export async function readSince(project: string, from: string, c: Changes, base = c.base): Promise<{ patch: string; files: string[] }> {
+  const own = base === c.base ? [] : c.areas.flatMap((a) => a.files.map((f) => `:(top,literal)${f.path}`));
+  if (base !== c.base && !own.length) return { patch: '', files: [] };
+  const where = base === c.base ? WRITTEN : ['--', ...own, ...WRITTEN.slice(2)];
+  const diff = (...how: string[]) => git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', ...how, from, c.tree, ...where]);
+  const [patch, names] = await Promise.all([diff(), diff('--name-only', '-z')]);
+  return { patch, files: names.split('\0').filter(Boolean) };
+}
+
 /** The whole change in one text, for the agent that reads it back. Lists a program writes itself say nothing about it. */
 export const readWhole = (project: string, c: Changes) =>
-  git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, '--', '.', ...['*-lock.*', '*.lock', '*.lockb', '*.svg', '*.min.js'].map((f) => `:(exclude,glob)**/${f}`)]);
+  git(project, ['diff', '--no-ext-diff', '--no-color', '--no-renames', c.base, c.tree, ...WRITTEN]);
 
 /** App parts first, then tests and docs, then settings. */
 const rank = (area: string) => (area.startsWith('src') ? 0 : /^tests?\b/.test(area) ? 1 : /^docs?\b/.test(area) ? 2 : area ? 3 : 4);

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { stepTo } from '../src/renderer/keys';
-import { ask, extraAsk, SKILLS } from '../src/shared/skills';
+import { ask, SKILLS } from '../src/shared/skills';
 
 it('goes through a menu with the keys, round at both ends, and to the next one with a letter', () => {
   const list = ['Practice', 'Loop engine', 'Place engine', 'Open another project'];
@@ -19,9 +19,4 @@ it('sends a skill with its words, and calls the session what it is about', () =>
   expect(() => ask('nothing')).toThrow();
   // what stands on a card gets its number, and what stands beside the box gets the words in it
   expect(SKILLS.filter((s) => (s.card || s.box) && !s.needs)).toEqual([]);
-});
-
-it('leaves switching an extra to the agent, with the person’s yes', () => {
-  expect(extraAsk('deploy', 'Going online', true)).toMatchObject({ title: 'Switch “Going online” on', text: expect.stringMatching(/`cairvio module add deploy`.*wait for my yes/) });
-  expect(extraAsk('deploy', 'Going online', false).text).toContain('`cairvio module remove deploy`');
 });

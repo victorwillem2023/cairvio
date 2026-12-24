@@ -3,7 +3,9 @@ import { flushSync } from 'react-dom';
 import type { Advice, Agent, Agents, Card, CardList, Linked, NewCard, PartCards, Pointed, Project, SessionInfo, Start } from '../shared/types';
 import { NAMES } from '../shared/agents';
 import { ask, SKILLS } from '../shared/skills';
-import { keyOf, layBoard, only, together, type Spot } from './board';
+import { firstCards, groupOf, keyOf, layBoard, only, planned as isPlanned, together, type Spot } from './board';
+import { Refused } from './FirstCommit';
+import { useWhileHere } from './here';
 import { Composer } from './Composer';
 import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
@@ -19,13 +21,13 @@ import { TryCard } from './Spike';
 const { cairvio } = window;
 
 /** `parts`: each part of a group with its cards, when the project has parts. */
-interface Known { /** The project they were read for. */ of?: string; list: CardList | null; advice: Advice | null; parts?: PartCards[] }
-const sum = (parts: PartCards[]): CardList => (parts.every((p) => !p.list.ok) && parts[0] ? parts[0].list : { ok: true, cards: together(parts), ...(parts.every((p) => p.list.ok && p.list.here) ? { here: true as const } : {}) });
+export interface Known { /** The project they were read for. */ of?: string; list: CardList | null; advice: Advice | null; parts?: PartCards[] }
+export const sum = (parts: PartCards[]): CardList => (parts.every((p) => !p.list.ok) && parts[0] ? parts[0].list : { ok: true, cards: together(parts), ...(parts.every((p) => p.list.ok && p.list.here) ? { here: true as const } : {}) });
 
 /** The board as it was last time, so it stands there at once while the cards are read again.
  *  Raise the number when Card or Advice changes shape, so an older copy is never read. */
 const memory = (project: string) => `board 2:${project}`;
-function remembered(project: string): Known {
+export function remembered(project: string): Known {
   try { return JSON.parse(localStorage.getItem(memory(project)) ?? '') as Known; } catch { return { list: null, advice: null }; }
 }
 
@@ -100,17 +102,15 @@ function AddCard({ parts, first, onAdd, onClose }: { parts: Item[]; first: strin
 
 /** The cards a project started with, until they are built. */
 function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: SessionInfo[]; onOpen: (id: string) => void }) {
-  const cards = (start.cards ?? []).map((c, i) => { const session = sessions.find((s) => s.id === c.session); return { ...c, i, session, done: !!session?.stages.includes('commit') }; });
-  const next = cards.find((c) => !c.session);
-  const busy = cards.some((c) => c.session && !c.done);
+  const { cards, next } = firstCards(start, sessions);
   const lane = (title: string, tone: string, list: typeof cards, empty: string) => (
     <section className="lane">
       <h2><i className={tone} />{title}<span>{list.length || ''}</span></h2>
       {!list.length && <p className="dim">{empty}</p>}
       <ul>{list.map((c) => (
-        <li key={c.i}><button className={`card ${c === next && !busy ? 'start' : ''}`} onClick={async () => onOpen(await cairvio.starting.build(start.id, c.i))}>
-          {c === next && !busy && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span>
-          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || (c === next && !busy) ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session ? 'Open' : 'Start'}</span></span>
+        <li key={c.i}><button className={`card ${c === next ? 'start' : ''}`} onClick={async () => onOpen(await cairvio.starting.build(start.id, c.i))}>
+          {c === next && <span className="why">Start here</span>}<strong>{c.title}</strong><span className="soft">{c.what}</span>
+          <span className="meta"><span className="tag">{c.size}</span><span className={c.session || c === next ? 'go' : 'go dim'}>{c.session && c.session.state !== 'quiet' && <Mark state={c.session.state} />}{c.session ? 'Open' : 'Start'}</span></span>
         </button></li>
       ))}</ul>
     </section>
@@ -128,12 +128,9 @@ function FirstCards({ start, sessions, onOpen }: { start: Start; sessions: Sessi
 }
 
 /** `linked`: the project and its parts, null as long as they are looked up. `whole`: the cards of all of them, not only of this one. */
-export function Cards({ project, linked, whole, start, sessions, onOpen, onPage, onIdeas, onDrawing, onSwitched }: { onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
-  const mine = linked?.find((l) => l.path === project.path);
-  // a part its app doesn't plan for has an order of its own
-  const group = (linked?.filter((l) => l.path).length ?? 0) > 1 && (whole || Boolean(mine?.root || mine?.key));
-  /** The project whose Cairvio says what comes first: it plans for its parts too. */
-  const top = (group && linked!.find((l) => l.root)?.path) || project.path;
+export function Cards({ project, linked, whole, start, sessions, onOpen: opened, onPage, onIdeas, onDrawing, onSwitched, onAgents }: { /** To the agents in Settings. */ onAgents: () => void; onIdeas: () => void; onDrawing: (id: string) => void; project: Project; linked: Linked[] | null; whole: boolean; start?: Start | undefined; sessions: SessionInfo[]; onOpen: (id: string) => void; onPage: (path: string) => void; onSwitched: () => void }) {
+  const { group, top } = groupOf(project.path, linked, whole);
+  const onOpen = useWhileHere(opened);
   const [{ of, list, advice, parts }, setKnown] = useState(() => remembered(top));
   const [asking, setAsking] = useState(project.cairvio);
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -178,9 +175,10 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
   const skill = async (name: string, words?: string, title?: string, card?: Card) => { setWhyNot(''); try { onOpen(await cairvio.begin({ project: card ? await homeOf(card) : project.path, ...ask(name, words, title) })); } catch (e) { setWhyNot(said(e)); } };
   const on: Press = { of: group && whole, press, ...(project.cairvio ? { onSkill: (name, card) => (name === 'spike' ? void homeOf(card).then(() => setFirst(card), (e) => setWhyNot(said(e))) : void skill(name, String(card.number), card.title, card)) } : {}) };
   const later = seen(board.later);
-  const planned = !!start?.cards && (!list?.ok || (!!list.here && start.cards.some((c) => !sessions.find((s) => s.id === c.session)?.stages.includes('commit'))));
+  const planned = isPlanned(start, list, sessions);
   const { goal, places } = advice ?? {};
 
+  const openApp = async () => { setWhyNot(''); setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(said(e)); } finally { setOpening(false); } };
   /** The cards of one part are different now, and with that maybe what comes first. */
   const take = (l: CardList, to: string) => {
     slide(() => setKnown((k) => { const now = group ? k.parts?.map((p) => (p.part.path === to ? { ...p, list: l } : p)) : undefined; return { ...k, list: now ? sum(now) : l, parts: now }; }));
@@ -191,7 +189,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
     <main className="main">
       <header className="top">
         <h1>What’s next</h1>
-        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={async () => { setOpening(true); try { onOpen(await cairvio.live.begin(project.path)); } catch (e) { setWhyNot(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '') : String(e)); } finally { setOpening(false); } }}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
+        {can && <button className="button quiet" disabled={opening} title="Open your app and change it while you look at it" onClick={() => void openApp()}>{opening ? <span className="spin" /> : <Icon name="app" size={14} />}Open your app</button>}
         <button className="button quiet" onClick={onIdeas}><Icon name="start" size={14} />Ideas</button>
         {project.cairvio && board.later.length > MANY && <button className="button quiet" onClick={() => void skill('tidy')}>Tidy the board</button>}
         {takes.length > 0 && <button className="button quiet" onClick={() => setAdding(true)}>New card</button>}
@@ -201,7 +199,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
       </header>
       <div className="scroll">
         <div className="column wide">
-          {whyNot && <p className="notice" role="alert">{whyNot}</p>}
+          {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
           {!words && <ReviewAdvice project={project} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)} />}
@@ -248,7 +246,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen, onPage,
       }} />}
       {first && <TryCard project={first.part?.path ?? project.path} card={first} onOpen={onOpen} onClose={() => setFirst(null)} />}
       <footer className="dock"><div className="column">
-        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} />}
+        {start && !start.done && !start.taste ? <Along s={start} /> : <Say project={project} onOpen={onOpen} onAgents={onAgents} />}
       </div></footer>
     </main>
   );

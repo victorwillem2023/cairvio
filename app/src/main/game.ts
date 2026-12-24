@@ -10,6 +10,7 @@ import { theirs } from '../engine/trying';
 import { clock, KINDS, type Feel, type Found, type GameNow, type Whose } from '../shared/game';
 import type { Inside } from '../shared/types';
 import type { LiveApp, PointedAt } from './live';
+import { LOADING } from './shoot';
 
 type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
 interface With {
@@ -38,7 +39,13 @@ const NOTHING_WRONG = /^Blocking on the main thread is very dangerous/;
 /** An export is stopped after five minutes, and then its page says so. */
 const MOST_MADE = 330_000;
 const MAKING = 'Your game is still being made';
-const FROZEN = 'Your game doesn’t answer. Maybe it froze while it started.';
+const STARTING = 'Your game is still starting';
+/** How long a game may be busy with its own start. A large 3D game answers nothing while it builds its world. The person can always press Stop. */
+const PATIENCE = 180_000;
+const FELL = 'Your game stopped by itself while it started. Maybe it needs more memory than there is.';
+const FROZEN = 'Your game didn’t answer for three minutes. Maybe it froze while it started.';
+/** Runs in the page: true when there is no game in it yet, only nothing or what tools/preview.mjs shows while the game is made. */
+const UNMADE = `!document.body?.childElementCount || Boolean(document.getElementById('cairvio-making'))`;
 /** How often the game is asked what it knows of itself. */
 const ASK = 500;
 /** Without a key or a click for this long nobody plays, and then nothing is kept. */
@@ -58,24 +65,24 @@ const within = <T>(what: Promise<T>, ms: number): Promise<T | null> => new Promi
 
 /**
  * Waits until the page is in. A game made in an engine can answer at once and send its page minutes later, when it is exported, and that is
- * not a game that hangs. `there`: whether its first words came; `making`: called once when it takes long. Says why when it doesn't come.
+ * not a game that hangs. `there`: whether its first words came; `making`: hears it when it takes long. Says why when it doesn't come.
  */
-async function arrives(page: WebContents, signal: AbortSignal, there: () => boolean, making: () => void): Promise<string | null> {
+async function arrives(page: WebContents, signal: AbortSignal, there: () => boolean, making: (what: string) => void): Promise<string | null> {
   const from = Date.now(), gone = () => Date.now() - from;
   /** When the page answered last, and since when there is something in it. */
-  let heard = from, filled = 0, told = false;
+  let heard = from, filled = 0;
   while (!signal.aborted && !page.isDestroyed() && page.isLoadingMainFrame()) {
     await wait(50);
-    if (!there()) { if (gone() > 25_000) return 'Your game took too long to open.'; continue; }
+    if (!there()) { if (gone() > PATIENCE) return 'Your game took too long to open.'; continue; }
     if (gone() < 3000) continue;
     // a page that waits for the rest of itself still answers. The page itself would only answer once it is in, so its frame is asked
-    const empty = await within(page.mainFrame.executeJavaScript('!document.body?.childElementCount') as Promise<boolean>, 3000);
-    if (empty === null) { if (Date.now() - heard > 25_000) return FROZEN; continue; }
+    const empty = await within(page.mainFrame.executeJavaScript(UNMADE) as Promise<boolean>, 3000);
+    if (empty === null) { making(STARTING); if (Date.now() - heard > PATIENCE) return FROZEN; continue; }
     heard = Date.now();
     if (empty) {
-      if (!told) { told = true; making(); }
+      making(MAKING);
       if (gone() > MOST_MADE) return 'Your game is still being made. Let it play once you see it.';
-    } else if ((filled ||= heard) < heard - 25_000) return 'Something in your game never finishes loading.';
+    } else if ((filled ||= heard) < heard - PATIENCE) return 'Something in your game never finishes loading.';
     await wait(200);
   }
   return null;
@@ -254,7 +261,7 @@ export function handleGame(handle: Handle, w: With) {
       const halted = new Promise<void>((r) => { stop.signal.addEventListener('abort', () => r(), { once: true }); });
       let there = false;
       page.once('did-navigate', () => { there = true; });
-      const making = () => { if (mine.now.busy) { mine.now.doing = MAKING; news(); } };
+      const making = (what: string) => { if (mine.now.busy && mine.now.doing !== what) { mine.now.doing = what; news(); } };
       // it starts loading a moment after it is asked to
       const comes = wait(100).then(() => arrives(page!, stop.signal, () => there, making));
       const no = await Promise.race([opening.then(() => null), comes, halted.then(() => null)]);
@@ -264,7 +271,7 @@ export function handleGame(handle: Handle, w: With) {
       const orHalted = async <T>(what: Promise<T>): Promise<T> => { const done = await Promise.race([what, halted]); if (stop.signal.aborted) { what.catch(() => undefined); throw Error(String(stop.signal.reason)); } return done as T; };
       // a game can freeze right after it loaded
       let quiet = 0;
-      const late = setInterval(() => { if (page!.isDestroyed() || page!.isLoadingMainFrame()) return; quiet += 500; if (quiet >= 25_000) stop.abort(FROZEN); }, 500);
+      const late = setInterval(() => { if (page!.isDestroyed() || page!.isLoadingMainFrame()) return; quiet += 500; if (quiet >= PATIENCE + 30_000) stop.abort(FROZEN); }, 500);
       const hands = await orHalted(handsOf(page, tape, stop.signal, inside, url, making)).finally(() => clearInterval(late));
       const end = await orHalted(w.tester({
         folder: await w.folder(session).catch(() => null) ?? w.project(session), stop, hands,
@@ -319,7 +326,7 @@ export function handleGame(handle: Handle, w: With) {
 }
 
 /** Keys and a mouse for a page whose time is ours. They reach the page also while the window itself isn't in front. */
-export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>, first: string, making: () => void = () => undefined): Promise<Hands> {
+export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal, inside: (page: WebContents) => Promise<Inside | null>, first: string, making: (what: string) => void = () => undefined): Promise<Hands> {
   const { debugger: way } = page;
   way.attach('1.3');
   await way.sendCommand('Page.enable');
@@ -365,6 +372,22 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
     for (let i = 0; i < 5; i++) { stopped(); await loaded(); if (typeof await ask('now()') === 'number') return (frozen = false); }
     return (frozen = true);
   };
+  /**
+   * Waits until the game itself runs, because its page is in long before that: an engine still fetches its parts, and a large game then builds
+   * its world and answers nothing meanwhile. Only here is it that patient. Later on a game that says nothing for so long is frozen.
+   */
+  const started = async (from: number) => {
+    for (;;) {
+      stopped();
+      if (page.isCrashed()) throw Error(FELL);
+      await loaded();
+      const loads = await within(page.executeJavaScript(LOADING) as Promise<boolean>, 3000);
+      if (loads === false) { heardAt = Date.now(); return; }
+      if (Date.now() - from > 3000) making(STARTING);
+      if (Date.now() - from > PATIENCE) { if (loads) return; frozen = true; throw Error(FROZEN); }
+      await wait(200);
+    }
+  };
   const time = async () => { const t = await ask<number>('now()'); if (t !== null && t !== undefined) lastAt = Math.max(lastAt, before + t); return lastAt; };
   /** The page as it is now, on the recording and for the tester. */
   const shoot = async (): Promise<{ at: number; jpeg: Buffer } | null> => {
@@ -385,8 +408,13 @@ export async function handsOf(page: WebContents, tape: Tape, signal: AbortSignal
     for (let i = 0; i < 60 && loads === nth && !signal.aborted; i++) { if (i === 10) page.reload(); await wait(50); }
     await loaded();
     if (loads === nth) throw Error('The game would not start over.');
+    // both waits together: a game that answers but keeps showing its bar is played as it is after that
+    const from = Date.now();
+    await started(from);
     // what a game shows first can wait for its own pictures and a countdown
     await wait(900);
+    // the first picture of a large game can take it long too
+    await started(from);
     if (await stuck()) throw Error(FROZEN);
     await hold();
   };

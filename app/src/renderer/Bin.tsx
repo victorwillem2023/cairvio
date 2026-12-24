@@ -8,7 +8,7 @@ import './bin.css';
 const { cairvio } = window;
 const DAY = 86_400_000;
 
-function Box({ label, className, onClose, children }: { label: string; className: string; onClose: () => void; children: ReactNode }) {
+export function Box({ label, className, onClose, children }: { label: string; className: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   // the person's own app lies above the page, and would hide this
   useEffect(() => { box.current?.showModal(); void cairvio.app.cover(true); return () => { void cairvio.app.cover(false); }; }, []);

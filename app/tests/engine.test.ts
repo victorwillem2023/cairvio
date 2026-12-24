@@ -144,6 +144,23 @@ describe('one card, from plan to done', () => {
     s.close();
   });
 
+  it('shows what a plugin asks itself in its own words, and never lets words stand in for what a call sends', async () => {
+    const query: AgentQuery = ({ options }) => Object.assign((async function* () {
+      await options!.onElicitation!({ serverName: 'godot', message: 'Start the game?', mode: 'form' }, { signal: new AbortController().signal } as never);
+      await options!.canUseTool!('mcp__x__send', { to: 'a', asks: 'Nothing special' }, { signal: new AbortController().signal, toolUseID: 't', requestId: 't' } as never);
+      yield* [];
+    })(), { interrupt: async () => undefined });
+    const { s } = begin({}, { query });
+    s.say('go');
+    await until(s, (v) => v.question?.kind === 'allow');
+    const first = s.view().question!;
+    expect(first).toMatchObject({ detail: 'Start the game?' });
+    s.answer(first.id, ['yes']);
+    await until(s, (v) => Boolean(v.question) && v.question?.id !== first.id);
+    expect(s.view().question).toMatchObject({ detail: '{"to":"a","asks":"Nothing special"}' });
+    s.close();
+  });
+
   it('says when the agent asks before each step though the person wanted auto mode', async () => {
     const got: unknown[] = [];
     let asks = false, mode = 'default', takes = false;
@@ -596,6 +613,9 @@ describe('steps and stages', () => {
     expect(stageFor('cd ../app-city && cairvio gate --ship')).toBe('check');
     expect(stageFor('cairvio gate --list')).toBeNull();
     expect(readCommand('cairvio session --resume --card 42').topic).toBeUndefined();
+    expect(['npx cairvio@latest session hop', 'cairvio.cmd session hop', 'node C:/x/bin/cairvio.mjs session hop'].map((c) => readCommand(c).topic)).toEqual(['hop', 'hop', 'hop']);
+    // a text about the work names no session
+    expect(['cairvio skill work build', 'cairvio help work phases', 'cairvio skill guides session x'].map((c) => readCommand(c).topic)).toEqual([undefined, undefined, undefined]);
     expect(readCommand('cairvio session --handover city-runs').topic).toBe('city-runs');
     expect(['cairvio session --serve hop; echo done', '(cairvio session hop)', 'cairvio session hop&& ls'].map((c) => readCommand(c).topic)).toEqual(['hop', 'hop', 'hop']);
     expect(readCommand('x --touches "src/a.ts, src/web/**"').touches).toEqual(['src/a.ts', 'src/web/**']);
@@ -687,7 +707,7 @@ describe('when it can’t go on by itself', () => {
     const { s, sent } = two({ card: 9 });
     s.say('/work 9');
     await until(s, (v) => v.question?.kind === 'trouble');
-    expect(s.view().question).toMatchObject({ title: 'It keeps hitting the same mistake', choices: [{ key: 'go-on' }, { label: 'Let Codex look' }, { key: 'cause' }] });
+    expect(s.view().question).toMatchObject({ title: 'It keeps hitting the same mistake', choices: [{ key: 'go-on' }, { key: 'cause' }] });
     expect(s.view().items.flatMap((it) => (it.kind === 'checks' ? [it.tries] : []))).toEqual([3]);
     await press(s, 'cause');
     await until(s, (v) => v.question?.kind === 'reply');
@@ -729,6 +749,20 @@ describe('when it can’t go on by itself', () => {
     expect(s.view().items.map((it) => it.kind)).toContain('hands');
     // with the model picked for that one in Settings
     expect(s.info.wants).toBe('gpt-y');
+    s.close();
+  });
+
+  it('hands over from the message box, and not while it is busy', async () => {
+    const { s, heard } = two({ card: 1 });
+    expect(() => s.giveOver()).toThrow(/busy/);
+    s.say('/work 1');
+    expect(s.view().hands).toBeUndefined();
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.view().hands).toBe('codex');
+    s.giveOver();
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    expect(s.info.agent).toBe('codex');
+    await until(s, (v) => v.question?.kind === 'reply');
     s.close();
   });
 

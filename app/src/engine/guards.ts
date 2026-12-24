@@ -34,6 +34,11 @@ const DANGER = [
   /\b(?:delete\s+from|drop\s+(?:table|database)|truncate\s+table|insert\s+into|update\s+\w+\s+set)\b/i,
 ];
 
+/** The browser's own database, in a file that brings in no other code and knows no other way out. It isn't there when a test runs, so a test hands over a stand-in. */
+const SHELF = /\bIDB(?:Factory|Database|ObjectStore)\b/;
+const WAY_OUT = /\bimport\b(?!\s+type\b)|\bexport\s[^;\n]*\bfrom\b|\b(?:require|process|globalThis|fetch|navigator|EventSource|XMLHttpRequest|WebSocket|axios)\b|\b(?:window|self)\s*[.[]/m;
+const inShelf = (code: string) => SHELF.test(code) && !WAY_OUT.test(code);
+
 /** The code with the promise switched off, or why that isn't done. */
 export function broken(code: string, asked: Off): { code: string } | { why: string } {
   // on Windows lines can end in another way than the reader wrote them down
@@ -45,7 +50,8 @@ export function broken(code: string, asked: Off): { code: string } | { why: stri
   const next = breakIn(code, off);
   if (next === null) return { why: 'Cairvio couldn’t break it in a safe way' };
   const near = code.split('\n').slice(Math.max(0, from - AROUND), from + find.split('\n').length + AROUND).join('\n');
-  if (DANGER.some((d) => d.test(near))) return { why: 'This code may delete, send or write something, so Cairvio never breaks it' };
+  const said = inShelf(code) ? near.replace(/(?<!\b(?:api|client|http|server|remote|cloud)\w*\s*\??\.\s*)\b(?:put|delete|remove|clear)\(/gi, 'keep(') : near;
+  if (DANGER.some((d) => d.test(said))) return { why: 'This code may delete, send or write something, so Cairvio never breaks it' };
   return { code: next };
 }
 
@@ -104,6 +110,8 @@ async function linked(from: string, to: string, folders: string[], root: string)
   }));
 }
 
+/** A test that is no code but a list of steps through the whole app. */
+const CLICKS = 'This test clicks through your whole app, and Cairvio can’t try that kind on broken code yet';
 const pathOf = (w: Watched) => w.test.at.replace(/:\d.*$/, '').trim().replaceAll('\\', '/').replace(/^\.\//, '');
 const quoted = (s: string) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
 /**
@@ -226,6 +234,7 @@ export async function guard(project: string, c: Pick<Changes, 'tree'> & Partial<
     for (const [i, w] of list.entries()) {
       const at = pathOf(w);
       if (i >= MOST) { unknown(w, `Cairvio checks ${MOST} tests at most`); continue; }
+      if (at.endsWith('.json')) { unknown(w, CLICKS); continue; }
       if (!w.off) { unknown(w, 'Nobody could say what to break'); continue; }
       if (typeof testFiles !== 'string' || !asked(testFiles, at, join(dir, 'x'))) { unknown(w, 'Cairvio can’t run one test of this project by itself'); continue; }
       const path = join(root, w.off.file), code = await readFile(path, 'utf8').catch(() => '');
@@ -277,8 +286,9 @@ export function guardLine(now: Guarded | 'busy' | undefined): VerdictLine[] {
   const all = Object.values(now ?? {}), n = (s: Guard['state']) => all.filter((g) => g.state === s).length;
   if (!all.length) return [];
   const missed = n('missed'), no = n('unknown');
-  const more = no ? { more: `${no} of ${all.length} couldn’t be checked` } : {};
+  const whys = [...new Set(all.flatMap((g) => (g.state === 'unknown' ? [g.why] : [])))];
+  const more = no ? { more: `${no} of ${all.length} couldn’t be tried`, whys } : {};
   if (missed) return [{ id: 'guards', tone: 'note', say: missed === 1 ? '1 promise has a test that doesn’t guard it' : `${missed} promises have a test that doesn’t guard them`, ...more }];
-  if (no) return [{ id: 'guards', tone: 'note', say: no === all.length ? 'Nobody could check whether the tests catch mistakes' : 'Not every test could be checked', ...(no === all.length ? { more: (all[0] as Extract<Guard, { state: 'unknown' }>).why } : more) }];
+  if (no) return [{ id: 'guards', tone: 'note', say: `Your tests pass. ${no === all.length ? 'Cairvio couldn’t try them on broken code' : 'Not all of them could be tried on broken code'}`, ...more }];
   return [{ id: 'guards', tone: 'good', say: 'The tests catch mistakes', more: `${all.length} ${all.length === 1 ? 'test' : 'tests'} tried on broken code` }];
 }

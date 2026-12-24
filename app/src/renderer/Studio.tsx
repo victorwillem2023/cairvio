@@ -56,7 +56,7 @@ export function Studio({ project, first = null, kind = null, onSession, onBack }
             <ul>{all.map((d) => (
               <li key={d.id}><button className="tile" onClick={() => setOpenId(d.id)}>
                 <span className="face">{d.rounds.at(-1)?.versions[0] ? <Sheet d={d} v={d.rounds.at(-1)!.versions[0]!} /> : d.state === 'drawing' ? <Sketching /> : <Icon name="studio" size={26} />}</span>
-                <span className="name">{d.name}{d.state === 'drawing' ? <small className="blue">Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
+                <span className="name">{d.name}{d.state === 'drawing' ? <small>Drawing</small> : d.state === 'stopped' ? <small className="amber">It stopped</small> : null}</span>
               </button></li>
             ))}</ul>
           </section>
@@ -92,8 +92,12 @@ function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; d
 
 /** How much of the room the browser gets, with the phone beside it. */
 export const SHARE = 0.755;
-/** A drawing that only stands there, as big as the room it gets. */
-export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: boolean }) {
+/** How wide a drawing stands for its height, with the phone beside it when it is a screen. */
+export const ratio = (d: Pick<Drawing, 'shape' | 'own'>) => { const s = mainSize(d); return s.width / (s.height * (d.shape === 'screen' ? SHARE : 1)); };
+
+/** A drawing that only stands there, as big as the room it gets. `near`: drawn only while it is in sight or almost, for a long list. */
+export function Sheet({ d, v, dark = false, near = false }: { d: Drawing; v: Version; dark?: boolean; near?: boolean }) {
+  const [sight, setSight] = useState(!near);
   const room = useRef<HTMLSpanElement>(null);
   const [wide, setWide] = useState(0);
   useLayoutEffect(() => {
@@ -102,13 +106,19 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  useEffect(() => {
+    if (!near) return;
+    const look = new IntersectionObserver((l) => setSight(l.at(-1)!.isIntersecting), { root: room.current!.closest('.scroll'), rootMargin: '500px 0px' });
+    look.observe(room.current!);
+    return () => look.disconnect();
+  }, [near]);
   const size = mainSize(d);
   const scene = d.shape === 'scene';
   const src = `cairvio-drawing://${d.id}/${v.id}?${scene ? 'picture' : 'still'}&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
-    <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
-      {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
+    <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: ratio(d) }}>
+      {sight && wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;
         return <i key={`${i} ${src}`} style={{ width: s.width * scale, height: s.height * scale }}>{scene ? <Still src={src} name={v.name} /> : <iframe src={src} sandbox={TIDY[d.shape] ? 'allow-scripts' : ''} scrolling="no" tabIndex={-1} title={i ? `${v.name} on a phone` : v.name} style={{ ...s, transform: `scale(${scale})` }} />}</i>;
@@ -124,7 +134,7 @@ function Still({ src, name }: { src: string; name: string }) {
 }
 
 /** `onUse`: the drawing is for something else than being built, so that button comes instead. `first`: the version to open on. */
-export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anytime = false, first, night = false, onNight }: { /** Opens by night, and says when that changes, so the page it was opened from shows the same. */ night?: boolean; onNight?: (night: boolean) => void; use?: string; /** It can be used while something else is still being drawn. */ anytime?: boolean; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string) => void; first?: string }) {
+export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', notYet = 'Drawn for an earlier plan', anytime = false, first, night = false, onNight }: { /** Opens by night, and says when that changes, so the page it was opened from shows the same. */ night?: boolean; onNight?: (night: boolean) => void; use?: string; /** Said when it can't be used now. */ notYet?: string; /** It can be used while something else is still being drawn. */ anytime?: boolean; d: Drawing; onBack: () => void; onSession: (id: string) => void; onUse?: (version: string, made?: { name: string; bytes: Uint8Array }[]) => void | Promise<void>; first?: string }) {
   const last = d.rounds.at(-1);
   const [picked, setPicked] = useState<string | null>(first ?? (last && !last.three ? last.versions[0]?.id ?? null : null));
   const [round, setRound] = useState(first ? roundWith(d, first) : last?.id);
@@ -175,6 +185,7 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anyti
   const looks = d.rounds.filter((r) => r.three && !r.from);
   const notes = d.notes.filter((n) => n.version === v?.id);
   const run = (what: Promise<unknown>) => { setWhy(''); what.catch((e) => setWhy(said(e))); };
+  const take = async (version: string) => { setBusy(true); setWhy(''); try { await onUse!(version); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
   const begin = async (what: 'build' | 'taste') => { setBusy(true); try { onSession(await cairvio.studio[what](d.id, v!.id)); } catch (e) { setWhy(said(e)); } finally { setBusy(false); } };
 
   return (
@@ -191,9 +202,9 @@ export function Easel({ d, onBack, onSession, onUse, use = 'Use this one', anyti
         {!plays && <div className="switch" role="group" aria-label="Light">{([['day', 'Day'], ['night', 'Night'], ['sun', 'Full sun']] as const).filter(([x]) => x !== 'sun' || (d.shape !== 'scene' && d.shape !== 'sprite')).map(([x, label]) => <button key={x} aria-pressed={light === x} onClick={() => { setLight(x); onNight?.(x === 'night'); }}>{label}</button>)}</div>}
         {v && !plays && <button className={`button ${buildable ? 'quiet' : 'main'}`} onClick={() => run(cairvio.studio.save(d.id, v.id, { phone: on === 'phone', dark, ...(d.shape === 'scene' ? { view: viewOf(d, v) } : {}) }))}>Save as picture</button>}
         {v && !onUse && d.shape === 'screen' && <button className="button quiet" disabled={drawing || busy} title="New screens then start from this look" onClick={() => void begin('taste')}>Make this my style</button>}
-        {v && onUse ? <button className="button main" disabled={(drawing && !anytime) || !use} onClick={() => onUse(v.id)}>{use || 'Drawn for an earlier plan'}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
+        {v && onUse && !plays ? <button className="button main" disabled={(drawing && !anytime) || !use || busy} onClick={() => void take(v.id)}>{busy ? <span className="spin" /> : null}{use || notYet}</button> : v && buildable && <button className="button main" disabled={drawing || busy} onClick={() => void begin('build')}>{busy ? <span className="spin" /> : null}{d.shape === 'sprite' ? 'Put it in my game' : 'Build this'}</button>}
       </header>
-      {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} changing={coming?.from === v.id} onTrouble={setWhy} />
+      {v && plays ? <Timeline key={v.id} d={d} v={v} drawing={drawing} slot={slot} onTrouble={setWhy} onPick={setPicked} onSession={onSession} notYet={onUse && !use ? notYet : undefined} onMade={onUse && (async (files) => { await onUse(v.id, files); })} /> : v && d.shape === 'scene' ? <Stage key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v && d.shape === 'sprite' ? <Pixels key={v.id} d={d} v={v} dark={dark} drawing={drawing} onTrouble={setWhy} /> : v ? <Touch key={v.id} d={d} v={v} dark={dark} sun={light === 'sun'} on={d.shape === 'screen' ? on : 'browser'} drawing={drawing} changing={coming?.from === v.id} onTrouble={setWhy} />
         : (
           <div className="scroll"><div className="column wide">
             <ul className={`versions ${d.shape === 'own' ? 'own-size' : d.shape}`}>

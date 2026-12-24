@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FreeTool, Plugin, PluginWhere, Project } from '../../shared/types';
 import { ask } from '../../shared/skills';
 import { Composer } from '../Composer';
+import { GetNeed } from '../GetNeed';
 import { Icon } from '../Icon';
 import { Toggle } from './rows';
 
@@ -29,6 +30,7 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
   }, [project.path]);
   // what is added changes with every press above
   useEffect(() => { let here = true; if (all) cairvio.plugins.free(project.path).then((l) => { if (here) setFree(l); }, () => undefined); return () => { here = false; }; }, [project.path, all]);
+  const again = () => { cairvio.plugins.free(project.path).then(setFree, () => undefined); };
   const act = async (run: () => Promise<Plugin[] | null>, then?: (now: Plugin[]) => void) => {
     setBusy(true); setWhy('');
     try { const now = await run(); if (now) { setAll(now); then?.(now); } } catch (e) {
@@ -46,13 +48,16 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
   if (!all) return <p className="thinking soft"><span className="spin" />Cairvio is looking</p>;
   const isHere = (p: Plugin) => p.here || stay.includes(p.name);
   const here = all.filter(isHere), rest = all.filter((p) => !isHere(p)), offered = free.filter((f) => f.added !== 'yes');
+  // a tool that is on already, but misses a program that Cairvio can get
+  const lacks = free.filter((f) => f.added !== 'other' && here.some((p) => p.name === f.name)).flatMap((f) => f.needs.filter((n) => n.winget && !n.here).map((n) => ({ f, n })));
   const tools = <><p className="soft">Ready to add to this project. Nothing is fetched or started before you switch one on.</p>
-    <ul className="lines">{offered.map((f) => <Free key={f.name} f={f} busy={busy} onAdd={() => void act(() => cairvio.plugins.addFree(project.path, f.name), () => setOpen(f.name))} />)}</ul></>;
+    <ul className="lines">{offered.map((f) => <Free key={f.name} f={f} project={project.path} busy={busy} onHere={again} onAdd={() => void act(() => cairvio.plugins.addFree(project.path, f.name), () => setOpen(f.name))} />)}</ul></>;
   return (
     <div className="plugins">
       <p className="soft">Your own skills and tools, for your agents to use. A plugin works only in the projects where you switched it on.</p>
       {why && <p className="notice">{why}</p>}
       <h3>In {project.name}</h3>
+      {lacks.map(({ f, n }) => <p key={f.name + n.name} className="notice">{f.title} can’t work yet: {n.name} isn’t on this computer. <GetNeed project={project.path} tool={f.name} need={n.name} web={n.web} onHere={again} /></p>)}
       {here.length > 0 ? <ul className="lines">{here.map(row)}</ul> : <p className="soft">Nothing yet.</p>}
       {game && offered.length > 0 && <><h3>Free tools for games</h3>{tools}</>}
       <h3>Make one</h3>
@@ -69,7 +74,7 @@ export function Plugins({ project, onSession }: { project: Project; onSession: (
 const Out = ({ to, children }: { to: string; children: string }) => <a href={to} target="_blank" rel="noreferrer">{children}</a>;
 
 /** A free tool that isn't added yet: what it is for, whose it is, and what it needs on this computer. */
-function Free({ f, busy, onAdd }: { f: FreeTool; busy: boolean; onAdd: () => void }) {
+function Free({ f, project, busy, onAdd, onHere }: { f: FreeTool; project: string; busy: boolean; onAdd: () => void; onHere: () => void }) {
   const [open, setOpen] = useState(false);
   const missing = f.needs.filter((n) => !n.here);
   return (
@@ -86,7 +91,7 @@ function Free({ f, busy, onAdd }: { f: FreeTool; busy: boolean; onAdd: () => voi
           <p>{f.does}</p>
           <p className="soft">Made by: {f.web ? <Out to={f.web}>{f.by}</Out> : f.by}</p>
           {f.untried && <p className="amber">{f.untried}</p>}
-          {f.needs.length > 0 && <ul>{f.needs.map((n) => <li key={n.name}>{n.here ? `${n.name} is on this computer.${n.least ? ` It has to be ${n.least} or newer.` : ''}` : <>{n.name}{n.least && ` ${n.least} or newer`} wasn’t found on this computer. <Out to={n.web}>Get it here</Out>.</>}</li>)}</ul>}
+          {f.needs.length > 0 && <ul>{f.needs.map((n) => <li key={n.name}>{n.here ? `${n.name} is on this computer.${n.least ? ` It has to be ${n.least} or newer.` : ''}` : <>{n.name}{n.least && ` ${n.least} or newer`} wasn’t found on this computer. {n.winget ? <GetNeed project={project} tool={f.name} need={n.name} web={n.web} onHere={onHere} /> : <><Out to={n.web}>Get it here</Out>.</>}</>}</li>)}</ul>}
           {f.first && <p className="soft">{f.first}</p>}
           {f.also && <p className="soft">{f.also}</p>}
         </div>

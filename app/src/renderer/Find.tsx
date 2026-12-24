@@ -32,7 +32,7 @@ export function Find({ project, projects, linked, sessions, onClose, onSession, 
     return () => { here = false; };
   }, []);
   const all = useMemo((): Found[] => [
-    ...inSight(sessions, project.path, linked).map((s): Found => ({ key: `s${s.id}`, icon: 'talk', title: s.title, more: s.project === project.path ? 'Session' : `Session in ${linked.find((l) => l.path === s.project)?.name}`, go: () => onSession(s.id) })),
+    ...inSight(sessions, project.path, linked).sort((a, b) => Number(Boolean(a.closed)) - Number(Boolean(b.closed))).map((s): Found => ({ key: `s${s.id}`, icon: 'talk', title: s.title, more: s.project === project.path ? (s.closed ? 'Closed session' : 'Session') : `${s.closed ? 'Closed session' : 'Session'} in ${linked.find((l) => l.path === s.project)?.name}`, go: () => onSession(s.id) })),
     ...(project.path ? MENUS.map(([to, icon, label]): Found => ({ key: `p${to}`, icon, title: label, more: 'Go to', go: () => onPlace(to) })) : []),
     ...projects.filter((p) => p.path !== project.path).map((p): Found => ({ key: `r${p.path}`, icon: 'app', title: p.name, more: 'Project', go: () => onProject(p.path) })),
     ...more,

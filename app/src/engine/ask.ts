@@ -1,4 +1,4 @@
-import type { Choice, Question } from '../shared/types';
+import type { Asks, Choice, Question } from '../shared/types';
 
 const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/^>\s?/gm, '').trim();
 
@@ -19,9 +19,11 @@ export function askFrom(text: string, id: string): Question | null {
     return last.endsWith('?') || (/^(?:just |please |then )*(?:say|reply|type|answer)\b/i.test(title) && choices.length) ? { kind: 'reply', id, title, choices } : null;
   }
   const rest = clean.slice(at + 'needed from you:'.length).trim();
-  const lines = rest.split('\n').map((l) => l.trim()).filter(Boolean);
+  const raw = ownLines(clean.slice(at + 'needed from you:'.length)), lines = raw.map((l) => l.trim());
   const numbered = lines.map((l) => /^(\d)[.)]\s+(.+)$/.exec(l)).filter((m) => m !== null);
-  const intro = lines.find((l) => !/^\d[.)]\s/.test(l));
+  const first = lines.findIndex((l) => /^\d[.)]\s/.test(l));
+  // what stands under the numbers is no title for them
+  const intro = lines.find((l, i) => !/^\d[.)]\s/.test(l) && (numbered.length < 2 || i < first));
   // numbered questions and requests are answered in words, so they are no choices to press
   const open = numbered.some((m) => /\?$/.test(m[2]!) || /^(?:say|tell|send|give|look|check|open|answer|let me know)\b/i.test(m[2]!));
   const title = (intro ?? (numbered.length > 1 ? (open ? `${numbered.length} things need your answer` : 'Which one?') : numbered[0]?.[2] ?? 'Your answer')).replace(/^(?:a|your) yes to (.+?)\.?$/i, 'say yes to $1?');
@@ -32,7 +34,56 @@ export function askFrom(text: string, id: string): Question | null {
     const choices = numbered.map((m, i): Choice => ({ key: m[1]!, label: m[2]!, main: i === 0 }));
     return { kind: 'reply', id, title, choices };
   }
-  return { kind: 'reply', id, title: title[0]!.toUpperCase() + title.slice(1), choices: yes };
+  const each = open ? questionsIn(raw) : [];
+  return { kind: 'reply', id, title: each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes, ...(each.length > 1 ? { each } : {}) };
+}
+
+/** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */
+function ownLines(rest: string): string[] {
+  const all = rest.replace(/\t/g, '    ').split('\n'), deep = (l: string) => /^ *(?=\d[.)]\s)/.exec(l)?.[0].length ?? -1;
+  // what stands on the line of "Needed from you:" itself says nothing about how deep the others are
+  const least = Math.min(...all.slice(1).map(deep).filter((n) => n >= 0));
+  const out: string[] = [];
+  all.forEach((l, i) => {
+    if (!l.trim()) return;
+    if (i && out.length && deep(l) > least + 1) out[out.length - 1] += ` ${l.trim()}`; else out.push(i ? l : l.trim());
+  });
+  return out;
+}
+
+/** Each numbered question with its own buttons, and a "say done" under them. Without buttons it is answered in words. */
+function questionsIn(raw: string[]): Asks[] {
+  const all: { n: string; text: string }[] = [];
+  for (const l of raw) {
+    const m = /^\s*(\d)[.)]\s+(.+)$/.exec(l), last = all.at(-1);
+    if (m) all.push({ n: m[1]!, text: m[2]!.trim() });
+    else if (last?.n && /^\s/.test(l)) last.text += ` ${l.trim()}`;
+    else if (last && approvals(l.trim().toLowerCase()).length) all.push({ n: '', text: l.trim() });
+  }
+  return all.map((q) => ({ ...q, choices: approvals(q.text.toLowerCase()).flatMap(({ main: _main, ...c }): Choice[] => (c.key === 'yes' ? [{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }] : [c])) }));
+}
+
+const quoted = (s: string) => { const words = s.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(); return words && `“${words}”`; };
+/** What the person answered, as they would type it: under the agent's own numbers, and only the ones they answered. `keys`: "0:yes" for a button, "1=blue" for words. Typed words stand between quotes: a "done" about something else is no yes to a commit. */
+export function answersTo(each: Asks[], keys: string[]): string {
+  return each.flatMap((q, i) => {
+    const key = keys.find((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`));
+    const said = key?.slice(`${i}:`.length) ?? '';
+    const text = key?.[`${i}`.length] === '=' ? quoted(said) : q.choices.some((c) => c.key === said) ? said : '';
+    return text ? [q.n ? `${q.n}. ${text}` : text] : [];
+  }).join('\n');
+}
+
+/** "Does it work?", "Are you happy with it?" or "Tell me if anything looks off": those are about the hand-over itself. */
+const ABOUT = /(?:^|[\s:,(*])(?:(?:does|do|is|are) (?:it|this|that|these|they|everything|all)\b.*\b(?:works?|right|good|ok(?:ay)?|fine|looks?)|(?:do|can) you (?:see|notice)\b|are you happy\b|(?:works?|looks?|all) (?:good|right|ok(?:ay)?|fine)\b|(?:tell me|let me know) (?:if (?:any|some)thing|what(?: is|’s|'s) wrong|how it|what you (?:think|see))|\b(?:commit|push|github)\b)/i;
+/** A question that asks something else than the hand-over does. One to choose something always is. */
+const ownQuestion = (text: string) => !approvals(text.toLowerCase()).some((c) => c.key === 'done' || c.key === 'push') && (!ABOUT.test(text) || /\b(?:which|or)\b/i.test(text));
+/** Whether the hand-over asks something of its own beside "say done": then that waits for the person first. `answered`: what they answered already. */
+export function asksMore(q: Question, said: string, answered: string[] = []): boolean {
+  if (q.kind !== 'reply') return false;
+  if (q.each) return q.each.some((e) => !answered.includes(e.text) && (e.text.includes('?') || /^(?:tell|send|give|answer|let me know)\b/i.test(e.text)) && ownQuestion(e.text));
+  const clean = plain(said), at = clean.toLowerCase().lastIndexOf('needed from you:');
+  return (at < 0 ? [] : clean.slice(at + 'needed from you:'.length).match(/[^.!?\n]+\?/g) ?? []).some(ownQuestion);
 }
 
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */

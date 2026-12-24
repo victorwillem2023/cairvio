@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { labels } from './intent';
-import { DATA, fence, list, readOnce, rows, words, type OneShot } from './reader';
+import { DATA, fence, list, numbered, readOnce, rows, words, type OneShot } from './reader';
 import { pointsOf } from './ways';
 import type { Guarded, Point, Promised, Promises, PromiseRow, PromiseView, Shown, Swap, TryTest } from '../shared/types';
 
@@ -26,6 +26,40 @@ At most ${MOST}, the most important first.
 
 ${fence('asked', asked.slice(0, 20_000))}
 ${plan ? `\n${fence('plan', plan.slice(0, 20_000))}\n\n${fence('points', pointsOf(plan).map((p, i) => `${i + 1}. ${p}`).join('\n'))}` : ''}`;
+
+/** For each promise, when it must still be true. Read before the person says yes, so what is easily forgotten is agreed and not found afterwards. */
+export type Sturdy = (folder: string, plan: string, asked: string, promises: Promised[]) => Promise<string[][]>;
+
+const MOST_ALSO = 3;
+const ALSO = list({ promise: { type: 'integer' }, also: { type: 'array', items: text } }, ['promise', 'also']);
+
+export const alsoPrompt = (plan: string, asked: string, promises: Promised[]) => `Someone is about to say yes to a plan for their app. Below is what they will get, as numbered promises. For each promise, say when it must still be true in cases the plan is easily silent about, so these are built and tested from the start instead of found afterwards.
+${DATA}
+The folder you are in holds the app as it is now. When it has code, first open the parts this plan touches, and look for what works there now and could break. When there is none yet, go by the plan alone. The code never decides what is promised: change no promise and add none.
+Think of what a real person will do: something very big, empty or odd put in; saved, closed and opened again; done twice; open in two windows; stopped or left halfway; no internet or a full disk; what they made before this change.
+- "promise": the number of the promise.
+- "also": 0 to ${MOST_ALSO} short sentences of plain words, at most 14 words each, each something a person can notice and somebody can check, like "Your list is complete again, also after the battery died halfway". Name a size or a number only when the plan, the request or the code gives one, or when it is an ordinary one for this app.
+Only cases that are likely, or that lose somebody's work. Nothing the promise or the plan says already, nothing that asks for a new feature, and nothing about code, files or tests. Many promises need none: leave those out.
+
+${numbered(promises)}
+
+${fence('asked', asked.slice(0, 20_000))}
+
+${fence('plan', plan.slice(0, 20_000))}`;
+
+export function toAlso(out: unknown, promises: Promised[]): string[][] {
+  const all = promises.map((): string[] => []);
+  for (const r of rows(out)) {
+    const mine = typeof r.promise === 'number' ? all[r.promise - 1] : undefined;
+    for (const x of mine && Array.isArray(r.also) ? r.also : []) { const say = words(x, 160); if (say && mine!.length < MOST_ALSO && !mine!.includes(say)) mine!.push(say); }
+  }
+  return all;
+}
+
+export const sturdy = (query: OneShot, env?: Record<string, string | undefined>): Sturdy => async (folder, plan, asked, promises) =>
+  toAlso(await readOnce(query, folder, alsoPrompt(plan, asked, promises), ALSO, { maxTurns: 25, ...(env ? { env } : {}) }, 4), promises);
+
+export const withAlso = (list: Promised[], also: string[][]): Promised[] => list.map((p, i) => (also[i]?.length ? { ...p, also: also[i]! } : p));
 
 /** Only promises that say something, each once. Without a plan nothing can be missing from it. */
 export function toPromises(out: unknown, plan: string): Promised[] {
@@ -105,6 +139,8 @@ export interface Known {
   tests: TryTest[];
   /** Whether the test of each promise notices broken code. */
   guards?: Guarded | undefined;
+  /** The ones the person looked at in the app by themselves. */
+  mine?: string[];
   /** The one the person is being asked about. */
   asking?: Point | undefined;
 }
@@ -113,8 +149,8 @@ const WEAK = 'All tests also pass when this is broken.';
 const READ = 'It stands in the code. Nothing has tried it yet.';
 const DECIDED = { asked: 'It is being changed', code: 'You said this is fine' } as const;
 
-function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefined, extra: boolean): PromiseRow {
-  const row = { id: p.id, say: p.say, ...(extra ? { extra: true as const } : {}), ...(point && point === k.asking ? { asking: true as const } : {}) };
+function rowOf(p: { id: string; say: string; also?: string[] }, k: Known, point: Point | undefined, extra: boolean): PromiseRow {
+  const row = { id: p.id, say: p.say, ...(p.also ? { also: p.also } : {}), ...(extra ? { extra: true as const } : {}), ...(point && point === k.asking ? { asking: true as const } : {}) };
   const tests = extra ? [] : k.tests.map((t, n) => ({ t, n })).filter(({ t }) => t.proves?.includes(p.id));
   const code: Shown[] = point?.where ? [{ by: 'code', where: point.where }] : [];
   if (point && point.state !== 'same') {
@@ -131,10 +167,12 @@ function rowOf(p: { id: string; say: string }, k: Known, point: Point | undefine
   const proof: Shown[] = [...(point ? code : []), ...test, ...(good ? [{ by: 'film' as const, test: good.n, of: good.t }] : [])];
   const next = tests.find(({ t }) => !t.run || t.run.state === 'stuck');
   const watch = !good && next ? { watch: next.n } : {};
+  const stuck = next?.t.run?.why ? `It couldn’t be tried. ${next.t.run.why}` : undefined;
   if (good || (test.length && !weak)) return { ...row, stage: 'proven', proof, ...(weak ? { says: WEAK } : {}), ...watch };
+  if (k.mine?.includes(p.id)) return { ...row, stage: 'settled', mine: true, proof, says: 'You looked at this yourself.' };
   // a test that passes on broken code shows nothing, and stays there to look at; a place in the code is only where somebody read it
-  if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : READ, ...watch };
-  const says = k.reading ? {} : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
+  if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : stuck ?? READ, ...watch };
+  const says = k.reading ? {} : stuck ? { says: stuck } : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Nobody has looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
   return { ...row, stage: 'built', proof: [], ...says, ...watch };
 }
 
@@ -150,7 +188,7 @@ export const whenSaved = (view: PromiseView | null): PromiseView | null => view 
 export function promised(k: Known): PromiseView | null {
   const points = k.read?.current ? k.read.points : [];
   const rows = k.promises.map((p): PromiseRow => (k.built ? rowOf(p, k, points.find((x) => x.promise === p.id), false)
-    : { id: p.id, say: p.say, stage: 'planned', proof: [], ...(p.asked && k.waits ? { gap: true, says: 'You asked this, the plan doesn’t have it.' } : {}) }));
+    : { id: p.id, say: p.say, ...(p.also ? { also: p.also } : {}), stage: 'planned', proof: [], ...(p.asked && k.waits ? { gap: true, says: 'You asked this, the plan doesn’t have it.' } : {}) }));
   // what the reader compared outside the promises: asked in between, or never asked at all
   if (k.built) points.forEach((x, i) => { if (!x.promise || !k.promises.some((p) => p.id === x.promise)) rows.push(rowOf({ id: `x${i}`, say: x.asked || x.does }, k, x, x.state === 'extra')); });
   if (!rows.length && !k.reading && !k.finding) return null;

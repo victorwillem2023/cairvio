@@ -64,11 +64,25 @@ export class Served {
         const x = all.get(folder)!;
         // asking took a moment, and the person may have opened it by now
         if (needed(x)) continue;
-        const end = this.w.rest(x.project, x.topic).catch(() => '').then((said) => { if (/^The dev server of .+ rests\.$/m.test(said)) x.ids.forEach(this.w.gone); });
-        for (const id of x.ids) this.going.set(id, end);
-        await end;
-        for (const id of x.ids) this.going.delete(id);
+        await this.finish(x);
       }
     } finally { this.busy = false; }
+  }
+
+  private async finish({ project, topic, ids }: { project: string; topic: string; ids: string[] }) {
+    const end = this.w.rest(project, topic).catch(() => '').then((said) => { if (/^The dev server of .+ rests\.$/m.test(said)) ids.forEach(this.w.gone); });
+    for (const id of ids) this.going.set(id, end);
+    await end;
+    for (const id of ids) this.going.delete(id);
+  }
+
+  /** The person closed this session: its app doesn't wait for the hours to pass. One that is open in a browser, or that other work needs, stays. */
+  async end(id: string, still: (id: string) => boolean): Promise<void> {
+    const works = this.w.works(), x = works.find((w) => w.id === id);
+    if (!x || this.going.has(id)) return;
+    const ids = works.filter((w) => w.project === x.project && w.topic === x.topic).map((w) => w.id);
+    const folder = (await foldersOf(x.project).catch(() => new Map<string, string>())).get(x.topic), port = folder && folder !== x.project ? portIn(folder) : 0;
+    if (!port || await inUse(port, this.w.connected) || !await this.w.listens(port) || ids.some((i) => still(i) || this.w.needed(i, port) || this.going.has(i))) return;
+    await this.finish({ ...x, ids });
   }
 }

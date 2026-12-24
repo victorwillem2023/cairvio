@@ -66,6 +66,12 @@ describe('the edit that switches a promise off', () => {
       'drop(t);', 'purge(all);', 'fs.write(fd, x);', 'repo.save(x);', 'axios.post(url, x);', 'stripe.charges.create(x);', 'fetch<Row>(u);', 'fs.rm?.(x);', 'delete all[k];', '$`rm -rf ${x}`;', 'q("delete from users");',
     ]) expect(why(off('dry', 'never'), `if (dry) return;\n${'\n'.repeat(15)}${line}\n`), line).toMatch(/never breaks it/);
   });
+  it('may break what only saves in the browser’s own database', () => {
+    const shelf = (more = '', first = "import type { A } from './a.ts';") => `${first}\nexport async function open(f: IDBFactory) {\n  const s = await shelf(f);\n  return { keep(...all: A[]) { for (const it of all) s.put(it, it.id); }, remove(id: string) { s.delete(id); ${more} } };\n}\n`;
+    const put = off('s.put(it, it.id)', 'nothing', 'src/store.ts');
+    expect(broken(shelf(), put)).toEqual({ code: shelf().replace('s.put(it, it.id)', 'undefined') });
+    for (const code of [shelf('fetch(url);'), shelf('sendMail(id);'), shelf('window.api.go(id);'), shelf('', "import { api } from './api.ts';"), shelf('', "export * from './api.ts';"), shelf().replace('IDBFactory', 'Client')]) expect(why(put, code), code).toMatch(/never breaks it/);
+  });
   it('needs one place in code it knows, and never a test', () => {
     expect(why(off('all', 'never'))).toMatch(/one place/);
     expect(why(off('gone', 'never'))).toMatch(/one place/);

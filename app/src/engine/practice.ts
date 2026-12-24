@@ -20,11 +20,12 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { briefInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
+import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
 import type { Asked } from './grow';
-import type { Promiser } from './promises';
+import type { Promiser, Sturdy } from './promises';
 import type { Reader } from './reader';
 import type { SecondLook } from './second';
 import type { Tools } from './session';
@@ -56,6 +57,13 @@ export const practiceEngineCards: Card[] = [
   { number: 1, title: 'Loops that avoid busy roads', labels: ['feature'], column: 'Ready', summary: 'A quiet road counts more than a short one.' },
   { number: 2, title: 'A loop starts on the wrong side of a river', labels: ['bug'], column: 'Backlog', summary: 'It picks the nearest road, also across the water.' },
 ];
+/** The practice board takes a card too, until the program closes. */
+export function practiceCard({ title, body }: { title: string; body: string }): number {
+  const number = 1 + Math.max(...PRACTICE_CARDS.map((c) => c.number));
+  PRACTICE_CARDS.push({ number, title, labels: ['feature'], summary: body.replace(/^\*\*.*?\*\* /, '').split('\n')[0]!, column: 'Ready' });
+  return number;
+}
+
 export function practiceBoard(sessions: SessionInfo[]): { cards: Card[]; advice: Advice } {
   const own = (c: Card) => sessions.find((s) => s.card === c.number);
   const cards = PRACTICE_CARDS.filter((c) => !own(c)?.stages.includes('push')).map((c) => (own(c) ? { ...c, column: 'In progress' } : c));
@@ -119,6 +127,11 @@ export const practicePromiser = (pace = 900): Promiser => async (_folder, plan) 
     { say: 'A city shows five routes' }, { say: 'Outside a city you still get three' }, { say: 'The best one stays on top', point: 'The best one stays on top.' }, { say: 'On a phone you scroll to the last two', point: 'On a phone you scroll to the last two.' },
     { say: ON_MAP, ...(plan.includes('on the map') ? {} : { asked: true as const }) },
   ].map((p, i) => ({ id: `p${i + 1}`, ...p }));
+};
+/** When the practice promises must still be true. */
+export const practiceSturdy = (pace = 1200): Sturdy => async (_folder, _plan, _asked, promises) => {
+  await new Promise((r) => setTimeout(r, pace));
+  return promises.map((p) => (p.say === 'A city shows five routes' ? ['Also in a city with only two good routes: then you see two', 'Also when the place has no name'] : p.say === 'The best one stays on top' ? ['Also after you go back and open the city again'] : []));
 };
 const ON_MAP = 'Each route shows on the map';
 
@@ -403,8 +416,26 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
         yield* use('Bash', { command: 'npm run gate', description: 'Run every check' }, gateSays('FAIL tests (6.1s)\nThe map is empty after a refresh'), true);
       }
       yield done(stop.now ? { is_error: true, subtype: 'error_during_execution', errors: [] } : {});
+    } else if (DRAWS_ONE.test(text)) {
+      yield* drawsOne(options, talk);
+      yield done();
+    } else if (HAS_ONE.test(text)) {
+      yield* hasOne(options, { talk, use });
+      yield done();
     } else if (MISSES.test(text)) {
       yield* missesTool(options, { talk, use, mine: (p) => made.has(p) }, lay);
+      yield done();
+    } else if (/more than one (?:day|route)|whole trip/i.test(text)) {
+      yield* use('Bash', { command: 'npm run board -- --search "days"', description: 'Look for it on the board' }, 'no cards');
+      offerInPractice(options);
+      yield* talk(`Not yet. Each route stands on its own, so a trip of a few days is something new, and bigger than this card.\n\nThe start and the end of each route are known already, so the next day can begin where the last one stopped. Places to sleep would be harder, and I’d leave those out of the first version.\n\nNeeded from you:\n1. Does this card work for you? Say **done**, or tell me what is wrong.\n2. Shall I keep the short names of the routes?\n3. Which city do you want to see first?`);
+      yield done();
+    } else if (/which ways|how could the list look/i.test(text)) {
+      choiceInPractice(options);
+      yield* talk('I drew two ways for the list, with the same routes in them.');
+      yield done();
+    } else if (/^On your card/.test(text)) {
+      yield* talk('Clear. I’ll make the list that way.');
       yield done();
     } else if (/^\/debug/.test(text)) {
       yield* use('Read', { file_path: 'src/map/load.ts' });
@@ -572,7 +603,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
       bigger = true;
       yield* talk(`I read what you pointed at and made the routes bigger.\n\n${tryIt()}Needed from you: say "done" when it works, or tell me what is wrong.`);
       yield done();
-    } else if (/^done/i.test(text)) {
+    } else if (/^(?:done|commit the work)/i.test(text)) {
       yield* use('Bash', { command: 'git commit -m "Show five routes in a city"', description: 'Commit the change' }, '1 file changed');
       suggestInPractice(options, 'poster');
       yield* talk('It is committed.\n\nNeeded from you: say "push" when it may go to GitHub.');
@@ -594,7 +625,7 @@ const DRIFT = [
   'advice: style drift (set to advise): style drift: the change adds 2 values outside the style (tokens file and docs/STYLE.md): |   src/web/list.css:4  colour #3fa7ff: use a token, or add it to the style first |   src/web/list.css:5  corner radius 11 px: use a token, or add it to the style first',
 ];
 const gateSays = (tests: string, more: string[] = []) => ['ok   layers (0.2s)', 'ok   size (0.1s)', 'ok   functions (0.1s)', 'ok   secrets (0.3s)', 'ok   circles (0.2s)', 'ok   copies (0.6s)',
-  'adv  docs (0.1s) - would fail, in this change: docs/routes.md; advise in .cairvio/levels.json', 'ok   typecheck (4.1s)', tests, ...more, ...(tests.startsWith('ok') ? ['gate passed in 14.1s, 4 changed files'] : [])].join('\n');
+  'adv  docs (0.1s) - would fail, in this change: docs/routes.md; advise in .cairvio/levels.json', 'adv  errors (0.1s) - would fail, not your change (none of its files); advise in .cairvio/levels.json', 'ok   typecheck (4.1s)', tests, ...more, ...(tests.startsWith('ok') ? ['gate passed in 14.1s, 4 changed files'] : [])].join('\n');
 
 const REVIEW = {
   repair: `Review repair. Repairs used: 1/2.\n${JSON.stringify({ findings: [{ kind: 'extra', action: 'block', location: 'src/web/list.ts:4', evidence: 'A town with few crossings also gets five routes. The plan says only a city does.' }] }, null, 2)}`,
@@ -671,7 +702,7 @@ const FILES: Record<string, [before: string | null, after?: string]> = {
     `import { score } from './score';\n\nconst MAX = 3;\n\nexport const pick = (routes: Route[]) =>\n  best(routes, score).slice(0, MAX);\n\n${COUNTED}`,
     `import { score } from './score';\n\nconst MAX = 3;\nconst MAX_IN_CITY = 5;\n\nexport const pick = (routes: Route[], place: Place) =>\n  best(routes, score).slice(0, place.city ? MAX_IN_CITY : MAX);\n\n${COUNTED}`,
   ],
-  'cairvio.json': [laid(`{ "schemaVersion": 1, "version": "6.6.0", "profile": "solo", "language": "typescript", "modules": ["ui"],\n  ${LISTED},\n  "boundaries": [{ "name": "The screens have no server code", "from": "src/web/**", "forbid": ["src/server/**"] }, { "name": "The rules need nobody else", "from": "src/core/**", "forbid": ["src/web/**", "src/routes/**", "src/server/**"], "forbidNode": true }] }\n`)],
+  'cairvio.json': [laid(`{ "schemaVersion": 1, "version": "6.7.0", "profile": "solo", "language": "typescript", "modules": ["ui"],\n  ${LISTED},\n  "boundaries": [{ "name": "The screens have no server code", "from": "src/web/**", "forbid": ["src/server/**"] }, { "name": "The rules need nobody else", "from": "src/core/**", "forbid": ["src/web/**", "src/routes/**", "src/server/**"], "forbidNode": true }] }\n`)],
   '.cairvio/levels.json': ['{\n  "phase": "prototype",\n  "checks": {\n    "size": "fail"\n  }\n}\n'],
   '.cairvio/baseline.json': [`{ ${ACCEPTED}, "sizes": { "src/routes/options.ts": 251 }, "functions": { "src/routes/options.ts:pick": 71, "src/web/list.ts:rows": 64 }, "untested": ["src/core/geo.ts"] }\n`],
   ...OUTSIDE,
@@ -800,7 +831,7 @@ export function practiceProject(path: string, grown = false): string {
 /** What Cairvio would answer about the practice project, in the words the real one uses. */
 export const practiceAnswers: { extras: Extra[]; raw: Record<string, string>; before: (phase: Phase) => string[]; who: Who[] } = {
   extras: extrasIn(JSON.stringify(['ai', 'cluster', 'deploy', 'dev', 'map', 'production', 'security', 'testing', 'ui'].map((name) => ({ name, enabled: ['dev', 'map', 'testing', 'ui'].includes(name), what: name })))),
-  who: [{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude' }, { step: 'build', model: 'Claude Sonnet 5.6', agent: 'claude' }, { step: 'review', model: 'GPT 5.5', agent: 'codex' }],
+  who: [{ step: 'plan', model: 'Claude Opus 5.6', agent: 'claude' }, { step: 'small', model: 'Claude Haiku 5.5', id: 'claude-haiku-5-5', agent: 'claude' }, { step: 'build', model: 'Claude Sonnet 5.6', agent: 'claude' }, { step: 'review', model: 'GPT 5.5', agent: 'codex' }],
   before: (phase) => ['Hearing about it when something fails', ...(phase === 'production' ? ['A backup that was put back once', 'A way back to the last version'] : [])],
   raw: {
     weeks: 'Shipped per week (features on main, oldest first): W45 2, W46 5, W47 4, W48 9, W49 6, W50 7, W51 11, W52 3\nStreak: 8 weeks in a row with something shipped',

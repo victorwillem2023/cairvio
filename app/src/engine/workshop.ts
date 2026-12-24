@@ -3,7 +3,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readFile, realpath, rename, rm, rmdir, symlink, unlink, writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { basename, dirname, join } from 'node:path';
+import { NO_COMMIT } from '../shared/first';
 import { git, mainOf } from './changes';
+import { unborn } from './first';
 import { answers, localAddress } from './live';
 import { freePort, opens } from './ports';
 import { runsIn, whose } from './whose';
@@ -43,6 +45,7 @@ export interface Folder { folder: string; topic: string }
  * it (`own`), and its stop points know it. The packages are those of the main folder.
  */
 export async function makeFolder(project: string, id: string, own?: (topic: string) => Promise<unknown>): Promise<Folder> {
+  if (await unborn(project)) throw Error(NO_COMMIT);
   const topic = `live-${id.replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}`;
   const listed = async () => {
     const block = (await git(project, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/).find((b) => b.split(/\r?\n/).includes(`branch refs/heads/${topic}`));

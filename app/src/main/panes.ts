@@ -61,7 +61,7 @@ const packagesAt = (modules: string[]) => modules.flatMap((m) => ['', '.package-
 
 /** The windows on the parts of a project. Only the person's own press has one made or taken away. */
 export function handlePanes(handle: Handle, { data, trees, home, notes, demo, scheme, script, known, mayChange, sessions, finds, start, tell }: Needs) {
-  const shelf = new PaneShelf(join(data, 'kept')), noFile = join(data, 'no.json'), tookFile = join(data, 'taken.json'), pages = new Map<string, { page: string; was?: string; now: string; nonce: string }>();
+  const shelf = new PaneShelf(join(data, 'kept')), noFile = join(data, 'no.json'), tookFile = join(data, 'taken.json'), rules = paneRules(`${scheme}://${IN}`, script), pages = new Map<string, { page: string; was?: string; now: string }>();
   const refused = (): string[] => { try { const n = JSON.parse(readFileSync(noFile, 'utf8')) as unknown; return Array.isArray(n) ? n.filter((x) => typeof x === 'string') : []; } catch { return []; } };
   /** What was taken from the sessions, so an old one never brings back what the person threw away or what is newer by now. `find`: what it was suggested for. */
   const taken = (): Took[] => { try { const t = JSON.parse(readFileSync(tookFile, 'utf8')) as unknown; return Array.isArray(t) ? t.filter((x: Partial<Took> | null): x is Took => [x?.session, x?.project, x?.name, x?.stamp].every((v) => typeof v === 'string')) : []; } catch { return []; } };
@@ -110,8 +110,8 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
   const now = async (project: string): Promise<PanesNow> => { const idea = await ideaFor(project); return { panes: rows(project), ...(idea ? { idea } : {}) }; };
 
   const show = (sides: { was?: string; now: string }, wasName: string, nowName: string): string => {
-    const id = randomBytes(9).toString('hex'), nonce = randomBytes(16).toString('base64'), at = `${scheme}://${IN}/${id}`;
-    pages.set(id, { ...sides, nonce, page: panePage({ ...(sides.was !== undefined ? { was: `${at}/was` } : {}), now: `${at}/now`, wasName, nowName }, script, nonce) });
+    const id = randomBytes(9).toString('hex'), at = `${scheme}://${IN}/${id}`;
+    pages.set(id, { ...sides, page: panePage({ ...(sides.was !== undefined ? { was: `${at}/was` } : {}), now: `${at}/now`, wasName, nowName }, script) });
     while (pages.size > OPEN) pages.delete(pages.keys().next().value!);
     return at;
   };
@@ -193,7 +193,7 @@ export function handlePanes(handle: Handle, { data, trees, home, notes, demo, sc
       const [, id, side] = /^\/([0-9a-f]{18})(?:\/(was|now))?$/.exec(path) ?? [], p = id ? pages.get(id) : undefined, body = side ? p?.[side as 'was' | 'now'] : p?.page;
       if (!p || body === undefined) return new Response('', { status: 404, headers: { 'access-control-allow-origin': '*' } });
       return side ? new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" } })
-        : new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': paneRules(`${scheme}://${IN}`, p.nonce) } });
+        : new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': rules } });
     },
     /** A session changed: maybe it made a window. That is no code of the project, so it needs no yes. */
     after: (s: SessionInfo) => {

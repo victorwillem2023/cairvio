@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -209,7 +210,7 @@ describe('the windows of a project', () => {
   const setUp = (dir: string, finds: Find[] = []) => {
     const at = fresh(), calls = new Map<string, (...a: never[]) => unknown>(), sessions: SessionInfo[] = [], told: string[] = [], sent: string[] = [];
     const tools = handlePanes((name, run) => { calls.set(name, run as never); }, {
-      data: join(at, 'data'), trees: join(at, 'trees'), home: join(at, 'home'), notes: join(at, 'notes'), demo: false, scheme: 'cairvio-drawing', script: 'start()', known: (p) => p, mayChange: (p) => p,
+      data: join(at, 'data'), trees: join(at, 'trees'), home: join(at, 'home'), notes: join(at, 'notes'), demo: false, scheme: 'cairvio-drawing', script: 'start();\r\n', known: (p) => p, mayChange: (p) => p,
       sessions: () => sessions, finds: () => finds, tell: (p) => told.push(p),
       start: (p, _w, title, send) => { const s = { id: `s${sessions.length + 1}`, project: p, title, state: 'working', stages: [] } as unknown as SessionInfo; sessions.push(s); sent.push(send(s.id)); return s.id; },
     });
@@ -251,6 +252,10 @@ describe('the windows of a project', () => {
     expect(runs((await w.code(o.page, 'was'))!, 1)).toEqual(line([0, 0], [100, 1], [50, 7]));
     expect(runs((await w.code(o.page, 'now'))!, 1)).toEqual(line([0, 0], [60, 1], [30, 7]));
     const page = w.tools.answer(new URL(o.page).pathname);
+    // the one script there is, known by its content: a nonce would go along to what it imports, and to a page inside it
+    const [, only] = /<script>([\s\S]*?)<\/script>/.exec(await page.text())!;
+    expect(/script-src ([^;]*)/.exec(page.headers.get('content-security-policy')!)![1]).toBe(`'sha256-${createHash('sha256').update(only!).digest('base64')}' 'wasm-unsafe-eval'`);
+    expect(only).toBe('start();\n');
     expect(page.headers.get('content-security-policy')).toMatch(/default-src 'none'.*connect-src cairvio-drawing:\/\/window;.*sandbox allow-scripts$/);
     expect(w.tools.answer('/000000000000000000').status).toBe(404);
   });

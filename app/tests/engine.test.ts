@@ -787,9 +787,10 @@ it('sends the text that is being written on its own, and the whole session once 
   for (let i = 0; i < 50; i++) agent.take({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'a' } } });
   expect(wrote).toHaveBeenCalledTimes(50);
   expect(wrote).toHaveBeenLastCalledWith('s', 'a'.repeat(50));
-  expect(changed).not.toHaveBeenCalled();
+  // only that it began
+  expect(changed).toHaveBeenCalledTimes(1);
   agent.take({ type: 'assistant', uuid: 'a', message: { content: [{ type: 'text', text: 'done' }] } });
-  expect(changed).toHaveBeenCalled();
+  expect(changed).toHaveBeenCalledTimes(2);
 });
 
 it('keeps the short answer that only judges a picture out of the talk while it is written', () => {

@@ -118,6 +118,39 @@ describe('a session that sleeps', () => {
     expect(log).toEqual(['start 1', '1 heard one', 'end 1', 'start 2 with talk', '2 heard two']);
   });
 
+  it('takes a yes back with Stop, and loses no words, while a new program still starts', async () => {
+    const { log, query } = agent();
+    const s = talk(((p: Parameters<AgentQuery>[0]) => Object.assign(query(p), { interrupt: async () => undefined })) as AgentQuery);
+    s.say('one');
+    await done(s);
+    s.renew();
+    s.say('two');
+    s.say('three');
+    s.say('commit');
+    await s.stop();
+    expect(s.view().items.findLast((i) => i.kind === 'you')).toMatchObject({ text: 'commit', heard: 'back' });
+    s.say('four');
+    await done(s);
+    const heard = log.filter((l) => l.includes('heard')).slice(1).join();
+    for (const w of ['two', 'three', 'four']) expect(heard).toContain(w);
+    expect(heard.replace('Any yes to a commit or a push', '')).not.toContain('commit');
+    // a stop that nothing answered doesn't keep it awake
+    await s.stop();
+    expect(s.idleSince).not.toBeNull();
+  });
+
+  it('keeps the program through a change of the plugins while something of it still runs', async () => {
+    const { log, query } = agent((words) => (words === 'serve' ? [{ type: 'system', subtype: 'background_tasks_changed', session_id: 'talk', tasks: [{ task_id: 't' }] }] : []));
+    const s = talk(query);
+    s.say('serve');
+    await vi.waitFor(() => expect(s.info.state).toBe('quiet'));
+    s.renew();
+    s.say('two');
+    await vi.waitFor(() => expect(log.at(-1)).toBe('1 heard two'));
+    expect(log.filter((l) => l.startsWith('start'))).toEqual(['start 1']);
+    s.close();
+  });
+
   it('stays awake while something runs beside the talk, and with an alarm set', async () => {
     const tasks = (all: object[]) => ({ type: 'system', subtype: 'background_tasks_changed', session_id: 'talk', tasks: all });
     const { log, query } = agent((words) => (words === 'serve' ? [tasks([{ task_id: 't' }])] : words === 'stop it' ? [tasks([{ task_id: 'w', ambient: true }])]

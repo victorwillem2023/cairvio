@@ -25,6 +25,7 @@ export class Underway {
   constructor(private ways: Ways, private patience = PATIENCE) {}
 
   get size() { return this.all.size; }
+  get waiting() { return [...this.all.values()]; }
   get text() { return [...this.all.values()].map((w) => w.text).join('\n\n'); }
 
   put(id: string, w: Waiting) {

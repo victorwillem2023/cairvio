@@ -487,9 +487,12 @@ export class Session {
       this.run = null;
       run.inbox.close();
       run.abort.abort();
+      const { waiting } = this.underway;
+      if (waiting.length) this.sayAgain([this.opening, ...waiting.filter((w) => !holdsYes(w.text)).map((w) => w.text)]);
       this.untold = this.unheard?.person ? this.unheard.text : null;
       this.oldYes();
       this.halt({ kind: 'stopped' });
+      this.underway.markBack(waiting.filter((w) => holdsYes(w.text)));
       this.touch();
       return;
     }
@@ -502,11 +505,17 @@ export class Session {
     // one that never says what it read drops what waits by itself
     if (!this.underway.tells) this.underway.clear();
     // and "Go on" may not say it again
-    if (waiting.length) { this.unheard = this.opening ? { text: this.opening, person: true } : null; if (this.unheard) this.info.unheard = { text: this.opening, why: { kind: 'stopped' } }; else delete this.info.unheard; }
+    if (waiting.length) this.sayAgain([this.opening]);
     this.oldYes();
     await run?.query?.interrupt().catch(() => undefined);
   }
 
+  /** What "Go on" says again after a stop. */
+  private sayAgain(words: string[]) {
+    const text = words.filter(Boolean).join('\n\n');
+    this.unheard = text ? { text, person: true } : null;
+    if (text) this.info.unheard = { text, why: { kind: 'stopped' } }; else delete this.info.unheard;
+  }
   /** A yes from before Stop is no yes of the person anymore, whoever says it again. */
   private oldYes() { if (this.unheard && holdsYes(this.unheard.text)) this.unheard = { ...this.unheard, person: false }; }
 
@@ -533,7 +542,7 @@ export class Session {
     const { run } = this;
     // only Claude says what it still has running beside the talk; of the others nobody would know what ends with them
     if ((this.info.agent ?? 'claude') !== 'claude') return null;
-    if (!run?.query || !this.info.agentId || run.turn || behind(run) || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing || this.underway.size || this.afterStop) return null;
+    if (!run?.query || !this.info.agentId || run.turn || behind(run) || run.planning || this.info.alarm || this.info.state === 'working' || this.pending.length || this.glancing || this.underway.size || this.afterStop?.length) return null;
     return run.heard;
   }
 
@@ -1383,7 +1392,7 @@ export class Session {
 
   private send(text: string, person: boolean) {
     const rests = this.info.state !== 'working' && !this.pending.length && !this.glancing;
-    const midway = person && (this.info.state === 'working' || this.pending.length > 0) && !this.glancing && Boolean(this.run?.query);
+    const midway = person && (this.info.state === 'working' || this.pending.length > 0) && !this.glancing && this.run !== null;
     if (person && holdsYes(text)) this.standing = null;
     else if (person && this.closing?.kind === 'reply') {
       const offers = this.closing.choices.some((c) => c.key === 'done' || c.key === 'push');
@@ -1423,7 +1432,8 @@ export class Session {
     this.unheard = { text, person };
     this.opening = person ? text : '';
     if (person || text === this.info.unheard?.text) this.info.unheard = { text, why: { kind: 'stopped' } };
-    if (this.run && this.run === this.dated && rests && !this.helped.length && this.info.agentId) this.part(this.run, 2000);
+    // what it is in the middle of would end with it: then the new plugins count from the first words after that
+    if (this.run && this.run === this.dated && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     this.run ??= this.start();
     this.moved = this.now();
     this.push(text, person);
@@ -1570,6 +1580,7 @@ export class Session {
       this.info.state = 'working';
       this.closing = null;
       this.trouble = null;
+      this.touch();
     }
     if (m.type !== 'tool_progress') this.moved = this.now();
     if ((m.type === 'assistant' || m.type === 'user') && m.uuid && !m.parent_tool_use_id && !('isReplay' in m && m.isReplay)) this.lastLine = m.uuid;

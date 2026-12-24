@@ -9,6 +9,10 @@ var _said := ""
 var _waits := {}
 var _hands: RefCounted
 var _beats := 0
+## When it last said how it stands: each second, so Cairvio sees that this doesn't hang.
+var _told := 0
+## What Godot saved itself, and when. Another change of an open level came from outside, and the next save wipes that out.
+var _saves := {}
 ## Where the window was in the last frame, and when it last moved. The bar is away while it moves.
 var _place := Rect2i()
 var _moved := 0
@@ -23,11 +27,19 @@ func _enter_tree() -> void:
 	if _at.is_empty() or not DirAccess.dir_exists_absolute(_at):
 		return
 	_hands = preload("hands.gd").new()
+	# not in every Godot 4
+	if has_signal("scene_saved"): connect("scene_saved", _saved)
+	resource_saved.connect(func(r: Resource) -> void: _saved(r.resource_path))
 	var beat := Timer.new()
 	beat.wait_time = 0.05
 	beat.autostart = true
 	beat.timeout.connect(_beat)
 	add_child(beat)
+
+func _saved(path: String) -> void:
+	_saves.erase(path)
+	_saves[path] = FileAccess.get_modified_time(path)
+	while _saves.size() > 50: _saves.erase(_saves.keys()[0])
 
 ## Looked at in each frame, because a bar that comes a moment later looks loose.
 func _process(_delta: float) -> void:
@@ -66,14 +78,16 @@ func _beat() -> void:
 		"level": top.scene_file_path if top else "", "selected": _hands.selected(top),
 		# Godot knows this since 4.7
 		"unsaved": not EditorInterface.call("get_unsaved_scenes").is_empty() if EditorInterface.has_method("get_unsaved_scenes") else null,
+		"saved": _saves,
 	}
 	# Godot puts its own last view back while it starts, so this comes a moment later
 	_beats += 1
 	if _beats == 30 and top:
 		EditorInterface.set_main_screen_editor("3D" if top is Node3D else "2D")
 	var said := JSON.stringify(now)
-	if said != _said:
-		if _write("now.json", now): _said = said
+	if (said != _said or Time.get_ticks_msec() - _told > 1000) and _write("now.json", now):
+		_said = said
+		_told = Time.get_ticks_msec()
 	for file in DirAccess.get_files_at(_at):
 		if not file.begins_with("ask-") or not file.ends_with(".json"):
 			continue

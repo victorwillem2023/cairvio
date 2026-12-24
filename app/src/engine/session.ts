@@ -1579,6 +1579,9 @@ export class Session {
   private mayUse(tool: string, input: Record<string, unknown>, o: Parameters<CanUseTool>[2]): Promise<PermissionResult> {
     // its suggestion, what its work becomes, its cards, the brief and what it heard are only read here, so writing one down is no question for the person; Codex calls every change an edit
     const file = String(input.file_path);
+    // the hook does this for Claude; the others name every file of one change here
+    const shut = tool === 'Write' || tool === 'Edit' ? file.split('\n').map((f) => this.tools.held?.(f)).find(Boolean) : null;
+    if (shut) return Promise.resolve({ behavior: 'deny', message: shut });
     if ((tool === 'Write' || tool === 'Edit') && this.tools.notes && ([WANTED_FILE, BECOMES_FILE, HEARD_FILE, BRIEF_FILE, DECIDED_FILE, CARDS_FILE, READY_FILE].some((f) => file === this.offers.own(f)) || (isPiece(basename(file)) && file === this.offers.own(basename(file)))) && isPlain(file)) return Promise.resolve({ behavior: 'allow', updatedInput: input });
     // a yes to a call that auto mode couldn't check, or that may not be remembered, counts for that call only
     const always = o.autoModeUnchecked || o.suppressAlwaysAllowRule ? undefined : o.suggestions;

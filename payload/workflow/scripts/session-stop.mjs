@@ -9,7 +9,7 @@
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { inMode } from '../tools/lib/standalone.mjs';
@@ -369,6 +369,17 @@ export function removeFolder(main, dir, { force = false, onRetry, delays = REMOV
   }
   prune();
   return existsSync(dir) ? 'held' : 'removed';
+}
+/** Cairvio's window leaves this among what git keeps about a folder whose game is open in Godot: taking the folder away would lose what isn't saved there. */
+export function refuseOpenGame(dir) {
+  let pid;
+  try {
+    const open = JSON.parse(readFileSync(join(resolve(dir, execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true }).trim()), 'cairvio-godot.json'), 'utf8'));
+    // Godot writes there each second: after a break its number can be another program's
+    if (Date.now() - statSync(open.now).mtimeMs > 120_000) return;
+    pid = open.pid; process.kill(pid, 0);
+  } catch (e) { if (e.code !== 'EPERM' || !pid) return; }
+  throw new Error(`The game in ${dir} is open in Godot, maybe with something that isn't saved. Ask the owner to save it and close Godot, then run this again.`);
 }
 export const heldMessage = (dir) => inMode`../${basename(dir)} is still open in another program (a terminal or an editor window in that folder). Close it, then run: node workflow/scripts/session.mjs --clean --yes`;
 

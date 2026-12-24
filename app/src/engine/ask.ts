@@ -34,7 +34,8 @@ export function askFrom(text: string, id: string): Question | null {
   // Beside a "say done", numbers are questions to answer in words, not choices to press.
   if (numbered.length > 1 && !open && !yes.length) {
     const choices = numbered.map((m, i): Choice => ({ key: m[1]!, label: m[2]!, main: i === 0 }));
-    const whole = lines.length === numbered.length + (intro ? 1 : 0) && (!intro || (first === 1 && title === intro)) && clean.toLowerCase().indexOf('needed from you:') === at;
+    // what stands above it is part of the question too: "I will erase the old data" changes what "Which one?" means
+    const whole = lines.length === numbered.length + (intro ? 1 : 0) && (!intro || (first === 1 && title === intro)) && !clean.slice(0, at).trim();
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
   const each = open || beside ? questionsIn(raw) : [];
@@ -90,12 +91,21 @@ export function asksMore(q: Question, said: string, answered: string[] = []): bo
 }
 
 /** A yes to the plan itself, and to nothing beside it. */
-const PLAN_YES = /^(?:say yes to (?:(?:go on with |start (?:on |with )?)?(?:this|the) plan|(?:go on and )?build (?:it|this)(?: (?:that|this) way)?)|(?:shall|should|may) i (?:(?:build|start)(?: (?:it|this|building|on it|with it))?|go on with (?:it|this|the plan))(?: (?:that|this) way)?(?: now)?)\?$/i;
-/** Whether the agent asks only for a yes to its plan. "Build it as planned" is that yes already, and answers nothing else it asks. */
-export function asksPlan(q: Question | null, said: string): boolean {
+const PLAN_YES = /^(?:say yes to (?:(?:go on with |start (?:on |with )?)?(?:this|the) plan|(?:go on and )?build (?:it|this)(?: (?:that|this) way)?)|(?:shall|should|may) i (?:build (?:it|this)|go on with (?:this|the) plan)(?: (?:that|this) way)?(?: now)?)\?$/i;
+/** It asks for words, without a question mark. */
+const FOR_WORDS = /\b(?:(?:tell|let|give|send) me|your (?:call|choice|answer)|up to you|unless you|needs? your|waits? for you|say ["“'\w]|reply|(?:please|you|first) (?:choose|pick|decide|confirm|check|approve))\b|(?:^|[.!:]\s+|\n\s*(?:[-*]\s+|\d[.)]\s+)?)(?:choose|pick|decide|confirm|answer|approve)\b/i;
+/** More than building: what goes out, costs something or is hard to take back. In doubt the question comes, and that costs one press. */
+const BEYOND = /\b(?:push|commit|merg|delet|remov|eras|wip(?:e|ing)|drop(?:s|ped)? |empt(?:y|ies)|clear(?:s|ed)? |reset|overwrit|replac|releas|publish|deploy|ship|send|sent|mail|pay|paid|buy|charg|cost|upgrad|cancel|throw|online|verwijder|wis |leegma|overschrijf|publice|verstu|stuur|betaal|koop)\w*/i;
+/** Whether the agent asks only for a yes to its plan. "Build it as planned" is that yes already, so it counts only when nothing else is asked or announced. `before`: what it said earlier in this turn. */
+export function asksPlan(q: Question | null, said: string, before: string[] = []): boolean {
   if (q?.kind !== 'reply' || q.each || q.choices.length !== 1 || q.choices[0]!.key !== 'yes' || !PLAN_YES.test(q.title)) return false;
-  const clean = plain(said), at = clean.toLowerCase().lastIndexOf('needed from you:');
-  return at < 0 || !clean.slice(at + 'needed from you:'.length).trim().includes('\n');
+  const clean = plain(said), parts = clean.split(/needed from you:/i);
+  if (parts.length > 2) return false;
+  // the closing question itself, and everything around it
+  const end = (parts[1] ?? clean.split('\n').at(-1)!).trim(), last = parts.length === 2 ? end : end.split(/(?<=[.!?])\s+/).at(-1)!;
+  if (end.includes('\n') || !PLAN_YES.test(last.replace(/^(?:a|your) yes to (.+?)\.?$/i, 'say yes to $1?'))) return false;
+  const around = parts.length === 2 ? parts[0]! : clean.slice(0, clean.lastIndexOf(last));
+  return ![around, ...before.map(plain)].some((t) => t.includes('?') || FOR_WORDS.test(t) || BEYOND.test(t));
 }
 
 /** The text without its closing "Needed from you:" part, which stands above the chat as the question. */

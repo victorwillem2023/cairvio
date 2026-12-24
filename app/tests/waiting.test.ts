@@ -48,6 +48,9 @@ it('answers only a choice between things here', () => {
   for (const title of ['Shall I put the site online?', 'Upgrade to the paid tier for $20?', 'Ready to start building?', 'Zal ik de oude database verwijderen?', 'Mag de site online?', 'Zal ik betalen voor het domein?', 'Klopt dit voorstel?', 'Darf ich das löschen?', 'What now?',
     'I erase the old data. Which colour?', 'Which colour? I erase the old data.', 'Which colour, and shall I put it online?', 'Which colour do you want and may it go online?', 'Welke kleur en mag het online?', 'Which colour (the old data goes)?', 'Which colour?\nThe old data goes.', '']) expect(pick(title), title).toBe(false);
 });
+it('opens the session when the agent does something with what is picked', () => {
+  for (const title of ['Which database shall I empty?', 'Which of these may I throw away?', 'Which account gets charged?', 'Welke tabel zal ik leegmaken?', 'Which users to delete?', 'Which backup goes?', 'Welke rekening wordt belast?', 'Which one?', 'Which database do you want emptied?']) expect(pick(title), title).toBe(false);
+});
 it('takes no yes or no as a thing, and needs two of them', () => {
   for (const labels of [['Yes', 'No'], ['Ja, bouw het', 'Nee'], ['Keep it', 'Delete it'], ['Go live', 'Wait'], ['Blue'], ['Blue', 'Blue'], [], ['Blue', 'push']]) expect(pick('Which one?', labels), labels.join()).toBe(false);
   expect(answerHere({ ...ask('pick', 'Which one?'), choices: [{ key: 'A', label: 'A', hint: 'This will delete the old data' }, { key: 'B', label: 'B' }] } as Question)).toBe(false);
@@ -59,7 +62,10 @@ it('opens the session for a plan, a command, a tool and what the list can’t sh
 });
 it('shows every line an agent asks with, or none can be answered here', () => {
   const says = (text: string) => answerHere(askFrom(text, 'q')!);
-  expect(says('It works.\n\nNeeded from you:\nWhich colour?\n1. Blue\n2. Red')).toBe(true);
+  expect(says('Needed from you:\nWhich colour?\n1. Blue\n2. Red')).toBe(true);
+  // the list doesn't show what stands above the question
+  for (const above of ['It works.', 'I will erase the old data.']) expect(says(`${above}\n\nNeeded from you:\nWhich colour?\n1. Blue\n2. Red`), above).toBe(false);
+  expect(says('I will erase the old data. Needed from you: which one?\n1. Blue\n2. Red')).toBe(false);
   expect(says('Needed from you:\n1. Blue\n2. Red')).toBe(true);
   for (const text of ['Which colour?\nI will erase the old data.\n1. Blue\n2. Red', 'I will erase the old data.\nWhich colour?\n1. Blue\n2. Red', 'Which colour?\n1. Blue\n2. Red\nThe old data goes.', 'Which colour?\n1. Blue\n- the old data goes\n2. Red', '1. Which name?\n2. Which colour?', '1. Shall I push it?\n2. Which colour?', 'Shall I go on?', 'Which colour?', 'say "done" when it works.']) expect(says(`Needed from you:\n${text}`), text).toBe(false);
 });

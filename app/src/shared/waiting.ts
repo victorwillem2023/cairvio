@@ -28,17 +28,18 @@ export const markOf = (q: OpenQuestion): string => `${q.id} ${q.question?.id ?? 
 export const unanswered = (all: OpenQuestion[], sent: string[]): OpenQuestion[] => all.filter((q) => !q.question || !sent.includes(markOf(q)));
 
 /** Only a question of this shape can be answered from the list: which of these, in one sentence that asks one thing. Every other one is opened first, whatever its words or its language: a list of words that need a look is never whole. */
-const WHICH = /^(?:which|welke?)\b[^?!\n]*\?$/i;
+const WHICH = /^(?:which|welke?) (?:(?!(?:gets?|got|goes|go|to|is|are|be|must|has|have|shall|should|may|can|will|would|i|we|do|does|zal|mag|moet|kan|gaat|wordt|worden|ik|wij|te|is|zijn)\b)[\p{L}\d'’-]+ ?){1,2}(?:(?<= )(?:do you (?:want|like|prefer)|would you like|(?:fits|looks|works) best|wil je|vind je (?:mooi|mooier|beter|het mooist)|past het best)(?: (?:for|on|in|at|as|voor|op|als|bij) [\p{L}\d'’ -]{1,40})?)?\?$/iu;
 /** It says or asks something beside that. */
 const MORE = /[.!](?:\s|$)|[,;:()–—]|\s[-&+/]\s|\b(?:and|then|also|en|dan|ook)\b/i;
 /** A button that is a yes or a no, or does what is hard to take back. It comes on top of the shape. */
 const NO_THING = /^\W*(?:y(?:es|ep|eah)?|no(?:pe)?|not|don['’]?t|ok(?:ay|é|e)?|sure|fine|go|do|ja|nee|niet|prima|goed|akkoord|doe|klopt|oui|non|si|sí|nein)\b|\b(?:approve\w*|plans?|commit\w*|push\w*|merg\w+|delet\w+|remov\w+|drop\w*|eras\w+|wip\w+|overwrit\w+|reset\w*|releas\w+|publish\w*|deploy\w*|ship\w*|live|online|send\w*|pay\w*|paid|buy\w*|verwijder\w*|wis\w*|overschrijv\w*|publice\w*|verstuur\w*|stuur\w*|betaal\w*|betalen|koop\w*|kopen)\b/i;
-const between = (title: string, choices: Choice[]) => WHICH.test(title.trim()) && !MORE.test(title.trim().slice(0, -1)) && choices.length > 1
+const between = (title: string, choices: Choice[]) => WHICH.test(title.trim()) && !NO_THING.test(title) && !MORE.test(title.trim().slice(0, -1)) && choices.length > 1
   && new Set(choices.map((c) => c.key)).size === choices.length && !choices.some((c) => [c.key, c.label, c.hint ?? ''].some((w) => NO_THING.test(w)));
 /** Whether it is a choice between things and the list shows all of it. A yes or a no is never given here, also not to a command: what it is about stands in the session. */
 export function answerHere(q: Question): boolean {
   if (q.kind === 'reply') return q.whole === true && !q.each && between(q.title, q.choices);
-  if (q.kind === 'pick') return between(q.title, q.choices);
+  // its list shows only the question, so one that leans on the talk above it says too little
+  if (q.kind === 'pick') return !/^\s*(?:which|welke?) (?:one|ones|of these|way|van deze)?\s*\?/i.test(q.title) && between(q.title, q.choices);
   // Cairvio's own questions, as long as nothing falls behind "and 2 more"
   return (q.kind === 'clash' && q.files.length <= 3) || (q.kind === 'style' && q.values.length <= 8);
 }

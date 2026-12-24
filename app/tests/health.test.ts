@@ -256,6 +256,16 @@ describe('the questions in a session', () => {
     expect(['a yes to this plan.', 'a yes to this plan', 'a yes to go on with the plan.', 'a yes to build it that way.', 'shall I build it?'].filter((t) => !is(`The plan.\n\nNeeded from you: ${t}`))).toEqual([]);
     expect(['a yes to this plan and its finish line.', 'a yes to this plan, and to throwing the old list away.', 'a yes to delete the old list.', 'a yes to this plan.\nWhich city comes first?', '\n1. A yes to this plan.\n2. Which city comes first?', 'say "done" when it works.', 'try the map first?'].filter((t) => is(`The plan.\n\nNeeded from you: ${t}`))).toEqual([]);
     expect([is('Shall I build it?'), is('May I use your city? Shall I build it?')]).toEqual([true, false]);
+    // anything else that is asked or announced, wherever it stands
+    const plan = 'A city gets five routes.\n\n- The best one stays on top.\n\n';
+    expect([is(`${plan}Shall I build it?`), is(`${plan}Needed from you: a yes to this plan.`)]).toEqual([true, true]);
+    expect([
+      `Should the old bookings be deleted for good, or kept?\n\n${plan}Shall I build it?`, `${plan}I also push it when done. Shall I build it?`, `${plan}Shall I start it?`,
+      `Needed from you: which city comes first.\n\n${plan}Needed from you: a yes to this plan.`, `${plan}The old bookings are deleted.\n\nNeeded from you: a yes to this plan.`,
+      `Tell me which city comes first.\n\n${plan}Shall I build it?`, `${plan}It goes online after that. Shall I build it?`, `${plan}Unless you say otherwise, Bruges comes first.\n\nNeeded from you: a yes to this plan.`,
+    ].filter(is)).toEqual([]);
+    const said = `${plan}Shall I build it?`, q = askFrom(said, 'q');
+    expect([asksPlan(q, said, ['I read the list of routes.']), asksPlan(q, said, ['Should the old bookings go?']), asksPlan(q, said, ['I will delete the old bookings.'])]).toEqual([true, false, false]);
   });
 
   it('makes room first when the person wants that, and does not ask it again for the new plan', async () => {

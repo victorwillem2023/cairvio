@@ -531,7 +531,7 @@ export class Session {
       this.heeds.heeded(q.heed.part);
       if (keys[0] === 'room') { this.say(ROOM); return; }
       this.tools.quiet?.keep(this.info.project, q.heed);
-      if (this.question === this.closing && asksPlan(this.closing, this.lastSaid)) this.say('yes'); else this.touch();
+      if (this.question === this.closing && asksPlan(this.closing, this.lastSaid, this.t.items.slice(this.t.items.findLastIndex((it) => it.kind === 'you') + 1).flatMap((it) => (it.kind === 'say' || it.kind === 'plan' ? [it.text] : [])).slice(0, -1))) this.say('yes'); else this.touch();
       return;
     }
     if (q.kind === 'reach') return this.heeds.allow(q.ask, keys[0] ?? '');

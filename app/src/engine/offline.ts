@@ -3,9 +3,9 @@ import type { Trouble } from '../shared/types';
 
 const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|fetch failed|Connection error|Unable to connect|No internet route/i;
 /** The internet can be fine then: a certificate or a proxy that isn't right, or a program on this computer that doesn't answer. */
-const OTHER = /certificate|self[- ]signed|\bCERT_|\bSSL\b|_SSL_|\bTLS\b|proxy|\blocalhost\b|\b127\.0\.0\.\d|\[?::1\]?:\d/i;
+const OTHER = /certificate|self[- ]signed|\bCERT_|\bERR_(?:SSL|TLS|PROXY)|\bEPROTO\b|wrong version number|\bproxy\b.*(?:ECONNREFUSED|\b407\b|auth)|(?:ECONNREFUSED|\b407\b).*\bproxy\b|\blocalhost\b|\b127\.0\.0\.\d|\[?::1\]?:\d/is;
 /** An agent's own part said that its model can't be reached, also one on this computer. */
-const MODEL = /^Unable to connect: (?!.*(?:certificate|self[- ]signed|CERT_|SSL|proxy))/is;
+const MODEL = /^Unable to connect: (?!.*(?:certificate|self[- ]signed|CERT_|ERR_(?:SSL|TLS|PROXY)|EPROTO|wrong version number|proxy))/is;
 /** What the chat says while the agent's program keeps trying. */
 export const AGAIN = 'No connection, trying again';
 

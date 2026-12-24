@@ -22,6 +22,8 @@ it('knows a missing connection from a busy or a slow server, and from a first mi
   expect([endedBy(GONE), endedBy('API Error: 500'), endedBy('')]).toEqual([{ kind: 'offline', detail: GONE }, { kind: 'stopped', detail: 'API Error: 500' }, { kind: 'stopped' }]);
   const others = ['API Error: Unable to connect to API: Self-signed certificate detected', 'Connection error. CERT_HAS_EXPIRED', 'Unable to connect to proxy (ECONNREFUSED)', 'connect ECONNREFUSED 127.0.0.1:3845', 'fetch failed: connect ECONNREFUSED ::1:3000'];
   expect(others.map(endedBy)).toEqual(others.map((detail) => ({ kind: 'stopped', detail })));
+  // a line that dropped can name TLS or a proxy too
+  expect(['ECONNRESET: Client network socket disconnected before secure TLS connection was established', 'fetch failed: SSL connection timed out (ETIMEDOUT)', 'ENOTFOUND api.example.invalid, check your connection, VPN or proxy'].map((w) => endedBy(w).kind)).toEqual(['offline', 'offline', 'offline']);
   // the model of another agent can run on this computer, and its question says so
   expect([endedBy('Unable to connect: connect ECONNREFUSED 127.0.0.1:11434').kind, endedBy('Unable to connect: self-signed certificate').kind]).toEqual(['offline', 'stopped']);
 });

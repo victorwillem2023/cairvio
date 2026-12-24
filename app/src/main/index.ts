@@ -255,7 +255,7 @@ const allowShelf = new AllowShelf(join(app.getPath('userData'), 'allow'));
 const scriptShelf = new ScriptShelf(join(app.getPath('userData'), 'scripts'));
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
-  query: demo ? practice() : query,
+  query: demo ? practice(undefined, (project, folder) => addPlugin(askPlugins(program), project, folder)) : query,
   history: demo ? async () => [] : async (id, dir) => (await getSessionMessages(id, { dir })).flatMap((m) => (m.type === 'system' ? [] : [{ ...m, type: m.type }])),
   signIn: demo ? practiceSignIn : signIn,
   env: cleanEnv(),
@@ -1119,6 +1119,19 @@ handle('seen', (id: string, look: string) => seen.pictures(sessionOf(id).info.id
 const askPlugin = askPlugins(program);
 // a session never waits long for them
 tools.plugins = codexTools.plugins = (folder) => pluginsFor(askPlugins(program, 8000), folder);
+const askQuick = askPlugins(program, 8000);
+tools.toolbox = {
+  ready: async (project) => { const [plugins, free] = await Promise.all([listPlugins(askQuick, project), listFree(askQuick, project)]); return { plugins, free }; },
+  lay: (project, name) => addFree(askPlugin, mayChange(project), name),
+  away: async (project, name) => { const p = (await listPlugins(askPlugin, project)).find((x) => x.name === name); if (p?.state === 'off' && !p.everywhere && !p.elsewhere) await removePlugin(askPlugin, mayChange(project), name); },
+  on: async (project, name, print, session) => {
+    await switchPlugin(askPlugin, mayChange(project), name, print, 'here');
+    // the talk it was asked in gets it at once, the others with their next words
+    for (const s of open.values()) if (s.info.project === project && s.info.id !== session) s.renew();
+  },
+  refused: (project) => wantedShelf.unwanted(project),
+  refuse: (project, name) => wantedShelf.without(project, name),
+};
 handle('plugins', (project: string) => listPlugins(askPlugin, known(project)));
 /** What is on now also counts in talks that are open already. */
 const renewed = (project: string, only = false) => { for (const s of open.values()) if (!only || s.info.project === project) s.renew(); return listPlugins(askPlugin, project); };

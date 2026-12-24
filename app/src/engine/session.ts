@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
+import type { Agent, Around, Changes, Choice, Doing, Effect, Example, Examples, Item, LooseRule, Model, Pace, Plugin, Point, Pointed, Promised, PromiseView, Proof, Question, Reach, ReachAsk, Remark, Reuse, Reviewer, SessionInfo, SessionView, Spike, SpikeNote, SpikePlace, Spot, Story, Trouble, TryRun, TryTest, Verdict, Wanted, Guarded } from '../shared/types';
 import type { Fact } from './reader';
 import { NAMES } from '../shared/agents';
 import { Agreed, alarmsIn, serves } from './rest';
@@ -34,10 +34,11 @@ import { BRIEF_FILE, briefHint, corrected, CORRECTED, takeBrief } from './brief'
 import { HEARD_FILE } from './likes';
 import { ownLooks } from './reads';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
-import { isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
+import { alikeName, isPlain, MOST_WANTED, WANTED_FILE } from './wanted';
+import { ASK_TOOL, askOf, type Asked, folderOf, holding, laid, letGo, MOST_NO, nowMake, nowOn, type Toolbox, toolboxHint, toolServer, WITHOUT } from './toolbox';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
 
-export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
+export type AgentQuery = (p: { prompt: AsyncIterable<SDKUserMessage>; options?: Options }) => Pick<Query, 'interrupt'> & Partial<Pick<Query, 'setPermissionMode' | 'setModel' | 'supportedModels' | 'setMcpServers'>> & { /** Not in its types yet: takes a message back that it didn't read. */ cancelAsyncMessage?: (id: string) => Promise<boolean> } & AsyncIterable<SDKMessage>;
 
 export interface Tools {
   query: AgentQuery;
@@ -109,6 +110,8 @@ export interface Tools {
   extra?: (info: SessionInfo) => Partial<Options>;
   /** The person's own plugins that are on in a folder: their tools, and a line that names their skills. */
   plugins?: (folder: string) => Promise<{ servers: NonNullable<Options['mcpServers']>; hint: string }>;
+  /** What stands ready besides those, and the way to ask for one during the work. Only for an agent that can be given a tool of this window. */
+  toolbox?: Toolbox;
   /** A step that can have changed files is done; `from`: when it began. */
   worked?: (info: SessionInfo, from: number) => void;
   env?: Record<string, string | undefined>;
@@ -177,6 +180,7 @@ interface Run {
   /** It is in the middle of something, also when it began that by itself. */ turn: boolean;
   /** What still runs beside the talk and would end with it. */ aside: string[];
   /** Its commands by the step that ran them, and the tasks that only keep an app running, with the folder each went to. A task is in the first list before it says which step began it. */ commands: Map<string, string>; servers: Map<string, string | undefined>;
+  /** The tools of this window it was given. */ mine: NonNullable<Options['mcpServers']>;
   /** It only makes a plan. Started again, it wouldn't know that anymore. */ planning: boolean;
 }
 /** So many answers about steps stay with a session. */
@@ -194,6 +198,7 @@ interface Pending { /** The step it is for. */ step?: string;
 interface Met { key: string; id: string; title: string; topic: string; files: string[] }
 interface Ask { question: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
 
+const line1 = (text: string) => text.trim().split('\n')[0]!.slice(0, 200);
 const OFFLINE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|fetch failed|Connection error|Unable to connect/i;
 /** "02:00", with the day in front when it is not within the next day. */
 export function clock(at: number, now: number): string {
@@ -247,6 +252,8 @@ export class Session {
   private behind = new Map<string, { name: string; steps: number; helper: boolean }>();
   /** Work of a helper. A command there can be the app itself, which runs for as long as it is open. */
   private get helped() { return [...this.behind.values()].filter((b) => b.helper); }
+  /** How often they said no to a tool in this talk. */
+  private nos = 0;
   private limitAt: number | undefined;
   private lastSaid = '';
   private failure: Trouble | null = null;
@@ -1502,7 +1509,7 @@ export class Session {
   }
 
   private start(): Run {
-    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), planning: false };
+    const run: Run = { inbox: new Inbox(), abort: new AbortController(), query: null, heard: this.now(), turn: false, aside: [], commands: new Map(), servers: new Map(), mine: {}, planning: false };
     this.behind.clear();
     this.following = this.follow(run);
     return run;
@@ -1516,12 +1523,13 @@ export class Session {
       await this.leaving?.gone;
       const notes = this.tools.notes && join(this.tools.notes, this.info.id);
       // a plugin that can't be read never keeps the agent from working; Settings says what is wrong with it
-      const own = await this.tools.plugins?.(this.cwd).catch(() => undefined);
+      const { toolbox } = this.tools, [own, ready] = await Promise.all([this.tools.plugins?.(this.cwd).catch(() => undefined), toolbox?.ready(this.info.project).catch(() => undefined)]);
       if (this.run !== run) return;
       if (notes) mkdirSync(notes, { recursive: true });
       const briefs = this.briefs;
-      const hint = [this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
+      const hint = [this.tools.scripts?.hint(this.info.project), notes && this.liked(notes), briefs && briefHint(this.own(BRIEF_FILE)), own?.hint, toolbox && ready && toolboxHint(ready, toolbox.refused(this.info.project)), this.wantedFile && this.tools.wanted?.hint(this.info.project, this.wantedFile)].filter(Boolean).join('\n\n');
       const extra = this.tools.extra?.(this.info);
+      run.mine = { ...extra?.mcpServers, ...(toolbox && ready ? { toolbox: toolServer((a, signal) => this.askTool(run, toolbox, a, signal)) } : {}) };
       run.query = this.tools.query({
         prompt: run.inbox,
         options: {
@@ -1543,8 +1551,8 @@ export class Session {
           ...extra,
           // it says when it reads what the person sent, so the page can say so too
           extraArgs: { ...extra?.extraArgs, 'replay-user-messages': null },
-          allowedTools: [...ownLooks(), ...(extra?.allowedTools ?? [])],
-          ...(own && Object.keys(own.servers).length ? { mcpServers: { ...own.servers, ...extra?.mcpServers } } : {}),
+          allowedTools: [...ownLooks(), ...(run.mine.toolbox ? [ASK_TOOL] : []), ...(extra?.allowedTools ?? [])],
+          ...(Object.keys({ ...own?.servers, ...run.mine }).length ? { mcpServers: { ...own?.servers, ...run.mine } } : {}),
         },
       });
       for await (const m of run.query) {
@@ -1949,6 +1957,62 @@ export class Session {
     });
   }
 
+  /** Waits for the person's yes or no to a card in the middle of the work. */
+  private askPerson(question: Question, signal: AbortSignal): Promise<PermissionResult> {
+    return new Promise((settle) => {
+      const p: Pending = { tool: ASK_TOOL, input: {}, settle, answers: {}, question };
+      this.pending.push(p);
+      signal.addEventListener('abort', () => { if (this.pending.includes(p)) this.finish(p, { behavior: 'deny', message: 'Cancelled.' }); });
+      this.info.state = 'needs-you';
+      this.touch();
+    });
+  }
+
+  /** The agent misses something. A yes makes it or switches it on for this project, and the agent goes on in this talk. */
+  private async askTool(run: Run, box: Toolbox, a: Asked, signal: AbortSignal): Promise<string> {
+    const { project } = this.info, used = a.use && !a.make ? a.use : '';
+    // looking takes a moment, and the person can have pressed Stop or closed the talk in it
+    const still = () => { if (signal.aborted || this.run !== run) throw Error('Cancelled.'); };
+    if (this.nos >= MOST_NO) return 'They said no more than once in this talk. Go on with what is there.';
+    if (used) holding(used);
+    try {
+      let ready = await box.ready(project);
+      still();
+      if (ready.plugins.some((p) => p.name === used && p.state === 'on')) return `${used} is on here already. ${await this.nowUsing(run, used, ready.plugins, [])}`;
+      // only a copy, and still off: so the person sees what it can do before their yes
+      if (ready.free.some((f) => f.name === used && f.added === 'no')) { laid(used); await box.lay(project, used); ready = await box.ready(project); still(); }
+      const ask = askOf(a, ready);
+      if (ask.what !== 'use' && box.refused(project).some((n) => alikeName(n, ask.name))) return WITHOUT;
+      const title = ask.what === 'use' ? `Use “${ask.name}” in this project?` : `Make “${ask.name}” for this project?`;
+      const r = await this.askPerson({ kind: 'tool', id: this.nextId(), title, ask, choices: [{ key: 'no', label: 'Go on without it' }, { key: 'yes', label: ask.what === 'use' ? 'Use it' : 'Make it', main: true }] }, signal);
+      if (r.behavior !== 'allow') {
+        if (r.message !== WITHOUT) return r.message;
+        this.nos++;
+        if (ask.what !== 'use') box.refuse(project, ask.name);
+        return WITHOUT;
+      }
+      if (ask.what !== 'use') return nowMake(ask, this.own(`plugin-${folderOf(ask.name)}`));
+      still();
+      await box.on(project, ask.plugin!, ask.print!, this.info.id);
+      // it is on now, whatever goes wrong after this
+      try { return await this.nowUsing(run, ask.plugin!, (await box.ready(project)).plugins, ask.needs); } catch { this.renew(); return `They said yes, and ${ask.plugin} is on in this project. It could not be given to this talk yet: it comes with the person's next words. Go on with what you have, and say so.`; }
+    } finally { if (used && letGo(used)) await box.away(project, used).catch(() => undefined); }
+  }
+
+  /** Gives the running agent the tools of the plugins that are on now, and says what came with this one. */
+  private async nowUsing(run: Run, name: string, plugins: Plugin[], needs: string[]): Promise<string> {
+    const p = plugins.find((x) => x.name === name)!;
+    const { tools, failed } = p.tools.length ? await this.retool(run) : { tools: [], failed: [] };
+    const start = `${name}-`.replace(/[^\w-]/g, '-');
+    return nowOn(p, tools.filter((t) => t.startsWith(start)), failed, needs);
+  }
+  private async retool(run: Run): Promise<{ tools: string[]; failed: string[] }> {
+    const own = await this.tools.plugins?.(this.cwd);
+    if (!own || !run.query?.setMcpServers) return { tools: [], failed: [] };
+    const r = await run.query.setMcpServers({ ...own.servers, ...run.mine });
+    return { tools: Object.keys(own.servers), failed: Object.entries(r?.errors ?? {}).filter(([n]) => n in own.servers).map(([n, why]) => `${n}: ${line1(why)}`) };
+  }
+
   private questionFor(tool: string, input: Record<string, unknown>, canAlways: boolean, nth = 0, reason?: string): Question {
     const why = typeof input.why === 'string' && input.why ? input.why : reason;
     const id = this.nextId();
@@ -1985,6 +2049,7 @@ export class Session {
       return;
     }
     const key = keys[0];
+    if (q.kind === 'tool') { if (key === 'yes') this.finish(p, { behavior: 'allow' }); else if (key === 'no') this.finish(p, { behavior: 'deny', message: WITHOUT }); return; }
     if (q.kind === 'allow' && p.step && (key === 'yes' || key === 'always' || key === 'no')) this.info.answered = Object.fromEntries([...Object.entries(this.info.answered ?? {}), [p.step, key]].slice(-MOST_ANSWERED));
     if (key === 'no') this.finish(p, { behavior: 'deny', message: q.kind === 'plan' ? 'Not yet. Ask what should change in the plan.' : 'The person said no. Ask what they want instead, and do not try another way to do the same.' });
     else if (key === 'always') { this.agreed.add(p.suggestions ?? []); this.finish(p, { behavior: 'allow', updatedInput: p.input, ...(p.suggestions ? { updatedPermissions: p.suggestions } : {}) }); }

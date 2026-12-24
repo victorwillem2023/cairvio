@@ -6,6 +6,6 @@
  */
 const LOOKS = [
   'updates', 'updates --short', 'arch', 'arch --proposals', 'arch --fit', 'verify --plan *', 'status', 'status --commands', 'doctor', 'phase', 'levels',
-  'models *', 'board --next', 'board --labels', 'session --list', 'skill list', 'skill guides', 'skill show *', 'skill guide *', 'config show *', 'config explain *', 'config get *',
+  'models *', 'board --next', 'board --labels', 'session --list', 'skill list', 'skill guides', 'skill show *', 'skill guide *', 'config show *', 'config explain *', 'config get *', 'plugin list', 'plugin look *', 'plugin free',
 ];
 export const ownLooks = () => ['Bash', 'PowerShell'].flatMap((shell) => LOOKS.map((c) => `${shell}(cairvio ${c})`));

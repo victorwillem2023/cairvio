@@ -136,7 +136,11 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **The collection keeps a copy.** Once a session got long, the agent's own saved session no longer gives back its oldest pictures. So
   each picture and plan is kept beside the program's list as well. Things with the same name in one session are versions of each other. "Your taste"
   comes from git: each commit on main that changed the colours of your style sheet or a taste line in `docs/STYLE.md`.
-- **An agent can suggest what is missing.** A new kind of still drawing for the Studio, a plugin, or a part to keep. It writes that in a file of its own session (`src/engine/wanted.ts`),
+- **An agent uses what is there first, and asks when it misses something.** When it starts it hears which plugins are here but off, and which free tools come with Cairvio (`src/engine/toolbox.ts`). In the middle of its work it can ask
+  for one of those, or to make a new one, as a skill or as code. That is one card with its reason, and the agent waits. A yes to a new one lets it make it, and a second card shows what it can do before it is switched on. That counts for this project
+  only, and the agent goes on in the same talk: skills are read by command, tools are given to the program that runs. After a no it goes on without, and after two it stops asking in that talk. Of a plugin that is off the agent hears only the name, since its
+  own words could be instructions. Only Claude can ask; the other agents have no way in for a tool of this window.
+- **An agent can suggest what is missing.** A new kind of still drawing for the Studio, a plugin, a part to keep, or a part of the app that the work has outgrown and should be rewritten. It writes that in a file of its own session (`src/engine/wanted.ts`),
   and the window shows it as one folded line once the work is handed over. Nothing is made before your yes: a kind is added at once, a plugin or part is made in a session of its own, and a plugin still waits
   for your switch. It never suggests what is there or what you refused, at most twice in a session, and after a no it rests for a week in that project. Your own kinds stand in `kinds.json` in the program's own folder. Codex and Claude know about
   this; the other agents don't yet.

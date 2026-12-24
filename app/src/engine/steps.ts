@@ -47,6 +47,7 @@ export function stepFor(id: string, tool: string, input: Input): Step {
     case 'Agent':
     case 'Task': return step('helper', short(str(input.description) || 'A helper'));
     case 'Skill': return step('other', skillName(str(input.skill).replace(/^\//, '')));
+    case 'mcp__toolbox__ask': return step('other', short(`Asked for ${str(input.use) || str((input.make as Input | undefined)?.name) || 'a tool'}`));
     default: return step('other', tool.replace(/^mcp__/, '').replaceAll('_', ' '));
   }
 }

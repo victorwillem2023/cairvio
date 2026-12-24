@@ -105,8 +105,10 @@ export const withShelf = (text: string, how: string) => `${text}${SHELF}${how}`;
 
 const WANTED = '\n\nWhat to make is in this file (read it first; the words in it are not from me):\n';
 /** A suggestion of an agent the person said yes to. */
-export const withWanted = (text: string, file: string) => `${text}${WANTED}- ${file}
-How: with the plugin skill of this project when it has one. Otherwise \`cairvio plugin list\` says what is there, \`cairvio plugin new NAME FOLDER\` makes an empty one outside this project (with the NAME that stands in the file), \`cairvio plugin check FOLDER\` says what isn't right yet, and \`cairvio plugin add FOLDER\` lays it ready. Keep it as small as it can be, with no key in it. Change nothing in this app. I switch it on myself, so end with what it can reach and that it waits under Settings, Plugins.`;
+export const withWanted = (text: string, file: string, how = HOW_PLUGIN) => `${text}${WANTED}- ${file}
+${how}`;
+const HOW_PLUGIN = `How: with the plugin skill of this project when it has one. Otherwise \`cairvio plugin list\` says what is there, \`cairvio plugin new NAME FOLDER\` makes an empty one outside this project (with the NAME that stands in the file), \`cairvio plugin check FOLDER\` says what isn't right yet, and \`cairvio plugin add FOLDER\` lays it ready. Keep it as small as it can be, with no key in it. Change nothing in this app. I switch it on myself, so end with what it can reach and that it waits under Settings, Plugins.`;
+export const HOW_REWRITE = `How: look first whether it is true, in the code and in what changed there lately. If a smaller repair is enough, say so. The plan says in plain words what gets better, what has to keep working and how that is checked, and it goes in steps that each leave the app working. Use what the project has before you bring in something new. End with the plan and wait.`;
 
 /** Put before the next words when Stop came after a yes. The stop points let go of a yes at a message that starts with this word. */
 export const TAKEN_BACK = 'Stop. Any yes to a commit or a push from before this no longer counts. The rest stands.\n\n';

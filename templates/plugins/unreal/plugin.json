@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "unreal",
-  "version": "1.0.1",
-  "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself.",
+  "version": "1.1.0",
+  "description": "Your agent works in the Unreal editor you have open, through the server Unreal brings itself. It can run code of its own there. Your agent first switches off the tools of that server that run Windows commands or fetch from Fab with your account.",
   "license": "MIT",
   "extensions": {
     "com.cairvio": {
@@ -10,7 +10,6 @@
       "use": "Game engine, for large 3D games",
       "by": "Epic, inside Unreal Engine. They still call it an experiment",
       "web": "https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor",
-      "untried": "Cairvio’s makers haven’t tried it yet.",
       "needs": [
         {
           "name": "Unreal Engine",
@@ -19,6 +18,7 @@
           "programs": [],
           "places": [
             "%ProgramFiles%/Epic Games/UE_*",
+            "%USERPROFILE%/Epic Games/UE_*",
             "/Users/Shared/Epic Games/UE_*"
           ]
         }

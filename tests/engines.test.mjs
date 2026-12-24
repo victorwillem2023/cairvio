@@ -62,6 +62,27 @@ test('the checks of a Unity game find what breaks its scenes', t => {
   assert.equal(check(file).status, 0);
 });
 
+test('an Unreal game is set up as one, and its checks find what is missing', t => {
+  const { root, put, git, run, check, settings } = place(t, {
+    'Coins.uproject': '\uFEFF{ "FileVersion": 3, "Modules": [{ "Name": "Coins" }] }\n', 'Source/Coins/Coins.Build.cs': 'class Coins {}\n', 'Source/Coins/Coin.cpp': 'int a;\n',
+    'Config/DefaultEngine.ini': '[/Script/EngineSettings.GameMapsSettings]\r\nGameDefaultMap=/Game/Old\r\nGameDefaultMap=/Game/Saved/main.main\r\nEditorStartupMap=/Engine/Maps/Templates/OpenWorld\r\n', 'Content/Saved/Main.umap': 'x', 'Content/x.h/a.txt': 'x', '.gitignore': '/Saved/\n',
+  });
+  assert.equal(run('init').status, 0);
+  assert.deepEqual([settings().language, settings().roots[0]], ['unreal', 'Source']);
+  git('add', '-A'); git('commit', '-qm', 'init'); git('checkout', '-qb', 'work'); put({ 'Source/Coins/Coin.cpp': 'int b;\n' });
+  const gate = run('gate'), file = 'tests/unreal.test.mjs';
+  assert.equal(gate.status, 0, gate.stdout + gate.stderr);
+  renameSync(join(root, 'Content/Saved/Main.umap'), join(root, 'Content/Saved/Hall.umap'));
+  assert.match(check(file).stdout, /GameDefaultMap names Saved\/main/);
+  renameSync(join(root, 'Content/Saved/Hall.umap'), join(root, 'Content/Saved/Main.umap'));
+  rmSync(join(root, 'Source/Coins/Coins.Build.cs'));
+  assert.match(check(file).stdout, /names the module Coins/);
+  put({ 'Source/Coins/Coins.Build.cs': '', 'Config/DefaultEngine.ini': Buffer.from('\uFEFFEditorStartupMap = /Game/Gone\r\n', 'utf16le') });
+  assert.match(check(file).stdout, /EditorStartupMap names Gone/);
+  put({ 'Coins.uproject': '<<<<<<< HEAD\n{}\n' });
+  assert.match(check(file).stdout, /has merge marks/);
+});
+
 test('a Godot game is no TypeScript project, and a test of its own stays the test', t => {
   const a = place(t, GODOT);
   assert.equal(a.run('init').status, 0);

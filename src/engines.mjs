@@ -5,21 +5,25 @@ import { join } from 'node:path';
 
 /** What every check file starts with. `GAME` is the folder of the game, seen from the project. */
 const HEAD = `import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
 const game = join(import.meta.dirname, '..', GAME);
-/** Every file and folder under \`dir\`, without what the engine passes over itself. */
-const under = (dir, at = '') => (existsSync(join(dir, at)) ? readdirSync(join(dir, at), { withFileTypes: true }) : []).flatMap((f) => {
-  const path = at ? \`\${at}/\${f.name}\` : f.name;
-  if (f.name.startsWith('.') || f.name === 'node_modules' || SKIP.test(f.name)) return [];
-  return f.isDirectory() ? [path, ...under(dir, path)] : [path];
-});
+/** Every file under \`dir\`, also through a link to a folder, without what the engine passes over itself. */
+const under = (dir, at = '', been = []) => {
+  const here = join(dir, at), real = existsSync(here) ? realpathSync(here) : null;
+  if (!real || been.includes(real)) return [];
+  return readdirSync(here).flatMap((name) => {
+    if (name.startsWith('.') || name === 'node_modules' || SKIP.test(name)) return [];
+    const path = at ? \`\${at}/\${name}\` : name, is = statSync(join(dir, path), { throwIfNoEntry: false });
+    return is?.isDirectory() ? under(dir, path, [...been, real]) : is ? [path] : [];
+  });
+};
 `;
 
 const GODOT = `// What can be checked without Godot: every file that a scene or the project names is there.
-${HEAD.replace(', statSync', '').replace('SKIP', '/^addons$/')}
+${HEAD.replace('SKIP', '/^addons$/')}
 test('every scene finds its files', () => {
   const files = under(game).filter((f) => /\\.(?:godot|tscn|tres)$/.test(f));
   assert.ok(files.includes('project.godot'));
@@ -73,6 +77,42 @@ test('no file still holds both sides of a merge', () => {
 });
 `;
 
+const UNREAL = `// What can be checked without Unreal. Whether the code compiles and the Blueprints work, only Unreal can say.
+${HEAD.replace('SKIP', '/^$/')}
+// what Unreal makes itself stands beside these, and in the same way in a plugin; it takes capitals and small letters as the same
+const files = [...readdirSync(game).filter((f) => /\\.uproject$/i.test(f)), ...['Source', 'Content', 'Config', 'Plugins'].flatMap((d) => under(game, d))].filter((f) => !/^Plugins\\/(?:[^/]+\\/)+?(?:Binaries|Intermediate|Saved)\\//i.test(f));
+const known = new Set(files.map((f) => f.toLowerCase()));
+// Unreal also keeps text in UTF-16
+const read = (file) => { const bytes = readFileSync(join(game, file)); return bytes.toString(bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8').replace(/^\\uFEFF/, ''); };
+
+test('the project file is whole, and every module it names has code', () => {
+  const projects = files.filter((f) => /^[^/]+\\.uproject$/i.test(f));
+  assert.ok(projects.length, 'there is no .uproject file');
+  for (const file of projects) for (const { Name } of JSON.parse(read(file)).Modules ?? []) {
+    assert.ok([...known].some((f) => f.startsWith('source/') && f.endsWith(\`/\${Name.toLowerCase()}.build.cs\`)), \`\${file} names the module \${Name}, and Source has no \${Name}.Build.cs\`);
+  }
+});
+
+test('the maps the game starts with are there', () => {
+  const file = 'Config/DefaultEngine.ini';
+  if (!existsSync(join(game, file))) return;
+  // the last line of a name counts
+  const maps = new Map([...read(file).matchAll(/^(GameDefaultMap|EditorStartupMap|ServerDefaultMap) *= *"?([^."\\r\\n]+)/gm)].map(([, key, path]) => [key, path]));
+  for (const [key, full] of maps) {
+    if (!full.startsWith('/Game/')) continue;
+    const path = full.slice('/Game/'.length);
+    assert.ok(known.has(\`content/\${path.trim()}.umap\`.toLowerCase()), \`\${key} names \${path.trim()}, and that map is not there\`);
+  }
+});
+
+test('no file still holds both sides of a merge', () => {
+  for (const file of files) {
+    if (!/\\.(?:uproject|uplugin|ini|cpp|h|cs)$/i.test(file) || statSync(join(game, file)).size > 20_000_000) continue;
+    assert.ok(!/^(?:<{7}|>{7}) /m.test(read(file)), \`\${file} has merge marks in it\`);
+  }
+});
+`;
+
 /** `in(dir)`: whether that folder holds such a game; `code(dir)`: the folders in it where its own code stands. */
 const ENGINES = {
   godot: {
@@ -80,6 +120,7 @@ const ENGINES = {
     code: dir => readdirSync(dir, { withFileTypes: true }).filter(f => f.isDirectory() && !/^\.|^(?:addons|node_modules|docs|dist|build|tests|tools|scripts)$/.test(f.name)).map(f => f.name).concat('scripts'),
   },
   unity: { title: 'Unity', in: dir => existsSync(join(dir, 'Assets')) && existsSync(join(dir, 'ProjectSettings', 'ProjectVersion.txt')), check: UNITY, code: () => ['Assets'] },
+  unreal: { title: 'Unreal', in: dir => { try { return readdirSync(dir).some(f => /\.uproject$/i.test(f)); } catch { return false; } }, check: UNREAL, code: () => ['Source', 'Plugins'] },
 };
 export const ENGINE_NAMES = Object.keys(ENGINES);
 
@@ -102,7 +143,7 @@ export function engineIn(root, only = null) {
 /** What goes in cairvio.json for this game, and the file with its checks when the project has none to run. */
 export function engineSetup(root, { engine, folder }, ownTest) {
   const { title, check, code } = ENGINES[engine], path = `tests/${engine}.test.mjs`, at = f => (folder === '.' ? f : `${folder}/${f}`);
-  const roots = folder === '.' ? [...new Set([...code(join(root, folder)), 'tests', 'tools'])] : [...(engine === 'unity' ? code().map(at) : [folder]), 'tests', 'tools'];
+  const roots = folder === '.' ? [...new Set([...code(join(root, folder)), 'tests', 'tools'])] : [...(engine === 'godot' ? [folder] : code().map(at)), 'tests', 'tools'];
   return {
     title, roots, commands: { test: ownTest ?? `node --test "${path}"` },
     files: ownTest || existsSync(join(root, path)) ? [] : [{ kind: 'write', path, owner: 'project', content: checkOf(check, folder) }],

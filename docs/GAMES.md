@@ -78,8 +78,8 @@ For levels, models and animation you use the real program, and your agent works 
 | --- | --- | --- |
 | `godot` | 2D and 3D games, with [Godot MCP Runtime](https://github.com/Erodenn/godot-mcp-runtime) | Yes, on Linux and Windows |
 | `blender` | 3D models, with [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Yes, on Linux |
-| `unity` | 2D and 3D games, with [MCP for Unity](https://github.com/CoplayDev/unity-mcp) | Not yet, only that its server starts |
-| `unreal` | Large 3D games, with [Unreal's own server](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | Not yet |
+| `unity` | 2D and 3D games, with [Unity's own CLI](https://docs.unity.com/en-us/unity-cli/unity-cli) | Its connection, on Windows |
+| `unreal` | Large 3D games, with [Unreal's own server](https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor) | Yes, on Windows |
 | `scans` | Free 3D models, surfaces and skies from [Poly Haven](https://polyhaven.com) | Yes |
 | `levels` | 2D maps for [Tiled](https://www.mapeditor.org) | Yes |
 | `music` | Music and sounds as WAV files | Yes, but nobody has judged the sound |
@@ -87,6 +87,10 @@ For levels, models and animation you use the real program, and your agent works 
 
 > [!WARNING]
 > **Blender runs code from the agent.** Safe mode stops most risky code, but not all. While Blender is open, other programs on your computer can reach its add-on.
+>
+> **Godot, Unity and Unreal can run code from the agent too.** That code doesn't pass Cairvio's stop points. Unreal also has tools that run Windows commands and fetch from Fab with your account. Your agent switches those off before the first use. While Unreal is open, other programs on your computer can reach its server.
 
 - **Godot:** your agent can make a Windows version of your game. On Windows, Cairvio can install Godot for you.
+- **Unity:** on Windows, Cairvio can install Unity's CLI for you. Unity itself you get from Unity.
+- **A game you already have:** Cairvio sees that it is a Godot, Unity or Unreal game and gives it quick checks for missing and broken files. Only the engine can say whether the code works.
 - **Your own 3D models:** put a `.glb` of at most 30 MB in `~/.cairvio/models`. Use only letters, digits, hyphens and underscores in its name. Export it without compression. The Studio finds it by name, and shows it without its animation.

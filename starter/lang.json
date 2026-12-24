@@ -442,5 +442,50 @@
         "files": []
       }
     }
+  },
+  "unreal": {
+    "name": "Unreal",
+    "needs": "Node.js for the checks, and Unreal Engine 5.8 or newer",
+    "config": {
+      "code": [
+        ".cpp",
+        ".h",
+        ".cs",
+        ".mjs"
+      ],
+      "tests": "tests/**/*.test.mjs",
+      "testPicking": false,
+      "size": {
+        "maxLines": 400,
+        "include": []
+      },
+      "functions": {
+        "maxLines": 60,
+        "include": [],
+        "maxDepth": 4
+      },
+      "map": {
+        "out": "docs/MAP.md",
+        "folders": [
+          "**/Source/**"
+        ]
+      },
+      "untested": {
+        "include": [],
+        "ignore": []
+      },
+      "boundaries": [],
+      "checks": [],
+      "ratchets": [],
+      "copies": {
+        "minLines": 6,
+        "tests": [
+          "tests/**/*.test.mjs"
+        ]
+      },
+      "naming": {
+        "files": []
+      }
+    }
   }
 }

@@ -355,6 +355,9 @@ test('a program a free tool needs is found on the PATH or in its usual folder', 
   assert.equal(isHere(unity, { PROGRAMFILES: join(dir, 'bin') }), false);
   put(dir, { 'files/Unity 6000.7.1f1/Editor/Unity.exe': '' });
   assert.equal(isHere(unity, { PROGRAMFILES: join(dir, 'files') }), true);
+  const unreal = JSON.parse(readFileSync(new URL('../templates/plugins/unreal/plugin.json', import.meta.url), 'utf8')).extensions['com.cairvio'].needs[0];
+  put(dir, { 'me/Epic Games/UE_5.9/Engine/x': '' });
+  assert.deepEqual([isHere(unreal, { USERPROFILE: join(dir, 'me') }), isHere(unreal, { USERPROFILE: dir })], [true, false]);
   // a link in WindowsApps that can't be followed still is a program
   if (process.platform !== 'win32') {
     mkdirSync(join(dir, 'WindowsApps'));

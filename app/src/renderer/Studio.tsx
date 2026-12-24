@@ -93,6 +93,9 @@ function Start({ project, kind, drawn, onMade, onApp }: { kind: string | null; d
 /** How much of the room the browser gets, with the phone beside it. */
 export const SHARE = 0.755;
 /** A drawing that only stands there, as big as the room it gets. */
+/** How wide a drawing stands for its height, with the phone beside it when it is a screen. */
+export const ratio = (d: Pick<Drawing, 'shape' | 'own'>) => { const s = mainSize(d); return s.width / (s.height * (d.shape === 'screen' ? SHARE : 1)); };
+
 export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: boolean }) {
   const room = useRef<HTMLSpanElement>(null);
   const [wide, setWide] = useState(0);
@@ -107,7 +110,7 @@ export function Sheet({ d, v, dark = false }: { d: Drawing; v: Version; dark?: b
   const src = `cairvio-drawing://${d.id}/${v.id}?${scene ? 'picture' : 'still'}&s=${v.stamp}.${v.back ?? 0}${dark ? '&dark' : ''}`;
   const high = (wide * SHARE * size.height) / size.width;
   return (
-    <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: d.shape === 'screen' ? `${size.width} / ${size.height * SHARE}` : `${size.width} / ${size.height}` }}>
+    <span className={`sheet-of ${d.shape === 'own' ? 'own-size' : d.shape}`} ref={room} style={{ aspectRatio: ratio(d) }}>
       {wide > 0 && [size, ...(d.shape === 'screen' ? [PHONE] : [])].map((s, i, l) => {
         // beside each other, both as high as fits
         const scale = l.length > 1 ? (i ? high / s.height : (wide * SHARE) / s.width) : wide / s.width;

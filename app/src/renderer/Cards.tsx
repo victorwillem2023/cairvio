@@ -19,13 +19,13 @@ import { TryCard } from './Spike';
 const { cairvio } = window;
 
 /** `parts`: each part of a group with its cards, when the project has parts. */
-interface Known { /** The project they were read for. */ of?: string; list: CardList | null; advice: Advice | null; parts?: PartCards[] }
-const sum = (parts: PartCards[]): CardList => (parts.every((p) => !p.list.ok) && parts[0] ? parts[0].list : { ok: true, cards: together(parts), ...(parts.every((p) => p.list.ok && p.list.here) ? { here: true as const } : {}) });
+export interface Known { /** The project they were read for. */ of?: string; list: CardList | null; advice: Advice | null; parts?: PartCards[] }
+export const sum = (parts: PartCards[]): CardList => (parts.every((p) => !p.list.ok) && parts[0] ? parts[0].list : { ok: true, cards: together(parts), ...(parts.every((p) => p.list.ok && p.list.here) ? { here: true as const } : {}) });
 
 /** The board as it was last time, so it stands there at once while the cards are read again.
  *  Raise the number when Card or Advice changes shape, so an older copy is never read. */
 const memory = (project: string) => `board 2:${project}`;
-function remembered(project: string): Known {
+export function remembered(project: string): Known {
   try { return JSON.parse(localStorage.getItem(memory(project)) ?? '') as Known; } catch { return { list: null, advice: null }; }
 }
 

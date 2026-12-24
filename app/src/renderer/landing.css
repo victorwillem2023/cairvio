@@ -1,0 +1,19 @@
+/* The page a project opens on: one big picture, one thing to go on with, and what was made last. */
+.landing .top h1 .soft { margin-left: 12px; font-size: 13px; }
+.hero { --high: clamp(220px, 44vh, 520px); display: grid; place-items: center; width: 100%; height: var(--high); padding: 24px 34px 62px; border: 0; border-radius: 0; overflow: hidden; background: #0a0a0c; animation: come 200ms ease-out; }
+.hero > img { max-width: 100%; max-height: calc(var(--high) - 86px); border-radius: var(--in); }
+.hero.full { padding: 0; } .hero.full > img { width: 100%; height: var(--high); max-height: none; object-fit: cover; object-position: top; border-radius: 0; }
+.hero .drawn { display: block; height: calc(var(--high) - 86px); max-width: 100%; }
+.hero.bare { height: auto; min-height: 66px; padding: 40px 34px 76px; background: none; color: var(--soft); font-size: 15px; } .hero.bare:empty { padding: 0; } .hero.bare p { max-width: 60ch; text-align: center; overflow-wrap: anywhere; }
+.landing .scroll { scrollbar-gutter: auto; } .landing .column.wide { padding-top: 0; }
+.goon { position: relative; display: flex; align-items: center; gap: 24px; min-height: 84px; margin-top: -42px; padding: 14px 22px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--card); } .goon > div { flex: 1; min-width: 0; }
+.goon h2 { color: var(--text); font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .goon .soft { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .goon .why { font-weight: 600; }
+.goon.amber { border-color: #6b5226; background: #1a160d; } .goon.amber .why { color: var(--amber); } .goon.green { border-color: #34533f; background: #12261c; } .goon.green .why { color: var(--green); } .goon.blue { border-color: #2c4468; background: #142033; } .goon.blue .why { color: var(--blue); } .goon.plain .why { color: var(--soft); }
+.button.main-one { flex: none; min-height: 40px; padding: 0 18px; border-color: var(--text); background: var(--text); color: #141416; font-weight: 600; } .button.main-one:hover:enabled { background: #fff; } .goon.green .button.main-one { border-color: var(--green); background: var(--green); }
+.lately { margin-top: 24px; } .lately h2 { display: flex; align-items: center; min-height: 32px; margin-bottom: 10px; font-size: 15px; font-weight: 600; } .lately .link { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 400; }
+.lately ul { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } .lately .face { height: 118px; } .lately [aria-pressed='true'] .face { outline: 2px solid var(--blue); outline-offset: 2px; } .lately .face .sheet-of { align-self: start; }
+.lands { display: grid; place-items: center; height: 118px; padding: 14px; border: 1px dashed var(--edge); border-radius: var(--r); color: var(--soft); text-align: center; }
+.further { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--line); } .further button { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--soft); } .further button:first-child { margin-left: -10px; } .further button:hover { background: var(--hover); color: var(--text); }
+/* everything that was made, each as high as it is */
+.wall { columns: 280px 3; column-gap: 18px; } .wall li { break-inside: avoid; padding: 6px 0 14px; } .wall .face { height: auto; min-height: 96px; align-items: start; } .wall .face > svg, .wall .face > .spin { align-self: center; } .wall .face img { height: auto; max-height: 520px; } .wall .face:has(.sheet-of) { min-height: 0; border: 0; background: none; } .wall .note { max-height: 200px; overflow: hidden; }
+@media (max-width: 1000px) { .lately ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type { Drawing, Look, Made, MadeBy, Project } from '../shared/types';
 import { Icon, type IconName } from './Icon';
 import { Markdown } from './Markdown';
@@ -51,6 +51,11 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
     else setOpen({ by, things, at: things.length - 1 });
   };
   const now = looks.at(-1);
+  /** Everything beside each other, the newest first, each as high as it is. */
+  const wall = [
+    ...shelves.flatMap(({ by, groups }) => groups.map((g) => ({ key: g.at(-1)!.id + by.session, at: by.at, tile: <Tile by={by} things={g} onPress={press} from /> })).reverse()),
+    ...drawings.map((d) => ({ key: d.id, at: d.at, tile: <button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet d={d} v={d.rounds.findLast((r) => r.versions.length)!.versions[0]!} /></span><span className="name">{d.name}<small>From the Studio</small></span></button> })),
+  ].sort((a, b) => b.at - a.at);
   return (
     <main className="main">
       <header className="top"><button className="tool" aria-label="Back to the project" onClick={onBack}><Icon name="back" /></button><h1>Collection</h1><div className="switch whose" role="group" aria-label="Of"><button aria-pressed={!shared} onClick={() => setShared(false)}>This project</button><button aria-pressed={shared} onClick={() => setShared(true)}>All my apps{fresh > 0 && <span className="count" title={`${fresh} found to use again`}>{fresh}</span>}</button></div></header>
@@ -64,6 +69,7 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
             {kinds.map(([k, label]) => <button key={k} className="button quiet" aria-pressed={kind === k} onClick={() => setKind(k)}>{label} <span className="dim">{many[k]}</span></button>)}
           </div>
         )}
+        {!kind && wall.length > 0 && <ul className="wall">{wall.map((w) => <li key={w.key}>{w.tile}</li>)}</ul>}
         {now && (!kind || kind === 'look') && (
           <section className="shelf made">
             <h2>Your app</h2>
@@ -74,16 +80,16 @@ export function Collection({ project, onSession, onPage, onDrawing, onArchitectu
           </section>
         )}
         {!kind && <IdeasShelf project={project.path} onAll={onIdeas} onSession={onSession} onPage={onPage} />}
-        {drawings.length > 0 && (!kind || kind === 'drawing') && (
+        {drawings.length > 0 && kind === 'drawing' && (
           <section className="shelf made drawings">
             <h2>From the Studio</h2>
-            <ul>{drawings.slice(0, kind ? undefined : 6).map((d) => {
+            <ul>{drawings.map((d) => {
               const round = d.rounds.findLast((r) => r.versions.length)!;
               return <li key={d.id}><button className="tile" onClick={() => onDrawing(d.id)}><span className="face"><Sheet d={d} v={round.versions[0]!} /></span><span className="name">{d.name}{count(d.rounds.reduce((n, r) => n + r.versions.length, 0))}</span></button></li>;
             })}</ul>
           </section>
         )}
-        {shelves.map(({ by, groups }) => ({ by, groups: groups.filter((g) => !kind || g[0]!.kind === kind) })).filter((s) => s.groups.length).map(({ by, groups }) => (
+        {kind && shelves.map(({ by, groups }) => ({ by, groups: groups.filter((g) => g[0]!.kind === kind) })).filter((s) => s.groups.length).map(({ by, groups }) => (
           <section className="shelf made" key={by.session}>
             <h2><button className="link" onClick={() => onSession(by.session)}>{by.title}</button><span className="dim">{day(by.at)}</span></h2>
             <ul>{groups.map((g) => <li key={g.at(-1)!.id}><Tile by={by} things={g} onPress={press} /></li>)}</ul>
@@ -142,9 +148,9 @@ function useThing(by: MadeBy, thing: Made) {
 }
 
 /** A picture small, without its name. Nothing while it isn't there. */
-export function Thumb({ by, thing }: { by: MadeBy; thing: Made }) {
+export function Thumb({ by, thing, onLoad }: { by: MadeBy; thing: Made; onLoad?: (e: SyntheticEvent<HTMLImageElement>) => void }) {
   const { src } = useThing(by, thing);
-  return src ? <img src={src} alt="" /> : null;
+  return src ? <img src={src} alt="" onLoad={onLoad} /> : null;
 }
 
 function Whole({ by, thing }: { by: MadeBy; thing: Made }) {
@@ -154,7 +160,7 @@ function Whole({ by, thing }: { by: MadeBy; thing: Made }) {
   return thing.kind === 'picture' ? <div className="shot"><img src={src} alt={thing.name} onLoad={(e) => { const i = e.currentTarget; i.classList.toggle('tall', i.naturalHeight > i.naturalWidth * 2.5); }} /></div> : <div className="paper"><Markdown text={src} /></div>;
 }
 
-function Tile({ by, things, onPress }: { by: MadeBy; things: Made[]; onPress: (by: MadeBy, things: Made[]) => void }) {
+function Tile({ by, things, onPress, from }: { /** Says which work it came from. */ from?: true; by: MadeBy; things: Made[]; onPress: (by: MadeBy, things: Made[]) => void }) {
   const thing = things.at(-1)!;
   const { src, inside } = useThing(by, thing);
   const [, , icon] = KINDS.find(([k]) => k === thing.kind)!;
@@ -163,7 +169,7 @@ function Tile({ by, things, onPress }: { by: MadeBy; things: Made[]; onPress: (b
       <span className={`face ${things.length > 1 ? 'pile' : ''}`}>
         {thing.kind === 'picture' && src ? <img src={src} alt="" /> : thing.kind === 'plan' && src ? <span className="note">{src.replace(/[#*_`>]/g, '').slice(0, 260)}</span> : <Icon name={icon} size={26} />}
       </span>
-      <span className="name">{thing.name}{inside && src === '' ? <small>It isn’t saved anymore</small> : count(things.length)}</span>
+      <span className="name">{thing.name}{inside && src === '' ? <small>It isn’t saved anymore</small> : <>{from && <small>{by.title}</small>}{count(things.length)}</>}</span>
     </button>
   );
 }

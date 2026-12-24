@@ -38,7 +38,7 @@ export type Where = 'start' | 'board' | 'docs' | 'ideas' | 'architecture' | 'col
 /** Every page of a project, to find by name. In the sidebar stand only the first ones; the rest is behind Project and the gear.
  * `made`: there as soon as the project is made; `planned`: once its first cards are there; `later`: once work has started; `found`: only by its name, in Search. */
 export const MENUS: [Exclude<Where, 'start'>, IconName, string, 'made' | 'planned' | 'later' | 'found'][] = [
-  ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['project', 'collection', 'Project', 'made'], ['ideas', 'light', 'How it works', 'later'], ['architecture', 'shape', 'Architecture', 'later'],
+  ['project', 'collection', 'Project', 'made'], ['board', 'board', 'What’s next', 'planned'], ['studio', 'studio', 'Studio', 'planned'], ['ideas', 'light', 'How it works', 'later'], ['architecture', 'shape', 'Architecture', 'later'],
   ['docs', 'docs', 'Docs', 'made'], ['collection', 'collection', 'Collection', 'later'], ['goes', 'goes', 'How it goes', 'later'], ['allow', 'lock', 'What it may do', 'later'], ['scripts', 'run', 'Scripts', 'made'], ['storm', 'start', 'Ideas', 'found'], ['settings', 'settings', 'Settings', 'made'],
 ];
 /** The pages of a project that have something in them by now. `start`: as long as it isn't finished. */

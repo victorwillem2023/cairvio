@@ -19,7 +19,7 @@ new work goes to. Cards come from GitHub through `gh`.
 
 ## Change it while it is open
 
-- **Your app:** "Open your app" on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
+- **Your app:** "Open your app" on the project or on What's next opens it with a talk beside it. What the agent saves shows a moment later, and it sees the same screen you do. An app that doesn't refresh itself is loaded again, and a plain `node` server is started again. Any project with a `dev`
   script can; another way to start goes under `"cairvio": { "live": "…" }` in its `package.json`.
 - **Cairvio itself:** "Change Cairvio" at the bottom of the menu. A live copy runs beside the talk, with made-up projects. "Make it my Cairvio" builds the exe from that copy and installs it.
 - `node beside/run.mjs` starts such a copy by hand, as a page.

@@ -62,17 +62,6 @@ function curve(a: Spot, b: Spot, wide: number): string {
     : (([x1, x2]) => `M${x1} ${ay}C${(x1! + x2!) / 2} ${ay} ${(x1! + x2!) / 2} ${by} ${x2} ${by}`)(a.x < b.x ? [a.x + WIDE, b.x] : [a.x, b.x + WIDE]);
 }
 
-/** The same map without words, small enough for a tile. */
-export function SmallPlan({ level }: { level: Level }) {
-  const { spots, wide, high } = layout(level);
-  return (
-    <svg className="small-plan" viewBox={`-3 ${TOP - 6} ${wide + 6} ${high - TOP}`}>
-      <g className="lines">{level.links.map((l) => { const a = spots.get(l.from), b = spots.get(l.to); return a && b && <path key={`${l.from}\n${l.to}`} d={curve(a, b, wide)} />; })}</g>
-      {[...spots.values()].map(({ part, x, y }) => <rect key={part.name} className={part.fresh ? 'fresh' : ''} x={x} y={y} width={WIDE} height={TALL} rx="8" />)}
-    </svg>
-  );
-}
-
 /** How the whole app hangs together. It starts with the big parts; press one to see what is in it, and press on to go deeper. */
 export function Architecture({ project, start, linked, onLinked, onSession, onBack }: { project: Project; start?: Start | undefined; linked: Linked[]; onLinked: (repo: string) => void; onSession: (id: string) => void; onBack: () => void }) {
   const [whole, setWhole] = useState<Whole | null>(null);

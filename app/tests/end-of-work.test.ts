@@ -66,7 +66,14 @@ it('offers one thing at a time after the commit, and what the person asked for g
   expect(offerNow(done({ chatCards: [{ ...idea, choice: 'yes' }] }), {})).toBe('rest');
   // an open question keeps back what wasn't asked for
   expect([offerNow(done({ question: { kind: 'reply' } }), { next: true }), offerNow(done({ question: { kind: 'reply' } }), { keep: true })]).toEqual([null, 'keep']);
-  for (const more of [{ state: 'working' }, { stages: ['build'] }, { chatCards: [idea, asks] }, { cardLost: 'why' }, { wanted: { id: 'w' } }]) expect(offerNow(done(more), { keep: true, next: true })).toBeNull();
+  for (const more of [{ state: 'working' }, { stages: ['build'] }, { chatCards: [idea, asks] }, { cardLost: 'why' }]) expect(offerNow(done(more), { keep: true, next: true })).toBeNull();
   expect(ideaOf(done())).toBe(idea);
   expect(quietOf({}, [], false, 'Combo meter')).toEqual(['An idea for this game: Combo meter']);
+});
+
+it('names the next card also while an idea for Cairvio has no answer, and nothing else then', () => {
+  const view = { state: 'quiet', stages: ['commit'], wanted: { id: 'w', name: 'Route poster' } } as unknown as Parameters<typeof offerNow>[0];
+  expect(offerNow(view, { next: true })).toBe('next');
+  expect(offerNow(view, {})).toBeNull();
+  expect(offerNow(view, { keep: true })).toBeNull();
 });

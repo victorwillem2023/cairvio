@@ -53,11 +53,14 @@ export const ideaOf = ({ chatCards }: Pick<SessionView, 'chatCards'>): ChatCard 
  * they asked for it; `next`: there is a card to go on with. Then an idea of the agent, and then the rest: newer packages, a habit, a plugin.
  */
 export function offerNow(view: SessionView, { keep = false, next = false }: { keep?: boolean; next?: boolean }): 'keep' | 'next' | 'idea' | 'rest' | null {
-  if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || (view.wanted && !view.wanted.choice) || view.chatCards?.some((c) => !c.choice && !c.idea)) return null;
-  if (keep) return 'keep';
+  if (view.state === 'working' || !view.stages.includes('commit') || view.cardLost || view.chatCards?.some((c) => !c.choice && !c.idea)) return null;
+  if (keep && !(view.wanted && !view.wanted.choice)) return 'keep';
   // the agent still asks something, so the rest can wait
   if (view.question || view.spike?.note) return null;
-  return next ? 'next' : ideaOf(view) ? 'idea' : 'rest';
+  // an idea for Cairvio stands there folded until it gets an answer, and going on doesn't have to wait for that
+  if (next) return 'next';
+  if (view.wanted && !view.wanted.choice) return null;
+  return ideaOf(view) ? 'idea' : 'rest';
 }
 
 /** Whether the bar on top warns about the code now. While something else goes first there, the warning waits behind the quiet line. */

@@ -1,4 +1,5 @@
 /** What the window shows. The engine makes these; the window only draws them. */
+import type { Becomes, BecomesNow } from './becomes';
 import type { FirstCommit } from './first';
 import type { Found, From } from './found';
 import type { Scene, Style } from './scene';
@@ -1001,7 +1002,7 @@ export interface Local {
 }
 
 /** `title`: what the session is called, when that isn't what was said. */
-export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean };
+export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean; /** What they picked beside the box. */ becomes?: Becomes };
 
 /** What throwing a project away would do, read before the person chooses. */
 export interface Throwing {
@@ -1274,6 +1275,13 @@ export interface Api {
     /** It isn't brought up again. */
     no(id: string): Promise<FindsNow>;
     onChange(run: (now: FindsNow) => void): () => void;
+  };
+  /** What a session makes of the words it began with. */
+  becomes: {
+    get(session: string): Promise<BecomesNow | null>;
+    /** Tells its agent to make it something else. */
+    pick(session: string, kind: Becomes): Promise<void>;
+    onChange(run: (session: string) => void): () => void;
   };
   /** The one plugin Cairvio suggests here, if any. */
   fits: {

@@ -6,6 +6,8 @@ export interface Item {
   value: string;
   label: string;
   hint?: string | undefined;
+  /** At its end: what can be typed for the same. */
+  after?: string;
   mark?: ReactNode;
   /** Said above it, where another kind of thing starts. */
   heading?: string | undefined;
@@ -72,7 +74,7 @@ export function Menu({ label, items, value, onPick, className = '', children, fi
             {i.apart && <hr />}
             {i.heading && !asked && <h3>{i.heading}</h3>}
             <button type="button" tabIndex={-1} disabled={i.off} {...(i.act ? { role: 'menuitem' } : { role: 'menuitemradio', 'aria-checked': i.value === value })} onClick={() => pick(i.value)}>
-              {i.mark}<span className="name">{i.label}{i.hint && <small className={i.waits ? 'amber' : i.fresh ? 'blue' : ''}>{i.hint}</small>}</span>{!i.act && i.value === value && <Icon name="ok" size={14} />}
+              {i.mark}<span className="name">{i.label}{i.hint && <small className={i.waits ? 'amber' : i.fresh ? 'blue' : ''}>{i.hint}</small>}</span>{i.after && <span className="after">{i.after}</span>}{!i.act && i.value === value && <Icon name="ok" size={14} />}
             </button>
           </Fragment>
         ))}

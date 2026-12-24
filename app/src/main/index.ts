@@ -124,6 +124,8 @@ import { handlePackages, oneLine } from './packages';
 import { ASIDE } from '../engine/packages';
 import { handleParts } from './parts';
 import { handleWorth, type Worth, WorthShelf } from './worth';
+import { saidFirst, handleBecomes } from './becomes';
+import { becomesOf, orderOf } from '../shared/becomes';
 import { FittingShelf, handleFitting, type Fitting } from './fitting';
 import { judge, practiceJudge, soundsLikeGame } from '../engine/fitting';
 import { everyoneReads } from '../engine/open-repo';
@@ -278,6 +280,8 @@ const worthShelf = new WorthShelf(join(app.getPath('userData'), 'worth.json'));
 let worth: Worth | undefined;
 /** Which plugin would help in a project, and what the person said about it. */
 let fitting: Fitting | undefined;
+/** What each session makes of the words it began with. */
+let becomes: ReturnType<typeof handleBecomes> | undefined;
 const room = new Room();
 const wantedShelf = new WantedShelf(join(app.getPath('userData'), 'kinds.json'));
 const tools: Tools = {
@@ -313,7 +317,7 @@ const tools: Tools = {
   scripts: scriptTools(scriptShelf, notes, demo ? practiceKeeper() : keeper(query, cleanEnv()), (project) => [choicesHint(project), systemsHint(project), partsHint(home)].filter(Boolean).join('\n\n'), (project, h, file) => worth?.script(project, h, file)),
   // where nobody said yet which board it uses, there is nothing to add to
   cards: (project) => demo || ownBoard(project) || Boolean(boardRepo(project)),
-  wanted: wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w)),
+  wanted: ((w) => ({ ...w, hint: (project, file) => [becomes?.hint(file), w.hint(project, file)].filter(Boolean).join('\n\n') }) satisfies typeof w)(wantedTools(wantedShelf, home, (project, w) => worth?.suggested(project, w))),
   likes: likesTools(likes),
   second: { by: (project, built) => reviewers.of(project, built), look: async (project, c, asked, by, { promises, still, since, signal }) => {
     const work = { ...await workOf(project, c, asked, promises), still, signal };
@@ -352,7 +356,7 @@ const tools: Tools = {
   worked: (info, from) => beside.worked(info, from),
   see: { before: (info, about) => { wakeApp(info); seen.see.before(info, about); }, after: (info, about, stop) => seen.see.after(info, about, stop) },
   wrote: (id, live) => { writes.set(id, live); writeSoon ??= setTimeout(sendWrites, 50); },
-  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); fitting?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
+  changed: (s) => { tell(s); finishing(s); worth?.after(s.info); fitting?.after(s.info); becomes?.after(s.info); if (s.busy) wakeApp(s.info); if (s.info.waiting && s.info.state !== 'working') legsSoon(); news.add(s); sendSoon ??= setTimeout(sendNews, 50); },
 };
 
 /** Looks whether an engine that some work waits for is ready: when its session stands still, and every minute, because a version can come from elsewhere. */
@@ -476,6 +480,13 @@ function sessionOf(id: string): Session {
 function begin(what: Begin, scans: string[] = []): string {
   const card = 'card' in what ? what.card : null;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
+  const picked = 'becomes' in what ? becomesOf(what.becomes) : undefined;
+  const first = card || !text || !projectAt(known(what.project)).cairvio ? null : picked ? { kind: picked.kind, words: text } : saidFirst(what.project, text);
+  if (first) {
+    const id = start(what.project, orderOf(first.kind, first.words), null, first.words.split('\n')[0]!.slice(0, 80), undefined, true, scans);
+    becomes?.chose(id, first.kind);
+    return id;
+  }
   const idea = spikeIn(text);
   if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text, scans);
   // only a button gives a title or a card along
@@ -1364,6 +1375,8 @@ tools.toolbox = {
   refused: (project) => wantedShelf.unwanted(project),
   refuse: (project, name) => wantedShelf.without(project, name),
 };
+becomes = handleBecomes(handle, { file: join(app.getPath('userData'), 'becomes.json'), notes, awake: async (id) => { await shutting.get(id); unshut(id); return sessionOf(id); }, infoOf: (id) => store.sessions.find((s) => s.id === id), // with a question before each step, the note itself would be one more question
+  ours: (project) => !store.asks && projectAt(project).cairvio, tell: (id) => win?.webContents.send('becomes', id) });
 fitting = handleFitting(handle, {
   shelf: new FittingShelf(join(app.getPath('userData'), 'fitting.json')), judge: demo ? practiceJudge : judge(query, cleanEnv()), known, mayChange,
   plugins: (project) => listPlugins(askPlugin, project), free: (project) => listFree(askPlugin, project),
@@ -1436,6 +1449,12 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   const s = sessionOf(id);
   const files = s.info.beside ? await beside.filesFor(id).catch(() => []) : [];
   if (s.info.title === UNNAMED && text.trim()) s.info.title = text.trim().split('\n')[0]!.slice(0, 80);
+  const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
+  if (first) {
+    s.say(orderOf(first.kind, first.words), found, true, files);
+    if (!s.info.stages.includes('commit')) becomes?.chose(id, first.kind);
+    return;
+  }
   s.say(text, found, false, files, typed);
 }
 handle('say', async (id: string, text: string, ids: string[], typed: boolean) => {

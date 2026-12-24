@@ -12,7 +12,7 @@ export interface Skill {
 export const SKILLS: Skill[] = [
   { name: 'next', about: 'What to do now' },
   { name: 'work', about: 'Work on a card, from plan to push', needs: 'A card number, or what you want' },
-  { name: 'idea', about: 'Put an idea or a bug on the board', needs: 'The idea', box: 'Put it on the board' },
+  { name: 'idea', about: 'Put an idea or a bug on the board', needs: 'The idea' },
   { name: 'spec', about: 'Write a plan without building it', needs: 'A card number', card: 'Plan it without building' },
   { name: 'estimate', about: 'What would this really take?', needs: 'A card number or an idea', card: 'What would it really take?' },
   { name: 'shape', about: 'Is this idea worth building?', needs: 'The idea', card: 'Is it worth building?' },

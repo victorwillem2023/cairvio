@@ -22,6 +22,7 @@ import { AskOther, ChangesCard, Checks, Pictures, Plan, Review } from './Reports
 import { AddLeg, Legs } from './Legs';
 import { PackageNews } from './Packages';
 import { PointButton } from './PointButton';
+import { BecomesLabel } from './Becomes';
 import { FitCard } from './Fitting';
 import { AddButton, useAdd, useScans } from './Scan';
 import { SecondCard } from './Second';
@@ -172,7 +173,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
           if (link && LOCAL.test(link.href)) { e.preventDefault(); setPage({ url: link.href }); setPanel(null); setApp(true); }
         }}>
           {before > 0 && <li><button className="button quiet" onClick={() => setHidden(Math.max(0, before - PAGE))}>Show what came before</button></li>}
-          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : it === newestChecks ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} {...(it.kind === 'second' && view.looked ? { listed: true } : {})} />{it === plan && drawing && !view.concepts?.by && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
+          {rows.slice(before).map((it, i, all) => <Fragment key={it.id}><Row {...(it === plan || (view.spike && it.kind === 'plan') ? { view } : it === newestChecks ? { view } : {})} session={view.id} item={it} last={i === all.length - 1} busy={busy} agent={view.agent ?? 'claude'} {...(it === lastChange && view.other && !eyes ? { other: view.other } : {})} {...(it.kind === 'second' && view.looked ? { listed: true } : {})} />{it === plan && drawing && !view.concepts?.by && <Concepts d={drawing} picked={view.concepts?.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}{it === firstWords && <BecomesLabel session={view.id} done={view.stages.includes('commit')} />}{view.brief && it === firstWords && <BriefCard session={view.id} brief={view.brief} done={view.stages.includes('commit')} folded={Boolean(view.changes?.length)} />}</Fragment>)}
           {!flow && !view.verdict && trying && <li className="report">{trying}</li>}
           {!flow && !view.verdict && ran && <li className="report">{ran}</li>}
           {drawing && view.concepts?.by && <Concepts d={drawing} asked picked={view.concepts.picked} onOpen={(v) => { setApp(false); setVersion(v); }} />}

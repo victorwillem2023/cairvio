@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Pointed, Project, Start } from '../shared/types';
+import { becomesOf } from '../shared/becomes';
 import { ask, SKILLS } from '../shared/skills';
+import { BECOMES_ITEMS } from './Becomes';
 import { Composer } from './Composer';
 import { Menu, type Item } from './Menu';
 import { ModelNext } from './ModelNow';
@@ -10,11 +12,11 @@ import { said } from './Studio';
 const { cairvio } = window;
 
 /** What the box can do with the words, besides building it. */
-const WITH_WORDS: Item[] = [{ value: '', label: 'Build it' }, ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : []))];
+const WITH_WORDS: Item[] = [{ value: '', label: 'Cairvio picks', hint: 'It reads what you say anyway' }, ...BECOMES_ITEMS.map((b, i) => (i ? b : { ...b, heading: 'Or you say it' })), ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : [])).map((s, i) => (i ? s : { ...s, apart: true }))];
 
 /** The box to say something in. It starts a session, and stands at the same place on every page of a project that has no box of its own there. */
 export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (id: string) => void; /** To the agents in Settings. */ onAgents: () => void }) {
-  /** The skill the words are for; empty builds it. */
+  /** What the words become, or the skill they are for. Empty: the agent chooses. */
   const [box, setBox] = useState('');
   /** What the phone sent for the words. */
   const [scans, setScans] = useState<Pointed[]>([]);
@@ -22,14 +24,15 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
   const [why, setWhy] = useState('');
   const into = { project: project.path };
   const { add, adding } = useAdd(into, setWhy);
+  const becomes = becomesOf(box);
   const send = async (text: string) => {
     setWhy('');
-    try { onOpen(await cairvio.begin({ project: project.path, ...(box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
+    try { onOpen(await cairvio.begin({ project: project.path, ...(becomes ? { text, becomes: becomes.kind } : box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
   };
   return (
     <>
       {why && <p className="notice" role="alert">{why}</p>}
-      <Composer keep={`project ${project.path}`} placeholder={SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
+      <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
         before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /><ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
     </>
   );

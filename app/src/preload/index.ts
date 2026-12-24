@@ -183,6 +183,11 @@ const api: Api = {
     no: (id) => ipcRenderer.invoke('find-no', id),
     onChange: on('finds'),
   },
+  becomes: {
+    get: (session) => ipcRenderer.invoke('becomes', session),
+    pick: (session, kind) => ipcRenderer.invoke('becomes-pick', session, kind),
+    onChange: on('becomes'),
+  },
   fits: {
     get: (project) => ipcRenderer.invoke('fit', project),
     choose: (project, id, choice) => ipcRenderer.invoke('fit-choose', project, id, choice),

@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
+import { BECOMES_FILE } from './becomes';
 import { BRIEF_FILE } from './brief';
 import { CARDS_FILE } from './chatcards';
 import { WANTED_FILE } from './wanted';
@@ -49,6 +50,14 @@ export function choiceInPractice(options: Options) {
   writeFileSync(join(folder, 'map.png'), sheet(true));
   writeFileSync(join(folder, 'words.png'), sheet(false));
   writeFileSync(join(folder, CARDS_FILE), JSON.stringify([{ title: 'How should the list look?', show: [{ text: 'Both hold the same routes.' }, { choose: 'The list', from: [{ name: 'With a small map', says: 'You see the shape of a route at once.', picture: 'map.png' }, { name: 'Only words', says: 'More routes fit on a phone.', picture: 'words.png' }], advise: 'With a small map' }, { choose: 'What stands under each name', many: true, from: ['Distance', 'Time', 'How quiet it is'] }, { choose: 'May a fresh reviewer look at it?', says: 'The other one keeps failing, so I’d use this one.', from: ['Yes', 'No'], advise: 'Yes' }, { ask: 'Anything else you miss?' }], button: 'answer' }]));
+}
+
+/** The practice agent says what the words become. */
+export function becomesInPractice(options: Options) {
+  const folder = options.additionalDirectories?.[0];
+  if (!folder) return;
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, BECOMES_FILE), JSON.stringify({ kind: 'plugin', why: 'You want it in all your apps, so a plugin fits best.' }));
 }
 
 /** The practice agent says what new work is for, before it begins. */

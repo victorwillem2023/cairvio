@@ -20,7 +20,7 @@ import { LOOPS_FILE, LOOPS_NOW, LOOPS_PUT_BACK, LOOPS_WAS } from './practice-beh
 import { CLEAR_TILES, CLOSED, CLOSED_KEPT, CLOSED_STEPS, PLACES } from './practice-scripts';
 import { takePart } from '../../../src/parts.mjs';
 import { layPracticePart, layPracticeSystem } from './practice-parts';
-import { briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
+import { becomesInPractice, briefInPractice, choiceInPractice, offerInPractice, POSTERS, suggestInPractice } from './practice-wanted';
 import { MISSES, missesTool } from './practice-tool';
 import { DRAWS_ONE, drawsOne, HAS_ONE, hasOne } from './practice-worth';
 import { EARLIER_SPIKE, spikeTurn } from './practice-spike';
@@ -379,6 +379,7 @@ async function* run(prompt: AsyncIterable<SDKUserMessage>, options: Options, pac
 
     stop.now = false;
     if (turn === 1 && !card && /\bnew\b/i.test(text)) briefInPractice(options);
+    if (turn === 1 && !card && /\brecipes?\b/i.test(text)) becomesInPractice(options);
     const spike = spikeTurn(id, text, options.cwd ?? '', { talk, use, mine: (p) => made.has(p) });
     if (spike) {
       yield* spike;

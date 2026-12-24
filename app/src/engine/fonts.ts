@@ -34,3 +34,18 @@ export async function fontsOf(project: string): Promise<Fonts> {
   }
   return { families: [...families], css: faces.join('\n').replace(/<\//g, '<\\/'), files };
 }
+
+/** One family of the app as an address the window can load letters from: the boldest file, for a title. */
+export async function fontFile(project: string, family: string): Promise<string | null> {
+  const { css, files } = await fontsOf(project), wanted = family.trim().toLowerCase();
+  const faces = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)].map(([b]) => ({
+    family: /font-family\s*:\s*(["']?)([^;"'}]+)\1/i.exec(b)?.[2]?.trim().toLowerCase(), at: Number(/url\(f\/(\d+)/.exec(b)?.[1]),
+    weight: Math.max(...(/font-weight\s*:\s*([\d\s]+)/i.exec(b)?.[1]?.trim().split(/\s+/).map(Number) ?? [400])),
+    // a font package has a file for every script; the names here are in Latin letters
+    latin: !/unicode-range/i.test(b) || /U\+0000-00FF/i.test(b), slanted: /font-style\s*:\s*italic/i.test(b),
+  })).filter((f) => f.family === wanted && f.latin && !f.slanted && files[f.at]);
+  const best = faces.sort((a, b) => b.weight - a.weight)[0];
+  if (!best) return null;
+  const file = files[best.at]!, kind = extname(file).slice(1).toLowerCase();
+  return `data:font/${kind};base64,${(await readFile(file)).toString('base64')}`;
+}

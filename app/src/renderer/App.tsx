@@ -12,6 +12,7 @@ import { Docs } from './Docs';
 import { Find } from './Find';
 import { Goes } from './Goes';
 import { Icon } from './Icon';
+import { Brand } from './Brand';
 import { Ideas } from './Ideas';
 import { Nearby, Opening } from './Nearby';
 import { ProjectPage } from './ProjectPage';
@@ -29,7 +30,7 @@ import { Studio } from './Studio';
 const { cairvio } = window;
 
 /** The pages without a box of their own. Settings asks its own things. */
-const SAYS: readonly Where[] = ['project', 'docs', 'architecture', 'collection', 'goes', 'allow', 'scripts', 'ideas'];
+const SAYS: readonly Where[] = ['project', 'docs', 'architecture', 'collection', 'goes', 'allow', 'scripts', 'ideas', 'brand'];
 
 const placeBefore = (): Where => { try { const at = sessionStorage.getItem('place') as Where | null; return at && at !== 'start' ? at : 'project'; } catch { return 'project'; } };
 
@@ -267,6 +268,7 @@ export function App() {
           : unmade && !begun ? <Begin onBegun={setUnmade} />
           : start && (open ? unmade || place === 'start' : place === 'start') ? <Start onAgents={toAgents} key={start.id} s={start} project={project} onSession={(id) => { setPlace('board'); setOpenId(id); }} onGone={() => { setUnmade(null); setPlace('board'); }} />
           : place === 'studio' ? <Studio key={`${project.path} ${visit}`} project={project} first={drawn} kind={kind} onSession={setOpenId} onBack={drawnIn && sessions.some((s) => s.id === drawnIn) ? () => { setWithApp(drawnIn); show(drawnIn); } : undefined} />
+          : place === 'brand' ? <Brand key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} />
           : place === 'ideas' ? <Ideas key={`${project.path} ${visit}`} project={project} onBack={toProject} onSession={setOpenId} onPage={(p) => { setPage(p); setPlace('docs'); }} />
           : place === 'architecture' ? <Architecture key={`${project.path} ${visit}`} project={project} start={start} linked={family} onLinked={openLinked} onSession={setOpenId} onBack={toProject} />
           : place === 'project' ? <ProjectPage key={`${project.path} ${visit}`} project={named(project)} start={start} places={placesIn(project, open)} linked={!project.path || looked === project.path || family.length ? family : null} whole={all} sessions={family.length ? inSight(sessions, project.path, family) : here} onPlace={visitPlace} onOpen={setOpenId} onDrawing={(id) => { visitPlace('studio'); setDrawn(id); }} />

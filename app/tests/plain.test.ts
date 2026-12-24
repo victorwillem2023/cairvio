@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { COMMANDS } from '../../src/commands.mjs';
 import { askings, drawn } from '../src/engine/asking';
 import { STARTS } from '../src/engine/health';
+import { USE } from '../src/engine/brand';
 import { CHANGE } from '../src/engine/ideas';
 import { forApp } from '../src/engine/legs';
 import { reachWords } from '../src/engine/reach';
@@ -25,7 +26,7 @@ const data = { what: 'data' as const, folder: 'data', files: ['data/a.gpx'] };
 /** Everything a button of the window says to an agent. */
 const SENT = [
   ...SKILLS.flatMap((s) => [ask(s.name).text, ask(s.name, '42').text, ask(s.name, 'offline maps').text]), ...ERRANDS.map((e) => e.text),
-  ...Object.values(STARTS), CHANGE, LOOK_UP, TAKE_OUT, ...Object.values(CLEAN), ...Object.values(TAKE), takeBack('abc1234', false),
+  ...Object.values(STARTS), CHANGE, USE, LOOK_UP, TAKE_OUT, ...Object.values(CLEAN), ...Object.values(TAKE), takeBack('abc1234', false),
   buildIt('loops', 3), trySomething('Is it fast?', 14), forApp('A faster search', 'loops', true),
   reachWords({ what: 'host', host: 'a.example', parts: [], unlisted: true } as never, 'yes'), reachWords(data as never, 'own'), reachWords(data as never, 'look'), reachWords({ what: 'rules', rules: [] }, 'done'),
 ];

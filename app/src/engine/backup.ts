@@ -24,7 +24,7 @@ const KNOWN = 'kinds.json', LIKES = 'likes.json';
 /** One file for all projects, so what is missing in it is added. */
 const ADDED: Record<string, (here: string, back: string) => object> = { [KNOWN]: (a, b) => withKnown(readKnown(a), readKnown(b)) };
 /** What the program keeps in its own folder. The rest there is the browser's, and it makes that again. */
-const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'storm', 'earlier', 'apk', KNOWN, LIKES, 'kept'];
+const OWN = ['cairvio.json', 'starts.json', 'collection', 'studio', 'allow', 'scripts', 'ideas', 'brand', 'storm', 'earlier', 'apk', KNOWN, LIKES, 'kept'];
 
 /** Something comes to stand there whole or not at all: half of it under its own name would count as here, and never be made whole. */
 async function whole(to: string, fill: (next: string) => Promise<unknown>, next = `${to}.next`) {

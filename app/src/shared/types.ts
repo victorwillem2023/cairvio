@@ -11,6 +11,7 @@ import type { ApkLook, ApkShown, ApkState } from './apk';
 import type { Play } from './played';
 
 import type { StormApi } from './storm';
+import type { BrandApi } from './brand';
 
 export type Stage = 'plan' | 'build' | 'check' | 'commit' | 'push';
 
@@ -1143,6 +1144,8 @@ export interface Api {
     /** Starts a session that changes the choice, and gives its id. */
     change(project: string, idea: string, about: string, to: string): Promise<string>;
   };
+  /** The name, the logo and the way the project talks. */
+  brand: BrandApi;
   /** The board to brainstorm on. */
   storm: StormApi;
   allow: {

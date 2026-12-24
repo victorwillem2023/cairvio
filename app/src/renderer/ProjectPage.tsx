@@ -17,7 +17,7 @@ import './landing.css';
 
 const { cairvio } = window;
 /** The pages behind the project. */
-export const BEHIND = ['ideas', 'architecture', 'docs', 'collection', 'goes', 'allow', 'scripts'] as const satisfies Where[];
+export const BEHIND = ['ideas', 'brand', 'architecture', 'docs', 'collection', 'goes', 'allow', 'scripts'] as const satisfies Where[];
 /** So many of the last things stand under the big picture; the rest is one press away. */
 const LAST = 5;
 

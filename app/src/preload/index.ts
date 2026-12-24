@@ -65,6 +65,17 @@ const api: Api = {
     keep: (project, idea, about) => ipcRenderer.invoke('idea-keep', project, idea, about),
     change: (project, idea, about, to) => ipcRenderer.invoke('idea-change', project, idea, about, to),
   },
+  brand: {
+    get: (project) => ipcRenderer.invoke('brand', project),
+    make: (project, feel) => ipcRenderer.invoke('brand-make', project, feel),
+    redraw: (project, logo, part, words) => ipcRenderer.invoke('brand-redraw', project, logo, part, words),
+    undo: (project, logo) => ipcRenderer.invoke('brand-undo', project, logo),
+    pick: (project, what, value) => ipcRenderer.invoke('brand-pick', project, what, value),
+    names: (project, about) => ipcRenderer.invoke('brand-names', project, about),
+    check: (project, name) => ipcRenderer.invoke('brand-check', project, name),
+    letters: (project) => ipcRenderer.invoke('brand-letters', project),
+    use: (project) => ipcRenderer.invoke('brand-use', project),
+  },
   storm: {
     get: (project) => ipcRenderer.invoke('storm', project),
     add: (project, text, at) => ipcRenderer.invoke('storm-add', project, text, at),

@@ -24,7 +24,7 @@ import { addToPath, fetchNeeded, keepOnPath, keepVersion, leave, missing, npmKit
 import { addCard, boardRepo, cardsHere, listCards, offerCard } from '../engine/cards';
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
-import { fontsOf, type Fonts } from '../engine/fonts';
+import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
 import { folderOf, git, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
@@ -42,6 +42,9 @@ import { moveTo, practiceWay } from '../engine/scandesk';
 import { POINTED_FOLDER, withChoices, withDrawing, withMeasured, withSwap, withRemarks, withShelf } from '../engine/pointed';
 import { practice, practiceAnswers, practiceApp, practiceBoard, practiceCard, practiceDrawer, practiceEngineCards, practiceGuard, practiceHealth, practiceKit, practiceLocal, practiceNearby, practiceProject, practicePromiser, practiceReader, practiceSecond, practiceSignIn, practiceTeller, practiceTester, practiceWays, practiceSturdy } from '../engine/practice';
 import { codeAt, ideaReader, IdeaShelf } from '../engine/ideas';
+import { BrandShelf, designer } from '../engine/brand';
+import { checker } from '../engine/names';
+import { practiceBrand, practiceCheck } from '../engine/practice-brand';
 import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
@@ -114,6 +117,7 @@ import { handleAllow } from './allow';
 import { alone, cantStart, mayNotice } from './alone';
 import { handleBackup } from './backup';
 import { handleBin } from './bin';
+import { handleBrand, photoOf } from './brand';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
@@ -640,7 +644,7 @@ const thrownAway = handleBin(handle, {
     try { worthShelf.forget(project); } catch { /* the list can't be written now; it says nothing without its project */ }
     // the keys of its Android apps stay: without them an app that people have can never get a new version
     const data = app.getPath('userData');
-    await Promise.all([...['ideas', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
+    await Promise.all([...['ideas', 'brand', 'storm', 'allow', 'scripts'].map((f) => join(data, f, `${markOf(project)}.json`)), ...sessions.filter((id) => /^[\w-]+$/.test(id)).map((id) => join(data, 'collection', id))].map((f) => rm(f, { recursive: true, force: true }).catch(() => undefined)));
     sendNews();
   },
 });
@@ -841,6 +845,18 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
   writeFileSync(file, JSON.stringify(about, null, 2));
   return withSwap(words, file);
 }));
+const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
+handleBrand(handle, {
+  shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,
+  check: demo ? practiceCheck() : checker((url, how) => net.fetch(url, { ...how, credentials: 'omit' }), brandMaker.web),
+  start: (project, words, title, about) => start(project, words, null, title, (id) => {
+    const folder = join(notes, id);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, `brand-${Date.now()}.json`);
+    writeFileSync(file, JSON.stringify(about, null, 2));
+    return withChoices(words, file);
+  }),
+});
 handleStorm(handle, {
   shelf: new StormShelf(join(app.getPath('userData'), 'storm')), dream: demo ? practiceDreamer() : dreamer(query, cleanEnv()), known, draw: (project, words) => studio.sketch(project, words), changed: (now) => win?.webContents.send('storm', now),
   app: async (project) => {

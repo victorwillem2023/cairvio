@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { askedOf, endingOf, gotWorse, meaning, quietOf, simplerOf } from '../src/shared/ending';
+import { askedOf, endingOf, gotWorse, meaning, quietOf, warnsOnTop } from '../src/shared/ending';
+import { flowOf, simplerOf } from '../src/shared/flow';
 import type { Effect, SessionView } from '../src/shared/types';
 
 const effect = (code: string, more: Partial<Effect> = {}): Effect => ({ topic: 'walk', code, result: 'tangled', moved: [{ what: 'Very long functions', before: 0, after: 1, where: ['Stage'] }], links: [], parts: ['Web'], usedBy: [], ...more });
@@ -27,11 +28,11 @@ it('explains what got worse, and asks the agent to solve only that', () => {
   expect([gotWorse({ result: 'tangled' }), gotWorse({ result: 'mixed' }), gotWorse({ result: 'same' }), gotWorse({ result: 'simpler' })]).toEqual([true, true, false, false]);
   for (const what of ['Files tied in a circle', 'Very long functions', 'Copied functions']) expect(meaning(what), what).not.toBe('');
   const mixed = effect('new', { result: 'mixed', moved: [...effect('new').moved, { what: 'Copied functions', before: 2, after: 1, where: ['List'] }] });
-  const act = simplerOf(view(), mixed);
+  const act = simplerOf(view(), [mixed]);
   expect(act).toMatchObject({ do: 'say', text: expect.stringContaining('- Very long functions: 0 to 1 ("Stage")') });
   expect(JSON.stringify(act)).not.toMatch(/Copied|\bdone\b|\bcommit\b|\byes\b/i);
-  expect(simplerOf(view(), effect('new', { result: 'same', moved: [] }))).toBeNull();
-  expect(simplerOf(view({ state: 'working' }), mixed)).toBeNull();
+  expect(simplerOf(view(), [effect('new', { result: 'same', moved: [] })])).toBeNull();
+  expect(simplerOf(view({ state: 'working' }), [mixed])).toBeNull();
 });
 
 it('says in one line what waits behind it', () => {
@@ -46,4 +47,12 @@ it('counts what was asked for, without what was found beside it', () => {
   expect(askedOf(view({ promised: { rows, open: false } }))).toEqual({ done: 2, of: 3 });
   expect(askedOf(view({ promised: { rows, open: false }, state: 'working' }))).toBeNull();
   expect(askedOf(view())).toBeNull();
+});
+
+it('warns in the bar on top, and behind the quiet line while something else goes first there', () => {
+  const shape = { id: 'shape', tone: 'look', say: 'Your code got harder to follow' }, now = (...lines: object[]) => view({ card: 1, verdict: { state: 'look', look: lines.length, lines } });
+  expect(flowOf(now(shape))!.stop).toMatchObject({ say: shape.say, button: { label: 'Make it simpler', act: { do: 'say' } }, also: { act: { do: 'show', step: 'checks', row: 'shape' } } });
+  expect(warnsOnTop(now(shape))).toBe(true);
+  expect(warnsOnTop(now({ id: 'checks', tone: 'look', say: 'The checks didn’t run yet' }, shape))).toBe(false);
+  expect(quietOf({}, [], true)).toEqual(['Your code got harder to follow']);
 });

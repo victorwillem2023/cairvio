@@ -38,6 +38,7 @@ export function FlowBar({ flow: { steps, stop }, held, at, onStep, onAct }: { fl
         <div className={`halt ${stop.tone}`} aria-live="polite">
           <span className="haltsign">{TONE[stop.tone] ? <Icon name={TONE[stop.tone]!} size={17} /> : <span className="spin" />}</span>
           <p><strong>{stop.say}</strong>{(held ?? stop.more) && <small>{held ?? stop.more}</small>}</p>
+          {stop.also && <button className="button quiet" onClick={() => onAct(stop.also!.act)}>{stop.also.label}</button>}
           {stop.button && <button className={`button${stop.button.act.do === 'stop' ? '' : ' main'}`} onClick={() => onAct(stop.button!.act)}>{stop.button.label}</button>}
         </div>
       )}

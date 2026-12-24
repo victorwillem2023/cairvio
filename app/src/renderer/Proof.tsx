@@ -7,6 +7,8 @@ import { Musts, PromiseList, type Opened } from './Promises';
 import { ProofLine } from './ProofLine';
 import { Examples } from './Replay';
 import { AskOther, Review, TipText } from './Reports';
+import { gotWorse } from '../shared/ending';
+import { EffectCard } from './Shape';
 import { LaterList } from './Later';
 import { SecondCard } from './Second';
 import { Film } from './TryIt';
@@ -83,15 +85,18 @@ function Shown({ view, busy, row, onRow, onWatch }: Opened & { view: SessionView
 function Checked({ view, onAct }: { view: SessionView; onAct: (what: FlowAct) => void }) {
   const { stops, warns, before, fine, off } = gateOf(view), repair = repairOf(view);
   const lines = linesOf(view, 'checks').filter((l) => (l.id !== 'checks' || !stops.length) && !(l.id === 'tests' && l.tone === 'note' && [...warns, ...before].some((c) => c.name === 'untested')));
-  const looks = lines.filter((l) => l.tone === 'look' || l.tone === 'busy'), notes = lines.filter((l) => l.tone === 'note'), good = lines.filter((l) => l.tone === 'good' && l.id !== 'checks');
+  const worse = view.items.flatMap((it) => (it.kind === 'effect' && gotWorse(it.effect) ? [it.effect] : []));
+  // its own card says more than the line
+  const looks = lines.filter((l) => (l.tone === 'look' || l.tone === 'busy') && !(l.id === 'shape' && l.tone === 'look' && worse.length)), notes = lines.filter((l) => l.tone === 'note'), good = lines.filter((l) => l.tone === 'good' && l.id !== 'checks');
   if (!lines.length && !stops.length && !fine.length) return <Nothing>The checks run once something is built.</Nothing>;
   // while the agent works, the last run is about older code
   const older = !view.verdict && !view.stages.includes('commit');
   return (
     <div className="gate">
-      {older ? <p className="calm soft">{view.state === 'working' ? 'The agent is still working. The checks run again after that.' : 'This is from the last run. The code can have changed since.'}</p> : !stops.length && !looks.length && <p className="calm green"><Icon name="ok" size={16} />Nothing here stops you.</p>}
+      {older ? <p className="calm soft">{view.state === 'working' ? 'The agent is still working. The checks run again after that.' : 'This is from the last run. The code can have changed since.'}</p> : !stops.length && !looks.length && !worse.length && <p className="calm green"><Icon name="ok" size={16} />Nothing here stops you.</p>}
       {stops.length > 0 && <><h3>{stops.length === 1 ? 'This stops it' : `These ${stops.length} stop it`}</h3><ul className="stops">{stops.map((c) => <Stop key={c.name} check={c} />)}</ul>{repair && <div className="vowdo"><button className="button main" onClick={() => onAct(repair)}>Repair {stops.length === 1 ? 'it' : 'them'}</button></div>}</>}
       {looks.length > 0 && <Told lines={looks} />}
+      {!older && worse.length > 0 && <ol className="cards">{worse.map((e) => <EffectCard key={`${e.topic} ${e.code}`} effect={e} tidied={view.tidied === true} past={view.stages.includes('commit')} />)}</ol>}
       {warns.length + notes.length > 0 && <details><summary><span className="amber"><Icon name="alert" size={15} /></span>{warns.length + notes.length === 1 ? '1 tip that stops nothing' : `${warns.length + notes.length} tips that stop nothing`}<Icon name="down" size={14} /></summary>{notes.length > 0 && <Told lines={notes} />}<ul className="stops">{warns.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
       {before.length > 0 && <details><summary><span className="dim"><Icon name="more" size={15} /></span>{before.length === 1 ? '1 is' : `${before.length} are`} about files this change didn’t touch<Icon name="down" size={14} /></summary><ul className="stops">{before.map((c) => <Tip key={c.name} check={c} act={solveOf(view, c)} onAct={onAct} />)}</ul></details>}
       {fine.length + good.length > 0 && <details><summary><span className="green"><Icon name="ok" size={15} /></span>{fine.length + good.length} are fine<Icon name="down" size={14} /></summary>{good.length > 0 && <Told lines={good} />}<ul className="fine">{fine.map((c) => <li key={c.name}>{c.label}</li>)}</ul></details>}

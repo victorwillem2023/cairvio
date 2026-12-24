@@ -1,7 +1,7 @@
 import { CHECKS } from './checks';
 import { pullStep, viaPull } from './pull';
 import { solveTip, tipOf } from './tips';
-import type { Check, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
+import type { Check, Effect, PromiseRow, Question, SessionView, TryTest, VerdictLine } from './types';
 
 export type StepId = 'plan' | 'build' | 'checks' | 'proof' | 'review' | 'yes' | 'pull';
 /** `stuck`: it waits for the person; `open`: nothing stands in the way, and it isn't all there either; `later`: not yet its turn. */
@@ -10,7 +10,7 @@ export interface FlowStep { id: StepId; name: string; state: StepState; /** How 
 /** What a press on the button does. `answer`: an answer to the question under the talk; `say`: words to the agent. */
 export type FlowAct = { do: 'show'; step: StepId; /** What to open there: a promise, a test, or a part of that page by the name of its line. */ row?: string } | { do: 'try'; tests: number[] } | { do: 'stop' } | { do: 'gap'; promise: string } | { do: 'second' } | { do: 'fix-pull' } | { do: 'say'; text: string } | { do: 'answer'; question: string; key: string };
 /** The one line under the steps: where it stands still, and what solves that. */
-export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct } }
+export interface FlowStop { tone: 'look' | 'good' | 'busy' | 'open'; say: string; more?: string; button?: { label: string; act: FlowAct }; /** A quieter one beside it. */ also?: { label: string; act: FlowAct } }
 export interface Flow { steps: FlowStep[]; stop: FlowStop | null }
 
 const NAMES: Record<StepId, string> = { plan: 'Plan', build: 'Build', checks: 'Checks', proof: 'Proof', review: 'Review', yes: 'Your yes', pull: 'Pull request' };
@@ -46,7 +46,7 @@ export function gateOf(view: Pick<SessionView, 'items' | 'verdict'>): { stops: C
 export const catches = (c: Check): string | undefined => CHECKS[c.name]?.catches;
 
 /** Whether the agent can be asked to solve something now: not while it works, waits for an answer, or after the yes. */
-export const canAsk = (view: SessionView) => view.state !== 'working' && !view.stages.includes('commit') && (!view.question || view.question.kind === 'reply');
+const canAsk = (view: SessionView) => view.state !== 'working' && !view.stages.includes('commit') && (!view.question || view.question.kind === 'reply');
 /** Has the agent solve one thing a check only warned about. */
 export const solveOf = (view: SessionView, check: Check): FlowAct | null => (canAsk(view) ? { do: 'say', text: solveTip(check) } : null);
 
@@ -58,9 +58,24 @@ export function repairOf(view: SessionView): FlowAct | null {
   return key ? { do: 'answer', question: q!.id, key } : { do: 'say', text: `Repair what stops it: ${stops.map((c) => c.label).join(', ')}. Then run the checks again.` };
 }
 
+/** Has the agent make the code simpler before the person decides. Names come from the project, so they stand between quotes. */
+export function simplerOf(view: SessionView, effects: Effect[]): FlowAct | null {
+  const up = effects.flatMap((e) => e.moved).filter((m) => m.after > m.before);
+  if (!up.length || !canAsk(view)) return null;
+  return { do: 'say', text: ['Make the code of this change simpler first. This got worse:', ...up.map((m) => `- ${m.what}: ${m.before} to ${m.after}${m.where.length ? ` (${m.where.map((w) => JSON.stringify(w)).join(', ')})` : ''}`), 'Keep everything working the same and touch nothing else. Then run the checks again and hand it over again.'].join('\n') };
+}
+
+/** Code that got harder to follow stops nothing. So it says what that means, and the person chooses. */
+function harderStop(view: SessionView, look: VerdictLine): FlowStop {
+  const why = { do: 'show' as const, step: 'checks' as const, row: 'shape' };
+  const simpler = simplerOf(view, view.items.flatMap((it) => (it.kind === 'effect' ? [it.effect] : [])));
+  return { tone: 'look', say: look.say, more: 'The next change here can take longer and go wrong sooner. It doesn’t stop you.', ...(simpler ? { button: { label: 'Make it simpler', act: simpler }, also: { label: 'Why?', act: why } } : { button: { label: 'Why?', act: why } }) };
+}
+
 function checksStop(view: SessionView, look: VerdictLine): FlowStop {
   const said = { tone: 'look' as const, say: look.say, ...(look.more ? { more: look.more } : {}) };
   const { stops } = gateOf(view), repair = repairOf(view);
+  if (look.id === 'shape') return harderStop(view, look);
   if (look.id !== 'checks') return { ...said, button: { label: 'Show me', act: { do: 'show', step: 'checks' } } };
   if (!stops.length) return { ...said, button: { label: 'Run the checks', act: { do: 'say', text: AGAIN.checks } } };
   const why = catches(stops[0]!);

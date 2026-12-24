@@ -1,4 +1,4 @@
-import { canAsk, isProven, type FlowAct } from './flow';
+import { flowOf, isProven, type FlowStop } from './flow';
 import type { Effect, Question, Reviewer, SessionView } from './types';
 
 /** What a number that went up means for the person, in everyday words. */
@@ -34,18 +34,16 @@ export function askedOf({ promised, state }: Pick<SessionView, 'promised' | 'sta
 }
 
 /** What waits behind the quiet line, in a few words each. */
-export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy'>, calm: Pick<Effect, 'result'>[]): string[] {
+export function quietOf({ decided, handy }: Pick<SessionView, 'decided' | 'handy'>, calm: Pick<Effect, 'result'>[], worse = false): string[] {
   const n = decided?.length ?? 0, scripts = handy?.list.length ?? 0;
   return [
+    ...(worse ? ['Your code got harder to follow'] : []),
     ...(calm.length ? [calm.some((e) => e.result === 'simpler') ? 'Your code got simpler' : 'Your code stayed as simple as it was'] : []),
     ...(n ? [`${n} small ${n === 1 ? 'choice' : 'choices'} made for you`] : []),
     ...(scripts ? [`${scripts} ${scripts === 1 ? 'script' : 'scripts'} you can save`] : handy?.kept ? ['About your saved scripts'] : []),
   ];
 }
 
-/** Has the agent make the code simpler before the person decides. Names come from the project, so they stand between quotes. */
-export function simplerOf(view: SessionView, effect: Effect): FlowAct | null {
-  const up = effect.moved.filter((m) => m.after > m.before);
-  if (!up.length || !canAsk(view)) return null;
-  return { do: 'say', text: ['Make the code of this change simpler first. This got worse:', ...up.map((m) => `- ${m.what}: ${m.before} to ${m.after}${m.where.length ? ` (${m.where.map((w) => JSON.stringify(w)).join(', ')})` : ''}`), 'Keep everything working the same and touch nothing else. Then run the checks again and hand it over again.'].join('\n') };
-}
+/** Whether the bar on top warns about the code now. While something else goes first there, the warning waits behind the quiet line. */
+export const warnsOnTop = (view: SessionView): boolean => warning(flowOf(view)?.stop);
+const warning = (stop: FlowStop | null | undefined) => stop?.button?.act.do === 'show' ? stop.button.act.row === 'shape' : stop?.also?.act.do === 'show' && stop.also.act.row === 'shape';

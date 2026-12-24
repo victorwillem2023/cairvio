@@ -56,11 +56,10 @@ const SAYS = {
 } as const;
 
 /**
- * What the change did to the shape of the code, measured before and after it. When something got worse one line says what that means and what
- * can be done, with the rest behind a press; otherwise it is one quiet line. `onSimpler`: has the agent solve it first. `tidied`: that was tried once by itself. `past`: it is
- * committed, so nothing is asked.
+ * What the change did to the shape of the code, measured before and after it. When something got worse it says what that means; otherwise
+ * it is one quiet line. `tidied`: the agent was asked once to solve it. `past`: it is committed, so nothing is asked.
  */
-export function EffectCard({ effect, onSimpler, tidied = false, past = false }: { effect: Effect; onSimpler?: (() => void) | undefined; tidied?: boolean; past?: boolean }) {
+export function EffectCard({ effect, tidied = false, past = false }: { effect: Effect; tidied?: boolean; past?: boolean }) {
   const [tone, icon, says] = SAYS[effect.result];
   const { usedBy, parts, links, moved } = effect;
   const warns = gotWorse(effect) && !past;
@@ -87,17 +86,12 @@ export function EffectCard({ effect, onSimpler, tidied = false, past = false }: 
     </li>
   );
   return (
-    <li className="report open harder">
-      <div className="worse">
-        <button className="fold" aria-expanded={all} onClick={() => setAll(!all)}><span className="amber"><Icon name="alert" /></span><span className="name">{down.length ? 'Part of your code got harder to follow' : 'Your code got harder to follow'}<small>The next change here can take longer and go wrong sooner.</small></span><span className={all ? 'flip' : ''}><Icon name="down" size={14} /></span></button>
-        {onSimpler && <button className="button small" onClick={onSimpler}>Make it simpler first</button>}
-      </div>
-      {all && <>
-        <p className="soft">This is about the code behind your app, not about whether the app works. You can leave it like this.{tidied && ' The agent was already asked once to tidy this work up.'}</p>
-        {numbers(up, true)}
-        {down.length > 0 && <><p className="soft">This got simpler:</p>{numbers(down, false)}</>}
-        {picture}
-      </>}
+    <li className="report harder" data-row="shape">
+      <div className="head"><span className="amber"><Icon name="alert" /></span><span className="name">{down.length ? 'Part of your code got harder to follow' : 'Your code got harder to follow'}</span></div>
+      <p className="soft">This is about the code behind your app, not about whether the app works. The next change here can take longer and go wrong sooner.{tidied && ' The agent was already asked once to tidy this work up.'}</p>
+      {numbers(up, true)}
+      {down.length > 0 && <><p className="soft">This got simpler:</p>{numbers(down, false)}</>}
+      {picture}
     </li>
   );
 }

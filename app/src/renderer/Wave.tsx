@@ -6,8 +6,10 @@ import { howFar, shapeOf, useNow, type Shape } from './hear';
  * so sounds beside each other can be compared; without it the sound fills the width.
  */
 export function Wave({ id, mark, get, secs, loop }: { id: string; mark: string; get: () => Promise<Uint8Array>; secs?: number; loop?: boolean }) {
-  const at = useRef<HTMLCanvasElement>(null), [shape, setShape] = useState<Shape | null>(null), now = useNow(), on = id !== '' && now === id;
-  useEffect(() => { let here = true; shapeOf(mark, get).then((s) => { if (here) setShape(s); }, () => { if (here) setShape(null); }); return () => { here = false; }; }, [mark]);
+  const at = useRef<HTMLCanvasElement>(null), [shape, setShape] = useState<Shape | null>(null), [seen, setSeen] = useState(false), now = useNow(), on = id !== '' && now === id;
+  // a game has hundreds of them, so each is read when it comes into view
+  useEffect(() => { const eye = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) { setSeen(true); eye.disconnect(); } }, { rootMargin: '200px' }); eye.observe(at.current!); return () => eye.disconnect(); }, []);
+  useEffect(() => { if (!seen) return; let here = true; shapeOf(mark, get).then((s) => { if (here) setShape(s); }, () => { if (here) setShape(null); }); return () => { here = false; }; }, [mark, seen]);
   useEffect(() => {
     const c = at.current;
     if (!c || !shape) return;

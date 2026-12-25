@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { listed, mayReplace, placesOf, readable, type Offer, type Shelf, type Song, type Used } from '../shared/sounds';
+import { listed, mayReplace, placesOf, readable, type Offer, type Shelf, type Song, type Sound, type Used } from '../shared/sounds';
+import { MANY, placeKey } from '../shared/soundparts';
 import { fixed, type Placed } from '../shared/tale';
 import { goOn, hear, hush, useNow } from './hear';
 import { Icon } from './Icon';
@@ -92,6 +93,9 @@ export function Choice({ s, project, scene, scenes, f, put, asking = true, onAsk
   const all = s.shelf.sounds, code = (name: string) => s.by(name)?.used.filter((u) => u.how === 'code') ?? [];
   const name = scene[f] === 'none' ? '' : scene[f], is = s.by(name), loop = f === 'under', legend = loop ? 'What goes on below it' : 'The sound it starts with';
   const also = !name ? [] : placesOf([...scenes.flatMap((x): Used[] => (x.key !== scene.key && (x.sound === name || x.under === name) ? [{ how: 'scene', at: x.title }] : [])), ...code(name)]), alone = () => fixed(loop ? scene.place || scene.title : scene.title, all.map((x) => x.name), 'sound');
+  // in a long list, the ones of the same place stand on top
+  const here = new Set(scenes.flatMap((x) => (x.key !== scene.key && placeKey(x.place) && placeKey(x.place) === placeKey(scene.place) ? [x.sound, x.under] : []))), near = all.length > MANY ? all.filter((x) => here.has(x.name)) : [];
+  const option = (x: Sound) => <option key={x.name} value={x.name}>{readable(x.name)}{x.file ? '' : ', not made yet'}</option>;
   // the scene says the name first: when the person leaves while the sound is made, both are still kept together
   const use = (to: string) => async (o: Offer) => { const was = scene[f]; if (to !== was) put({ [f]: to }); if (await s.keep(to, o.song)) { onAsk?.(false); setRound((n) => n + 1); } else if (to !== was) put({ [f]: was }); };
   const uses = !name ? [{ say: 'Use this one', use: (o: Offer) => void use(alone())(o) }]
@@ -99,7 +103,7 @@ export function Choice({ s, project, scene, scenes, f, put, asking = true, onAsk
   return (
     <fieldset className="s-row"><legend>{legend}</legend>
       <div className="s-line"><select aria-label={legend} value={scene[f]} onChange={(e) => { hush(); put({ [f]: e.target.value }); }}>
-        <option value="">{loop ? 'The same as before this scene' : 'Nothing'}</option>{loop && <option value="none">Silence</option>}{name && !is && <option value={name}>{readable(name)}</option>}{all.map((x) => <option key={x.name} value={x.name}>{readable(x.name)}{x.file ? '' : ', not made yet'}</option>)}</select>
+        <option value="">{loop ? 'The same as before this scene' : 'Nothing'}</option>{loop && <option value="none">Silence</option>}{name && !is && <option value={name}>{readable(name)}</option>}{near.length ? <><optgroup label={`Also in ${scene.place}`}>{near.map(option)}</optgroup><optgroup label="All the others">{all.filter((x) => !near.includes(x)).map(option)}</optgroup></> : all.map(option)}</select>
         {is?.file && <Hear id={`${f} ${name}`} title={readable(name)} get={s.get(name)} loop={loop} onWhy={s.setWhy} />}</div>
       {name && !is?.file && <p className="amber">There is no file for this sound yet.</p>}
       {also.length > 0 && <p className="soft">Also heard in {listed(also)}. It is one sound, so a change to it is heard everywhere.</p>}

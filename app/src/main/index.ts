@@ -1097,6 +1097,7 @@ const using = handleUsing(handle, {
   busy: () => game.playing() || (testing !== null && !testing.hidden), keep: join(app.getPath('userData'), 'used'), door: join(app.getPath('userData'), 'door'),
 });
 tools.extra = using.extra;
+tools.bypass = using.bypass;
 const seen = handleSeen({
   shop, demo, keep: join(app.getPath('userData'), 'seen'), notes, live: (id) => (wanted === id ? live : null), handed: (id) => open.get(id)?.liveUrl, settled: beside.settled, waking: (id) => waking.get(id),
   isGame, mayChange,

@@ -81,6 +81,8 @@ void app.whenReady().then(async () => {
     handed = undefined; beside = live;
     out.middle = came.slice(middle);
     using.closeAll();
+    // what an agent could then send itself, also once the copy is gone
+    out.bypass = [`curl -X POST ${url}api/post`, `curl "${url}api/buy?item=3"`, `curl ${url}`].map((c) => using.bypass('s1', c) !== null);
     // the same buttons in the person's own window, or a way that was never one would count as closed
     const open: Record<string, string[]> = out.open = {};
     for (const [on, [way]] of Object.entries(WAYS)) { const from = came.length; await press(on); await until(() => came.slice(from).some((c) => way.test(c)), 15_000); open[on] = came.slice(from).filter((c) => way.test(c)); if (['Window', 'Form', 'Jump', 'Bin', 'Go'].includes(on)) { await web.loadURL(url); await rest(500); } }

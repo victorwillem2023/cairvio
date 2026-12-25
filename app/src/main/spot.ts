@@ -1,7 +1,7 @@
 import type { TryStep } from '../shared/types';
 
 /** Where a step has to be done, in the page's own measures. `names`: what the page calls the thing that would really be pressed. */
-export interface Spot { x: number; y: number; left: number; top: number; width: number; height: number; names: string[]; /** It only opens something: where a link goes, or empty for a tab or a menu. */ opens?: string }
+export interface Spot { x: number; y: number; left: number; top: number; width: number; height: number; names: string[]; /** It only opens something: where a link goes, or empty for a tab or a menu. */ opens?: string; /** Only words: nothing there that says it can be pressed. */ words?: true }
 
 /**
  * Runs inside the app's page, in a world of its own. Finds what a step is about by the words a person sees on it, and brings it into
@@ -119,7 +119,7 @@ export function spot({ do: does, on }: Pick<TryStep, 'do' | 'on'>): Spot | null 
     if (!hit || !(el.contains(hit) || labels.some((l) => l.contains(hit)))) continue;
     const pressed = hit.closest(PRESSED);
     const opens = opening(pressed ?? el);
-    return { x, y, left, top, width, height, ...(opens === null ? {} : { opens }), names: [...names(el), ...(pressed && pressed !== el ? names(pressed) : [])] };
+    return { x, y, left, top, width, height, ...(opens === null ? {} : { opens }), ...(does === 'press' && !pressed ? { words: true as const } : {}), names: [...names(el), ...(pressed && pressed !== el ? names(pressed) : [])] };
   }
   return null;
 }

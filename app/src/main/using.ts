@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { theirs } from '../engine/trying';
-import { BOUNDARY, ownErrors, report, USE_HINT } from '../engine/using';
+import { BOUNDARY, goesAround, ownErrors, report, USE_HINT } from '../engine/using';
 import { wayOf } from '../engine/workshop';
 import type { SessionInfo } from '../shared/types';
 import { isSecret, markUsed, useFault, useSays, type Used, type UseStep } from '../shared/using';
@@ -52,7 +52,7 @@ const LONGEST = 100_000;
 const STEP = z.object({
   do: z.enum(['press', 'fill', 'key', 'scroll', 'drag', 'wait', 'back']),
   on: z.string().optional().describe('The words on it, or the name of the field; for "key" the key, like ArrowLeft, Space, Enter, Escape or W; for "scroll" words to scroll to'),
-  at: z.array(z.number()).optional().describe('Instead of words: a place in the picture, two numbers from 0 to 1, from the left and from the top. For what is drawn: a map, a 3D view, a game'),
+  at: z.array(z.number()).optional().describe('Instead of words, or beside them when the words also stand elsewhere: a place in the picture, two numbers from 0 to 1, from the left and from the top. For what is drawn: a map, a 3D view, a game'),
   to: z.array(z.number()).optional().describe('Where a drag ends, like "at"'),
   text: z.string().optional().describe('What to fill in'),
   by: z.number().optional().describe('Pixels to scroll; down and zooming out are more than 0'),
@@ -67,7 +67,10 @@ const picture = (shot: Electron.NativeImage) => ({ type: 'image' as const, data:
 export function handleUsing(handle: Handle, w: With) {
   const copies = new Map<string, { copy: Copy; timer?: ReturnType<typeof setTimeout> }>();
   const turns = new Map<string, Promise<unknown>>();
-  const drop = (id: string) => { const c = copies.get(id); if (!c) return; clearTimeout(c.timer); copies.delete(id); c.copy.close(); };
+  /** What was held back in each talk, also in copies that are gone. */
+  const holds = new Map<string, Set<string>>();
+  const heldIn = (id: string) => { const all = holds.get(id) ?? new Set<string>(), c = copies.get(id)?.copy; for (const h of c ? [...c.early, ...c.held] : []) all.add(h); if (all.size) holds.set(id, all); return [...all]; };
+  const drop = (id: string) => { const c = copies.get(id); if (!c) return; heldIn(id); clearTimeout(c.timer); copies.delete(id); c.copy.close(); };
   const lend = (id: string) => { const c = copies.get(id); if (!c) return; clearTimeout(c.timer); c.timer = setTimeout(() => drop(id), IDLE); c.timer.unref(); };
   /** One at a time in each talk: two helpers in one copy would press through each other. */
   const inTurn = <T>(id: string, work: () => Promise<T>): Promise<T> => { const next = (turns.get(id) ?? Promise.resolve()).then(work), over = next.then(() => undefined, () => undefined); turns.set(id, over); void over.then(() => { if (turns.get(id) === over) turns.delete(id); }); return next; };
@@ -226,7 +229,7 @@ export function handleUsing(handle: Handle, w: With) {
     } catch { return 'Your app was closed halfway.'; } finally { showing = null; live.drives(false); void unpoint(page).catch(() => undefined); }
   });
 
-  return { extra, /** Its work is finished, or its app goes: nothing of it stays open. */ letGo, closeAll: () => { for (const id of [...copies.keys()]) letGo(id); bridge.close(); } };
+  return { extra, bypass: (id: string, command: string) => goesAround(command, heldIn(id)), /** Its work is finished, or its app goes: nothing of it stays open. */ letGo, closeAll: () => { for (const id of [...copies.keys()]) letGo(id); bridge.close(); } };
 }
 
 const pathOf = (url: string) => { try { const u = new URL(url); return `${u.pathname}${u.search}${u.hash}`; } catch { return '/'; } };

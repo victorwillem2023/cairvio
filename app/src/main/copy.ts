@@ -203,10 +203,13 @@ export class Copy {
         const plain = from.theirs.shot ? await off() : Infinity;
         copy.near = plain < ALIKE ? 'same' : 'differs';
         // what it keeps wasn't enough: the angle of a 3D view, a panel that is open. So the person's own moves are done again
-        if (copy.near === 'differs' && trail && !trail.over && trail.did.length && !signal.aborted) {
+        if (copy.near === 'differs' && trail && !trail.over && trail.did.some((d) => d.is !== 'size') && !signal.aborted) {
           const first = await ask<string>(page!, 'performance.getEntriesByType("navigation")[0]?.name ?? location.href') ?? from.page;
+          copy.fit(...trail.size, zoom);
           await start(URL.canParse(first) && new URL(first).origin === home ? first : from.page, trail);
           await copy.again(trail.did, zoom, signal);
+          copy.win.setContentSize(size.width, size.height);
+          await rest(300);
           const again = await off();
           if (again < ALIKE) copy.near = 'same';
           else if (again > plain) { await start(from.page, null); if (kept) await ask(c, `scrollTo(${kept.scroll.map(Number).join(', ')})`); }
@@ -288,6 +291,8 @@ export class Copy {
     return Boolean(before && after && differs(before, after) >= 24);
   }
 
+  private fit(w: number, h: number, zoom: number) { this.win.setContentSize(Math.max(200, Math.round(w * zoom)), Math.max(200, Math.round(h * zoom))); }
+
   /** The person's own moves once more: the drags at their own pace, the waiting in between cut short. */
   private async again(did: Did[], zoom: number, signal: AbortSignal) {
     const c = this.page, until = Date.now() + 20_000;
@@ -297,6 +302,7 @@ export class Copy {
       const gap = Math.min(d.t - last, held ? 60 : 150);
       last = d.t;
       if (gap > 2) await rest(gap);
+      if (d.is === 'size') { await this.still(signal); this.fit(d.w, d.h, zoom); await rest(300); continue; }
       if ('key' in d) { this.key(d.is === 'keydown' ? 'down' : 'up', d.key, d.text); continue; }
       const x = Math.round(d.x * zoom), y = Math.round(d.y * zoom);
       if ('dx' in d) { c.sendInputEvent({ type: 'mouseWheel', x, y, deltaX: -d.dx * zoom, deltaY: -d.dy * zoom, canScroll: true }); continue; }
@@ -304,7 +310,11 @@ export class Copy {
       if (d.is === 'move') c.sendInputEvent({ type: 'mouseMove', x, y, ...(held ? { button: held, modifiers: [`${held}buttondown` as const] } : {}) });
       else { held = d.is === 'down' ? button : null; c.sendInputEvent({ type: d.is === 'down' ? 'mouseDown' : 'mouseUp', x, y, button, clickCount: 1 }); }
     }
-    // a view that was turned glides on for a while
+    await this.still(signal);
+  }
+
+  /** A view that was turned glides on for a while. */
+  private async still(signal: AbortSignal) {
     let was = await this.shot();
     for (let i = 0; i < 10 && was && !signal.aborted; i++) { await rest(300); const now = await this.shot(); if (!now || differs(was, now) < 24) break; was = now; }
   }
@@ -319,6 +329,7 @@ export class Copy {
   /** Does these steps one after the other, and stops at the first that can't be done. `kept`: what to do with the picture of each. */
   async use(steps: UseStep[], signal: AbortSignal, kept: (nth: number, shot: NativeImage) => Promise<void>): Promise<{ steps: UsedStep[]; why?: string }> {
     const out: UsedStep[] = [];
+    let was = steps.length ? await this.shot() : null;
     for (const [i, step] of steps.entries()) {
       if (signal.aborted) return { steps: out, why: 'It was stopped.' };
       const before = this.sent, loads = this.loads;
@@ -333,6 +344,8 @@ export class Copy {
       if (why) return { steps: out, why };
       this.done.push(step);
       const shot = await this.shot();
+      if (shot && was && differs(was, shot) === 0) out.at(-1)!.same = true;
+      was = shot;
       if (shot) await kept(i, shot);
     }
     return { steps: out };
@@ -413,7 +426,9 @@ export async function act(page: WebContents, step: UseStep, how: { hand: { x: nu
   };
   switch (step.do) {
     case 'press': case 'fill': {
-      const at = step.on ? await find(step.do) : spotAt(step.at!);
+      const found = step.on ? await find(step.do) : null;
+      // words can also stand in a help text: when a place was given as well, that is where the thing itself is
+      const at = step.at && (!found || found.words) ? spotAt(step.at) : found;
       if (!at) return `“${step.on}” isn’t on the screen, more than one thing is called that, or something lies over it. Use a longer name, scroll to it, or give "at".`;
       if (how.may && !how.may('names' in at ? (at as Spot).names : (await call<string[]>(page, namesAt, at.x, at.y)) ?? ['delete'])) return OWN;
       if (step.do === 'fill' && await call<boolean>(page, secretAt, at.x, at.y)) step.secret = true;

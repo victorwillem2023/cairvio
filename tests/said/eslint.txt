@@ -1,0 +1,7 @@
+
+/work/shop/src/e.js
+  1:7   warning  'a' is assigned a value but never used  no-unused-vars
+  1:11  error    'foo' is not defined                    no-undef
+
+✖ 2 problems (1 error, 1 warning)
+

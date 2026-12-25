@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The gate: one command that checks a change with scripts, no AI. Quiet when it passes (one line per
-// check), and on a failure it prints only the short tail that explains it, so reading it costs few tokens.
+// check), and on a failure it prints only what failed, with file and line, so reading it costs few tokens.
 //   node workflow/tools/gate.mjs            layer rules, file size, typecheck, tests the change can reach
 //   node workflow/tools/gate.mjs --all      the same, with the whole test suite
 //   node workflow/tools/gate.mjs --ship     what /ship runs: the whole suite in the pilot and production phases, the tests the
@@ -19,6 +19,7 @@
 //   --ok-loosened the owner, in their own terminal: accept what this change loosens in the code rules (lib/loosened.mjs)
 //   --base <ref>  compare with this commit instead of where the branch left main (lib/branch.mjs changeBase)
 //   --stops       what each check stopped and how long it took, over the runs kept on this computer (lib/gatelog.mjs)
+//   --said [check]  all that a check said when it last failed here: a failure prints only what failed (lib/said.mjs, lib/onlyfailed.mjs)
 //   --only <files> one builder of several: the type errors in these files only, and the tests that reach them (lib/only.mjs)
 //   --ship        what /ship runs (the phase says how much); a pass is recorded, and a second --ship on the same files stops at once
 // Project settings live in workflow/config/; nothing here knows about the project.
@@ -47,7 +48,7 @@ import { codeTest } from './lib/lang.mjs';
 import { copiedTests } from './lib/funclen.mjs';
 import { folderCycles, groupKey, importCycles, untestedDiagnostic, untestedFiles } from './lib/structure.mjs'; import { appSteps } from './lib/apps.mjs';
 import { clashAdvice, clashes, claimOf, stackOf } from './lib/claims.mjs'; import { changedIn, mainOf, neverIn, sessionClaims, specOf } from './lib/sessionclaims.mjs'; import { settleAhead } from './lib/ahead.mjs'; import { gatePassAdvice, gatePassOf, isTreeish, recordGatePass, recordShipPass, recordShipTime, shipPassAdvice, shipPassOf, takePasses, treeOf, unchanged, untrackedInputs } from './lib/shippass.mjs'; import { onlyCheck, onlyFiles } from './lib/only.mjs'; import { longRowLine, longRuleRows, newLongRuleRows, ruleTestProblems } from './lib/rulerows.mjs';
-import { parseScore, qualityVerdict } from './lib/quality.mjs';
+import { parseScore, qualityVerdict } from './lib/quality.mjs'; import { onlyFailed } from './lib/onlyfailed.mjs'; import { allSaid, sayFailed } from './lib/said.mjs';
 import { countPatterns, risen } from './lib/ratchet.mjs';
 import { doorRules, seamRatchets, sharedNames } from './lib/seams.mjs';
 import { contractProblems, contractsOf } from './lib/contracts.mjs';
@@ -102,6 +103,7 @@ const runsFile = () => `${git('rev-parse', '--path-format=absolute', '--git-comm
 const gitOk = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
 
 // --stops: what each check stopped so far and the time it took, nothing run
+if (flag('--said')) { console.log(allSaid(root, args[args.indexOf('--said') + 1])); process.exit(0); }
 if (flag('--stops')) { console.log(stopLines(readRuns(runsFile())).join('\n')); process.exit(0); }
 
 // what the change is compared with: --base, or where this branch left main (no commit yet: git's empty tree, all new)
@@ -512,7 +514,7 @@ let suiteCrowded = 0; // other gates that ran tests at the same time: then the t
 /** What uses the whole processor waits for the other heavy work on this computer, five minutes at most (lib/turns.mjs). */
 const heavy = (what, fn) => (process.env.CI ? fn() : inTurn({ lanes: ['work'], what, waitMs: 300_000 }, fn));
 const testPaths = recordPaths(gitOk); // what passed here, the flaky list, the gates running tests now (lib/testrun.mjs)
-const tail = (text) => text.trim().split('\n').slice(-config.failTailLines).join('\n');
+const tail = (text) => onlyFailed(text, { root, most: config.failTailLines }).text;
 function run(cmd, cwd, env) {
   // the commands come from workflow/config/, the project's own file, never from outside input
   // nosemgrep: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
@@ -832,7 +834,7 @@ function runSteps(steps) {
       advised.push(`advice: ${name} (set to advise): ${tail(r.out ?? '').split('\n').filter(Boolean).slice(0, 3).join(' | ')}`);
       continue;
     }
-    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(tail(r.out ?? '')); recordStops(name, adviseOf, ran); if (standalone && !process.env.CAIRVIO_AHEAD) settleAhead('.', '', { fresh: true }); process.exit(1); }
+    if (!r.ok) { console.log(`FAIL ${name} (${secs}s)`); console.log(sayFailed(root, name, r.out ?? '', config.failTailLines)); recordStops(name, adviseOf, ran); if (standalone && !process.env.CAIRVIO_AHEAD) settleAhead('.', '', { fresh: true }); process.exit(1); }
     console.log(`ok   ${name} (${secs}s)${r.note ? ' - ' + r.note : ''}`);
   }
   recordStops(null, adviseOf, ran);

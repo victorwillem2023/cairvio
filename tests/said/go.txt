@@ -1,0 +1,20 @@
+--- FAIL: TestAdds (0.00s)
+    a_test.go:3: got 2, want 3
+--- FAIL: TestPanics (0.00s)
+panic: runtime error: index out of range [3] with length 0 [recovered, repanicked]
+
+goroutine 7 [running]:
+testing.tRunner.func1.2({0x6cb460, 0xc7bbbf642e8})
+	/usr/local/go1.27.5/src/testing/testing.go:2125 +0x232
+testing.tRunner.func1()
+	/usr/local/go1.27.5/src/testing/testing.go:2128 +0x329
+panic({0x6cb460?, 0xc7bbbf642e8?})
+	/usr/local/go1.27.5/src/runtime/panic.go:859 +0x125
+a.TestPanics(0xc7bbc096488?)
+	/work/shop/go/a_test.go:4 +0x9
+testing.tRunner(0xc7bbc096488, 0x6d6ca8)
+	/usr/local/go1.27.5/src/testing/testing.go:2195 +0xea
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go1.27.5/src/testing/testing.go:2260 +0x4d4
+FAIL	a	0.004s
+FAIL

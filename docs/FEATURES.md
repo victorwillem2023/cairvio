@@ -54,6 +54,7 @@ Cards on GitHub need [GitHub's own command](https://cli.github.com), signed in w
 | `cairvio gate --list` | Shows which tests would run |
 | `cairvio gate --fresh` | Ignores earlier results |
 | `cairvio gate --stops` | Shows what each check has stopped so far |
+| `cairvio gate --said tests` | Shows all that a check said the last time it failed. The check itself names only what failed, with file and line |
 | `cairvio review --run` | Lets a fresh agent look at the change. This uses your plan with that agent |
 | `cairvio ship --check` | Says whether the change fits on `main`. Changes nothing |
 

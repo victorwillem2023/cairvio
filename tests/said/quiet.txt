@@ -1,0 +1,19 @@
+FAIL adds the price of two items (tests/bad.test.ts:5)
+    Expected values to be strictly equal:
+    2 !== 3
+FAIL keeps a list in order (tests/bad.test.ts:6)
+    Expected values to be strictly deep-equal:
+    + actual - expected
+      {
+        a: [
+          1,
+    +     2,
+          3,
+    -     2
+        ],
+        b: 'x'
+      }
+FAIL throws inside code (tests/bad.test.ts:7)
+    Cannot read properties of null (reading 'name')
+    at tests/help.ts:2:12
+tests: 40 passed, 4 failed in 0 s

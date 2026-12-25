@@ -16,8 +16,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const win = process.platform === 'win32';
 const isFile = f => { try { return statSync(f).isFile(); } catch { return false; } };
 const onPath = names => (process.env.PATH ?? process.env.Path ?? '').split(delimiter).filter(Boolean).flatMap(d => names.map(n => join(d, n + (win ? '.exe' : '')))).find(isFile);
-const SIZE = /^\d{2,4}x\d{2,4}$/;
-const HELPERS = ['play.gd', 'tests/play.gd', 'tools/play.gd'];
+export const SIZE = /^\d{2,4}x\d{2,4}$/;
+/** Where a game keeps its play.gd. */
+export const HELPERS = ['play.gd', 'tests/play.gd', 'tools/play.gd'];
 
 export function godot() {
   const { env } = process;

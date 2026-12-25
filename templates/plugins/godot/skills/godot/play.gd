@@ -200,7 +200,10 @@ func _picture(after: String) -> void:
 	await RenderingServer.frame_post_draw
 	var took := Time.get_ticks_msec() - from
 	var shot := root.get_texture().get_image()
-	RenderingServer.render_loop_enabled = took < SLOW
+	# moments that are compared later have to be drawn in the same way each time, so that is settled once
+	if not job.get("again") or draws == null:
+		draws = job["draw"] if job.get("draw") != null else took < SLOW
+	RenderingServer.render_loop_enabled = draws
 	var file: String = job["out"].path_join("%02d.png" % _shots)
 	_shots += 1
 	if shot == null or shot.save_png(file) != OK:
@@ -214,8 +217,10 @@ func _picture(after: String) -> void:
 		if absi(data[i] - data[i % 3]) > 3:
 			same = false
 			break
-	_say("picture", { "after": after, "file": file, "state": _state(), "empty": same })
+	_say("picture", { "after": after, "file": file, "state": _state(), "empty": same, "draw": draws })
 var _shots := 1
+## Whether the frames in between are drawn too.
+var draws: Variant
 
 func _look() -> void:
 	await _picture("the start")

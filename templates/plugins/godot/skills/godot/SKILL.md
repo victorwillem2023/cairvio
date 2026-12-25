@@ -28,6 +28,8 @@ Agents share this computer, so put `cairvio turn --for "Playing <game>" --screen
 
 `node <folder>/play.mjs speed <game> by:careful:30` finds what makes a game stutter: the slowest frames, not the average, and which parts cost the most to draw. Run it before you call a game done, with `--web` for the browser. What helps: one mesh for parts that move together, `MultiMesh` for many of the same, building new land over several frames, and `scaling_3d/scale` below 1 on large screens. On the web leave `audio/general/default_playback_type.web` as it is.
 
+`again.mjs` beside it tells you what a change did to how the game looks, so you don't have to find it by eye. Before the change: `node <folder>/again.mjs keep <game> go:300 Right:2 --name hill`, with the same steps as `look`. After it: `node <folder>/again.mjs check <game> --name hill`. It plays the same moments again and names each that is different, where in the picture, and which numbers changed. Open only the pictures it names; the one with red shows the spot. What goes by chance, like particles, is left out, and it says how much. When the change is what was asked for, `keep` again without steps. Use it before you tidy code or change something many scenes share, and say so when something changed that you didn't mean to.
+
 For the numbers, jumping and playing by itself the game has a small `play.gd` next to `project.godot`, or in its `tests` folder. Leave out what a game has no use for:
 ```gdscript
 extends RefCounted

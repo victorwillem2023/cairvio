@@ -1,7 +1,7 @@
 /* somebody else plays: the whole window is theirs, and nothing of the maker shows */
 .live.theirs { position: fixed; inset: 0; z-index: 20; background: var(--bg); }
 .seat { position: absolute; inset: 0; overflow-y: auto; display: grid; place-items: safe center; padding: 24px; background: var(--bg); } .beside > .room:has(.seat) { position: relative; }
-.seat section { display: grid; gap: 15px; width: min(560px, 100%); } .seat h2 { font-size: 22px; } .seat h3 { font-size: 14px; } .seat ul { list-style: none; display: grid; gap: 6px; } .seat li { display: flex; gap: 8px; align-items: center; } .seat li svg { flex: none; color: var(--green); }
+.seat section { display: grid; gap: 14px; width: min(560px, 100%); } .seat h2 { font-size: 22px; } .seat h3 { font-size: 15px; } .seat ul { list-style: none; display: grid; gap: 6px; } .seat li { display: flex; gap: 8px; align-items: center; } .seat li svg { flex: none; color: var(--green); }
 .seat .does, .seat .whys { display: flex; flex-wrap: wrap; gap: 8px; } .seat .whys .on { border-color: var(--blue); color: var(--blue); } .seat label { display: grid; gap: 6px; } .seat textarea { padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); resize: vertical; }
 form.gamebar .line input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card); }
 

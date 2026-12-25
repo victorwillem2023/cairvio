@@ -119,6 +119,8 @@ describe('the code read back', () => {
   it('lets the other agent check the change, and sends back only what the person ticked, as a file', async () => {
     const { s, sent, until } = await handedOver([] as never, 'reply');
     await vi.waitFor(() => { expect(s.view().other?.agent).toBe('codex'); }, { timeout: 30_000 });
+    // "done" comes only after the last look at the change, which can be later than the offer of the other agent
+    await vi.waitFor(() => { expect(s.view().question?.choices[0]?.key).toBe('done'); }, { timeout: 30_000 });
     const before = s.view().question;
     void s.secondLook();
     void s.secondLook();

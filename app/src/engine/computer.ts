@@ -116,8 +116,10 @@ if ($new -ne $old) {
   $key.SetValue('Path', $new, [Microsoft.Win32.RegistryValueKind]::ExpandString)
   [Environment]::SetEnvironmentVariable('CAIRVIO_BIN_PUT', $null, 'User') # tells the open programs that something changed
 }`;
+/** Set when a terminal on a Mac can't find the command: stop points in the agents' own folders would hold them there. */
+let outOfReach = false;
 export const keepOnPath = (folder: string, put: boolean) => new Promise<boolean>((done) => {
-  if (process.platform === 'darwin') try { keepInTerminals(folder, put); return done(true); } catch { return done(false); }
+  if (process.platform === 'darwin') { const kept = keepInTerminals(folder, put); outOfReach = put && !kept; return done(kept); }
   if (!windows()) return done(true);
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(PATH_SCRIPT, 'utf16le').toString('base64')], {
     windowsHide: true, timeout: 60_000, env: { ...process.env, CAIRVIO_BIN: folder, CAIRVIO_BIN_PUT: put ? '1' : '' },
@@ -199,4 +201,4 @@ export const ON_COMPUTER = ['--agent-files', 'computer'];
  * them. Safe to do again: only what is missing changes. Where it can't be done the project keeps them in its own files.
  */
 export const putStopPoints = (cairvio: (cwd: string, args: string[]) => Promise<string>, agents: string[]): Promise<string[]> =>
-  cairvio(homedir(), ['computer', '--agents', agents.join(',')]).then(() => ON_COMPUTER, () => []);
+  outOfReach ? Promise.resolve([]) : cairvio(homedir(), ['computer', '--agents', agents.join(',')]).then(() => ON_COMPUTER, () => []);

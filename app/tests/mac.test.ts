@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,11 @@ describe.skipIf(process.platform === 'win32')('an app on a Mac', () => {
     expect(terminalPath(process.env, shellThat('trap "" TERM; exec sleep 60'))).toBeNull();
     expect(Date.now() - from).toBeLessThan(15_000);
   }, 20_000);
+  it('doesn’t wait for a program that the shell leaves running', () => {
+    const from = Date.now();
+    expect(terminalPath(process.env, shellThat('sleep 8 & eval "$2"'))).toBe(process.env.PATH);
+    expect(Date.now() - from).toBeLessThan(4000);
+  });
   it('looks in the usual places too, and names each folder once', () => {
     expect(widerPath('/a:/usr/bin', '/usr/bin:/bin', '/me')).toBe('/a:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin:/me/.local/bin');
     expect(widerPath(null, '/usr/bin', '/me').startsWith('/usr/bin:/opt')).toBe(true);
@@ -42,6 +47,26 @@ describe.skipIf(process.platform === 'win32')('an app on a Mac', () => {
     expect(readFileSync(join(home, '.profile'), 'utf8')).toBe('export B=2\n');
     expect(existsSync(join(home, '.bash_profile'))).toBe(false);
   });
+  it('leaves every other line and byte of the person as it was', () => {
+    const home = temp(), env = join(home, '.zshenv');
+    keepInTerminals('/a', true, home, '/bin/zsh');
+    const block = readFileSync(env, 'latin1'), mine = `# caf\xe9\nexport X=1\n${block}export Y=2\n`;
+    writeFileSync(env, mine, 'latin1');
+    keepInTerminals('/b', true, home, '/bin/zsh'); keepInTerminals('/b', false, home, '/bin/zsh');
+    expect(readFileSync(env, 'latin1')).toBe('# caf\xe9\nexport X=1\nexport Y=2\n');
+    // its last line is gone, so what follows is the person's
+    writeFileSync(env, `${block.split('\n').slice(0, 2).join('\n')}\nexport MINE=1\n`);
+    keepInTerminals('/b', true, home, '/bin/zsh'); keepInTerminals('/b', false, home, '/bin/zsh');
+    expect(readFileSync(env, 'utf8')).toContain('export MINE=1\n');
+  });
+  it('is found in fish too, and says so when a start file can’t be changed', () => {
+    const home = temp(), fish = join(home, '.config/fish/conf.d/cairvio.fish');
+    expect(keepInTerminals("/it's", true, home, '/opt/homebrew/bin/fish')).toBe(true);
+    expect(readFileSync(fish, 'utf8')).toContain("set -gx PATH '/it\\'s' $PATH\n");
+    const other = temp(); mkdirSync(join(other, '.zshenv')); writeFileSync(join(other, '.profile'), '');
+    expect(keepInTerminals('/a', true, other, '/bin/zsh')).toBe(false);
+    expect(readFileSync(join(other, '.profile'), 'utf8')).toContain('/a');
+  });
   it('lets agents go on when the app was thrown away, and holds them when it wasn’t', () => {
     const at = join(temp(), "Cairvio's", 'cairvio.mjs'), quoted = `'${at.replaceAll("'", "'\\''")}'`;
     const run = (line: string, ...args: string[]) => spawnSync('/bin/sh', ['-c', `${line}\nexit 7`, 'cairvio', ...args], { encoding: 'utf8' });
@@ -49,8 +74,11 @@ describe.skipIf(process.platform === 'win32')('an app on a Mac', () => {
     expect(JSON.parse(run(goneLine(quoted), 'stop-points', '--everywhere', '--agy-tool').stdout)).toEqual({ decision: 'allow' });
     expect(JSON.parse(run(goneLine(quoted), 'stop-points', '--agy-prompt').stdout)).toEqual({});
     expect(run(goneLine(`'${import.meta.filename}'`), 'stop-points', '--tool').status).toBe(7);
+    // any other command didn't do what it was asked
+    expect(run(goneLine(quoted), 'check').status).toBe(127);
   });
   it('knows a real Git from the one that only asks', () => {
     expect([hasGit(null), hasGit('/opt/homebrew/bin/git')]).toEqual([false, true]);
+    expect([hasGit('/usr/bin/git', '/usr/bin/false'), hasGit('/usr/bin/git', '/usr/bin/true')]).toEqual([false, true]);
   });
 });

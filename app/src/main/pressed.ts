@@ -35,6 +35,7 @@ export async function pressed(id: string, version: string, parts: string[], phon
   try {
     const page = win.webContents;
     page.on('will-navigate', (e) => { e.preventDefault(); wrong.push('It tried to go to another page.'); });
+    page.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
     page.setWindowOpenHandler(() => ({ action: 'deny' }));
     page.on('console-message', (e) => { if (e.level === 'error' && wrong.length < MOST_WRONG) wrong.push(e.message.replace(/\s+/g, ' ').slice(0, 300)); });
     await wait(win.loadURL('about:blank'));

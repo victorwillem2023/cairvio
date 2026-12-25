@@ -9,14 +9,24 @@ const LETTERS = ['A', 'B', 'C'] as const;
 export const apart = (draw: Drawer): Drawer => async (w) => {
   if (!w.looks || w.engine || !w.three) return draw(w);
   const there = new Set<string>(), done = new Set<string>();
-  const say = () => { if (!w.stop.signal.aborted) w.doing(done.size ? `${done.size} of 3 looks ${done.size > 1 ? 'are' : 'is'} finished` : there.size ? 'Looking at the first drawings, and making them better' : 'Three looks are being drawn at the same time'); };
+  let failed: unknown;
+  const say = () => {
+    if (w.stop.signal.aborted) return;
+    const goes = done.size ? `${done.size} of 3 looks ${done.size > 1 ? 'are' : 'is'} finished` : there.size ? 'Looking at the first drawings, and making them better' : 'Three looks are being drawn at the same time';
+    w.doing(failed ? `One look didn’t work out, the others go on. ${goes}` : goes);
+  };
   say();
-  const ends = await Promise.allSettled(LETTERS.map(async (only) => {
-    await draw({ ...w, only, doing: () => {}, show: async (s) => { const shots = await w.show(s); there.add(only); say(); return shots; } });
-    done.add(only);
+  await Promise.all(LETTERS.map(async (only) => {
+    // each has a stop of its own, so one that takes too long doesn't end the others
+    const stop = new AbortController(), all = () => stop.abort();
+    if (w.stop.signal.aborted) all(); else w.stop.signal.addEventListener('abort', all);
+    try {
+      await draw({ ...w, only, stop, doing: () => {}, show: async (s) => { const shots = await w.show(s); there.add(only); say(); return shots; } });
+      if (stop.signal.aborted) throw Error('It was stopped.');
+      done.add(only);
+    } catch (e) { failed ??= stop.signal.aborted && !w.stop.signal.aborted ? Error('It took too long.') : e; } finally { w.stop.signal.removeEventListener('abort', all); }
     say();
   }));
   // the looks that came stay, and the person hears why one is missing
-  const failed = ends.find((e) => e.status === 'rejected');
-  if (failed) throw failed.reason;
+  if (failed) throw failed;
 };

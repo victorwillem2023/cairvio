@@ -3,9 +3,9 @@ import { apart } from '../src/engine/apart';
 import { lost } from '../src/engine/better';
 import { clean, drawPrompt, type Drawer, type DrawWork } from '../src/engine/draw';
 import { drawWords } from '../src/engine/draw-words';
-import { besideScripts, isLive } from '../src/engine/own-script';
+import { alone, besideScripts, isLive, locked } from '../src/engine/own-script';
 import { pressing } from '../src/engine/press';
-import { feelFor, feelSaid, feelsFor, lookApart } from '../src/shared/feel';
+import { feelFor, feelSaid, feelsFor, lookApart, withFeel } from '../src/shared/feel';
 import type { Start } from '../src/shared/types';
 
 const start = (over: Partial<Start> = {}) => ({ id: 's', at: 1, words: 'booky, my accounting in one place', name: '', wishes: null, answers: { who: 'me', where: 'both', offline: 'no', first: 'The month' }, ...over }) as Start;
@@ -59,4 +59,25 @@ test('an agent presses its own drawing and hears what went wrong', async () => {
   expect(press).toHaveBeenCalledWith('A', ['June', 'Late'], true);
   expect(JSON.stringify(said)).toMatch(/“June”, then “Late”[\s\S]*not on the page now/);
   expect(await t.handler({ letter: 'B', parts: [], phone: undefined }, {})).toMatchObject({ isError: true });
+});
+
+test('a script of a look only runs with every way out taken away', () => {
+  const { page, rule } = locked('<body><script>go()</script><script type="module">b()</script><script type="application/json">{"a":1}</script></body>');
+  expect(page.match(/delete window\[n\]/g)).toHaveLength(2);
+  expect(page).toContain('<script type="application/json">{"a":1}</script>');
+  expect(rule.match(/'sha256-/g)).toHaveLength(2);
+  expect(rule).not.toContain('unsafe');
+  expect(alone('<body><script>go()</script></body>')).toBe('<body><script type="text/plain" data-was="its script">go()</script></body>');
+  expect(alone('<body>x</body>')).toBe('<body>x</body>');
+});
+
+test('one that takes too long ends alone, and it is said why', async () => {
+  const said: string[] = [], draw: Drawer = async (w) => { if (w.only === 'A') { w.stop.abort(); return; } await new Promise((r) => setTimeout(r, 5)); if (w.stop.signal.aborted) throw Error('all of them ended'); };
+  await expect(apart(draw)(work({ doing: (d) => said.push(d) }))).rejects.toThrow('It took too long.');
+  expect(said.at(-1)).toMatch(/^One look didn’t work out, the others go on\. 2 of 3 looks are finished/);
+});
+
+test('another sort of design leaves behind what was said about the last one', () => {
+  expect(withFeel(start({ look: 'dark', feel: { kinds: ['dramatic'] } }), { kinds: ['calm'] })).toMatchObject({ feel: { kinds: ['calm'] } });
+  expect(withFeel(start({ look: 'dark' }), { kinds: ['calm'] })).not.toHaveProperty('look');
 });

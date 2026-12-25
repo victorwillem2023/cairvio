@@ -281,8 +281,8 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
   const [reads, setReads] = useState([0, 0]);
   const notes = d.notes.filter((n) => n.version === v.id);
   // the pages are made anew with each stamp, so this is always the version they were read from
-  const now = useRef({ part, dark, notes, stamp: v.stamp });
-  now.current = { part, dark, notes, stamp: v.stamp };
+  const now = useRef({ part, dark, notes, trying, stamp: v.stamp });
+  now.current = { part, dark, notes, trying, stamp: v.stamp };
 
   useLayoutEffect(() => {
     const el = room.current!;
@@ -297,7 +297,8 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
   useEffect(() => {
     const hear = (e: MessageEvent) => {
       const i = frames.current.findIndex((f) => f && f.contentWindow === e.source);
-      if (i < 0) return;
+      // under "Try it" the page runs a script of its own, and that has nothing to say here
+      if (i < 0 || now.current.trying) return;
       const m = e.data as Told;
       if (m.cairvio === 'ready') {
         setWhole({ corners: m.corners, spaces: m.spaces });
@@ -349,7 +350,7 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
       <div className="room canvas" ref={room} style={{ gap }}>
         {fit > 0 && pages.map(([size, scale], i) => scale > 0 && (
           <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''} ${changing ? 'changing' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
-            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}${trying ? `&live${dark ? '&dark' : ''}` : ''}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
+            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]} ${trying}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}${trying ? `&live${dark ? '&dark' : ''}` : ''}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
           </span>
         ))}
       </div>

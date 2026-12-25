@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CodePlace as Where, Drawing, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
+import type { CodePlace as Where, Drawing, Feel, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
@@ -102,6 +102,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
   const look = d ? chosen(s, d) : undefined;
   /** They want to choose another sort of design, with looks there already. */
   const [anew, setAnew] = useState(false);
+  const [feel, setFeel] = useState<Feel>(s.feel ?? { kinds: [] });
   const feeling = !s.done && !s.doing && !s.taste && !asked && !builds && !weighing && !(big && !s.path) && (s.path ? anew : !s.feel);
   // three others of one look stay with that look, up close
   const looks = d?.rounds.filter((r) => r.three && !r.from) ?? [], round = looks.at(-1);
@@ -162,7 +163,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
               <Moment key={b.id} icon="studio" title={b.nth ? 'Three other looks' : 'Three looks'} side="The same screen each time">
                 <ul className="versions">{['A', 'B', 'C'].map((letter) => {
                   const v = b.round.versions.find((x) => x.letter === letter);
-                  if (!v || !d) return now && <li key={letter} className="waiting" style={{ aspectRatio: '1.6 / .755' }}><Sketching /></li>;
+                  if (!v || !d) return <NoLook key={letter} drawing={now} why={b.round.missing} />;
                   const mine = v === look;
                   return (
                     <li key={letter} className={mine ? 'mine' : ''}>
@@ -200,7 +201,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           : builds ? <AskAgain s={s} off={off} onAnswer={(keys) => run(cairvio.starting.again(s.id, keys))} />
           : weighing ? <p className="thinking soft"><span className="spin" /><span className="grow">Looking for choices that are hard to undo later</span><button className="button" onClick={() => run(cairvio.starting.unweighed(s.id))}>Skip this</button></p>
           : big && !s.path ? <AskBig key={big.id} s={s} b={big} onAnswer={(a) => run(cairvio.starting.choose(s.id, big.id, a))} />
-          : feeling ? <AskFeel s={s} drawn={!!round} onBack={s.path ? () => setAnew(false) : undefined} onAnswer={(f) => { setAnew(false); run(cairvio.starting.feel(s.id, f)); }} />
+          : feeling ? <AskFeel s={s} draft={feel} onDraft={setFeel} drawn={!!round} onBack={s.path ? () => setAnew(false) : undefined} onAnswer={(f) => { setAnew(false); run(cairvio.starting.feel(s.id, f)); }} />
           : !s.path ? <Make s={s} place={place} setPlace={setPlace} name={name} setName={setName} onMake={(as, at) => run(cairvio.starting.make(s.id, as, at))} />
           : drawing && look && round && d.rounds.at(-1) === round && !s.taste ? <div className="ask"><div className="words"><strong>Go on with “{look.name}”?</strong><span className="soft">{d.doing ?? 'The others are still being drawn'}. Going on stops that, or wait and compare.</span></div><div className="choices"><button className="button main" onClick={() => run(cairvio.starting.agree(s.id))}>Yes, plan the first cards</button></div></div>
           : drawing ? <p className="thinking soft"><span className="spin" /><span className="grow">{d.doing ?? 'Starting'}. {d.rounds.at(-1)?.better ? 'This can take ten minutes.' : s.picked ? 'You can already look at your pick up close.' : round?.versions.length ? 'You can already pick one.' : 'This takes about ten minutes.'}</span><button className="button" onClick={() => run(cairvio.studio.stop(d.id))}>Stop</button></p>
@@ -211,6 +212,12 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
       </div></footer>
     </main>
   );
+}
+
+/** The place of a look that isn't there: it still comes, or it says why it didn't. */
+function NoLook({ drawing, why }: { drawing: boolean; why: string | undefined }) {
+  if (!drawing && !why) return null;
+  return <li className="waiting" style={{ aspectRatio: '1.6 / .755' }}>{drawing ? <Sketching /> : <span className="soft missing-look">This look didn’t come. {why}</span>}</li>;
 }
 
 function Ask({ s, q, onAnswer }: { s: Started; q: (typeof QUESTIONS)[number]; onAnswer: (a: string) => unknown }) {

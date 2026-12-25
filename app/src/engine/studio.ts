@@ -218,7 +218,7 @@ export class Studio {
         ...(examples.length ? { examples } : {}),
         folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         ...(more?.better && version ? { better: { seen: () => this.shots(id, version, now.shape, false, now.own) } } : {}),
-        ...(this.presses && now.shape === 'screen' && !engine && (looks || more?.better || (from && isLive(from.html))) ? { press: (letter: string, parts: string[], phone: boolean) => this.presses!(id, this.get(id).rounds.at(-1)!.versions.find((v) => v.letter === letter)!.id, parts, phone) } : {}),
+        ...(this.presses && now.shape === 'screen' && !engine && (looks || more?.better || (from && isLive(from.html))) ? { press: (letter: string, parts: string[], phone: boolean) => this.presses!(id, this.get(id).rounds.at(-1)!.versions.find((v) => v.letter === letter)?.id ?? version!, parts, phone) } : {}),
         letters: (html) => withLetters(html, (bytes) => { if (!this.all.has(id)) throw Error('This drawing is gone.'); return this.keep(id, bytes, 'font/woff2'); }, this.web),
         // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
         ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),
@@ -243,6 +243,8 @@ export class Studio {
     const { doing: _doing, ...rest } = d;
     const drawn = rest.rounds.find((r) => r.id === round.id)!.versions.length > 0;
     // notes that were done go; when nothing came of the round, they wait for the next try
+    // a next round clears why this one stopped, so with looks that did come it is kept there
+    if (drawn && three && end.why) rest.rounds = rest.rounds.map((r) => (r.id === round.id ? { ...r, missing: end.why! } : r));
     this.set({ ...rest, ...end, rounds: drawn ? rest.rounds : rest.rounds.filter((r) => r.id !== round.id), notes: drawn && end.state === 'ready' ? rest.notes.filter((n) => !notes.some((x) => x.id === n.id)) : rest.notes });
   }
 

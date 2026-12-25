@@ -9,7 +9,7 @@ import { KINDS, NO_3D } from '../engine/studio';
 import type { Film, OwnKind, Shape } from '../shared/types';
 import { readSprite, spritePage } from '../shared/sprite';
 import { touch } from './touch';
-import { isLive, LIVE_RULES } from '../engine/own-script';
+import { isLive, locked } from '../engine/own-script';
 import reelPage from 'virtual:reel-page';
 import { FRAMES, readReel, type Reel } from '../shared/reel';
 import scenePage from 'virtual:scene-page';
@@ -68,10 +68,11 @@ export function serveDrawings(from: { piece: (path: string) => Response; pane: (
     const nonce = randomBytes(16).toString('base64');
     const live = url.searchParams.has('live') && isLive(page), still = live || url.searchParams.has('still') || url.searchParams.has('live');
     const shown = !still ? page : url.searchParams.has('dark') ? atNight(page) : bySide(page, false);
-    return new Response(still ? shown : `${page}<script data-touch nonce="${nonce}">(${touch.toString()})()</script>`, {
+    const own = live ? locked(shown) : null;
+    return new Response(own ? own.page : still ? shown : `${page}<script data-touch nonce="${nonce}">(${touch.toString()})()</script>`, {
       headers: {
         'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-        'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; ${live ? LIVE_RULES : `script-src ${still ? `'none'` : `'nonce-${nonce}'`}`}; form-action 'none'; base-uri 'none'; sandbox${still && !live ? '' : ' allow-scripts'}`,
+        'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; img-src data: ${DRAWING}:; font-src data: ${DRAWING}:; ${own ? own.rule : `script-src ${still ? `'none'` : `'nonce-${nonce}'`}`}; form-action 'none'; base-uri 'none'; sandbox${still && !live ? '' : ' allow-scripts'}`,
       },
     });
   });

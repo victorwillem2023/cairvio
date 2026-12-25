@@ -1721,7 +1721,8 @@ function createWindow() {
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
   opensAgain(win);
   stageKeys(win, DRAWING);
-  // a drawing stays where it is, also when a link in it would lead away
+  // a script in a drawing has no way out: not by a call between browsers, and not by a link
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));
   if (door) { door.join(win); return; }

@@ -35,6 +35,8 @@ export function feelFor(s: Start, f: Feel | null): Feel | undefined {
   if (!f && s.path) throw Error('The looks are drawn from this already.');
   return f ? readFeel(s, f) : undefined;
 }
+/** What they said about the looks before belonged to the design they had in mind then. */
+export function withFeel({ look: _look, feel: _feel, ...rest }: Start, feel: Feel | undefined): Start { return feel ? { ...rest, feel } : rest; }
 const kindsIn = (f?: Feel) => [...APP_FEELS, ...GAME_FEELS].filter((k) => f?.kinds.includes(k.id));
 /** For the person: what they chose, in one line. */
 export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`].filter(Boolean).join(', ') || 'Surprise me';

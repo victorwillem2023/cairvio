@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Question } from '../shared/types';
+import { advised, inTwo } from '../shared/asked';
 import { agentSaid, kitSaid } from '../shared/plain';
 import { Looser } from './Allow';
 import { Icon } from './Icon';
@@ -8,6 +9,7 @@ import { Sides } from './Points';
 import { useUnsent } from './unsent';
 import { ToolWish } from './ToolAsk';
 import './chatcard.css';
+import './ask.css';
 import { Facts, Swatches, Web } from './Shape';
 
 type Each = Extract<Question, { kind: 'reply' }>;
@@ -43,18 +45,25 @@ export function Ask({ q, session, onAnswer }: { q: Question; session: string; on
   return q.kind === 'reply' && q.each ? <AskEach q={q} each={q.each} session={session} onAnswer={onAnswer} /> : <AskOne q={q} onAnswer={onAnswer} />;
 }
 
+function Named({ label }: { label: string }) {
+  const [name, advice] = advised(label);
+  return <span className="label">{name}{advice && <span className="tag">My advice</span>}</span>;
+}
+
 function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const many = q.kind === 'pick' && q.many;
   const tall = q.kind === 'pick' || (q.kind === 'reply' && q.choices.some((c) => c.label.length > 24));
+  // short names without a word beside them stand next to each other
+  const rows = tall && q.choices.some((c) => c.hint || c.label.length > 24), [ask, rest] = q.kind === 'pick' ? inTwo(agentSaid(q.title)) : [agentSaid(q.title), ''];
   const press = (key: string) => {
     if (many) setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
     else onAnswer([key]);
   };
   return (
-    <section className={`ask ${tall ? 'tall' : ''}${q.kind === 'tool' ? ' wish' : ''}`} aria-label="Question for you">
+    <section className={`ask ${tall ? 'tall' : ''}${rows ? ' rows' : ''}${q.kind === 'tool' ? ' wish' : ''}`} aria-label="Question for you">
       <div className="words">
-        <strong>{agentSaid(q.title)}</strong>
+        <strong>{ask}</strong>{rest && <p>{rest}</p>}
         {(q.kind === 'pick' || q.kind === 'differs') && q.of > 1 && <span className="soft">{q.nth} of {q.of}</span>}
         {q.kind === 'differs' && <Sides point={q.point} left="You asked" />}
         {q.kind === 'place' && <><Facts facts={q.heed.facts} />{q.heed.around && q.heed.around.usedBy.length > 0 && <Web left={q.heed.around.usedBy} middle={[q.heed.around.name]} labels={['Uses it', 'This part', '']} />}</>}
@@ -71,7 +80,7 @@ function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => vo
         <div className="choices">
           {q.choices.map((c) => (
             <button key={c.key} className={`button ${c.main && !tall ? 'main' : ''}`} aria-pressed={many ? picked.includes(c.key) : undefined} onClick={() => press(c.key)}>
-              {agentSaid(c.label)}{c.hint && <small>{agentSaid(c.hint)}</small>}
+              {rows ? <Named label={agentSaid(c.label)} /> : agentSaid(c.label)}{c.hint && <small>{agentSaid(c.hint)}</small>}
             </button>
           ))}
           {many && <button className="button main" disabled={!picked.length} onClick={() => onAnswer(picked)}>That’s it</button>}

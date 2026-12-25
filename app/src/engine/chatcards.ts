@@ -6,6 +6,7 @@ import { likeAt } from '../shared/likes-on-card';
 import type { ChatBlock, ChatCard, ChatOption } from '../shared/types';
 import { words } from './reader';
 import { holdsHome, holdsKey } from './scripts';
+import { saidInDivided, toDivided } from './divided';
 import { alikeName, isName } from './wanted';
 
 // An agent builds a card for the chat out of Cairvio's own blocks, and Cairvio draws it. It writes the card in a file of its session,
@@ -39,6 +40,7 @@ const piecesHint = () => `
 export const cardsHint = (file: string, board: boolean): string => `You can show the person a card in the chat, made of Cairvio's own blocks. Write ${JSON.stringify(file)} at the end of your turn, JSON, a list of at most ${MOST_CARDS} cards with at most ${MOST_BLOCKS} blocks each:
 [{ "title": "Which list do you like?", "show": [{ "text": "Both hold the same routes." }, { "choose": "The list", "from": [{ "name": "With a map", "says": "You see the shape at once.", "picture": "map.png" }, { "name": "Only words", "says": "More routes fit on a phone." }], "advise": "With a map" }, { "choose": "May a fresh reviewer look at it?", "says": "The other one keeps failing.", "from": ["Yes", "No"], "advise": "Yes" }, { "ask": "What is missing?" }], "button": "answer" }]
 - Blocks: "text"; "points" (at most ${MOST_POINTS} short lines); "picture" with "says"; "choose" with 2 to ${MOST_OPTIONS} different options in "from" ("advise" is the one you would take, picked already; "many": true for more than one); "ask" (they type the answer). A picture is a png, jpg or webp that you put in the folder of that file.${tryPiece && piecesHint()}
+- "shape" with "button": "chosen" shows how you divided the code: only when a skill tells you how to write it.
 - "button": "answer" sends you what they picked and typed. Use it for two or more questions at once, and for ways that differ. One plain question stays in your text. A yes to a plan, a commit or a push you always ask in your text, after "Needed from you:": an answer on a card never counts for those.${board ? `
 - "button": "board" is for ${OWN_WORK}: answer in a line, don't plan or build it here, and write it down: [{ "title": "Stack the floors into one house", "show": [{ "text": "You see your whole house, and pick a floor to look inside." }], "button": "board", "kind": "feature", "asked": true, "on": "this" }].
   - "asked": true when they asked you to make it. It then goes on their board and gets a talk of its own by itself. Leave it out when they only wondered, or when you doubt whether it belongs here: then they choose.
@@ -77,13 +79,14 @@ function toBlock(raw: unknown, folder: string): ChatBlock | null {
     return say && from.length > 1 && from.length === list(r.from).length && from.length <= MOST_OPTIONS ? { is: 'choose', say, from, ...(r.many === true ? { many: true } : {}), ...(why ? { why } : {}), ...(advise ? { advise } : {}) } : null;
   }
   if ('ask' in r) { const say = line(r.ask, 160); return say ? { is: 'ask', say } : null; }
+  if ('shape' in r) { const shape = toDivided(r.shape, line); return shape ? { is: 'shape', shape } : null; }
   if ('picture' in r) { const picture = fileIn(r.picture, folder), say = line(r.says, 160); return picture ? { is: 'picture', picture, say } : null; }
   if ('points' in r) { const points = list(r.points).map((p) => line(p, 160)).filter(Boolean); return points.length && points.length <= MOST_POINTS ? { is: 'points', points } : null; }
   const say = line(r.text, 400);
   return say ? { is: 'text', say } : null;
 }
 const answered = (b: ChatBlock) => b.is === 'choose' || b.is === 'ask';
-const saidIn = (b: ChatBlock): string[] => (b.is === 'points' ? b.points : b.is === 'choose' ? [b.say, b.why ?? '', ...b.from.flatMap((o) => [o.name, o.says ?? '', ...(o.likes ?? [])])] : [b.say]);
+const saidIn = (b: ChatBlock): string[] => (b.is === 'points' ? b.points : b.is === 'shape' ? saidInDivided(b.shape) : b.is === 'choose' ? [b.say, b.why ?? '', ...b.from.flatMap((o) => [o.name, o.says ?? '', ...(o.likes ?? [])])] : [b.say]);
 
 /** A whole card, or null: one that lost a question on the way would ask something else than the agent meant. `no`: hears why, in words of Cairvio alone. */
 export function toCard(raw: unknown, folder: string, no: (why: string) => void = () => {}): ChatCard | null {
@@ -98,8 +101,11 @@ export function toCard(raw: unknown, folder: string, no: (why: string) => void =
   // a board on GitHub is read by others
   if (holdsKey(said) || holdsHome(said)) return not('it holds a key or the path of a personal folder');
   const card = { id: createHash('sha256').update(JSON.stringify([title, blocks])).digest('hex').slice(0, 12), title, blocks };
-  if (r.button === 'answer') return blocks.some(answered) ? { ...card, button: 'answer' } : not('it has nothing to answer');
-  if (r.button !== 'board') return not('its button is not "answer" or "board"');
+  if (r.button === 'answer') return blocks.some(answered) && !blocks.some((b) => b.is === 'shape') ? { ...card, button: 'answer' } : not('it has nothing to answer, or a "shape", which goes with the button "chosen"');
+  const shapes = blocks.filter((b) => b.is === 'shape').length;
+  if (r.button === 'chosen') return shapes === 1 && blocks.every((b) => b.is === 'shape' || b.is === 'text' || b.is === 'points') ? { ...card, button: 'chosen', fresh: true } : not('a choice you made needs one "shape", and beside it only text and points');
+  if (r.button !== 'board') return not('its button is not "answer", "board" or "chosen"');
+  if (shapes) return not('a "shape" goes with the button "chosen"');
   if (!blocks.some((b) => b.is === 'text' || b.is === 'points') || blocks.some(answered)) return not('a card for the board needs words, and no questions');
   const why = line(r.why, 200), lives = (['game', 'shelf', 'skill'] as const).find((l) => l === r.lives);
   if (holdsKey(why) || holdsHome(why) || (r.lives !== undefined && !(why && lives && isName(title)))) return not('an idea needs a name of 1 to 4 plain words, a "why" without private things, and a "lives" that is "game", "shelf" or "skill"');

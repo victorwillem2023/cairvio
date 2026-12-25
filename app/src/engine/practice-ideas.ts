@@ -58,7 +58,7 @@ export const practiceMinds = (pace = 2200): Minds => {
         change: ['Bruges has five loops that score well, and two never show.'],
         ways: [{ what: 'Five in a city, three elsewhere', good: 'The two good ones show up', bad: 'The planner has to know what a city is' }, { what: 'Three, with a button for more', good: 'The list stays short', bad: 'Most people never press it' }],
         advice: 'I’d show five in a city: the loops are there already, and a village stays as calm as it is.',
-      } : { keep: [`${d.options[0]!.good}.`], change: [`${d.options[0]!.bad}.`], ways: others, advice: 'I’d keep it for now. It works, and little depends on it if you change your mind later.' };
+      } : { keep: [`${d.options[0]!.good}.`], change: [`${d.options[0]!.bad || 'It has more kinds of parts than you need today'}.`], ways: others, advice: 'I’d keep it for now. It works, and little depends on it if you change your mind later.' };
     },
   };
 };

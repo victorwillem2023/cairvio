@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ChatBlock, ChatCard, ChatGiven, ChatOption, FindRow, FindsNow, LivesIn, SessionInfo, SessionView } from '../shared/types';
 import { startsWhen } from '../shared/followup';
 import { agentSaid } from '../shared/plain';
+import { ChosenCard } from './Chosen';
 import { Icon } from './Icon';
 import { Cover, Stage } from './PlayStage';
 import { said } from './Studio';
@@ -24,6 +25,7 @@ function Block({ b, at, session, card, given, onGive, onTake }: { b: ChatBlock; 
   if (b.is === 'text') return <p>{agentSaid(b.say)}</p>;
   if (b.is === 'points') return <ul className="lines-of">{b.points.map((p, i) => <li key={i}>{agentSaid(p)}</li>)}</ul>;
   if (b.is === 'picture') return <figure><Shot session={session} card={card} name={b.picture} alt={b.say} />{b.say && <figcaption className="soft">{agentSaid(b.say)}</figcaption>}</figure>;
+  if (b.is === 'shape') return null;
   if (b.is === 'ask') return <label><span>{agentSaid(b.say)}</span><input placeholder="Your answer" value={(given[at] ?? '') as string} onChange={(e) => onGive({ ...given, [at]: e.target.value })} /></label>;
   const picked = (given[at] ?? []) as string[];
   const press = (name: string) => onGive({ ...given, [at]: picked.includes(name) ? picked.filter((n) => n !== name) : b.many ? [...picked, name] : [name] });
@@ -95,7 +97,7 @@ export function KeepSystem({ card, find, onNow, onSession }: { card: ChatCard; f
   );
 }
 
-/** A card the agent put together from Cairvio's blocks. What its button does is always one of the two things Cairvio knows. */
+/** A card the agent put together from Cairvio's blocks. What its button does is always one of the few things Cairvio knows. */
 export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionView; now: ChatCard; sessions: SessionInfo[]; onSession: (id: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
@@ -103,6 +105,8 @@ export function ChatCardRow({ view, now, sessions, onSession }: { view: SessionV
   const [lives, setLives] = useState<LivesIn>(now.idea?.lives ?? 'game');
   const press = async (run: () => Promise<unknown>) => { setBusy(true); setWhy(''); try { await run(); } catch (e) { setWhy(said(e)); } setBusy(false); };
   const failed = why && <p className="red" role="alert">{why}</p>;
+  const chosen = now.button === 'chosen' && now.blocks.find((b) => b.is === 'shape');
+  if (chosen) return <ChosenCard session={view.id} now={now} d={chosen.shape} busy={view.state === 'working'} />;
   if (now.asked) {
     const child = sessions.find((s) => s.id === now.into), built = Boolean(child && (child.stages.length || child.changes?.length || child.loose)), title = `“${agentSaid(now.title)}”`;
     if (now.into && !child) return null;

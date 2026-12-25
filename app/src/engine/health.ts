@@ -122,7 +122,7 @@ export const STARTS: Record<Exclude<Advised['do'], 'decide' | 'split' | 'product
   ...MENU_STARTS,
   'find-map': '/work Cairvio can’t find the map of my app’s modules anymore. Find out where it went, and show me a plan to put it back.',
   'review-map': '/arch design',
-  'first-map': '/arch design My app has no agreed shape yet. Draw the shapes you propose in everyday words, with your advice, and let me choose. Follow the big choices in docs/ARCHITECTURE.md, and tell me when one of them no longer fits.',
+  'first-map': '/arch design My app has no agreed shape yet. Choose the shape that fits what I want, and show me in everyday words why. Nothing changes before I approve the proposal. Follow the big choices in docs/ARCHITECTURE.md, and tell me when one of them no longer fits.',
   'one-home': '/work Two pieces of my code do the same job. Look at both, and show me a plan to make them one that keeps everything working the same.',
   'review-part': '/anatomy This part keeps asking for work. Draw me how it is built now and how it could be, and let me choose.',
 };

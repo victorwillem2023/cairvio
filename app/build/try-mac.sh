@@ -32,20 +32,20 @@ try() {
     echo "$waits"
     [ -n "$waits" ]
     sleep 5
-    pgrep -lx Safari || echo 'No browser opened.'
+    pgrep -lx Safari # the browser of the Mac did open
   fi
   screencapture -x "$shots/$name-after.png" || true
   kill $pid; wait $pid || true
 }
 steps=('press:Plan first' 'type:Show five routes in a city' 'press:Send' 'see:Change something first')
 try plan --demo
-steps=('press:Practice' 'press:Start a new project' 'press:Throw ideas around' 'type:A game about a lighthouse' 'press:Send' 'see:thinking along')
+steps=('press:Practice' 'press:Start a new project' 'press:Throw ideas around' 'see:The dreamer' 'type:A game about a lighthouse' 'press:Send' 'see:thinking along')
 try board --demo
-steps=()
 # a person gets a question from the Mac for each of these folders that a program looks in, so a start stays out of them
 mkdir -p "$HOME"/{Documents,Desktop,Downloads,Music,Movies,Pictures,lookhere}
 sudo fs_usage -w -f pathname > /tmp/files.txt 2>&1 &
 sleep 3
+steps=('press:Start a new one' 'see:Throw ideas around')
 try real
 sudo pkill -INT fs_usage || true; sleep 2
 grep -E '(Cairvio|claude|node|git)[^/]*\.[0-9]+ *$' /tmp/files.txt > /tmp/ours.txt
@@ -58,7 +58,8 @@ if grep -E " (open|open_nocancel|openat|opendir) .*$asked|$asked/" /tmp/ours.txt
 # nobody is signed in to Claude here, so the page of a new project says it and opens Claude's own page
 steps=('press:Start a new one' 'see:Throw ideas around' 'see:Claude needs you to sign in first' 'press:Sign in' 'see:Finish it in your browser')
 try signing
-pkill -f 'claude auth login' && echo 'The sign-in still waited after Cairvio was closed.' || true
+sleep 2
+if pgrep -fl 'claude auth login'; then echo 'The sign-in still waits after Cairvio was closed.'; exit 1; fi
 [ ! -e "$HOME/Library/Application Support/cairvio-app/didnt-start.txt" ]
 # a new terminal finds the command
 env -i HOME="$HOME" /bin/zsh -lc 'command -v cairvio && cairvio --version'

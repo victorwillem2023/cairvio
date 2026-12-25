@@ -60,4 +60,5 @@ import './players-real.css';
 import './signin.css';
 import './gamemap.css';
 import './online.css';
+import './planfirst.css';
 import './styles.css';

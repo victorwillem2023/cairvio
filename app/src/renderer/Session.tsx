@@ -7,6 +7,7 @@ import { modelName, NAMES } from '../shared/agents';
 import { ModelNow } from './ModelNow';
 import { Ask } from './Ask';
 import { Composer, hasUnsent } from './Composer';
+import { PlanFirst } from './PlanFirst';
 import { Diff } from './Diff';
 import { Divider, talkWide } from './Divider';
 import { HowFree } from './HowFree';
@@ -103,6 +104,7 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   const [asked, setAsked] = useState<number | null>(null);
   const [page, setPage] = useState<{ url: string }>();
   const [pointed, setPointed] = useState<Pointed[]>([]);
+  const [planFirst, setPlanFirst] = useState(false);
   const [draft, setDraft] = useState<{ text: string }>();
   /** Words that came in from the app stand in the box, so what is sent isn't all the person's own. */
   // the mark stays with the words, so words of the app never come back as the person's own
@@ -156,6 +158,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
   }, [version]);
   const plan = view.items.findLast((it) => it.kind === 'plan' && it.state !== 'older');
 
+  /** A plan waits already, so asking for one would say nothing. */
+  const asksPlan = plan?.kind === 'plan' && plan.state === 'open';
   const lit = (id: string) => view.verdict?.lines.some((l) => l.id === id);
   const kept = view.stages.includes('commit');
   /** Never folded away, also not while it works. The small choices stand in the box at the end. */
@@ -246,8 +250,8 @@ export function Session({ appOpen = false, view, sessions, linked, onSession, on
         {q && <Ask key={q.id} q={q} session={view.id} onAnswer={(keys) => cairvio.answer(view.id, q.id, keys)} />}
         {why && <p className="notice" role="alert">{why}</p>}
         {bar && <PlayBar s={bar} view={view} asking={again} setAsking={setAgain} onBoth={() => setBoth(true)} onStart={onStart} onSession={onSession} />}
-        {!(again && bar) && !saving && <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}</>} under={<><HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : view.first ? 'What should be different?' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
-          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed), was = mixes.current; setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />}
+        {!(again && bar) && !saving && <Composer keep={mixed ? foreign : `session ${view.id}`} onFiles={add} adding={coming} before={<><AddButton into={into} got={pointed.filter((p) => p.scan).length} onFiles={add} />{app && !panel && <PointButton onPointed={(p) => setPointed((l) => [...l, p])} />}</>} under={<>{!asksPlan && !view.spike && <PlanFirst on={planFirst} onSet={setPlanFirst} />}<HowFree session={view.id} project={view.project} asks={view.asks} agent={view.agent ?? 'claude'} onChecks={onChecks} /><ModelNow view={view} uses={uses} onSettings={onAgents} onWhy={setWhy} /></>} draft={draft} onDraft={() => setDraft(undefined)} placeholder={q ? 'Or say it in your own words' : view.first ? 'What should be different?' : live && !view.items.length ? 'What should feel different?' : app && view.app ? 'Say what should change, or point at it' : 'Say what should change'} pointed={pointed} onDrop={(id) => { if (pointed.some((p) => p.id === id && p.scan)) void cairvio.scan.drop(id); setPointed((l) => l.filter((p) => p.id !== id)); }}
+          onSend={(t) => { follow.current = true; const going = cairvio.say(view.id, t, pointed.map((p) => p.id), !mixed, planFirst && !asksPlan), was = mixes.current; setPlanFirst(false); setWhy(''); going.then(() => { if (mixes.current === was) setMixed(false); }, () => { setPlanFirst(planFirst); if (mixed) { mixes.current++; setMixed(true); } }); setPointed(unsent); return going; }} onStop={busy ? () => cairvio.stop(view.id) : undefined} />}
         {view.account === 'key' && <p className="foot amber">Uses an API key, billed per use</p>}
       </div></footer>
       </div>

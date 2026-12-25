@@ -76,6 +76,16 @@ const MISSED = '\n\nWhat I asked for is in this file (read it first):\n';
 /** Something the person asked for that the plan doesn't have. */
 export const MISSED_FILE = /^missed-\d+\.json$/;
 
+const NOTED = '\n\nWhich points, and what I want there, is in this file (read it first):\n';
+/** What the person wants differently in a plan they went through. */
+export const NOTED_FILE = /^noted-\d+\.json$/;
+export const withNoted = (text: string, file: string) => `${text}${NOTED}- ${file}`;
+
+const PLAN_FIRST = '\n\nFrom Cairvio: I want to see the plan for this first. Look at what you need for it and change nothing yet, however small it is. Then show me in everyday words what I get, as a short list with one point for each thing I could want differently, and what stays as it is. End with exactly "Needed from you: a yes to this plan." and wait for it.';
+/** Pressed beside the box: the agent shows its plan before it builds what these words ask for. */
+export const withPlanFirst = (text: string) => `${text}${PLAN_FIRST}`;
+export const isPlanFirst = (text: string) => text.includes(PLAN_FIRST);
+
 const MUSTS = '\n\nWhat I get, and when it must still work, is in this file (read it first). Build it so, and add a test for each "also" that a test can show:\n';
 /** The promises as the person read them when they said yes. */
 export const MUSTS_FILE = /^musts-\d+\.json$/;
@@ -153,4 +163,5 @@ export const fromBarText = (how: string) => `${AT_BAR}${how}`;
 export const isAtBar = (text: string) => text.includes(AT_BAR);
 
 /** The person's own words, out of a saved message. */
-export const withoutPointed = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(ELSEWHERE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;
+export const withoutPointed = (said: string) => withoutFiles(said.replaceAll(PLAN_FIRST, '')); // it can stand between two messages that went as one
+const withoutFiles = (text: string) => (text.startsWith(TAKEN_BACK) ? text.slice(TAKEN_BACK.length) : text).split(AT_BAR)[0]!.split(DURING)[0]!.split(AT_ONCE)[0]!.split(LINE)[0]!.split(ADDED)[0]!.split(SCANNED)[0]!.split(BESIDE)[0]!.split(ELSEWHERE)[0]!.split(CHOICES)[0]!.split(PULLED)[0]!.split(MEASURED)[0]!.split(DRAWN)[0]!.split(MUSTS)[0]!.split(REMARKS)[0]!.split(HANDED)[0]!.split(ONWARD)[0]!.split(CAME)[0]!.split(SWAPPED)[0]!.split(MISSED)[0]!.split(NOTED)[0]!.split(TRIED)[0]!.split(WRONG)[0]!.split(RAN)[0]!.split(WEAK)[0]!.split(KEPT)[0]!.split(BRIEF)[0]!.split(SHELF)[0]!.split(WANTED)[0]!.split(CORRECTED)[0]!;

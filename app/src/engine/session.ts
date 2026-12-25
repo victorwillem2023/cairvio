@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, statSync } from 'no
 import { basename, join, resolve } from 'node:path';
 import { saidInPrompt } from '../../../payload/workflow/scripts/owner-words.mjs';
 import type { CanUseTool, Options, PermissionResult, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { Agent, BuildJob, Changes, Choice, Doing, Effort, Example, Item, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
+import type { Agent, BuildJob, Changes, Choice, Doing, Effort, Example, Item, PlanNote, Plugin, Pointed, Question, Remark, SessionInfo, SessionView, Spike, Story, Trouble, TryRun, TryTest, Wanted, ChatCard } from '../shared/types';
 import { isOver } from './finished';
 import { Builders } from './builders';
 import { NAMES } from '../shared/agents';
@@ -15,7 +15,7 @@ import { givesOver, isYes } from './actions';
 import { confirming } from './confirming';
 import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
-import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
+import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPlanFirst, withPointed, isPointed } from './pointed';
 import { cameIn } from './legs';
 import { afterRepair, FIX, repairIn } from './second';
 import { repoAt } from './shut';
@@ -506,17 +506,20 @@ export class Session {
   get cwd() { const own = this.info.beside?.folder; return own && !isOver(own) ? own : this.info.project; }
   private fresh(): Timeline { const t = { ...empty(this.info.card), home: this.info.project }, topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
 
-  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. */
-  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false) {
+  /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. `plan`: they want to see the plan first. */
+  say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false, plan = false) {
     const words = text.trim();
     if (!words) return;
+    // a command has steps of its own, and /work shows its plan anyway; a yes is an answer and asks for nothing
+    const planFirst = plan && !words.startsWith('/') && !plainYes(words) && !holdsYes(words);
     this.offers.passCards();
     if (!this.t.items.length) this.info.pressed ??= [];
     if (button) this.press(withoutPointed(words));
     if (typed && !button) { this.info.typed = [...new Set([...(this.info.typed ?? []), markOf(withoutPointed(words))])].slice(-MOST_TYPED); this.info.said = inShort(withoutPointed(words), YOU); }
     const musts = this.work.waits && (plainYes(words) || agreed(words, false)) ? this.vows.musts() : null;
     this.t = youSaid(this.t, withoutPointed(words), pointed.map(({ files: _files, ...p }) => p));
-    if (!button && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
+    if (planFirst) this.t = { ...this.t, wantsPlan: true };
+    if (!button && !planFirst && !pointed.length && (this.info.state === 'working' || this.helped.length) && this.run?.query && !this.pending.length && asksIfBusy(words)) {
       const reply = busyWords(this.doing, this.now());
       this.t = { ...add(this.t, { id: `n${this.nextId()}`, kind: 'busy', text: reply }), live: this.t.live };
       this.midway([words], reply);
@@ -525,7 +528,7 @@ export class Session {
     }
     // the card of a plugin can lie over "Say yes to commit it?", so a short yes says too little here for either of them
     if (!button && this.question?.kind === 'tool' && holdsYes(words) && !NAMED.test(words)) { this.send(LOOSE_YES, true); return; }
-    this.send(withBeside(withPointed(musts ? withMusts(words, musts) : words, pointed.flatMap((p) => p.files)), beside), true);
+    this.send(withBeside(withPointed(musts ? withMusts(words, musts) : planFirst ? withPlanFirst(words) : words, pointed.flatMap((p) => p.files)), beside), true);
   }
 
   async answer(id: string, keys: string[]) {
@@ -931,6 +934,7 @@ export class Session {
   filmed(n: number): { key: string; test: TryTest } | null { return this.runs.filmed(n); }
   unfilmed(n: number) { return this.runs.unfilmed(n); }
   missed(id: string) { return this.vows.missed(id); }
+  reviewed(plan: string, notes: PlanNote[], more: string) { this.vows.reviewed(plan, notes, more); }
   looked(id: string) { return this.vows.looked(id); }
   /** What the person said here in their own words, and what the agent told them. */
   get talked(): { said: string[]; told: string } {

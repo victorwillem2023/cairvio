@@ -25,10 +25,3 @@ ${fence('plan', plan)}`;
 export const ways = (query: OneShot, env?: Record<string, string | undefined>): Ways => async (folder, plan, point) =>
   rows(await readOnce(query, folder, waysPrompt(plan.slice(0, 20_000), point), WAYS, { model: 'sonnet', maxTurns: 30, ...(env ? { env } : {}) }, 4))
     .map((r) => ({ what: words(r.what, 160), good: words(r.good, 160), bad: words(r.bad, 160) })).filter((w) => w.what).slice(0, 3);
-
-/** The points of a plan a person can change: the lines of its lists. Without a list, its sentences. */
-export function pointsOf(plan: string): string[] {
-  const bare = (s: string) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').trim();
-  const lines = [...plan.matchAll(/^ {0,3}(?:[-*+]|\d+[.)])\s+(.+)$/gm)].map((m) => bare(m[1]!)).filter((l) => l.length > 3);
-  return (lines.length ? lines : bare(plan.replace(/^#.*$/gm, '')).split(/(?<=[.!?])\s+/).filter((l) => l.length > 12)).slice(0, 14);
-}

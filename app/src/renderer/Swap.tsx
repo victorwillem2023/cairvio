@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Swap as Swapped, Way } from '../shared/types';
-import { pointsOf } from '../engine/ways';
+import { pointsOf } from '../shared/planpoints';
 import { Icon } from './Icon';
 
 const { cairvio } = window;

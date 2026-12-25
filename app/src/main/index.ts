@@ -219,7 +219,7 @@ import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
 import { handleExamples } from './examples';
-import type { MadeWith, Agent, Agents, Begin, Card, CardList, Changes, Drawing, Nearby, NewCard, Opened, Place, Promised, QuickVersion, Start, SessionInfo, SessionState, Story, TryRun, TryTest } from '../shared/types';
+import type { MadeWith, Agent, Agents, Begin, Card, CardList, Changes, Drawing, Nearby, NewCard, Opened, Place, PlanNote, Promised, QuickVersion, Start, SessionInfo, SessionState, Story, TryRun, TryTest } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone } from './phone';
@@ -593,10 +593,11 @@ function begin(what: Begin, scans: string[] = []): string {
   if (has) return has.id;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
   if ('ways' in what && what.ways && text) return start(what.project, threeWays(text), null, text.split('\n')[0]!.slice(0, 80), undefined, true, scans);
+  const planned = 'plan' in what && what.plan === true;
   const picked = 'becomes' in what ? becomesOf(what.becomes) : undefined;
   const first = card || !text || !projectAt(known(what.project)).cairvio ? null : picked ? { kind: picked.kind, words: text } : saidFirst(what.project, text);
   if (first) {
-    const id = start(what.project, orderOf(first.kind, first.words), null, first.words.split('\n')[0]!.slice(0, 80), undefined, true, scans);
+    const id = start(what.project, orderOf(first.kind, first.words), null, first.words.split('\n')[0]!.slice(0, 80), undefined, true, scans, false, planned);
     becomes?.chose(id, first.kind);
     return id;
   }
@@ -604,15 +605,15 @@ function begin(what: Begin, scans: string[] = []): string {
   if (idea) return beginSpike(what.project, idea.question, idea.card, undefined, text, scans);
   // only a button gives a title or a card along
   const title = 'title' in what && what.title ? String(what.title).slice(0, 80) : undefined;
-  return start(what.project, text, card, title, undefined, Boolean(card || title), scans, 'typed' in what && what.typed === true);
+  return start(what.project, text, card, title, undefined, Boolean(card || title), scans, 'typed' in what && what.typed === true, planned);
 }
 
-function start(project: string, text: string, card: Card | null, title = card?.title ?? shortName(buttonSaid(text.split('\n')[0]!), 80), send = (_id: string) => text, button = true, scans: string[] = [], typed = false): string {
+function start(project: string, text: string, card: Card | null, title = card?.title ?? shortName(buttonSaid(text.split('\n')[0]!), 80), send = (_id: string) => text, button = true, scans: string[] = [], typed = false, plan = false): string {
   if (!text) throw Error('Say what you want to make first.');
   const id = randomUUID(), files = along(id, scans);
   const info = add(project, title, card, id);
   habits?.began(id, typed ? text : '');
-  sessionOf(info.id).say(send(info.id), files, button, [], typed);
+  sessionOf(info.id).say(send(info.id), files, button, [], typed, plan);
   return info.id;
 }
 
@@ -977,6 +978,7 @@ handle('promise-code', async (id: string, where: string) => {
   // new files count too, and once the work is on main its folder can be gone
   return codeAt((s.topic && await folderOf(s.info.project, s.topic).catch(() => null)) || s.info.project, String(where), ['--cached', '--others', '--exclude-standard']);
 });
+handle('plan-reviewed', (id: string, plan: string, notes: PlanNote[], more: string) => sessionOf(id).reviewed(String(plan), notes.map((n) => ({ point: String(n.point), want: String(n.want) })), String(more)));
 handle('promise-missed', (id: string, promise: string) => sessionOf(id).missed(String(promise)));
 handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(String(promise)));
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
@@ -1139,7 +1141,7 @@ const { renewed, freeHere, getProgram } = handlePlugins(handle, {
   dropWanted: async (id) => { if (wanted === id) { wanted = null; game.closed(); live?.close(); await phone.close(); } }, start,
 });
 /** What the person says or presses, with what goes along while an app is open beside the talk. */
-async function say(id: string, text: string, found: PointedAt[], typed = false) {
+async function say(id: string, text: string, found: PointedAt[], typed = false, plan = false) {
   await shutting.get(id);
   unshut(id);
   const s = sessionOf(id);
@@ -1149,18 +1151,18 @@ async function say(id: string, text: string, found: PointedAt[], typed = false) 
   s.info.said = typed ? inShort(text, YOU) : '';
   const first = projectAt(s.info.project).cairvio ? saidFirst(s.info.project, text) : null;
   if (first) {
-    s.say(orderOf(first.kind, first.words), found, true, files);
+    s.say(orderOf(first.kind, first.words), found, true, files, false, plan);
     if (!s.info.stages.includes('commit')) becomes?.chose(id, first.kind);
     return;
   }
-  s.say(text, found, false, files, typed);
+  s.say(text, found, false, files, typed, plan);
 }
 /** What is said to a version while it is being saved would be lost: it ends when that is done. */
 function notSaving(id: string) { const { first } = sessionOf(id).info; if (first && !first.over && starts.saving(first.start)) throw Error('Your yes is being carried out. When it is done, you say it in the project.'); }
-handle('say', async (id: string, text: string, ids: string[], typed: boolean) => {
+handle('say', async (id: string, text: string, ids: string[], typed: boolean, plan: boolean) => {
   sessionOf(id); // one that is gone takes no scans with it
   notSaving(id);
-  await say(id, text, along(id, ids), typed === true);
+  await say(id, text, along(id, ids), typed === true, plan === true);
 });
 handle('answer', (id: string, q: string, keys: string[]) => {
   notSaving(id);

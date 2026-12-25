@@ -5,7 +5,7 @@ import type { Play } from '../played';
 import type { WorkWay } from '../pull-types';
 import type { ShareLook } from '../share';
 import type { Agent, Also, Card, CodeAt, Effort, Job, Learned, Phase, Pickable, Plans, ReadyLists, Rules, Settings, Story, UsedNow, Way, Who } from './core';
-import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, OpenQuestion, Peek, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
+import type { Agents, Begin, Example, Fit, FitChoice, FreeTool, HowOpened, LastWords, OpenQuestion, Peek, PlanNote, Plugin, PluginWhere, SessionInfo, SessionView, SpikeRow, TurnNow } from './session';
 import type { Answer, AppState, Asking, AtopNow, AtopOpened, CodePlace, Extra, ExtraChange, Inside, Opened, PhoneWay, Place, PlaceNow, Pointed, ProgramNow, Risk, ScanInto, Script, ScriptRun, Service } from './studio';
 
 export interface SessionApi {
@@ -99,8 +99,8 @@ export interface SessionApi {
   };
   /** `scans`: what the person's phone sent, to go along with the words. */
   begin(what: Begin, scans?: string[]): Promise<string>;
-  /** `typed`: the person wrote every word of it themselves. */
-  say(id: string, text: string, pointed?: string[], typed?: boolean): Promise<void>;
+  /** `typed`: the person wrote every word of it themselves. `plan`: they want to see the plan first. */
+  say(id: string, text: string, pointed?: string[], typed?: boolean, plan?: boolean): Promise<void>;
   answer(id: string, question: string, keys: string[]): Promise<void>;
   stop(id: string): Promise<void>;
   /** Whether agents ask before each step, in all sessions. */
@@ -130,6 +130,8 @@ export interface SessionApi {
   story(id: string, tree: string, ask: boolean): Promise<Story | null>;
   /** Other ways to do a point of the plan. Takes a minute, and a little of the plan. */
   ways(id: string, point: string): Promise<Way[]>;
+  /** What the person wants differently in the plan that waits, all in one message. `more`: what belongs to none of its points. */
+  planReviewed(id: string, plan: string, notes: PlanNote[], more: string): Promise<void>;
   /** Changes that point, also while it builds. */
   instead(id: string, point: string, to: string): Promise<void>;
   /** The code that keeps a promise. */

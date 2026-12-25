@@ -9,7 +9,7 @@ import { stripActions } from './actions';
 import { readDrift, readHeed } from './health';
 import { checksOf, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
-import { isAtBar, isPointed, withoutPointed } from './pointed';
+import { isAtBar, isPlanFirst, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { counted, type Fails } from './fails';
 import { doingNow } from './midway';
@@ -31,6 +31,8 @@ export interface Timeline {
   pull?: { url: string; turn: number };
   /** The sessions this work runs in: each has its own folder and branch. */
   topics: string[];
+  /** The person wants to see the plan first, and said no yes to one yet. Then a plan has its card also halfway the work. */
+  wantsPlan?: boolean;
   /** What the approved plan said it would touch. */
   touches: string[];
   /** What Cairvio warned about when the agent read the card, and the values the last checks found outside the style. */
@@ -122,8 +124,16 @@ export function add(t: Timeline, item: Item): Timeline {
 
 const answered = (t: Timeline, state: 'approved' | 'older'): Timeline => {
   const at = t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open');
-  return at < 0 ? t : { ...t, items: t.items.with(at, { ...(t.items[at] as Extract<Item, { kind: 'plan' }>), state }) };
+  return at < 0 ? t : { ...t, ...(t.wantsPlan ? { wantsPlan: false } : {}), items: t.items.with(at, { ...(t.items[at] as Extract<Item, { kind: 'plan' }>), state }) };
 };
+
+/** The agent changes something while a plan the person asked for still stands open: what they said last decides whether that was their yes. */
+function settled(t: Timeline): Timeline {
+  const at = t.wantsPlan ? t.items.findLastIndex((it) => it.kind === 'plan' && it.state === 'open') : -1;
+  if (at < 0) return t;
+  const said = t.items.slice(at).findLast((it) => it.kind === 'you');
+  return answered(t, said?.kind === 'you' && agreed(said.text, true) ? 'approved' : 'older');
+}
 
 /** A plain yes right after the plan is the yes to that plan. */
 export const youSaid = (t: Timeline, text: string, pointed: Pointed[] = []) => add({ ...(plainYes(text) && t.items.findLast((it) => it.kind === 'say' || it.kind === 'plan')?.kind === 'plan' ? answered(t, 'approved') : t), fails: {}, at: undefined }, { id: newId('y'), kind: 'you', text, ...(pointed.length ? { pointed } : {}) });
@@ -246,7 +256,7 @@ export function withSeen(t: Timeline, look: Seen): Timeline {
 export const lookingAt = (t: Timeline): Seen | undefined => { const it = t.items.findLast((x) => x.kind === 'seen' || x.kind === 'you'); return it?.kind === 'seen' ? it.looks.findLast((l) => l.state === 'looking') : undefined; };
 
 function reach(t: Timeline, stage: Stage): Timeline {
-  if (t.stages.includes(stage)) return t;
+  if (t.stages.includes(stage)) return stage === 'plan' || stage === 'build' ? settled(t) : t;
   let next: Timeline = { ...t, stages: [...t.stages, stage] };
   // The plan and the checks have a card of their own that says it.
   const plan = t.items.findLastIndex((it) => it.kind === 'plan' && it.state !== 'older');
@@ -265,10 +275,11 @@ function said(t: Timeline, text: string): Timeline {
   if (judged) return withSeen({ ...t, live: '' }, { ...look, state: judged === 'right' ? 'right' : 'shown' });
   const url = openLine(text);
   if (url) t = { ...t, app: { url, turn: t.app.turn + 1 } };
-  const asks = t.stages.length ? null : asksToBuild(text);
+  const asks = t.stages.length && !t.wantsPlan ? null : asksToBuild(text);
   // a small question doesn't push away the plan that waits
   if (!asks || (!asks.sure && t.items.some((it) => it.kind === 'plan' && it.state === 'open'))) return add(t, { id: newId('a'), kind: 'say', text: stripActions(text) });
-  const items = t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'older' as const } : it));
+  // halfway the work the plan before it still says what was agreed
+  const items = t.items.map((it) => (it.kind === 'plan' && !(t.stages.length && it.state === 'approved') ? { ...it, state: 'older' as const } : it));
   return add({ ...t, items }, { id: newId('a'), kind: 'plan', text: withoutAsk(text), state: 'open' });
 }
 
@@ -308,7 +319,7 @@ function begun(t: Timeline, call: Call): Timeline {
   const step = stepOf(t, call);
   if (step) t = { ...t, at: step };
   if (call.command?.gate) t = { ...t, afar: { names: filesOf(call.ran), at: call.at } };
-  if (call.edits) return isPointed(call.path) ? t : at(t, [call.path || '.']);
+  if (call.edits) return isPointed(call.path) ? t : at(settled(t), [call.path || '.']);
   const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
   // each command of Codex says where it ran
   if (!call.cwd && went !== t.went) t = { ...t, went };
@@ -414,7 +425,7 @@ export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
       if (look) t = withSeen(t, { id: look, at: 0, page: '', frames: 1, state: 'looking' });
       else if (back) t = sentBack(t, back);
       else if (wrong) t = sentBack(t, wrong, true);
-      else if (text) t = youSaid(t, text);
+      else if (text) t = { ...youSaid(t, text), ...(isPlanFirst(String(b.text)) ? { wantsPlan: true } : {}) };
     }
   }
   return t;

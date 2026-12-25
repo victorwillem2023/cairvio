@@ -1,0 +1,4 @@
+.planfirst[aria-pressed='true'] { background: #142033; color: var(--text); }
+.reviewplan li input { width: calc(100% - 24px); height: 36px; margin: 2px 12px 8px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); color: inherit; }
+.reviewplan .choices { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; } .reviewplan > p { margin: 10px 0 0; }
+.reviewplan .own { color: var(--text); } .reviewplan .own input { font-size: 13px; }

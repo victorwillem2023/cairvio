@@ -10,7 +10,8 @@ import { practice, practiceProject, practiceSignIn } from '../src/engine/practic
 import type { OneShot } from '../src/engine/reader';
 import { Session } from '../src/engine/session';
 import { typed } from '../src/engine/timeline';
-import { CHANGED, pointsOf, ways } from '../src/engine/ways';
+import { CHANGED, ways } from '../src/engine/ways';
+import { pointsOf } from '../src/shared/planpoints';
 
 vi.setConfig({ testTimeout: 60_000 });
 const temp = () => mkdtempSync(join(tmpdir(), 'cairvio-test-'));

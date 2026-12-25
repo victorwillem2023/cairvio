@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { labels } from './intent';
 import { DATA, fence, list, numbered, readOnce, rows, words, type OneShot } from './reader';
-import { pointsOf } from './ways';
+import { pointsOf } from '../shared/planpoints';
 import type { Guarded, Point, Promised, Promises, PromiseRow, PromiseView, Shown, Swap, TryTest } from '../shared/types';
 
 /**

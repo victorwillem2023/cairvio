@@ -92,8 +92,9 @@ export async function openPullRequest(topic, dir, card, subject, o) {
   if (card && o.partial !== undefined) await sayPartial(card, `Pull request: ${url} (${subject}). Still open: ${o.partial.trim()}`);
   else if (card) await moveAndSay(card, 'Waiting for your check', `Pull request: ${url} (${subject})`);
   orcaNote(dir, 'in-review', `pull request: ${url}`);
-  console.log(inMode`Pull request: ${url}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).\nAfter checks and required reviews pass, on the owner’s word: node workflow/scripts/session.mjs --merge ${topic}`);
   console.log(shareProof({ topic, url, base: git(dir, 'merge-base', MAIN, 'HEAD'), head: git(dir, 'rev-parse', 'HEAD'), git: (...args) => git(dir, ...args), gh: ghRun }));
+  // last, so a command that shows only its last lines still gives the address
+  console.log(inMode`Pull request: ${url}\nGitHub runs the checks on it; the session folder stays for fixes (finish again to update it).\nAfter checks and required reviews pass, on the owner’s word: node workflow/scripts/session.mjs --merge ${topic}`);
 }
 
 /** GitHub has everything of this session and more: someone pressed "Update branch" or added a commit. Merged is merged; an open one is looked at again here first. */

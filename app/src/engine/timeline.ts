@@ -1,16 +1,17 @@
+import { isAside, isText } from './beside-work';
 import { onCard } from './chatcards';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { basename } from 'node:path/posix';
 import type { Changes, Check, Drifted, Effect, Heed, Item, Lap, Picture, Point, Pointed, ReviewRound, Second, Seen, Stage, Step } from '../shared/types';
 import { agreed, asksToBuild, plainYes, withoutAsk } from './ask';
 import { readDrift, readHeed } from './health';
-import { checksOf, gatePassed, readChecks, readReview } from './report';
+import { checksOf, gatePassed, isRemembered, readChecks, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
 import { isAtBar, isPointed, withoutPointed } from './pointed';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { doingNow } from './midway';
 import { isSpike } from './spike';
-import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, stepFor, type Command } from './steps';
+import { onlyLooks, onlySaves, pathsIn, readCommand, UNSURE, wentTo, writes, stepFor, type Command } from './steps';
 import { repairIn } from './second';
 import { tidiedIn } from './verdict';
 import { usedIn } from '../shared/using';
@@ -34,6 +35,10 @@ export interface Timeline {
   drifted: Drifted[];
   /** Nothing was edited since the checks passed, as far as the agent's own steps tell. `reviewed`: since the last review. */
   fresh: boolean;
+  /** The project it works in. */
+  home?: string;
+  /** Something was changed since the last run of the checks. */
+  mended?: boolean;
   /** How many edits there were. */
   edits: number;
   /** Files changed since its last commit. */
@@ -72,8 +77,6 @@ export type Line = Pick<Extract<SDKMessage, { type: 'user' | 'assistant' }>, 'ty
 const MAX_OUTPUT = 4000;
 /** Tools that become a question above the chat instead of a step. */
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
-/** Notes in the computer's temporary folder or in the agent's own: nobody commits those. */
-const ASIDE = /^(?:\/private)?\/(?:tmp|var\/folders)\/|[\\/]AppData[\\/]Local[\\/]Temp[\\/]|^(?:~|\/(?:home|Users)\/[^/]+|\/root|[A-Za-z]:[\\/]Users[\\/][^\\/]+)[\\/]\.claude[\\/](?:projects|plans)[\\/]/;
 const SHELLS = new Set(['Bash', 'PowerShell', 'Monitor']);
 /** Tools that surely change no file. Any other one can, such as one of a plugin. */
 const READS = new Set(['Read', 'LS', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Skill', 'ToolSearch', 'TodoRead', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'TaskOutput', 'TaskStop', 'BashOutput', 'KillShell', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'question', 'todowrite', 'todoread']);
@@ -267,7 +270,7 @@ interface Call { command: Command | null; path: string; ran: string; edits?: boo
 export type Running = Map<string, Call>;
 
 /** Cairvio's own commit first brings main in and runs the checks, and one of those can still stop it. Behind a pipe, or in the background, it ends well all the same, so then its own words decide. */
-const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |Pull request: https:)/m;
+const IN = /^(?:On local main\b|Merged "[^"]+" into |"[^"]+" was already on |Pull request: https:|GitHub runs the checks on it; |After checks and required reviews pass, |Proof page: on the pull request|The proof page stays on this computer|No proof page for this change)/m;
 const stopped = (ran: string, output: string) => FINISH.test(ran) && !IN.test(output) && (/[|;&\n]/.test(ran.replace(/"[^"]*"|'[^']*'|\d?>&\d|&&/g, '').trim()) || /\brunning in (?:the )?background\b/i.test(output));
 const FINISH = /\bsession(?:\.mjs)?\b[^&|;]*?\s--finish\b/;
 
@@ -308,13 +311,13 @@ export const stuckOn = (t: Timeline): string | undefined => Object.values(t.fail
 const at = (t: Timeline, places: string[]): Timeline => (places.every((p) => t.places?.includes(p)) ? t : { ...t, places: [...new Set([...(t.places ?? []), ...places])] });
 
 /** The step a call belongs to. What it only reads or writes beside the project says nothing about that. */
-const stepOf = ({ command, edits, path }: Call): Lap['at'] => (edits ? (isPointed(path) || ASIDE.test(path) ? undefined : 'build') : command?.stage === 'commit' ? 'yes' : command?.gate ? 'checks' : command?.review ? 'review' : undefined);
+const stepOf = (t: Timeline, { command, edits, path }: Call): Lap['at'] => (edits ? (isPointed(path) || isAside(path, t.home, t.topics) ? undefined : 'build') : command?.stage === 'commit' ? 'yes' : command?.gate ? 'checks' : command?.review ? 'review' : undefined);
 /** A page of text changes nothing in how the app works, and a try-out goes away again. */
-const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !/\.(?:mdx?|txt)$/i.test(path) && !isSpike(t.topics.at(-1));
+const isSince = (t: Timeline, path: string) => t.stages.includes('commit') && !isText(path) && !isSpike(t.topics.at(-1));
 
 /** What a call can change counts from its start: a program that stops halfway never says how it ended. */
 function begun(t: Timeline, call: Call): Timeline {
-  const step = stepOf(call);
+  const step = stepOf(t, call);
   if (step) t = { ...t, at: step };
   if (call.edits) return isPointed(call.path) ? t : at(t, [call.path || '.']);
   const { places, went } = call.ran ? wentTo(call.ran, call.cwd ? [call.cwd] : t.went) : { places: ['.', ...(t.went ?? []), ...call.paths], went: t.went };
@@ -336,19 +339,20 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (call.moves) { const to = call.moves === 'in' ? pathsIn(textOf(content)).filter((p) => /worktrees/.test(p)) : []; t = { ...t, went: call.moves === 'in' && !to.length ? [UNSURE] : to }; if (call.moves === 'in') t = at(t, t.went!); }
   if (call.ran) t = { ...t, fails: counted(t.fails, call, textOf(content), failed) };
   // what it writes beside the project changes nothing in it
-  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(ASIDE.test(call.path) ? {} : { loose: true, ...(isSince(t, call.path) ? { since: true as const } : {}) }), fresh: false, reviewed: false };
+  if (call.edits && !failed && !isPointed(call.path)) t = { ...t, edits: t.edits + 1, ...(isAside(call.path, t.home, t.topics) ? {} : { loose: true, mended: true, ...(isSince(t, call.path) ? { since: true as const } : {}), fresh: false, reviewed: false }) };
   const { command } = call;
   if (!command) return t;
-  const output = textOf(content), step = stepOf(call), stage = proved(command, call.ran, output, failed);
+  if (!command.gate && writes(call.ran)) t = { ...t, mended: true };
+  const output = textOf(content), step = stepOf(t, call), unsure = isRemembered(output) && !t.mended && lastChecks(t).some((c) => c.state === 'failed' && c.name !== UNFINISHED), passed = gatePassed(output) && !unsure, stage = command.stage === 'check' && !passed ? null : proved(command, call.ran, output, failed);
   // what a check or a review found is repaired next, and so is what kept it from a commit
-  if (step && step === t.at) t = { ...t, at: (step === 'checks' ? gatePassed(output) : step === 'review' ? readReview(output)?.result !== 'repair' : stage === 'commit') ? undefined : 'build' };
+  if (step && step === t.at) t = { ...t, at: (step === 'checks' ? passed : step === 'review' ? readReview(output)?.result !== 'repair' : stage === 'commit') ? undefined : 'build' };
   const heed = command.card && !failed ? readHeed(output) : null;
   // the agent reads neighbouring cards too, before or after its own
   if (heed && (!t.heed || t.heed.card === heed.card || (t.card && heed.card === t.card))) t = { ...t, heed };
-  const checks = command.gate ? checksOf(output, lastChecks(t)) : [];
-  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: gatePassed(output) };
+  const checks = command.gate && !unsure ? checksOf(output, lastChecks(t)) : [];
+  if (checks.length) t = { ...withChecks(t, checks), drifted: readDrift(output), fresh: passed, mended: false };
   // The last run counts: checks that passed before a new edit prove nothing about it.
-  if (command.gate && !gatePassed(output) && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
+  if (command.gate && !passed && !t.stages.includes('commit')) t = { ...t, stages: t.stages.filter((s) => s !== 'check') };
   const served = failed ? null : servedAt(output);
   if (served && !t.app.url) t = { ...t, app: { ...t.app, url: served } };
   const round = command.review ? readReview(output) : null;
@@ -359,7 +363,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
   if (landed) t = { ...t, landed };
   const opened = stage !== 'commit' ? undefined : /^Pull request: (https:\/\/\S+)$/m.exec(output)?.[1];
   if (opened) t = { ...t, pull: { url: opened, turn: (t.pull?.turn ?? 0) + 1 } };
-  if (landed || stage === 'commit') t = { ...t, loose: false, fresh: t.fresh || gatePassed(output), ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
+  if (landed || stage === 'commit') t = { ...t, loose: false, fresh: t.fresh || passed, ran: !onlySaves(call.ran) || [...running.values()].some((c) => c.acts && !onlySaves(c.ran)), ...(isSpike(/^\[([^\s\]]+)/m.exec(output)?.[1]) ? {} : { before: undefined }) };
   return stage ? reach(t, stage) : t;
 }
 

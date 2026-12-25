@@ -9,9 +9,9 @@ import type { Changes, PromiseRow, SessionInfo, SessionView } from '../src/share
 const GATE = 'ok   tests (1.0s)\ngate passed', RED = 'FAIL tests (1.0s)\nno';
 const REVIEW = (r: string) => `Review ${r}. Repairs used: 0/2.\n{"findings":[]}`;
 /** An agent that runs one thing after the other, and how the steps stand each time. */
-function agent(stages: Timeline['stages'] = ['plan', 'build']) {
+function agent(stages: Timeline['stages'] = ['plan', 'build'], home?: string) {
   const running: Running = new Map(), info = {} as SessionInfo;
-  let t: Timeline = { ...empty(1), stages }, n = 0;
+  let t: Timeline = { ...empty(1), stages, ...(home ? { home } : {}) }, n = 0;
   const work = new Work({ info, get t() { return t; } });
   const begin = (name: string, input: object) => { const id = `c${++n}`; t = applyLine(t, { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } } as never, running); return (out: string, failed = false) => { t = applyLine(t, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: out, is_error: failed }] } } as never, running); }; };
   const run = (command: string) => begin('Bash', { command }), edit = (path = 'src/a.ts') => begin('Edit', { file_path: path });
@@ -85,10 +85,46 @@ describe('the steps while it goes round again', () => {
       a.run('npm run gate')(RED); a.edit()('ok');
       a.run(gate === 'gate' ? 'cairvio gate' : 'cairvio gate --ship')(`adv  docs (0.1s) - would fail\n${gate} passed on exactly these files already: not run again (a change, or --fresh, runs it)`);
       expect(a.steps()).toBe('done done done done later later');
-      expect(a.t.items.findLast((it) => it.kind === 'checks')).toMatchObject({ checks: [{ name: 'tests', state: 'ok' }, { name: 'docs', state: 'advice' }] });
+      expect(a.t.items.findLast((it) => it.kind === 'checks')).toMatchObject({ checks: [{ name: 'docs', state: 'advice' }] });
     }
     const b = agent(); b.run('npm run gate')('gate passed on exactly these files already: not run again');
     expect(b.t).toMatchObject({ fresh: true, stages: ['plan', 'build', 'check'] });
+  });
+
+  it('never makes a failed check good because the same files passed once', () => {
+    const LINE = 'gate passed on exactly these files already: not run again', last = (a: ReturnType<typeof agent>) => a.t.items.findLast((it) => it.kind === 'checks') as { checks: { name: string; state: string }[] };
+    const a = agent();
+    a.run('npm run gate')(GATE); a.run('cairvio gate --fresh')(RED, true); a.run('npx vitest run > /tmp/out.log 2>&1')('ok'); a.run('npm run gate 2>&1 > gate.log; cat gate.log')(LINE);
+    expect(last(a).checks).toMatchObject([{ name: 'tests', state: 'failed' }]);
+    expect(a.t).toMatchObject({ fresh: false, stages: ['plan', 'build'] });
+    expect(a.steps()).toBe('done busy later later later later');
+    // after a repair the pass counts, and nothing says that the tests are the ones that passed
+    for (const mend of [() => a.edit()('ok'), () => a.run("sed -i 's/a/b/' src/a.ts")('')]) {
+      a.run('npm run gate')(`${RED}\nok   size (0.1s)`, true); mend(); a.run('npm run gate')(LINE);
+      expect(last(a).checks).toMatchObject([{ name: 'size', state: 'ok' }]);
+      expect(a.t.fresh).toBe(true);
+    }
+  });
+
+  it('reads that a commit didn’t run the checks again because they passed on these files', () => {
+    const a = agent();
+    a.edit()('ok'); a.run('cairvio session --finish x')('The checks passed on exactly these files: not run again.\nOn local main, not pushed.');
+    expect(a.t.fresh).toBe(true);
+  });
+
+  it('leaves the checks and the review alone for a note outside the project', () => {
+    for (const path of ['/home/me/notes/today.md', 'C:\\Users\\me\\Desktop\\list.txt', '~/.claude/plans/x.md', '~/x.md', '~/notes/x.md', '/tmp/x.ts']) {
+      const a = agent(['plan', 'build'], '/work/p');
+      a.edit()('ok'); a.run('npm run gate')(GATE); a.run('cairvio review --run')(REVIEW('ready')); a.run('git commit -m x')('[x 1a2b3c4] x');
+      a.edit(path)('ok');
+      expect([path, a.steps({ state: 'quiet' })]).toEqual([path, 'done done done done done done']);
+      expect(a.t).toMatchObject({ fresh: true, reviewed: true, loose: false });
+    }
+    // a page of the work itself, in its own folder too, and code elsewhere do count
+    for (const path of ['docs/a.md', '/work/p/docs/a.md', '/work/p-loops/docs/a.md', '~/work/p/docs/a.md', '~/p-loops/docs/a.md', '/work/engine/src/a.ts']) {
+      const a = agent(['plan', 'build', 'commit'], '/work/p'); a.run('cairvio session loops')('ok'); a.run('npm run gate')(GATE); a.edit(path)('ok');
+      expect([path, a.t.fresh, a.t.loose]).toEqual([path, false, true]);
+    }
   });
 
   it('keeps the proof when only a page of text changed, or something beside the project', () => {
@@ -122,6 +158,8 @@ describe('a commit that was stopped', () => {
   it('is one when it says so, or ended well by itself', () => {
     expect(after(`${FINISH} 2>&1 | tail -3`, 'On local main, not pushed (1 feature waiting).').t).toMatchObject({ stages: ['plan', 'build', 'commit'], landed: 'main' });
     expect(after(`${FINISH} | tail -9`, 'Pull request: https://github.com/a/b/pull/1').t.stages).toContain('commit');
+    // the last lines of a pull request, with its address cut off
+    for (const end of ['GitHub runs the checks on it; the session folder stays for fixes (finish again to update it).', 'After checks and required reviews pass, on the owner’s word: cairvio session --merge x', 'Proof page: on the pull request, under Artifacts (x).', 'The proof page stays on this computer: only github.com can show it on a pull request.', 'No proof page for this change: the Cairvio window makes one.']) expect([end, after(`${FINISH} | tail -1`, end).t.stages.at(-1)]).toEqual([end, 'commit']);
     expect(after(`cd x && ${FINISH} 2>&1`, 'ok').t.stages).toContain('commit');
     expect(after('git commit -qm x | cat', '').t.stages).toContain('commit');
   });

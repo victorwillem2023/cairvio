@@ -83,6 +83,9 @@ export const onlyLooks = (command: string) => parts(command)?.every((p) => LOOKS
 /** Whether a command does nothing but save what is there in git, so nothing it changed itself can be left. */
 export const onlySaves = (command: string) => parts(command)?.every((p) => LOOKS.test(p) || SAVES.test(p)) ?? false;
 
+/** Whether a command surely means to change files, and doesn't only run something that could. */
+export const writes = (command: string) => /\bsed\s+(?:-\w+\s+)*-\w*i|\bperl\s+-\w*i|(?:^|[^\d&>])>>?\s*(?!&|\/dev\/|\/tmp\/)\S|\s--(?:fix|write)\b|\b(?:mv|cp|rm)\s|\bgit\s+(?:apply|restore|checkout|revert|merge|stash|reset|cherry-pick)\b|\b(?:npm|pnpm|yarn)\s+(?:i|install|add|remove)\b/.test(bare(command));
+
 // a web address is no path: two slashes would be a computer in the network on Windows
 const PATH = String.raw`(?:~?/(?!/)|~\\|\.(?:\.|[\w-]+)[\\/]|[A-Za-z]:[\\/])`;
 const home = (words: string) => words.replace(/\$(?:HOME\b|\{HOME\}|env:USERPROFILE\b)/g, '~');

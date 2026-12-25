@@ -19,7 +19,7 @@ export function readChecks(output: string): Check[] {
 }
 
 /** The gate says "gate passed" only at its very end. Without that line it was cut short, stopped or red. */
-export const gatePassed = (output: string) => /^gate(?::ship)? passed\b/m.test(output) && !/^FAIL\s/m.test(output);
+export const gatePassed = (output: string) => /^(?:gate(?::ship)? passed\b|The checks passed on exactly these files\b)/m.test(output) && !/^FAIL\s/m.test(output);
 
 export const UNFINISHED = 'unfinished';
 /** The checks of one run. A run with no failure and no "gate passed" gets a line that says so, so it never looks green. */
@@ -29,11 +29,13 @@ export function gateChecks(output: string): Check[] {
   return [...checks, { name: UNFINISHED, label: 'No sign that every check passed', state: 'failed' }];
 }
 
-/** Checks that passed on these very files don't run again, and only say that. So what the last run found still stands, and nothing in it fails anymore. */
+/** Checks that passed on these very files before don't run again, and only say that. */
+export const isRemembered = (output: string) => /^(?:gate(?::ship)?|The checks) passed on exactly these files\b/m.test(output);
+/** The checks of a run. Of one that only remembers a pass, what the last run found good still stands. What failed there is left out: this line doesn't say which check it was that passed. */
 export function checksOf(output: string, last: Check[] = []): Check[] {
   const now = gateChecks(output);
-  if (!/^gate(?::ship)? passed on exactly these files\b/m.test(output) || !gatePassed(output)) return now;
-  const before = last.filter((c) => c.name !== UNFINISHED && !now.some((n) => n.name === c.name)).map((c): Check => { if (c.state !== 'failed') return c; const { note: _note, ...rest } = c; return { ...rest, state: 'ok' }; });
+  if (!isRemembered(output) || !gatePassed(output)) return now;
+  const before = last.filter((c) => c.state !== 'failed' && !now.some((n) => n.name === c.name));
   return before.length + now.length ? [...before, ...now] : [{ name: 'gate', label: 'Every check that can stop it', state: 'ok' }];
 }
 

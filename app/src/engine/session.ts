@@ -496,7 +496,7 @@ export class Session {
 
   /** Where the agent works. A talk beside the open app has a folder of its own from the start, until the work is finished; otherwise the agent makes one. */
   get cwd() { const own = this.info.beside?.folder; return own && !isOver(own) ? own : this.info.project; }
-  private fresh(): Timeline { const t = empty(this.info.card), topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
+  private fresh(): Timeline { const t = { ...empty(this.info.card), home: this.info.project }, topic = this.info.beside?.topic; return topic ? { ...t, topics: [topic] } : t; }
 
   /** What the person typed, or the words on the button they pressed. `beside`: files about the app that is open. `typed`: they wrote every word of it themselves. */
   say(text: string, pointed: (Pointed & { files: string[] })[] = [], button = false, beside: string[] = [], typed = false) {

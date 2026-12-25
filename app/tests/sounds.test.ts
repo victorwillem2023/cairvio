@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { bytesOf, keepSounds, practiceSounds, putSound, renderer, rulesFrom, soundsIn, toOffers } from '../src/engine/sounds';
+import { handleTale } from '../src/main/tale';
 import { listed, mayReplace, placesOf, type Song } from '../src/shared/sounds';
 
 const plugin = join(import.meta.dirname, '../../templates/plugins/music/skills/music');
@@ -160,4 +161,13 @@ test('the sounds of a Godot game stand beside its project.godot, also when that 
   expect((await soundsIn(dir)).sounds.map((s) => [s.name, s.file, placesOf(s.used)])).toEqual([['horn', undefined, ['game/boat.gd']], ['rock_hit', 'game/sounds/rock_hit.wav', ['game/boat.gd']]]);
   await putSound(dir, 'rock_hit', .4, render); await keepSounds(dir, render);
   expect(git('show', '--name-only', '--format=%s').trim().split('\n').filter(Boolean)).toEqual(['Sounds: rock_hit', 'game/sounds/rock_hit.json', 'game/sounds/rock_hit.wav']);
+});
+
+test('a story that can’t be read doesn’t keep the sounds from being committed', async () => {
+  put('story/story.ink', Buffer.from('-> a\n\n=== a ===\n# scene: Caf\xe9\n-> END\n', 'latin1'));
+  await putSound(dir, 'a', knock, render);
+  let leave: (project: string) => unknown = () => undefined;
+  handleTale((name, run) => { if (name === 'tale-leave') leave = run as unknown as typeof leave; }, { writer: {} as never, known: (p) => p, mayChange: (p) => p, put: () => Promise.resolve(1), sounds: (p) => keepSounds(p, render) });
+  await expect(leave(dir)).rejects.toThrow(/UTF-8/);
+  expect(git('log', '-1', '--format=%s').trim()).toBe('Sounds: a');
 });

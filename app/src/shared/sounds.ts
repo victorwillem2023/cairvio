@@ -9,6 +9,8 @@ export interface Sound {
   name: string;
   /** Left out when something says this name and there is no such file yet. */
   file?: string;
+  /** Another one when the file changed. */
+  mark?: string;
   /** Its notes, when it was made with code. With no file: nobody made a sound of them yet. */
   song?: Song;
   used: Used[];

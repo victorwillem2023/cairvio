@@ -91,7 +91,7 @@ export async function soundsIn(project: string): Promise<Shelf> {
   const files = filesIn(project);
   for (const [name, at_] of await inCode(project, new Set(files.map((f) => f.name)))) for (const [f, on] of at_) use(name, { how: 'code', at: f, ...(on ? { on } : {}) });
   const sounds = new Map<string, Sound>();
-  for (const { name, file } of files) if (!sounds.has(name)) { const song = file.endsWith('.wav') ? notesOf(project, name) : undefined; sounds.set(name, { name, file, ...(song ? { song } : {}), used: used.get(name) ?? [] }); }
+  for (const { name, file } of files) if (!sounds.has(name)) { const song = file.endsWith('.wav') ? notesOf(project, name) : undefined; const { mtimeMs, size } = statSync(join(project, file)); sounds.set(name, { name, file, mark: `${mtimeMs} ${size}`, ...(song ? { song } : {}), used: used.get(name) ?? [] }); }
   // notes that nobody made a sound of yet are somebody's work too
   for (const f of inPlace(project)) { const name = f.replace(/\.json$/, ''), song = name !== f && NAME.test(name) && !sounds.has(name) && notesOf(project, name); if (song) sounds.set(name, { name, song, used: used.get(name) ?? [] }); }
   // a name that no file here can have was written by hand, and stays the person's to solve

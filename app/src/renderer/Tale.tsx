@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { CARD, check, END, endsAt, fixed, flat, MOODS, MOVED, nameWay, QUESTIONS, room, waysOf, type Direction, type Loose, type Person, type Placed, type Tale as All } from '../shared/tale';
 import type { Project } from '../shared/types';
+import { Face } from './Face';
 import { Icon } from './Icon';
 import { SceneSounds, useReading } from './SoundPick';
 import { said } from './Studio';
@@ -14,16 +15,12 @@ type View = (typeof TABS)[number][0];
 /** What stands beside the storyboard. `go`: which choice of the scene the directions are for. */
 type Beside = { what: 'scene' | 'new'; key: string } | { what: 'check' } | { what: 'three'; key: string; after: boolean; go?: number };
 export const speaker = (people: Person[], key: string) => people.find((p) => p.key === key)?.name || key;
-/** A scene as a picture: its drawing, or as long as it has none a plain one in the colours of its mood. */
-function Face({ s }: { s: Placed }) {
-  return s.pic ? <img src={s.pic} alt="" draggable={false} /> : <span className={`t-face mood${s.mood}`} aria-hidden="true"><i /></span>;
-}
 export function Lines({ say, people }: { say: Direction['say']; people: Person[] }) {
   return say.length > 0 && <div className="t-lines">{say.map((l, i) => <p key={i}>{l.who && <b>{l.as || speaker(people, l.who)}: </b>}{l.line}</p>)}</div>;
 }
 
 /** Someone new can turn out to speak in lines that stood there already. */
-const spoke = (was: All, now: All) => was.people.length !== now.people.length;
+export const spoke = (was: All, now: All) => was.people.length !== now.people.length;
 /** What a reader sees of a scene. */
 const tells = (s: Placed | undefined) => JSON.stringify([s?.key, s?.title, s?.text, s?.say, s?.go, s?.end]);
 

@@ -37,5 +37,5 @@ export function handleTale(handle: Handle, { writer, known, mayChange, put, soun
     // the page writes the number down with the rest of the story, so there is one that writes
     return card ?? once(JSON.stringify([project, 'card', key]), () => put(project, cardOf(t, key)));
   });
-  handle('tale-leave', async (project: string) => { await keepTale(mayChange(project)); await sounds(project); });
+  handle('tale-leave', async (project: string) => { try { await keepTale(mayChange(project)); } finally { await sounds(project); } });
 }

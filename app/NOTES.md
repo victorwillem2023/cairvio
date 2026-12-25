@@ -88,6 +88,8 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
 - **A live copy of Cairvio is a page.** `beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
   the program that started it, not a port, and the exe has no such door.
+- **Feel it in three ways.** In the menu beside the box: one idea becomes three small versions on a card (`src/engine/three-ways.ts`), each played large in turn (`src/renderer/Piece.tsx`), and the one you pick gets built.
+  They are the working versions of a card, so nothing of them is in your project. A game made in an engine gets sketches of the feeling, not three versions of the real game.
 - **Try a look on your app.** "Try a look" lays a whole style over the app that is open, such as pixel art or a foggy evening, blends two of them, or makes one of your own words with Claude (`src/main/style.ts`,
   `src/engine/style-*.ts`). It works on the colours in your app's style, and on its corners, shadows and letters; pictures, maps and games stay as they are. Nothing in your app changes: closing it takes the style off.
   It says which text on the screen gets hard to read. "Make this my look" has your agent build it, with a picture of before and after. The letters it tries are free (OFL).

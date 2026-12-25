@@ -1164,7 +1164,7 @@ export interface Local {
 }
 
 /** `title`: what the session is called, when that isn't what was said. */
-export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean; /** What they picked beside the box. */ becomes?: Becomes };
+export type Begin = { project: string; card: Card } | { project: string; text: string; title?: string; /** The person wrote every word of it themselves. */ typed?: boolean; /** Three small versions to feel first. */ ways?: true; /** What they picked beside the box. */ becomes?: Becomes };
 
 /** What throwing a project away would do, read before the person chooses. */
 export interface Throwing {
@@ -1318,7 +1318,7 @@ export interface Api {
   /** What an agent suggests to add. Nothing is made before a yes. */
   wanted: { choose(session: string, id: string, choice: 'yes' | 'no'): Promise<void> };
   /** The cards an agent made for the chat. Only a press of the person does something. `given`: what they picked and typed, by the place of the block. */
-  chatCard: { picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; /** `lives`: for an idea, where the person wants it. */ board(session: string, id: string, lives?: LivesIn): Promise<void>; /** Tries an idea in a session of its own. */ try(session: string, id: string): Promise<string | null>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null>; /** Takes a card that starts by itself back into the talk it came from. */ keep(session: string, id: string): Promise<void> };
+  chatCard: { /** Escape was pressed while a version had the keys. */ onEscape(run: () => void): () => void; picture(session: string, id: string, name: string): Promise<string | null>; /** Puts a working version together, with the real parts of the project. */ piece(session: string, id: string, name: string): Promise<PieceOpen>; answer(session: string, id: string, given: Record<number, string | string[]>): Promise<void>; /** `lives`: for an idea, where the person wants it. */ board(session: string, id: string, lives?: LivesIn): Promise<void>; /** Tries an idea in a session of its own. */ try(session: string, id: string): Promise<string | null>; later(session: string, id: string): Promise<void>; /** Has the agent ask in words what stood on a card that can't be shown. */ words(session: string): Promise<void>; /** Gives the session that builds it. */ start(session: string, id: string): Promise<string | null>; /** Takes a card that starts by itself back into the talk it came from. */ keep(session: string, id: string): Promise<void> };
   /** Tells the agent what the person changed in the brief. */
   brief: { correct(session: string, brief: Brief): Promise<void> };
   /** Has the agent take another way for a small choice it made. */

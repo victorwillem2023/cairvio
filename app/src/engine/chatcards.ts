@@ -27,7 +27,7 @@ const piecesHint = () => `
 - An option can hold a small working version instead of a picture: "try": "hold.tsx", a file you put in that same folder. Use it only when they have to feel the difference, such as a movement, a slider or how a menu opens; for colours or a layout a picture is enough. Give every option of that question one, at most 3, that differ only in what you ask.
   - The file exports a default function that gets an empty element and shows it there: import { createRoot } from 'react-dom/client'; import { StartButton } from 'part/src/StartButton'; import 'part/src/app.css'; export default (el: HTMLElement) => createRoot(el).render(<StartButton hold />);
   - Take the real parts and styles of this project, by their path with part/ in front, so it looks like their app. Styles that a tool still has to make, like Tailwind, come from the built file. Change nothing in the project for it.
-  - It fits in 320 by 240 pixels, and works with a finger, a mouse and the keys. It has no web, no files and none of their data, so make up what it shows.
+  - It fits in 320 by 240 pixels, fills more room when it gets it (they can open it large, and there is an edge of 12 pixels around it), and works with a finger, a mouse and the keys. Listen for keys on window. It has no web, no files and none of their data, so make up what it shows.
   - A game engine can't run there: take pictures from the engine itself, or a small version that only shows the idea.
   - Try each one with: ${tryPiece}
     When it fails and you can't repair it, use a picture.`;

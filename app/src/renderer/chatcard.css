@@ -13,3 +13,7 @@
 .each li > div { display: flex; flex-wrap: wrap; gap: 8px; } .each li .button[aria-pressed='true'] { border-color: var(--text); background: var(--text); color: var(--bg); }
 .each input { flex: 1 1 200px; }
 .each > .choices { justify-content: flex-end; }
+/* one version at a time, with room to play */
+.trycard.large { box-sizing: border-box; width: min(1100px, calc(100vw - 40px)); max-width: none; } .trycard.large[open] { display: grid; gap: 12px; } .large-top, .large-end { display: flex; align-items: center; gap: 8px; } .large-ways { display: flex; flex: 1; flex-wrap: wrap; gap: 4px; } .large-ways [aria-pressed='true'] { background: var(--hover); color: var(--text); } .large-end > .soft { flex: 1; }
+.trycard.large iframe, .trycard.large .noshot { height: min(620px, calc(100vh - 230px)); }
+.to-try > .larger { display: block; justify-self: start; padding: 0; border: 0; color: var(--soft); font-size: 13px; text-decoration: underline; } .to-try > .larger:hover { background: none; color: var(--text); }

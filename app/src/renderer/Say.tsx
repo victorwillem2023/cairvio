@@ -11,8 +11,9 @@ import { said } from './Studio';
 
 const { cairvio } = window;
 
+const WAYS = 'three-ways';
 /** What the box can do with the words, besides building it. */
-const WITH_WORDS: Item[] = [{ value: '', label: 'Cairvio picks', hint: 'It reads what you say anyway' }, ...BECOMES_ITEMS.map((b, i) => (i ? b : { ...b, heading: 'Or you say it' })), ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : [])).map((s, i) => (i ? s : { ...s, apart: true }))];
+const WITH_WORDS: Item[] = [{ value: '', label: 'Cairvio picks', hint: 'It reads what you say anyway' }, ...BECOMES_ITEMS.map((b, i) => (i ? b : { ...b, heading: 'Or you say it' })), { value: WAYS, label: 'Feel it in three ways', hint: 'Three small versions to play. You keep one.', apart: true }, ...SKILLS.flatMap((s) => (s.box ? [{ value: s.name, label: s.box }] : []))];
 
 /** The box to say something in. It starts a session, and stands at the same place on every page of a project that has no box of its own there. */
 export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (id: string) => void; /** To the agents in Settings. */ onAgents: () => void }) {
@@ -27,12 +28,12 @@ export function Say({ project, onOpen, onAgents }: { project: Project; onOpen: (
   const becomes = becomesOf(box);
   const send = async (text: string) => {
     setWhy('');
-    try { onOpen(await cairvio.begin({ project: project.path, ...(becomes ? { text, becomes: becomes.kind } : box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
+    try { onOpen(await cairvio.begin({ project: project.path, ...(box === WAYS ? { text, ways: true as const } : becomes ? { text, becomes: becomes.kind } : box ? ask(box, text) : { text, typed: true }) }, scans.map((p) => p.id))); } catch (e) { setWhy(said(e)); throw e; }
   };
   return (
     <>
       {why && <p className="notice" role="alert">{why}</p>}
-      <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
+      <Composer keep={`project ${project.path}`} placeholder={becomes?.needs ?? (box === WAYS ? 'What do you want to feel? Like “how the boat steers”' : undefined) ?? SKILLS.find((s) => s.name === box)?.needs ?? 'Say what you want to make'} pointed={scans} onDrop={(id) => void cairvio.scan.drop(id)} onFiles={add} adding={adding}
         before={<>{project.cairvio && <Menu label="What to do with it" items={WITH_WORDS} value={box} onPick={setBox} className="quiet" />}<AddButton into={into} got={scans.length} onFiles={add} /><ModelNext project={project.path} uses={Boolean(project.cairvio)} onSettings={onAgents} onWhy={setWhy} /></>} onSend={send} />
     </>
   );

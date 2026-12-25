@@ -187,8 +187,9 @@ import { practiceFinder, practiceHave, practiceMatcher } from '../engine/practic
 import { handleScripts, scriptTools, ScriptShelf } from './scripts';
 import { broughtAlong, followUps } from './followup';
 import { handleChatCards } from './chatcards';
-import { pieces } from './pieces';
+import { pieces, PIECES } from './pieces';
 import { piecesWith } from '../engine/chatcards';
+import { threeWays } from '../engine/three-ways';
 import { handleWanted, WantedShelf, wantedTools } from './wanted';
 import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
@@ -558,6 +559,7 @@ function begin(what: Begin, scans: string[] = []): string {
   const has = card && store.sessions.find((s) => s.card === card.number && !s.closed && !s.spike && s.project === known(what.project));
   if (has) return has.id;
   const text = card ? `/work ${card.number}` : (what as { text: string }).text.trim();
+  if ('ways' in what && what.ways && text) return start(what.project, threeWays(text), null, text.split('\n')[0]!.slice(0, 80), undefined, true, scans);
   const picked = 'becomes' in what ? becomesOf(what.becomes) : undefined;
   const first = card || !text || !projectAt(known(what.project)).cairvio ? null : picked ? { kind: picked.kind, words: text } : saidFirst(what.project, text);
   if (first) {
@@ -2228,6 +2230,8 @@ function createWindow() {
   // a window that starts again knows nothing of a phone, and nobody could press Stop
   win.webContents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) { void phone.close(); void scanWay.close(); } });
   win.webContents.on('render-process-gone', () => { void phone.close(); void scanWay.close(); });
+  // a version on a card has the keys while it is played, and nothing comes back out of it: so the window hears Escape itself
+  win.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.key === 'Escape' && win?.webContents.focusedFrame?.url.startsWith(`${DRAWING}://${PIECES}/`)) win.webContents.send('piece-escape'); });
   // a drawing stays where it is, also when a link in it would lead away
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !e.url.startsWith(`${DRAWING}://`)) e.preventDefault(); });
   win.webContents.session.setPermissionRequestHandler((_w, _p, allow) => allow(false));

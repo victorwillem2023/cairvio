@@ -22,7 +22,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { abreast, atMost, FILE as BESIDE, roomy } from './lib/abreast.mjs';
+import { abreast, atMost, FILE as BESIDE, roomy, withCard } from './lib/abreast.mjs';
 import { buildBeside } from './lib/buildapp.mjs';
 import { standalone, inMode } from './lib/standalone.mjs';
 import { FILE, readLevels } from './lib/levels.mjs';
@@ -135,14 +135,14 @@ async function openServer(server, most, before, { openBrowser, wm, page, walks, 
     return { bad: [inMode`${e.message}: it must listen on the port PORT names (or takes it as {port}: vite --port {port}), or "starts.${server.label}" in workflow/config/gate.json names a command that does`], times: null, walked: [] };
   }
   try {
-    const found = await openFirst(openBrowser, app.base, { ...page, label: server.label });
+    const found = [await withCard(openBrowser, most, before, `the first page of ${server.name}`, (open) => openFirst(open, app.base, { ...page, label: server.label }))].flat();
     if (found.length) bad.push(found.join('\n  '));
     // the same page went wrong in the same way beside the rest: then that is what is wrong, and the walks were done already
     if (found.length && before?.bad[0] === bad[0]) return before;
     const began = Date.now();
     const done = await atMost(most, walks, async ([name, w]) => {
       const t = Date.now();
-      const why = await walkWatched(openBrowser, wm, app.base, w, outside);
+      const why = await withCard(openBrowser, most, before, `the critical walk ${name}`, (open) => walkWatched(open, wm, app.base, w, outside));
       return { name, why, ms: Date.now() - t };
     });
     for (const { name, why } of done) if (why) bad.push(`the critical walk ${name}: ${why}`);

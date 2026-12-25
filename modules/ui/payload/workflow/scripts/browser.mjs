@@ -5,7 +5,7 @@
 //   console.log(await b.ev('document.title'));     await b.shot('page.png');             await b.close();
 import '../tools/lib/nowindow.mjs'; // no console window per child process on Windows (lib/nowindow.mjs): first, before anything starts one
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findChrome } from './shots.mjs';
@@ -16,13 +16,16 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Starts a headless browser with a fresh profile and one page: { send(method, params), ev(expression), until(expression, ms),
  * go(url), shot(file, { full }), close(), on(event, fn) }. `ev` runs an expression in the page (a promise is awaited) and returns its value;
  * a page error becomes an Error with the page's message. `until` waits for an expression to be truthy (10 s by default).
+ * The processor draws the page, which is the same on every computer. With `card` the graphics card does, as in the person's own
+ * browser: for a map or a 3D game that takes a fraction of the work. `byCard` says whether it may.
  */
-export async function openBrowser({ width = 1280, height = 900, scale = 1, theme } = {}) {
+export async function openBrowser({ width = 1280, height = 900, scale = 1, theme, card = false } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'workflow-browser-'));
   // a CI machine has no graphics card, and Chrome draws WebGL (a map) without one only when asked
   const inCi = /^(1|true)$/i.test(process.env.CI ?? '');
+  const byCard = card && !inCi && (process.platform !== 'linux' || existsSync('/dev/dri'));
   const child = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', `--user-data-dir=${profile}`,
-    '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`,
+    '--no-first-run', '--no-default-browser-check', ...(byCard ? [] : ['--disable-gpu']), '--hide-scrollbars', `--window-size=${width},${height}`, `--force-device-scale-factor=${scale}`,
     ...(process.platform === 'linux' && inCi ? ['--no-sandbox', '--disable-dev-shm-usage'] : []), ...(inCi ? ['--enable-unsafe-swiftshader'] : []), 'about:blank'],
   { stdio: 'ignore', windowsHide: true });
   const waitFor = async (fn, what, ms = 15000, every = 150) => {
@@ -68,7 +71,7 @@ export async function openBrowser({ width = 1280, height = 900, scale = 1, theme
     const close = async () => { try { ws.close(); } catch { /* gone already */ } child.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* left in temp */ } };
     /** Listens to a browser event (after its domain is enabled: Network.enable); returns a function that stops listening. */
     const on = (method, fn) => { listeners.set(method, [...(listeners.get(method) ?? []), fn]); return () => listeners.set(method, (listeners.get(method) ?? []).filter((f) => f !== fn)); };
-    return { send, ev, until, go, shot, close, on };
+    return { send, ev, until, go, shot, close, on, byCard };
   } catch (e) {
     child.kill();
     rmSync(profile, { recursive: true, force: true, maxRetries: 5 });

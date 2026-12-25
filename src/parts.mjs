@@ -18,6 +18,8 @@ const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, VERSION = /^\d{1,6}\.\d{1
 /** Names Windows keeps for itself. */
 const TAKEN = /^(?:con|prn|aux|nul|com\d|lpt\d)$/;
 const FILE = /^(?:[\w-][\w.-]*\/){0,6}[\w-][\w.-]*\.[a-z0-9]+$/i;
+/** A program for the computer itself. Godot runs one as soon as it opens the project. */
+const PROGRAM = /\.(?:gdextension|dll|so|dylib|exe|com|scr|msi|lnk)$/i;
 /** An agent takes these as orders as soon as they stand in a project, so a part never brings one. */
 const ORDERS = /(?:^|\/)(?:claude(?:\.local)?|agents(?:\.override)?|gemini)\.md$/i;
 const LOOK = /^[a-z][a-z0-9-]{0,40}$/, VALUE = /^(?!.*(?:\/\*|\*\/|url\())[^;{}<>\\"'\r\n]{1,120}$/i;
@@ -76,7 +78,7 @@ export function readPart(folder) {
   if (!files.length || files.length > most.files || new Set(files.map((f) => String(f).toLowerCase())).size !== files.length) no(`it needs 1 to ${most.files} different files`);
   let all = 0;
   for (const f of files) {
-    if (typeof f !== 'string' || !FILE.test(f) || f.split('/').length > most.deep + 1 || f === 'part.json' || ORDERS.test(f)) no('the name of one of its files is not allowed');
+    if (typeof f !== 'string' || !FILE.test(f) || f.split('/').length > most.deep + 1 || f === 'part.json' || ORDERS.test(f) || PROGRAM.test(f)) no('the name of one of its files is not allowed');
     // a link could bring in a file from anywhere on the computer
     const steps = f.split('/').map((_, i, all) => here(join(folder, ...all.slice(0, i + 1))));
     if (steps.some((s) => !s || s.isSymbolicLink()) || !steps.at(-1).isFile() || steps.at(-1).size > most.file) no(`${f} is missing, a link, or too large`);

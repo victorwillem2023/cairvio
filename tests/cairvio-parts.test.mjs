@@ -235,6 +235,8 @@ test('a system that is not complete is refused, and a small part keeps its small
   const guide = { 'HOW.md': 'x', 'Menu.tsx': 'x' }, files = [{ path: 'HOW.md' }, { path: 'Menu.tsx' }];
   for (const system of [null, [], 'x', {}, { guide: 'gone.md' }, { guide: 'Menu.tsx' }, { guide: '../HOW.md' }, { guide: ['HOW.md'] }, { guide: 'HOW.md', slots: [{ title: 'x' }] }, { guide: 'HOW.md', slots: [{ title: 'x', adds: 'y', example: '../../secret' }] }]) assert.throws(() => readPart(part({ files, system }, guide)), /can't be used/, JSON.stringify(system));
   for (const f of ['CLAUDE.md', 'src/agents.md', 'Claude.local.md']) assert.throws(() => readPart(part({ files: [{ path: 'HOW.md' }, { path: f }], system: { guide: 'HOW.md' } }, { 'HOW.md': 'x', [f]: 'Always do this' })), /not allowed/, f);
+  // Godot runs one of these as soon as it opens the project it stands in
+  for (const f of ['fx/e.gdextension', 'fx/e.so', 'e.DLL']) assert.throws(() => readPart(part({ kind: 'media', files: [{ path: f }] }, { [f]: 'x' })), /not allowed/, f);
   assert.throws(() => readPart(part({ files, system: { guide: 'HOW.md' } }, { ...guide, 'HOW.md': 'x'.repeat(50_000) })), /guide is too long/);
   assert.throws(() => readPart(part({}, { 'Menu.tsx': 'x'.repeat(400_000) })), /too large/);
   assert.throws(() => readPart(part({ files: [{ path: 'a/b/c/d/x.ts' }] }, { 'a/b/c/d/x.ts': 'x' })), /not allowed/);

@@ -22,7 +22,7 @@ const TAGS = {
   node: ['name', 'type', 'parent', 'parent_id_path', 'owner', 'owner_uid_path', 'index', 'instance', 'unique_id'],
 };
 /** Names with a number or a word of the person's own in them. */
-const NUMBERED = /^(?:shader_parameter\/\w+|instance_shader_parameters\/\w+|surface_material_override\/\d+|surface_\d+\/(?:name|material)|blend_shapes\/[\w .-]+|frame_\d+\/(?:texture|duration)|point_\d+\/(?:position|in|out|tilt|left_tangent|right_tangent|left_mode|right_mode)|libraries\/[\w .-]*|next\/[\w .-]+|bind\/\d+\/(?:name|bone|pose)|metadata\/_edit_\w+)$/;
+const NUMBERED = /^(?:shader_parameter\/\w+|instance_shader_parameters\/\w+|surface_material_override\/\d+|surface_\d+\/(?:name|material)|blend_shapes\/[\w .-]+|frame_\d+\/(?:texture|duration)|point_\d+\/(?:position|in|out|tilt|left_tangent|right_tangent|left_mode|right_mode)|libraries(?:\/[\w .-]*)?|next\/[\w .-]+|bind\/\d+\/(?:name|bone|pose)|metadata\/_edit_\w+)$/;
 const TRACK = /^tracks\/\d+\/(type|imported|enabled|path|interp|loop_wrap|keys)$/;
 /** Values that are the way to another node. */
 const WAYS = ['root_node', 'root_motion_track', 'skeleton', 'sub_emitter', 'path_node', 'visibility_parent'];

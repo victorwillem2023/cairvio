@@ -8,6 +8,7 @@ const PAGE = `<!doctype html><title>Shop</title><style>body{font:16px sans-serif
 <script>
 const get = (u, o) => fetch(u, o).then((r) => r.text()).then((t) => { out.textContent = t; }, () => { out.textContent = 'no answer'; });
 const code = (s) => URL.createObjectURL(new Blob([s], { type: 'text/javascript' })), WS = 'ws://' + location.host + '/ws-';
+const far = (who) => 'try { new WebTransport("https://127.0.0.1:' + UDP + '") } catch (e) { console.error("' + who + ': " + e.message) }';
 const ways = {
   Buy: () => get('/api/buy?item=3'), Plain: () => get('/api/x/3'), Store: () => get('/items/3/archive'), All: () => get('/removeall'), Keep: () => get('/save?text=a'), Json: () => get('/items/3/drop.json'), File: () => get('/save.js?text=a'),
   Head: () => get('/api/head', { method: 'HEAD' }), Post: () => get('/api/post', { method: 'POST' }), Beacon: () => navigator.sendBeacon('/api/beacon', 'x'), Image: () => { new Image().src = '/api/image?item=3'; },
@@ -15,8 +16,7 @@ const ways = {
   Form: () => { const f = document.createElement('form'); f.action = '/api/form'; f.innerHTML = '<input name=a value=b>'; document.body.append(f); f.submit(); },
   Line: () => new WebSocket(WS + 'page'), Worker: () => new Worker(code('new WebSocket("' + WS + 'worker"); fetch("' + location.origin + '/api/worker")')),
   Shared: () => new SharedWorker(code('new WebSocket("' + WS + 'shared"); fetch("' + location.origin + '/api/shared")')), Service: () => navigator.serviceWorker.register('/sw.js'),
-  Transport: () => new WebTransport('https://127.0.0.1:' + UDP), Deep: () => new Worker(code('new WebTransport("https://127.0.0.1:' + UDP + '")')),
-  Nested: () => new Worker(code('new Worker(URL.createObjectURL(new Blob([' + JSON.stringify('new WebTransport("https://127.0.0.1:' + UDP + '")') + '])))')),
+  Transport: () => new WebTransport('https://127.0.0.1:' + UDP), Deep: () => new Worker(code(far('deep'))), Nested: () => new Worker(code('new Worker(URL.createObjectURL(new Blob([' + JSON.stringify(far('nested')) + '])))')),
   Think: () => { new Worker(code('postMessage(6 * 7)')).onmessage = (e) => { out.textContent = 'thought ' + e.data; }; },
   Clip: () => { const t = document.createElement('textarea'); t.value = 'from the app'; document.body.append(t); t.select(); document.execCommand('copy'); navigator.clipboard.writeText('from the app').catch(() => {}); },
   Again: () => get('/api/rooms'),

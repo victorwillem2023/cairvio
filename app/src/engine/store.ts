@@ -8,11 +8,13 @@ import { stopsHere } from './antigravity';
 import { stopsOpenCode } from './opencode';
 import { held, readKept, saveFile } from './save';
 
-interface Saved { projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
+interface Saved { /** Since a session says itself that its model was picked by hand. */ hands?: true; projects: string[]; sessions: SessionInfo[]; pages: Record<string, PageCheck & { text: string }>; aside: Record<string, Aside>; agent: Agent; /** Agents ask before each step. */ asks?: true; /** Cairvio doesn't look for things to use again by itself. */ still?: true; models?: Partial<Record<Agent, Model[]>>; wants?: Partial<Record<Agent, string>>; /** Where the person puts new projects. */ newIn?: string; /** What the person pays for, as they said. */ plans?: Plans; /** Programs of others the person said no to. */ without?: string[]; backup?: Backup; bin?: InBin[] }
 /** A project the person threw away. `files`: its folder goes too, once its time is up. `beside`: the folders of its sessions, kept once the project itself went. `off`: its time is up and Cairvio's files are out of it; it is only known still, so opening the folder brings its sessions back. `born`: when its git was made, to know it from another project in the same place. `why`: what kept it from going. */
 export interface InBin { path: string; at: number; files: boolean; off?: true; beside?: string[]; born: number; why?: string }
 /** A file that is held this long isn't free in a moment, and closing Cairvio would lose what wasn't written. */
 const SAID = 15_000;
+/** Earlier a session didn't say who picked its model. One that differs from the model for new work counts as picked by hand, so that nobody's own choice is changed. */
+const picked = (s: SessionInfo, wants: Saved['wants']): SessionInfo => ((s.agent ?? 'claude') === 'claude' && s.wants && !s.byHand && !s.moved && s.wants !== wants?.claude ? { ...s, byHand: true } : s);
 type Aside = { kind: string; weight: number; at?: number };
 
 /**
@@ -20,7 +22,7 @@ type Aside = { kind: string; weight: number; at?: number };
  * Code, so losing this file loses only the list.
  */
 export class Store {
-  private data: Saved = { projects: [], sessions: [], pages: {}, aside: {}, agent: 'claude' };
+  private data: Saved = { hands: true, projects: [], sessions: [], pages: {}, aside: {}, agent: 'claude' };
 
   /** `unsaved`: hears the file that stays shut, and nothing once it is written. */
   constructor(private readonly file: string, private readonly unsaved: (file: string) => void = () => undefined) {
@@ -28,7 +30,7 @@ export class Store {
     if (text === null) return;
     try {
       const read = JSON.parse(text) as Partial<Saved>;
-      this.data = { projects: read.projects ?? [], sessions: (read.sessions ?? []).map(named), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
+      this.data = { hands: true, projects: read.projects ?? [], sessions: (read.sessions ?? []).map((s) => (read.hands ? named(s) : picked(named(s), read.wants))), pages: read.pages ?? {}, aside: read.aside ?? {}, agent: AGENTS.find((a) => a === read.agent) ?? 'claude', ...(read.asks ? { asks: true } : {}), ...(read.still ? { still: true } : {}), ...(read.models ? { models: read.models } : {}), ...(read.wants ? { wants: read.wants } : {}), ...(read.plans && typeof read.plans === 'object' ? { plans: read.plans } : {}), ...(typeof read.newIn === 'string' ? { newIn: read.newIn } : {}), ...(Array.isArray(read.without) ? { without: read.without } : {}), ...(read.backup ? { backup: read.backup } : {}), ...(Array.isArray(read.bin) ? { bin: read.bin } : {}) };
     } catch {
       renameSync(file, `${file}.unreadable`);
     }
@@ -82,9 +84,9 @@ export class Store {
   /** Also the projects whose folder is away right now. */
   get everyProject(): string[] { return this.data.projects; }
   /** From a backup: only what isn't in the list yet. */
-  takeBack({ projects, sessions }: { projects: string[]; sessions: SessionInfo[] }): { sessions: number } {
+  takeBack({ projects, sessions, hands, wants }: { projects: string[]; sessions: SessionInfo[]; hands?: true; wants?: Saved['wants'] }): { sessions: number } {
     const known = new Set(this.data.sessions.map((s) => s.id));
-    const back = sessions.filter((s) => !known.has(s.id)).map((s) => (s.state === 'working' ? { ...s, state: 'quiet' as const } : s));
+    const back = sessions.filter((s) => !known.has(s.id)).map((s) => (hands ? s : picked(s, wants))).map((s) => (s.state === 'working' ? { ...s, state: 'quiet' as const } : s));
     this.data.sessions = [...this.data.sessions, ...back].sort((a, b) => b.updated - a.updated);
     this.data.projects = [...new Set([...this.data.projects, ...projects])];
     this.data.bin = this.bin.filter((b) => !projects.includes(b.path));

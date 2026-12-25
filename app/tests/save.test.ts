@@ -95,3 +95,13 @@ it('says that the list stays shut, tries less and less often, and says when it i
     expect([JSON.parse(readFileSync(file, 'utf8')), vi.getTimerCount()]).toMatchObject([{ newIn: 'three' }, 0]);
   } finally { wait.mockRestore(); vi.useRealTimers(); }
 });
+
+it('keeps a model that was picked by hand before a session said so itself, and looks at that only once', () => {
+  const file = place(), one = (id: string, more = {}) => ({ id, project: '/p', title: id, state: 'quiet', stages: [], updated: 0, ...more });
+  saveFile(file, JSON.stringify({ projects: ['/p'], wants: { claude: 'opus' }, sessions: [one('own', { wants: 'haiku' }), one('usual', { wants: 'opus' }), one('none'), one('other', { agent: 'codex', wants: 'gpt' })] }));
+  const store = new Store(file), hands = (s: Store) => s.everySession.filter((x) => x.byHand).map((x) => x.id);
+  expect(hands(store)).toEqual(['own']);
+  // from here on another model for new work says nothing about the sessions that are there
+  store.want('claude', 'sonnet');
+  expect(hands(new Store(file))).toEqual(['own']);
+});

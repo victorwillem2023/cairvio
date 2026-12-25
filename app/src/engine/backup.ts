@@ -17,7 +17,7 @@ import { LINK_FILES } from './share';
 // this computer. It goes to a folder the person picks. Putting one back only adds what is missing here: nothing is ever written over.
 
 type Cairvio = (cwd: string, args: string[]) => Promise<string>;
-export interface Kept { projects: string[]; sessions: SessionInfo[] }
+export interface Kept { projects: string[]; sessions: SessionInfo[]; /** How the list they come from knew who picked a model (store.ts). */ hands?: true; wants?: Partial<Record<Agent, string>> }
 interface Made { cairvio: 1; at: number; /** The drawings with files beside them, and the names of those. The files are kept once (FILES). */ files?: Record<string, string[]>; projects: { path: string; dir: string; history: boolean; board: boolean }[]; missed: string[]; /** How many 3D models of the person's own lie beside it. */ models?: number }
 export interface Around { /** The program's own folder. */ data: string; kept: Kept; cairvio: Cairvio; env?: NodeJS.ProcessEnv }
 
@@ -346,7 +346,7 @@ export async function putBack(from: string, { data, kept, cairvio, env = process
       }
     }
   }
-  const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })) });
+  const { sessions: back } = take({ projects: [...new Set((saved.projects ?? []).flatMap((p) => now.get(p) ?? []))], sessions: sessions.map((s) => ({ ...s, project: now.get(s.project)! })), hands: saved.hands, wants: saved.wants });
   const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
   says.unshift(back || histories || boards || proofs || parts || plugins || models || keys.back
     ? `Back: ${[back && count(back, 'session', 'sessions'), histories && `the plan history of ${count(histories, 'project', 'projects')}`, boards && `the cards of ${count(boards, 'project', 'projects')}`, proofs && count(proofs, 'proof page', 'proof pages'), parts && count(parts, 'part on your shelf', 'parts on your shelf'), plugins && count(plugins, 'plugin', 'plugins'), models && count(models, '3D model of your own', '3D models of your own'), keys.back && `the ${keys.back === 1 ? 'key' : 'keys'} of ${count(keys.back, 'Android app', 'Android apps')}`].filter(Boolean).join(', ')}.`

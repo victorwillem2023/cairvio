@@ -549,6 +549,7 @@ describe('the question at the end of a turn', () => {
     expect(keys('Please run this command in the project folder:\n`cairvio arch --approve 1`\n\nNeeded from you: let me know once you have run that command.')).toEqual(['arch-approve:1']);
     expect(keys('Needed from you: read Proposal 2 and approve or decline it in your terminal.')).toEqual(['arch-approve:2']);
     expect(keys('Cairvio asks you to confirm that once in your own terminal:\n`cairvio gate --ok-loosened`\n\nNeeded from you: run that confirmation in your terminal when ready.')).toEqual(['ok-loosened']);
+    expect(keys('Needed from you: tell me whether you would like to commit these architecture updates first, or start working on card #1 (moving the existing files into their new module folders).')).toEqual(['commit-push', 'start-card:1']);
   });
   it('sends the word a commit or a push waits for, never a bare yes', () => {
     expect(keys('Do you want me to commit this change to the ring?')).toEqual(['done']);

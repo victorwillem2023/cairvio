@@ -27,6 +27,9 @@ export interface Tools<S> {
   /** Approves an architecture proposal or accepts loosened rules directly from the Cairvio window. */
   approveArch?: (project: string, proposal: number) => void;
   acceptLoosened?: (project: string, topic?: string) => Promise<void>;
+  /** Whether the project ships via PRs instead of direct commits to main, and starting a card in its own session. */
+  usesPr?: (project: string) => boolean;
+  startCard?: (project: string, card: number) => Promise<void>;
   /** Opens the agent's own sign-in page; true when the person is signed in afterwards. */
   signIn: () => Promise<boolean>;
   changed: (s: S) => void;

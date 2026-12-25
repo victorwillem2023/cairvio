@@ -40,8 +40,8 @@ export function askFrom(text: string, id: string): Question | null {
     return { kind: 'reply', id, title, choices, ...(whole ? { whole: true as const } : {}) };
   }
   const each = open || beside ? questionsIn(raw) : [];
-  const arch = yes.length || each.length > 1 ? [] : archProposal(clean);
-  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes.length ? yes : arch, ...(each.length > 1 ? { each } : {}) };
+  const extra = yes.length || each.length > 1 ? [] : [...archProposal(clean), ...nextSteps(rest)];
+  return { kind: 'reply', id, title: open && each.length > 1 && !intro ? `${each.length} things need your answer` : title[0]!.toUpperCase() + title.slice(1), choices: yes.length ? yes : extra, ...(each.length > 1 ? { each } : {}) };
 }
 
 /** The lines, with numbers that stand deeper joined to the question above them: those are its options, and no questions. */
@@ -157,6 +157,16 @@ function archProposal(clean: string): Choice[] {
   if (n) return [{ key: `arch-approve:${n}`, label: `Approve Proposal ${n}`, main: true }];
   if (/--ok-loosened\b/i.test(clean)) return [{ key: 'ok-loosened', label: 'Accept looser rules', main: true }];
   return [];
+}
+/** Offers to commit/push (or open a PR) and/or start a named card in its own separate session. */
+function nextSteps(rest: string): Choice[] {
+  const out: Choice[] = [];
+  if (/\b(?:whether you (?:would like|want) (?:me )?to|would you like (?:me )?to)\s+commit\b/i.test(rest) && !/\b(?:before|until|not|don['’]?t)\s+(?:you\s+|i\s+)?commit/i.test(rest)) {
+    out.push({ key: 'commit-push', label: 'Commit and push', main: true });
+  }
+  const card = /\b(?:start(?:ing)?(?:\s+working)?\s+on|work(?:ing)?\s+on|begin)\s+card\s*#?(\d+)\b/i.exec(rest)?.[1];
+  if (card) out.push({ key: `start-card:${card}`, label: `Start card #${card}` });
+  return out;
 }
 
 /** The buttons for a question. The agent may only commit or push after those very words, and takes a bare yes for a commit too: so in doubt there is none, and the person types. */

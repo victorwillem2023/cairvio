@@ -9,6 +9,14 @@ interface Proposal { number: number; title: string; path: string; state: string;
 
 const isStandalone = (folder: string) => existsSync(join(folder, 'cairvio.json')) && !existsSync(join(folder, 'workflow', 'config'));
 
+/** Whether this project ships via pull requests (`session.flow === 'pr'`) instead of committing directly to main. */
+export function usesPr(project: string): boolean {
+  try {
+    if (isStandalone(project)) return (JSON.parse(readFileSync(join(project, 'cairvio.json'), 'utf8')) as { session?: { flow?: string } }).session?.flow === 'pr';
+    return (readConfig as (d: string) => { session?: { flow?: string } })(project).session?.flow === 'pr';
+  } catch { return false; }
+}
+
 /**
  * Approves a waiting architecture proposal directly from the Cairvio window (never callable by an agent).
  * Writes the approved module map, any loosened-rule acceptance, module notes, and marks the proposal approved.

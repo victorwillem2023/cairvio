@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { handovers, Locals, seeker } from '../src/main/agents';
-import { acceptLoosened, approveProposal } from '../src/engine/arch';
+import { acceptLoosened, approveProposal, usesPr } from '../src/engine/arch';
 import { giveSteps } from '../src/engine/roles';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
@@ -192,4 +192,14 @@ test('acceptLoosened writes loosened-ok.json directly in Cairvio without a termi
   const ok = JSON.parse(readFileSync(join(dir, '.cairvio/loosened-ok.json'), 'utf8')) as { ok: unknown[] };
   expect(JSON.stringify(ok.ok)).toContain('baseline modules: 34 files');
   expect(await acceptLoosened(dir, async () => 'nothing loosened that you have not accepted')).toBe('already');
+});
+
+test('usesPr reads session.flow from project config', () => {
+  const dir = temp();
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1}\n');
+  expect(usesPr(dir)).toBe(false);
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1,"session":{"flow":"pr"}}\n');
+  expect(usesPr(dir)).toBe(true);
+  writeFileSync(join(dir, 'cairvio.json'), '{"schemaVersion":1,"session":{"flow":"direct"}}\n');
+  expect(usesPr(dir)).toBe(false);
 });

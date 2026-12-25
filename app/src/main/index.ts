@@ -8,7 +8,7 @@ import { basename, delimiter, dirname, extname, isAbsolute, join, relative, reso
 import { fileURLToPath } from 'node:url';
 import { getSessionMessages, query as askClaude } from '@anthropic-ai/claude-agent-sdk';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import { acceptLoosened, approveProposal } from '../engine/arch';
+import { acceptLoosened, approveProposal, usesPr } from '../engine/arch';
 import { askAdvice } from '../engine/advice';
 import { ask, askings, before, drawn, extras, who } from '../engine/asking';
 import { lookAtExtra, switchExtra } from '../engine/extras';
@@ -395,7 +395,7 @@ const tools: Tools = {
     yes: (project, host) => allowShelf.keep(project, { yes: [...new Set([...(allowShelf.get(project).yes ?? []), host])] }),
   },
   shelve: (session, id, src) => shelf.keep(session, id, src),
-  around, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); },
+  around, usesPr, approveArch: (project, n) => { if (!demo) approveProposal(mayChange(project), n); measured.delete(project); }, acceptLoosened: async (project, topic) => { const folder = (topic && await folderOf(project, topic)) || mayChange(project); if (!demo) await acceptLoosened(folder, askCairvio); }, startCard: async (project, n) => { const list = await cardsOf(project); const card = list.ok ? list.cards.find((c) => c.number === n) : undefined; begin(card ? { project, card } : { project, text: `/work ${n}`, title: `Card #${n}` }); sendNews(); },
   quiet: {
     has: (project, spot) => !worse(spot, store.aside(project, `card in ${spot.part}`)),
     keep: (project, spot) => store.setAside(project, `card in ${spot.part}`, spot),

@@ -343,7 +343,7 @@ export class Session {
   }
   /** Committing goes before a review when the person wants that, and they know it then. */
   private unreviewed(q: Question): Question {
-    return q.kind === 'reply' && q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
+    return q.kind !== 'reply' ? q : q.choices.some((c) => c.key === 'commit-push') && this.tools.usesPr?.(this.info.project) ? { ...q, choices: q.choices.map((c) => (c.key === 'commit-push' ? { ...c, label: 'Make a PR' } : c)) } : q.title === UNKEPT && this.work.outdated && !this.looks.reviewedAgain && (this.work.partial || this.info.second?.key !== this.work.lookedKey()) ? { ...q, title: `${UNKEPT}. The newest code isn’t reviewed` } : q;
   }
   /** Work with a failed check can't be committed, so repairing it comes first. */
   private mending(q: Question): Question {
@@ -542,7 +542,7 @@ export class Session {
     if (q.kind === 'reply' && q.each && !q.choices.some((c) => c.key === keys[0])) { const said = answersTo(q.each, keys); if (said) { const pressed = [...this.answered, ...q.each.flatMap((e, i) => (keys.some((k) => k.startsWith(`${i}:`) || k.startsWith(`${i}=`)) ? [e.text] : []))]; this.say(said); this.answered = pressed; } return; }
     // a button that Cairvio added or kept answers nothing the agent asked last, so its words say themselves what they are for
     if (q.kind === 'reply' && (q.id === this.added || q.id === this.restored?.id) && (keys[0] === 'done' || keys[0] === 'push') && q.choices.some((c) => c.key === keys[0])) { this.say(keys[0] === 'done' ? COMMIT_IT : PUSH_IT); return; }
-    if (q.kind === 'reply') { const k = keys[0]; if (!k || !q.choices.some((c) => c.key === k)) return; if (k.startsWith('arch-approve:')) { const n = Number(k.slice(13)); this.tools.approveArch?.(this.info.project, n); this.say(`I approved Proposal ${n}. Please continue.`); } else if (k === 'ok-loosened') { await this.tools.acceptLoosened?.(this.info.project, this.topic); this.say('I accepted the looser rules. Please continue.'); } else this.say(k); return; }
+    if (q.kind === 'reply') { const k = keys[0]; if (!k || !q.choices.some((c) => c.key === k)) return; if (k.startsWith('arch-approve:')) { const n = Number(k.slice(13)); this.tools.approveArch?.(this.info.project, n); this.say(`I approved Proposal ${n}. Please continue.`); } else if (k === 'ok-loosened') { await this.tools.acceptLoosened?.(this.info.project, this.topic); this.say('I accepted the looser rules. Please continue.'); } else if (k === 'commit-push') { this.say(this.tools.usesPr?.(this.info.project) ? 'Commit the work and open a pull request.' : 'Commit the work and push it to GitHub.'); } else if (k.startsWith('start-card:')) { void this.tools.startCard?.(this.info.project, Number(k.slice(11))); } else this.say(k); return; }
     const p = this.pending[0];
     if (p) this.settle(p, keys);
   }

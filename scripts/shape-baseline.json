@@ -9,7 +9,7 @@
     "app/src/engine/phone.ts": 336,
     "app/src/engine/pi.ts": 357,
     "app/src/engine/practice.ts": 675,
-    "app/src/engine/session.ts": 1239,
+    "app/src/engine/session.ts": 1245,
     "app/src/engine/starting.ts": 602,
     "app/src/main/atop.ts": 404,
     "app/src/main/copy.ts": 353,
@@ -24,7 +24,7 @@
     "app/src/renderer/Studio.tsx": 328,
     "app/src/renderer/Tale.tsx": 327,
     "app/src/shared/reel.ts": 331,
-    "app/src/shared/types.ts": 735,
+    "app/src/shared/types.ts": 737,
     "modules/ui/payload/workflow/scripts/ui-loop-overlay.mjs": 352,
     "modules/ui/payload/workflow/scripts/ui-loop-queue.mjs": 276,
     "modules/ui/payload/workflow/scripts/ui-loop.mjs": 491,
@@ -71,7 +71,7 @@
     "app/src/engine/playtest.ts:playtester": 60,
     "app/src/engine/practice.ts:run": 298,
     "app/src/engine/session.ts:follow": 69,
-    "app/src/engine/session.ts:send": 64,
+    "app/src/engine/session.ts:send": 66,
     "app/src/engine/session.ts:take": 116,
     "app/src/engine/style-page.ts:readStyle": 70,
     "app/src/engine/unlink.ts:unlink": 72,
@@ -238,6 +238,7 @@
     "Godot saves the level by itself and Cairvio steps aside: twenty lines in the place that already talks with Godot",
     "Godot tells what the person took back: it stands beside what puts things in",
     "the window decides when a finished folder is let go and what ends at closing; the work itself is in finished.ts and ending.ts",
-    "Starting a card that was asked for hangs on the places that hold the talks and the open games; the rest stands in followup.ts, barcards.ts and swap.ts"
+    "Starting a card that was asked for hangs on the places that hold the talks and the open games; the rest stands in followup.ts, barcards.ts and swap.ts",
+    "Six lines that wire builders.ts to the running program; the choosing itself is in builders.ts"
   ]
 }

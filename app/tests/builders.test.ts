@@ -13,8 +13,10 @@ const LIST = [w('build', SONNET), w('design', OPUS), w('hard', OPUS)];
 async function on(model: string | undefined, { plan = 'Do it.', who = LIST, first = '/work 1' }: { plan?: string; who?: Who[]; first?: string } = {}) {
   const info = { id: 's', project: '/p', title: 'T', state: 'working', stages: [], updated: 0 } as SessionInfo;
   const items = [{ id: 'y1', kind: 'you', text: first }, { id: 'p', kind: 'plan', state: 'approved', text: plan }] as unknown as Item[];
+  const went: (string | undefined)[] = [], refuses = new Set<string>();
   const desk = {
     info, topic: 'x', spiking: false, model, t: { ...empty(), items } as Timeline, touch: () => {},
+    goOn: async (m?: string) => { went.push(m); if (m) info.wants = m; else delete info.wants; if (m && refuses.has(m)) throw Error('no'); desk.model = m === 'haiku' ? HAIKU : m === 'default' ? OPUS : m; },
     tools: { who: async () => who, models: { list: () => [{ value: 'default', name: 'D', about: '', full: OPUS }, { value: 'haiku', name: 'Haiku', about: '', full: `${HAIKU}-20261001` }], keep: () => {} } },
   };
   const b = new Builders(desk as unknown as Desk, new Work(desk));
@@ -24,6 +26,7 @@ async function on(model: string | undefined, { plan = 'Do it.', who = LIST, firs
     const out = b.before({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file }, cwd: '/p', ...(from ? { agent_id: 'a', agent_type: from } : {}) } as PreToolUseHookInput);
     return ('hookSpecificOutput' in out && (out.hookSpecificOutput as { permissionDecisionReason?: string }).permissionDecisionReason) || 'fine';
   };
+  const change = ({ from, file = '/p-x/src/a.ts' }: { from?: string; file?: string } = {}) => b.move({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: file }, cwd: '/p', ...(from ? { agent_id: 'a', agent_type: from } : {}) } as PreToolUseHookInput);
   const start = (input: object) => { const out = b.before({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: input, cwd: '/p' } as PreToolUseHookInput); return 'hookSpecificOutput' in out ? (out.hookSpecificOutput as { updatedInput?: object }).updatedInput : undefined; };
   let n = 0;
   const checks = (...red: string[]) => {
@@ -31,9 +34,8 @@ async function on(model: string | undefined, { plan = 'Do it.', who = LIST, firs
     desk.t = { ...desk.t, items: [...desk.t.items.filter((i) => i.kind !== 'checks'), { id: `c${n++}`, kind: 'checks', tries: 1, checks: (red.includes('unfinished') ? red : ['tests', 'types', 'signoff']).map((name) => ({ name, state: red.includes(name) ? 'failed' : 'ok' })) } as unknown as Item] };
     b.checked(before);
   };
-  const say = () => { desk.t = { ...desk.t, items: [...desk.t.items, { id: `y${n++}x`, kind: 'you', text: 'and this' } as unknown as Item] }; };
   const commit = () => { const before = { ...desk.t, loose: true }; desk.t = { ...desk.t, loose: false, stages: ['plan', 'build', 'commit'] }; b.checked(before); };
-  return { b, info, desk, commit, agents, edit, start, checks, say };
+  return { b, info, desk, commit, agents, edit, change, went, refuses, start, checks };
 }
 
 describe('each part of a card runs on its own model', () => {
@@ -47,25 +49,89 @@ describe('each part of a card runs on its own model', () => {
     expect((await on(OPUS, { who: [] })).b.hint()).toBe('');
   });
 
-  test('the chat makes a few small changes itself, and the rest goes to the helper', async () => {
-    const { edit, say } = await on(OPUS);
-    expect([edit(), edit(), edit()]).toEqual(['fine', 'fine', 'fine']);
-    expect(edit()).toContain(HELPER.build);
-    expect(edit('general-purpose')).toContain('Stop here');
-    expect(edit(HELPER.build)).toBe('fine');
-    expect([edit(undefined, '/p/docs/a.md'), edit(undefined, '/tmp/a.ts')]).toEqual(['fine', 'fine']);
-    say();
-    expect(edit()).toBe('fine');
+  test('one chat builds the whole card, on the model for that kind of work', async () => {
+    const on1 = async (model: string | undefined, plan: string, more: { first?: string; who?: Who[] } = {}) => { const o = await on(model, { plan, ...more }); await o.change(); await o.change(); return o.went; };
+    expect(await on1(OPUS, 'Kind of work: code')).toEqual([SONNET]);
+    expect(await on1(SONNET, 'Kind of work: code')).toEqual([]);
+    expect(await on1(`${OPUS}[1m]`, '**Kind of work:** creative, the new title screen')).toEqual([]);
+    expect(await on1(SONNET, 'Kind of work: creative')).toEqual([OPUS]);
+    expect(await on1(SONNET, 'Kind of work: both. The list is code, the picture is creative.')).toEqual([OPUS]);
+    expect(await on1(SONNET, 'A new look.', { first: '/ui 4' })).toEqual([OPUS]);
+    expect(await on1(undefined, 'Kind of work: code')).toEqual([]);
+    expect(await on1(OPUS, 'Kind of work: code', { who: [w('build', 'gpt-5.5', 'codex'), w('design', OPUS)] })).toEqual([]);
+    // it is never held back for it
+    const { edit } = await on(OPUS);
+    expect(Array.from({ length: 6 }, () => edit()).every((x) => x === 'fine')).toBe(true);
   });
 
-  test('a chat on the right model for the work builds it itself', async () => {
-    const many = async (model: string | undefined, plan: string, first?: string) => { const { edit } = await on(model, { plan, ...(first ? { first } : {}) }); return Array.from({ length: 5 }, () => edit()).at(-1)!; };
-    expect(await many(SONNET, 'Kind of work: code')).toBe('fine');
-    expect(await many(`${OPUS}[1m]`, '**Kind of work:** creative, the new title screen')).toBe('fine');
-    expect(await many(SONNET, 'Kind of work: creative')).toContain(HELPER.design);
-    expect(await many(OPUS, 'Kind of work: both. The list is code, the picture is creative.')).toContain(HELPER.build);
-    expect(await many(SONNET, 'A new look.', '/ui 4')).toContain(HELPER.design);
-    expect(await many(undefined, 'Kind of work: code')).toBe('fine');
+  test('it moves only for a change of the card, never for a helper, and not over a model picked by hand', async () => {
+    const { change, went, info, b, commit } = await on(OPUS);
+    await change({ file: '/p/docs/a.md' }); await change({ file: '/tmp/a.ts' }); await change({ from: HELPER.hard });
+    b.pick(true);
+    await change();
+    expect(went).toEqual([]);
+    b.give('design', 'haiku'); // not what this card is about
+    await change();
+    expect(went).toEqual([]);
+    b.give('build', 'haiku'); // the last thing they picked counts
+    await change();
+    b.give('build'); // and taking it back does too
+    await change();
+    expect([went, info.byHand, info.parts]).toEqual([['haiku', undefined], true, { design: `${HAIKU}-20261001` }]);
+    b.pick(true);
+    expect(info.parts).toBeUndefined();
+    commit(); b.home();
+    expect(info.byHand).toBe(true);
+  });
+
+  test('a model that can’t be used leaves the chat where it was, and is tried once', async () => {
+    const o = await on(OPUS);
+    o.info.wants = 'default'; o.refuses.add(SONNET);
+    await o.change(); await o.change();
+    expect(o.went).toEqual([SONNET, 'default']);
+    expect([o.info.wants, o.info.moved]).toEqual(['default', undefined]);
+  });
+
+  test('what the person picks while it moves stays, and picking again lets it move again', async () => {
+    const o = await on(OPUS), go = o.desk.goOn;
+    o.desk.goOn = async (m) => { await go(m); o.b.pick(true); o.info.wants = 'haiku'; };
+    await o.change();
+    expect([o.info.wants, o.info.moved, o.info.byHand]).toEqual(['haiku', undefined, true]);
+    o.desk.goOn = go;
+    o.b.pick(false); delete o.info.wants; o.desk.model = OPUS;
+    await o.change();
+    expect(o.went).toEqual([SONNET, SONNET]);
+  });
+
+  test('after the commit the next thing is planned on the model of before, and its plan counts again', async () => {
+    const o = await on(OPUS);
+    o.info.wants = 'default';
+    await o.change();
+    expect([o.info.wants, o.info.moved]).toEqual([SONNET, { from: 'default' }]);
+    expect(o.b.home()).toBe(false);
+    o.commit();
+    expect(o.b.home()).toBe(true);
+    expect([o.info.wants, o.info.moved, o.b.home()]).toEqual(['default', undefined, false]);
+    o.desk.model = OPUS;
+    expect(o.info.kinds).toBeUndefined();
+    o.desk.t = { ...o.desk.t, items: [...o.desk.t.items, { id: 'p2', kind: 'say', text: 'The next one.\n**Kind of work:** creative' } as unknown as Item] };
+    await o.change();
+    expect([o.went, o.info.kinds]).toEqual([[SONNET], ['design']]);
+    // and one without a word about the kind of work is code
+    const p = await on(OPUS, { plan: 'Kind of work: creative' });
+    await p.change(); p.commit(); await p.change();
+    expect(p.went).toEqual([]);
+    p.b.home();
+    await p.change();
+    expect(p.went).toEqual([SONNET]);
+  });
+
+  test('what is said while it builds doesn’t change the kind of work', async () => {
+    const o = await on(OPUS, { plan: 'Kind of work: code' });
+    await o.change();
+    for (const text of ['Kind of work: creative', 'This kind of work needs both creative and code.']) o.desk.t = { ...o.desk.t, items: [...o.desk.t.items, { id: text, kind: 'say', text } as unknown as Item] };
+    await o.change();
+    expect(o.went).toEqual([SONNET]);
   });
 
   test('after two failed tries the stronger model takes over, until the checks pass', async () => {

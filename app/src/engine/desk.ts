@@ -40,6 +40,8 @@ export interface Desk {
   becomes(state: SessionInfo['state']): void;
   say(text: string, pointed?: [], button?: boolean): void;
   send(text: string, person: boolean): void;
+  /** Its agent goes on with another model from its next step; without one, with what it takes itself. */
+  goOn(model?: string): Promise<void>;
 }
 
 /** One part of a session. */

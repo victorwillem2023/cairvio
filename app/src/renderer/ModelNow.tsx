@@ -30,14 +30,14 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
   const [at, setAt] = useState<BuildPart['job'] | null>(null), part = builds.find((b) => b.job === at);
   const { full } = NAMES[view.agent ?? 'claude'];
   const list = listOf(view.models), wants = view.models?.find((m) => m.value === view.wants);
-  const now = wants?.name ?? (view.model ? view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === view.model)?.name ?? modelName(view.model) : full);
+  const now = wants?.name ?? (view.model ? view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === view.model)?.name ?? modelName(view.model) : view.wants && view.wants !== 'default' ? modelName(view.wants) : full);
   const items: Item[] = part ? [
     { value: PART, label: 'Back', mark: <Icon name="back" size={14} />, act: true, into: true },
     { value: SET, label: 'As in Settings', hint: part.listed ?? 'Nobody', heading: `${nameOf(part.job)}, for this card only`, apart: true },
     ...listOf(view.models).map((it) => ({ ...it, value: SET + it.value.slice(PICK.length) })),
   ] : [
     { value: PICK, label: `What ${full} takes itself`, heading: 'This chat' }, ...list,
-    ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: 'Who builds this card', apart: true }) })),
+    ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: view.byHand && !builds.some((x) => x.own && x.job !== 'hard') ? `Builds on ${now} now, instead of` : 'Who builds this card', apart: true }) })),
     ...(view.hands ? [{ value: HAND, label: `Let ${NAMES[view.hands].short} go on with this`, act: true, apart: true }] : []), ...steps,
   ];
   const mine = part?.own && view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === part.id)?.value;
@@ -47,7 +47,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
       if (v.startsWith(PART)) { setAt((v.slice(PART.length + 1) || null) as typeof at); return; }
       if (part) { go(cairvio.usePart(view.id, part.job, v.slice(SET.length) || null)); return; }
       if (v.startsWith(SETTINGS)) onSettings(); else if (v === HAND) go(cairvio.handOver(view.id)); else go(cairvio.useModel(view.id, v.slice(PICK.length) || null));
-    }}><span className="name">{now}</span><Icon name="down" size={14} /></Menu>
+    }}><span className="name">{now}{view.moved && ' for this card'}</span><Icon name="down" size={14} /></Menu>
   );
 }
 

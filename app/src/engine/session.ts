@@ -298,7 +298,7 @@ export class Session {
       get closes() { return s.closes; },
       watch: () => s.tools.watch?.(s),
       touch: () => s.touch(), now: () => s.now(), nextId: () => s.nextId(), becomes: (state) => s.becomes(state),
-      say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person),
+      say: (text, pointed, button) => s.say(text, pointed, button), send: (text, person) => s.send(text, person), goOn: (model) => s.goOn(model),
     };
   }
 
@@ -1037,7 +1037,9 @@ export class Session {
     this.opening = person || again ? text : '';
     if (person || again) this.info.unheard = { text, why: { kind: 'stopped' } };
     // what it is in the middle of would end with it: then the new plugins, or the helpers on another model, count from the first words after that
-    if (this.run && (this.run === this.dated || (this.run.query && this.builders.stale && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
+    const home = person && !midway && !holdsYes(text) && this.builders.home(); // a push is still the same work
+    if (this.run && (this.run === this.dated || (this.run.query && (home || this.builders.stale) && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
+    if (home && this.run) void this.goOn(this.info.wants).catch(() => undefined);
     this.run ??= this.start();
     this.moved = this.now(); this.away = false;
     // until it has read them: what it was told first can have been lost with its start
@@ -1090,7 +1092,7 @@ export class Session {
     this.touch();
   }
 
-  /** Another model for a part of this card, from the next helper on. */
+  /** Another model for a part of this card, from the next step that changes something. */
   usePart(job: BuildJob, value?: string) { this.builders.give(job, value); this.renewed(); }
   /** The person's list changed. */
   async relist() { await this.builders.read(); this.renewed(); }
@@ -1100,6 +1102,10 @@ export class Session {
   /** Goes on with another model from the next step; without one, with what the agent takes itself. */
   async useModel(value?: string) {
     if (value && !this.tools.models?.list().some((m) => m.value === value)) return;
+    this.builders.pick(Boolean(value));
+    await this.goOn(value);
+  }
+  private async goOn(value?: string) {
     if (value) this.info.wants = value; else delete this.info.wants;
     delete this.model; // the agent says which one it is as soon as it goes on
     await this.run?.query?.setModel?.(value);
@@ -1148,7 +1154,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => (this.run === run && h.hook_event_name === 'PreToolUse' ? this.builders.before(h) : {})] }, { hooks: [async (h) => {
+          hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
             // a helper would keep it for itself
             const news = this.run === run && h.hook_event_name === 'PreToolUse' && !h.agent_id ? this.tools.tookBack?.(this.info.id) : null;
             return news ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: news } } : {};
@@ -1490,6 +1496,7 @@ export class Session {
     delete this.info.onward;
     // the model of the first one means nothing to the other
     if (next.wants) this.info.wants = next.wants; else delete this.info.wants;
+    this.builders.pick(false);
     if (next.agent === 'claude') delete this.info.agent; else this.info.agent = next.agent;
     delete this.model;
     delete this.account;

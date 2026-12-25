@@ -788,6 +788,15 @@ export interface SessionInfo {
   legs?: Leg[];
   /** The model the person picked. Left out: what the agent takes itself. */
   wants?: string;
+  /** They picked that model for this chat themselves, so the card is built on it too, unless they pick one for this card itself after that. */
+  byHand?: true;
+  /** The chat went on with the model that builds the card. `from`: what it had picked before, for what comes after the commit. */
+  moved?: { from?: string };
+  /** The kinds of work it builds, from its first change until the person speaks after the commit. */
+  kinds?: BuildJob[];
+  /** The mark of the plan that was committed last, and that nothing was said since. */
+  built?: string;
+  over?: true;
   /** The models the person picked for parts of this card only. */
   parts?: Partial<Record<BuildJob, string>>;
   /** The checks that stayed red, and after how many tries of the code and of the creative side. */

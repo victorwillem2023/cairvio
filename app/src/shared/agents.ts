@@ -2,7 +2,7 @@ import type { Agent, BuildJob, Job } from './types';
 
 /** The list of who does what, in the order of the work. */
 export const STEPS: [step: Job, name: string, about?: string][] = [
-  ['plan', 'Plan'], ['build', 'Code', 'Logic, data and repairs'], ['design', 'Creative', 'Screens, pictures, music and stories'], ['hard', 'Harder work', 'Takes over after two failed tries. Your agent can also start with it for big or sensitive changes.'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up'],
+  ['plan', 'Plan'], ['build', 'Code', 'Logic, data and repairs'], ['design', 'Creative', 'Screens, pictures, music and stories'], ['hard', 'Harder work', 'Takes over after two failed tries'], ['review', 'Review'], ['small', 'Small jobs', 'Ideas on the board, docs, cleaning up'],
 ];
 /** The steps that are all building, each for its own kind of work. */
 export const BUILDS: readonly BuildJob[] = ['build', 'design', 'hard'];

@@ -16,7 +16,7 @@ const BT = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', '
 /** What a short.mjs holds, checked, so a mistake is said before anything is filmed. */
 export function planOf(plan, folder = '.') {
   if (!plan || typeof plan !== 'object') throw Error('short.mjs has to export default { url, scenes, short }.');
-  const { scenes, short = [], openings = [], width = 432, outside = [], night = false, before = null } = plan;
+  const { scenes, short = [], openings = [], width = 432, outside = [], night = false, phone = true, before = null } = plan;
   localUrl(plan.url); lookOf(plan.look);
   if (!WIDTHS.includes(width)) throw Error(`width is ${WIDTHS.join(', ')}: how wide the app thinks its screen is.`);
   if (!scenes || !Object.keys(scenes).length) throw Error('There are no scenes.');
@@ -24,7 +24,7 @@ export function planOf(plan, folder = '.') {
   for (const n of [...short, ...openings]) if (!Object.hasOwn(scenes, n)) throw Error(`There is no scene "${n}".`);
   if (!NAME.test(plan.name ?? '')) throw Error('name is the name of the video, in small letters, digits and hyphens.');
   if (Object.hasOwn(scenes, plan.name)) throw Error('A scene can\'t have the name of the video.');
-  return { url: plan.url, name: plan.name, look: plan.look, font: plan.font ? resolve(folder, plan.font) : null, scenes, short, openings, width, outside, night, before };
+  return { url: plan.url, name: plan.name, look: plan.look, font: plan.font ? resolve(folder, plan.font) : null, scenes, short, openings, width, outside, night, phone, before };
 }
 
 const tool = (name, args, input) => {
@@ -46,12 +46,13 @@ async function shoot(plan, name, file, { draft, bare }) {
   child.stdin.on('error', () => {}); // the end of ffmpeg says more
   let page, told;
   try {
-    page = await openPage({ width: plan.width, height: plan.width * 16 / 9, scale: (draft ? 540 : 1080) / plan.width, night: plan.night, outside: plan.outside, notice: note });
+    page = await openPage({ width: plan.width, height: plan.width * 16 / 9, scale: (draft ? 540 : 1080) / plan.width, night: plan.night, phone: plan.phone, outside: plan.outside, notice: note });
     const keep = async picture => { if (child.exitCode !== null) await done; if (!child.stdin.write(picture)) await Promise.race([new Promise(ok => child.stdin.once('drain', ok)), done]); };
-    const stage = await stageOf(page, { ...plan, fps, words: !bare, keep, note });
+    const stage = await stageOf(page, { ...plan, fps, words: !bare, keep, note, save: (n, png) => { if (!NAME.test(n)) throw Error('A picture has a name of small letters, digits and hyphens.'); const at = join(dirname(file), `${n}.png`); writeFileSync(at, png); note(`The picture ${at}`); } });
     await plan.before?.(stage.s);
     await plan.scenes[name](stage.s);
     told = await stage.end();
+    if (!told.long && told.pictures) { child.stdin.destroy(); await done.catch(() => {}); rmSync(part, { force: true }); return { name, ...told, notes }; }
     if (!told.long) throw Error('Nothing was filmed. Use film(), point(), click() or type().');
     child.stdin.end(); await done;
     renameSync(part, file);
@@ -81,7 +82,10 @@ export function flawsOf(said) {
     if (b && stills.length) stills.at(-1)[1] = Number(b[1]);
     if (c) jumps.push(Number(c[1]));
   }
-  return { stills, jumps };
+  // a swipe changes much in three pictures or more after each other; a flash is one jump in and one out
+  const runs = [];
+  for (const t of jumps) if (runs.length && t - runs.at(-1).at(-1) < .1) runs.at(-1).push(t); else runs.push([t]);
+  return { stills, jumps: runs.filter(r => r.length < 3).map(r => r[0]), rushes: runs.filter(r => r.length > 2).map(r => [r[0], r.at(-1) - r[0]]) };
 }
 const flaws = async file => {
   const [a, b] = await Promise.all(['freezedetect=n=0.0002:d=0.7', "select='gt(scene,0.3)',showinfo"].map(f => tool('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vf', f, '-an', '-f', 'null', '-']).done));
@@ -106,8 +110,8 @@ async function main([what, script, ...rest]) {
     await several(list, async n => {
       try {
         const r = await shoot(plan, n, fileOf(n), { draft, bare });
-        writeFileSync(wordsOf(n), JSON.stringify({ long: r.long, said: r.said }));
-        console.log([`${n}: ${r.long.toFixed(1)} s, ${fileOf(n)}`, ...r.notes.map(l => `  Note: ${l}`)].join('\n'));
+        if (r.long) writeFileSync(wordsOf(n), JSON.stringify({ long: r.long, said: r.said }));
+        console.log([r.long ? `${n}: ${r.long.toFixed(1)} s, ${fileOf(n)}` : `${n}: only pictures`, ...r.notes.map(l => `  Note: ${l}`)].join('\n'));
       } catch (e) { failed = true; console.error([`${n}: not filmed. ${e.message}`, ...(e.notes ?? []).map(l => `  Note: ${l}`)].join('\n')); }
     });
     if (failed) process.exitCode = 1;
@@ -140,6 +144,7 @@ async function main([what, script, ...rest]) {
       const f = await flaws(file);
       for (const [from, for_] of f.stills) lines.push(`${n}: nothing moves from ${from.toFixed(1)} s, for ${(for_ ?? long - from).toFixed(1)} s`);
       for (const t of f.jumps) lines.push(`${n}: the picture jumps at ${t.toFixed(1)} s`);
+      for (const [from, for_] of f.rushes) lines.push(`${n}: much changes from ${from.toFixed(1)} s, for ${for_.toFixed(1)} s. Right for a swipe, and else it flickers`);
     }
     if (lines.length) console.log(lines.join('\n'));
   });

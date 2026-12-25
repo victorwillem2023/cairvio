@@ -79,7 +79,7 @@ export function findBrowser(env = process.env, there = existsSync) {
 }
 
 /** `notice` gets a line for everything the owner should know: an error in the app, or a host that was out of reach. */
-export async function openPage({ width, height, scale, night = false, outside = [], notice = () => {} }) {
+export async function openPage({ width, height, scale, phone = true, night = false, outside = [], notice = () => {} }) {
   const rules = hostRules(outside), exe = findBrowser(), profile = mkdtempSync(join(tmpdir(), 'cairvio-shorts-'));
   const tidy = () => rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   const child = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--hide-scrollbars', '--force-color-profile=srgb', '--no-proxy-server', `--host-resolver-rules=${rules}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -106,13 +106,15 @@ export async function openPage({ width, height, scale, night = false, outside = 
     const told = new Set(), once = line => { if (!told.has(line)) { told.add(line); notice(line); } }, asked = new Map(), on = {
       'Runtime.exceptionThrown': p => once(`The app gave an error: ${(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text).split('\n')[0].slice(0, 200)}`),
       'Page.javascriptDialogOpening': p => { const leaves = p.type === 'beforeunload'; if (!leaves) once(`The app asked "${String(p.message).slice(0, 100)}" in a box of the browser, which can't be filmed. It was answered with no.`); void send('Page.handleJavaScriptDialog', { accept: leaves }).catch(() => {}); },
-      'Network.requestWillBeSent': p => asked.set(p.requestId, p.request.url),
-      'Network.loadingFinished': p => asked.delete(p.requestId),
-      'Network.loadingFailed': p => { const url = asked.get(p.requestId); asked.delete(p.requestId); if (url && /NAME_NOT_RESOLVED/.test(p.errorText)) once(`The app wanted something from ${new URL(url).host}, which is closed off. If the video needs it, put that host in outside.`); },
+      // the app may also ask from a worker, which answers under a name of its own
+      'Target.attachedToTarget': async ({ sessionId: own }) => { await call('Network.enable', {}, own).catch(() => {}); await call('Runtime.runIfWaitingForDebugger', {}, own).catch(() => {}); },
+      'Network.requestWillBeSent': (p, who) => asked.set(`${who} ${p.requestId}`, p.request.url),
+      'Network.loadingFinished': (p, who) => asked.delete(`${who} ${p.requestId}`),
+      'Network.loadingFailed': (p, who) => { const key = `${who} ${p.requestId}`, url = asked.get(key); asked.delete(key); if (url && /NAME_NOT_RESOLVED/.test(p.errorText)) once(`The app wanted something from ${new URL(url).host}, which is closed off. If the video needs it, put that host in outside.`); },
     };
     ws.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.method) return on[m.method]?.(m.params);
+      if (m.method) return on[m.method]?.(m.params, m.sessionId);
       const w = waiting.get(m.id);
       if (!w) return;
       waiting.delete(m.id); clearTimeout(w.late);
@@ -126,8 +128,10 @@ export async function openPage({ width, height, scale, night = false, outside = 
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const send = (method, params) => call(method, params, sessionId);
     await Promise.all(['Page', 'Runtime', 'Network', 'DOM'].map(d => send(`${d}.enable`)));
+    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     await send('Page.setBypassCSP', { enabled: true });
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: phone, screenWidth: width, screenHeight: height });
+    if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: night ? 'dark' : 'light' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
     const run = async expression => {
@@ -135,8 +139,9 @@ export async function openPage({ width, height, scale, night = false, outside = 
       if (r.exceptionDetails) throw Error((r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0]);
       return r.result.value;
     };
+    const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     return {
-      send, run, close,
+      send, run, close, phone,
       async go(url) {
         const r = await send('Page.navigate', { url });
         if (r.errorText) throw Error(`Nothing answers at ${url}. Is the app running?`);
@@ -146,8 +151,15 @@ export async function openPage({ width, height, scale, night = false, outside = 
         }
         await run('document.fonts.ready.then(() => 1)');
       },
-      shot: async (format = 'jpeg') => Buffer.from((await send('Page.captureScreenshot', { format, ...(format === 'jpeg' ? { quality: 95 } : {}) })).data, 'base64'),
-      mouse: (type, x, y, down, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: down || type !== 'mouseMoved' ? 'left' : 'none', buttons: down ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1, ...more }),
+      /** `part`: only that part of the screen, as x, y, width, height and scale. */
+      shot: async (format = 'jpeg', part = null) => {
+        const [left, top] = part ? await run('[scrollX, scrollY]') : [];
+        const { data } = await send('Page.captureScreenshot', { format, ...(format === 'jpeg' ? { quality: 95 } : {}), ...(part ? { clip: { ...part, x: part.x + left, y: part.y + top } } : {}) });
+        return Buffer.from(data, 'base64');
+      },
+      /** `what`: press, move or let go. On a phone it is a finger, which does nothing while it isn't down. */
+      hand: (what, x, y, down) => phone ? (what === 'move' && !down ? null : touch({ press: 'touchStart', move: 'touchMove', letGo: 'touchEnd' }[what], x, y))
+        : send('Input.dispatchMouseEvent', { type: { press: 'mousePressed', move: 'mouseMoved', letGo: 'mouseReleased' }[what], x, y, button: down || what !== 'move' ? 'left' : 'none', buttons: down ? 1 : 0, clickCount: what === 'move' ? 0 : 1 }),
     };
   } catch (e) { await close(); throw e; }
 }

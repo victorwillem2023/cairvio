@@ -113,5 +113,8 @@ test('Edge in its usual folder on Windows counts as a browser', t => {
 });
 
 test('what stands still and what jumps is read from FFmpeg', () => {
-  assert.deepEqual(flawsOf('[freezedetect @ 1] lavfi.freezedetect.freeze_start: 1.5\n[freezedetect @ 1] lavfi.freezedetect.freeze_duration: 0.9\n[freezedetect @ 1] lavfi.freezedetect.freeze_start: 4\n[Parsed_showinfo_1 @ 2] n: 0 pts: 1 pts_time:2.25 duration: 1\n'), { stills: [[1.5, 0.9], [4, null]], jumps: [2.25] });
+  assert.deepEqual(flawsOf('[freezedetect @ 1] lavfi.freezedetect.freeze_start: 1.5\n[freezedetect @ 1] lavfi.freezedetect.freeze_duration: 0.9\n[freezedetect @ 1] lavfi.freezedetect.freeze_start: 4\n[Parsed_showinfo_1 @ 2] n: 0 pts: 1 pts_time:2.25 duration: 1\n'), { stills: [[1.5, 0.9], [4, null]], jumps: [2.25], rushes: [] });
+  // a swipe is no jump, and a flash is one
+  assert.deepEqual(flawsOf([1, 1.0167, 1.0333, 3, 3.05].map(t => `[Parsed_showinfo_1 @ 2] n: 0 pts_time:${t} x`).join('\n')).jumps, [3]);
+  assert.deepEqual(flawsOf([1, 1.0625, 1.125].map(t => `[Parsed_showinfo_1 @ 2] n: 0 pts_time:${t} x`).join('\n')).rushes, [[1, 0.125]]);
 });

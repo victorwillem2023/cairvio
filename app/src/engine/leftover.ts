@@ -6,11 +6,19 @@ interface Started { pid: number; owner: number; from: number }
 /** An app is started at once, so a program that began later than this has its number from Windows by chance. */
 const LATE = 5000;
 
-/** The programs that are still those apps, with all that came from them. Windows gives numbers out again, so when it began has to fit too, and there also what started it. */
+/** What an app starts itself comes a little later: npm looks for its folder first. */
+const NEXT = 15_000;
+
+/**
+ * The programs that are still those apps, with all that came from them. Windows gives numbers out again, so when it began has to fit too, and there also what started it.
+ * On Windows the first program, a shell, ends together with a Cairvio that is cut off, and what it started goes on. That keeps the number of its parent, also
+ * when the parent is gone. Only what began right after the app counts then: a stranger that got the number later starts its own programs later too.
+ */
 export function stillOurs(list: Started[], look: Look | null, windows = process.platform === 'win32') {
   if (!look) return [];
   const family = new Family();
-  family.recall(look.all.filter((p) => list.some((s) => s.pid === p.pid && p.born >= s.from - EARLY && p.born <= s.from + LATE && (!windows || p.parent === s.owner))));
+  family.recall(look.all.filter((p) => list.some((s) => (s.pid === p.pid ? p.born >= s.from - EARLY && p.born <= s.from + LATE && (!windows || p.parent === s.owner)
+    : windows && p.parent === s.pid && p.born >= s.from && p.born <= s.from + NEXT))));
   return family.see(look) ?? [];
 }
 

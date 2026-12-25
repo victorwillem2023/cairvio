@@ -27,6 +27,20 @@ it('leaves a stranger alone that got the number of one of them', () => {
   expect(stillOurs([mine], { all: [at(50, 1, T + 40)] }, false)).toHaveLength(1);
 });
 
+it('finds them on Windows when the shell above them ended with Cairvio', () => {
+  // npm, a shell of npm, the server, and one that the server started much later
+  const left = [at(51, 50, T + 300), at(52, 51, T + 900), at(53, 52, T + 950), at(54, 53, T + 90_000)];
+  const pids = (all: Proc[], windows = true) => stillOurs([mine], { all }, windows).map((p) => p.pid).sort();
+  expect(pids(left)).toEqual([51, 52, 53, 54]);
+  // the number of the shell went to a stranger: neither that nor what it started is ours, also when it is gone again
+  const strange = [at(60, 50, T + 80_000), at(61, 60, T + 80_100)];
+  expect(pids([...left, at(50, 7, T + 70_000), ...strange])).toEqual([51, 52, 53, 54]);
+  expect(pids(strange)).toEqual([]);
+  // what is older than the app came from an earlier program with that number
+  expect(pids([at(62, 50, T - 1)])).toEqual([]);
+  expect(pids(left, false)).toEqual([]);
+});
+
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 it.skipIf(process.platform === 'win32')('ends them at the next start, keeps others, and forgets those that ended by themselves', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'left-')), 'running.json');
@@ -58,3 +72,32 @@ it('remembers them when it couldn’t look, also after an app of this time ended
   next.add(70, T)();
   expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual([mine]);
 });
+
+/** It runs, and isn't only a number that nobody cleared away. */
+const runs = (pid: number) => alive(pid) && (process.platform !== 'linux' || !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')));
+const until = async (what: () => boolean) => { for (const end = Date.now() + 15_000; !what(); await new Promise((r) => setTimeout(r, 100))) if (Date.now() > end) throw Error('It took too long.'); };
+it('ends the server of a program that was cut off, on every computer, and nothing beside it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'left-')), file = join(dir, 'running.json'), said = join(dir, 'said.json'), kids = join(dir, 'kids.json');
+  // like npm: a program that starts the server and waits for it
+  writeFileSync(join(dir, 'npm.mjs'), `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+    const p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); writeFileSync('kids.json', JSON.stringify([process.pid, p.pid])); setInterval(() => {}, 1000);`);
+  // starts it the way workshop.ts does
+  writeFileSync(join(dir, 'cairvio.mjs'), `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs';
+    const from = Date.now(), p = spawn('node npm.mjs', { cwd: import.meta.dirname, shell: true, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    writeFileSync('said.json', JSON.stringify([{ pid: p.pid, owner: process.pid, from }])); setInterval(() => {}, 1000);`);
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const cairvio = spawn(process.execPath, ['cairvio.mjs'], { cwd: dir, stdio: 'ignore' });
+  let server: number[] = [];
+  onTestFinished(() => { for (const pid of [other.pid!, cairvio.pid!, ...server]) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } });
+  const read = (path: string) => { try { return JSON.parse(readFileSync(path, 'utf8')) as unknown; } catch { return null; } };
+  await until(() => read(said) !== null && read(kids) !== null);
+  server = read(kids) as number[];
+  writeFileSync(file, readFileSync(said));
+  // this is taskkill /F on Windows
+  cairvio.kill('SIGKILL');
+  await until(() => !runs(cairvio.pid!));
+  expect(server.map(runs)).toEqual([true, true]);
+  await new Leftover(file).clear();
+  await until(() => !server.some(runs));
+  expect([runs(other.pid!), readFileSync(file, 'utf8')]).toEqual([true, '[]']);
+}, 60_000);

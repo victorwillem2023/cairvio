@@ -6,6 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Brand } from '../src/shared/brand';
 import { boards, brands, looks, newest, type Ideas } from '../src/engine/meeting';
 import { addressOf, bring, fetchable, keyOfAddress, keysOf, listOnline, makeKeys, putOnline, stepsOf } from '../src/engine/online';
+import { freshPackages } from '../src/engine/fresh-packages';
 import { ownSettings, secretIn } from '../src/engine/keys-sent';
 import { PrivatePlace, type Paper } from '../src/engine/private-place';
 import type { Kept } from '../src/engine/storm';
@@ -83,6 +84,13 @@ describe('bringing a project here', () => {
     expect(put).toHaveLength(1);
     expect(readFileSync(await makeKeys(came.path), 'utf8')).toContain('PORT=1');
     expect(await keysOf(came.path)).toBeUndefined();
+  });
+  it('puts the packages in wherever there is a list, once, and says why when it can’t', async () => {
+    const at = project(join(top, 'pc/two'), { 'package-lock.json': '{}' }); mkdirSync(join(at, 'web')); writeFileSync(join(at, 'web/package-lock.json'), '{}'); git(at, 'add', '-A');
+    const put = `"${process.execPath}" -e "require('fs').mkdirSync('node_modules')"`;
+    expect(await freshPackages(at, process.env, put)).toBeNull(); expect([existsSync(join(at, 'node_modules')), existsSync(join(at, 'web/node_modules'))]).toEqual([true, true]);
+    expect(await freshPackages(at, process.env, put)).toBeNull();
+    execFileSync('rm', ['-r', join(at, 'node_modules')]); expect(await freshPackages(at, process.env, 'echo not today && exit 1')).toContain('not today');
   });
   it('never writes in a folder that is something else, and leaves nothing behind', async () => {
     make('me/app'); mkdirSync(join(top, 'mac/app'), { recursive: true }); writeFileSync(join(top, 'mac/app/mine'), 'x');

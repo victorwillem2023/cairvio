@@ -6,7 +6,7 @@ import { addToPath, onPath, winget } from '../engine/computer';
 import { bring, keyOfAddress, keysOf, listOnline, makeKeys, signedIn, signInAt } from '../engine/online';
 import type { PrivatePlace } from '../engine/private-place';
 import { gh } from '../engine/pulls';
-import { ownPackages, runOnce } from '../engine/workshop';
+import { freshPackages, runOnce } from '../engine/fresh-packages';
 import type { Doing, Online } from '../shared/everywhere';
 import type { Project } from '../shared/types';
 
@@ -51,7 +51,7 @@ export function handleOnline(handle: Handle, { env, newIn, known, open, placed, 
       const into = newIn();
       mkdirSync(into, { recursive: true });
       const own = Boolean(list?.list.some((p) => keyOfAddress(p.address) === keyOfAddress(String(address))));
-      const came = await signedIn(gh, into, () => bring(String(address), { into, own, stop: stop.signal, say: (say) => doing({ say }), packages: (at) => ownPackages(at, env()) }));
+      const came = await signedIn(gh, into, () => bring(String(address), { into, own, stop: stop.signal, say: (say) => doing({ say }), packages: (at) => freshPackages(at, env()) }));
       await open(came.path);
       if (place.now.on) { doing({ say: 'Getting your boards and drawings' }); await place.sync(); }
       return { ...came, boards: place.now.on && !place.now.why };

@@ -34,7 +34,7 @@ const api: Api = {
   packages: {
     list: (project) => ipcRenderer.invoke('packages', project),
     start: (project, names, kind) => ipcRenderer.invoke('packages-start', project, names, kind),
-    later: (project, holes) => ipcRenderer.invoke('packages-later', project, holes),
+    later: (project, only) => ipcRenderer.invoke('packages-later', project, only),
   },
   shipped: {
     list: (project) => ipcRenderer.invoke('shipped', project),
@@ -462,11 +462,6 @@ const api: Api = {
   live: {
     can: (project) => ipcRenderer.invoke('live-can', project),
     begin: (project) => ipcRenderer.invoke('live-begin', project),
-    own: () => ipcRenderer.invoke('live-own'),
-    waiting: (session) => ipcRenderer.invoke('live-waiting', session),
-    makes: (session) => ipcRenderer.invoke('live-makes', session),
-    make: (session) => ipcRenderer.invoke('live-make', session),
-    install: (session) => ipcRenderer.invoke('live-install', session),
   },
   letin: { look: (to) => ipcRenderer.invoke('letin-look', to), open: () => ipcRenderer.invoke('letin-open'), keep: (on) => ipcRenderer.invoke('letin-keep', on), settings: (which) => ipcRenderer.invoke('letin-settings', which) },
   phone: {

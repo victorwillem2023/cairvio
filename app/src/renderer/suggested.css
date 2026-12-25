@@ -1,7 +1,7 @@
 /* a suggestion about a part or a screen: the picture beside the words */
 .suggested { flex: 0 1 470px; min-width: 0; } .suggested > p { margin-top: 8px; font-size: 12px; }
-.apart { display: block; width: 100%; height: auto; font-size: 12.5px; } .apart text { fill: var(--text); } .apart .when { fill: var(--dim); font-size: 11.5px; } .apart rect { fill: var(--bg); stroke: var(--edge); }
-.apart .app text { fill: var(--soft); font-size: 11.5px; } .apart .app.maybe rect { stroke-dasharray: 4 4; } .apart .own rect { fill: #142033; stroke: #3d5f92; } .apart .again rect { stroke: #8a6a30; fill: #241d12; stroke-dasharray: 4 3; }
+.apart { display: block; width: 100%; height: auto; font-size: 12px; } .apart text { fill: var(--text); } .apart .when { fill: var(--dim); font-size: 12px; } .apart rect { fill: var(--bg); stroke: var(--edge); }
+.apart .app text { fill: var(--soft); font-size: 12px; } .apart .app.maybe rect { stroke-dasharray: 4 4; } .apart .own rect { fill: #142033; stroke: #3d5f92; } .apart .again rect { stroke: #8a6a30; fill: #241d12; stroke-dasharray: 4 3; }
 .apart path { fill: none; stroke: #46464f; stroke-width: 1.6; } .apart .on { stroke: var(--dim); } .apart .go { stroke: var(--blue); } .apart .bad { stroke: #8a6a30; } .apart .maybe { stroke-dasharray: 4 4; } .apart .dot { fill: var(--edge); } .apart .door { fill: var(--blue); stroke: none; }
 .pieces-of { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 12px; } .pieces-of li { min-width: 0; display: grid; gap: 6px; text-align: center; } .pieces-of small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 .stand { display: grid; place-items: center; height: 84px; border: 1px solid var(--line); border-radius: var(--in); background: var(--bg); }
@@ -10,4 +10,4 @@
 .is-card, .is-dialog { width: 78px; height: 58px; padding: 8px; justify-items: start; } .is-card b { width: 100%; } .is-card b:first-child, .is-dialog b:first-child { width: 60%; } .is-card b:last-child { width: 80%; } .is-dialog b { width: 100%; } .is-dialog b:last-child { width: 26px; height: 9px; justify-self: end; border-radius: 3px; }
 .held { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; } .held figure { margin: 0; } .held figure > div { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; height: 116px; padding: 10px; border: 1px solid var(--edge); border-radius: var(--r); background: var(--bg); overflow: hidden; }
 .held i { width: 26px; height: 9px; border-radius: 3px; background: var(--edge); animation: come 200ms backwards ease-out; } .held .fill { background: none; box-shadow: inset 0 0 0 1px var(--edge); } .held .most > div { border-color: #6b5226; } .held .most i { background: #8a6a30; } .held .most .fill { background: none; box-shadow: inset 0 0 0 1px #8a6a30; }
-.held figcaption { margin-top: 7px; font-size: 12px; color: var(--soft); } .held figcaption b { color: var(--text); font-size: 14px; font-weight: 600; }
+.held figcaption { margin-top: 7px; font-size: 12px; color: var(--soft); } .held figcaption b { color: var(--text); font-size: 15px; font-weight: 600; }

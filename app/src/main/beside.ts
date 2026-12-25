@@ -1,14 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { treeOf } from '../engine/changes';
 import { firstRules } from '../engine/quick';
 import { bringIn, Settling } from '../engine/fresh';
-import { freshen, houseRules, isCairvio, linkPackages, makeFolder, ownPackages, runOnce, standsStill, upToDate, wayOf, type Workshop } from '../engine/workshop';
+import { freshen, houseRules, isCairvio, linkPackages, makeFolder, standsStill, wayOf, type Workshop } from '../engine/workshop';
 import { runsIn } from '../engine/whose';
 import { RULES_FILE } from '../engine/onward';
 import type { SessionInfo } from '../shared/types';
-import type { LiveApp, PointedAt } from './live';
+import type { LiveApp } from './live';
 import { small } from './shoot';
 import { canLook } from './using';
 
@@ -36,20 +35,13 @@ interface With {
   address: (session: string) => Promise<string | null>;
   /** What the app said that a session was pictured in. */
   said: (session: string) => string;
-  /** Cairvio's own code, or null when the person chose none. */
-  source: () => Promise<string | null>;
-  /** The window itself, as the person sees it now. */
-  self: () => Promise<Electron.NativeImage | null>;
-  forWindow: (p: PointedAt) => { id: string; label: string; picture?: string };
   env: () => NodeJS.ProcessEnv;
-  install: (file: string) => Promise<void>;
 }
 
 /** The name of a talk until something is said in it. */
 export const UNNAMED = 'Change it live';
 
 export function handleBeside(handle: Handle, w: With) {
-  const waiting = new Map<string, PointedAt[]>();
   /** Which talks have the rules already, since this program started: said twice does no harm, never does. */
   const told = new Set<string>();
 
@@ -70,21 +62,6 @@ export function handleBeside(handle: Handle, w: With) {
   };
   handle('live-can', (project: string) => ({ open: wayOf(w.known(project)) !== null }));
   handle('live-begin', begin);
-  handle('live-own', async () => {
-    // first of all: the window changes the moment something opens
-    const shot = await w.self().catch(() => null);
-    const project = await w.source();
-    if (!project) return null;
-    const id = await begin(project);
-    if (shot && !shot.isEmpty()) {
-      const file = join(w.notes, id, `cairvio-${Date.now()}.png`);
-      await mkdir(join(w.notes, id), { recursive: true });
-      await writeFile(file, small(shot, 1400).toPNG());
-      waiting.set(id, [{ id: crypto.randomUUID(), label: 'The screen you came from', picture: small(shot, 360).toDataURL(), files: [file] }]);
-    }
-    return id;
-  });
-  handle('live-waiting', (id: string) => { const all = waiting.get(id) ?? []; waiting.delete(id); return all.map(w.forWindow); });
 
   const wayIn = (id: string) => { const { beside } = w.info(id); const way = beside && wayOf(beside.folder); return beside && way ? { ...beside, way } : null; };
   const fresh = new Settling(async (id, from) => {
@@ -94,38 +71,6 @@ export function handleBeside(handle: Handle, w: With) {
       ended: () => w.shop.isOver(id), old: (then) => standsStill(at.folder, at.way) && w.shop.olderThan(id, then),
       again: () => w.shop.again(id, at.folder, at.way), quiet: () => w.shop.quiet(id),
     });
-  });
-  handle('live-makes', (id: string) => { const way = wayIn(id)?.way; return Boolean(way?.build) && !(process.platform !== 'win32' && way!.made?.endsWith('.exe')); }); // that one is only made on Windows
-  const making = new Map<string, Promise<string | null>>();
-  /** The code each talk's new program was made of. */
-  const made = new Map<string, string>();
-  handle('live-make', (id: string) => {
-    const at = wayIn(id);
-    if (!at?.way.build) throw Error('This project doesn’t say how it becomes a program.');
-    w.mayChange(w.info(id).project);
-    const make = async () => {
-      made.delete(id);
-      if (!(await upToDate(w.info(id).project, at.folder))) return 'Newer changes came to main since this talk began, and this copy doesn’t have them. Ask here to bring them in first, or they would be gone from the program.';
-      const before = await treeOf(at.folder);
-      const why = await ownPackages(at.folder, w.env()) ?? await runOnce(at.folder, at.way.build!, w.env());
-      if (why !== null) return why;
-      if (!existsSync(join(at.folder, at.way.made!))) return `${at.way.made} isn’t there after the build.`;
-      // the build reads the code minutes after the press, so it can hold half of what came in meanwhile
-      if (await treeOf(at.folder) !== before) return 'Something changed while it was being made. Make it again once the agent is done.';
-      made.set(id, before);
-      return null;
-    };
-    const busy = making.get(id) ?? make().finally(() => making.delete(id));
-    making.set(id, busy);
-    return busy;
-  });
-  handle('live-install', async (id: string) => {
-    const at = wayIn(id);
-    w.mayChange(w.info(id).project);
-    const file = at?.way.made && join(at.folder, at.way.made);
-    if (!file || !existsSync(file) || !made.has(id)) throw Error('Make the new one first.');
-    if (await treeOf(at.folder) !== made.get(id)) throw Error('Something changed since it was made. Make it again first.');
-    await w.install(file);
   });
 
   /** What goes along with the person's words while the app is open: a picture of it, and the first time how we work. */
@@ -162,5 +107,5 @@ export function handleBeside(handle: Handle, w: With) {
     const own = w.shop.url(info.id);
     return own && (await w.shop.holds(info.id, own, info.beside.folder) || await runsIn(own, info.beside.folder)) ? own : null;
   }
-  return { /** Its new program is being made. */ makes: (id: string) => making.has(id), filesFor, address, settled: (id: string) => fresh.settled(id), worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
+  return { filesFor, address, settled: (id: string) => fresh.settled(id), worked: (info: SessionInfo, from: number) => { if (info.beside) fresh.saved(info.id, from); }, opened: (id: string) => fresh.opened(id) };
 }

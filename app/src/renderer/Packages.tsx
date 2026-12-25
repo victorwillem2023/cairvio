@@ -20,6 +20,9 @@ export function usePackages(project: string) {
   return { all, setAll };
 }
 
+/** A hole that can't wait: it stands above the person's own work. A smaller one waits with the other updates. */
+export const isDanger = (u: Pick<Update, 'closes'>) => u.closes === 'critical' || u.closes === 'high';
+export const holesSay = (n: number) => count(n, 'package you use has a known security hole', 'packages you use have a known security hole');
 export const updatesSay = (n: number) => count(n, 'package has an update', 'packages have an update');
 /** The updates that can start with one press: those that go in together, or a single one. */
 const together = (all: Update[]) => { const kinds = new Set(all.map((u) => (u.kind === 'inside' ? 'small' : u.kind))); return kinds.size === 1 && (all.length === 1 || !kinds.has('big')); };
@@ -63,7 +66,7 @@ export function PackageCard({ project, all, only, first = false, onOpen, onLater
   return (
     <section className={open ? 'advised packages' : 'advised packages folded'} aria-label={alarm ? 'Security holes in your packages' : 'Newer versions of your packages'}>
       {alarm ? <div className="hole">
-        <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="amber"><Icon name="alert" /></span><h2>{count(all.length, 'package you use has a known security hole', 'packages you use have a known security hole')}</h2><span className="soft cut">{all.map((u) => u.name).join(' · ')}</span>{flip}</button>
+        <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="amber"><Icon name="alert" /></span><h2>{holesSay(all.length)}</h2><span className="soft cut">{all.map((u) => u.name).join(' · ')}</span>{flip}</button>
         {!open && (together(all) ? button(all, true) : <button className="button" onClick={() => setOpen(true)}>See them</button>)}
       </div>
       : <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="up" /><h2>{updatesSay(all.length)}</h2>{!open && <span className="soft cut">{parts}</span>}{!open && holes > 0 && <span className="amber">{count(holes, 'security hole', 'security holes')}</span>}{flip}</button>}
@@ -72,7 +75,7 @@ export function PackageCard({ project, all, only, first = false, onOpen, onLater
         {group('Small steps', 'They go in together. One that breaks a test stays out.', small, false, true)}
         {group('Big steps', 'These can change how something works, so each gets its own plan.', big, true)}
         <footer><p className="soft">An update is work like any other: in its own folder, with your tests, and it waits for your yes.</p>
-          <button className="button quiet" disabled={busy} title={alarm ? 'It comes back when there is something newer, or another hole' : 'They come back when there is something newer'} onClick={() => act(async () => { await cairvio.packages.later(project, only && alarm); onLater(); })}>Not now</button></footer>
+          <button className="button quiet" disabled={busy} title={alarm ? 'It comes back when there is something newer, or another hole' : 'They come back when there is something newer'} onClick={() => act(async () => { await cairvio.packages.later(project, only && all.map(({ name, kind }) => ({ name, kind }))); onLater(); })}>Not now</button></footer>
       </>}
       {why && <p className="notice" role="status">{why}</p>}
     </section>

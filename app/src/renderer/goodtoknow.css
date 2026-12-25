@@ -7,3 +7,5 @@
 .goodtoknow .report.wanted { display: block; }
 .goodtoknow .advised h2 { font-size: 13px; } .goodtoknow .fold > :last-child { margin-left: auto; }
 @media (max-width: 900px) { .goodtoknow .advised.folded h2 { white-space: normal; } .hole .fold .cut { display: none; } }
+/* under the board */
+.goodtoknow.upkeep { margin: 22px 0 0; } .lanes + .fits-beside { margin: 18px 0 0; }

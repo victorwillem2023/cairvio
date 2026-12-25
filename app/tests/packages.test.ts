@@ -175,15 +175,16 @@ describe('what a press on them does', () => {
     expect(isNews({ ...u, closes: 'critical', mark: 9 }, asideOf(u))).toBe(true);
   });
   it('leaves a security hole in sight when the other updates can wait, and the other way around', async () => {
-    const left = async (holes?: boolean) => {
+    const left = async (only?: Pick<Update, 'name' | 'kind'>[]) => {
       const kept = new Map<string, unknown>(), calls: Record<string, (...a: never[]) => unknown> = {};
       const store = { aside: (_p: string, id: string) => kept.get(id), setAside: (_p: string, id: string, a: unknown) => kept.set(id, a) };
       handlePackages((name, run) => { calls[name] = run as never; }, { store: () => store as never, demo: true, bare: () => false, known: (p) => p, here: async () => ({}), start: () => '' });
-      await calls['packages-later']!('p' as never, holes as never);
+      await calls['packages-later']!('p' as never, only as never);
       return (await calls.packages!('p' as never) as Update[]).map((u) => u.name);
     };
-    expect(await left(false)).toEqual(['tiny-server']);
-    expect(await left(true)).toEqual(['route-engine', 'map-view', 'react', 'vite', 'chart-kit']);
+    const all = practicePackages();
+    expect(await left(all.filter((u) => !u.closes))).toEqual(['tiny-server']);
+    expect(await left(all.filter((u) => u.closes))).toEqual(['route-engine', 'map-view', 'react', 'vite', 'chart-kit']);
     expect(await left()).toEqual([]);
   });
   it('is one line among what was set aside', () => {

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs';
-import { cp, readFile, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -130,7 +130,7 @@ import { Keep } from '../engine/keep';
 import { Models } from '../engine/models';
 import { readScene } from '../shared/scene';
 import { ways } from '../engine/ways';
-import { besideOf, hasHistory, isCairvio, makeFolder, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
+import { makeFolder, pageOn, standsStill, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { repair, unlink } from '../engine/unlink';
 import { CONCEPT, declareDrawings, DRAWING, serveDrawings, SHELF, shotsOf, stillOf, isFilming } from './easel';
@@ -204,7 +204,7 @@ import { kindOf as likeKind, LikesShelf } from '../engine/likes';
 import { handleLikes, likesTools } from './likes';
 import { handleBeside, UNNAMED } from './beside';
 import { handleSeen } from './seen';
-import { closeUnseen, soon, tryUnseen } from './shoot';
+import { closeUnseen, tryUnseen } from './shoot';
 import { handleUsing } from './using';
 import { Door } from './door';
 import { LiveApp, type PointedAt } from './live';
@@ -1058,8 +1058,6 @@ handle('begin', (what: Begin, scans: string[]) => {
 /** What a Cairvio that was cut off left running. */
 const leftover = new Leftover(join(app.getPath('userData'), 'running.json'));
 const shop = new Workshop(cleanEnv, undefined, (url) => phone.ended(url), leftover);
-/** The Cairvio from before the last one that was made here. */
-const EARLIER = join(app.getPath('userData'), 'earlier');
 const beside = handleBeside(handle, {
   shop, notes, known, mayChange, env: cleanEnv, sessions: () => store.sessions, info: (id) => sessionOf(id).info,
   add: (project, title, id, at) => { add(project, title, null, id, at); sendNews(); },
@@ -1068,30 +1066,6 @@ const beside = handleBeside(handle, {
   live: (id) => (wanted === id ? live : null), waking: (id) => waking.get(id), sure: () => surely,
   address: (id) => { const s = sessionOf(id); return seen.address(s.info, s.topic, s.liveUrl); },
   said: (id) => seen.said(id),
-  source: async () => {
-    const here = [...store.projects.map((p) => p.path), ...(app.isPackaged ? [] : [dirname(app.getAppPath())])].find((f) => isCairvio(f) && hasHistory(f));
-    const picked = here ?? (win && (await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Where is Cairvio’s own code?' })).filePaths[0]);
-    if (!picked) return null;
-    if (!isCairvio(picked)) throw Error('This folder doesn’t hold Cairvio’s code, or an older one that can’t be changed live yet.');
-      if (!hasHistory(picked)) throw Error('This copy of Cairvio came out of a zip, without its history, so it can’t be changed live. Choose the folder you got with git.');
-    if (!store.projects.some((p) => p.path === picked)) await thrownAway.open(picked, true);
-    return picked;
-  },
-  self: async () => (win ? soon(win.webContents.capturePage()) : null),
-  forWindow: (p) => forWindow(p)!,
-  install: async (file) => {
-    // the way back, when the new one doesn't start
-    if (app.isPackaged) {
-      await rm(EARLIER, { recursive: true, force: true });
-      // the archive with the program's own code goes along as one file, not as the folder it looks like
-      process.noAsar = true;
-      try { await cp(dirname(process.execPath), EARLIER, { recursive: true }); } finally { process.noAsar = false; }
-      if (process.platform === 'win32') shell.writeShortcutLink(join(app.getPath('desktop'), 'Cairvio (earlier).lnk'), { target: join(EARLIER, basename(process.execPath)), description: 'The Cairvio from before the last one you made' });
-    }
-    const why = await shell.openPath(file);
-    if (why) throw Error(why);
-    setTimeout(() => win?.close(), 800);
-  },
 });
 const using = handleUsing(handle, {
   info: (id) => sessionOf(id).info, live: (id) => (wanted === id ? live : null), sure: () => surely, address: beside.address, said: (id) => seen.said(id),
@@ -1244,7 +1218,7 @@ const leaves = new Unwatched(LEAVES);
 const pulls = handlePulls(handle, { demo, sessions: () => store.sessions, session: (id) => sessionOf(id), here: () => Boolean(win?.isFocused()), seen: (id) => id === shownNow && Boolean(win?.isFocused()) });
 /** Finished sessions leave the list by themselves. */
 async function letLeave() {
-  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || beside.makes(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
+  const needed = (id: string) => { const s = open.get(id); return id === shownNow || id === wanted || onScreen(id) || Boolean(s?.busy || s?.unsure || s?.serving.length); };
   const runs = store.sessions.filter((s) => !s.closed && finished(s)).map(({ id }) => ({ id, needed: needed(id) }));
   // one that can't be read stays, and keeps no other one here
   for (const id of leaves.look(runs, Date.now())) await leaveNow(id, needed).catch(() => undefined);
@@ -1274,7 +1248,7 @@ function letRest() {
   const now = Date.now();
   if (!demo) void restServed().catch(() => undefined);
   if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && !s.serving.length && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
-  const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || both.shows(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
+  const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || both.shows(id) || Boolean(open.get(id)?.busy) }));
   for (const id of unwatched.look(runs, now)) shop.rest(id);
 }
 /** The sessions whose own app was put to sleep: opening it starts it again. */
@@ -1765,7 +1739,7 @@ else void (demo ? Promise.resolve(true) : mac ? inItsPlace().then((stays) => sta
 function run(): Promise<void> {
   app.on('second-instance', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); });
   // what runs for this window ends with it, whichever way the program closes
-  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRuns(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
+  app.on('will-quit', () => { store?.saveNow(); gate?.shut(); stopScripts(); endApps(); stopRounds(); shots.stop(); stopGuards(); apk.stopNow(); });
   app.on('window-all-closed', () => { stopScripts(); endApps(); if (sendSoon) { clearTimeout(sendSoon); sendNews(); } store?.saveNow(); app.quit(); });
   void leftover.clear();
   return app.whenReady().then(() => {
@@ -1802,8 +1776,6 @@ function run(): Promise<void> {
     for (const s of store.sessions) states.set(s.id, s.state);
     // what a finished folder left, when an agent still held it
     for (const s of store.sessions) if (s.beside) clearAway(s.beside.folder);
-    // packages that were being fetched when the program closed
-    for (const s of store.sessions) if (s.beside && existsSync(besideOf(s.beside.folder))) void rm(besideOf(s.beside.folder), { recursive: true, force: true }).catch(() => undefined);
     // a session can have stopped or gone while the program was closed
     starts.standing(worth!.copying);
     examples.tidy();

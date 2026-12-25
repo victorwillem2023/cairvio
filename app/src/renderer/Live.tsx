@@ -133,7 +133,6 @@ export function Live({ session, turn, page, own = false, asked = false, growing 
         <button className="button small" disabled={!live || drawing || live.loading} title="Draw on top of your app: circle what isn’t right, then say what should change" onClick={() => hand(cairvio.app.draw())}><Icon name="pen" size={14} />Draw</button>
         </>}
       </header>
-      {own && <Make session={session} busy={busy} />}
       {engine && (
         <div className="hint drawbar">
           <span className="grow">Your game is made in {engine.need}, and that isn’t on this computer yet. It is free, about 90 MB.</span>
@@ -192,23 +191,3 @@ function DrawBar({ app, onStudio }: { app: AppState; onStudio: () => void }) {
   );
 }
 
-/** Turns what was made here into the program itself. Only for a project that says how, like Cairvio. */
-function Make({ session, busy }: { session: string; busy: boolean }) {
-  const [can, setCan] = useState(false);
-  const [now, setNow] = useState<'' | 'busy' | 'ready'>('');
-  const [why, setWhy] = useState('');
-  useEffect(() => { void cairvio.live.makes(session).then(setCan); }, [session]);
-  // what was built is not what is there anymore
-  useEffect(() => { if (busy) setNow((n) => (n === 'ready' ? '' : n)); }, [busy]);
-  if (!can) return null;
-  const said = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
-  const make = async () => { setNow('busy'); setWhy(''); const no = await cairvio.live.make(session).catch(said); setWhy(no ?? ''); setNow(no === null ? 'ready' : ''); };
-  return (
-    <div className="make">
-      <span className="soft">{now === 'busy' ? 'Making your new Cairvio. This takes a few minutes, and you can go on meanwhile.' : now === 'ready' ? 'It is ready. Installing it closes this one, and your talks come back. This one stays on your desktop as “Cairvio (earlier)”.' : 'A live copy, with made-up projects.'}</span>
-      {now === 'busy' ? <span className="spin" /> : now === 'ready' ? <button className="button small main" onClick={() => void cairvio.live.install(session).catch((e: unknown) => { setNow(''); setWhy(said(e)); })}>Install it</button>
-        : <button className="button small" disabled={busy} onClick={() => void make()}>Make it my Cairvio</button>}
-      {why && <details open><summary className="red">That didn’t work</summary><pre>{why}</pre></details>}
-    </div>
-  );
-}

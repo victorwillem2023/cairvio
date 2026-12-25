@@ -15,8 +15,6 @@ Run these in this folder:
 | `npm run typecheck` | Checks the types |
 | `npm run exe` | Makes `dist/Cairvio-Setup.exe` for Windows |
 
-**Change it while it is open:** choose "Change Cairvio" at the bottom of the menu. You get a live copy beside the talk, with made-up projects.
-
 ## Where things are
 
 ![The window talks through one door to the program, which runs the engine.](../docs/assets/how-it-is-built.webp)

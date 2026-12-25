@@ -1,12 +1,12 @@
 /* a question for the person: gray like every card, the question large, and what belongs to a choice readable beside its name */
-.ask .words > strong { font-size: 16px; line-height: 1.4; } .ask .words > p { margin-top: 2px; color: var(--soft); font-size: 14px; }
+.ask .words > strong { font-size: 15px; line-height: 1.4; } .ask .words > p { margin-top: 2px; color: var(--soft); font-size: 13px; }
 .each li + li { border-color: var(--line); }
 .ask.rows { padding: 0; overflow: hidden; gap: 0; } .ask.rows > .words { padding: 14px 16px 12px; } .ask.tall.rows .choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; max-height: 46vh; overflow-y: auto; }
 .ask.tall.rows .choices .button:not(.main) { gap: 2px; width: 100%; padding: 11px 16px 12px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
 .ask.tall.rows .choices .button:not(.main):is(:hover, :focus-visible):enabled { background: var(--hover); } .ask.rows .button:focus-visible { outline-offset: -2px; }
 .ask.tall.rows .choices .button[aria-pressed='true'] { background: #142033; box-shadow: inset 3px 0 0 var(--blue); }
-.ask.rows .button .label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 600; } .ask.rows .button small { color: var(--soft); font-size: 14px; line-height: 1.45; } .ask .label .tag { background: #24463f; color: #a9efe2; font-weight: 500; font-size: 12px; }
+.ask.rows .button .label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; font-weight: 600; } .ask.rows .button small { color: var(--soft); font-size: 13px; line-height: 1.45; } .ask .label .tag { background: #24463f; color: #a9efe2; font-weight: 500; font-size: 12px; }
 .ask.tall.rows .choices .button.main { justify-self: end; align-items: center; margin: 10px 14px 12px; }
 .ask.tall:not(.rows) > .choices:not(.four, .big-ways) { flex: none; display: flex; flex-wrap: wrap; }
 /* the questions on a card of the agent read the same */
-.choose button span { font-size: 14px; } .choose .ways strong { font-size: 15px; font-weight: 600; }
+.choose button span { font-size: 13px; } .choose .ways strong { font-size: 15px; font-weight: 600; }

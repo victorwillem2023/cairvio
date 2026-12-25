@@ -14,6 +14,8 @@ import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
 import { fromGoogle, withLetters, type Get } from './letters';
 import type { Given } from './examples';
+import type { Pressed } from './press';
+import { isLive } from './own-script';
 import { saveFile } from './save';
 
 const ID = /^[\da-f-]{36}$/;
@@ -34,7 +36,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => []) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => [], /** Opens a version with its script running, and presses parts of it. */ private readonly presses?: (id: string, version: string, parts: string[], phone: boolean) => Promise<Pressed>) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -216,6 +218,7 @@ export class Studio {
         ...(examples.length ? { examples } : {}),
         folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         ...(more?.better && version ? { better: { seen: () => this.shots(id, version, now.shape, false, now.own) } } : {}),
+        ...(this.presses && now.shape === 'screen' && !engine && (looks || more?.better || (from && isLive(from.html))) ? { press: (letter: string, parts: string[], phone: boolean) => this.presses!(id, this.get(id).rounds.at(-1)!.versions.find((v) => v.letter === letter)!.id, parts, phone) } : {}),
         letters: (html) => withLetters(html, (bytes) => { if (!this.all.has(id)) throw Error('This drawing is gone.'); return this.keep(id, bytes, 'font/woff2'); }, this.web),
         // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
         ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),
@@ -293,8 +296,8 @@ export class Studio {
 
   /** `stamp`: what the change was made on. When the version changed since, the change is refused, or it would put the old one back. */
   async edit(id: string, version: string, html: string, stamp?: number) {
-    const next = TIDY[this.get(id).shape]?.(html) ?? clean(html, MOST_OF_APP);
     const was = readFileSync(this.file(id, version), 'utf8');
+    const next = TIDY[this.get(id).shape]?.(html) ?? clean(html, MOST_OF_APP, isLive(was));
     if (stamp !== undefined && stamp !== this.version(id, version).stamp) throw Error('It was just changed by something else. Do that once more.');
     if (was === next) return;
     const stack = [...(this.before.get(version) ?? []), was].slice(-MOST_UNDO);

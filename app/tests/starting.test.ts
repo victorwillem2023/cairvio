@@ -232,7 +232,7 @@ test('the pages keep a strange name or answer inside its own place', () => {
 
 test('looks are asked for as looks, and earlier ones are left out', () => {
   const ask = (looks?: string[]) => drawPrompt({ shape: 'screen', words: 'x', notes: [], three: true, ...(looks ? { looks } : {}) });
-  expect(ask(['Market sign'])).toMatch(/want other ones: Market sign[\s\S]*C goes all the way/);
+  expect(ask(['Market sign'])).toMatch(/want other ones: Market sign/);
   expect(ask(['Market sign'])).not.toContain('differ in their idea');
   expect(ask()).toContain('differ in their idea');
 });
@@ -258,7 +258,7 @@ test('there is always a way to say something while a project starts', async () =
   // while it still draws: that round stops, and three new looks hear the words
   const others = vi.spyOn(studio, 'others');
   await all.say(id, 'More like a cartoon');
-  expect(others.mock.calls.at(-1)![1]).toContain('What I said about the look: More like a cartoon');
+  expect(others.mock.calls.at(-1)![1]).toContain('How I want it to look:\nMore like a cartoon');
   expect(all.get(id).words).not.toContain('cartoon');
   await vi.waitFor(() => expect(d().state).toBe('ready'));
   const round = d().rounds.filter((r) => r.three).at(-1)!;

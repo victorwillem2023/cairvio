@@ -1,0 +1,15 @@
+/* What sort of design someone wants: six small sketches to choose from. */
+.ask.feel { gap: 14px; }
+.feel-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.feel-kinds button { display: grid; align-content: start; padding: 0; border: 1px solid var(--edge); border-radius: 9px; background: var(--card); text-align: left; overflow: hidden; }
+.feel-kinds button:hover { background: var(--hover); }
+.feel-kinds button[aria-pressed='true'] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.feel-kinds svg { width: 100%; height: auto; }
+.feel-kinds span { padding: 6px 10px 7px; }
+.feel-words { display: grid; gap: 5px; }
+.feel-words input { height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--bg); }
+.ask.tall.feel .button.show-likes { flex-direction: row; align-items: center; gap: 6px; margin-right: auto; }
+.ask.feel > .choices { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+/* a low window keeps the buttons in sight: the sketches get lower, and lose only their edges */
+@media (max-height: 940px) { .feel-kinds svg { height: 118px; } }
+@media (max-height: 760px) { .feel-kinds svg { height: 84px; } }

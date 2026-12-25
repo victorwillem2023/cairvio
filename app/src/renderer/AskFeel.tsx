@@ -1,0 +1,27 @@
+import { useState } from 'react';
+import { feelsFor, MOST_KINDS, MOST_WORDS } from '../shared/feel';
+import { isGameIdea } from '../shared/starting';
+import type { Feel, Start } from '../shared/types';
+import { FeelFace } from './FeelFaces';
+import { ShowLikes } from './ShowLikes';
+import './feel.css';
+
+/** Asks what sort of design they want, before anything is drawn. `drawn`: there are looks already, and three others come in their place. */
+export function AskFeel({ s, drawn, onAnswer, onBack }: { s: Start; drawn: boolean; onAnswer: (f: Feel) => void; onBack?: () => void }) {
+  const [kinds, setKinds] = useState<string[]>(s.feel?.kinds ?? []);
+  const [words, setWords] = useState(s.feel?.words ?? '');
+  const game = isGameIdea(s.words), any = kinds.length > 0 || words.trim() !== '';
+  const flip = (id: string) => setKinds((k) => (k.includes(id) ? k.filter((x) => x !== id) : [...k, id].slice(-MOST_KINDS)));
+  const go = () => { if (any) onAnswer({ kinds, ...(words.trim() ? { words: words.trim() } : {}) }); };
+  return (
+    <div className="ask tall feel">
+      <div className="words"><strong>{game ? 'What should the world of your game feel like?' : 'What sort of design do you want?'}</strong><span className="soft">Choose one, or two to mix. These are small sketches, not your {game ? 'game' : 'app'}.</span></div>
+      <div className="feel-kinds" role="group" aria-label="Sorts of design">{feelsFor(s).map((k) => (
+        <button key={k.id} type="button" aria-pressed={kinds.includes(k.id)} title={k.means} onClick={() => flip(k.id)}><FeelFace kind={k.id} /><span>{k.name}</span></button>
+      ))}</div>
+      <label className="feel-words"><span className="soft">In your own words</span><input value={words} maxLength={MOST_WORDS} placeholder={game ? 'A foggy harbour town, a bit sad' : 'Epic and minimalist'} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); }} /></label>
+      <ShowLikes start={s.id} drawn={drawn} />
+      <div className="choices">{onBack && <button type="button" className="button quiet" onClick={onBack}>Keep it as it was</button>}<button type="button" className="button quiet" onClick={() => onAnswer({ kinds: [] })}>Surprise me</button><button type="button" className="button main" disabled={!any} onClick={go}>{drawn ? 'Draw three others like this' : 'This is what I want'}</button></div>
+    </div>
+  );
+}

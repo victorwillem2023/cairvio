@@ -111,6 +111,7 @@ export function touch() {
     const copy = root.cloneNode(true) as HTMLElement;
     copy.querySelector('cairvio-marks')?.remove();
     copy.querySelector('style[data-own-letters]')?.remove();
+    copy.querySelector('script[data-touch]')?.remove();
     if (own === null) copy.removeAttribute('data-theme'); else copy.setAttribute('data-theme', own);
     tell({ cairvio: 'html', html: `<!doctype html>\n${copy.outerHTML}` });
   };

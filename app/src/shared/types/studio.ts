@@ -135,6 +135,8 @@ export type Goal = 'fun' | 'known' | 'earn';
 /** Something that exists already. `unopened`: it came by in a search, and its own page wasn't read. */
 export interface Rival { name: string; link: string; price: string; near: string; good: string; bad: string; unopened?: true }
 /** `rival` or `made`: what it starts from, something another one lacks or something the person made before. `idea`: the whole idea with it. */
+/** What sort of design they want. Nothing in it: they leave it to Claude. */
+export interface Feel { kinds: string[]; words?: string }
 export interface Twist { name: string; what: string; why: string; risk: string; idea: string; rival?: string; made?: string }
 export interface Worth { say: 'yes' | 'maybe' | 'no'; head: string; why: string }
 /** What exists already, and whether the idea is worth it. `words`: the idea as it was then; `gaps`: what wasn't checked; `took`: measured, with `cost` in dollars as if paid per use. */
@@ -166,6 +168,8 @@ export interface Start {
   path?: string;
   /** The drawing with the looks in it. */
   drawing?: string;
+  /** What sort of design they want, asked before anything is drawn. Left out: not asked yet. */
+  feel?: Feel;
   /** What the person said about the looks. */
   look?: string;
   /** What they said and did so far, oldest first. */

@@ -58,7 +58,7 @@ test('the first looks get the examples, and the prompt says so first', async () 
   expect(works.map((w) => w.examples)).toEqual([given, undefined]);
   let prompt = '', tools: string[] = [];
   await drawer((p) => { prompt = p.prompt; tools = p.options!.allowedTools!; return (async function* () {})(); })({ ...works[0]!, looks: [] }).catch(() => {});
-  expect(prompt).toMatch(/^The person showed an example[\s\S]*Design the main screen/);
+  expect(prompt).toMatch(/^The person showed an example[\s\S]*Design and build the main screen/);
   expect(tools).toContain('mcp__easel__example');
 });
 

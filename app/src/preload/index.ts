@@ -250,6 +250,7 @@ const api: Api = {
     goOn: (id) => ipcRenderer.invoke('starting-go-on', id),
     answer: (id, q, answer) => ipcRenderer.invoke('starting-answer', id, q, answer),
     choose: (id, choice, answer) => ipcRenderer.invoke('starting-choose', id, choice, answer),
+    feel: (id, feel) => ipcRenderer.invoke('starting-feel', id, feel),
     unweighed: (id) => ipcRenderer.invoke('starting-unweighed', id),
     again: (id, keys) => ipcRenderer.invoke('starting-again', id, keys),
     lookBack: (id) => ipcRenderer.invoke('starting-look-back', id),

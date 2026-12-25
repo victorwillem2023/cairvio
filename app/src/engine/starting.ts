@@ -7,6 +7,7 @@ import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
+import { feelFor, feelSaid } from '../shared/feel';
 import { ideaOf } from '../shared/scout';
 import { boardFiles, boardPart } from './given';
 import type { Learner } from './lessons';
@@ -15,7 +16,7 @@ import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { AddFirst, MadeHow, MadeWith, Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
+import type { AddFirst, Feel, MadeHow, MadeWith, Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
 import { MOST_VERSIONS, wayOfLook } from '../shared/quick';
 import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeVersion, type Judge, type Talked } from './quick';
 import { coloursOf } from './taste';
@@ -733,6 +734,14 @@ export class Starts {
     const was = old === undefined ? this.taken.get(key) : choseOf(b);
     if (picked) { this.taken.delete(key); if (was !== undefined && was !== choseOf(next)) this.did(id, { kind: 'choice', about: b.about, text: choseOf(next), was }); } else if (was !== undefined) this.taken.set(key, was);
     this.set(id, { weighed: { ...s.weighed!, big: s.weighed!.big.map((x) => (x.id === choice ? next : x)) } });
+  }
+
+  /** What sort of design they want. Looks that are there already make place for three others. */
+  async feel(id: string, feel: Feel | null) {
+    const s = this.get(id), next = feelFor(s, feel);
+    if (s.drawing) await this.tools.draw.halt(s.drawing);
+    this.set(id, { feel: next });
+    if (s.path && next) this.looks(id, '', this.did(id, { kind: 'others', text: `The look I want: ${feelSaid(next)}` }));
   }
 
   /** Notes something with what was said earlier. */

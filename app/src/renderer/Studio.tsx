@@ -349,7 +349,7 @@ function Touch({ d, v, dark, sun, on, drawing, changing, onTrouble }: { d: Drawi
       <div className="room canvas" ref={room} style={{ gap }}>
         {fit > 0 && pages.map(([size, scale], i) => scale > 0 && (
           <span key={i} className={`page ${i ? 'phone' : ''} ${sun ? 'sun' : ''} ${changing ? 'changing' : ''}`} style={{ width: size.width * scale, height: size.height * scale }}>
-            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}${trying ? `&still${dark ? '&dark' : ''}` : ''}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
+            <iframe ref={(f) => { frames.current[i] = f; }} key={`${v.stamp} ${reads[i]}`} src={`cairvio-drawing://${d.id}/${v.id}?s=${v.stamp}.${reads[i]}${trying ? `&live${dark ? '&dark' : ''}` : ''}`} sandbox="allow-scripts" title={i ? `${v.name} on a phone` : v.name} style={{ ...size, transform: `scale(${scale})` }} />
           </span>
         ))}
       </div>

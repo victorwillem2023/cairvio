@@ -36,7 +36,7 @@ export const critic = (query: Asks, cwd: string, env?: Record<string, string | u
 
 const ENTITIES: Record<string, string> = { amp: '&', nbsp: ' ', quot: '"', apos: "'", mdash: '—', ndash: '–', euro: '€', hellip: '…', middot: '·', times: '×', eacute: 'é', rsquo: '’', deg: '°' };
 const plain = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|(\w+));/gi, (_all, ten?: string, hex?: string, name?: string) => (name ? ENTITIES[name] ?? ' ' : String.fromCodePoint(ten ? Number(ten) : parseInt(hex!, 16)))).replaceAll('’', "'").replace(/\s+/g, ' ').trim();
-const words = (html: string) => html.replace(/<!--[\s\S]*?-->|<(style|title)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+const words = (html: string) => html.replace(/<!--[\s\S]*?-->|<(style|title|script)\b[\s\S]*?<\/\1\s*>/gi, ' ');
 const LABELS = /\b(?:aria-label|placeholder|title|alt|value)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 const labels = (html: string) => [...html.matchAll(LABELS)].map((m) => plain(m[1] ?? m[2] ?? ''));
 

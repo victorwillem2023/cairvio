@@ -44,7 +44,7 @@ export const placesIn = (project: Project, start?: Start, pages: string[] = []):
 const whereIn = (s: Start, busy: boolean) => {
   if (s.quick) return s.doing ?? whereQuick(s.quick, busy);
   const q = nextQuestion(s);
-  return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? 'How it fits together' : !s.taste ? 'The look' : 'The first cards');
+  return s.doing ?? (q ? `Question ${QUESTIONS.indexOf(q) + 1} of ${QUESTIONS.length}` : toChoose(s).length ? 'What it builds on' : nextBig(s) ? 'A big choice' : !s.path ? (s.feel ? 'How it fits together' : 'The design you want') : !s.taste ? 'The look' : 'The first cards');
 };
 
 interface Props {

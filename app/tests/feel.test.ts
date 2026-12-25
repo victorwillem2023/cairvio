@@ -1,0 +1,62 @@
+import { expect, test, vi } from 'vitest';
+import { apart } from '../src/engine/apart';
+import { lost } from '../src/engine/better';
+import { clean, drawPrompt, type Drawer, type DrawWork } from '../src/engine/draw';
+import { drawWords } from '../src/engine/draw-words';
+import { besideScripts, isLive } from '../src/engine/own-script';
+import { pressing } from '../src/engine/press';
+import { feelFor, feelSaid, feelsFor, lookApart } from '../src/shared/feel';
+import type { Start } from '../src/shared/types';
+
+const start = (over: Partial<Start> = {}) => ({ id: 's', at: 1, words: 'booky, my accounting in one place', name: '', wishes: null, answers: { who: 'me', where: 'both', offline: 'no', first: 'The month' }, ...over }) as Start;
+
+test('what sort of design they want is kept as only what can be in it', () => {
+  expect(feelFor(start(), { kinds: ['dramatic', 'nonsense', 'calm', 'warm'], words: '  epic  ' })).toEqual({ kinds: ['calm', 'dramatic'], words: 'epic' });
+  expect(feelFor(start(), { kinds: 'calm' as never })).toEqual({ kinds: [] });
+  expect(feelFor(start(), null)).toBeUndefined();
+  expect(() => feelFor(start({ taste: {} as never }), { kinds: [] })).toThrow('chosen already');
+  expect(() => feelFor(start({ path: '/x' }), null)).toThrow('drawn from this');
+  expect(feelsFor(start({ words: 'a game about a lighthouse' })).map((k) => k.id)).toContain('cosy');
+  expect([feelSaid({ kinds: [] }), feelSaid({ kinds: ['calm'], words: 'epic' })]).toEqual(['Surprise me', 'Calm and minimal, “epic”']);
+});
+
+test('their words about the look reach who draws on their own, and before any taste', () => {
+  const words = drawWords(start({ feel: { kinds: ['calm'], words: 'epic and minimalist' }, look: 'and no blue' }));
+  expect(lookApart(words).look).toMatch(/^Calm and minimal: .*\nepic and minimalist\nand no blue$/);
+  const ask = (only: 'A' | 'C', w = words) => drawPrompt({ shape: 'screen', words: w, notes: [], three: true, looks: [], only });
+  expect(ask('C')).toMatch(/<look>\nCalm and minimal[\s\S]*epic and minimalist[\s\S]*<\/look>[\s\S]*under letter C/);
+  expect(ask('C').split('epic and minimalist')).toHaveLength(2);
+  expect(ask('A', drawWords(start({ feel: { kinds: [] } })))).toContain('They leave the look to you');
+});
+
+const LIVE = '<!doctype html><html><head><script src="https://x.example/a.js"></script><link href="x"></head><body><b>1</b><script>const t = "<iframe>"; if (a<base && b>0) t.replace(/x/, "$&");</script></body></html>';
+test('a page keeps its own script and nothing from elsewhere', () => {
+  const kept = clean(LIVE, undefined, true);
+  expect(kept).toContain('const t = "<iframe>"; if (a<base && b>0) t.replace(/x/, "$&");');
+  expect(kept).not.toMatch(/x\.example|<link/);
+  expect([isLive(LIVE), isLive(clean(LIVE)), isLive('<script data-touch nonce="x">1</script><b>')]).toEqual([true, false, false]);
+  expect(besideScripts('<!--script-0--><script>1</script>', (p) => p)).toBe('<script>1</script>');
+  // a number that only stands in the script was never on the screen
+  expect(lost('<b>12</b><script>const a = 77</script>', '<b>12</b>')).toEqual([]);
+});
+
+const work = (over: Partial<DrawWork> = {}) => ({ looks: [], three: true, stop: new AbortController(), doing: () => {}, show: async () => [], ...over }) as unknown as DrawWork;
+test('three agents each draw one look, and one that fails leaves the others', async () => {
+  const seen: string[] = [], shown: string[] = [];
+  const draw: Drawer = async (w) => { seen.push(w.only!); if (w.only === 'B') throw Error('No drawing came out of it.'); await w.show({ letter: w.only! } as never); };
+  await expect(apart(draw)(work({ show: async (s) => { shown.push(s.letter); return []; } }))).rejects.toThrow('No drawing');
+  expect([seen.sort(), shown.sort()]).toEqual([['A', 'B', 'C'], ['A', 'C']]);
+  const whole = vi.fn<Drawer>(async () => {});
+  await apart(whole)(work({ looks: undefined }));
+  await apart(whole)(work({ engine: {} as never }));
+  expect(whole.mock.calls.map(([w]) => w.only)).toEqual([undefined, undefined]);
+});
+
+test('an agent presses its own drawing and hears what went wrong', async () => {
+  const press = vi.fn(async () => ({ shot: { data: 'AA', mimeType: 'image/jpeg' }, wrong: ['“Late” is not on the page now.'] }));
+  const t = pressing(press, (l) => { if (l !== 'A') throw Error('Use "show" first.'); }, () => {});
+  const said = await t.handler({ letter: 'A', parts: ['June', 'Late'], phone: true }, {});
+  expect(press).toHaveBeenCalledWith('A', ['June', 'Late'], true);
+  expect(JSON.stringify(said)).toMatch(/“June”, then “Late”[\s\S]*not on the page now/);
+  expect(await t.handler({ letter: 'B', parts: [], phone: undefined }, {})).toMatchObject({ isError: true });
+});

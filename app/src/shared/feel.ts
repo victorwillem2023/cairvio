@@ -1,0 +1,46 @@
+import type { Feel, Start } from './types';
+import { isGameIdea } from './starting';
+
+/** A sort of design to choose, before anything is drawn. */
+export interface FeelKind { id: string; name: string; /** How it is said to who draws. */ means: string }
+
+export const APP_FEELS: FeelKind[] = [
+  { id: 'calm', name: 'Calm and minimal', means: 'much empty space, few colours, one thing at a time, letters that do the work' },
+  { id: 'sharp', name: 'Sharp and businesslike', means: 'precise and dense, many facts at a glance, thin lines, one signal colour' },
+  { id: 'dramatic', name: 'Dark and dramatic', means: 'dark, with strong contrast and light in one place, a large gesture' },
+  { id: 'warm', name: 'Warm and friendly', means: 'soft shapes, warm colours, a personal tone' },
+  { id: 'playful', name: 'Bright and playful', means: 'clear strong colours, bold shapes, things that move when you touch them' },
+  { id: 'classic', name: 'Classic, like a magazine', means: 'large letters with serifs, quiet paper colours, columns, fine typography' },
+];
+export const GAME_FEELS: FeelKind[] = [
+  { id: 'cosy', name: 'Cosy and warm', means: 'low golden light, rounded shapes, a place you want to stay' },
+  { id: 'epic', name: 'Large and epic', means: 'a wide world with far views, small people in it, strong light and weather' },
+  { id: 'tense', name: 'Dark and tense', means: 'little light, hard shadows, few colours, things you only half see' },
+  { id: 'bold', name: 'Bright cartoon', means: 'thick simple shapes, clear happy colours, exaggerated characters' },
+  { id: 'real', name: 'Realistic', means: 'real materials and light, as in a photo' },
+  { id: 'pixel', name: 'Pixel art', means: 'made of clear pixels, a small set of colours' },
+];
+export const MOST_KINDS = 2, MOST_WORDS = 600;
+export const feelsFor = (s: Pick<Start, 'words'>) => (isGameIdea(s.words) ? GAME_FEELS : APP_FEELS);
+
+/** Only what can be in it, whoever sends it. */
+export function readFeel(s: Pick<Start, 'words'>, f: Feel): Feel {
+  const known = feelsFor(s), words = String(f.words ?? '').trim().slice(0, MOST_WORDS);
+  return { kinds: known.filter((k) => Array.isArray(f.kinds) && f.kinds.includes(k.id)).slice(0, MOST_KINDS).map((k) => k.id), ...(words ? { words } : {}) };
+}
+/** The same, or why it can't change now. Nothing: it is asked again. */
+export function feelFor(s: Start, f: Feel | null): Feel | undefined {
+  if (s.doing) throw Error('It is still busy. Send this again in a moment.');
+  if (s.taste) throw Error('The look is chosen already. Say in a session what should be different.');
+  if (!f && s.path) throw Error('The looks are drawn from this already.');
+  return f ? readFeel(s, f) : undefined;
+}
+const kindsIn = (f?: Feel) => [...APP_FEELS, ...GAME_FEELS].filter((k) => f?.kinds.includes(k.id));
+/** For the person: what they chose, in one line. */
+export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`].filter(Boolean).join(', ') || 'Surprise me';
+/** For who draws. */
+export const feelMeans = (f?: Feel) => [...kindsIn(f).map((k) => `${k.name}: ${k.means}.`), ...(f?.words ? [f.words] : [])].join('\n');
+
+/** What stands between what the app is and how it should look, so who draws gets them apart. */
+export const LOOK_IS = '\n\nHow I want it to look:\n';
+export const lookApart = (words: string): { app: string; look: string } => { const at = words.indexOf(LOOK_IS); return at < 0 ? { app: words, look: '' } : { app: words.slice(0, at), look: words.slice(at + LOOK_IS.length).trim() }; };

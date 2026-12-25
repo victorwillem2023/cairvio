@@ -133,6 +133,8 @@ import { ways } from '../engine/ways';
 import { besideOf, hasHistory, isCairvio, makeFolder, pageOn, standsStill, stopRuns, wayOf, Workshop } from '../engine/workshop';
 import { teller } from '../engine/story';
 import { repair, unlink } from '../engine/unlink';
+import { apart } from '../engine/apart';
+import { pressed } from './pressed';
 import { CONCEPT, declareDrawings, DRAWING, serveDrawings, SHELF, shotsOf, stillOf, isFilming } from './easel';
 import { handleBoard, ownBoard } from './board';
 import { handleDocs, markOf } from './docs';
@@ -285,11 +287,11 @@ const models = new Models(join(app.getAppPath(), 'models'), join(app.getPath('us
 const kept = new Keep(join(app.getPath('userData'), 'kept'));
 /** What the person likes, over all their projects. */
 const likes = new LikesShelf(join(app.getPath('userData'), 'likes.json'));
-const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : improving(drawer(query, cleanEnv(), models, kept), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
+const studio = new Studio(join(app.getPath('userData'), 'studio'), demo ? practiceDrawer() : improving(apart(drawer(query, cleanEnv(), models, kept)), critic(query, app.getPath('temp'), cleanEnv())), shotsOf, (d) => win?.webContents.send('drawing', d), async (project) => (await lettersOf(project)).families, (d, words) => likes.forWork({ about: likeKind(d.shape), project: d.project, words }), async () => {
   const script = godotScript('play.mjs');
   // without Godot the looks of a game are drawn, like those of any app
   return !demo && await hasGodot(script) ? { make: godotEngine(script, (name, what) => models.placeOf(name, what)), jpeg: (png) => nativeImage.createFromBuffer(png).toJPEG(90) } : null;
-}, undefined, (project) => examples.given(project));
+}, undefined, (project) => examples.given(project), demo ? undefined : pressed);
 const open = new Map<string, Session>();
 
 /** The agent's own program. It comes with the SDK, so the person installs nothing extra, and it shares their sign-in. */

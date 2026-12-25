@@ -48,13 +48,15 @@ const LAYER = (look, unit) => `(() => {
     #words.middle,#words.low{left:calc(var(--u)*64);right:calc(var(--u)*64)} #words.middle{top:calc(var(--u)*400)} #words.low{top:auto;bottom:calc(var(--u)*200)}
     #words span{display:inline-block;padding:calc(var(--u)*12) calc(var(--u)*22) calc(var(--u)*14);border-radius:calc(var(--u)*12);background:${look.paper};color:${look.ink};font-weight:700;font-size:calc(var(--u)*36);line-height:1.15;letter-spacing:-.015em;text-wrap:balance;box-shadow:0 calc(var(--u)*8) calc(var(--u)*26) rgba(0,0,0,.32)}
     #words.accent span{background:${look.accent};color:${look.onAccent}}
+    #dim{position:absolute;inset:0;background:#000;opacity:0}
+    #words.big{left:calc(var(--u)*34);right:calc(var(--u)*34);top:calc(var(--u)*230)} #words.big.top{top:calc(var(--u)*84)} #words.big.low{left:calc(var(--u)*62);right:calc(var(--u)*62);top:auto;bottom:calc(var(--u)*195)} #words.big span{padding:0;background:none;box-shadow:none;color:#fff;font-weight:900;font-size:calc(var(--u)*var(--big,78));line-height:1;letter-spacing:-.03em;text-transform:uppercase;-webkit-text-stroke:calc(var(--u)*12) #000;paint-order:stroke fill;filter:drop-shadow(0 calc(var(--u)*6) calc(var(--u)*10) rgba(0,0,0,.5))} #words.big b{font-weight:inherit;color:${look.accent}}
     #hand{position:absolute;width:calc(var(--u)*46);height:calc(var(--u)*46);margin:calc(var(--u)*-23);border-radius:50%;background:rgba(20,20,20,.3);border:calc(var(--u)*3) solid #fff;box-shadow:0 calc(var(--u)*3) calc(var(--u)*12) rgba(0,0,0,.4);opacity:0}
     #card{position:absolute;inset:0;display:none;text-align:center;color:${look.ink};background:${look.paper}}
     #card div{position:absolute;left:calc(var(--u)*64);right:calc(var(--u)*64);top:calc(var(--u)*300)}
     #card b{display:block;font-size:calc(var(--u)*62);line-height:1.02;letter-spacing:-.035em;font-weight:800;text-wrap:balance} #card i{display:block;font-style:normal;font-weight:600;font-size:calc(var(--u)*27);line-height:1.25;margin-top:calc(var(--u)*20);text-wrap:balance}
     #card u{display:inline-block;text-decoration:none;background:${look.accent};color:${look.onAccent};font-weight:700;font-size:calc(var(--u)*27);line-height:1.2;padding:calc(var(--u)*15) calc(var(--u)*26);border-radius:calc(var(--u)*12);margin-top:calc(var(--u)*54);text-wrap:balance} #card small{display:block;font-size:calc(var(--u)*17);line-height:1.3;opacity:.8;margin-top:calc(var(--u)*54)}\`);
   root.adoptedStyleSheets = [sheet];
-  root.innerHTML = '<img id="still" alt=""><div id="card"><div><b></b><i></i><u></u><small></small></div></div><div id="hand"></div><div id="words"></div>';
+  root.innerHTML = '<img id="still" alt=""><div id="card"><div><b></b><i></i><u></u><small></small></div></div><div id="dim"></div><div id="hand"></div><div id="words"></div>';
   document.documentElement.append(host);
   window.__layer = { at: id => root.getElementById(id), top() { if (host.matches(':popover-open')) host.hidePopover(); host.showPopover(); } };
 })()`;
@@ -85,7 +87,7 @@ export async function stageOf(page, { url, width, fps, look, words = true, keep,
     await page.run(`(() => { ${aimed()}; return 1; })()`);
   };
   const paint = {
-    words: w => `const w = at('words'); w.className = '${w.where}${w.accent ? ' accent' : ''}'; w.style.visibility = '${words ? 'visible' : 'hidden'}'; const e = document.createElement('span'); e.textContent = ${JSON.stringify(w.text)}; w.replaceChildren(e)`,
+    words: w => `const w = at('words'); w.className = '${w.where}${w.accent ? ' accent' : ''}'; w.style.setProperty('--big', ${w.size ?? 78}); w.style.visibility = '${words ? 'visible' : 'hidden'}'; const e = document.createElement('span'); for (const [i, t] of ${JSON.stringify(w.big ? w.text.split('*') : [w.text])}.entries()) { const b = document.createElement(i % 2 ? 'b' : 'i'); b.style.fontStyle = 'normal'; b.textContent = t; e.append(b); } w.replaceChildren(e); at('dim').style.opacity = ${words ? w.dim ?? 0 : 0}`,
     hand: ([x, y, seen, size]) => `at('hand').style.cssText = 'left:${seenAt(x, y)[0]}px;top:${seenAt(x, y)[1]}px;opacity:${seen};scale:${size}'`,
   };
   /** The app loaded another page by itself, after a click on a link: wait for it, and put the words and the hand back. */
@@ -157,7 +159,7 @@ export async function stageOf(page, { url, width, fps, look, words = true, keep,
       for (let i = 0; i < n; i++) {
         await each?.((i + 1) / n, i);
         const since = said.length && said.at(-1).to === null ? now() - said.at(-1).from : 1;
-        if (since < .2) await layer(`const w = at('words').firstChild; if (w) { w.style.scale = ${(.88 + .12 * ease(.5 + since / .3)).toFixed(3)}; w.style.opacity = ${Math.min(1, .4 + since * 5).toFixed(2)}; }`);
+        if (since < .2) await layer(`const w = at('words').firstChild; if (w) { w.style.scale = ${(shown?.big ? 1.25 - .25 * ease(.5 + since / .3) : .88 + .12 * ease(.5 + since / .3)).toFixed(3)}; w.style.opacity = ${shown?.big ? 1 : Math.min(1, .4 + since * 5).toFixed(2)}; }`);
         await layer(`__step(${tick})`);
         let picture = await shot();
         // another page came in while the picture was taken: that one isn't dressed yet
@@ -177,13 +179,33 @@ export async function stageOf(page, { url, width, fps, look, words = true, keep,
       if (wrong) throw Error(`The words "${text}" stand ${wrong}. Say it shorter, or put them somewhere else.`);
       said.push({ text: String(text), from: now(), to: null });
     },
+    /** A few huge words in the middle, for the hook and the turn of an ad. What stands between stars gets the accent colour. `same: true` changes them without a new pop, like a number that counts. `place` keeps them off a face: top, middle or low. */
+    async shout(text, { dim = .35, same = false, place: where = 'middle' } = {}) {
+      if (!['top', 'middle', 'low'].includes(where)) throw Error('Big words stand at the top, in the middle or low.');
+      const plain = String(text).replaceAll('*', '');
+      const counting = same && shown?.big;
+      if (!counting) await s.quiet();
+      const before = { where: `big ${where}`, big: true, dim, size: 84, ...(counting ? shown : {}) }, low = before.where === 'big low';
+      let wrong = 'too big';
+      for (let size = before.size; wrong && size >= 54; size -= 6) { // as big as fits
+        shown = { ...before, text: String(text), size };
+        await layer(paint.words(shown));
+        const box = await page.run("(() => { const e = __layer.at('words').firstChild, r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(), h = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: h.top, bottom: h.bottom }; })()");
+        const [left, top] = seenAt(box.left, box.top), [right, bottom] = seenAt(box.right, box.bottom);
+        wrong = !low && bottom / unit > 620 ? 'too low' : outOf({ left: left / unit, top: top / unit, right: right / unit, bottom: bottom / unit });
+      }
+      if (wrong) { shown = null; throw Error(`"${plain}" is too much to shout. Four short words is a lot.`); }
+      if (counting) { said.at(-1).text = plain; return; }
+      said.push({ text: plain, from: now(), to: null, big: true });
+    },
     async quiet() {
       const last = said.at(-1);
       shown = null;
       if (last?.to === null) {
         last.to = now();
-        if (last.to - last.from < readTime(last.text) - .05) note(`"${last.text}" stands ${(last.to - last.from).toFixed(1)} s, and takes about ${readTime(last.text).toFixed(1)} s to read.`);
-        await layer("at('words').replaceChildren()").catch(() => {});
+        const needs = readTime(last.text) * (last.big ? .75 : 1);
+        if (last.to - last.from < needs - .05) note(`"${last.text}" stands ${(last.to - last.from).toFixed(1)} s, and takes about ${needs.toFixed(1)} s to read.`);
+        await layer("at('words').replaceChildren(); at('dim').style.opacity = 0").catch(() => {});
       }
     },
     /** Moves the hand to a CSS selector or [x, y], as a mouse does. */
@@ -240,9 +262,9 @@ export async function stageOf(page, { url, width, fps, look, words = true, keep,
     hideHand: async () => { hand = null; await drawHand(0, 0, 0); },
     /** Goes softly from what shows now to what shows after `change`, which isn't filmed itself. The page has to stay the same one. */
     async dissolve(change, seconds = .3) {
-      await layer("at('words').style.opacity = 0; at('hand').style.visibility = 'hidden'");
+      await layer("at('words').style.opacity = 0; at('hand').style.visibility = 'hidden'; at('dim').style.visibility = 'hidden'");
       const still = (await shot()).toString('base64');
-      await page.run(`(async () => { const i = __layer.at('still'); i.src = 'data:image/jpeg;base64,${still}'; await i.decode(); i.style.display = 'block'; i.style.opacity = 1; __layer.at('words').style.opacity = ''; __layer.at('hand').style.visibility = ''; return 1; })()`);
+      await page.run(`(async () => { const i = __layer.at('still'); i.src = 'data:image/jpeg;base64,${still}'; await i.decode(); i.style.display = 'block'; i.style.opacity = 1; __layer.at('words').style.opacity = ''; __layer.at('hand').style.visibility = ''; __layer.at('dim').style.visibility = ''; return 1; })()`);
       await change();
       await s.film(seconds, t => layer(`at('still').style.opacity = ${1 - ease(t)}`));
       await layer("at('still').style.display = 'none'");

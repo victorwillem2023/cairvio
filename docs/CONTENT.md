@@ -44,7 +44,7 @@ Choose Post, Story or Banner. Click a part to change its words, colour or size y
 
 ## Film your own app
 
-The free tool **Shorts and ads** films your real web app and makes a tall video of 15 to 30 seconds of it.
+The free tool **Shorts and ads** films your real web app and makes a tall video of 8 to 30 seconds of it: a bold ad for software, a trailer for a game.
 
 1. Add it under Settings, Plugins, and switch it on. It needs Node.js 22, Chrome or Edge, and [FFmpeg](https://ffmpeg.org/download.html).
 2. Say: "Make a short of my app for TikTok."

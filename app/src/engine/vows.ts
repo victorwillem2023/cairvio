@@ -69,6 +69,11 @@ export class Vows extends Part {
     return this.finding;
   }
 
+  /** Changed in the project's own folder, as a small thing often is. There it can't be told apart from other work, so nothing is read back. */
+  private get inPlace() { return !this.t.topics.length && !this.info.changes?.length && this.t.edits > 0; }
+  /** What the person looked at themselves is about this. */
+  private get atKey() { return this.work.changeKey() || (this.inPlace ? `in place ${this.t.edits}` : ''); }
+
   get promised(): PromiseView | null {
     if (this.s.spiking) return null;
     const { intent, changes = [], tries } = this.info;
@@ -77,10 +82,10 @@ export class Vows extends Part {
     const view = withRuns(promised({
       promises: this.promises, reading: this.work.reading !== '', finding: this.derives || (this.adding !== null && this.work.waits), waits: this.work.waits,
       failed: read?.kind === 'intent' && read.state === 'failed',
-      built: changes.length > 0 && !this.work.waits && (this.info.state !== 'working' || intent !== undefined),
+      built: (changes.length > 0 || this.inPlace) && !this.work.waits && (this.info.state !== 'working' || intent !== undefined), inPlace: this.inPlace,
       ...(intent ? { read: { points: [...intent.points, ...(intent.settled ?? [])], current: intent.key === this.work.readKey() } } : {}),
       still: !this.s.finished && !this.t.stages.includes('commit'), passed: this.work.testsPassed, guards: typeof this.work.guarded === 'object' ? this.work.guarded : undefined,
-      tests: tries && tries.key === now ? tries.tests : [], ...(this.info.mine?.key === now ? { mine: this.info.mine.ids } : {}), asking: this.s.question?.kind === 'differs' ? this.s.question.point : undefined,
+      tests: tries && tries.key === now ? tries.tests : [], ...(this.info.mine?.key === this.atKey ? { mine: this.info.mine.ids } : {}), asking: this.s.question?.kind === 'differs' ? this.s.question.point : undefined,
     }), this.info.examples?.key === this.work.replayKey() ? this.info.examples.list : []);
     return this.t.stages.includes('commit') ? whenSaved(view) : view;
   }
@@ -103,7 +108,7 @@ export class Vows extends Part {
 
   /** The person looked at it in the app. It counts for this code only, and pressing again takes it back. */
   looked(id: string) {
-    const key = this.work.changeKey(), was = this.info.mine?.key === key ? this.info.mine.ids : [], row = this.promised?.rows.find((r) => r.id === id);
+    const key = this.atKey, was = this.info.mine?.key === key ? this.info.mine.ids : [], row = this.promised?.rows.find((r) => r.id === id);
     if (!key || this.info.state === 'working' || this.t.stages.includes('commit') || !row || !isPromise(row) || !(row.stage === 'built' || row.mine)) return;
     this.info.mine = { key, ids: was.includes(id) ? was.filter((x) => x !== id) : [...was, id] };
     this.touch();

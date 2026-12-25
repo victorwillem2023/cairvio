@@ -130,6 +130,8 @@ export interface Known {
   failed: boolean;
   /** Work that can be looked at. */
   built: boolean;
+  /** Built in the project's own folder, where nothing is read back. */
+  inPlace?: boolean;
   /** The plan waits for a yes. */
   waits: boolean;
   /** The agent isn't done yet, so what isn't there is no mistake. */
@@ -147,6 +149,7 @@ export interface Known {
 
 const WEAK = 'All tests also pass when this is broken.';
 const READ = 'It stands in the code. Cairvio has no proof yet that it works.';
+const IN_PLACE = 'This small change was made in the project itself, and Cairvio doesn’t read that back. Look at it in your app.';
 const DECIDED = { asked: 'It is being changed', code: 'You said this is fine' } as const;
 
 function rowOf(p: { id: string; say: string; also?: string[] }, k: Known, point: Point | undefined, extra: boolean): PromiseRow {
@@ -172,7 +175,7 @@ function rowOf(p: { id: string; say: string; also?: string[] }, k: Known, point:
   if (k.mine?.includes(p.id)) return { ...row, stage: 'settled', mine: true, proof, says: 'You looked at this yourself.' };
   // a test that passes on broken code shows nothing, and stays there to look at; a place in the code is only where somebody read it
   if (proof.length) return { ...row, stage: 'built', proof, says: weak ? WEAK : stuck ?? READ, ...watch };
-  const says = k.reading ? {} : stuck ? { says: stuck } : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Cairvio hasn’t looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
+  const says = k.reading ? {} : k.inPlace ? { says: IN_PLACE } : stuck ? { says: stuck } : point ? { says: 'It reads as done, but nothing shows where.' } : k.read?.current ? { says: 'Cairvio hasn’t looked at this one yet.' } : k.read ? { says: 'The code changed, so this has to be looked at again.' } : {};
   return { ...row, stage: 'built', proof: [], ...says, ...watch };
 }
 

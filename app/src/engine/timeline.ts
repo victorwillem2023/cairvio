@@ -10,6 +10,7 @@ import { readDrift, readHeed } from './health';
 import { checksOf, showsPart, gatePassed, isRemembered, readReview, UNFINISHED } from './report';
 import { openLine, servedAt } from './live';
 import { isAtBar, isPlanFirst, isPointed, withoutPointed } from './pointed';
+import { notSignedIn } from './signed-out';
 import { isLook, judgedIt, lookedIn } from './seen';
 import { counted, type Fails } from './fails';
 import { doingNow } from './midway';
@@ -392,6 +393,7 @@ function finished(t: Timeline, call: Call, content: unknown, failed: boolean, ru
 }
 
 export function applyLine(t: Timeline, m: Line, running: Running): Timeline {
+  if (notSignedIn(m)) return t;
   const helper = m.parent_tool_use_id, runs = helper && m.type === 'assistant' ? (m.message as { model?: unknown }).model : undefined;
   if (typeof runs === 'string' && !runs.startsWith('<')) t = patch(t, helper!, (s) => (s.model === runs ? s : { ...s, model: runs }));
   for (const b of blocksOf(m.message)) {

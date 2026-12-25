@@ -7,7 +7,8 @@ import { Icon } from './Icon';
 import { Markdown } from './Markdown';
 import { Sides } from './Points';
 import { useUnsent } from './unsent';
-import { SignInButton } from './SignIn';
+import { SignInButton, useAccount } from './SignIn';
+import { HOW_TO_SIGN_IN, needsYou, SIGN_IN } from '../shared/account';
 import { ToolWish } from './ToolAsk';
 import './chatcard.css';
 import './ask.css';
@@ -52,12 +53,14 @@ function Named({ label }: { label: string }) {
 }
 
 function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => void }) {
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]), account = useAccount();
   const many = q.kind === 'pick' && q.many;
   // room for a text under an answer, or for a whole sentence; a few words are a button
   const long = q.choices.some((c) => c.hint || c.label.length > (q.kind === 'pick' ? 24 : 40)), tall = q.kind === 'pick' || (q.kind === 'reply' && long);
   // short names without a word beside them stand next to each other
   const rows = tall && long, [ask, rest] = q.kind === 'pick' ? inTwo(agentSaid(q.title)) : [agentSaid(q.title), ''];
+  // going on would only stop again
+  const signs = q.kind === 'trouble' && Boolean(q.account) && q.choices.some((c) => c.key === 'go-on') && !q.choices.some((c) => c.key === 'sign-in') && needsYou(account);
   const press = (key: string) => {
     if (many) setPicked((p) => (p.includes(key) ? p.filter((k) => k !== key) : [...p, key]));
     else onAnswer([key]);
@@ -75,12 +78,12 @@ function AskOne({ q, onAnswer }: { q: Question; onAnswer: (keys: string[]) => vo
         {q.kind === 'tool' && <ToolWish ask={q.ask} />}
         {q.kind === 'style' && <Swatches values={q.values} />}
         {q.kind === 'allow' && <>{q.why && <span className="soft">Why it asks: {kitSaid(q.why)}</span>}<code>{q.detail}</code></>}
-        {q.kind === 'trouble' && <span className="soft">{q.detail}</span>}
+        {q.kind === 'trouble' && <span className="soft">{signs ? `${SIGN_IN} ${HOW_TO_SIGN_IN} Then you can go on.` : q.detail}</span>}
         {q.kind === 'plan' && <div className="plan"><Markdown text={agentSaid(q.plan)} /></div>}
       </div>
       {q.choices.length > 0 && (
         <div className="choices">
-          {q.choices.map((c) => (c.key === 'sign-in' && q.kind === 'trouble' && q.account ? <SignInButton key={c.key} /> :
+          {q.choices.map((c) => ((c.key === 'sign-in' && q.kind === 'trouble' && q.account) || (signs && c.key === 'go-on') ? <SignInButton key={c.key} /> :
             <button key={c.key} className={`button ${c.main && !tall ? 'main' : ''}`} aria-pressed={many ? picked.includes(c.key) : undefined} onClick={() => press(c.key)}>
               {rows ? <Named label={agentSaid(c.label)} /> : agentSaid(c.label)}{c.hint && <small>{agentSaid(c.hint)}</small>}
             </button>

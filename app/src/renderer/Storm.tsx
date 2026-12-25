@@ -11,6 +11,7 @@ import { TRIED, useTried } from './Spike';
 import { OneConcept } from './OneConcept';
 import { ONWARD, Onward, wordsOf } from './Onward';
 import { bring } from './wall-picture';
+import { inSight } from './in-sight';
 import { WallTop, Zoom } from './WallTop';
 import { said } from './Studio';
 import { Art, ComingCard, HUES, hueOf, Thread, useLive, WallCard, type Went } from './WallCard';
@@ -72,15 +73,15 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     for (const [key, at] of settle([...mine, ...here], board.coming.flatMap((c) => c.spots.map(comingBox)))) void cairvio.storm.move(project.path, key, at);
   }, [board === null, tried === null]);
 
+  /** The person moved or zoomed the board since it last went somewhere by itself. */
+  const moved = useRef(false);
   /** Brings these in sight, never closer than their own size. */
   const show = useCallback((all: Box[], moves = true, least = 0.01) => {
     const el = stage.current;
     if (!el || !all.length) return;
-    const [l, t] = [Math.min(...all.map((b) => b.x)), Math.min(...all.map((b) => b.y))], [r, b] = [Math.max(...all.map((x) => x.x + WIDE)), Math.max(...all.map((x) => x.y + x.tall))];
-    // smaller than somebody can zoom by hand when that is what it takes: "Show all" shows all
-    const k = Math.max(least, Math.min(1, (el.clientWidth - 72) / (r - l), (el.clientHeight - 110) / (b - t)));
     setGlide(moves);
-    setView({ k, x: el.clientWidth / 2 - ((l + r) / 2) * k, y: (el.clientHeight - 30) / 2 - ((t + b) / 2) * k });
+    moved.current = false;
+    setView(inSight(all, el, least));
   }, []);
   const ready = board !== null && tried !== null && loose.every((r, i) => i >= 24 || board.spots[keyOf(r)]);
   const fitted = useRef(false);
@@ -96,14 +97,17 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   useEffect(() => {
     const keys = new Set(coming.map((c) => `${c.key} ${c.spots[0]!.x} ${c.spots[0]!.y}`));
     const fresh = coming.filter((c) => !seen.current.has(`${c.key} ${c.spots[0]!.x} ${c.spots[0]!.y}`));
+    const landed = seen.current.size > 0 && !keys.size;
     seen.current = keys;
+    // all of it is there now, and real cards are taller than the empty places were
+    if (fitted.current && landed && !moved.current) show(boxes, true, 0.5);
     if (fitted.current && fresh.length) show([...fresh.flatMap((c) => [...c.spots.map(comingBox), ...c.from.flatMap((f) => { const t = of.get(f); return t ? [boxOf(t)] : []; })])]);
   }, [board]);
 
   const world = (e: { clientX: number; clientY: number }): Spot => { const r = stage.current!.getBoundingClientRect(); return { x: (e.clientX - r.left - view.x) / view.k, y: (e.clientY - r.top - view.y) / view.k }; };
   const zoom = useCallback((by: number, at?: { clientX: number; clientY: number }, moves = false) => {
     const r = stage.current!.getBoundingClientRect(), px = at ? at.clientX - r.left : r.width / 2, py = at ? at.clientY - r.top : r.height / 2;
-    setGlide(moves);
+    setGlide(moves); moved.current = true;
     setView((v) => { const k = Math.max(Math.min(LEAST, v.k), Math.min(MOST, v.k * by)); return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k }; });
   }, []);
   useEffect(() => {
@@ -112,7 +116,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY / 300), e);
-      else { setGlide(false); setView((v) => ({ ...v, x: v.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) })); }
+      else { setGlide(false); moved.current = true; setView((v) => ({ ...v, x: v.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) })); }
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
@@ -141,6 +145,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     if (!h.moved && Math.hypot(dx, dy) < 5) return;
     h.moved = true;
     setGlide(false);
+    if (!h.id) moved.current = true;
     if (!h.id) return setView((v) => ({ ...v, x: h.was.x + dx, y: h.was.y + dy }));
     const over = of.has(h.id) ? document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest<HTMLElement>('[data-id]')?.dataset.id).find((x) => x && x !== h.id && of.has(x)) ?? null : null;
     setDrag({ id: h.id, at: { x: Math.round(h.was.x + dx / view.k), y: Math.round(h.was.y + dy / view.k) }, over });

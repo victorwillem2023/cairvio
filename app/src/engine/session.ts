@@ -1855,7 +1855,7 @@ export class Session {
         choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };
-      case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [go] };
+      case 'stopped': return { kind: 'trouble', id, ...((this.info.agent ?? 'claude') === 'claude' ? { account: true as const } : {}), title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [go] };
       case 'stuck': return { kind: 'trouble', id, title: 'It keeps hitting the same mistake', detail: `“${t.what}” failed three times in a row, so it stopped. More tries only cost you time.`, choices: [{ key: 'go-on', label: 'Let it try again' }, { key: 'cause', label: 'Find the cause first', main: true }] };
     }
   }

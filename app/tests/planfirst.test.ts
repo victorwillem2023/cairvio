@@ -85,6 +85,35 @@ describe('seeing the plan first', () => {
     expect(go(...asked, me('yes')).wantsPlan).toBe(false);
   });
 
+  it('says what it can’t show when a small change was made in the project itself, and lets the person look', async () => {
+    const plan = 'The title gets blue.\n\n- The title is blue on every page.\n- The rest stays as it is.\n\nNeeded from you: a yes to this plan.';
+    const line = (content: object[]) => ({ type: 'assistant', message: { content }, parent_tool_use_id: null, uuid: Math.random().toString() }), over = { type: 'result', subtype: 'success', is_error: false };
+    const s = new Session({ id: 's', project: practiceProject(join(temp(), 'P')), title: 'Blue', state: 'quiet', stages: [], updated: 0 }, {
+      history: async () => [], signIn: practiceSignIn, changed: () => {}, look: readChanges, notes: join(temp(), 'cairvio-pointed'),
+      promises: { spec: async () => '', read: async () => [{ id: 'p1', say: 'The title is blue' }], also: async () => [] },
+      query: ({ prompt }) => Object.assign((async function* () {
+        let n = 0;
+        for await (const _ of prompt as AsyncIterable<SDKUserMessage>) {
+          if (!n++) yield line([{ type: 'text', text: plan }]); else { yield line([{ type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: 'a.css', old_string: 'a', new_string: 'b' } }]); yield { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'e1', content: 'ok' }] }, parent_tool_use_id: null }; yield line([{ type: 'text', text: 'The title is blue now.' }]); }
+          yield over;
+        }
+      })(), { close() {}, interrupt: async () => {} }) as never,
+    });
+    s.say('Make the title blue', [], false, [], true, true);
+    await vi.waitFor(() => { expect(s.view().promised?.rows).toHaveLength(1); });
+    expect(s.view().promised!.rows[0]!.stage).toBe('planned');
+    s.say('yes', [], false, [], true);
+    await vi.waitFor(() => { expect(s.view().promised!.rows[0]).toMatchObject({ stage: 'built', says: expect.stringMatching(/made in the project itself/) }); });
+    s.looked(s.view().promised!.rows[0]!.id);
+    expect(s.view().promised!.rows[0]).toMatchObject({ stage: 'settled', mine: true });
+    s.close();
+  });
+
+  it('leaves the words of Claude’s own program about signing in out of the talk', () => {
+    const says = (model: string) => applyLine(empty(), { type: 'assistant', message: { model, content: [{ type: 'text', text: 'Not logged in · Please run /login' }] } } as Line, new Map()).items.length;
+    expect([says('<synthetic>'), says('claude-opus-5-6')]).toEqual([0, 1]);
+  });
+
   it('keeps what was said after it, when both went as one message', () => {
     expect(withoutPointed(`${withPlanFirst('Add dark mode')}\n\nAlso make it blue`)).toBe('Add dark mode\n\nAlso make it blue');
   });

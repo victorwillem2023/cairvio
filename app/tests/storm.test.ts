@@ -1,3 +1,4 @@
+import { inSight } from '../src/renderer/in-sight';
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -593,5 +594,16 @@ describe('asking the three', () => {
     const p = drawPrompt({ shape: 'screen', words: 'Bakeries', notes: [], three: false });
     expect(p).toContain('quick sketch');
     expect(p).not.toContain('Then change it');
+  });
+});
+
+describe('where the board stands', () => {
+  it('shows all of it, and begins at the first row when that would be too small', () => {
+    const all = [{ x: -400, y: -300, tall: 300 }, { x: 400, y: 900, tall: 300 }], stage = { clientWidth: 1200, clientHeight: 700 };
+    const top = (v: { k: number; y: number }) => Math.round(v.y - 300 * v.k), end = (v: { k: number; y: number }) => v.y + 1200 * v.k;
+    const whole = inSight(all, stage, 0.01), big = inSight(all, stage, 0.65);
+    expect(top(whole)).toBeGreaterThanOrEqual(40);
+    expect(end(whole)).toBeLessThan(700);
+    expect([big.k, top(big)]).toEqual([0.65, 40]);
   });
 });

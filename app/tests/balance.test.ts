@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { countOf, fitting, gameRounds, jobFor, keepBalance, readBalance, roundFrom, whoFrom } from '../src/engine/balance';
 import { practiceRounds } from '../src/engine/practice-balance';
 import { handleBalance } from '../src/main/balance';
-import { around, busiest, differ, differs, endsIn, room, stands, type Job, type Played, type Round, type RoundNow } from '../src/shared/balance';
+import { around, busiest, differ, differs, endsIn, hadBy, room, stands, type Job, type Played, type Round, type RoundNow } from '../src/shared/balance';
 
 let dir = '';
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'cairvio balance ')); });
@@ -104,6 +104,35 @@ describe('the numbers in the game', () => {
     expect(text('numbers/hard.json')).toBe(BALANCE.replace('75', '60'));
     expect(git('log', '-1', '--format=%s', '--name-only').trim().split('\n').filter(Boolean)).toEqual(['Balance: Storm 60', 'numbers/hard.json']);
     expect(git('status', '--porcelain')).toBe('');
+  });
+  test('a number in a file of the game itself stays there: each enemy a row, and only that number is written', async () => {
+    game();
+    const foes = '{\n  "wolf": { "name": "Grey wolf", "hp": 16, "drops": [{ "item": "hide", "chance": 0.6 }] },\n  "rat": { "hp": 8 }\n}\n', shops = '[{ "id": "inn", "name": "Inn", "stock": [{ "item": "potion", "price": 12 }, { "item": "rope", "price": 4 }] }]\n';
+    put('game/data/foes.json', foes); put('game/data/shops.json', shops);
+    put('game/towers/fort.tres', '[gd_resource type="Resource" format=3]\n\n[sub_resource type="Resource" id="1"]\ndamage = 99\n\n[resource]\nname = "Old fort"\ndamage = 5.0\n'); put('game/towers/keep.tres', '[gd_resource type="Resource" format=3]\n\n[resource]\ndamage = 7\n');
+    put('game/balance.json', JSON.stringify({ hp: { name: 'Health', at: 'data/foes.json *.hp', min: 1, max: 100, step: 1 }, price: { name: 'Price', at: 'data/shops.json *.stock.*.price', min: 1, max: 100, step: 1 }, damage: { name: 'Damage', at: 'towers/*.tres damage', min: 0, max: 50, step: 1 }, lost: { name: 'Speed', at: 'data/foes.json *.speed' } }));
+    git('add', '.'); git('commit', '-qm', 'data');
+    const b = await readBalance(dir);
+    expect(b.nums.filter((n) => n.file === 'balance').map((n) => [n.key, n.row, n.value])).toEqual([['hp.wolf', 'Grey wolf', 16], ['hp.rat', 'Rat', 8], ['price.inn.potion', 'Inn, Potion', 12], ['price.inn.rope', 'Inn, Rope', 4], ['damage.fort', 'Old fort', 5], ['damage.keep', 'Keep', 7]]);
+    expect(b.odd).toEqual([expect.stringContaining('“Speed” is said to stand in data/foes.json *.speed')]);
+    const after = await keepBalance(dir, { 'hp.wolf': 120, 'hp.rat': 9, 'price.inn.rope': 6, 'damage.fort': 8 }, b.mark);
+    expect(text('game/data/foes.json')).toBe(foes.replace('16', '100').replace('"hp": 8', '"hp": 9'));
+    expect(text('game/data/shops.json')).toBe(shops.replace('"price": 4', '"price": 6'));
+    expect(text('game/towers/fort.tres')).toContain('damage = 99\n\n[resource]\nname = "Old fort"\ndamage = 8.0\n');
+    expect(after.nums.find((n) => n.key === 'hp.rat')!.value).toBe(9);
+    expect(git('status', '--porcelain')).toBe('');
+    // somebody changes that file: what the person saw is no longer so
+    put('game/data/foes.json', foes);
+    await expect(keepBalance(dir, { 'hp.rat': 3 }, after.mark)).rejects.toThrow('changed in your game');
+  });
+  test.skipIf(process.platform === 'win32')('a number is never read from a file outside the project', async () => {
+    game();
+    const away = mkdtempSync(join(tmpdir(), 'away '));
+    writeFileSync(join(away, 'x.json'), '{ "a": { "hp": 1 } }');
+    symlinkSync(join(away, 'x.json'), at('game/x.json'));
+    put('game/balance.json', '{ "hp": { "at": "x.json *.hp" } }');
+    expect((await readBalance(dir)).odd![0]).toContain('outside this project');
+    rmSync(away, { recursive: true });
   });
   test('a big game shows every number, and names what can’t be shown', async () => {
     game();
@@ -290,4 +319,13 @@ test.skipIf(process.platform === 'win32')('two that play one game at the same mo
 test.skipIf(process.platform === 'win32')('without Godot it says where to get it', async () => {
   game();
   await expect(gameRounds(SCRIPT, () => ({ PATH: join(process.execPath, '..') })).who(at('game'), new AbortController().signal)).rejects.toThrow('Settings, Plugins');
+});
+
+describe('what somebody had at the end', () => {
+  test('comes from the state of the game, as the middle for each player', () => {
+    const r = roundFrom(JSON.stringify({ by: 'new', end: 'won', seconds: 3, state: { end: 'won', at: [1, 2], gold: 40, level_up: 2, name: 'x' } }))!;
+    expect(r).toMatchObject({ at: [1, 2], had: { gold: 40, 'level up': 2 } });
+    const rounds = [r, round('new', 'won', { had: { gold: 10 } }), round('new', 'lost', { had: { gold: 12 } }), round('bold', 'won')];
+    expect(hadBy({ players: [{ key: 'new', name: 'New' }, { key: 'bold', name: 'Bold' }], rounds })).toEqual([{ name: 'gold', each: [12, null] }, { name: 'level up', each: [2, null] }]);
+  });
 });

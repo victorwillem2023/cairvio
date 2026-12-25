@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clashing } from '../src/engine/beside';
 import { readChanges } from '../src/engine/changes';
+import { writtenSince } from '../src/engine/since';
 import { practice, practiceSignIn } from '../src/engine/practice';
 import { Session } from '../src/engine/session';
 import { empty } from '../src/engine/timeline';
@@ -84,4 +85,21 @@ it('tells new, changed and gone files apart, with their lines and odd names', as
   write(folder, { 'src/stays.ts': 'a\nc\nd\n', 'src/né w.ts': 'x\n' });
   const files = (await readChanges(root, 'work', []))!.areas.flatMap((a) => a.files).map(({ path, kind, added, removed }) => [path, kind, added, removed]);
   expect(files.sort()).toEqual([['src/gone.ts', 'gone', 0, 1], ['src/né w.ts', 'new', 1, 0], ['src/stays.ts', 'changed', 2, 1]]);
+});
+
+it('tells which files of a change were written after a moment', async () => {
+  const { root, folder } = project();
+  write(folder, { 'src/a.ts': 'export const a = 2;\n', 'docs/a.md': 'a' });
+  const list = (await readChanges(root, 'work', []))!, since = (at: number) => writtenSince(root, list, at);
+  const now = () => new Promise<number>((r) => setTimeout(() => { const at = Date.now(); setTimeout(() => r(at), 50); }, 50));
+  let at = await now();
+  expect(await since(at)).toEqual({ code: false, any: false });
+  write(folder, { 'docs/a.md': 'b' });
+  expect(await since(at)).toEqual({ code: false, any: true });
+  // put in place with its old time
+  write(root, { 'other.ts': 'export const a = 3;\n' });
+  utimesSync(join(root, 'other.ts'), new Date(1e12), new Date(1e12));
+  at = await now();
+  renameSync(join(root, 'other.ts'), join(folder, 'src/a.ts'));
+  expect(await since(at)).toEqual({ code: true, any: true });
 });

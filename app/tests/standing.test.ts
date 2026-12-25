@@ -43,6 +43,25 @@ it('still has that button after the program was closed', async () => {
   again.close();
 });
 
+it('still knows after the program was closed which of its questions got no answer', async () => {
+  const ASKS = 'It is built.\n\nNeeded from you:\n1. Which colour do you want for the roof?\n2. What do you call the second map?\n3. Say "done" and I commit it.';
+  const { s, say } = talk([ASKS, 'Blue it is.']);
+  const open = (x: Session) => (x as unknown as { asksOwn: boolean }).asksOwn;
+  await say('Make it darker');
+  const q = s.view().question!;
+  expect([q.kind === 'reply' && q.each?.length, open(s)]).toEqual([3, true]);
+  await s.answer(q.id, ['0=Blue']);
+  await expect.poll(() => s.info.state).not.toBe('working');
+  const text = s.view().items.findLast((it) => it.kind === 'you');
+  expect(open(s)).toBe(true);
+  s.close();
+  const line = (type: string, words: string) => ({ type, uuid: words, parent_tool_use_id: null, message: { content: [{ type: 'text', text: words }] } });
+  const again = new Session(structuredClone(s.info), { query: () => { throw Error('no'); }, history: async () => [line('user', 'Make it darker'), line('assistant', ASKS), line('user', text?.kind === 'you' ? text.text : ''), line('assistant', 'Blue it is.')], signIn: async () => true, changed: () => {} } as unknown as Tools);
+  await again.load();
+  expect(open(again)).toBe(true);
+  again.close();
+});
+
 it('lets the hand-over go when the code changed, or after the yes', async () => {
   const one = talk([DONE, 'Done differently now.']);
   await one.say('Make it darker');

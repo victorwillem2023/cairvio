@@ -11,7 +11,8 @@ import { Agreed, alarmsIn, serves } from './rest';
 import { buttonSaid } from '../shared/plain';
 import { NO_OTHERS } from '../shared/starting';
 import { asksPlan, answersTo, askFrom, asksMore, agreed, plainYes } from './ask';
-import { confirming, isAsking } from './confirming';
+import { confirming } from './confirming';
+import { goesAlong } from './along';
 import { heldBy, keepPart, keptPart, tooFull, writeNotes } from './onward';
 import { TAKEN_BACK, fromBarText, withDuring, withStopped, withBeside, withoutPointed, withHanded, withOnward, withDrawing, withMusts, withPointed, isPointed } from './pointed';
 import { cameIn } from './legs';
@@ -465,7 +466,7 @@ export class Session {
     if (this.info.intent) this.t = withIntent(this.t, 'read', this.info.intent.points);
     // "nothing wrong" was about the code as it was then
     if (this.info.second && (this.info.second.remarks.length || this.info.second.key === this.work.lookedKey())) this.t = withSecond(this.t, 'read', this.info.second);
-    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.work.changeKey()) this.lastSaid = this.info.stands.said; this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.closing.id === this.added && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.heeds.placed(); void this.vows.promise(); }
+    if (last?.kind === 'say' || last?.kind === 'plan') { this.lastSaid = lastWords(lines); if (this.info.stands && !askFrom(this.lastSaid, '') && this.info.stands.key === this.work.changeKey()) { this.lastSaid = this.info.stands.said; this.answered = this.info.stands.answered ?? []; } this.closing = this.withCommit(askFrom(this.lastSaid, this.nextId())); if (this.closing && this.closing.id === this.added && this.info.state === 'quiet') this.info.state = 'needs-you'; void this.heeds.placed(); void this.vows.promise(); }
     // Closed while a question was open inside a turn: that turn never finished.
     else if (last && this.info.state === 'needs-you') this.trouble ??= { kind: 'stopped' };
     this.offers.counted = this.work.ran.length;
@@ -1417,7 +1418,7 @@ export class Session {
     // without a folder of its own nobody can tell what a command did
     const back = standing && !askFrom(this.lastSaid, '') && standing.edits === this.t.edits && standing.key === this.work.changeKey() && (standing.key || !this.ranSince) && standing.stages === this.t.stages.length;
     if (back) this.lastSaid = standing.said;
-    if (back) this.info.stands = { said: standing.said, key: standing.key }; else delete this.info.stands;
+    if (back) this.info.stands = { said: standing.said, key: standing.key, ...(this.answered.length ? { answered: this.answered } : {}) }; else delete this.info.stands;
     if (!back) this.answered = [];
     this.standing = null;
     this.more = false;
@@ -1731,7 +1732,7 @@ export class Session {
     const choices: Choice[] = [{ key: 'no', label: 'No' }];
     if (canAlways) choices.push({ key: 'always', label: 'Yes, and don’t ask again' });
     choices.push({ key: 'yes', label: 'Yes', main: true });
-    return { kind: 'allow', id, title, detail: s.detail ?? (typeof input.asks === 'string' && isAsking(tool) ? input.asks.slice(0, 600) : typeof input.file_path === 'string' ? input.file_path : tool === 'Skill' ? [input.skill, input.args].filter((x) => typeof x === 'string' && x).join(' ').slice(0, 400) : s.kind === 'other' ? JSON.stringify(input).slice(0, 400) : s.label), ...(why ? { why: why.slice(0, 300) } : {}), choices };
+    return { kind: 'allow', id, title, detail: goesAlong(tool, input, s), ...(why ? { why: why.slice(0, 300) } : {}), choices };
   }
 
   private settle(p: Pending, keys: string[]) {

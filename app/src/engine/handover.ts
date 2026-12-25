@@ -7,6 +7,7 @@ import { withRan } from './behave';
 import { withEffect, withIntent, withoutReading, sentBack, type Timeline } from './timeline';
 import { reachLine } from './reach';
 import { intentOf, tidyFirst, verdict, worseIn } from './verdict';
+import { WENT_ON } from './since';
 import { Part, type Desk } from './desk';
 import type { Heeds } from './heeds';
 import type { Looks } from './looks';
@@ -146,16 +147,19 @@ export class Handover extends Part {
   async prove(before: Timeline) {
     const last = (t: Timeline, kind: 'checks' | 'review') => t.items.findLast((it) => it.kind === kind);
     const ended = (['checks', 'review'] as const).flatMap((kind) => { const card = last(this.t, kind); return card && card !== last(before, kind) ? [{ kind, card }] : []; });
-    const { look } = this.tools;
+    const { look, since } = this.tools;
     if (!ended.length || !look) return;
-    const { edits } = this.t;
+    const { edits } = this.t, at = Date.now();
     this.info.proven = Object.fromEntries(Object.entries(this.info.proven ?? {}).filter(([k]) => !ended.some((e) => e.kind === k)));
     const seen = await Promise.all(this.t.topics.map((topic) => look(this.info.project, topic, this.t.touches))).catch(() => []);
     if (!seen.length || seen.some((c) => !c)) return;
     const now = seen.filter((c) => c !== null && c.areas.length > 0) as Changes[];
+    // the timeline sees no edit from outside, such as in the person's own editor
+    const late = since ? await Promise.all(now.map((c) => since(this.info.project, c, at).catch(() => ({ code: true, any: true })))) : [];
     // an edit that came in while the folder was looked at isn't what they were about
     if (this.t.edits !== edits) return;
-    for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: kind === 'checks' ? this.work.lookedKey(now) : this.work.changeKey(now) };
+    const about = { checks: late.some((l) => l.any) ? WENT_ON : this.work.lookedKey(now), review: late.some((l) => l.code) ? WENT_ON : this.work.changeKey(now) };
+    for (const { kind, card } of ended) if (last(this.t, kind) === card) this.info.proven = { ...this.info.proven, [kind]: about[kind] };
     this.touch();
     void this.runs.guard();
   }

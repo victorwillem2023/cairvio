@@ -29,6 +29,7 @@ import { addCard, boardRepo, cardsHere, dropCard, listCards, offerCard } from '.
 import { drawer, sizesOf } from '../engine/draw';
 import { Films } from '../engine/film';
 import { fontFile, fontsOf, type Fonts } from '../engine/fonts';
+import { writtenSince } from '../engine/since';
 import { folderOf, git, mainOf, nameOf, namesIn, readChanges, readPatch, readWhole, topicAt, workFolders, readSince } from '../engine/changes';
 import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
@@ -351,7 +352,7 @@ const tools: Tools = {
   historyOf: (agent) => toolsFor(agent).history,
   models: { list: () => store.models('claude'), keep: (all) => store.keepModels('claude', all) },
   notes, talks: join(app.getPath('userData'), 'talks'),
-  look: readChanges,
+  look: readChanges, since: writtenSince,
   spike: lookAtSpike,
   facts: async (project, c) => eyes.facts(await workOf(project, c, '')),
   compare,

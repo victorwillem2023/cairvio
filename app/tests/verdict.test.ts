@@ -117,10 +117,11 @@ describe('a change that makes the code worse', () => {
 describe('proof belongs to the code it was about', () => {
   /** A session with one approved plan, whose folder holds the code in `tree`. */
   function working() {
-    const now = { tree: 'one' };
+    const now = { tree: 'one', late: '' as '' | 'code' | 'docs' };
     let looking = () => {};
     const tools: Tools = {
       history: async () => [], signIn: practiceSignIn, changed: () => {}, query: practice(0),
+      since: async () => ({ code: now.late === 'code', any: now.late !== '' }),
       look: async (_p, topic) => { looking(); return { topic, base: 'b', tree: now.tree, code: now.tree, areas: [{ name: 'a', files: [] }] } as unknown as Changes; },
     };
     const s = new Session({ id: 's', project: '/nowhere', title: 'T', state: 'quiet', stages: ['plan'], updated: 0 }, tools);
@@ -172,6 +173,21 @@ describe('proof belongs to the code it was about', () => {
     await ran('npm run gate', 'ok   layers (0.2s)\nok   tests (3.1s)\n\ngate passed');
     looked();
     expect(s.info.proven?.checks).toBeUndefined();
+    expect(light()?.say).toBe('It changed after the last check');
+    s.close();
+  });
+
+  it('counts checks and a review for no code when someone else wrote a file while it looked', async () => {
+    const { s, now, ran, looked, light } = working();
+    const review = async () => { await ran('node workflow/tools/review.mjs --run', `Review ready. Repairs used: 0/2.\n${JSON.stringify({ findings: [] })}`); looked(); return s.info.proven?.review; };
+    expect(await review()).toBe('one');
+    now.late = 'docs';
+    expect(await review()).toBe('one');
+    now.late = 'code';
+    expect(await review()).toBe('went on');
+    expect((s as unknown as { work: { outdated: boolean } }).work.outdated).toBe(true);
+    await ran('npm run gate', 'ok   layers (0.2s)\nok   tests (3.1s)\n\ngate passed');
+    looked();
     expect(light()?.say).toBe('It changed after the last check');
     s.close();
   });

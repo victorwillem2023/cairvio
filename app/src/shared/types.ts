@@ -829,8 +829,8 @@ export interface SessionInfo {
   reading?: true;
   /** Said, and never heard by the agent, with why: it couldn't start yet. Kept because the agent saves only what it heard. */
   unheard?: { text: string; why: Trouble };
-  /** A hand-over that still stands though the talk went on, and the code it was about. */
-  stands?: { said: string; key: string };
+  /** A hand-over that still stands though the talk went on, and the code it was about. `answered`: its questions that got an answer from a button; without it, words answered them all. */
+  stands?: { said: string; key: string; answered?: string[] };
   /** What the agent offered to do with the finished work. It stays on offer until that is done. */
   due?: 'commit' | 'push';
   /** It broke off halfway and still stands like that. */

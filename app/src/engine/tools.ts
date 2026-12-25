@@ -1,3 +1,4 @@
+import type { Since } from './since';
 import type { Options, Query, SDKMessage, SDKRateLimitInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, Around, Changes, Effect, Example, LooseRule, Model, Pace, Point, Promised, Proof, Reach, Remark, Reuse, Reviewer, SessionInfo, SpikeNote, SpikePlace, Spot, TryTest, Wanted, Guarded, Who } from '../shared/types';
 import type { Fact } from './reader';
@@ -38,6 +39,8 @@ export interface Tools<S> {
   shelve?: (session: string, id: string, src: string) => void;
   /** What a session's folder changed since it left main; null when there is nothing to see. */
   look?: (project: string, topic: string, touches: string[]) => Promise<Changes | null>;
+  /** Which files of a change were written after this moment, by whoever it was. */
+  since?: (project: string, c: Changes, at: number) => Promise<Since>;
   /** The note of a spike, and whether its try-out code is still there. */
   spike?: (project: string, topic: string, was?: SpikePlace) => Promise<{ note?: SpikeNote; folder: boolean; place?: SpikePlace }>;
   /** Reads the change back and lays it beside what was asked. */

@@ -1594,14 +1594,17 @@ export class Session {
       this.later(resetsAt);
       this.touch();
     }
-    if (key === 'sign-in' && await this.tools.signIn()) {
-      // The old process still holds the old sign-in.
-      const run = this.run;
-      this.run = null;
-      run?.inbox.close();
-      run?.abort.abort();
-      this.again();
-    }
+    if (key === 'sign-in' && await this.tools.signIn()) this.signedIn();
+  }
+  /** They signed in, here or anywhere else in the window: what waited for that goes on. */
+  signedIn() {
+    if (this.trouble?.kind !== 'signin') return;
+    // The old process still holds the old sign-in.
+    const { run } = this;
+    this.run = null;
+    run?.inbox.close();
+    run?.abort.abort();
+    this.again();
   }
 
   /** It goes on by itself then. Only the person ends that: with a message, or with Stop. */

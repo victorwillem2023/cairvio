@@ -99,6 +99,10 @@ sidebar and stay still while you scroll. `build/icon.ico` is the same logo, with
 - **Pointing sends files, not words.** What you click in your app reaches the agent as a picture and a small file it reads. A page
   could hold the word "done", and only your own words may count as yours.
 - **An app can hand something over.** An app that is open here finds `window.cairvioBeside.tell({ text, picture, where, state })`, for a menu of its own. It becomes a draft in your message box. Only you send it.
+- **Whether Claude knows you is one thing for the whole window** (`src/engine/account.ts`). The agent's own program says it, also for a key or
+  another cloud. A new project says it before the first question. Every question to Claude outside a session goes through `account.watch`, so a
+  refusal always ends with the words of `SIGN_IN`. Show an error with `Trouble` (`src/renderer/SignIn.tsx`): it puts the button there, and
+  `onAgain` goes on after signing in. A page without that gets one line over it. `CAIRVIO_SIGNED_OUT=1` starts practice as on a new computer.
 - **Cairvio can be looked at as a page, for who builds it.** `node beside/run.mjs` serves the window with Vite and runs the program behind it out of sight, always in practice. Its door (`src/main/door.ts`) is a line to
   the program that started it, not a port, and the exe has no such door.
 - **Feel it in three ways.** In the menu beside the box: one idea becomes three small versions on a card (`src/engine/three-ways.ts`), and the one you take gets built. A game made in an engine gets sketches of the feeling, not three versions of the real game.

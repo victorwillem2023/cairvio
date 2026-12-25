@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CodePlace as Where, Drawing, Goal, Project, Start as Started, Taste, Version } from '../shared/types';
+import { HOW_TO_SIGN_IN, needsYou } from '../shared/account';
 import { chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said as saidTo, UNSURE, type Place } from '../shared/starting';
 import { isWeighing, nextBig } from '../shared/choices';
 import { answersChanged, briefChanged, storyOf, wordsOf } from '../shared/story';
@@ -18,6 +19,7 @@ import { toChoose } from '../shared/again';
 import { Sketching } from './Sketching';
 import { Others } from './Others';
 import { ShowLikes } from './ShowLikes';
+import { SignInButton, SignInFirst, Trouble, useAccount } from './SignIn';
 import { Easel, said, Sheet } from './Studio';
 
 const { cairvio } = window;
@@ -65,6 +67,11 @@ function Moment({ icon, title, side, children }: { icon: IconName; title: string
 
 /** Something the person did, in one quiet line. */
 const Quiet = ({ text, onOpen }: { text: string; onOpen?: (() => void) | undefined }) => <li className="quietly">{onOpen ? <button onClick={onOpen}>{text}</button> : <span>{text}</span>}</li>;
+/** A question, and what came back on it. */
+function Answered({ b, waits, below }: { b: { text: string; answer?: string }; waits: boolean; /** The button to sign in stands under the page already. */ below: boolean }) {
+  const signs = needsYou(useAccount()) && b.answer === HOW_TO_SIGN_IN && !below;
+  return <li className="asked-for"><div className="you"><p>{b.text}</p></div>{b.answer ? <><p className="answered">{b.answer}</p>{signs && <SignInButton />}</> : !waits && <span className="soft thinking"><span className="spin" />Looking for an answer</span>}</li>;
+}
 const Changed = ({ list }: { list: { id: string; text: string }[] }) => (list.length ? <ul className="was">{list.map((x) => <li key={x.id}>{x.text}</li>)}</ul> : null);
 
 /** A new project, from its first sentence to its first card, on one line. */
@@ -103,6 +110,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
   const looks = d?.rounds.filter((r) => r.three && !r.from) ?? [], round = looks.at(-1);
   const drawing = d?.state === 'drawing';
   const story = storyOf(s, d);
+  const trouble = why || s.why || (d?.state === 'stopped' && !s.taste && d.why && (look ? `${d.why} Your pick is still there.` : d.why));
   // what is new comes into view by itself; back from a look up close without news, the page is where it was
   const end = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), left = useRef<{ at: string; top: number } | null>(null);
   const at = [Object.keys(s.answers).length, weighing, big?.id, s.again?.found.length, s.again?.settled, s.path, round?.id, round?.versions.length, drawing, story.length, look?.id, !!s.taste, s.why].join();
@@ -151,6 +159,7 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
           {s.weighed && !weighing && !asked && <Moment icon="fork" title="Big choices" side={s.path ? 'Kept in your docs' : 'Only what is hard to undo later'}><BigGiven s={s} onChange={(c) => run(cairvio.starting.choose(s.id, c, null))} /></Moment>}
           {s.path && story.map((b) => {
             if (b.kind === 'said') return <li key={b.id} className="asked-for"><div className="you"><p>{b.text}</p></div>{b.lost && <span className="soft">{b.lost}</span>}</li>;
+            if (b.kind === 'question') return <Answered key={b.id} b={b} waits={!!s.why} below={!!trouble} />;
             if (b.kind === 'did') return <Quiet key={b.id} text={b.text} onOpen={b.open && !s.taste ? () => open(b.open!) : undefined} />;
             const now = drawing && b.round === d?.rounds.at(-1);
             if (b.kind === 'looks') return (
@@ -188,7 +197,8 @@ export function Start({ s, project, onSession, onGone, onAgents, onBoard }: { /*
         <div ref={end} />
       </div></div>
       <footer className="dock"><div className="column">
-        {(why || s.why || (d?.state === 'stopped' && !s.taste && d.why)) && <p className="notice" role="status">{why || s.why || (look ? `${d!.why} Your pick is still there.` : d!.why)}</p>}
+        {!s.path && <SignInFirst />}
+        {trouble && <Trouble role="status" why={trouble} onAgain={s.path ? () => void run(cairvio.starting.redo(s.id)) : undefined} />}
         {scouted > saw && !s.scout?.busy && !s.done && <p className="notice" role="status">The look at what exists already is ready. <button className="link" onClick={weigh}>See it</button></p>}
         {!s.done && !s.doing && !s.taste && !drawing && !asked && !builds && !weighing && !(big && !s.path) && <ShowLikes start={s.id} drawn={!!round} />}
         {s.done ? null : s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>

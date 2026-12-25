@@ -36,13 +36,16 @@ export function piecesOf(s: Start): Piece[] {
   const first = firstOf(s);
   const wish = s.wishes?.find((w) => w.label === first);
   const alone = who === 'me';
+  // a game keeps its own things on each device, but what somebody writes down on one is wanted on the other
+  const onDevice = alone && (where !== 'both' || isGameIdea(s.words));
   const all: (Piece | false | undefined | '')[] = [
     where && { id: 'screens', name: { phone: 'Phone screens', computer: 'Computer screens', both: 'Phone and computer' }[where]!, does: 'what you see', uses: ['rules', 'copy'] },
     first && { id: 'rules', name: wish?.part ?? 'The rules', does: wish?.does ?? 'what the app decides', uses: ['data'] },
-    who && { id: 'data', name: alone ? 'On your device' : 'Shared storage', does: alone ? 'nothing leaves it' : 'the same for everyone', uses: [] },
+    // whether something also comes from or goes to another program isn't known here, so it isn't promised either
+    who && { id: 'data', name: !alone ? 'Shared storage' : onDevice ? 'On your device' : 'Your own storage', does: !alone ? 'the same for everyone' : onDevice ? 'keeps what you put in' : 'the same on both', uses: [] },
     who && !alone && { id: 'people', name: who === 'anyone' ? 'Accounts' : 'House code', does: 'who is who', uses: ['data'] },
     // what is kept on the device already works without internet
-    answerOf(s, 'offline') === 'yes' && !alone && { id: 'copy', name: 'Offline copy', does: 'catches up later', uses: ['data'] },
+    answerOf(s, 'offline') === 'yes' && !onDevice && { id: 'copy', name: 'Offline copy', does: 'catches up later', uses: ['data'] },
   ];
   const here = all.filter((p): p is Piece => !!p);
   return here.map((p) => ({ ...p, uses: p.uses.filter((u) => here.some((x) => x.id === u)) }));

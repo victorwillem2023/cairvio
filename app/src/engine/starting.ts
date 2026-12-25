@@ -12,6 +12,7 @@ import { boardFiles, boardPart } from './given';
 import type { Learner } from './lessons';
 import { ended, PlayersAsked } from './starting-players';
 import { Plain, scoutPart, type Scout } from './scout';
+import { redo, reply, type Answerer, type Asks } from './starting-ask';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
@@ -287,7 +288,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
 }
 
 interface Tools {
-  think: Thinker;
+  think: Thinker; answer?: Answerer;
   maker: Maker;
   draw: { make(project: string, words: string): string; others(id: string, words: string): void; change(id: string, version: string, words: string): Promise<void>; /** Stops what is being drawn. */ halt(id: string): Promise<void>; /** Takes a look further, and says which round that is. `rest` waits until nothing is being drawn, and says whether it came to its own end. */ better?(id: string, version: string, words: string): Promise<string | null>; rest?(id: string): Promise<boolean>; get(id: string): Drawing; html(id: string, version: string): Promise<string>; /** A picture that stands beside a drawing, and the scene of the game engine it was made of. */ beside(id: string, name: string): Promise<{ bytes: Buffer; scene: string | null }> };
   /** What the person's other projects already have for this idea. */
@@ -759,7 +760,11 @@ export class Starts {
   }
   private readonly saying = new Map<string, Promise<void>>();
   /** Words along the way. Before it is made they belong to the idea; after that they are about the look that was picked, or about all three. */
-  say(id: string, text: string): Promise<void> {
+  say(id: string, text: string): Promise<void> { return reply(this.asks(id), String(text).trim()) ?? this.wants(id, text); }
+  /** Goes on with what stopped because nobody was signed in. */
+  redo(id: string) { return redo(this.asks(id), this.get(id).drawing ? this.tools.draw.get(this.get(id).drawing!) : undefined); }
+  private asks = (id: string): Asks => ({ get: () => this.all.find((x) => x.id === id), set: (more) => this.set(id, more), did: (text) => this.did(id, { kind: 'question', text }), answer: (q) => this.tools.answer?.(productPage(this.get(id)), q), wants: (text) => this.wants(id, text), say: (text) => this.say(id, text), looks: () => this.looks(id), pick: (v) => this.pick(id, v) });
+  private wants(id: string, text: string): Promise<void> {
     // one after the other, so the second hears what became of the first
     // it stands on the page the moment it is sent, also behind another one that is still being heard
     const s = this.all.find((x) => x.id === id), more = String(text).trim();

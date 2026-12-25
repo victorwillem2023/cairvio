@@ -108,7 +108,7 @@ describe('the drawing agent', () => {
 
   it('says why when it could not draw', async () => {
     const draw = drawer(async function* () { yield { type: 'assistant', error: 'authentication_failed', message: { content: [] } } as never; yield { type: 'result', subtype: 'success', is_error: true } as never; });
-    await expect(draw({ folder: '/p', shape: 'screen', words: 'x', notes: [], three: true, stop: new AbortController(), show: async () => [], doing: () => {} })).rejects.toThrow(/Sign in/);
+    await expect(draw({ folder: '/p', shape: 'screen', words: 'x', notes: [], three: true, stop: new AbortController(), show: async () => [], doing: () => {} })).rejects.toThrow(/sign in/);
   });
 });
 

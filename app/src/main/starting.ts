@@ -64,6 +64,7 @@ function registerStartingFlow(handle: Handle, n: Needs, newIn: () => string): vo
   });
   handle('starting-answer', (id: string, q: About, answer: string | null) => starts().answer(id, q, answer));
   handle('starting-say', (id: string, text: string) => starts().say(id, text));
+  handle('starting-redo', (id: string) => starts().redo(id));
   handle('starting-looks', (id: string, why?: string) => starts().looks(id, String(why ?? '')));
   handle('starting-brief', (id: string, brief: unknown) => starts().brief(id, brief));
   handle('starting-pick', (id: string, version: string) => starts().pick(id, version));

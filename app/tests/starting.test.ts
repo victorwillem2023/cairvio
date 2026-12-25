@@ -41,6 +41,10 @@ test('the picture grows with the answers, and only draws lines between parts tha
   expect(piecesOf(about(ALL)).map((p) => p.id)).toEqual(['screens', 'rules', 'data', 'people', 'copy']);
   // alone, everything is on the device already
   expect(piecesOf(about({ ...ALL, who: 'me' })).map((p) => p.name)).toEqual(['Phone screens', 'Week planner', 'On your device']);
+  // what is used on two devices isn't on one of them, and nothing says that nothing leaves it: an overview of other programs reads from those
+  const both = piecesOf(about({ ...ALL, who: 'me', where: 'both' })).map((p) => [p.name, p.does]);
+  expect(both.slice(2)).toEqual([['Your own storage', 'the same on both'], ['Offline copy', 'catches up later']]);
+  expect(piecesOf({ ...about({ who: 'me', where: 'both' }), words: 'make a small platformer' }).at(-1)!.name).toBe('On your device');
   const few = piecesOf(about({ where: 'both', offline: 'yes' }));
   expect(few.map((p) => [p.id, p.uses])).toEqual([['screens', ['copy']], ['copy', []]]);
   expect(piecesOf(about({ who: 'unsure', where: 'unsure', offline: 'unsure', first: 'unsure' })).map((p) => p.name)).toEqual(['Phone and computer', 'Week planner', 'Shared storage', 'House code']);
@@ -338,7 +342,7 @@ test('a new request comes under what was there, with its looks under it, and not
   const d = () => studio.get(all.get(id).drawing!), ready = () => vi.waitFor(() => expect(d().state).toBe('ready'));
   await ready();
   const first = d().rounds[0]!;
-  const beats = () => storyOf(all.get(id), d()).map((b) => (b.kind === 'said' || b.kind === 'did' ? `${b.kind}: ${b.text}${b.kind === 'said' && b.lost ? ` (${b.lost})` : ''}` : `${b.kind} ${d().rounds.indexOf(b.round)}`));
+  const beats = () => storyOf(all.get(id), d()).map((b) => (b.kind === 'said' || b.kind === 'did' ? `${b.kind}: ${b.text}${b.kind === 'said' && b.lost ? ` (${b.lost})` : ''}` : `${b.kind} ${'round' in b ? d().rounds.indexOf(b.round) : b.text}`));
   const asked = all.say(id, 'with the sockets on it');
   // it stands there the moment it is sent
   expect(beats()).toEqual(['looks 0', 'said: with the sockets on it']);
@@ -369,7 +373,7 @@ test('a new request comes under what was there, with its looks under it, and not
 test('a start from before the history shows what was said, and a request without a drawing says so', () => {
   const v = (id: string) => ({ id, letter: 'A', name: id, idea: '', stamp: 1 });
   const d = { id: 'd', project: '/p', name: '', shape: 'screen' as const, at: 0, state: 'ready' as const, notes: [], rounds: [{ id: '1', asked: 'Three looks', three: true, versions: [v('a')] }, { id: '2', asked: 'lava', three: false, from: 'a', versions: [{ ...v('b'), hand: { at: 50, times: 2 } }] }, { id: '3', asked: 'Three other looks', three: true, versions: [v('c')] }] };
-  const says = (s: Start) => storyOf(s, d).map((b) => (b.kind === 'said' || b.kind === 'did' ? b.text + (b.kind === 'said' && b.lost ? ` / ${b.lost}` : '') : `${b.kind} ${b.round.id}`));
+  const says = (s: Start) => storyOf(s, d).map((b) => (b.kind === 'said' || b.kind === 'did' ? b.text + (b.kind === 'said' && b.lost ? ` / ${b.lost}` : '') : `${b.kind} ${'round' in b ? b.round.id : ''}`));
   expect(says(about(ALL, { look: 'my sockets' }))).toEqual(['looks 1', 'lava', 'change 2', 'my sockets', 'looks 3', 'You changed b, with “lava” by hand, 2 times']);
   const past = [{ id: 'x', at: 60, kind: 'asked' as const, text: 'blue', round: 'gone' }, { id: 'y', at: 70, kind: 'asked' as const, text: 'green', round: 'gone too' }];
   expect(says(about(ALL, { past })).slice(-2)).toEqual(['blue / Nothing was drawn for this', 'green / Nothing was drawn for this']);

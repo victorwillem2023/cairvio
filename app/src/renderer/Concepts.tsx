@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { Listen } from './Listen';
 import { Sketching } from './Sketching';
 import { Sheet } from './Studio';
+import { Trouble } from './SignIn';
 
 const { cairvio } = window;
 
@@ -35,7 +36,7 @@ export function Concepts({ d, picked, onOpen, asked = false }: { asked?: boolean
         {shown.map((v) => <li key={v.id}><button onClick={() => onOpen(v.id)}><Sheet d={d} v={v} /><span className="words"><strong>{v.name}</strong>{!picked && changesOf(d, v.id).length > 0 && <span className="blue">Changed: {changesOf(d, v.id).at(-1)!.asked}. Open it to pick that one.</span>}<span className="soft">{v.idea}</span></span></button>{d.shape === 'music' && <Listen key={v.stamp} d={d} v={v} />}</li>)}
         {!picked && drawing && round?.three && round === d.rounds.at(-1) && Array.from({ length: Math.max(0, 3 - shown.length) }, (_, i) => <li key={`w${i}`} className="waiting"><Sketching /></li>)}
       </ul>
-      {d.state === 'stopped' && <p className="notice">{d.why}</p>}
+      {d.state === 'stopped' && <Trouble role="status" why={d.why ?? ''} onAgain={() => void cairvio.studio.redo(d.id).catch(() => undefined)} />}
       {asked && !drawing && !shown.length && d.session && <Again session={d.session} />}
       {d.state === 'stopped' && !shown.length && d.session && !asked && <Draw session={d.session} />}
     </li>

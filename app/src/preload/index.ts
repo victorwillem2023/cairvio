@@ -198,6 +198,7 @@ const api: Api = {
     dropKind: (id) => ipcRenderer.invoke('kind-drop', id),
     again: (id, version, words, three) => ipcRenderer.invoke('studio-again', id, version, words, three),
     others: (id, why) => ipcRenderer.invoke('studio-others', id, why),
+    redo: (id) => ipcRenderer.invoke('studio-redo', id),
     stop: (id) => ipcRenderer.invoke('studio-stop', id),
     drop: (id) => ipcRenderer.invoke('studio-drop', id),
     note: (id, note) => ipcRenderer.invoke('studio-note', id, note),
@@ -231,6 +232,11 @@ const api: Api = {
     close: () => ipcRenderer.invoke('both-close'),
     onKey: on('both-key'),
   },
+  account: {
+    now: () => ipcRenderer.invoke('account'),
+    signIn: () => ipcRenderer.invoke('account-sign-in'),
+    onChange: on('account'),
+  },
   starting: {
     list: () => ipcRenderer.invoke('starting'),
     begin: (words, board, made) => ipcRenderer.invoke('starting-begin', words, board, made),
@@ -262,6 +268,7 @@ const api: Api = {
     where: (pick) => ipcRenderer.invoke('starting-where', pick),
     say: (id, text) => ipcRenderer.invoke('starting-say', id, text),
     looks: (id, why) => ipcRenderer.invoke('starting-looks', id, why),
+    redo: (id) => ipcRenderer.invoke('starting-redo', id),
     brief: (id, brief) => ipcRenderer.invoke('starting-brief', id, brief),
     make: (id, name, place) => ipcRenderer.invoke('starting-make', id, name, place),
     pick: (id, version) => ipcRenderer.invoke('starting-pick', id, version),

@@ -7,6 +7,7 @@ import { FromBoard } from './NewProject';
 import { Say } from './Say';
 import { said } from './Studio';
 import { MayAdd } from './Ways';
+import { Trouble } from './SignIn';
 import { canCompare, madeWith, otherWay, pairOf, WAY_NAME, wayOf } from '../shared/ways';
 import './first.css';
 
@@ -33,14 +34,14 @@ export function QuickStart({ s, project, sessions, onSession, onThrow, onAgents 
       <div className="scroll"><div className="column building">
         {end ? <Next s={s} nth={nth} onSession={onSession} onWhy={setWhy} />
           : look?.open ? (look.busy ? <><h2>Looking at your version</h2><p className="thinking soft"><span className="spin" />Cairvio reads what you said and how it was made. That takes a few minutes, and nothing changes in it.</p></>
-            : look.why ? <><h2>That didn’t work</h2><p className="soft">{look.why}</p><div className="choices"><button className="button" onClick={() => run(cairvio.starting.buildOn(s.id, look.session))}>Look again</button><button className="button quiet" onClick={() => run(cairvio.starting.unlooked(s.id))}>Go on without it</button></div></>
+            : look.why ? <><h2>That didn’t work</h2><Trouble className="soft" why={look.why} onAgain={() => run(cairvio.starting.buildOn(s.id, look.session))} /><div className="choices"><button className="button" onClick={() => run(cairvio.starting.buildOn(s.id, look.session))}>Look again</button><button className="button quiet" onClick={() => run(cairvio.starting.unlooked(s.id))}>Go on without it</button></div></>
             : <Found s={s} look={look} off={saving} run={run} />)
           : <><div className="you"><p>{s.words}</p></div>{s.board && <FromBoard g={s.board} />}
               {s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
                 : !versions.length && <><p className="soft">It stopped before there was a version. What was done already is kept.</p><button className="button" onClick={() => run(cairvio.starting.quickOn(s.id))}>Go on</button></>}</>}
       </div></div>
       {(why || (s.why && !s.done) || end || (look?.open && !look.busy && !look.why)) && <footer className="dock"><div className="column">
-        {(why || (s.why && !s.done)) && <p className="notice" role="alert">{why || s.why}</p>}
+        {(why || (s.why && !s.done)) && <Trouble why={(why || s.why)!} />}
         {end ? <Say project={project} onOpen={onSession} onAgents={onAgents} />
           : look?.open && !look.busy && !look.why && (s.doing ? <p className="thinking soft"><span className="spin" />{s.doing}</p>
             : <div className="play-bar"><span className="soft">{going ? 'It stopped before everything was saved. What was done already is kept.' : wayOfLook(look) === 'repair' ? 'Your yes saves this version as the start of your project.' : 'Your yes keeps this version as the example beside the new one.'}</span><button className="button main" onClick={() => run(cairvio.starting.goOn(s.id))}>{going ? 'Finish it' : 'Yes, go on from here'}</button></div>)}
@@ -118,7 +119,7 @@ export function PlayBar({ s, view, asking, setAsking, onStart, onSession, onBoth
   if (may) return <MayAdd blender={false} go="Add and build it there too" no="No, stay with this one" onBack={() => setMay(false)} onNo={() => setMay(false)} onYes={other} />;
   return (
     <>
-      {(why || s.why) && <p className="notice" role="alert">{why || s.why}</p>}
+      {(why || s.why) && <Trouble why={(why || s.why)!} />}
       {asking ? (
         <div className="ask tall"><div className="words"><strong>What should the next one do differently?</strong><span className="soft">This version stays, so you can compare.</span></div>
           <Composer focus placeholder="A calmer look, for example" onSend={again} /><button className="button quiet" onClick={() => setAsking(false)}>Not now</button></div>

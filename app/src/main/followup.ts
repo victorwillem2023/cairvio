@@ -18,7 +18,7 @@ interface Needs {
   settled: Around['settled'];
   advice: Around['advice'];
   tight: () => boolean;
-  until?: () => number | undefined;
+  room?: Around['room'];
   shut?: (id: string) => Promise<unknown>;
   /** So long after something changed it looks, and so often while a card waits. */
   soon?: number; every?: number;
@@ -42,8 +42,8 @@ const waiting = (s: SessionInfo) => (s.cards ?? []).filter((c) => c.asked && !c.
 
 const TRIES = 5;
 /** Puts what the person asked for on the board, and starts each once nothing holds it back. One look at a time, so nothing starts twice. */
-export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, settled, advice, tight, until, shut, soon = 300, every = 60_000 }: Needs) {
-  const failed = new Map<string, number>();
+export function followUps({ sessions, sessionOf, mayChange, list, put, start, onMain, settled, advice, tight, room, shut, soon = 300, every = 60_000 }: Needs) {
+  const failed = new Map<string, { times: number; at: number }>();
   let looking: Promise<void> | null = null, again = false, timer: ReturnType<typeof setTimeout> | undefined, due = Infinity;
   const one = async (info: SessionInfo, id: string) => {
     const s = sessionOf(info.id), now = () => s.info.cards?.find((c) => c.id === id && c.asked && !c.into && c.choice !== 'no');
@@ -60,7 +60,7 @@ export function followUps({ sessions, sessionOf, mayChange, list, put, start, on
       if (!there) all.cards.push({ number, title: card.title, labels: [], summary: '' });
     }
     if (!(card = now())) return;
-    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight(), ...(until?.() === undefined ? {} : { until: until()! }) });
+    const why = await holdsBack(s.info, card, { sessions: sessions(), onMain, settled, advice, cards: all.cards, tight: tight(), ...(room ? { room } : {}) });
     if (!(card = now())) return;
     const on = all.cards.find((c) => c.number === card!.number);
     // closed on the board, or what it builds on never came: it doesn't start by itself anymore
@@ -78,8 +78,10 @@ export function followUps({ sessions, sessionOf, mayChange, list, put, start, on
       for (const { id } of waiting(info)) await one(info, id).catch((e: unknown) => {
         console.error('Cairvio could not start a card by itself:', e instanceof Error ? e.message : e);
         // after a yes it is tried again a few times: git or the board can be away for a moment
-        const card = sessionOf(info.id).info.cards?.find((c) => c.id === id), times = (failed.get(id) ?? 0) + 1;
-        failed.set(id, times);
+        const card = sessionOf(info.id).info.cards?.find((c) => c.id === id), was = failed.get(id);
+        // looks can follow each other within a second, so they count once for as long as it takes to look again by itself
+        const times = was && Date.now() - was.at < every * 0.8 ? was.times : (was?.times ?? 0) + 1;
+        if (times !== was?.times) failed.set(id, { times, at: Date.now() });
         if ((card?.choice || card?.asked?.game) && times < TRIES) return;
         // it stays in the talk with its buttons, so the person can still press
         sessionOf(info.id).settleCard(id, { asked: undefined, waits: undefined });

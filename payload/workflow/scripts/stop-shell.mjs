@@ -2,7 +2,7 @@
 // update that keeps a project's own edited owner-words.mjs still gives stop-points.mjs every name it imports.
 import { homedir } from 'node:os';
 import { basename, resolve } from 'node:path';
-import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, ticksOpened, withoutHeredocs } from './shell-words.mjs';
+import { bareWords, blocksOf, braced, ENV_PRE, givenText, insides, joined, shellSegments, shellTokens, standing, ticksOpened, windowsDrive, withoutHeredocs } from './shell-words.mjs';
 import { LOOKS, TAKES_AWAY, WRITES } from './stop-files.mjs';
 
 export { GUARD_PATHS, homeGuards, ownersOnly, pluginFolder } from './stop-files.mjs';
@@ -91,7 +91,7 @@ export function needsWords(command) {
   const merges = pull === 'merge' ? ['merge'] : [];
   // every git command that makes a commit: commit and merge, and cherry-pick, revert, am and rebase (stopping one is free)
   const commits = () => ['commit', 'merge', 'cherry-pick', 'revert', 'am', 'rebase'].some((n) => sub(`${n}(?!["']?\\s+--(?:abort|quit))`));
-  if (sub('push') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
+  if (sub('push') || sub('send-pack') || session('push') || pull === 'push') return [...merges, ...(pull === 'push' && commits() ? ['commit'] : []), 'push'];
   if (commits() || session('finish|commit-notes')) return [...merges, 'commit'];
   return merges;
 }
@@ -257,11 +257,7 @@ export function siblingShell(command, { main = '', worktree = '', worktrees = []
     const t = norm(target), d = norm(dir);
     return t === d || t.startsWith(`${d}/`);
   };
-  // Git Bash writes C:\\ as /c/
-  const drive = (t) => {
-    const p = t.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => homedir());
-    return process.platform === 'win32' ? p.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : p;
-  };
+  const drive = (t) => windowsDrive(t.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => homedir()));
   const hit = (path) => siblings.find((s) => inDir(path, s) && (sure || !inDir(real(shell.at), s)));
   // a name with a wildcard, or for what takes away a folder above it: `rm -rf ../app-*`, `rm -rf ..`
   const wide = (path, takes) => {

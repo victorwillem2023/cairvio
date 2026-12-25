@@ -20,7 +20,7 @@ import { saidInPrompt, typedPrint, notedFromTranscript } from './owner-words.mjs
 import { GUARD_PATHS, homeGuards, finishes, needsWords, ownersOnly, pluginFolder, deniedShell, siblingShell } from './stop-shell.mjs';
 export { saidInPrompt, typedPrint, notedFromTranscript, typedText } from './owner-words.mjs';
 export { needsWord, ownersOnly, deniedShell, siblingShell } from './stop-shell.mjs';
-import { cdTo } from './shell-words.mjs';
+import { cdTo, windowsDrive } from './shell-words.mjs';
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,13 +42,14 @@ export function verdict(command, noted, now = Date.now(), ctx = {}) {
   if (sib) return { ok: false, why: `Refused: ${sib}. (${by})` };
   const asked = needsWords(command);
   // where work goes through a pull request, a push onto main is the merge itself
-  const words = ctx.pulls && asked.includes('push') && pushesMain(command, ctx.where) ? [...new Set(['merge', ...asked])] : asked;
+  const ontoMain = ctx.pulls && asked.includes('push') && !asked.includes('merge') && pushesMain(command, ctx.where);
+  const words = ontoMain ? ['merge', ...asked] : asked;
   if (!words.length) return { ok: true };
   // with pull requests a finish also puts the work on GitHub, so it waits for both words
   const word = [...words, ...(ctx.pulls && finishes(command) ? ['push'] : [])].find((w) => !(noted?.[w] && now - noted[w] <= HOLDS_MS));
   if (!word) return { ok: true };
   const say = { push: '"push"', merge: '"merge it" (or "put it on main"; "done" and "push" only open the pull request)', commit: '"done" (or "commit", "finish it")' }[word];
-  return { ok: false, why: `Stop point: this ${word} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours. Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
+  return { ok: false, why: `Stop point: this ${word} waits for the owner. They have not said ${say} in this chat in the last ${HOLDS_MS / 3600000} hours.${ontoMain && word === 'merge' ? ' It reads as a push onto main. If it is about a branch, name it: git push origin <branch>.' : ''} Hand the change over as the skill says and ask; do not try another way to ${word}. (${by})` };
 }
 
 /**
@@ -197,7 +198,7 @@ function worksWithPulls(root) {
 
 /** The main folders of the other projects a command goes to first (cd, --project). */
 const elsewhere = (command, cwd) => [...command.matchAll(/(?:\b(?:cd|chdir|pushd|set-location|sl)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+|--project[\s=]+)("[^"]+"|'[^']+'|[^\s;&|]+)/gi)]
-  .flatMap(([, to]) => { const at = followPath(cwd, to.replace(/^["']|["']$/g, '')); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
+  .flatMap(([, to]) => { const at = followPath(cwd, windowsDrive(to.replace(/^["']|["']$/g, ''))); return existsSync(at) ? [worktreesOf([at])[0] ?? at] : []; });
 
 /** Where a command stands: the project's folders, the session's own one, and whether its work goes through pull requests. */
 function standsAt(command, cwd, worktrees, standalone) {

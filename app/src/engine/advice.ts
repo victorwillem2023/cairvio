@@ -71,7 +71,13 @@ export function readAdvice(next: string, room: string): Advice | null {
 export async function askAdvice(project: string, program: string): Promise<Advice | null> {
   const ask = (...args: string[]) => new Promise<string>((done, fail) => {
     // "no room left" ends with an exit code of its own
-    runNode([program, 'board', ...args], { cwd: project, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (e, stdout) => (e && (e as { code?: unknown }).code !== 3 ? fail(Error(`The board didn’t answer: ${e.message}`)) : done(stdout ?? '')));
+    runNode([program, 'board', ...args], { cwd: project, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 }, (e, stdout) => {
+      const said = stdout ?? '', away = /^board \(warning\): (.*)$/m.exec(said)?.[1];
+      if (e && (e as { code?: unknown }).code !== 3) fail(Error(`The board didn’t answer: ${e.message}`));
+      // cards on GitHub that can't be reached are only a warning there
+      else if (away) fail(Error(`The board didn’t answer: ${away}`));
+      else done(said);
+    });
   });
   return readAdvice(...await Promise.all([ask('--next', '40', '--brief'), ask('--room')]));
 }

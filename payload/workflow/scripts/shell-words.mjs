@@ -75,7 +75,10 @@ export function givenText(words) {
   if (/^(?:eval|iex|invoke-expression)$/i.test(w[0] ?? '')) return w.slice(1).join(' ');
   if (!/(?:^|[\\/])(?:(?:ba|z|da|k)?sh|cmd|pwsh|powershell)(?:\.exe)?$/i.test(w[0] ?? '')) return '';
   const at = w.findIndex((t, i) => i > 0 && /^(?:-\w*c|-Command|\/[ck])$/i.test(t));
-  return at > 0 ? w.slice(at + 1).join(' ') : '';
+  if (at > 0) return w.slice(at + 1).join(' ');
+  // Windows PowerShell runs a text without -Command too
+  if (!/(?:pwsh|powershell)(?:\.exe)?$/i.test(w[0]) || w.some((t) => /^-(?:f|file|e|ec|enc\w*)$/i.test(t))) return '';
+  return w.slice(1).filter((t, i, all) => !t.startsWith('-') && !/^-(?:ex\w*|ep|version|w\w*|inputformat|outputformat)$/i.test(all[i - 1] ?? '')).join(' ');
 }
 
 /** `{a,b}` in a word as the words Bash makes of it. */
@@ -94,7 +97,8 @@ export function withoutHeredocs(command) {
   return out !== s && !/[`]|\$\(|<\(|hooks/i.test(out) && rest.every((seg) => HARMLESS.test(shellTokens(seg.replace(ENV_PRE, ''))[0] ?? 'true')) ? out : s;
 }
 
-export const ENV_PRE = /^(?:[\w.]+=[^\s]+\s+)*/;
+/** Settings before a command: A=1 B="two words" git push. */
+export const ENV_PRE = /^(?:[\w.]+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*/;
 
 /** Splits a shell segment into unquoted tokens (preserving quoted strings as single tokens). */
 export function shellTokens(seg) {
@@ -117,6 +121,8 @@ export function shellTokens(seg) {
   return out;
 }
 
+// what can stand before a command in the same segment: a bracket, $( with or without a name for it, and the words of an if or a loop
+const OPENS = /^(?:[({\s]+|(?:\w+=)?["']?\$\(|(?:if|then|elif|else|do|while|until|!)\s+)+/;
 const MOVES = /^(?:cd|chdir|(?:Set|Push|Pop)-Location|sl|pushd|popd)$/i;
 /**
  * Follows where a shell stands, one segment after the other: `to(at, folder)` says where a cd ends. What a (...) does to it is over
@@ -133,7 +139,7 @@ export function standing(start, to) {
       do { was = bare; bare = bare.replace(/\$?\([^()]*\)/g, (m) => (m[0] === '$' ? '' : m.replace('(', '\x01').replace(')', '\x02'))); } while (bare !== was);
       const signs = bare.replace(/[^()\x01\x02]/g, '');
       for (const s of signs) if (s === '(' || s === '\x01') outer.push([at, before]);
-      const seg = segment.replace(/^[({\s]+/, '').replace(ENV_PRE, '');
+      const seg = segment.replace(OPENS, '').replace(ENV_PRE, '');
       const words = bareWords(shellTokens(seg.replace(/^\\(?=\w)/, '')));
       const [verb = '', ...rest] = words.map((w) => w.replace(/^-(?:Literal)?Path:/i, ''));
       if (MOVES.test(verb.replace(/[)}]+$/, ''))) {
@@ -148,6 +154,9 @@ export function standing(start, to) {
     },
   };
 }
+
+/** Git Bash writes C:\\ as /c/. */
+export const windowsDrive = (path) => (process.platform === 'win32' ? path.replace(/^\/([a-z])(?=\/|$)/i, '$1:/') : path);
 
 /**
  * "cd there first", to put before a command that ran in another folder. A folder like C:\ would end the quotes with an escaped one, and
@@ -173,6 +182,8 @@ export function ticksOpened(command) {
     const ch = s[i];
     out += ch;
     if (quote === "'") { if (ch === "'") quote = ''; continue; }
+    // PowerShell's way to go on on the next line
+    if (ch === '`' && !open && !quote && /\s/.test(s[i - 1] ?? '') && /^\r?\n/.test(s.slice(i + 1, i + 3))) continue;
     if (ch === '\\' && i + 1 < s.length) out += s[++i];
     else if (ch === '"') quote = quote ? '' : '"';
     else if (ch === "'" && !quote) quote = "'";

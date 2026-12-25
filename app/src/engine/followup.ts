@@ -14,8 +14,8 @@ export interface Around {
   cards: Card[];
   /** The person's plan is nearly used up. */
   tight: boolean;
-  /** Until when, as far as Claude said since Cairvio opened. Left out when it said nothing yet. */
-  until?: number;
+  /** Until when, and for which limit of the plan, as far as Claude said since Cairvio opened. `knows`: whether it said anything about that limit. */
+  room?: { until: number; limit?: string; knows: (limit?: string) => boolean };
   now?: number;
 }
 
@@ -30,7 +30,7 @@ const mayCome = (s: SessionInfo) => !s.closed || (Boolean(s.landed) && s.stages.
 const onlyTalk = (s: SessionInfo) => s.state === 'quiet' && s.card === undefined && !s.promises && !s.stages.length && !s.changes?.length && !s.loose && !s.ran;
 
 /** Why this card can't start yet, null when it can, or 'never' when what it builds on was closed or thrown away without coming on main. */
-export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, settled, advice, cards, tight, until, now = Date.now() }: Around): Promise<CardWait | 'never' | null> {
+export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, onMain, settled, advice, cards, tight, room, now = Date.now() }: Around): Promise<CardWait | 'never' | null> {
   // cards that were looked at here already: the board can still show one as open after a part of it came on main
   const known = new Set<Card['number']>();
   if (card.asked?.game) {
@@ -55,9 +55,9 @@ export async function holdsBack(from: SessionInfo, card: ChatCard, { sessions, o
       if (other.number !== undefined) known.add(other.number);
     }
   }
-  // after a restart nobody has said anything about the plan yet: only then what was heard before still counts
-  const said = until ?? (card.waits?.for === 'plan' ? card.waits.until ?? 0 : 0);
-  if (tight || said > now) return { for: 'plan', ...(said > now ? { until: said } : {}) };
+  // after a restart Claude may have said nothing yet about the limit it waits for: then what was heard before still counts
+  const before = card.waits?.for === 'plan' && !room?.knows(card.waits.limit) ? card.waits : undefined, first = (before?.until ?? 0) > (room?.until ?? 0) ? before : room;
+  if (tight || (first?.until ?? 0) > now) return { for: 'plan', ...((first?.until ?? 0) > now ? { until: first!.until!, ...(first!.limit ? { limit: first!.limit } : {}) } : {}) };
   const says = await advice(from.project);
   const open = card.number === undefined ? undefined : says?.waits[card.number]?.find((n) => !known.has(n as Card['number']));
   if (open !== undefined) return { for: 'work', name: cards.find((c) => (c.key ?? c.number) === open)?.title ?? (typeof open === 'number' ? `card ${open}` : open) };

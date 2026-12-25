@@ -7,6 +7,7 @@ import { saidInPrompt } from '../../payload/workflow/scripts/owner-words.mjs';
 import { CARDS_FILE, toCard } from '../src/engine/chatcards';
 import { barCard, bigIn, cardOf } from '../src/engine/barcards';
 import { askAdvice } from '../src/engine/advice';
+import { Room } from '../src/engine/room';
 import { holdsBack, keepHere } from '../src/engine/followup';
 import { withCame, withoutPointed } from '../src/engine/pointed';
 import { Session, type Tools } from '../src/engine/session';
@@ -190,7 +191,11 @@ describe('something new the person asks for in a talk', () => {
     no.on.breaks = 99;
     typed(no.s, 'make a dark look too');
     await vi.waitFor(() => expect(no.of(ALONE.title)).toMatchObject({ choice: 'yes', asked: undefined, waits: undefined }));
-    expect(no.on.breaks).toBe(94);
+    // five tries at least, and more only when looks follow each other quickly
+    const left = no.on.breaks;
+    expect(left).toBeLessThanOrEqual(94);
+    await still();
+    expect(no.on.breaks).toBe(left);
     quiet.mockRestore();
     no.s.close();
   });
@@ -252,7 +257,13 @@ describe('something new the person asks for in a talk', () => {
     expect(await holdsBack(from, plan, { ...around, now: 900 })).toEqual({ for: 'plan', until: 1000 });
     expect(await holdsBack(from, plan, { ...around, now: 1100 })).toBeNull();
     // Claude said since then that there is room
-    expect(await holdsBack(from, plan, { ...around, until: 0, now: 900 })).toBeNull();
+    const room = new Room(() => 900);
+    room.heard({ status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1 });
+    // about another limit: the one it waits for can still be tight
+    const week = { ...plan, waits: { ...plan.waits, limit: 'seven_day' } };
+    expect(await holdsBack(from, week, { ...around, room, now: 900 })).toEqual({ for: 'plan', until: 1000, limit: 'seven_day' });
+    room.heard({ status: 'allowed', rateLimitType: 'seven_day', utilization: 0.1 });
+    expect(await holdsBack(from, week, { ...around, room, now: 900 })).toBeNull();
   });
   it('keeps waiting while the board doesn’t answer, and never starts what builds on a card they said no to', async () => {
     const t = twin([[ALONE]]);
@@ -270,6 +281,8 @@ describe('something new the person asks for in a talk', () => {
     expect(await askAdvice(dir, program)).toBeNull();
     writeFileSync(program, 'process.exit(process.argv.includes("--room") ? 3 : 1)');
     await expect(askAdvice(dir, program)).rejects.toThrow('didn’t answer');
+    writeFileSync(program, 'console.log("board (warning): GitHub is away. Carrying on without the board.")');
+    await expect(askAdvice(dir, program)).rejects.toThrow('GitHub is away');
   });
   it('stops waiting for work that was closed without coming on main', async () => {
     const from: SessionInfo = { id: 'a', project: '/a', title: 'A', state: 'quiet', stages: ['plan'], loose: true, closed: 1, updated: 0 };

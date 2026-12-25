@@ -1,7 +1,7 @@
 import type { Start } from '../shared/types';
 import { givenText } from '../shared/storm';
 import { CONCEPT_RULES } from './concept';
-import { onlyShapes } from './minds';
+import { onlyShapes } from './shapes';
 import { isPhoto } from './storm';
 
 /** Where what came from the ideas board stands in the new project. */

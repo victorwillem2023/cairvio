@@ -977,7 +977,7 @@ const appNow = async (project: string) => {
 handleStorm(handle, board, (project, words) => studio.sketch(known(project), words));
 handleWall(handle, board, { think: demo ? practiceVoices() : voices(query, cleanEnv()), finds: demo ? practiceFinds() : pictureFinder(query, cleanEnv()), app: appNow, games: demo ? practiceGames() : gameFinder(query, notes, cleanEnv()), learn: demo ? practiceLearner() : learner(query, notes, steamReviews(), cleanEnv()), live: (now) => win?.webContents.send('storm-live', now) });
 handleConcept(handle, board, demo ? practiceConcepts() : concepts(query, cleanEnv()), appNow);
-const looseWall = handleLoose(handle, board, looseBoards, () => starts.list()), fromBoard = looseWall.from;
+const looseWall = handleLoose(handle, board, looseBoards, () => starts?.list() ?? []), fromBoard = looseWall.from;
 /** Starts work from a button. What it is about goes along as a file. */
 const startAbout = (project: string, words: string, title: string, about: unknown) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);

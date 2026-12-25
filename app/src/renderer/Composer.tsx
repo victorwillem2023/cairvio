@@ -35,7 +35,7 @@ interface Props {
 /** Words that weren't sent yet, also after the program closed. */
 const PLACE = 'unsent';
 const unsent = new Map<string, string>((() => { try { return Object.entries(JSON.parse(localStorage.getItem(PLACE) ?? '{}') as Record<string, string>); } catch { return []; } })());
-const keepUnsent = (name: string, text: string) => {
+export const keepUnsent = (name: string, text: string) => {
   if (text) unsent.set(name, text); else unsent.delete(name);
   try { localStorage.setItem(PLACE, JSON.stringify(Object.fromEntries(unsent))); } catch { /* full: then they stay until the program closes */ }
 };

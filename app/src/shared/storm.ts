@@ -107,7 +107,8 @@ export interface Given {
   /** They didn't want these. */
   gone: string[];
   concept?: { name: string; say: string; html: string };
-  start?: string;
+  /** `words`: how the person says it there, which can be other words than on the board. */
+  start?: { id: string; words: string };
 }
 const line = (t: string) => t.replace(/\s+/g, ' ').trim();
 /** The board in words, for everyone who thinks along on the project. `words`: what they have already. */

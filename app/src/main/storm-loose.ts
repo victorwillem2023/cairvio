@@ -6,11 +6,21 @@ import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
 /** The boards that stand by themselves, and what a new project takes along from one. */
 export function handleLoose(handle: Handle, board: StormBoard, loose: LooseBoards, starts: () => Start[]) {
-  /** Moves the boards whose project is made. What is still on its way lands first, and then this is asked again. */
-  const settle = () => { for (const path of loose.settle(starts(), (key) => Boolean(board.coming.get(key)?.length || board.making.has(key)))) board.tell(path); };
+  /** Moves the boards whose project is made. What is still on its way lands first, and then this is asked again. It comes along with other work, so a board that can't be moved now never stops that: it waits. */
+  const settle = () => {
+    try {
+      for (const { key, path, over, after } of loose.settle(starts(), (k) => Boolean(board.coming.get(k)?.length || board.making.has(k)))) {
+        // what was dropped can still come back, on the place that moved along
+        const back = (board.dropped.get(key) ?? []).map(({ t, at }) => ({ t: { ...t, x: t.x + over }, at: at + after }));
+        if (back.length) board.dropped.set(path, [...(board.dropped.get(path) ?? []), ...back].slice(-50));
+        board.dropped.delete(key);
+        board.tell(path);
+      }
+    } catch (e) { console.warn('Cairvio could not move an ideas board into its project yet:', e); }
+  };
   const given = (key: string): Given => {
     const start = loose.startOf(board.known(key)), s = starts().find((x) => x.id === start);
-    return { ...givenBy(key, board.kept(key)), ...(s && !s.path && !s.quick ? { start: s.id } : {}) };
+    return { ...givenBy(key, board.kept(key)), ...(s && !s.path && !s.quick ? { start: { id: s.id, words: s.words } } : {}) };
   };
   handle('storm-loose', () => { settle(); return loose.list(); });
   handle('storm-begin', () => loose.begin());

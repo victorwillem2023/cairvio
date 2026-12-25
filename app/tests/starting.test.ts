@@ -7,7 +7,10 @@ import { drawPrompt } from '../src/engine/draw';
 import { practiceDrawer } from '../src/engine/practice';
 import { LOOKS, practiceMaker, practiceThinker } from '../src/engine/practice-start';
 import { commit, maker, plainCards, productPage, Starts, stylePage, tasteOf, type Maker, type Thinker } from '../src/engine/starting';
+import { LooseBoards, StormShelf } from '../src/engine/storm';
 import { Studio } from '../src/engine/studio';
+import { stormBoard } from '../src/main/storm-board';
+import { handleLoose } from '../src/main/storm-loose';
 import { around, comesUp, openedOn, originOf, roundWith } from '../src/renderer/easel';
 import { answersChanged, storyOf, wordsOf } from '../src/shared/story';
 import { answerOf, changesOf, chosen, folderFor, isGodotIdea, nextQuestion, piecesOf } from '../src/shared/starting';
@@ -415,4 +418,17 @@ test('two pages that are left at once are both committed, and a lock of somebody
   writeFileSync(join(dir, 'c.md'), 'c2'); writeFileSync(lock, '');
   await expect(commit(dir, ['c.md'], 'C2')).rejects.toThrow('Something else is using git');
   expect(existsSync(lock)).toBe(true);
+});
+
+test('after a restart the big choices are looked for again, also when an ideas board waits to move along', async () => {
+  const kit = starts(), think = practiceThinker(0), asked: string[] = [], at = temp(), shelf = new StormShelf(at), loose = new LooseBoards(at, shelf);
+  writeFileSync(kit.file, JSON.stringify([about(ALL)]));
+  let all: Starts | undefined;
+  const { settle } = handleLoose(() => undefined, stormBoard({ shelf, known: (p) => p, changed: () => undefined, page: () => '' }), loose, () => all!.list());
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  // as in the window: something changes while the list is still being made
+  all = new Starts(kit.file, { ...kit.tools, think: { ...think, weigh: (...a) => { asked.push('weigh'); return think.weigh(...a); } }, changed: () => settle() });
+  await vi.waitFor(() => expect(all!.get('a').weighed?.busy).toBeFalsy());
+  expect([asked.length, all.get('a').weighed]).toEqual([1, expect.not.objectContaining({ failed: expect.anything() })]);
+  warn.mockRestore();
 });

@@ -99,12 +99,12 @@ export function givenBy(key: string, k: Kept): Given {
 }
 
 /** Two boards in one: what comes in hangs beside what is there, in the order it had. */
-function together(there: Kept, comes: Kept): Kept {
+function together(there: Kept, comes: Kept): { both: Kept; over: number } {
   const has = new Set(there.thoughts.map((t) => t.id)), fresh = comes.thoughts.filter((t) => !has.has(t.id));
   const taken = [...there.thoughts.map(boxOf), ...Object.values(there.spots).map(triedBox)];
   const over = taken.length && fresh.length ? Math.max(...taken.map((b) => b.x)) + WIDE + 120 - Math.min(...fresh.map((t) => t.x)) : 0;
   const gone = [...new Set([...(there.gone ?? []), ...(comes.gone ?? [])])], concept = there.concept ?? comes.concept, off = there.off ?? comes.off;
-  return { thoughts: [...there.thoughts, ...fresh.map((t) => ({ ...t, x: t.x + over }))], spots: there.spots, ...(off ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) };
+  return { over, both: { thoughts: [...there.thoughts, ...fresh.map((t) => ({ ...t, x: t.x + over }))], spots: there.spots, ...(off ? { off } : {}), ...(gone.length ? { gone } : {}), ...(concept ? { concept } : {}) } };
 }
 
 interface Loose { key: string; at: number; /** The new project it went into. */ start?: string }
@@ -130,17 +130,18 @@ export class LooseBoards {
   }
   link(key: string, start: string) { this.save(this.all().map((l) => (l.key === key ? { ...l, start } : l))); }
   away(key: string) { this.save(this.all().filter((l) => l.key !== key)); this.shelf.drop(key); }
-  /** The board goes into the project that was made of it, beside what hangs there already. Gives the projects that got one. */
-  settle(starts: { id: string; path?: string }[], busy: (key: string) => boolean): string[] {
-    const got: string[] = [];
+  /** The board goes into the project that was made of it, beside what hangs there already. Gives what moved: `over` is how far to the side, `after` how many thoughts were there already. */
+  settle(starts: { id: string; path?: string }[], busy: (key: string) => boolean): { key: string; path: string; over: number; after: number }[] {
+    const got: { key: string; path: string; over: number; after: number }[] = [];
     if (!starts.some((s) => s.path) || !existsSync(this.file)) return got;
     for (const { key, start } of this.all()) {
       const path = start && starts.find((s) => s.id === start)?.path;
       // what is still on its way has to land first
       if (!path || busy(key)) continue;
-      this.shelf.keep(path, together(this.shelf.get(path), this.shelf.get(key)));
+      const there = this.shelf.get(path), { both, over } = together(there, this.shelf.get(key));
+      this.shelf.keep(path, both);
       this.away(key);
-      got.push(path);
+      got.push({ key, path, over, after: there.thoughts.length });
     }
     return got;
   }

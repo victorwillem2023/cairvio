@@ -6,9 +6,10 @@ import { drawPrompt } from '../src/engine/draw';
 import { conceptPrompt, concepts, toMade } from '../src/engine/concept';
 import { practiceFinds, type Finder } from '../src/engine/finds';
 import { boardFiles, boardPart, wantedOf } from '../src/engine/given';
-import { mindPrompt, minds, onlyShapes, toAnswer, whoFor, type Asked, type Minds } from '../src/engine/minds';
+import { mindPrompt, minds, toAnswer, whoFor, type Asked, type Minds } from '../src/engine/minds';
 import { practiceConcepts, practiceMinds } from '../src/engine/practice-storm';
 import type { OneShot } from '../src/engine/reader';
+import { onlyShapes } from '../src/engine/shapes';
 import { LooseBoards, StormShelf, toKept } from '../src/engine/storm';
 import { gameFinder, pasted, practiceGames, type GameFinder } from '../src/engine/games';
 import type { Learner } from '../src/engine/lessons';
@@ -342,8 +343,8 @@ describe('a board without a project', () => {
     let along: Given | undefined;
     expect(b.from(key, (x) => { along = x; return 'start-1'; })).toBe('start-1');
     expect(along?.kept).toHaveLength(1);
-    b.starts.push({ id: 'start-1' } as Start);
-    expect((await b.call<Given>('storm-given', key)).start).toBe('start-1');
+    b.starts.push({ id: 'start-1', words: 'In other words' } as Start);
+    expect((await b.call<Given>('storm-given', key)).start).toEqual({ id: 'start-1', words: 'In other words' });
     b.loose.settle([{ id: 'start-1' }], () => false);
     b.loose.settle([{ id: 'start-1', path: P }], () => true);
     expect(b.loose.has(key)).toBe(true);
@@ -422,6 +423,33 @@ describe('what goes wrong halfway', () => {
     b.starts.push({ id: 'start-1', quick: { parent: '/', versions: [] } } as unknown as Start);
     expect((await b.call<Given>('storm-given', key)).start).toBeUndefined();
   });
+  it('never stops the work it comes along with, also before there is a list of starts', async () => {
+    const b = board(), key = await b.call<string>('storm-begin');
+    await b.add('A lighthouse game', { x: 0, y: 0 }, key);
+    b.from(key, () => 'start-1');
+    b.starts.push({ id: 'start-1', path: P } as Start);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined), keep = vi.spyOn(StormShelf.prototype, 'keep').mockImplementationOnce(() => { throw Error('EPERM'); });
+    b.settleNow();
+    expect([b.loose.has(key), warn.mock.lastCall?.[0]]).toEqual([true, expect.stringContaining('could not move')]);
+    keep.mockRestore();
+    b.settleNow();
+    expect((await b.now()).thoughts).toHaveLength(1);
+  });
+  it('can still put back what was dropped once the board is in its project, where the rest of it went', async () => {
+    const b = board(), key = await b.call<string>('storm-begin');
+    await b.add('Kept', { x: 0, y: 0 }, key);
+    const gone = await b.add('Dropped', { x: 400, y: 0 }, key);
+    await b.call('storm-drop', key, gone);
+    await b.add('Added in the project', { x: 20, y: 0 });
+    b.from(key, () => 'start-1');
+    b.starts.push({ id: 'start-1', path: P } as Start);
+    b.settleNow();
+    expect((await b.now()).back).toBe(true);
+    await b.call('storm-undrop', P);
+    const all = (await b.now()).thoughts, at = (text: string) => all.find((t) => t.text === text)!.x;
+    expect(all.map((t) => t.text)).toEqual(['Added in the project', 'Kept', 'Dropped']);
+    expect(at('Dropped') - at('Kept')).toBe(400);
+  });
   it('leaves nothing behind of a board that is thrown away while they work on it', async () => {
     const signals: AbortSignal[] = [], b = board((_a, _on, signal) => new Promise((_ok, no) => { signals.push(signal); signal.addEventListener('abort', () => no(Error('Stopped'))); }));
     const key = await b.call<string>('storm-begin'), id = await b.add('Bakeries', { x: 0, y: 0 }, key), going = b.call('storm-wild', key, 'wild', [id]);
@@ -492,6 +520,21 @@ describe('asking the three', () => {
     expect(half).toEqual({ on: 'Rain', says: 'Too wet.', parts: [{ text: 'Dry birds', more: 'They sing where it is dry.', art: '<svg viewBox="0 0 320 200"><rect width="320" height="200"/>' }] });
     expect(toAnswer(`IDEA: A\nWHAT: b\n${SVG}\nIDEA: C\nWHAT: d\n${SVG}`).parts.map((p) => p.art)).toEqual([SVG, SVG]);
     expect(onlyShapes('<svg onload="x()"><script>x()</script><image href="http://a/b"/><rect fill="url(#g)" onclick=\'y()\'/><use href="#a"/><foreignObject><p>x</p></foreignObject></svg>')).toBe('<svg><rect fill="url(#g)"/><use href="#a"/></svg>');
+  });
+  it('leaves only shapes in a sketch, however something else is written', () => {
+    const NS = 'xmlns="http://www.w3.org/2000/svg"', bad = [
+      `<svg ${NS} xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></svg>`, '<svg/onload="alert(1)"></svg>', '<svg onload=alert(1)></svg>', '<svg><rect id="a"onclick="alert(1)"/></svg>',
+      '<svg><scr<script></script>ipt>alert(1)</script></svg>', '<svg><a href=javascript:alert(1)><rect width="99"/></a></svg>', '<svg><set attributeName="onload" to="alert(1)"/><animate attributeName="href" to="javascript:alert(1)"/></svg>',
+      '<svg><use href="&#106;avascript:alert(1)"/><use href="data:image/svg+xml,alert"/></svg>', '<svg><rect fill="url(http://a/b)" style="fill:&#117;rl(http://a/b)"/><g style="background:image-set(\'http://a/b\')"/></svg>', '<svg><g style="fill:\\75rl(http://a/b)"/></svg>',
+      '<?xml-stylesheet href="http://a/b"?><!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]><svg>&x;</svg>', '<svg><g xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)', '<svg><text><![CDATA[<script>alert(1)</script>]]></text><!-- <script>alert(1)</script> --></svg>',
+    ];
+    for (const b of bad) expect(onlyShapes(b), b).not.toMatch(/<[^>]*(?:script|alert|http:\/\/a|xhtml|&#|\\|\bon\w+=)|<(?:a|set|animate)\b/i);
+    const good = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><defs><linearGradient id="g"><stop offset="0" stop-color="rgb(1, 2, 3)"/></linearGradient></defs><g transform="translate(10 10) rotate(5)" style="opacity:.5"><rect width="9" height="9" fill="url(#g)"/></g><text x="4" y="9" font-family="sans-serif">Hi &amp; bye</text></svg>';
+    expect(onlyShapes(good)).toBe(good);
+    expect(onlyShapes("<svg><image href='http://a/b'><circle r=4 /></svg>")).toBe('<svg><circle r="4"/></svg>');
+  });
+  it('leaves the practice sketches as they were drawn', async () => {
+    for (const mind of ['dreamer', 'user', 'doubter'] as const) for (const { art } of (await practiceMinds(0)(asked({ mind, count: 3 }), () => undefined, new AbortController().signal)).parts) expect(onlyShapes(art!)).toBe(art);
   });
   it('gives only whole new ideas, and shows them as they come', async () => {
     const seen: { options?: { tools?: unknown; settingSources?: unknown } }[] = [], parts: number[] = [];

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isLoose, type Given, type LooseBoard } from '../shared/storm';
 import type { SessionInfo } from '../shared/types';
-import { Composer } from './Composer';
+import { Composer, hasUnsent, keepUnsent } from './Composer';
 import { Icon } from './Icon';
 import { said } from './Studio';
 import { Storm } from './Storm';
@@ -27,9 +27,14 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
   const [boards, setBoards] = useState<LooseBoard[]>([]);
   useEffect(() => { let here = true; void cairvio.storm.loose().then((l) => { if (here) setBoards(l); }, () => undefined); return () => { here = false; }; }, []);
   const run = (what: () => Promise<void>) => { setBusy(true); setWhy(''); what().catch((e: unknown) => { setWhy(said(e)); setBusy(false); }); };
+  /** The words changed here wait in the box while the person looks at the board again. */
+  const box = given && `begin ${given.key}`;
   const go = (way: 'quick' | 'begin') => run(async () => {
-    if (way === 'begin' && given?.start) { await cairvio.starting.board(given.start, words); onBegun(given.start); return; }
-    onBegun(await cairvio.starting[way](words, given?.key));
+    const there = way === 'begin' ? given?.start?.id : undefined;
+    if (there) await cairvio.starting.board(there, words);
+    const id = there ?? await cairvio.starting[way](words, given?.key);
+    if (box) keepUnsent(box, '');
+    onBegun(id);
   });
   const wall = () => run(async () => {
     const key = await cairvio.storm.begin();
@@ -43,7 +48,7 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
       <div className="scroll"><div className="column"><section className="begin">
         <h2>{given ? 'Start from your board' : 'What do you want to make?'}</h2>
         {given && <FromBoard g={given} />}
-        <Composer focus first={given?.said[0] ?? ''} placeholder="I want an app that plans our dinners for the week" onWords={setWords} onSend={() => undefined} />
+        <Composer focus {...(box ? { keep: box, first: hasUnsent(box) ? '' : given.start?.words ?? given.said[0] ?? '' } : {})} placeholder="I want an app that plans our dinners for the week" onWords={setWords} onSend={() => undefined} />
         <div className="ways">
           {!given && <button className="new" disabled={busy} onClick={wall}><strong><Icon name="light" />Throw ideas around</strong><span className="soft">Three agents think along and sketch on a wall. You keep what you like.</span></button>}
           <button disabled={none} onClick={() => go('quick')}><strong><Icon name="start" />Just build it</strong><span className="soft">You get a first version to try, without questions. {given ? 'It is made from your board.' : 'It can use what you made in other projects.'}</span></button>

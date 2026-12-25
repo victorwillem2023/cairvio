@@ -3,6 +3,7 @@ import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { MINDS, mindName, type How, type Mind, type Part, type Thought } from '../shared/storm';
 import { besidePicture, LOOK } from './picture';
 import { DATA, fence, words, type OneShot } from './reader';
+import { onlyShapes } from './shapes';
 import type { AppNow } from './storm';
 
 /**
@@ -65,8 +66,6 @@ WHAT: one sentence of at most 20 words: what somebody sees or does
 Then one drawing as a single <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200">. It fills the whole frame, edge to edge, and shows the best moment of the idea: the scene of a game, or the screen of an app as somebody would see it. 15 to 40 shapes, big and recognisable, with depth. A bold palette of its own that fits this idea and differs from the other ideas: not every one dark blue. At most a few short words in it, with font-family="sans-serif". Only shapes, paths, text and gradients: no scripts, no images, no filters, no style element.`;
 
 const one = (s: string, most: number) => words(s.replace(/\*\*/g, '').replace(/\s+/g, ' '), most);
-/** A sketch is only ever shown as a picture, where nothing runs. It is also written in the project, so what could run is left out of it. */
-export const onlyShapes = (svg: string) => svg.replace(/<(script|foreignObject|style|iframe)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '').replace(/<(?:image|script|iframe)\b[^>]*>/gi, '').replace(/\s(?:on\w+|(?:xlink:)?href)\s*=\s*(?:"(?!#)[^"]*"|'(?!#)[^']*')/gi, '');
 /** What came in so far, also halfway a drawing. */
 export function toAnswer(text: string): Answer {
   const [head = '', ...ideas] = text.split(/^[\s*]*IDEA:/m);

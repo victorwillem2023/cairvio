@@ -1,0 +1,146 @@
+import { randomUUID } from 'node:crypto';
+import { copyFileSync } from 'node:fs';
+import { markOf as lineOf } from '../engine/ink';
+import type { MapHelpers } from '../engine/mapink';
+import { readPieces } from '../engine/rounds';
+import { isPhoto } from '../engine/storm';
+import { readKept, saveFile } from '../engine/save';
+import { MOST_ASKED, MOST_INK, MOST_WORDS, type Busy, type Called, type InkChange, type MapInk, type MapMark, type NewMark, type Suggested, type Word } from '../shared/mapink';
+import { isHelper, type Helper } from '../shared/roles';
+
+type Handle = <A extends unknown[], R>(name: string, run: (...args: A) => R) => void;
+type Loose = Record<string, unknown>;
+const isObject = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown, most: number) => (typeof v === 'string' ? v.trim().slice(0, most) : '');
+const texts = (v: unknown, most: number) => (Array.isArray(v) ? v : []).flatMap((x) => text(x, 80) || []).slice(0, most);
+
+const wordOf = (v: unknown): Word[] => { if (!isObject(v)) return []; const said = text(v.text, MOST_WORDS), ask = texts(v.ask, 4); return said && (v.by === 'you' || isHelper(v.by)) ? [{ by: v.by, text: said, ...(ask.length ? { ask } : {}) }] : []; };
+const offerOf = (v: unknown): Suggested | null => (isObject(v) && isHelper(v.by) && text(v.name, 80) ? { by: v.by, kind: text(v.kind, 60), name: text(v.name, 80), is: text(v.is, 300), uses: texts(v.uses, 20) } : null);
+/** Only what has the right shape comes through, so a damaged file or window never breaks the map. */
+function markOf(v: unknown): MapMark | null {
+  if (!isObject(v)) return null;
+  const at = Array.isArray(v.at) && v.at.length === 2 && v.at.every((n) => typeof n === 'number' && Math.abs(n) < 1e6) ? [Math.round(v.at[0] as number), Math.round(v.at[1] as number)] as [number, number] : null;
+  if (!at) return null;
+  const line = lineOf({ line: v.line })?.line, offer = offerOf(v.offer), made = text(v.made, 60);
+  return { id: text(v.id, 60) || randomUUID(), ...(isHelper(v.by) ? { by: v.by } : {}), on: texts(v.on, 60), layer: text(v.layer, 60), at, near: texts(v.near, 4), ...(line ? { line } : {}), ...(v.ring === true ? { ring: true as const } : {}), ...(v.whole === true ? { whole: true as const } : {}), said: (Array.isArray(v.said) ? v.said : []).flatMap(wordOf).slice(-40), ...(offer ? { offer } : {}), no: texts(v.no, 20), ...(made ? { made } : {}) };
+}
+
+/** What was marked on the map of each project. It is Cairvio's own: nothing of it stands in the project until a part is kept. */
+class InkShelf {
+  constructor(private readonly file: string) {}
+  private all(): Loose {
+    const kept = readKept(this.file);
+    if (kept === null) return {};
+    try { const all: unknown = JSON.parse(kept); if (isObject(all)) return all; } catch { /* the next save would write over it */ }
+    copyFileSync(this.file, `${this.file}.broken`);
+    return {};
+  }
+  of(project: string): MapMark[] { const all = this.all(); return (Object.hasOwn(all, project) && Array.isArray(all[project]) ? all[project] as unknown[] : []).flatMap((m) => markOf(m) ?? []); }
+  save(project: string, marks: MapMark[]) { saveFile(this.file, JSON.stringify({ ...this.all(), [project]: marks })); }
+  forget(project: string) { const { [project]: gone, ...all } = this.all(); if (gone !== undefined) saveFile(this.file, JSON.stringify(all)); }
+}
+
+interface Now { busy: Record<string, Busy>; failed: Record<string, string>; looking: boolean; stop: AbortController }
+interface Needs { file: string; known: (project: string) => string; kinds: (project: string) => Promise<{ game: boolean; kinds: [string, string][] }>; helpers: MapHelpers; tell: (now: { project: string; ink: MapInk }) => void }
+/** So many answer at the same time; the others wait. */
+const AT_ONCE = 3;
+
+/** What is marked and what is underway, for every project that is open. */
+function inkOf(file: string, tell: Needs['tell']) {
+  const shelf = new InkShelf(file), open = new Map<string, Now>();
+  const now = (project: string) => { let n = open.get(project); if (!n) open.set(project, n = { busy: {}, failed: {}, looking: false, stop: new AbortController() }); return n; };
+  const ink = (project: string): MapInk => { const { busy, failed, looking } = now(project); return { marks: shelf.of(project), busy: { ...busy }, failed: { ...failed }, looking }; };
+  const say = (project: string) => tell({ project, ink: ink(project) });
+  const without = <T>(all: Record<string, T>, id: string) => { const { [id]: _, ...rest } = all; return rest; };
+  const edit = (project: string, id: string, how: (m: MapMark) => MapMark | null) => { shelf.save(project, shelf.of(project).flatMap((m) => (m.id === id ? how(m) ?? [] : [m]))); };
+  const add = (project: string, marks: (Omit<MapMark, 'id' | 'no'> & { no?: string[] })[]) => {
+    const had = shelf.of(project), fresh = marks.flatMap((m) => markOf({ no: [], ...m, id: randomUUID() }) ?? []);
+    if (had.length + fresh.length > MOST_INK) throw Error(`There are ${had.length} marks on this map. Take some away first.`);
+    shelf.save(project, [...had, ...fresh]);
+    return fresh[0]?.id ?? '';
+  };
+  const halt = (project: string) => { const n = open.get(project); if (!n) return; n.stop.abort(); Object.assign(n, { stop: new AbortController(), busy: {}, looking: false }); };
+  return { shelf, open, now, ink, say, without, edit, add, halt };
+}
+
+/** One thing the person did on the map. Gives the id of a new mark. */
+function changed({ add, edit, now, without }: ReturnType<typeof inkOf>, project: string, c: InkChange): string {
+  let id = '';
+  if ('put' in c) { const { on, layer, at, near, line, ring, whole } = c.put as NewMark; id = add(project, [{ on, layer, at, near, said: [], ...(whole ? { whole } : {}), ...(line ? { line } : {}), ...(ring ? { ring } : {}) }]); }
+  else if ('drop' in c) { edit(project, c.drop, () => null); const n = now(project); n.failed = without(n.failed, c.drop); }
+  else if ('say' in c) {
+    const words = text(c.say, MOST_WORDS);
+    if (!words) throw Error('Write something first.');
+    edit(project, c.on, (m) => ({ ...m, said: [...m.said, { by: 'you', text: words }] }));
+  } else if ('refuse' in c) edit(project, c.refuse, ({ offer, ...m }) => ({ ...m, no: offer ? [...m.no, offer.name] : m.no }));
+  else if ('kept' in c) edit(project, c.kept, ({ offer: _, ...m }) => ({ ...m, made: c.as }));
+  else if ('again' in c) edit(project, c.again, ({ made: _, ...m }) => ({ ...m, offer: c.offer }));
+  return id;
+}
+
+/** What somebody is called for: some parts, or the whole map. */
+function calledMark(project: string, { role, words, on, layer = '' }: Called): Omit<MapMark, 'id' | 'no'> {
+  if (!isHelper(role)) throw Error('Nobody here has that name.');
+  const { pieces } = readPieces(project), parts = texts(on, 12).filter((k) => pieces.some((p) => p.key === k)), said = text(words, MOST_WORDS);
+  if (Array.isArray(on) && on.length && !parts.length) throw Error('That part isn’t there anymore.');
+  return { on: parts, layer, at: [0, 0], near: [], ...(parts.length ? {} : { whole: true as const }), ...(parts.length > 1 ? { ring: true as const } : {}), said: said ? [{ by: 'you', text: said }] : [] };
+}
+
+/** The marks on the map, and the agents that answer on them. Only a press of the person asks them something. */
+export function handleMapInk(handle: Handle, { file, known, kinds, helpers, tell }: Needs) {
+  const all = inkOf(file, tell), { shelf, open, now, ink, say, without, edit, add, halt } = all;
+
+  handle('map-ink-get', (project: string) => ink(known(project)));
+  handle('map-ink-change', (project: string, c: InkChange): string => {
+    known(project);
+    const id = changed(all, project, c);
+    say(project);
+    return id;
+  });
+
+  async function one(project: string, id: string, by: Helper, seen: unknown, signal: AbortSignal) {
+    const n = now(project);
+    if (signal.aborted) return;
+    n.busy = { ...n.busy, [id]: { by, runs: true } };
+    say(project);
+    try {
+      const marks = shelf.of(project), mark = marks.find((m) => m.id === id);
+      if (!mark) return;
+      const { pieces } = readPieces(project), a = await helpers.answer({ project, by, pieces, ...await kinds(project), mark, others: marks.filter((m) => m !== mark), ...(isPhoto(seen) ? { jpg: new Uint8Array(Buffer.from(seen.slice(seen.indexOf(',') + 1), 'base64')) } : {}) }, signal);
+      if (signal.aborted) return;
+      // what the person said meanwhile stays the last, so it still waits for an answer
+      edit(project, id, (m) => ({ ...m, said: [...m.said.slice(0, mark.said.length), ...a.said, ...m.said.slice(mark.said.length)], ...(a.offer ? { offer: { ...a.offer, by } } : {}) }));
+    } catch (e) {
+      if (!signal.aborted) n.failed = { ...n.failed, [id]: e instanceof Error ? e.message : String(e) };
+    } finally {
+      // after a stop another question may be busy with it already
+      if (!signal.aborted) n.busy = without(n.busy, id);
+      say(project);
+    }
+  }
+  const ask = (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => {
+    if (!isHelper(by)) throw Error('Nobody here has that name.');
+    const n = now(project), { signal } = n.stop, there = shelf.of(project), todo = [...new Set(ids)].filter((id) => !n.busy[id] && there.some((m) => m.id === id)).slice(0, MOST_ASKED);
+    n.busy = { ...n.busy, ...Object.fromEntries(todo.map((id) => [id, { by }])) };
+    n.failed = Object.fromEntries(Object.entries(n.failed).filter(([id]) => !todo.includes(id)));
+    say(project);
+    const next = async (): Promise<void> => { const id = todo.shift(); if (id === undefined) return; await one(project, id, by, seen?.[id], signal); return next(); };
+    for (let i = 0; i < AT_ONCE; i++) void next().catch((e: unknown) => console.warn('Cairvio could not keep an answer:', e));
+  };
+  handle('map-ink-ask', (project: string, ids: string[], by: Helper, seen?: Record<string, string>) => ask(known(project), ids, by, seen));
+  handle('map-ink-call', (project: string, asked: Called) => { const id = add(known(project), [calledMark(project, asked)]); ask(project, [id], asked.role); return id; });
+  handle('map-ink-look', async (project: string) => {
+    const n = now(known(project)), { signal } = n.stop;
+    if (n.looking) return;
+    n.looking = true;
+    say(project);
+    try {
+      const found = await helpers.look({ project, pieces: readPieces(project).pieces, ...await kinds(project), others: shelf.of(project) }, signal);
+      if (signal.aborted) return;
+      if (!found.length) throw Error('The maker looked, and has nothing to add now.');
+      add(project, found.map((f) => ({ by: 'maker' as const, ring: true as const, on: f.on, layer: '', at: [0, 0], near: [], said: f.said, ...(f.offer ? { offer: { ...f.offer, by: 'maker' as const } } : {}) })));
+    } catch (e) { if (!signal.aborted) throw e; } finally { if (!signal.aborted) n.looking = false; say(project); }
+  });
+  handle('map-ink-stop', (project: string) => { halt(known(project)); say(project); });
+  return { forget(project: string) { halt(project); open.delete(project); shelf.forget(project); } };
+}

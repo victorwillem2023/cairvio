@@ -125,7 +125,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
     return () => el.removeEventListener('wheel', wheel);
   }, [zoom, one]);
 
-  const pen = usePen({ project: project.path, board, stage, world, run, onRing: (ids) => { setMixing(null); if (ids.length > 1) { setPicked(null); setMix(ids); } else { setMix(null); setPicked(ids[0]!); } } });
+  const pen = usePen({ project: project.path, board, stage, world, zoom: view.k, run, onRing: (ids) => { setMixing(null); if (ids.length > 1) { setPicked(null); setMix(ids); } else { setMix(null); setPicked(ids[0]!); } } });
   const spotFor = (id: string): Spot | undefined => of.get(id) ?? board?.spots[id];
   const pick = (id: string) => {
     if (mixing) { if (id !== mixing && of.has(id)) { setMix([mixing, id]); setMixing(null); setPicked(null); } return; }
@@ -295,7 +295,7 @@ export function Storm({ project, sessions, onBack, onSession, onPage, onDrawing,
   return (
     <main className="main storm" onKeyDown={escape}>
       <WallTop topic={topic} {...{ own, board, coming, play, kept: kept.length, same }} onBack={onBack} onMind={(m, on) => run(cairvio.storm.mind(project.path, m, on))} onUndrop={() => run(cairvio.storm.undrop(project.path))} onSurprise={() => void wild('wild', [])} onConcept={concept && (same || !concept.page || !kept.length) ? openConcept : make} onStart={onStart && start} ready={topic ? lookLines(thoughts, board?.ties).length > 0 : !!first} />
-      <div className={`surface ${mixing ? 'choosing' : ''} ${pen.on ? 'drawing' : ''}`} ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { held.current = null; pen.stop(); setDrag(null); }}
+      <div className={`surface ${mixing ? 'choosing' : ''} ${pen.look}`} ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { held.current = null; pen.stop(); setDrag(null); }}
         style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${28 * view.k}px ${28 * view.k}px` }}>
         <div className={`world ${glide ? 'glide' : ''}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, '--up': Math.max(1, 0.85 / view.k) } as CSSProperties}>
           <svg aria-hidden="true" width="1" height="1">

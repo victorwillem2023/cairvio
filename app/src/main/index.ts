@@ -155,7 +155,7 @@ import { handleBackup } from './backup';
 import { handleEverywhere } from './everywhere';
 import { handleBin } from './bin';
 import { handleBrand, photoOf } from './brand';
-import { handleProjectPage, partFinder, practicePartFinder } from './projectpage';
+import { handleProjectPage, partFinder, practicePartFinder, mapHelpers, practiceMapHelpers } from './projectpage';
 import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
@@ -862,7 +862,7 @@ handleBrand(handle, {
   }),
 });
 const projectPage = handleProjectPage(handle, {
-  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()),
+  data: app.getPath('userData'), known, mayChange, game: isForGame, show: (file) => shell.showItemInFolder(file), start: (project) => starts.list().find((s) => s.path === project), family: async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; }, think: demo ? practicePartFinder : partFinder(query, cleanEnv()), helpers: demo ? practiceMapHelpers() : mapHelpers(query, cleanEnv()), tellInk: (now) => win?.webContents.send('map-ink', now),
   plugins: (project) => listPlugins(askQuick, project), about: (project) => ({ cairvio: projectAt(project).cairvio, ideas: stormShelf.get(project).thoughts.length, sessions: store.sessions, drawings: studio.list(project), played: visits.list(project).length }), guess: demo ? practiceGuesser : guesser(query, cleanEnv()) });
 const stormFolder = join(app.getPath('userData'), 'storm'), stormShelf = new StormShelf(stormFolder), looseBoards = new LooseBoards(stormFolder, stormShelf);
 const board = stormBoard({

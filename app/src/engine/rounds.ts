@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
+import { MAKER } from '../shared/mapink';
 import { type How, type Meet, type NextVersion, type Piece, type PieceMore, type PartStep, type Pieces, type Round, type Tick } from '../shared/rounds';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
 
@@ -62,6 +63,12 @@ export function pageWith(page: string, p: Piece): string {
   const yaml = `\`\`\`yaml\n${out.join('\n')}\n\`\`\``;
   if (found) top.body = top.body.replace(FENCE, () => yaml);
   else { const title = /^#\s+.+$/m.exec(top.body)?.[0]; top.body = title ? top.body.replace(title, () => `${title}\n\n${yaml}`) : [`# ${p.name}`, yaml, top.body].filter(Boolean).join('\n\n'); }
+  return pageOf(parts);
+}
+/** Says on the page itself who makes it: whatever agent reads the page, reads that too. */
+export function pageMine(page: string, p: Piece, mine: boolean): string {
+  const parts = partsOf(pageWith(page, p)), top = parts[0]!;
+  top.body = top.body.replace(FENCE, (_, yaml: string) => `\`\`\`yaml\n${[...yaml.trimEnd().split('\n').filter((l) => !/^maker[ \t]*:/.test(l)), ...(mine ? [`maker: ${MAKER} # they make this part themselves, so leave it alone until this line is gone`] : [])].join('\n')}\n\`\`\``);
   return pageOf(parts);
 }
 export const stamp = (d: Date) => { const two = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };

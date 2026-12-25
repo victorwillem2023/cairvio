@@ -37,7 +37,7 @@ export interface MapNow extends Pieces { game: boolean; kept: MapKept; /** Null:
 export interface PartNow { piece: Piece; more: PieceMore; /** What was there before the last change can still come back. */ back: boolean }
 /** A part that Claude thought of. It is nothing yet, until the person keeps it. */
 export interface Thought { kind: string; name: string; is: string }
-export interface NewPart { kind: string; name: string; is?: string; not?: string; within?: string }
+export interface NewPart { kind: string; name: string; is?: string; not?: string; within?: string; uses?: string[] }
 /** What can be changed on the page of a part. `was`: how the person saw it, so what an agent wrote meanwhile isn't lost. */
 export type Edit =
   | { step: PartStep; from: PartStep | undefined } | { why: string } | { still: true } | { uses: string[] } | { within: string | null }
@@ -46,6 +46,8 @@ export type Edit =
   | { code: 'none' | '' }
   /** What happens when it meets that other part; null takes the answer away. `was`: the date of the answer they saw, or nothing. */
   | { meet: string; to: { how: How; says: string } | null; was: string }
+  /** The person makes it alone, or agents may work on it again. */
+  | { mine: boolean }
   | { ask: string } | { answer: string; to: string } | { made: string; done: boolean } | { grow: string } | { tried: string; people: number };
 /** `only` what is given changes; a spot or a list of null is forgotten. */
 export type KeptChange = { at?: Record<string, Spot | null>; blocks?: Record<string, Block[] | null>; on?: ViewKey[]; later?: Record<string, string>; group?: { key: string; name: string }; work?: { key: string; session: string }; quiet?: boolean; /** Null: those that meet most again. */ shelves?: string[] | null };

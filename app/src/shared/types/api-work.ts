@@ -11,6 +11,7 @@ import type { FirstCommit } from '../first';
 import type { Found, From } from '../found';
 import type { MovesApi } from '../moves';
 import type { PaneOpen, PanesNow } from '../pane';
+import type { MapInkApi } from '../mapink';
 import type { MapApi } from '../partmap';
 import type { PathApi } from '../path';
 import type { Style } from '../scene';
@@ -127,6 +128,7 @@ export interface WorkApi {
   path: PathApi;
   /** The parts of the project, on a map that grows with it. */
   map: MapApi;
+  mapInk: MapInkApi;
   /** The story of a game, on the page that the Story plugin brings. */
   tale: TaleApi;
   cast: CastApi;

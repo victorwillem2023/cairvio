@@ -3,7 +3,7 @@ import type { Edit, NewPart, PartNow, Thought } from '../shared/partmap';
 import type { NextVersion, Piece } from '../shared/rounds';
 import { DATA, fence, list, readOnce, rows, type OneShot } from './reader';
 import { at, calm, lf, loud, pageOf, part, partsOf, put, read, write } from './pages';
-import { finishNext, flat, linkPiece, makePiece, meetWith, movePiece, NEXT, nestPiece, pageOfPiece, pageWith, readMore, readNext, readPieces, saveNext, stamp } from './rounds';
+import { finishNext, flat, linkPiece, makePiece, meetWith, movePiece, NEXT, nestPiece, pageMine, pageOfPiece, pageWith, readMore, readNext, readPieces, saveNext, stamp } from './rounds';
 import { aboutApp } from './storm';
 import { Wrote } from './wrote';
 
@@ -58,6 +58,7 @@ function change(project: string, key: string, e: Edit, seen?: string) {
     const prints = seen?.split(' ') as [string, string] | undefined;
     under(project, key, 'Together', (body) => meetWith(body, e.meet, e.to && { how: e.to.how, says: e.to.says.trim() ? line(e.to.says) : '', at: now, ...(prints ? { prints } : {}) }));
   } else if ('uses' in e) linkPiece(project, key, e.uses);
+  else if ('mine' in e) write(project, path, pageMine(page, piece, e.mine));
   else if ('within' in e) nestPiece(project, key, e.within);
   else if ('line' in e) {
     const text = flat(e.text);
@@ -106,8 +107,10 @@ function grow(project: string, key: string, text: string, { kind }: Piece): Part
   wroteParts.add(project, [path]);
   return made;
 }
+/** Only parts that are there. */
+const usable = (project: string, uses: string[] = []) => { const { pieces } = uses.length ? readPieces(project) : { pieces: [] }; return uses.filter((u) => pieces.some((x) => x.key === u)); };
 export function makePart(project: string, p: NewPart): PartNow {
-  const name = line(p.name, 80), { key } = makePiece(project, { kind: p.kind, name, is: (p.is ?? '').slice(0, 1000), not: (p.not ?? '').slice(0, 1000), ...(p.within ? { within: p.within } : {}) });
+  const name = line(p.name, 80), { key } = makePiece(project, { kind: p.kind, name, is: (p.is ?? '').slice(0, 1000), not: (p.not ?? '').slice(0, 1000), ...(p.within ? { within: p.within } : {}), uses: usable(project, p.uses) });
   wroteParts.add(project, [pageOfPiece(project, key).path]);
   return partNow(project, key);
 }

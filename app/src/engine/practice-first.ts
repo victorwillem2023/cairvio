@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { toFound, type Judge } from './quick';
 import { withoutPointed } from './pointed';
+import { isGameIdea } from '../shared/starting';
 import type { Hands } from './practice-spike';
 
 /** Who saves a practice project in git, so it also works where nobody set a name. */
@@ -39,6 +40,29 @@ shop();
 </script></body></html>
 `;
 
+const GAME_SERVER = `import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+createServer((_q, a) => { a.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); a.end(readFileSync('src/page.html', 'utf8')); }).listen(Number(process.env.PORT) || 3000, '127.0.0.1');
+`;
+/** A lantern that rolls to three lamps. `stand`: it stands in for a game engine, and says so in the picture. */
+const lantern = (stand: boolean) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Rolling lantern</title><style>html, body { height: 100%; margin: 0; overflow: hidden; background: #10182c; } canvas { display: block; width: 100%; height: 100%; }</style></head><body><canvas></canvas><script>
+const c = document.querySelector('canvas'), x = c.getContext('2d'), held = new Set(), at = { x: .5, y: .75, vx: 0, vy: 0 }, lamps = [[.2, .3], [.5, .2], [.8, .3]].map(([x, y]) => ({ x, y, on: false }));
+onkeydown = (e) => { held.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); }; onkeyup = (e) => held.delete(e.code); onblur = () => held.clear();
+const glow = (gx, gy, r, colour) => { const g = x.createRadialGradient(gx, gy, 0, gx, gy, r); g.addColorStop(0, colour); g.addColorStop(1, 'transparent'); x.fillStyle = g; x.fillRect(gx - r, gy - r, 2 * r, 2 * r); };
+let was = 0;
+function draw(now) {
+  const dt = Math.min(.05, (now - was) / 1000), w = c.width = innerWidth, h = c.height = innerHeight, r = Math.min(w, h) * .04; was = now;
+  at.vx += ((held.has('ArrowRight') || held.has('KeyD')) - (held.has('ArrowLeft') || held.has('KeyA'))) * dt * 1.4; at.vy += ((held.has('ArrowDown') || held.has('KeyS')) - (held.has('ArrowUp') || held.has('KeyW'))) * dt * 1.4;
+  for (const k of ['x', 'y']) { at['v' + k] *= .985; at[k] += at['v' + k] * dt; if (at[k] < .05 || at[k] > .95) { at[k] = Math.max(.05, Math.min(.95, at[k])); at['v' + k] *= -.5; } }
+  for (const l of lamps) { if (Math.hypot(l.x - at.x, l.y - at.y) < .09) l.on = true; if (l.on) glow(l.x * w, l.y * h, r * 6, '#ffb347aa'); x.fillStyle = l.on ? '#ffd27a' : '#46557c'; x.beginPath(); x.arc(l.x * w, l.y * h, r * .7, 0, 7); x.fill(); }
+  glow(at.x * w, at.y * h, r * 7, '#ffd98a99'); x.fillStyle = '#ffe7b0'; x.beginPath(); x.arc(at.x * w, at.y * h, r, 0, 7); x.fill();
+  x.fillStyle = '#e6ecff'; x.font = '15px sans-serif'; x.fillText(lamps.filter((l) => l.on).length + ' of 3 lamps', 16, 28);${stand ? ` x.fillText('Practice: this stands in for Godot', 16, h - 16);` : ''}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></body></html>
+`;
+
 const turns = new Map<string, { dark: boolean; go: string }>();
 /** The folder of a first version that belongs to a practice project: nothing is written in any other. */
 const isVersion = (folder: string) => /-live-\w+$/.test(basename(folder)) && existsSync(join(folder, 'cairvio.json')) && existsSync(join(folder, '.git'));
@@ -52,6 +76,15 @@ export function firstTurn(id: string, text: string, folder: string, { talk, use 
     if (!known) {
       const now = { dark: /dark|night/i.test(asked), go: /\n\n/.test(withoutPointed(text).trim()) ? '#a8481f' : '#2f7d5b' };
       turns.set(id, now);
+      if (isGameIdea(asked)) {
+        const stand = /now in Godot/.test(asked);
+        yield* talk(stand ? 'In practice nothing is made in Godot, so I make something that stands in for it.' : 'I start with a lantern that rolls, and then add the lamps.');
+        yield* write('server.js', GAME_SERVER);
+        yield* write('src/page.html', lantern(stand));
+        yield* write('package.json', '{\n  "name": "rolling-lantern",\n  "private": true,\n  "type": "module",\n  "scripts": { "dev": "node --watch server.js" }\n}\n');
+        yield* talk('Your first version is there. Roll with the arrow keys.\n\nYou didn’t say, so I chose:\n- It is night\n- There are three lamps');
+        return;
+      }
       yield* talk('I start with a small screen that runs, and then add to it.');
       yield* write('server.js', SERVER);
       yield* write('.gitignore', 'node_modules/\ndata/\n.env\n');

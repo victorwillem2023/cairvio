@@ -64,6 +64,9 @@ import { practiceConcepts, practiceMinds as practiceVoices } from '../engine/pra
 import { concepts } from '../engine/concept';
 import { finder as pictureFinder, practiceFinds } from '../engine/finds';
 import { wantedOf } from '../engine/given';
+import { dropVersion, startOther } from '../engine/otherway';
+import { canCompare, madeWith, titleOf } from '../shared/ways';
+import { addFirst, handleWays, madeOf } from './ways';
 import { minds as voices } from '../engine/minds';
 import { aboutApp, LooseBoards, StormShelf } from '../engine/storm';
 import { isLoose } from '../shared/storm';
@@ -228,7 +231,7 @@ import { handleScans } from './scan';
 import { ScanWay } from '../engine/scanway';
 import { peekAt } from './peek';
 import { handleExamples } from './examples';
-import type { Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
+import type { MadeWith, Advice, Advised, Agent, Agents, Begin, Card, CardList, PartCards, Changes, CodePlace, Drawing, Learned, MadeBy, Nearby, NewCard, Opened, PageCheck, Place, Phase, Picks, Point, Promised, About, QuickVersion, QuickWay, Start, Rule, Rules, SessionInfo, SessionState, Shape, Story, Note, TryRun, TryTest, Version } from '../shared/types';
 import { Proofs } from './proof';
 
 import { Phone, routesOf } from './phone';
@@ -623,16 +626,20 @@ function start(project: string, text: string, card: Card | null, title = card?.t
   return info.id;
 }
 
+/** Gives a folder the start of the other way of making. In practice the made-up agent writes all of it. */
+const turnTo = (folder: string, made: MadeWith, project: string) => (demo ? Promise.resolve() : startOther(folder, made, basename(project), ownCairvio));
+
 /** A talk that makes a first version of an app. Its folder is its own, with packages of its own: there is nothing in the project yet to share. */
-async function makeVersion(s: Start, nth: number, asked?: string): Promise<QuickVersion> {
+async function makeVersion(s: Start, nth: number, asked?: string, made = madeWith(s)): Promise<QuickVersion> {
   const project = mayChange(s.path!), id = randomUUID(), at = await makeFolder(project, id, undefined, true);
+  if (made !== madeWith(s)) await turnTo(at.folder, made, project).catch(async (e: unknown) => { await dropVersion(project, at); throw e; });
   // without what they have already it is a first version just the same
   const words = asked ? `${wantedOf(s)}\n\n${asked}` : wantedOf(s), have = await again.bring(s).then((bring) => bring?.(id) ?? null).catch(() => null);
-  const info = add(project, `Version ${nth}`, null, id, at);
-  info.first = { start: s.id, nth };
+  const info = add(project, titleOf(s, nth, made), null, id, at);
+  info.first = { start: s.id, nth, made, ...(canCompare(s) ? { game: true as const } : {}) };
   sendNews();
   await say(id, have ? withShelf(words, have) : words, [], true);
-  return { session: id, ...at };
+  return { session: id, ...at, made };
 }
 
 function add(project: string, title: string, card: Card | null, id: string = randomUUID(), beside?: SessionInfo['beside']): SessionInfo {
@@ -1343,7 +1350,7 @@ handle('promise-mine', (id: string, promise: unknown) => sessionOf(id).looked(St
 const decisions = handleDecisions(handle, { sessions: () => store.sessions, known, notes, start: (project, words, title) => start(project, words, null, title), startAbout });
 handle('starting', () => starts.list());
 const examples = handleExamples(handle, { data: app.getPath('userData'), starts: () => starts?.list() ?? [], tell: (now) => win?.webContents.send('examples', now) });
-handle('starting-begin', (words: string, board?: string) => fromBoard(board, (given) => starts.begin(words, given)));
+handle('starting-begin', (words: string, board?: string, made?: unknown) => fromBoard(board, (given) => starts.begin(words, given, madeOf(made))));
 handle('starting-board', (id: string, words: string) => { const key = starts.get(id).board?.key; if (key) fromBoard(key, (given) => { starts.board(id, words, given!); return id; }); });
 handle('starting-choose', (id: string, choice: string, answer: string | null) => starts.choose(id, String(choice), answer));
 handle('starting-again', (id: string, keys: unknown) => starts.again(id, Array.isArray(keys) ? keys.map(String) : null));
@@ -1355,9 +1362,21 @@ handle('starting-players-stop', (id: string) => starts.players.stop(id));
 handle('starting-lesson', (id: string, lesson: string, on: unknown) => starts.players.take(id, String(lesson), on === true));
 handle('starting-twist', (id: string, n: unknown) => starts.twist(id, typeof n === 'number' ? n : null));
 handle('starting-unweighed', (id: string) => starts.unweighed(id));
-handle('starting-quick', (words: string, board?: string) => fromBoard(board, (given) => starts.quick(words, newIn(), given)));
+handle('starting-quick', (words: string, board?: string, made?: unknown) => fromBoard(board, (given) => starts.quick(words, newIn(), given, madeOf(made))));
+const both = handleWays(handle, {
+  other: (id, session, made) => starts.other(id, session, made), known, temp: app.getPath('temp'), here: () => freeHere(app.getPath('temp')), get: (at, tool, need) => getProgram(at, tool, need), picked: (project) => starts.list().find((s) => s.path === project)?.made?.with, isForGame, plugins: (project) => listPlugins(askQuick, project), win: () => win,
+  start: async (id) => {
+    const s = sessionOf(id), folder = await folderOfApp(s), way = s.info.beside ? wayOf(folder) : null;
+    if (!way) return { why: 'This version has nothing to play yet.' };
+    mayChange(s.info.project);
+    await served.ending(id);
+    napping.delete(id);
+    return shop.revive(id, folder, way);
+  },
+  folder: (id) => folderOfApp(sessionOf(id)),
+});
 handle('starting-quick-on', (id: string) => starts.quickOn(id));
-handle('starting-another', (id: string, asked: string) => starts.another(id, asked));
+handle('starting-another', (id: string, asked: string, from?: string) => starts.another(id, asked, from));
 handle('starting-build-on', (id: string, session: string) => starts.buildOn(id, session));
 handle('starting-unlooked', (id: string) => starts.unlooked(id));
 handle('starting-play-on', (id: string) => starts.playOn(id));
@@ -1660,10 +1679,11 @@ handle('plugin-add', async (project: string) => {
 });
 /** Only Windows has the installer that gets them. */
 const freeHere = async (project: string) => (await listFree(askPlugin, project)).map((t): FreeTool => (process.platform === 'win32' ? t : { ...t, needs: t.needs.map(({ winget: _, ...n }) => n) }));
-handle('plugin-get', (project: string, tool: string, need: string) => getNeed(String(tool), String(need), {
-  list: () => freeHere(known(project)),
+const getProgram = (at: string, tool: string, need: string) => getNeed(tool, need, {
+  list: () => freeHere(at),
   parts: () => new Promise<void>((done) => { runNode([godotScript('windows.mjs'), 'parts', 'web'], { cwd: app.getPath('temp'), timeout: 10 * 60_000, maxBuffer: 1 << 20 }, () => done()); }),
-}));
+});
+handle('plugin-get', (project: string, tool: string, need: string) => getProgram(known(project), String(tool), String(need)));
 handle('plugin-engine', async (session: string) => {
   const s = sessionOf(session), { project } = s.info;
   if (demo || !godotIn(await folderOfApp(s))) return null;
@@ -1827,7 +1847,7 @@ function letRest() {
   const now = Date.now();
   if (!demo) void restServed().catch(() => undefined);
   if (!demo) for (const id of toRest([...open.values()].flatMap((s) => (s.info.id !== shownNow && !s.serving.length && s.idleSince !== null ? [{ id: s.info.id, since: s.idleSince }] : [])), now)) open.get(id)!.sleep();
-  const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
+  const runs = store.sessions.filter((s) => s.beside && shop.has(s.id)).map(({ id }) => ({ id, needed: id === wanted || onScreen(id) || both.shows(id) || beside.makes(id) || Boolean(open.get(id)?.busy) }));
   for (const id of unwatched.look(runs, now)) shop.rest(id);
 }
 /** The sessions whose own app was put to sleep: opening it starts it again. */
@@ -2200,7 +2220,7 @@ const closeApp = () => {
 };
 handle('app-close', closeApp);
 handle('app-put', (place: Place | null) => live?.put(place));
-handle('app-cover', (on: boolean) => live?.cover(on));
+handle('app-cover', (on: boolean) => { live?.cover(on); both.cover(on); });
 handle('app-back', () => live?.back());
 handle('app-reload', () => live?.reload());
 const forWindow = (p: PointedAt | null | undefined) => {
@@ -2368,8 +2388,9 @@ function run(): Promise<void> {
       likes: { picked: took, turnedDown: (d, why) => likes.turnedDown(d, why) },
       place: (path, place) => setPlace(ownProgram, path, demo ? { ...place, cards: 'cairvio' } : place),
       made: async (path) => { await thrownAway.open(path); },
+      add: (path, all) => addFirst(askPlugin, path, all),
       first: {
-        make: makeVersion, judge: demo ? practiceVersion() : judgeVersion(query, cleanEnv()),
+        make: makeVersion, turn: (path, made) => turnTo(path, made, path), judge: demo ? practiceVersion() : judgeVersion(query, cleanEnv()),
         talked: async (id) => { const s = sessionOf(id); await s.load(); return s.talked; },
         // also one that waits for a yes on the way, or until the plan opens again
         busy: (id) => store.sessions.some((s) => s.id === id && (s.state === 'working' || Boolean(s.wakeAt))) || Boolean(open.get(id)?.busy),

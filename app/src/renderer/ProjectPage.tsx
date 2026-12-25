@@ -9,6 +9,7 @@ import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { CompassLines } from './Compass';
 import { Games } from './Exported';
+import { MadeLine } from './Ways';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
 import { Small, Stage, useSeen } from './Hero';
@@ -179,6 +180,7 @@ function About({ project, start, places, sessions, onPlace, onOpen, onDrawing, n
             ) : reads ? <section className="goon plain"><p className="thinking soft"><span className="spin" />Looking for what comes next</p></section>
               : <section className="goon plain"><div><h2>What do you want to make?</h2><p className="soft">Say it below, or look at what’s next.</p></div>{places.includes('board') && <button className="button main-one" onClick={() => onPlace('board')}>What’s next</button>}</section>}
           </div>
+          <MadeLine project={project.path} onSession={onOpen} />
           {walks && <div ref={lines} className="three-lines"><h2>What it is</h2><CompassLines project={walks} onSaved={path.again} write={sent} /></div>}
           <HabitCard project={project.path} />
           <FitCard project={project.path} />

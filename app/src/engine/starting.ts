@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { answerOf, chosen, firstOf, folderFor, isGodotIdea, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
+import { askOther, canCompare, madeWith, otherWay, wayOf } from '../shared/ways';
+import { answerOf, chosen, firstOf, folderFor, nextQuestion, piecesOf, QUESTIONS, said, UNSURE } from '../shared/starting';
 import { choseOf, nextBig } from '../shared/choices';
 import { toChoose } from '../shared/again';
 import { againPart, ownFits } from './again';
@@ -14,7 +15,7 @@ import { Plain, scoutPart, type Scout } from './scout';
 import { saidBefore } from '../shared/story';
 import { choicesPart, MOST, toFound, weighPrompt, WEIGHED } from './choices';
 import { corrected, keptOwn, toBrief } from './brief';
-import type { Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
+import type { AddFirst, MadeHow, MadeWith, Again, BigChoice, Brief, Did, Drawing, FirstCard, About, CodePlace, Goal, Quick, QuickLook, QuickVersion, QuickWay, Start, Taste, Version, Wish } from '../shared/types';
 import { MOST_VERSIONS, wayOfLook } from '../shared/quick';
 import { firstPage, lookKey, nameFrom, repairCards, saveVersion, takeData, takeVersion, type Judge, type Talked } from './quick';
 import { coloursOf } from './taste';
@@ -268,7 +269,7 @@ export function maker(cairvio: (cwd: string, args: string[]) => Promise<string>,
         const make = async (...more: string[]) => cairvio(parent, ['new', folder, ...more, '--agents', agents().join(','), ...await putStopPoints(cairvio, agents())]);
         try {
           // a Cairvio from before this start says so before it makes anything
-          if (isGodotIdea(s.words)) await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
+          if (madeWith(s) === 'godot') await make('--lang', 'godot').catch((e) => { if (!/--lang/.test(lastLine(e))) throw e; return make(); });
           else await make();
         } catch (e) { throw Error(`Cairvio couldn’t make the project: ${lastLine(e)}`); }
         writeFileSync(marker, s.id);
@@ -300,13 +301,17 @@ interface Tools {
   place(path: string, place: CodePlace): Promise<void>;
   /** The project exists now. */
   made(path: string): void | Promise<void>;
+  /** Adds the plugins they said yes to, and switches on only what they were shown. Says which ones didn't work. */
+  add?(path: string, all: AddFirst[]): Promise<string[]>;
   changed(all: Start[]): void;
   first: First;
 }
 /** What a first version in one go needs. */
 export interface First {
   /** Starts the talk that makes one, in a folder of its own. */
-  make(s: Start, nth: number, asked?: string): Promise<QuickVersion>;
+  make(s: Start, nth: number, asked?: string, made?: MadeWith): Promise<QuickVersion>;
+  /** Gives the project the start of the other way, when they go on with a version of that kind and its code isn't copied. */
+  turn?(path: string, made: MadeWith): Promise<void>;
   /** What was said in the talk of a version. */
   talked(session: string): Promise<Talked>;
   busy(session: string): boolean;
@@ -347,10 +352,10 @@ export class Starts {
     return s;
   }
 
-  begin(wanted: string, board?: Start['board']): string {
+  begin(wanted: string, board?: Start['board'], made?: MadeHow): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {} };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), ...(made ? { made } : {}), name: '', wishes: null, answers: {} };
     this.all = [s, ...this.all];
     this.save();
     void this.wish(s.id);
@@ -498,10 +503,10 @@ export class Starts {
   }
 
   /** Makes a project and a first version in it, without asking anything. */
-  quick(wanted: string, parent: string, board?: Start['board']): string {
+  quick(wanted: string, parent: string, board?: Start['board'], made?: MadeHow): string {
     const words = String(wanted).trim().slice(0, 4000);
     if (!words) throw Error('Say what you want to make first.');
-    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
+    const s: Start = { id: randomUUID(), at: Date.now(), words, ...(board ? { board } : {}), ...(made ? { made } : {}), name: '', wishes: null, answers: {}, quick: { parent, versions: [] } };
     this.all = [s, ...this.all];
     this.save();
     void this.quickOn(s.id);
@@ -535,6 +540,7 @@ export class Starts {
         const path = await this.tools.maker.make(this.get(id), quick.parent);
         await this.tools.made(path);
         this.set(id, { path });
+        await this.adding(id, this.get(id).made?.add);
       }
       this.set(id, { doing: 'Starting on your first version' });
       const one = await this.tools.first.make(this.get(id), 1);
@@ -542,17 +548,36 @@ export class Starts {
     });
   }
   /** Another version from the same wish. The ones that are there stay as they are. */
-  async another(id: string, asked: string): Promise<string> {
+  async another(id: string, asked: string, from?: string, made?: MadeWith): Promise<string> {
     const { versions } = this.freeOf(id), more = String(asked).trim().slice(0, 4000);
     if (!more) throw Error('Say first what the next one should do differently.');
     if (versions.length >= MOST_VERSIONS) throw Error(`There are ${versions.length} versions already. Go on with the one that comes closest.`);
+    // made the same way as the one they were playing
+    const like = versions.find((v) => v.session === from) ?? versions.at(-1);
     let why = '';
     await this.busy(id, 'Starting on another version', async () => {
-      const one = await this.tools.first.make(this.get(id), versions.length + 1, more).catch((e: Error) => { why = e.message; throw e; });
+      const one = await this.tools.first.make(this.get(id), versions.length + 1, more, made ?? like?.made).catch((e: Error) => { why = e.message; throw e; });
       this.setQuick(id, { versions: [...versions, { ...one, asked: more }] });
     });
     if (why) throw Error(why);
     return this.get(id).quick!.versions.at(-1)!.session;
+  }
+  /** The same once more, in the other way: from code and in Godot stand beside each other then, and nothing is chosen yet. */
+  async other(id: string, session: string, { add }: MadeHow): Promise<string> {
+    const s = this.get(id), one = this.versionOf(id, session), to = otherWay(wayOf(s, one));
+    if (!canCompare(s)) throw Error('Only a game can be made in both ways.');
+    if (this.tools.first.busy(session)) throw Error(BUSY);
+    await this.adding(id, add);
+    const { why } = this.get(id), next = await this.another(id, askOther(to), session, to);
+    if (why) this.set(id, { why });
+    return next;
+  }
+  /** What the person said yes to. The project goes on without one that can't be added, and says so. */
+  private async adding(id: string, all: AddFirst[] = []) {
+    const { add } = this.tools, { path } = this.get(id);
+    if (!add || !path || !all.length) return;
+    const lost = await add(path, all).catch(() => all.map((a) => a.name));
+    if (lost.length) this.set(id, { why: `The ${lost.join(' and ')} plugin couldn’t be added. Your project goes on without it, and you can add it in Settings, under Plugins.` });
   }
   private versionOf(id: string, session: string): QuickVersion {
     const one = this.quickOf(id).versions.find((v) => v.session === session);
@@ -624,13 +649,15 @@ export class Starts {
         if (!going) { const { going: _going, ...free } = this.get(id).quick!; this.set(id, { quick: free }); }
         throw refused(e);
       }
+      const turned = way === 'again' && one.made && one.made !== madeWith(s);
+      if (turned) await first.turn?.(s.path!, one.made!);
       if (way === 'repair') await takeData(one.folder, s.path!);
       await this.tools.maker.keep(s, { 'docs/PRODUCT.md': page }, 'What it must keep doing');
       // without internet the first session fetches them
-      if (way === 'repair') { this.set(id, { doing: 'Fetching its packages' }); await first.packages(s.path!).catch(() => undefined); }
+      if (way === 'repair' || turned) { this.set(id, { doing: 'Fetching its packages' }); await first.packages(s.path!).catch(() => undefined); }
       this.set(id, { doing: 'Planning the first cards' });
       const cards = way === 'repair' ? repairCards(look) : await this.tools.think.cards(page).catch(() => []);
-      this.set(id, { cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version, and what you fill in is still there tomorrow.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
+      this.set(id, { ...(one.made ? { made: { add: [], ...s.made, with: one.made } } : {}), cards: cards.length ? cards : [{ title: 'Build the first screen again', what: 'It works like your first version, and what you fill in is still there tomorrow.', size: 'Medium' }], quick: { parent: s.quick!.parent, versions, look, end: { session: one.session, way } } });
       first.over(versions.map((v) => v.session));
     });
   }
@@ -671,7 +698,7 @@ export class Starts {
     this.weighing.set(id, mine);
     // an open one stays until this look has an answer: without one, it still has to be asked
     this.set(id, { weighed: { big: s.weighed?.big ?? [], small: [], busy: true } });
-    const madeAs = isGodotIdea(s.words) ? 'a game in Godot' : 'an app with web technology, in TypeScript';
+    const madeAs = madeWith(s) === 'godot' ? 'a game in Godot' : 'an app with web technology, in TypeScript';
     const found = await this.tools.think.weigh(weighedOn(s), madeAs, kept).catch(() => null);
     const now = this.all.find((x) => x.id === id);
     if (!now || now.path || now.doing || this.weighing.get(id) !== mine) return;
@@ -802,6 +829,7 @@ export class Starts {
       const path = await this.tools.maker.make(this.get(id), parent);
       await this.tools.made(path);
       this.set(id, { path });
+      await this.adding(id, this.get(id).made?.add);
       void this.plan(id);
       let why = '';
       if (place?.address) {

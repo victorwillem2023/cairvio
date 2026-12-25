@@ -52,6 +52,12 @@ describe('the window it works in', () => {
     expect(windowOf('blender', wins('(Unsaved) - Blender 5.1', two[0]!.name), ['c:/work'], [])).toMatchObject({ id: 'window:1:0' });
   });
 
+  it('is found by the long dash of a newer Blender too', () => {
+    expect(windowOf('blender', wins('pot [C:\\Work\\art\\pot.blend] — Blender 5.3.1'), ['c:/work'], [])).toMatchObject({ id: 'window:1:0' });
+    expect(windowOf('blender', wins('(Unsaved) — Blender 5.3.1'), ['c:/work'], [])).toMatchObject({ id: 'window:1:0' });
+    expect(windowOf('blender', wins('own [C:\\Own\\a.blend] — Blender 5.3.1'), ['c:/work'], [])).toBe('other');
+  });
+
   it('is not a saved file without its folder, and knows the home folder by its short name', () => {
     for (const t of ['cake.blend - Blender 5.1', 'cake (Recovered) - Blender 5.1', 'Donut tutorial - Blender 4.2']) expect(windowOf('blender', wins(t), ['/work'], []), t).toBe('other');
     expect(windowOf('blender', wins('tower [~/work/tower.blend] - Blender 5.0', '(Unsaved) - Blender 5.0'), [join(homedir(), 'work')], [])).toMatchObject({ id: 'window:1:0' });

@@ -22,7 +22,7 @@ interface About {
   open: boolean;
 }
 export const PROGRAMS: Record<Program, About> = {
-  blender: { name: 'Blender', command: /^blender$/i, unseen: /^(?:-b|--background)$/, title: / - Blender \d+\.\d+[\w. ]*$|^Blender\*? \[.+\.blend\]$/, process: 'blender', open: true },
+  blender: { name: 'Blender', command: /^blender$/i, unseen: /^(?:-b|--background)$/, title: / [-–—] Blender \d+\.\d+[\w. ]*$|^Blender\*? \[.+\.blend\]$/, process: 'blender', open: true },
   unity: { name: 'Unity', command: /^unity(?:-editor)?$/i, unseen: /^-(?:batchmode|nographics)$/i, title: / - Unity \d[\w. ()]*(?: <[\w ]+>)?\*?$/, process: 'Unity', open: true },
   unreal: { name: 'Unreal', command: /^UnrealEditor(?:-Cmd)?$/i, unseen: /^-(?:RenderOffscreen|nullrhi|unattended)$/i, title: /(?:^|- )[^-]+ - Unreal Editor$/, process: 'UnrealEditor', open: true },
   godot: { name: 'Godot', command: /^godot[\w.-]*$/i, unseen: /^--headless$/, title: / - Godot Engine$| \(DEBUG\)$/, process: 'Godot*', open: false },
@@ -112,7 +112,7 @@ export function windowOf(program: Program, all: Win[], folders: string[], names:
   if (program === 'blender') {
     // the title says which file is open, and nothing of the kind before it is saved
     const here = those.filter((w) => { const file = fileOf(w); return file && folders.some((f) => `${plain(file)}/`.startsWith(`${plain(f)}/`)); });
-    return one(here.length ? here : saved ? [] : those.filter((w) => /^\*? ?\(Unsaved\) - /.test(w.name)));
+    return one(here.length ? here : saved ? [] : those.filter((w) => /^\*? ?\(Unsaved\) [-–—] /.test(w.name)));
   }
   // "scene - project - platform - Unity 6.3": the project is what stands right before the platform
   const beforePlatform = (title: string) => title.replace(/ - Unity \d.*$/, '').replace(/ - (?:(?! - ).)*$/, '');

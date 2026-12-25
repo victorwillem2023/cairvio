@@ -1,13 +1,15 @@
 import { spawn } from 'node:child_process';
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BALANCE_FILE, fit, MOVED, TIMES, type Balance, type Job, type Num, type Player, type Round, type Thing } from '../shared/balance';
 import { git } from './changes';
 import { ownNode } from './computer';
 import { knobOf, withValues } from './feel';
 import { FEEL_FILE } from './feel-words';
+import { unlink } from './pages';
 import { withBrief } from './pointed';
 import { saveFile } from './save';
 import { blocked } from './settings';
@@ -16,6 +18,7 @@ import { endTree } from './workshop';
 
 const FILES = { feel: FEEL_FILE, balance: BALANCE_FILE } as const;
 const HELPERS = ['play.gd', 'tests/play.gd', 'tools/play.gd'];
+const open = (files: string[]) => `Your numbers are in your game. ${files.map((f) => basename(f)).join(' and ')} already had changes that weren’t committed, so your numbers there wait for the same commit.`;
 /** How many numbers a table shows at most, and how long a round may last in the game, in seconds. */
 const MOST = 200, LONGEST = 600;
 /** play.mjs plays no more than this at once. */
@@ -38,13 +41,15 @@ async function gameIn(project: string): Promise<string | null> {
   return all.map((f) => dirname(f)).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b)).find((f) => existsSync(join(project, f, 'project.godot'))) ?? null;
 }
 /** A file of the game. One that a link leads out of the project is not the game's to read or write. */
-function fileIn(project: string, path: string): string | null {
+function fileIn(project: string, path: string): { is: Buffer; path: string } | null {
   const file = join(project, path);
   if (!lstatSync(file, { throwIfNoEntry: false })) return null;
   let to = '';
   try { to = realpathSync.native(file); } catch { /* a link to nothing */ }
-  if (!to.startsWith(realpathSync.native(project) + sep)) throw Error(`“${path}” leads to a place outside this project, so Cairvio leaves it alone.`);
-  return readFileSync(file, 'utf8');
+  const home = realpathSync.native(project);
+  if (!to.startsWith(home + sep)) throw Error(`“${path}” leads to a place outside this project, so Cairvio leaves it alone.`);
+  // with a link in the project it is the file behind it that is written later, so the link stays
+  return { is: readFileSync(file), path: relative(home, to) };
 }
 
 function numsIn(text: string, file: Num['file']): Num[] {
@@ -58,27 +63,31 @@ function numsIn(text: string, file: Num['file']): Num[] {
   });
 }
 
-interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>> }
+interface Read { balance: Balance; texts: Partial<Record<Num['file'], string>>; paths: Partial<Record<Num['file'], string>> }
 async function read(project: string): Promise<Read> {
-  const game = await gameIn(project), odd: string[] = [], texts: Read['texts'] = {};
-  if (game === null) return { balance: { game, nums: [], ready: false, mark: '' }, texts };
+  const game = await gameIn(project), odd: string[] = [], texts: Read['texts'] = {}, paths: Read['paths'] = {};
+  if (game === null) return { balance: { game, nums: [], ready: false, mark: '' }, texts, paths };
   const nums = new Map<string, Num>();
   for (const file of ['balance', 'feel'] as const) {
     const path = join(game, FILES[file]);
     try {
-      const text = fileIn(project, path);
-      if (text === null) continue;
+      const found = fileIn(project, path);
+      if (!found) continue;
+      // in another encoding the accents would be broken for good at the next Keep
+      if (!isUtf8(found.is)) throw Error(`${FILES[file]} isn’t saved as UTF-8, so its accents would break here. Save it as UTF-8 in your editor, or ask your agent.`);
+      const text = found.is.toString('utf8');
       texts[file] = text;
+      paths[file] = found.path;
       for (const n of numsIn(text, file)) {
         if (nums.has(n.key)) odd.push(`“${n.name}” stands in both ${BALANCE_FILE} and ${FEEL_FILE}. Here you change the one in ${BALANCE_FILE}. Ask your agent to take the other one out.`);
         else nums.set(n.key, n);
       }
     } catch (e) { odd.push(e instanceof SyntaxError || (e as Error).message === 'no object' ? `${FILES[file]} can’t be read, so its numbers aren’t here. Ask your agent to repair it.` : (e as Error).message); }
   }
-  const helper = HELPERS.map((h) => { try { return fileIn(project, join(game, h)); } catch { return null; } }).find((t) => t !== null) ?? '';
+  const helper = HELPERS.map((h) => { try { return fileIn(project, join(game, h))?.is.toString('utf8') ?? null; } catch { return null; } }).find((t) => t !== null) ?? '';
   const ready = ['state', 'turn', 'by', 'players'].every((f) => new RegExp(`^func ${f}\\(`, 'm').test(helper));
   const mark = createHash('sha256').update(JSON.stringify([game, texts])).digest('hex');
-  return { balance: { game, nums: [...nums.values()], ready, mark, ...(odd.length ? { odd } : {}) }, texts };
+  return { balance: { game, nums: [...nums.values()], ready, mark, ...(odd.length ? { odd } : {}) }, texts, paths };
 }
 export const readBalance = async (project: string): Promise<Balance> => (await read(project)).balance;
 
@@ -95,19 +104,22 @@ export function jobFor(nums: Num[], job: Job): Job {
   return { values, times: TIMES.find((t) => t === job.times) ?? TIMES[1], ...(n && at.length ? { vary: { key: n.key, at } } : {}) };
 }
 
-/** Writes only the numbers that differ, and commits those files, as long as the project folder is on main. */
+/** Writes only the numbers that differ, and commits those files, as long as the project folder is on main. A file with other changes in it that wait to be committed is left at that: those are somebody's work. */
 export async function keepBalance(project: string, values: Record<string, number>, mark: string): Promise<Balance> {
-  const { balance: b, texts } = await read(project);
+  const { balance: b, texts, paths } = await read(project);
   if (b.game === null || b.mark !== mark) throw Error(MOVED);
   const now = valuesFor(b.nums, values), changed = b.nums.filter((n) => now[n.key] !== undefined && now[n.key] !== n.value);
   const put = (['feel', 'balance'] as const).flatMap((file) => {
     const mine = changed.filter((n) => n.file === file);
-    return mine.length ? [{ path: join(b.game!, FILES[file]), text: withValues(texts[file]!, Object.fromEntries(mine.map((n) => [n.key, now[n.key]!]))) }] : [];
+    return mine.length ? [{ path: paths[file]!, text: withValues(texts[file]!, Object.fromEntries(mine.map((n) => [n.key, now[n.key]!]))) }] : [];
   });
-  for (const { path, text } of put) saveFile(join(project, path), text);
-  if (put.length && (await git(project, ['rev-parse', '--git-dir']).catch(() => '')) && !(await blocked(project)))
-    await commit(project, put.map((p) => p.path.replaceAll('\\', '/')), `Balance: ${changed.length === 1 ? `${changed[0]!.name} ${now[changed[0]!.key]!}` : `${changed.length} numbers`}`);
-  return readBalance(project);
+  const files = put.map((p) => p.path.replaceAll('\\', '/')), commits = put.length > 0 && Boolean(await git(project, ['rev-parse', '--git-dir']).catch(() => '')) && !(await blocked(project));
+  const waits: string[] = [];
+  if (commits) for (const f of files) if ((await git(project, ['status', '--porcelain', '--', f])).trim()) waits.push(f);
+  if ((await readBalance(project)).mark !== mark) throw Error(MOVED); // git took a moment
+  for (const { path, text } of put) { unlink(project, `${path}.next`); saveFile(join(project, path), text); }
+  if (commits) await commit(project, files.filter((f) => !waits.includes(f)), `Balance: ${changed.length === 1 ? `${changed[0]!.name} ${now[changed[0]!.key]!}` : `${changed.length} numbers`}`);
+  return { ...await readBalance(project), ...(waits.length ? { note: open(waits) } : {}) };
 }
 
 /** Plays rounds of a game without anybody. */

@@ -19,6 +19,8 @@ export interface Balance {
   nums: Num[];
   /** The game has AI players that a round can be played with. */
   ready: boolean;
+  /** Something to tell once: why the last rounds are not here, or why a number is not committed. */
+  note?: string;
   /** What it was read from. A change counts only on top of the same. */
   mark: string;
   odd?: string[];
@@ -39,6 +41,8 @@ export interface BalanceApi {
   onRound(cb: (now: RoundNow) => void): () => void;
 }
 export const MOVED = 'The numbers changed in your game meanwhile. Here is how they are now.';
+/** Rounds with two sets of numbers in them say nothing. */
+export const MIXED = 'The numbers changed in your game while the rounds were played, so these rounds don’t count. Play them again.';
 export const TIMES = [25, 100, 200] as const;
 
 /** The end that counts as winning. */
@@ -57,9 +61,20 @@ export function middle(all: number[]): number {
   return !s.length ? 0 : s.length % 2 ? s[half]! : (s[half - 1]! + s[half]!) / 2;
 }
 /** Whether `a` of `n` and `b` of `m` differ more than luck explains, 19 times out of 20. */
-export function differs(a: number, n: number, b: number, m: number): boolean {
-  const p = (a + b) / (n + m), wide = Math.sqrt(p * (1 - p) * (1 / n + 1 / m));
-  return wide > 0 && Math.abs(a / n - b / m) / wide > 1.96;
+export const differs = (a: number, n: number, b: number, m: number): boolean => differ([[a, n, b, m]]);
+/** With this much apart, luck comes in 5 of 100 times: for one player, for two, and so on (chi-square). */
+const LUCK = [3.84, 5.99, 7.81, 9.49, 11.07, 12.59, 14.07, 15.51];
+/** The same for several players at once: one question, so luck gets one chance and not one for each player. One that wins more and another that wins less both count. */
+export function differ(pairs: [a: number, n: number, b: number, m: number][]): boolean {
+  let apart = 0, many = 0;
+  for (const [a, n, b, m] of pairs) {
+    if (!n || !m) continue;
+    const p = (a + b) / (n + m), wide = p * (1 - p) * (1 / n + 1 / m);
+    if (!wide) continue;
+    apart += (a / n - b / m) ** 2 / wide;
+    many++;
+  }
+  return many > 0 && apart > LUCK[Math.min(many, LUCK.length) - 1]!;
 }
 export const outOf = (a: number, n: number) => (n ? Math.round((a / n) * 100) : 0);
 
@@ -91,12 +106,12 @@ export function stands(p: Pick<Played, 'players' | 'rounds' | 'things'>): Stand[
     if (share(first) < 0.2) out.push({ title: `Hard to begin with`, text: `${first.name} wins ${outOf(wins(first.rounds), first.rounds.length)}% of the rounds.` });
     else if (share(first) > 0.95) out.push({ title: 'Easy from the start', text: `${first.name} already wins ${outOf(wins(first.rounds), first.rounds.length)}% of the rounds.` });
     const careful = each.find((x) => x.key === 'careful'), bold = each.find((x) => x.key === 'bold');
-    if (careful && bold && share(careful) <= share(bold)) out.push({ title: 'Taking care doesn’t pay', text: `${careful.name} wins ${outOf(wins(careful.rounds), careful.rounds.length)}% of the rounds, ${bold.name.toLowerCase()} ${outOf(wins(bold.rounds), bold.rounds.length)}%.` });
+    if (careful && bold && share(careful) < share(bold) && differs(wins(careful.rounds), careful.rounds.length, wins(bold.rounds), bold.rounds.length)) out.push({ title: 'Taking care doesn’t pay', text: `${careful.name} wins ${outOf(wins(careful.rounds), careful.rounds.length)}% of the rounds, ${bold.name.toLowerCase()} ${outOf(wins(bold.rounds), bold.rounds.length)}%.` });
   }
   const lost = p.rounds.filter((r) => r.end !== WON), ends = endsIn(lost), many = lost.filter((r) => endOf(r) === ends[0]).length;
   if (!same && wins(p.rounds) && lost.length >= ENOUGH && ends.length > 1 && many / lost.length >= 0.8) out.push({ title: `Almost every loss is “${ends[0]!}”`, text: `${many} of ${lost.length} lost rounds end that way, and ${ends.slice(1).map((e) => `${lost.filter((r) => endOf(r) === e).length} in “${e}”`).join(', ')}. What else can go wrong hardly matters.` });
   const place = same ? null : busiest(lost, p.things);
-  if (place && place.many / place.of >= 0.3) out.push({ title: 'One place ends many rounds', text: `${place.many} of ${place.of} lost rounds end close together. The map shows it with a ring.` });
+  if (place && place.many / place.of >= 0.3) out.push({ title: 'One place ends many rounds', text: `${place.many} of ${place.of} lost rounds end close together. The map shows it with a ring.${place.of < lost.length ? ` Not counted here: ${lost.length - place.of} of all ${lost.length} lost rounds, because the time ran out or the game doesn’t say where.` : ''}` });
   return out;
 }
 

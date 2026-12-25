@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { around, busiest, differs, endOf, endsIn, fit, middle, MOVED, outOf, room, stands, TIMES, wins, WON, type Balance as All, type Job, type Num, type Played } from '../shared/balance';
+import { around, busiest, differ, differs, endOf, endsIn, fit, middle, MIXED, MOVED, outOf, room, stands, TIMES, wins, WON, type Balance as All, type Job, type Num, type Played } from '../shared/balance';
 import type { Project } from '../shared/types';
 import { Icon } from './Icon';
 import { said } from './Studio';
@@ -102,10 +102,10 @@ function Outcome({ project, p, before, nums }: { project: string; p: Played; bef
 /** One number, played lower and higher. */
 function Around({ p, n }: { p: Played; n: Num }) {
   const at = p.job.vary!.at, can = wins(p.rounds) > 0, of = (by: string, v: number) => p.rounds.filter((r) => r.by === by && r.values[n.key] === v);
-  const moves = can && p.players.some((x) => { const [a, b] = [of(x.key, at[0]!), of(x.key, at.at(-1)!)]; return a.length && b.length && differs(wins(a), a.length, wins(b), b.length); });
+  const moves = can && differ(p.players.map((x) => { const [a, b] = [of(x.key, at[0]!), of(x.key, at.at(-1)!)]; return [wins(a), a.length, wins(b), b.length]; }));
   return <><table className="b-around"><thead><tr><th scope="col">{can ? 'Rounds won' : 'Seconds a round lasts'}</th>{at.map((v) => <th key={v} scope="col">{withUnit(v, n.unit)}</th>)}</tr></thead>
     <tbody>{p.players.map((x) => <tr key={x.key}><th scope="row">{x.name}</th>{at.map((v) => { const r = of(x.key, v); return <td key={v}>{can ? `${outOf(wins(r), r.length)}%` : Math.round(middle(r.map((y) => y.seconds)))}</td>; })}</tr>)}</tbody></table>
-    {can && <p className="soft">{moves ? 'This number decides who wins.' : 'For who wins, this number hardly matters here. A small difference can be luck.'}</p>}</>;
+    {can && <p className="soft">{moves ? 'This number decides who wins.' : 'These rounds don’t show that this number matters for who wins. A small difference can be luck.'}</p>}</>;
 }
 
 /** The numbers as they are in the game, what the person changed, and the rounds that are played with them. */
@@ -121,6 +121,7 @@ function useBalance({ path }: Project) {
     if (!here.current) return;
     mark.current = now.mark;
     setB(now);
+    if (now.note) setWhy(now.note);
     // what was changed stays, as long as the game still has that number
     setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k, v]) => now.nums.some((n) => n.key === k && n.value !== v))));
     if (now.last) setShown((s) => (s.now?.at === now.last!.at ? s : { now: now.last!, before: s.now }));
@@ -148,7 +149,7 @@ function useBalance({ path }: Project) {
       const p = await cairvio.balance.play(path, job);
       if (!here.current || !p) return;
       if (job.vary) setTried(p); else setShown((s) => (s.now?.at === p.at ? s : { now: p, before: s.now }));
-    } catch (e) { if (here.current) setWhy(said(e)); } finally { mine.current = false; if (here.current) setBusy(null); }
+    } catch (e) { if (here.current) { setWhy(said(e)); if (said(e) === MIXED) await load(); } } finally { mine.current = false; if (here.current) setBusy(null); }
   };
   const keep = async () => {
     setWhy('');
@@ -177,7 +178,7 @@ export function Balance({ project, onBack, onSession }: { project: Project; onBa
   return (
     <main className="main balpage">
       <header className="top">{top}
-        {b.nums.length > 0 && <span className="b-do">{changed.length > 0 && <span className="soft">{changed.length} changed, not in your game yet</span>}<button className="button quiet" disabled={!changed.length} onClick={() => { setDraft({}); setWhy(''); }}><Icon name="undo" size={14} />Put back</button><button className="button" disabled={!changed.length} onClick={() => void keep()}>Keep in my game</button></span>}
+        {b.nums.length > 0 && <span className="b-do">{changed.length > 0 && <span className="soft">{changed.length} changed, not in your game yet{busy ? '. You can keep them after the rounds' : ''}</span>}<button className="button quiet" disabled={!changed.length} onClick={() => { setDraft({}); setWhy(''); }}><Icon name="undo" size={14} />Put back</button><button className="button" disabled={!changed.length || busy !== null} onClick={() => void keep()}>Keep in my game</button></span>}
       </header>
       {why && <p className="notice" role="alert">{why}</p>}
       {b.odd?.map((t) => <p key={t} className="notice">{t}</p>)}

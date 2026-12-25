@@ -57,6 +57,17 @@ export const gatePassOf = (dir) => gatePass(dir)[0] || null;
 /** The advice that pass said, said again when the gate is not run again. */
 export const gatePassAdvice = (dir) => gatePass(dir).slice(1).filter(Boolean);
 
+/**
+ * Takes away what passed on these files before the checks run on them again: a run that fails, or is stopped halfway, leaves no pass behind.
+ * What passed on other files stays. Gives back a function that puts it there again, for when this run passed.
+ */
+export function takePasses(dir, tree) {
+  const held = [[passFile(dir), shipPassOf(dir)], [gatePassFile(dir), gatePassOf(dir)?.split(' ')[0]]]
+    .filter(([, of]) => of && of === tree).map(([file]) => [file, readFileSync(file, 'utf8')]);
+  for (const [file] of held) rmSync(file, { force: true });
+  return () => { for (const [file, text] of held) writeFileSync(file, text); };
+}
+
 /** Whether `ref` names a commit or a tree in `dir`'s git (the gate's --base: --finish passes the tree gate:ship passed on). */
 export function isTreeish(dir, ref) {
   try { git(dir, ['cat-file', '-e', `${ref}^{tree}`]); return true; } catch { return false; }
@@ -77,7 +88,9 @@ export function untrackedInputs(dir) {
 /** The pages about the project that a finish writes again on top of main (`map` in the settings). Not the request rows, which are code. */
 export const writtenPages = (map = {}) => [...(map.out === false ? [] : [map.out ?? 'docs/MAP.md']), 'docs/README.md', map.infraOut ?? 'docs/run/INFRA-MAP.md'];
 
-/** Whether this project writes those pages with a script; without one they are somebody's own. */
+/** Whether the pages are written by Cairvio's own script here. Any other script called "map" can make something else, and then they are somebody's own. */
+export const ownMap = (dir) => mapScript(dir) && /^(?:node (?:\.\/)?workflow[\\/]tools[\\/]map\.mjs|(?:npx )?cairvio map)$/.test(String(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts.map).trim());
+/** Whether this project has a script that makes its map. */
 export const mapScript = (dir) => existsSync(join(dir, 'package.json')) && Boolean(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts?.map);
 
 /** The files that differ between that tree and the folder's last commit (after --finish's squash, rebase and map). */

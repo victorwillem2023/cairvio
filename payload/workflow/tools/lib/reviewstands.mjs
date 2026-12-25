@@ -41,11 +41,16 @@ export function addedSince(dir, look, { base, tree, pages = [] }) {
   return git(dir, '-c', 'core.quotePath=false', 'diff', '--no-renames', '--name-only', was, tree).split('\n').filter((f) => f && !pages.includes(f));
 }
 
+/** Whether that look was about the same plan, the same approved choices and the same kind of review. One from before 6.9 doesn't say which choices. */
+export function sameTask(ctx, look) {
+  const now = aboutOf(ctx);
+  return Boolean(look?.scope) && look.scope === now.scope && (look.asked === undefined || look.asked === now.asked) && !(now.security && !look.security);
+}
+
 /** Whether what that look approved is what stands here now, for the same plan and the same choices. */
 export function stands(dir, ctx, look) {
   if (!look?.base || !look.asked || look.findings.some((f) => f.action !== 'advice')) return false;
-  const now = aboutOf(ctx);
-  if (look.scope !== now.scope || look.asked !== now.asked || (now.security && !look.security)) return false;
+  if (!sameTask(ctx, look)) return false;
   return addedSince(dir, look, ctx)?.length === 0;
 }
 

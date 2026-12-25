@@ -1,5 +1,6 @@
 // Launch a new read-only CLI session. Only this process can return the verdict to the coordinator.
 import { isSmall, sayRefused } from './reviewlooks.mjs';
+import { sameTask } from './reviewstands.mjs';
 import { gateFacts } from './reviewfacts.mjs';
 import { cantReview, noteReviewer, refusalIn } from './reviewers-known.mjs';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -172,6 +173,7 @@ export function compareDecisionAssessment(assessments = [], ctx = {}, pendingPro
 }
 
 export function brief(ctx, previous) {
+  const same = previous ? sameTask(ctx, previous) : false;
   const decisionRefs = ctx.decisionRefs ?? [];
   const hasDecisionCheck = decisionRefs.length > 0 || (ctx.cards?.length ?? 0) > 0;
   const decisionLines = hasDecisionCheck ? [
@@ -190,10 +192,11 @@ export function brief(ctx, previous) {
     'Use the supplied review criteria and exact patch, including new files. The kit verified a gate pass for this tree. Inspect adjacent code only if needed; keep tool outputs small (narrow searches first, widen only if the first look misses). Diff identity: git diff ' + ctx.base + ' ' + ctx.tree +
       '. You stand in the session folder: start each git command with git diff, git show, git ls-files or git grep, without cd or git -C, because anything else is refused.',
     'Check requirements, ownership, unnecessary coupling, a realistic edge case, and whether assertions catch the failure.',
-    previous ? '' : 'This is the one look at the whole change; a later one only sees repairs and additions. Go through the plan point by point and name everything you find now, together.',
+    previous && same ? '' : 'This is the one look at the whole change; a later one only sees repairs and additions. Go through the plan point by point and name everything you find now, together.',
     ctx.security ? 'Mandatory security review. Check all security groups and give security evidence.' : '',
-    previous ? (previous.findings.some((f) => f.action !== 'advice') ? 'Verify the previous findings AND inspect new regressions. ' : 'The change was approved before. Look only at what was added since and what that touches. ')
-      + (previous.tree === ctx.tree ? 'The files are the same as then, and the plan changed' : previous.tree ? 'Compare git diff ' + previous.tree + ' ' + ctx.tree : 'Main moved on since, so compare with the whole change') +
+    previous ? (same ? '' : 'The plan, the approved choices or what a review has to check changed since the last look, so check the whole change against them as they are now. ')
+      + (previous.findings.some((f) => f.action !== 'advice') ? 'Verify the previous findings AND inspect new regressions. ' : same ? 'The change was approved before. Look only at what was added since and what that touches. ' : '')
+      + (previous.tree === ctx.tree ? 'The files are the same as then' : previous.tree ? 'Compare git diff ' + previous.tree + ' ' + ctx.tree : 'Main moved on since, so compare with the whole change') +
       '. Reject weakened tests, relaxed limits, removed behaviour or checks, new exceptions and bypassed sign-offs. Previous findings: ' + JSON.stringify(previous.findings) : '',
     'Block only demonstrated in-scope failures or concrete rule violations. Use owner for scope, unresolved trade-offs or unavailable mandatory evidence. Style is advice.',
     'Return only a JSON object with short evidence strings for ' + dimensions.join(', ') + (ctx.security ? ', security' : '') +
@@ -218,7 +221,7 @@ export function reviewInput(dir, ctx, previous, { inlineFullDiff = false } = {})
   if (existsSync(notes)) { const t = readFileSync(notes,'utf8'); parts.push('Project criteria:',t); plain.push(t); }
   // On re-review with unchanged scope, changed tree, and a tool-capable reviewer, inline only the incremental diff.
   // Tool-less reviewers (e.g. Pi --no-tools) receive both base..tree and previous..tree without lockfile exclusions.
-  const sameScope = Boolean(previous?.scope && ctx.scope && previous.scope === ctx.scope);
+  const sameScope = Boolean(previous) && sameTask(ctx, previous);
   const incrementalOnly = !inlineFullDiff && previous?.tree && previous.tree !== ctx.base && previous.tree !== ctx.tree && sameScope;
   // a small change goes along whole the second time too: a reviewer that may not run git here would otherwise see half of it
   const wholeToo = incrementalOnly && isSmall(dir, ctx, DIFF_EXCLUDES);

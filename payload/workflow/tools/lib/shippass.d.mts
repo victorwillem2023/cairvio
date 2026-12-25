@@ -13,3 +13,5 @@ export function shipPassAdvice(dir: string): string[];
 export function gatePassed(dir: string, tree: string, base?: string, more?: { extraBases?: string[] }): boolean;
 export function writtenPages(map?: { out?: string | false; infraOut?: string }): string[];
 export function mapScript(dir: string): boolean;
+export function ownMap(dir: string): boolean;
+export function takePasses(dir: string, tree: string): () => void;

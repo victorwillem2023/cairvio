@@ -84,7 +84,12 @@ test('a page counts as written by itself only where a script writes it', (t) => 
   const { git, write, step, state } = approved(t);
   write('docs/README.md', 'Install it\n'); git('add', '.');
   assert.equal(step(state), 'review');
+  // a script of their own called "map" writes something else
   write('package.json', '{"scripts":{"map":"node map.mjs"}}'); git('add', '.');
+  const theirs = recordVerdict(reviewContext(git('rev-parse', '--show-toplevel')), state, clean, 1);
+  write('docs/README.md', 'Install it from here\n'); git('add', '.');
+  assert.equal(step(theirs), 'review');
+  write('package.json', '{"scripts":{"map":"node workflow/tools/map.mjs"}}'); git('add', '.');
   const next = recordVerdict(reviewContext(git('rev-parse', '--show-toplevel')), state, clean, 1);
   write('docs/README.md', 'Install it now\n'); git('add', '.');
   assert.equal(step(next), 'ready');
@@ -149,6 +154,18 @@ test('the first look is told to be complete, and the next one gets only what was
   const added = git('diff', '--name-only', before.tree, ctx.tree);
   assert.equal(added, 'added.ts');
   assert.match(reviewInput(dir, ctx, before), /approved before\. Look only at what was added since/);
+});
+
+test('after another plan, other choices or a security question the reviewer checks the whole change', (t) => {
+  const { dir, git, write, state } = approved(t), before = state.history[0];
+  write('added.ts', 'export const n = 1;\n'); git('add', '.');
+  const ctx = reviewContext(dir), only = /Look only at what was added since/, whole = /check the whole change against them as they are now/;
+  assert.match(reviewInput(dir, ctx, before), only);
+  for (const more of [{ scope: 'other plan' }, { security: true }, { decisionRefs: [{ ref: 'D1', cardNumber: 1, decisionId: 'd', statement: 'Scores are never rounded' }] }]) {
+    const input = reviewInput(dir, { ...ctx, ...more }, before);
+    assert.match(input, whole); assert.doesNotMatch(input, only);
+    assert.match(input, new RegExp(`Patch from ${ctx.base}`));
+  }
 });
 
 test('an answer that can’t be used is asked for once more, and only once', { skip: process.platform === 'win32' }, (t) => {

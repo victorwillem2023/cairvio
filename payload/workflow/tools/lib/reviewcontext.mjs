@@ -8,7 +8,7 @@ import { changeBase } from './branch.mjs';
 import { readLevels, needs, FILE } from './levels.mjs';
 import { standalone } from './standalone.mjs';
 import { mainOf, specOf } from './sessionclaims.mjs';
-import { mapScript, treeOf, writtenPages } from './shippass.mjs';
+import { ownMap, treeOf, writtenPages } from './shippass.mjs';
 import { stands } from './reviewstands.mjs';
 import { sensitiveFiles } from './signoff.mjs';
 import { matchesAny } from './glob.mjs';
@@ -340,7 +340,7 @@ export function reviewContext(dir, { tree = treeOf(dir), base, home } = {}) {
     effort,
     security: security || !!sensitive.length,
     reviewContractVersion: REVIEW_CONTRACT_VERSION,
-    pages: mapScript(dir) ? writtenPages(config.map) : [],
+    pages: ownMap(dir) ? writtenPages(config.map) : [],
     ...decInputs,
   };
   return { ...ctx, stands: (look) => stands(dir, ctx, look) };

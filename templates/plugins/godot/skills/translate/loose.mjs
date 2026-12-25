@@ -9,11 +9,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** Folders and files that are no part of what a player reads. */
-const PASS = /^(?:\.|addons$|node_modules$|tests?$|tools$|dist$|build$)/, HELPER = /(?:^|\/)(?:play|test_\w+|\w+_test)\.gd$/, NUMBERS = /(?:^|\/)(?:feel|balance|package|package-lock|tsconfig|export_credentials)\.json$/;
+const PASS = /^(?:\.|addons$|node_modules$)/, OUTSIDE = /^(?:tests?|tools|dist|build)$/, HELPER = /^play\.gd$|(?:^|\/)(?:test_\w+|\w+_test)\.gd$/, NUMBERS = /(?:^|\/)(?:feel|balance|package|package-lock|tsconfig|export_credentials)\.json$/;
 /** What the player sees of a node in Godot. */
 const SHOWN = 'text|tooltip_text|placeholder_text|title|dialog_text|ok_button_text|cancel_button_text';
 const IN_SCENE = new RegExp(`^(${SHOWN}|popup/item_\\d+/text|item_\\d+/text|tab_\\d+/title) = "((?:[^"\\\\]|\\\\[^])*)"`, 'gm');
 const SET = new RegExp(`\\.(?:${SHOWN})\\s*\\+?=(?!=)`), CALLS = /(?:\.|\b)(?:set_text|set_tooltip_text|set_placeholder|set_title|add_text|append_text|parse_bbcode|add_item|add_check_item|add_radio_check_item|add_icon_item|set_item_text|add_tab|set_tab_title|add_button|add_cancel_button|draw_string|draw_multiline_string)\s*\(/;
+/** In a script on a label or a button, `text = ` is its own text. */
+const OWN = new RegExp(`(?:^|:)\\s*(?:self\\.)?(?:${SHOWN})\\s*\\+?=(?!=)`), IS_TEXT = /^extends\s+(?:\w*(?:Label|Button|Dialog)|CheckBox|LineEdit|TextEdit|Window|Popup\w*)\b/m;
 /** Names under which a game often keeps words for the player, in its own data. */
 const WORDS = /^(?:name|title|text|label|description|desc|say|says|line|lines|message|question|answer|answers|choice|choices|hint|tip)$/i;
 /** Words for whoever builds the game, or for the computer. */
@@ -21,7 +23,7 @@ const NOT_SHOWN = /\b(?:print\w*|push_error|push_warning|assert|load|preload|get
 
 const LETTERS = /\p{L}{2}/u;
 /** What is left to translate: without places to fill in, marks for bold and colour, and addresses. */
-const bare = s => s.replace(/%[-+ 0#]*[\d.*]*[a-zA-Z%]|\{\w*\}|\[\/?\w+[^\]]*\]|(?:res|user|https?|uid):\/\/\S+/g, ' ');
+const bare = s => s.replace(/%(?:[-+0]*[\d.*]*[scdoxXfv]|%)|\{\w*\}|\[\/?\w+[^\]]*\]|(?:res|user|https?|uid):\/\/\S+/g, ' ');
 const isWords = s => LETTERS.test(bare(s));
 /** Several words, like a person says them. A shader or a piece of code isn't. */
 const isSentence = s => /\p{L}[\p{L}'’]*[,:;]? +\p{L}/u.test(bare(s)) && !/[;{}]\s*(?:\n|$)|^\s*(?:shader_type|SELECT|extends)\b/.test(s);
@@ -30,7 +32,7 @@ const unescape = s => s.replace(/\\(n|t|"|'|\\)/g, (_, c) => ({ n: '\n', t: '\t'
 const read = f => readFileSync(f, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 const lineAt = (text, i) => text.slice(0, i).split('\n').length;
 const under = (root, at = '') => readdirSync(join(root, at), { withFileTypes: true }).flatMap(f => {
-  if (PASS.test(f.name)) return [];
+  if (PASS.test(f.name) || (!at && OUTSIDE.test(f.name))) return [];
   const path = at ? `${at}/${f.name}` : f.name;
   return f.isDirectory() ? (existsSync(join(root, path, '.gdignore')) ? [] : under(root, path)) : [path];
 });
@@ -48,19 +50,25 @@ export function rowsOf(text) {
   return rows.map((cells, i) => ({ cells, row: i + 1 })).filter(r => r.cells.some(Boolean));
 }
 
-const LOCALE = /^[a-z]{2,3}(?:[_-][A-Za-z]{2,4}){0,2}$/;
-function csvTable(path, text, imported) {
+const LOCALE = /^[a-z]{2,3}(?:[_-][A-Za-z]{2,4}){0,2}$/, SPOKEN = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+/** "nl" is a language and "hp" isn't, so a table with enemies is told from one with words. */
+const isLocale = l => { try { return LOCALE.test(l) && Boolean(SPOKEN.of(l.split(/[_-]/)[0])); } catch { return false; } };
+/** The file Godot makes of one column. It writes a language in its own way: pt_BR. */
+const madeOf = (path, l) => `${path.slice(0, -4)}.${l.split(/[_-]/).map((p, i) => (!i ? p.toLowerCase() : p.length === 4 ? p[0].toUpperCase() + p.slice(1).toLowerCase() : p.toUpperCase())).join('_')}.translation`;
+function csvTable(path, text, on) {
   const [head, ...rest] = rowsOf(text);
-  if (!head || !(imported.includes('importer="csv_translation"') || (/^(?:keys?|id)$/i.test(head.cells[0].trim()) && LOCALE.test(head.cells[1]?.trim() ?? '')))) return null;
+  if (!head) return null;
   // a column with _ is for the translator, and one with ? is for Godot
   const locales = head.cells.map((c, i) => [c.trim(), i]).filter(([c, i]) => i && c && !/^[_?]/.test(c));
+  // Godot takes every .csv for a table with words, also one with numbers of the game
+  if (!locales.length || !(locales.some(([l]) => on.includes(madeOf(path, l))) || (/^(?:keys?|id|)$/i.test(head.cells[0].trim()) && locales.every(([l]) => isLocale(l))))) return null;
   return { path, locales: locales.map(([l]) => l), entries: rest.filter(r => r.cells[0] && !r.cells[0].startsWith('?')).map(r => ({ key: unescape(r.cells[0]), row: r.row, says: Object.fromEntries(locales.map(([l, i]) => [l, r.cells[i] ?? ''])) })) };
 }
 function poTable(path, text) {
   const piece = (block, word) => { const m = new RegExp(`^${word}(?:\\[0\\])? ((?:"(?:[^"\\\\]|\\\\.)*"\\s*)+)`, 'm').exec(block); return m ? unescape([...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => x[1]).join('')) : null; };
   const blocks = text.split(/\n\s*\n/).filter(b => /^msgid /m.test(b) && !/^#~/m.test(b)), locale = /Language: *([\w-]+)/.exec(text)?.[1] ?? basename(path, '.po');
   let row = 1;
-  const entries = blocks.map(b => { const at = text.indexOf(b); row = lineAt(text, at); return { key: piece(b, 'msgid') ?? '', row, says: path.endsWith('.pot') ? {} : { [locale]: /^#,.*\bfuzzy\b/m.test(b) ? '' : piece(b, 'msgstr') ?? '' } }; }).filter(e => e.key);
+  const entries = blocks.map(b => { const at = text.indexOf(b); row = lineAt(text, at); return { key: piece(b, 'msgid') ?? '', about: piece(b, 'msgctxt') ?? '', row, says: path.endsWith('.pot') ? {} : { [locale]: /^#,.*\bfuzzy\b/m.test(b) ? '' : piece(b, 'msgstr') ?? '' } }; }).filter(e => e.key);
   return { path, locales: path.endsWith('.pot') ? [] : [locale], entries };
 }
 
@@ -125,6 +133,7 @@ function givenTo(before) {
 }
 
 function inScript(path, code, known, add, shows) {
+  const itself = IS_TEXT.test(code);
   for (const s of stringsOf(code)) {
     if (!isWords(s.text) || /[&^$]$/.test(s.before) || /^\s*:(?!=)/.test(s.after)) continue;
     const is = { path, line: s.line, text: s.text }, there = known.has(s.text);
@@ -134,7 +143,7 @@ function inScript(path, code, known, add, shows) {
     if (NOT_SHOWN.test(now) || /[\w)\]]\[\s*$/.test(now) && /^\s*\]/.test(s.after)) continue;
     if (/(?:==|!=|\bin)\s*$/.test(now) || /^\s*(?:==|!=|in\b)/.test(s.after)) continue;
     if (/\bfont_names\b/.test(now)) continue;
-    if (SET.test(now) || CALLS.test(now) || givenTo(now).some(([name, i]) => shows.has(`${name} ${i}`))) {
+    if (SET.test(now) || (itself && OWN.test(now)) || CALLS.test(now) || givenTo(now).some(([name, i]) => shows.has(`${name} ${i}`))) {
       if (!there) add('loose', is);
       // Godot looks up the whole text, so with something put in or added it finds nothing
       else if (/^\s*(?:%|\+)/.test(s.after) || /(?:\+|%)\s*$/.test(now) || /\+=\s*$/.test(now)) add('loose', { ...is, why: 'it is in the table, but something is put in or added, so Godot doesn’t find it. Write tr("...") around it' });
@@ -167,16 +176,17 @@ function inData(path, text, known, add) {
   walk(data, '');
 }
 
-const fills = s => (s.replace(/%%/g, '').match(/%[-+ 0#]*[\d.*]*[a-zA-Z]|\{\w+\}/g) ?? []).map(p => (p.startsWith('%') ? `%${p.at(-1)}` : p)).sort().join(' ');
+/** What the game fills in. Godot fills in each % by its place, so their order counts, and a name in {} can stand anywhere. */
+const fills = s => [...(s.replace(/%%/g, '').match(/%[-+0]*[\d.*]*[scdoxXfv]/g) ?? []).map(p => `%${p.at(-1)}`), ...(s.match(/\{\w+\}/g) ?? []).sort()].join(' ');
 const marks = s => (s.match(/\[\/?[a-z]\w*(?=[\]= ])/g) ?? []).sort().join(' ');
 /** What is wrong in the tables themselves. */
 function inTables(tables, project) {
   const wrong = [], on = project.slice(project.indexOf('locale/translations=')), seen = new Map();
   for (const t of tables) {
-    if (t.path.endsWith('.csv')) for (const l of t.locales) { const made = `${t.path.slice(0, -4)}.${l}.translation`; if (!on.includes(`"res://${made}"`)) wrong.push(`${t.path}: ${l} isn’t switched on in the game. Add res://${made} under Project Settings, Localization.`); }
+    if (t.path.endsWith('.csv')) for (const l of t.locales) { const made = madeOf(t.path, l); if (!on.includes(`"res://${made}"`)) wrong.push(`${t.path}: ${l} isn’t switched on in the game. Add res://${made} under Project Settings, Localization.`); }
     if (t.path.endsWith('.po') && !on.includes(`"res://${t.path}"`)) wrong.push(`${t.path} isn’t switched on in the game. Add it under Project Settings, Localization.`);
     for (const e of t.entries) {
-      const at = `${t.path}:${e.row}`, from = isWords(e.says[t.locales[0]] ?? '') && t.path.endsWith('.csv') ? e.says[t.locales[0]] : e.key, twice = `${t.path.endsWith('.csv') ? '' : t.path}\0${e.key}`;
+      const at = `${t.path}:${e.row}`, from = isWords(e.says[t.locales[0]] ?? '') && t.path.endsWith('.csv') ? e.says[t.locales[0]] : e.key, twice = `${t.path.endsWith('.csv') ? '' : t.path}\0${e.about ?? ''}\0${e.key}`;
       if (seen.has(twice)) wrong.push(`${at}: "${short(e.key)}" stands in ${seen.get(twice)} too.`); else seen.set(twice, at);
       for (const l of t.locales) {
         const says = e.says[l];
@@ -194,7 +204,7 @@ const short = s => { const one = s.replace(/\s+/g, ' ').trim(); return one.lengt
 /** Everything about the text of one game. */
 export function look(root) {
   const project = read(join(root, 'project.godot')), files = under(root), out = { loose: [], missing: [], perhaps: [] };
-  const tables = files.flatMap(f => (f.endsWith('.csv') ? csvTable(f, read(join(root, f)), existsSync(join(root, `${f}.import`)) ? read(join(root, `${f}.import`)) : '') ?? [] : /\.pot?$/.test(f) ? poTable(f, read(join(root, f))) : []));
+  const tables = files.flatMap(f => (f.endsWith('.csv') ? csvTable(f, read(join(root, f)), project) ?? [] : /\.pot?$/.test(f) ? poTable(f, read(join(root, f))) : []));
   const known = new Set(tables.flatMap(t => t.entries.map(e => e.key))), add = (kind, it) => out[kind].push(it);
   const scripts = new Map(files.filter(f => f.endsWith('.gd') && !HELPER.test(f)).map(f => [f, read(join(root, f))]));
   let shows = new Set();
@@ -207,10 +217,12 @@ export function look(root) {
   return { ...out, tables, wrong: inTables(tables, project) };
 }
 
-function listOf(root) {
-  const git = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', windowsHide: true });
-  return join(git.status === 0 ? resolve(git.stdout.trim()) : root, 'tests', 'loose-text.json');
+/** Where the project keeps something about a game for its checks: outside the game, and apart for each game when there are more. */
+export function testsOf(root) {
+  const git = spawnSync('git', ['rev-parse', '--show-prefix', '--show-toplevel'], { cwd: root, encoding: 'utf8', windowsHide: true }), [prefix, top] = git.status === 0 ? git.stdout.split('\n').map(l => l.trim()) : ['', ''];
+  return { tests: join(top ? resolve(top) : root, 'tests'), name: prefix.replace(/\/$/, '').replaceAll('/', '-') };
 }
+const listOf = root => { const { tests, name } = testsOf(root); return join(tests, `loose-text${name && `-${name}`}.json`); };
 const idOf = it => `${it.path}: ${it.text}`;
 
 const USE = 'Use: node loose.mjs <folder with project.godot> [--later] [--list file].';

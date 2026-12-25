@@ -48,6 +48,12 @@ func _go() -> void:
 				_say("wrong", "%s can't be opened." % file)
 				return quit(1)
 			await _wait(5)
+			# a game can put back the language a player chose
+			var own := TranslationServer.get_locale()
+			if language != "longer" and own != language:
+				_say("own", own)
+				TranslationServer.set_locale(language)
+				await _wait(3)
 			if screen["at"]:
 				await helper.call("go", current_scene, screen["at"])
 				await _wait(20)
@@ -70,29 +76,34 @@ func _one(c: Control, out: Array) -> void:
 	if not text.strip_edges():
 		return
 	var font: Font = c.get_theme_font("normal_font" if c is RichTextLabel else "font")
+	var size: int = c.get_theme_font_size("normal_font_size" if c is RichTextLabel else "font_size")
+	if c is Label and c.label_settings:
+		size = c.label_settings.font_size
+		if c.label_settings.font:
+			font = c.label_settings.font
 	var none := {}
 	for letter in text:
 		if letter.unicode_at(0) > 32 and not font.has_char(letter.unicode_at(0)):
 			none[letter] = true
 	var cut := false
 	if c is Label:
-		cut = c.get_visible_line_count() < c.get_line_count() or (c.autowrap_mode == TextServer.AUTOWRAP_OFF and (c.clip_text or c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING) and _wide(c, font, text) > c.size.x + 1.0)
+		cut = c.get_visible_line_count() < c.get_line_count() or (c.autowrap_mode == TextServer.AUTOWRAP_OFF and (c.clip_text or c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING) and _wide(size, font, text) > c.size.x + 1.0)
 	elif c is RichTextLabel:
 		cut = not c.scroll_active and c.get_content_height() > c.size.y + 1.0
 	elif c is Button:
-		cut = (c.clip_text or c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING) and _wide(c, font, text) > c.size.x + 1.0
+		cut = (c.clip_text or c.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING) and _wide(size, font, text) > c.size.x + 1.0
 	else:
-		cut = _wide(c, font, text) > c.size.x + 1.0
+		cut = _wide(size, font, text) > c.size.x + 1.0
 	var at := c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)
 	var seen := root.get_visible_rect().grow(1.0)
 	# what scrolls may be larger than the screen
 	var up := c.get_parent()
 	while up and not up is ScrollContainer:
 		up = up.get_parent()
-	out.append({ "node": str(current_scene.get_path_to(c)) if current_scene.is_ancestor_of(c) or c == current_scene else str(c.get_path()), "text": text.left(80), "cut": cut, "off": up == null and seen.intersects(at) and not seen.encloses(at), "none": "".join(none.keys()) })
+	out.append({ "node": str(current_scene.get_path_to(c)) if current_scene.is_ancestor_of(c) or c == current_scene else str(c.get_path()), "text": text.left(80), "cut": cut, "off": up == null and seen.intersects(at) and not seen.encloses(at), "none": "".join(none.keys()), "box": [at.position.x, at.position.y, at.size.x, at.size.y] })
 
-func _wide(c: Control, font: Font, text: String) -> float:
+func _wide(size: int, font: Font, text: String) -> float:
 	var most := 0.0
 	for line in text.split("\n"):
-		most = maxf(most, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x)
+		most = maxf(most, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
 	return most

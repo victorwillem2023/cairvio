@@ -4,13 +4,13 @@
 //   node saves.mjs check <folder with project.godot>     opens every kept save, and a damaged one, and says what a player would lose
 //   node saves.mjs changed <folder with project.godot> --save 1.2.0-late --what coins --why "..."     this difference was meant
 // All: [--in folder with the kept saves] [--scene res://x.tscn] [--helper play.gd]
-// The person's own saves are never read or changed. It needs Godot 4.5 or newer.
-import { spawnSync } from 'node:child_process';
+// Only a game that saves in user:// can be tried: that place is an empty one here, so the person's own saves are never read or changed. It needs Godot 4.5 or newer.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clear, gameIn, place, playOnce, ready } from '../godot/play.mjs';
+import { testsOf } from '../translate/loose.mjs';
 
 const SCRIPT = fileURLToPath(new URL('saves.gd', import.meta.url)), NOTE = 'what.json';
 const NAME = /^[\w.-]{1,60}$/, NEEDS = `func save(game: Node, moment: String) -> void     # brings the game to that moment and saves, as the game itself does
@@ -46,9 +46,16 @@ const files = (dir, at = '') => (existsSync(join(dir, at)) ? readdirSync(join(di
 const savesIn = dir => files(dir).filter(f => !NOT_SAVES.test(f.split('/')[0]));
 
 /** The kept saves belong to the project and not to the game, or every player gets them too. */
-function homeOf(root) {
-  const git = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: root, encoding: 'utf8', windowsHide: true });
-  return join(git.status === 0 ? resolve(git.stdout.trim()) : root, 'tests', 'saves');
+const homeOf = root => { const { tests, name } = testsOf(root); return join(tests, 'saves', name); };
+
+/** Where the code of a game writes outside user://. There it would meet what the person saved, or the game itself. */
+export function elsewhere(files) {
+  const all = [...files.values()].join('\n'), own = [...all.matchAll(/\b(\w+)\s*(?::\s*\w+\s*)?:?=\s*"res:\/\//g)].map(m => m[1]), out = [];
+  for (const [path, code] of files) if (!/^@tool\b/m.test(code)) code.split('\n').forEach((line, i) => {
+    const l = line.replace(/(^|\s)(?:#|\/\/).*/, ''), writes = /\bFileAccess\.\w*WRITE\w*|\.save(?:_encrypted\w*|_png|_webp|_jpg)?\(|\b(?:rename|copy|remove|make_dir\w*)_absolute\(/i.test(l);
+    if (/\bget_system_dir\s*\(|\bget_(?:executable_path|data_dir|config_dir)\s*\(|\bget_environment\s*\(\s*"(?:HOME|USERPROFILE|\w*APPDATA|XDG_\w+)"|\bglobalize_path\s*\(\s*"res:|\bSystem\.IO\b|\bSpecialFolder\b/i.test(l) || (writes && (/"(?:res:\/\/|\/|[A-Za-z]:)/.test(l) || own.some(n => new RegExp(`\\b${n}\\b`).test(l))))) out.push(`${path}:${i + 1} ${l.trim().slice(0, 90)}`);
+  });
+  return out;
 }
 
 /** One start of the game. `from`: a folder with a save that has to be there first. `to`: where what it saved goes. */
@@ -175,6 +182,9 @@ async function main([what, folder, ...rest]) {
   const game = { ...gameIn(folder, o.helper), scene: o.scene ?? '' }, kept = resolve(o.in ?? homeOf(game.root));
   const code = game.helper ? readFileSync(join(game.root, game.helper.slice(6)), 'utf8') : '', missing = ['save', 'open', 'saved'].filter(f => !new RegExp(`^func ${f}\\(`, 'm').test(code));
   if (missing.length) throw Error(`play.gd in the game needs ${missing.map(f => `func ${f}`).join(', ')}:\n${NEEDS}`);
+  const codeIn = (dir, at = '') => readdirSync(join(dir, at), { withFileTypes: true }).flatMap(f => { const path = at ? `${at}/${f.name}` : f.name; return /^(?:\.|node_modules$)/.test(f.name) || (!at && f.name === 'tests') ? [] : f.isDirectory() ? codeIn(dir, path) : /\.(?:gd|cs)$/.test(f.name) ? [path] : []; });
+  const out = elsewhere(new Map(codeIn(game.root).map(f => [f, readFileSync(join(game.root, f), 'utf8')])));
+  if (out.length) throw Error(`Nothing was started: this game may write outside user://, and there it could change the person's own saves.\n${list(out)}\nLet it save in user://.`);
   await ready(game.root);
   if (what === 'keep') await keep(game, kept, o.as, (o.moments ?? 'start').split(','));
   else if (what === 'check') await check(game, kept);

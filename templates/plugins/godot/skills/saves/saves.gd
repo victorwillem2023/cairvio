@@ -49,5 +49,18 @@ func _go() -> void:
 	var saved: Variant = await helper.call("saved", current_scene)
 	if not saved is Dictionary or saved.is_empty():
 		return _stop("func saved(game) gives nothing. It says what a player has to find back, like { \"coins\": 12 }.")
-	_say("saved", saved)
+	_say("saved", _plain(saved))
 	quit()
+
+## Without INF and NAN: a file can't hold those, and each Godot writes them in its own way.
+func _plain(v: Variant) -> Variant:
+	if v is float and not is_finite(v):
+		return null
+	if v is Array:
+		return v.map(_plain)
+	if v is Dictionary:
+		var out := {}
+		for key in v:
+			out[key] = _plain(v[key])
+		return out
+	return v

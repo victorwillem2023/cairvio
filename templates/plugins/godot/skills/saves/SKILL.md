@@ -29,4 +29,4 @@ func saved(game: Node) -> Dictionary: return { "coins": game.coins }
 2. `node <folder>/saves.mjs check <game>` after each change to what is saved, and before each version. It opens every kept save, and one that is damaged on purpose, and says what a player would lose.
 3. When a difference is meant, ask the person first. Then `node <folder>/saves.mjs changed <game> --save 1.2.0-late --what coins --why "..."`. Never change a kept save or `saved` to make the check pass.
 
-It says nothing about a moment nobody kept. Say which ones there are.
+It says nothing about a moment nobody kept. Say which ones there are. A game that writes outside `user://` is refused, because that could change what the person saved.

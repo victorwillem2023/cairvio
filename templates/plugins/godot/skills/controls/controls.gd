@@ -82,7 +82,7 @@ func _find(node: Node, can: Array[Control], never: Array) -> void:
 	for child in node.get_children():
 		if child is CanvasItem and not child.visible or child is CanvasLayer and not child.visible:
 			continue
-		if child is Control and (child is BaseButton or child is LineEdit or child is TextEdit or child is Slider or child is SpinBox or child is ItemList or child is Tree or child is TabBar):
+		if child is Control and not child.is_in_group("touch") and (child is BaseButton or child is LineEdit or child is TextEdit or child is Slider or child is SpinBox or child is ItemList or child is Tree or child is TabBar):
 			if child.focus_mode == Control.FOCUS_ALL:
 				if not (child is BaseButton and child.disabled):
 					can.append(child)

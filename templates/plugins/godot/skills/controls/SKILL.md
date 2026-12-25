@@ -15,7 +15,7 @@ These cost little on the first day, and much when a game is almost done.
 - Texts never name a key. Show the button of what the player holds: `event is InputEventJoypadButton` says when that changes. The free add-on [Controller Icons](https://github.com/rsubtil/controller_icons) (MIT) has the pictures.
 - Shaking the controller, quick pressing and holding a button long can be switched off.
 
-`node <folder>/controls.mjs <game> --at menu,shop` starts the game and says which action has no controller or key, which keys are fixed in the code, whether players can choose their own, and where a controller gets stuck on a screen. It has no real controller: ask the person to play a minute with theirs, and say when nobody has.
+`node <folder>/controls.mjs <game> --at menu,shop` starts the game and says which action has no controller or key, which keys are fixed in the code, whether there is code to choose others, and where a controller gets stuck on a screen. Buttons only for fingers go in the group `touch`. A part that can't stand alone is left out with `--leave card.tscn`. It has no real controller: ask the person to play a minute with theirs, and say when nobody has.
 
 ## Colours
 - Never let colour alone say something. An enemy, a key or a warning also has its own shape, sign or brightness.

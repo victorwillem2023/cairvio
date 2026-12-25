@@ -17,6 +17,6 @@ Pulling words out of the code later is slow work. From the first screen on, ever
 ## The checks
 1. `node <folder>/loose.mjs <game>` reads the files, without Godot, in a second. It names text a translator can't reach, keys that are in no table, and mistakes in the tables, such as `%d` in one language and `%s` in another. What stands under "Perhaps" is a guess: look at it yourself.
 2. Make it a check of the project: copy `loose.mjs` to `tools/loose.mjs`, and run `node tools/loose.mjs <game>` in a test. A game that has much loose text already runs it once with `--later`. Then only new text counts. Tell the person how many are on that list, and take some off when you are at work there anyway.
-3. `node <folder>/fits.mjs <game> --at menu,shop` opens the screens in every language, and once with text that is a third longer, also before there is any translation. It says what is cut off, runs off the screen, or has letters the font lacks. Look at the picture too (`play.mjs look`, skill `godot:godot`).
+3. `node <folder>/fits.mjs <game> --at menu,shop` opens the screens in every language, and once with text that is a third longer, also before there is any translation. It says what is cut off, runs off the screen, lies over something else, or has letters the font lacks. A part that can't stand alone is left out with `--leave card.tscn`. Look at the picture too (`play.mjs look`, skill `godot:godot`).
 
 A translation you make is a draft. Say so, and let somebody who speaks the language read it before players do.

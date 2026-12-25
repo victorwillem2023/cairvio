@@ -947,8 +947,8 @@ export interface SessionView extends Omit<SessionInfo, 'parts'> {
   /** It asks before each step: the person chose that, or the agent gave no auto mode for this account or model. */
   asks?: 'chosen' | 'agent';
   models?: Model[];
-  /** The agent that can take it over now. */
-  hands?: Agent;
+  /** The agents that can take it over now. */
+  hands?: Agent[];
   /** The one that can check this change now. */
   other?: Reviewer;
   /** Work that is handed over and not committed yet. */
@@ -1175,8 +1175,8 @@ export interface Api {
   useModel(id: string, model: string | null): Promise<void>;
   /** Another model for one part of this card; null for what is in the list. */
   usePart(id: string, job: BuildJob, model: string | null): Promise<void>;
-  /** The other agent takes a session over, when the one at work rests. */
-  handOver(id: string): Promise<void>;
+  /** Another agent takes a session over, when the one at work rests. */
+  handOver(id: string, agent?: Agent): Promise<void>;
   cards(project: string): Promise<CardList>;
   /** Only on the board on this computer; gives the cards back with the new one. */
   addCard(project: string, card: NewCard): Promise<CardList>;

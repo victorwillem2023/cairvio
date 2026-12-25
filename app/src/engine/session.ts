@@ -364,7 +364,7 @@ export class Session {
       ...((this.info.state === 'working' || this.helped.length) && this.moved ? { doing: this.doing } : {}),
       ...(this.t.app.url || this.t.topics.length ? { app: this.t.app } : {}),
       ...(this.model ? { model: this.model } : {}), ...(builds.length ? { builds } : {}), ...(this.account ? { account: this.account } : {}),
-      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free ? { hands: this.free } : {}),
+      ...(this.tools.asks?.() ? { asks: 'chosen' as const } : this.unfree ? { asks: 'agent' as const } : {}), ...(this.tools.models ? { models: this.tools.models.list() } : {}), ...(this.free.length ? { hands: this.free } : {}),
       ...(this.handover.wasShown ? { wasShown: true as const } : {}), ...(this.looks.other ? { other: this.looks.other } : {}), ...(this.handover.verdict ? { verdict: this.handover.verdict } : {}), ...(this.runs.tests.length ? { trying: { tests: this.runs.tests, ...(this.runs.tryNow ? { now: this.runs.tryNow } : {}) } } : {}),
       ...(this.vows.promised ? { promised: this.vows.promised } : {}), ...(this.runs.replayed ? { replayed: this.runs.replayed } : {}), // one suggestion at a time, and none takes the place of one the person looks at: scripts are only known a while later
       ...(this.playing ? {} : { ...(this.offers.chatCards.length ? { chatCards: this.offers.chatCards } : {}), ...(this.offers.wanted && !this.offers.showing ? { wanted: this.offers.wanted } : {}), ...(this.offers.handy && !this.offers.showing && (!this.offers.wanted || this.offers.wanted.choice) ? { handy: this.offers.handy } : {}) }),
@@ -425,9 +425,9 @@ export class Session {
     if (!agentId && !earlier.length) { this.unsaid(); return; }
     // each agent keeps its own part of the conversation
     const parts = [...earlier, ...(agentId ? [{ agent, agentId }] : [])];
-    const other = this.tools.other?.();
     const read = await Promise.all(parts.map(async (p, i) => {
-      const history = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent) ?? (p.agent === other?.agent ? other.tools.history : undefined);
+      const own = p.agent === agent ? this.tools.history : this.tools.historyOf?.(p.agent), other = own ? null : this.tools.other?.(p.agent);
+      const history = own ?? (other?.agent === p.agent ? other.tools.history : undefined);
       const lines = await this.linesOf(p.agentId, history);
       return lines.length || i >= earlier.length || !this.tools.talks ? lines : keptPart(join(this.tools.talks, this.info.id), i);
     }));
@@ -1453,20 +1453,21 @@ export class Session {
     this.becomes('needs-you');
   }
 
-  /** The agent that can take the work over now: nothing runs, no step waits for an answer, and there is something to go on with. */
-  private get free(): Agent | undefined {
-    if (this.busy || this.helped.length || this.info.state === 'working' || this.info.state === 'waiting' || this.pending.length || this.looks.checking || !this.tools.notes || !this.t.items.length) return undefined;
-    return this.tools.other?.()?.agent;
+  /** The agents that can take the work over now: nothing runs, no step waits for an answer, and there is something to go on with. */
+  private get free(): Agent[] {
+    if (this.busy || this.helped.length || this.info.state === 'working' || this.info.state === 'waiting' || this.pending.length || this.looks.checking || !this.tools.notes || !this.t.items.length) return [];
+    return this.tools.others ? this.tools.others() : [this.tools.other?.()?.agent].filter((a): a is Agent => Boolean(a));
   }
-  /** The person lets the other agent go on, from the message box. */
-  giveOver() {
-    if (!this.free) throw Error('It is still busy. Stop it first, or wait until it is done.');
-    this.handOver();
+  /** The person lets another agent go on, from the message box. */
+  giveOver(agent?: Agent) {
+    if (!this.free.length) throw Error('It is still busy. Stop it first, or wait until it is done.');
+    if (agent !== undefined && !this.free.includes(agent)) throw Error('That agent isn’t on this computer.');
+    this.handOver(agent);
   }
 
-  /** The other agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
-  private handOver() {
-    const next = this.tools.other?.();
+  /** Another agent takes the work over, in the same session. The first one keeps its own part of the conversation. */
+  private handOver(agent?: Agent) {
+    const next = this.tools.other?.(agent);
     const { notes } = this.tools;
     if (!next || !notes) return;
     const { trouble, unheard, run } = this;
@@ -1524,7 +1525,7 @@ export class Session {
   }
 
   private async recover(key: string) {
-    if (key === 'hand') { this.handOver(); return; }
+    if (key === 'hand' || key.startsWith('hand:')) { this.handOver(key.startsWith('hand:') ? key.slice(5) as Agent : undefined); return; }
     if (key === 'cause') { this.say(CAUSE, [], true); return; }
     if (key === 'terminal') { this.tools.terminal?.(this.info); return; }
     if (key === 'hold') {
@@ -1779,9 +1780,8 @@ export class Session {
     const id = `trouble-${t.kind}-${this.asked}`;
     const { short, full } = NAMES[this.info.agent ?? 'claude'];
     const go: Choice = { key: 'go-on', label: 'Go on', main: true };
-    // only where this agent can't go on at all; anywhere else the person finds the other one in the message box
-    const other = this.tools.other?.();
-    const hand: Choice[] = other ? [{ key: 'hand', label: `Go on with ${NAMES[other.agent].short}` }] : [];
+    // only where this agent can't go on at all; anywhere else the person finds the other ones in the message box
+    const hand: Choice[] = (this.tools.others ? this.tools.others() : [this.tools.other?.()?.agent].filter((a): a is Agent => Boolean(a))).map((a) => ({ key: `hand:${a}`, label: `Go on with ${NAMES[a].short}` }));
     switch (t.kind) {
       case 'limit': return {
         kind: 'trouble', id, title: `Your ${short} plan is used up for now`, detail: 'Everything so far is saved.',
@@ -1789,15 +1789,15 @@ export class Session {
       };
       case 'signin': return { kind: 'trouble', id, title: `${short} needs you to sign in`, detail: `You sign in on ${short}’s own page. This program never sees your password.`, choices: [...(NEWER.includes(this.info.agent ?? 'claude') ? [{ key: 'go-on', label: 'Try again' }] : []), ...hand, { key: 'sign-in', label: 'Sign in', main: true }] };
       case 'hooks': return this.info.agent === 'pi' ? {
-        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [{ ...go, label: 'Try again' }],
+        kind: 'trouble', id, title: 'Cairvio’s own part didn’t start in Pi', detail: 'Without it a commit would not wait for your yes, so nothing was started.', choices: [...hand, { ...go, label: 'Try again' }],
       } : NEWER.includes(this.info.agent ?? 'claude') ? {
         kind: 'trouble', id, title: `${full} has no stop points here yet`,
         detail: `Until it does, a commit would not wait for your yes, so nothing was started. Cairvio can put them in ${full}’s own folder on this computer. They only do something in projects that use Cairvio.${t.tried ? ' That didn’t work just now: its settings there can’t be read, or its hooks are switched off. “Is everything set up right?” under How it goes says which.' : ''}`,
-        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
+        choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'hold', label: 'Switch them on', main: true }],
       } : {
         kind: 'trouble', id, title: `${full} doesn’t follow Cairvio’s stop points here yet`,
         detail: `Until you approve them, a commit would not wait for your yes. Only you can do that: open ${full}, type “/hooks”, press Enter and approve what it lists. Then check again. Nothing to approve there? Then one is missing, and “Is everything set up right?” under How it goes says which.`,
-        choices: [{ key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
+        choices: [...hand, { key: 'go-on', label: 'Check again' }, { key: 'terminal', label: `Open ${full}`, main: true }],
       };
       case 'offline': return { kind: 'trouble', id, title: `No connection to ${short}`, detail: `Everything so far is saved.${this.info.agent === 'pi' || this.info.agent === 'opencode' ? ' Does it use a model on this computer? Then turn that on first, under Settings, Agents.' : ''}`, choices: [{ ...go, label: 'Try again' }] };
       case 'stopped': return { kind: 'trouble', id, title: 'It stopped halfway', detail: 'What was finished is still there. It checks that first.', choices: [go] };

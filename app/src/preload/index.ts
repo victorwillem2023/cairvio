@@ -23,7 +23,7 @@ const api: Api = {
   wantModel: (agent, model) => ipcRenderer.invoke('want-model', agent, model),
   usePart: (id, job, model) => ipcRenderer.invoke('use-part', id, job, model),
   useModel: (id, model) => ipcRenderer.invoke('use-model', id, model),
-  handOver: (id) => ipcRenderer.invoke('hand-over', id),
+  handOver: (id, agent) => ipcRenderer.invoke('hand-over', id, agent),
   holdAgent: (agent) => ipcRenderer.invoke('hold-agent', agent),
   local: { list: () => ipcRenderer.invoke('local'), start: (url, start) => ipcRenderer.invoke('local-start', url, start), stop: (url) => ipcRenderer.invoke('local-stop', url) },
   pickAgent: (agent) => ipcRenderer.invoke('pick-agent', agent),

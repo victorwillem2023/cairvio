@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
-import { Locals, seeker } from '../src/main/agents';
+import { handovers, Locals, seeker } from '../src/main/agents';
 import { putStopPoints } from '../src/engine/computer';
 import { Session, type AgentQuery, type Tools } from '../src/engine/session';
 import { heldIn, projectAt, Store } from '../src/engine/store';
@@ -135,4 +135,21 @@ test('models on this computer can be picked before the first session, and only a
   expect(await l.list()).toMatchObject([{ id: 'qwen4', state: 'off', starts: [] }]);
   await expect(l.start('http://127.0.0.1:9/v1', '/bin/sh\n\n')).rejects.toThrow('isn’t there anymore');
   expect(existsSync(join(dir, 'local'))).toBe(false);
+});
+
+test('any installed agent can take over from any other, including when stop points hold Codex', async () => {
+  const here: Agent[] = ['claude', 'codex', 'antigravity'];
+  const stub = {} as Tools;
+  const h = handovers('codex', () => here, () => stub, (a) => (a === 'antigravity' ? 'gemini-4-neon' : undefined));
+  expect(h.others?.()).toEqual(['claude', 'antigravity']);
+  expect(h.other?.('antigravity')).toMatchObject({ agent: 'antigravity', wants: 'gemini-4-neon' });
+  expect(h.other?.('codex')).toBeNull();
+  expect(h.other?.()).toMatchObject({ agent: 'claude' });
+  const notes = temp();
+  const { s } = session('codex', { notes, ...h }, 'hooks');
+  s.say('make a button');
+  const q = await ask(s);
+  expect(q.choices.map((c) => c.key)).toEqual(['hand:claude', 'hand:antigravity', 'go-on', 'terminal']);
+  expect(s.view().hands).toEqual(['claude', 'antigravity']);
+  s.close();
 });

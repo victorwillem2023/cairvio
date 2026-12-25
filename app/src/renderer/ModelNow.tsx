@@ -38,7 +38,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
   ] : [
     { value: PICK, label: `What ${full} takes itself`, heading: 'This chat' }, ...list,
     ...builds.map((b, i): Item => ({ value: `${PART} ${b.job}`, label: nameOf(b.job), hint: `${b.model}${b.own ? ', for this card' : b.by ? `, when ${full} hands it over` : ''}`, fresh: Boolean(b.own), act: true, into: true, ...(i ? {} : { heading: 'Who builds this card', apart: true }) })),
-    ...(view.hands ? [{ value: HAND, label: `Let ${NAMES[view.hands].short} go on with this`, act: true, apart: true }] : []), ...steps,
+    ...(view.hands?.length ? view.hands.map((a, i): Item => ({ value: `${HAND} ${a}`, label: `Let ${NAMES[a].short} go on with this`, ...(a === 'claude' || a === 'codex' ? {} : { hint: 'Less protected' }), act: true, ...(i ? {} : { apart: true }) })) : []), ...steps,
   ];
   const mine = part?.own && view.models?.find((m) => m.value !== 'default' && (m.full ?? m.value) === part.id)?.value;
   const go = (run: Promise<unknown>) => { onWhy(''); run.catch((e: unknown) => onWhy(said(e))); };
@@ -46,7 +46,7 @@ export function ModelNow({ view, uses, onSettings, onWhy }: { view: SessionView;
     <Menu label="Model" items={items} value={part ? SET + (mine ?? (part.own ? ' ' : '')) : PICK + (wants?.value ?? '')} className="quiet how model" onClosed={() => setAt(null)} onPick={(v) => {
       if (v.startsWith(PART)) { setAt((v.slice(PART.length + 1) || null) as typeof at); return; }
       if (part) { go(cairvio.usePart(view.id, part.job, v.slice(SET.length) || null)); return; }
-      if (v.startsWith(SETTINGS)) onSettings(); else if (v === HAND) go(cairvio.handOver(view.id)); else go(cairvio.useModel(view.id, v.slice(PICK.length) || null));
+      if (v.startsWith(SETTINGS)) onSettings(); else if (v.startsWith(`${HAND} `)) go(cairvio.handOver(view.id, v.slice(HAND.length + 1) as Agent)); else go(cairvio.useModel(view.id, v.slice(PICK.length) || null));
     }}><span className="name">{now}</span><Icon name="down" size={14} /></Menu>
   );
 }

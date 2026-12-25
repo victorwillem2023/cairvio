@@ -30,7 +30,7 @@ import { listDocs, movedSince, readDoc } from '../engine/docs';
 import { askHealth, rebuildCard, rebuildOf, STARTS, worse } from '../engine/health';
 import { choices } from '../engine/intent';
 import { AGENTS } from '../shared/agents';
-import { isNewer, Locals, newerAgents, seeker } from './agents';
+import { handovers, isNewer, Locals, newerAgents, seeker } from './agents';
 import { arrived, forApp } from '../engine/legs';
 import { groupsOf, linkedRepos, newer } from '../engine/linked';
 import { nearby, rootsHere, samePlace } from '../engine/nearby';
@@ -449,7 +449,7 @@ function toolsFor(agent: Agent = 'claude'): Tools {
   const known = madeTools.get(agent);
   if (known || !isNewer(agent)) return known ?? tools;
   const made: Tools = {
-    ...codexTools, ...(demo ? {} : others.of(agent)),
+    ...codexTools, ...(demo ? {} : others.of(agent)), ...hand(agent),
     models: { list: () => modelsOf(agent), keep: (all) => store.keepModels(agent, all) },
     hold: () => holdOn(agent),
   };
@@ -460,8 +460,8 @@ function toolsFor(agent: Agent = 'claude'): Tools {
 const holdOn = async (agent: Agent) => demo || (await putStopPoints(ownCairvio, [agent])).length > 0;
 const seek = seeker();
 const locals = new Locals(join(app.getPath('userData'), 'local'), cleanEnv);
-tools.other = () => (agents().here.includes('codex') ? { agent: 'codex', tools: codexTools, wants: store.wants('codex') } : null);
-codexTools.other = () => ({ agent: 'claude', tools, wants: store.wants('claude') });
+const hand = (self: Agent) => handovers(self, () => agents().here, toolsFor, (a) => store.wants(a));
+Object.assign(tools, hand('claude')); Object.assign(codexTools, hand('codex'));
 /** The two that every project gets its stop points for. The others only where the person says they use them. */
 const always = () => agents().here.filter((a) => !isNewer(a));
 /** What it offered in its last session, and the models on this computer it knows. */
@@ -732,7 +732,7 @@ handle('hold-agent', async (which: Agent) => {
 });
 handle('use-model', async (id: string, model: string | null) => { const s = sessionOf(id); await s.useModel(model === null ? undefined : String(model)); store.save(); });
 handle('use-part', (id: string, job: BuildJob, model: string | null) => { sessionOf(id).usePart(job, model === null ? undefined : String(model)); store.save(); });
-handle('hand-over', (id: string) => sessionOf(id).giveOver());
+handle('hand-over', (id: string, agent?: Agent) => sessionOf(id).giveOver(agent));
 handle('local', () => (demo ? practiceLocal.list() : locals.list()));
 handle('local-start', (url: string, start: string) => (demo ? practiceLocal.start() : locals.start(url, start)));
 handle('local-stop', (url: string) => (demo ? practiceLocal.stop() : locals.stop(url)));

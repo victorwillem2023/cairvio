@@ -46,7 +46,9 @@ export interface Tools<S> {
   hold?: () => Promise<boolean>;
   /** What another agent keeps of its own part of this session. */
   historyOf?: (agent: Agent) => Tools<S>['history'] | undefined;
-  other?: () => { agent: Agent; tools: Tools<S>; /** The model the person picked for it. */ wants?: string | undefined } | null;
+  /** The other agents on this computer that can take the work over. */
+  others?: () => Agent[];
+  other?: (agent?: Agent) => { agent: Agent; tools: Tools<S>; /** The model the person picked for it. */ wants?: string | undefined } | null;
   /** The sessions beside this one, whether two of them change the same place, and a way to reach one. */
   beside?: { others: (info: SessionInfo) => SessionInfo[]; clash: (project: string, a: Changes, b: Changes) => Promise<string[]>; tell: (id: string, words: string) => void };
   /** Who looks at a change that `built` made, and that look. */

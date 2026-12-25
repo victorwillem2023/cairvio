@@ -745,7 +745,7 @@ describe('when it can’t go on by itself', () => {
     s.say('/work 3');
     await until(s, (v) => v.question?.kind === 'trouble');
     const first = s.info.agentId!;
-    await press(s, 'hand');
+    await press(s, 'hand:codex');
     await until(s, (v) => v.question?.kind === 'reply');
     expect(sent).toHaveLength(1);
     expect(s.info).toMatchObject({ agent: 'codex', earlier: [{ agent: 'claude', agentId: first }] });
@@ -765,11 +765,36 @@ describe('when it can’t go on by itself', () => {
     s.say('/work 1');
     expect(s.view().hands).toBeUndefined();
     await until(s, (v) => v.question?.kind === 'reply');
-    expect(s.view().hands).toBe('codex');
+    expect(s.view().hands).toEqual(['codex']);
     s.giveOver();
     await vi.waitFor(() => expect(heard).toHaveLength(1));
     expect(s.info.agent).toBe('codex');
     await until(s, (v) => v.question?.kind === 'reply');
+    s.close();
+  });
+
+  it('offers every other installed agent when handing over, including Antigravity', async () => {
+    const notes = mkdtempSync(join(tmpdir(), 'cairvio-test-'));
+    const heardBy: { agent: string; text: string }[] = [];
+    const makeTools = (agent: 'codex' | 'antigravity'): Tools => ({
+      query: ({ prompt, options }) => practice(0)({ prompt: (async function* () { for await (const m of prompt) { heardBy.push({ agent, text: String(m.message.content) }); yield m; } })(), options: { ...options } }),
+      history: async () => [], signIn: practiceSignIn, changed: () => {}, notes,
+    });
+    const map = { codex: makeTools('codex'), antigravity: makeTools('antigravity') };
+    const { s } = begin({ card: 3 }, {
+      notes,
+      others: () => ['codex', 'antigravity'],
+      other: (want) => { const a = want === 'antigravity' ? 'antigravity' : 'codex'; return { agent: a, tools: map[a], wants: a === 'antigravity' ? 'gemini-4-neon' : 'gpt-y' }; },
+    });
+    s.say('/work 3');
+    await until(s, (v) => v.question?.kind === 'trouble');
+    expect(s.view().hands).toEqual(['codex', 'antigravity']);
+    expect(s.view().question?.choices.map((c) => c.key)).toContain('hand:antigravity');
+    expect(() => s.giveOver('pi')).toThrow(/computer/);
+    await press(s, 'hand:antigravity');
+    await until(s, (v) => v.question?.kind === 'reply');
+    expect(s.info).toMatchObject({ agent: 'antigravity', wants: 'gemini-4-neon' });
+    expect(heardBy).toMatchObject([{ agent: 'antigravity', text: expect.stringContaining('where Claude stopped') }]);
     s.close();
   });
 

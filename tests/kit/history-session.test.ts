@@ -14,6 +14,7 @@ import {
   captureWorkingSpec,
   captureCheckEvidence,
   readSessionView,
+  sessionIdOf,
 } from '../../payload/workflow/tools/lib/history-session.mjs';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -62,6 +63,21 @@ describe('history-session: durable IDs, combined/stacked/parallel sessions, spec
 
     const id2 = ensureSessionId(repo, 'auth');
     assert.notEqual(id2, id1);
+  });
+
+  it('asks again when git cannot read its settings for a moment, and never puts a new ID over one it could not read', (t) => {
+    const { repo } = makeRepoWithBoard(t);
+    git(repo, 'branch', 'auth');
+    const id = ensureSessionId(repo, 'auth');
+    // git ends with 128 on settings it can't read through, and with 1 and a warning, or without a word, on ones it can't open
+    for (const [status, stderr, most] of [[128, 'fatal: bad config line 6', 99], [1, "warning: unable to access '.git/config': Permission denied", 99], [1, '', 1]] as const) {
+      const held = (times: number) => (cwd: string, ...args: string[]) => { if (times-- > 0) throw Object.assign(new Error('held'), { status, stderr }); return git(cwd, ...args); };
+      assert.equal(sessionIdOf(repo, 'auth', held(1)), id);
+      assert.equal(ensureSessionId(repo, 'auth', held(Math.min(2, most))), id);
+      if (most > 1) assert.throws(() => ensureSessionId(repo, 'auth', held(most)), /held/);
+      assert.equal(sessionIdOf(repo, 'auth'), id);
+    }
+    assert.equal(sessionIdOf(repo, 'none'), null);
   });
 
   it('pins pre-saved plans for combined cards, links stacked parents, and isolates parallel attempts', (t) => {

@@ -28,7 +28,7 @@ const Dots = () => <span className="art thinks" aria-hidden="true"><i /><i /><i 
 
 /** What the others stuck on it. */
 const Notes = ({ notes, play, low }: { notes: Remark[]; play: boolean; low: boolean }) => (
-  <ul className={low ? 'stuck low' : 'stuck'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': HUES[n.by], rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{mindName(n.by, play)}</b>{n.text}</li>)}</ul>
+  <ul className={low ? 'stickers low' : 'stickers'}>{notes.map((n, i) => <li key={`${n.by} ${n.text}`} style={{ '--hue': HUES[n.by], rotate: `${[1.6, -1.4, 1][i % 3]}deg` } as CSSProperties}><b>{mindName(n.by, play)}</b>{n.text}</li>)}</ul>
 );
 
 export interface Went { tone: string; icon: IconName; says: string; answer?: string | undefined }

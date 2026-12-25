@@ -84,6 +84,19 @@ describe('each part of a card runs on its own model', () => {
     expect(info.byHand).toBe(true);
   });
 
+  test('it moves for a small script that writes the code too, once there is a yes to the plan', async () => {
+    const run = (o: Awaited<ReturnType<typeof on>>, command: string) => o.b.move({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: '/p-x' } as PreToolUseHookInput);
+    const o = await on(OPUS, { plan: 'Kind of work: code' });
+    await run(o, 'cat src/a.ts && npm test');
+    expect(o.went).toEqual([]);
+    await run(o, "python - <<'EOF'\nopen('src/a.ts','w').write('x')\nEOF");
+    expect(o.went).toEqual([SONNET]);
+    const early = await on(OPUS, { plan: 'Kind of work: code' });
+    early.desk.t = { ...early.desk.t, stages: ['plan'], items: early.desk.t.items.map((it) => (it.kind === 'plan' ? { ...it, state: 'open' as const } : it)) };
+    await run(early, 'cat > plan.json <<END\n{}\nEND');
+    expect(early.went).toEqual([]);
+  });
+
   test('a model that can’t be used leaves the chat where it was, and is tried once', async () => {
     const o = await on(OPUS);
     o.info.wants = 'default'; o.refuses.add(SONNET);

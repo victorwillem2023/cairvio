@@ -5,6 +5,7 @@ import { BUILDS, modelName } from '../shared/agents';
 import type { BuildJob, BuildPart, Model, SessionInfo, Who } from '../shared/types';
 import { Part, type Desk } from './desk';
 import { UNFINISHED } from './report';
+import { writesWork } from './scripted';
 import type { Timeline } from './timeline';
 import type { Work } from './work';
 
@@ -24,6 +25,7 @@ const RULES = `You build one part of a card for the chat that started you. It gi
 /** After so many tries the stronger model takes over. */
 const TRIES = 2;
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+const SHELLS = new Set(['Bash', 'PowerShell']);
 const KIND = /^[\s>*_#-]*kind of work[*_\s]*:[*_\s]*([^\n]+)/im;
 const FAMILY = /opus|sonnet|haiku|fable/i;
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -129,9 +131,12 @@ export class Builders extends Part {
     return !/\.(?:md|mdx|txt)$/i.test(at) && roots.some((r) => { const to = relative(r, at); return Boolean(to) && !to.startsWith('..') && !isAbsolute(to); });
   }
 
+  /** The person said yes to a plan, so a script that writes files builds it. Before that it can be a note for the plan. */
+  private get building() { return this.t.stages.includes('build') || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
   /** A step that changes something of the card itself. */
   private changes(h: PreToolUseHookInput) {
     const input = (h.tool_input ?? {}) as Record<string, unknown>, path = String(input.file_path ?? input.notebook_path ?? '');
+    if (SHELLS.has(h.tool_name)) return !this.s.spiking && this.building && writesWork(String(input.command ?? ''), (p) => this.inWork(p, h.cwd) && !this.tools.held?.(p));
     return EDITS.has(h.tool_name) && this.work.planned && !this.s.spiking && this.inWork(path, h.cwd) && !this.tools.held?.(path);
   }
 

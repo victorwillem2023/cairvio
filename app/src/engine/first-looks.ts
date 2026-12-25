@@ -7,7 +7,7 @@ const NEEDS = `- One whole HTML page with its own <style> and <script>, for a br
 - Google Fonts are fine, with a <link>. Nothing else from elsewhere.
 - The colours, corners and spaces are variables on :root with plain names (--paper, --ink, --go), and the page uses those.
 - Give each part a person would point at a plain name in their own words: data-part="Distance".
-- Leave movement out under prefers-reduced-motion.`;
+- Leave movement out under prefers-reduced-motion. Where WebGL is missing, the page is still whole.`;
 
 type Fence = (name: string, body: string) => string;
 export type Letter = 'A' | 'B' | 'C';
@@ -35,11 +35,13 @@ docs/PRODUCT.md and docs/ARCHITECTURE.md say what the app will be. What you read
 
 People pay for this every month. Beside the best product of its kind, nobody may see which one is the newcomer. What makes it special comes from what it shows and how it answers, never from dressing it up as an object, like a binder or a banknote.
 
+First impressions decide. So give it one thing people remember: something that could only belong to this product, and that answers to the hand of who uses it. Drop the ideas you have seen before. Canvas, WebGL and 3D are fine, written in the page itself. All movement has one rhythm, tells something, and never makes anyone wait who works in it all day.
+
 It works: what someone points at or presses answers, and every number and word that depends on it follows. What the program that shows your page needs:
 ${NEEDS}
 
 Put it on the easel with "show", under letter ${w.only}. "name" is two or three plain words, "idea" one short sentence on what it is like to use.
-After each "show" or "fix" you get pictures of it. Judge them as a customer who is about to pay, with the best product you know beside it. Repair what looks the cheapest, and anything that is cut off, covered or hard to read, with "fix". Use "press" to see what happens when someone presses its main parts, on the phone too. Go on until you would put your name on it.
+After each "show" or "fix" you get pictures of it. Judge them as a customer who is about to pay, with the best product you know beside it. Repair what looks the cheapest, and anything that is cut off, covered or hard to read, with "fix". Use "press" to see what happens when someone presses its main parts, on the phone too, and its "film" to judge the movement: a still never shows what is late, jumpy or cheap. Go on until you would put your name on it.
 When you are done, answer with one word: done.`;
 };
 
@@ -62,7 +64,7 @@ What the program that shows your page needs:
 ${NEEDS}
 Pictures and letters that start with a/ belong to this version: leave their addresses as they are.
 
-Send the whole page with "show" when much changes, or use "fix" for a few places, under letter ${w.from.letter}. Keep "name" and "idea", unless the sentence became untrue. Then look at the pictures, by day and by night, and repair what is cut off, covered or hard to read. See with "press" that its main parts still answer.
+Send the whole page with "show" when much changes, or use "fix" for a few places, under letter ${w.from.letter}. Keep "name" and "idea", unless the sentence became untrue. Then look at the pictures, by day and by night, and repair what is cut off, covered or hard to read. See with "press" that its main parts still answer, and with its "film" that it moves well.
 When you are done, answer with one word: done.`;
 
 /** What no picture shows, said to the agent after it put a page on the easel. */

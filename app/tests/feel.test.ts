@@ -55,10 +55,12 @@ test('three agents each draw one look, and one that fails leaves the others', as
 test('an agent presses its own drawing and hears what went wrong', async () => {
   const press = vi.fn(async () => ({ shot: { data: 'AA', mimeType: 'image/jpeg' }, wrong: ['“Late” is not on the page now.'] }));
   const t = pressing(press, (l) => { if (l !== 'A') throw Error('Use "show" first.'); }, () => {});
-  const said = await t.handler({ letter: 'A', parts: ['June', 'Late'], phone: true }, {});
-  expect(press).toHaveBeenCalledWith('A', ['June', 'Late'], true);
+  const said = await t.handler({ letter: 'A', parts: ['June', 'Late'], phone: true, film: undefined }, {});
+  expect(press).toHaveBeenCalledWith('A', ['June', 'Late'], true, undefined);
   expect(JSON.stringify(said)).toMatch(/“June”, then “Late”[\s\S]*not on the page now/);
-  expect(await t.handler({ letter: 'B', parts: [], phone: undefined }, {})).toMatchObject({ isError: true });
+  expect(await t.handler({ letter: 'B', parts: [], phone: undefined, film: undefined }, {})).toMatchObject({ isError: true });
+  expect(JSON.stringify(await t.handler({ letter: 'A', parts: [], phone: undefined, film: 'scroll' }, {}))).toContain('nine moments of it, from top to bottom');
+  expect(press).toHaveBeenLastCalledWith('A', [], false, 'scroll');
 });
 
 test('a script of a look only runs with every way out taken away', () => {

@@ -14,7 +14,7 @@ import { besideIn, godotIn, type Engine } from './engine';
 import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot } from './draw';
 import { fromGoogle, withLetters, type Get } from './letters';
 import type { Given } from './examples';
-import type { Pressed } from './press';
+import type { Film, Pressed } from './press';
 import { isLive } from './own-script';
 import { saveFile } from './save';
 
@@ -36,7 +36,7 @@ export class Studio {
   /** What a version was before each change by hand, as long as the program is open. */
   private readonly before = new Map<string, string[]>();
 
-  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => [], /** Opens a version with its script running, and presses parts of it. */ private readonly presses?: (id: string, version: string, parts: string[], phone: boolean) => Promise<Pressed>) {
+  constructor(private readonly folder: string, private readonly draw: Drawer, private readonly shots: (id: string, version: string, shape: Shape, night: boolean, own?: OwnKind) => Promise<Shot[]>, private readonly changed: (d: Drawing) => void, private readonly fonts: (project: string) => Promise<string[]> = async () => [], /** What the person likes that matters for a new drawing. */ private readonly likes: (d: Drawing, words: string) => string = () => '', /** The engine a game of this project is made in, when its first look can be a picture from it. */ private readonly engine: (project: string) => Promise<{ make: Engine; jpeg: (png: Buffer) => Buffer } | null> = async () => null, /** Fetches letters from the web. */ private readonly web: Get = fromGoogle, /** What they showed as examples for the looks of this project. */ private readonly examples: (project: string) => Promise<Given[]> = async () => [], /** Opens a version with its script running, and presses parts of it. */ private readonly presses?: (id: string, version: string, parts: string[], phone: boolean, film?: Film) => Promise<Pressed>) {
     if (!existsSync(folder)) return;
     for (const id of readdirSync(folder).filter((f) => ID.test(f))) {
       try {
@@ -218,7 +218,7 @@ export class Studio {
         ...(examples.length ? { examples } : {}),
         folder: now.project, fonts, ...(engine ? { engine: this.engineFor(id, engine, from) } : {}), shape: now.shape, ...(now.style ? { style: now.style } : {}), ...(now.own ? { own: now.own } : {}), words: asked, notes: await Promise.all(notes.map(async ({ part, at, text, like }) => ({ part, at, text, ...(like ? { like: { ...like, picture: like.file ? await this.picture(id, like.file) : null } } : {}) }))), three, stop, ...(from ? { from } : {}), ...(looks ? { looks } : {}),
         ...(more?.better && version ? { better: { seen: () => this.shots(id, version, now.shape, false, now.own) } } : {}),
-        ...(this.presses && now.shape === 'screen' && !engine && (looks || more?.better || (from && isLive(from.html))) ? { press: (letter: string, parts: string[], phone: boolean) => this.presses!(id, this.get(id).rounds.at(-1)!.versions.find((v) => v.letter === letter)?.id ?? version!, parts, phone) } : {}),
+        ...(this.presses && now.shape === 'screen' && !engine && (looks || more?.better || (from && isLive(from.html))) ? { press: (letter: string, parts: string[], phone: boolean, film?: Film) => this.presses!(id, this.get(id).rounds.at(-1)!.versions.find((v) => v.letter === letter)?.id ?? version!, parts, phone, film) } : {}),
         letters: (html) => withLetters(html, (bytes) => { if (!this.all.has(id)) throw Error('This drawing is gone.'); return this.keep(id, bytes, 'font/woff2'); }, this.web),
         // a change in one version keeps the rest as it is, so what they liked elsewhere has no part in it
         ...(three || !from ? { likes: this.likes(now, `${now.name} ${asked}`) } : {}),

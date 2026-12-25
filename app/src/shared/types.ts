@@ -1,3 +1,4 @@
+import type { CodeMap } from './code-map';
 import type { Pull, WorkWay } from './pull-types';
 /** What the window shows. The engine makes these; the window only draws them. */
 import type { PaneOpen, PanesNow } from './pane';
@@ -121,7 +122,7 @@ export interface Decision { about: string; options: Option[]; page?: string; whe
 export interface Idea { name: string; idea: string; steps: IdeaStep[]; decisions: Decision[]; old?: true; /** For every step but the last, whether the code bears out the line to the next. Null, or left out for all: nobody could look. */ sure?: (boolean | null)[] }
 /** `written`: the choices the project wrote down itself. `reading`: an agent is busy with it now. */
 export interface Ideas { at?: number; ideas: Idea[]; written: { title: string; path: string }[]; reading?: true }
-export interface CodeAt { path: string; from: number; text: string }
+export interface CodeAt { path: string; from: number; text: string; /** The file goes on after this. */ more?: true }
 
 /** One thing you asked (or a page says), beside what the code does. */
 export interface Point {
@@ -1284,6 +1285,12 @@ export interface Api {
     keep(project: string, idea: string, about: string): Promise<Ideas>;
     /** Starts a session that changes the choice, and gives its id. */
     change(project: string, idea: string, about: string, to: string): Promise<string>;
+  };
+  codeMap: {
+    /** The project with the repos it is built on: every part, every file, and which uses which. */
+    get(project: string): Promise<CodeMap>;
+    /** The first lines of a file in one of those repos. */
+    file(project: string, folder: string, path: string): Promise<CodeAt>;
   };
   /** The name, the logo and the way the project talks. */
   brand: BrandApi;

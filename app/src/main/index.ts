@@ -169,6 +169,7 @@ import { practiceRounds } from '../engine/practice-balance';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
+import { handleCodeMap } from './code-map';
 import { handleIdeas } from './ideas';
 import { handleStorm } from './storm';
 import { stormBoard } from './storm-board';
@@ -946,6 +947,7 @@ handle('shipped-back', async (project: string, id: string, later: boolean) => {
 });
 const ideaShelf = new IdeaShelf(join(app.getPath('userData'), 'ideas'));
 const minds = demo ? practiceMinds() : ideaReader(query, cleanEnv());
+handleCodeMap(handle, async (project) => { const all = await family(project); return all.length ? all : [{ name: basename(known(project)), path: known(project), root: true }]; });
 handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => start(project, words, null, title, (id) => {
   const folder = join(notes, id);
   mkdirSync(folder, { recursive: true });

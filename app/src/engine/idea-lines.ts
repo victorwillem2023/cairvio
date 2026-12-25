@@ -31,14 +31,19 @@ function godot(all: Map<string, string>, add: (from: string, to: string) => void
   }
 }
 
-export function join(all: Map<string, string>, closed: string[] = []): Joined {
-  const code = new Map([...all].filter(([f]) => isApp(f)));
+/** Without the comments that stand on lines of their own: an import in an example there is no import. */
+export const uncommented = (text: string): string => text.replace(/^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gm, '');
+const COMMENTED = /\.(?:[mc]?[jt]sx?|vue|svelte|rs)$/;
+
+/** `isCode`: which files count. `shapes`: also what a file knows only the shape of, which no line in an idea can lean on. */
+export function join(all: Map<string, string>, closed: string[] = [], { isCode = isApp, shapes = false } = {}): Joined {
+  const code = new Map([...all].filter(([f]) => isCode(f)));
   const settings = (() => { try { return JSON.parse(all.get('cairvio.json') ?? '{}') as { apps?: { root?: string }[] }; } catch { return {}; } })();
-  const graph = buildGraph(code, [...all.keys()].filter((f) => PAGE.test(f)), { aliases: projectAliases(settings.apps, (f) => all.get(f) ?? null) });
+  const graph = buildGraph(new Map([...code].map(([f, text]) => [f, COMMENTED.test(f) ? uncommented(text) : text])), [...all.keys()].filter((f) => PAGE.test(f)), { aliases: projectAliases(settings.apps, (f) => all.get(f) ?? null) });
   const uses = new Map([...all.keys()].map((f) => [f, new Set<string>()]));
   const add = (from: string, to: string) => { if (from !== to && uses.has(to)) uses.get(from)?.add(to); };
   // what a file knows only the shape of, it doesn't use
-  for (const [f, to] of graph.imports) for (const t of to) if (!graph.types?.get(f)?.has(t)) add(f, t);
+  for (const [f, to] of graph.imports) for (const t of to) if (shapes || !graph.types?.get(f)?.has(t)) add(f, t);
   const asked = new Map<string, Set<string>>(), answered = new Map<string, Set<string>>();
   const note = (to: Map<string, Set<string>>, address: string, f: string) => to.set(address, (to.get(address) ?? new Set()).add(f));
   for (const [f, text] of all) {
@@ -86,13 +91,21 @@ export function borneOut(j: Joined, idea: Idea): (boolean | null)[] {
 }
 
 /** The code as it stands in the folder now, uncommitted too: that is what the agent read. A project can be a folder inside a bigger repo. */
-async function read(project: string, tree: string): Promise<Joined> {
+async function textsOf(project: string, tree: string, reads: (file: string) => boolean): Promise<{ all: Map<string, string>; closed: string[] }> {
   const inside = (await git(project, ['rev-parse', '--show-prefix'])).trim();
   const own = (f: string) => (f.startsWith(inside) ? f.slice(inside.length) : null);
-  const reads = (f: string) => isApp(f) || PAGE.test(f) || GODOT.test(f) || OTHER.test(f);
   const all = await filesAt(project, tree, (f) => { const o = own(f); return o !== null && reads(o); });
   const listed = (await git(project, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', tree])).split('\0').flatMap((f) => own(f) || []);
-  return join(new Map([...all].map(([f, text]) => [own(f)!, text])), listed.filter((f) => !reads(f)));
+  return { all: new Map([...all].map(([f, text]) => [own(f)!, text])), closed: listed.filter((f) => !reads(f)) };
+}
+const reads = (f: string) => isApp(f) || PAGE.test(f) || GODOT.test(f) || OTHER.test(f);
+const read = async (project: string, tree: string): Promise<Joined> => { const { all, closed } = await textsOf(project, tree, reads); return join(all, closed); };
+
+/** Everything a project is made of, with its own tools and scripts: for some repos those are most of the work. */
+const isMade = (f: string) => isApp(f.replace(/^(?:scripts|tools)\//, '')) && !/(?:^|\/)(?:tests?|examples|fixtures)\//.test(f);
+export async function madeOf(project: string, tree: string) {
+  const { all } = await textsOf(project, tree, (f) => isMade(f) || reads(f) || f === 'package.json' || f === 'README.md');
+  return { all, uses: join(all, [], { isCode: isMade, shapes: true }).uses, files: [...all.keys()].filter((f) => isMade(f) || /\.(?:gd|tscn)$/.test(f)) };
 }
 
 let kept: { key: string; joined: Promise<Joined> } | null = null;

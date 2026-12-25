@@ -145,6 +145,7 @@ describe('putting a project online', () => {
     expect(await keysOf(at)).toBeUndefined(); await expect(makeKeys(at)).rejects.toThrow('something else');
     expect(existsSync(join(top, 'elsewhere'))).toBe(false);
     const caps = project(join(top, 'pc/caps'), { '.gitignore': '.env\n', '.env.example': 'A=1\n', '.ENV': 'x' });
+    git(caps, 'add', '-f', '.ENV'); if (git(caps, 'status', '--porcelain').trim()) git(caps, 'commit', '-qm', 'keys'); // Windows ignores it as .env
     await expect(makeKeys(caps)).rejects.toThrow('Git would take');
   });
   const TOKEN = `ghp_${'a1'.repeat(20)}`; // not a secret

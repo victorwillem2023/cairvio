@@ -169,7 +169,7 @@ it('offers the pull request once, and no push beside it that would leave the wor
   expect(s.view().question).toMatchObject({ kind: 'reply', choices: [{ label: 'Done, open a pull request' }] });
   const alone = works([run], {});
   await alone.say('Make it darker');
-  expect(alone.s.view().question).toMatchObject({ choices: [{ label: 'Done, commit it' }, { label: 'Push it' }] });
+  expect(alone.s.view().question).toMatchObject({ choices: [{ label: 'Save it' }, { label: 'Push it' }] });
 });
 
 it('follows one from its button to main', async () => {

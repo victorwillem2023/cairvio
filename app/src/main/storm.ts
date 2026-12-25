@@ -1,5 +1,5 @@
 import { isPhoto, spotOf, thoughtOf } from '../engine/storm';
-import { boxOf, freeSpot, hits, triedBox, type Goes, type Spot } from '../shared/storm';
+import { boxOf, freeSpot, hits, triedBox, type Goes, type Spot, type Topic } from '../shared/storm';
 import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
 const AS: Goes[] = ['try', 'real', 'keep'];
@@ -10,12 +10,16 @@ export function handleStorm(handle: Handle, board: StormBoard, draw: (project: s
   const { now, known, change, one, find, said, taken, room, dropped } = board;
 
   handle('storm', (project: string) => now(known(project)));
-  handle('storm-add', (project: string, text: string, to: Spot) => {
+  handle('storm-add', (project: string, text: string, to: Spot, topic?: Topic) => {
     room(board.kept(known(project)), 1);
-    const words = said(text), t = thoughtOf(words, freeSpot(placeOf(to), taken(project), boxOf({ x: 0, y: 0, text: words, by: 'you' }).tall));
+    const words = said(text), t = thoughtOf(words, freeSpot(placeOf(to), taken(project), boxOf({ x: 0, y: 0, text: words, by: 'you' }).tall), topic === 'look' ? { topic } : {});
     change(project, (k) => ({ ...k, thoughts: [...k.thoughts, t] }));
     return t.id;
   });
+  handle('storm-answer', (project: string, id: string, answer: string) => one(known(project), id, (t) => {
+    if (!t.asks?.answers.includes(answer)) throw Error('That isn’t one of the answers.');
+    return { ...t, asks: { answers: t.asks.answers, ...(t.asks.given === answer ? {} : { given: answer }) } };
+  }));
   handle('storm-say', (project: string, id: string, text: string) => one(known(project), id, (t) => {
     const words = said(text);
     if (words === wordsOf(t)) return t;

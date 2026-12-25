@@ -140,7 +140,9 @@ const api: Api = {
   pages: { list: (project) => ipcRenderer.invoke('pages', project), onChange: on('pages') },
   storm: {
     get: (project) => ipcRenderer.invoke('storm', project),
-    add: (project, text, at) => ipcRenderer.invoke('storm-add', project, text, at),
+    add: (project, text, at, topic) => ipcRenderer.invoke('storm-add', project, text, at, topic),
+    answer: (project, id, answer) => ipcRenderer.invoke('storm-answer', project, id, answer),
+    lookBoard: (start) => ipcRenderer.invoke('storm-look-board', start),
     say: (project, id, text) => ipcRenderer.invoke('storm-say', project, id, text),
     move: (project, id, to) => ipcRenderer.invoke('storm-move', project, id, to),
     drop: (project, id) => ipcRenderer.invoke('storm-drop', project, id),

@@ -18,10 +18,10 @@
     "app/src/main/index.ts": 1223,
     "app/src/main/live.ts": 323,
     "app/src/main/touch.ts": 252,
-    "app/src/preload/index.ts": 471,
+    "app/src/preload/index.ts": 473,
     "app/src/renderer/Pixels.tsx": 265,
     "app/src/renderer/Reel.tsx": 277,
-    "app/src/renderer/Storm.tsx": 258,
+    "app/src/renderer/Storm.tsx": 266,
     "app/src/renderer/Studio.tsx": 336,
     "app/src/renderer/Tale.tsx": 250,
     "app/src/shared/reel.ts": 331,
@@ -96,7 +96,8 @@
     "app/src/main/seen.ts:handleSeen": 185,
     "app/src/main/sketch.ts:sketch": 148,
     "app/src/main/spot.ts:spot": 116,
-    "app/src/main/storm-wall.ts:handleWall": 66,
+    "app/src/main/storm-wall.ts:handleWall": 67,
+    "app/src/main/storm.ts:handleStorm": 63,
     "app/src/main/touch.ts:each": 77,
     "app/src/main/using.ts:handleUsing": 164,
     "app/src/main/worth.ts:handleWorth": 184,
@@ -120,8 +121,8 @@
     "app/src/renderer/Session.tsx:Session": 193,
     "app/src/renderer/Sidebar.tsx:Sidebar": 65,
     "app/src/renderer/Stage.tsx:Stage": 72,
-    "app/src/renderer/Start.tsx:Start": 147,
-    "app/src/renderer/Storm.tsx:Storm": 304,
+    "app/src/renderer/Start.tsx:Start": 150,
+    "app/src/renderer/Storm.tsx:Storm": 313,
     "app/src/renderer/Studio.tsx:Easel": 124,
     "app/src/renderer/Studio.tsx:Touch": 119,
     "app/src/renderer/Style.tsx:StylePanel": 126,
@@ -250,6 +251,7 @@
     "Seven parts that were each inside the limit come together here; the split of index.ts, preload and types.ts is the next join",
     "a Mac has no installer, so the app takes the path of the terminal and asks for its place at its own start",
     "Playing by a real person needs the live game's own window, its key handling and its tape, so the wiring stays beside them; the logic is in files of its own (players.ts, visits.ts, PlayerSeat.tsx, RealPlayers.tsx)",
-    "Asking for the design and drawing each look apart, joined with 6.9.1"
+    "Asking for the design and drawing each look apart, joined with 6.9.1",
+    "The ideas board can be opened for a part or for a look, and its questions can be answered"
   ]
 }

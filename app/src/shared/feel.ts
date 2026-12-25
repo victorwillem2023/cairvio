@@ -20,13 +20,14 @@ export const GAME_FEELS: FeelKind[] = [
   { id: 'real', name: 'Realistic', means: 'real materials and light, as in a photo' },
   { id: 'pixel', name: 'Pixel art', means: 'made of clear pixels, a small set of colours' },
 ];
-export const MOST_KINDS = 2, MOST_WORDS = 600;
+export const MOST_KINDS = 2, MOST_WORDS = 600, MOST_IDEAS = 14;
 export const feelsFor = (s: Pick<Start, 'words'>) => (isGameIdea(s.words) ? GAME_FEELS : APP_FEELS);
 
 /** Only what can be in it, whoever sends it. */
 export function readFeel(s: Pick<Start, 'words'>, f: Feel): Feel {
   const known = feelsFor(s), words = String(f.words ?? '').trim().slice(0, MOST_WORDS);
-  return { kinds: known.filter((k) => Array.isArray(f.kinds) && f.kinds.includes(k.id)).slice(0, MOST_KINDS).map((k) => k.id), ...(words ? { words } : {}) };
+  const ideas = (Array.isArray(f.ideas) ? f.ideas : []).flatMap((x) => { const t = String(x).trim().slice(0, 400); return t ? [t] : []; }).slice(0, MOST_IDEAS);
+  return { kinds: known.filter((k) => Array.isArray(f.kinds) && f.kinds.includes(k.id)).slice(0, MOST_KINDS).map((k) => k.id), ...(words ? { words } : {}), ...(ideas.length ? { ideas } : {}) };
 }
 /** The same, or why it can't change now. Nothing: it is asked again. */
 export function feelFor(s: Start, f: Feel | null): Feel | undefined {
@@ -39,9 +40,11 @@ export function feelFor(s: Start, f: Feel | null): Feel | undefined {
 export function withFeel({ look: _look, feel: _feel, ...rest }: Start, feel: Feel | undefined): Start { return feel ? { ...rest, feel } : rest; }
 const kindsIn = (f?: Feel) => [...APP_FEELS, ...GAME_FEELS].filter((k) => f?.kinds.includes(k.id));
 /** For the person: what they chose, in one line. */
-export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`].filter(Boolean).join(', ') || 'Surprise me';
+export const feelSaid = (f: Feel) => [kindsIn(f).map((k) => k.name).join(' + '), f.words && `“${f.words}”`, f.ideas && 'What you kept on the board'].filter(Boolean).join(', ') || 'Surprise me';
+/** They thought it through with others first, so one design comes out of it instead of three to choose from. */
+export const ON_BOARD = 'I thought this through on a board with others, and this is what I keep. It belongs together in one design:';
 /** For who draws. */
-export const feelMeans = (f?: Feel) => [...kindsIn(f).map((k) => `${k.name}: ${k.means}.`), ...(f?.words ? [f.words] : [])].join('\n');
+export const feelMeans = (f?: Feel) => [...kindsIn(f).map((k) => `${k.name}: ${k.means}.`), ...(f?.words ? [f.words] : []), ...(f?.ideas ? [ON_BOARD, ...f.ideas.map((i) => `- ${i}`)] : [])].join('\n');
 
 /** What stands between what the app is and how it should look, so who draws gets them apart. */
 export const LOOK_IS = '\n\nHow I want it to look:\n';

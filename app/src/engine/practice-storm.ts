@@ -1,6 +1,7 @@
 import type { How, Mind, Part } from '../shared/storm';
 import type { Concepts } from './concept';
 import type { Minds } from './minds';
+import { LOOK_TAKES } from './practice-look';
 
 /** What the three could come up with for the practice project, an app that finds bike loops. Each sketch is a few shapes in colours of its own. */
 type Sketch = 'rain' | 'ears' | 'bench' | 'town' | 'door' | 'night';
@@ -43,8 +44,14 @@ const SKETCHES: Record<Sketch, string> = {
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((done, stop) => { const t = setTimeout(done, ms); signal.addEventListener('abort', () => { clearTimeout(t); stop(Error('Stopped')); }); });
 
 /** For the practice window and the tests. The ideas are examples: nobody reads what was thrown in. */
-export const practiceMinds = (pace = 2200): Minds => async ({ mind, how, count, there }, onPart, signal) => {
-  const had = new Set(there.map((t) => t.text)), all = TAKES[mind], free = all.filter(([name]) => !had.has(name));
+export const practiceMinds = (pace = 2200): Minds => async ({ mind, how, count, there, topic, asks }, onPart, signal) => {
+  const had = new Set(there.map((t) => t.text)), takes = LOOK_TAKES[mind], [ask, ...answers] = takes.asks;
+  if (topic === 'look') {
+    await wait(pace, signal);
+    const left = takes.ideas.filter(([name]) => !had.has(name)), parts = (left.length ? left : takes.ideas.map(([name, ...more]): typeof takes.ideas[number] => [`${name}, ${AGAIN[how][there.length % 3]}`, ...more])).slice(0, count).map(([text, more, art]): Part => ({ text, more, art }));
+    return { parts, on: 'ME', says: '', ...(asks ? { question: { text: ask, asks: { answers } } } : {}) };
+  }
+  const all = TAKES[mind], free = all.filter(([name]) => !had.has(name));
   const twists = all.flatMap(([name, what, sketch]) => AGAIN[how].map((a): (typeof all)[number] => [`${name}, ${a}`, what, sketch])).filter(([name]) => !had.has(name));
   const parts = [...(how === 'wild' ? free : []), ...twists, ...all].slice(0, count).map(([text, more, sketch]): Part => ({ text, more, art: SKETCHES[sketch] }));
   await wait(pace * 0.4, signal);

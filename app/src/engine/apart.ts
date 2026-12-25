@@ -1,4 +1,5 @@
 import type { Drawer } from './draw';
+import { ON_BOARD } from '../shared/feel';
 
 const LETTERS = ['A', 'B', 'C'] as const;
 
@@ -8,6 +9,8 @@ const LETTERS = ['A', 'B', 'C'] as const;
  */
 export const apart = (draw: Drawer): Drawer => async (w) => {
   if (!w.looks || w.engine || !w.three) return draw(w);
+  // they thought it out on a board: one design, made of what they kept
+  if (w.words.includes(ON_BOARD)) { w.doing('Bringing together what you kept'); return draw({ ...w, only: 'A' }); }
   const there = new Set<string>(), done = new Set<string>();
   let failed: unknown;
   const say = () => {

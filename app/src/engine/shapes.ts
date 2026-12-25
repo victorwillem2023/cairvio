@@ -1,10 +1,10 @@
 /** What a sketch may hold. Everything else is left out, so what isn't known here can't do anything either. */
-const SHAPES = new Set('svg g defs symbol use title desc path rect circle ellipse line polyline polygon text tspan textPath linearGradient radialGradient stop clipPath mask pattern marker'.split(' '));
+const SHAPES = new Set('svg g defs symbol use title desc path rect circle ellipse line polyline polygon text tspan textPath linearGradient radialGradient stop clipPath mask pattern marker animate animateTransform animateMotion'.split(' '));
 const TRAITS = new Set(`id class style viewBox preserveAspectRatio version role aria-hidden aria-label xml:space x y x1 x2 y1 y2 cx cy r rx ry fx fy fr dx dy width height d points rotate offset pathLength
 textLength lengthAdjust startOffset transform transform-origin gradientTransform gradientUnits spreadMethod patternUnits patternContentUnits patternTransform clipPathUnits maskUnits maskContentUnits markerWidth markerHeight markerUnits
 refX refY orient marker-start marker-mid marker-end fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit stroke-opacity opacity color display visibility
 clip-path clip-rule mask stop-color stop-opacity font-family font-size font-weight font-style text-anchor text-decoration dominant-baseline alignment-baseline baseline-shift letter-spacing word-spacing paint-order vector-effect
-shape-rendering text-rendering`.split(/\s+/));
+shape-rendering text-rendering attributeName type values from to by dur begin repeatCount calcMode keyTimes keySplines additive accumulate path rotate`.split(/\s+/));
 /** What may be called in a value. `url` only for something in the drawing itself. */
 const CALLS = new Set(['url', 'rgb', 'rgba', 'hsl', 'hsla', 'matrix', 'translate', 'translateX', 'translateY', 'scale', 'scaleX', 'scaleY', 'rotate', 'skewX', 'skewY', 'calc']);
 const SPACES: Record<string, string> = { xmlns: 'http://www.w3.org/2000/svg', 'xmlns:xlink': 'http://www.w3.org/1999/xlink' };
@@ -14,6 +14,9 @@ function fits(name: string, value: string): boolean {
   if (name === 'href' || name === 'xlink:href') return /^#[\w-]+$/.test(value);
   // written in code (&#117;rl, \75rl) it could be something else than it looks like
   if (!TRAITS.has(name) || /&#|\\|\/\*|@/.test(value)) return false;
+  // what moves is a trait that may be in a drawing, and it starts by itself
+  if (name === 'attributeName' && (!TRAITS.has(value) || value === 'style' || value === 'class' || value === 'id')) return false;
+  if (name === 'begin' && !/^-?[\d.]+m?s$/.test(value)) return false;
   return [...value.matchAll(/([\w-]*)\s*\(\s*(.?.?)/g)].every(([, call, first]) => CALLS.has(call!) && (call !== 'url' || /^["']?#/.test(first!)));
 }
 const traits = (all: string) => [...all.matchAll(/([^\s=/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g)]

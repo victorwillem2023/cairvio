@@ -39,6 +39,8 @@ const LAST = 5;
 const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${Math.round(bytes / 1e6)} MB`);
 
 interface Props {
+  /** To the ideas board, with this thrown in. */
+  onThink: (say: string) => void;
   project: Project;
   start?: Start | undefined;
   /** The pages that have something in them by now. */
@@ -146,7 +148,7 @@ export function ProjectPage(props: Props) {
       {map.now && map.now.odd.length > 0 && <p className="notice over-all">{map.now.odd.slice(0, 3).join(' ')}{map.now.odd.length > 3 && ` And ${map.now.odd.length - 3} more.`}</p>}
       <div className="lookat">
         {!map.now && !map.why ? <p className="thinking soft hollow"><span className="spin" />Opening your project</p>
-          : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} />
+          : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} onThink={props.onThink} />
           : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
           : look === 'systems' ? <Suspense fallback={null}><GameMap map={map} onStarted={onOpen} /></Suspense>
           : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />

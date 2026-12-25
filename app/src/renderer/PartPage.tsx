@@ -1,3 +1,4 @@
+import { partQuestion } from '../shared/think';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Look } from '../shared/cast';
 import { BLOCKS, blocksOf, kindName, STEP_NAMES, stepName, type Block, type BlockKey, type PartNow } from '../shared/partmap';
@@ -12,10 +13,10 @@ import { PartFace, seenOf, StepDot, workOn } from './PartFace';
 import type { PartMapNow } from './usePartMap';
 
 const { cairvio } = window;
-interface Props { map: PartMapNow; id: string; sessions: SessionInfo[]; look?: Look | null | undefined; onOpen: (key: string) => void; onGone: () => void; onCode: (at: CodeFile) => void; onSession: (id: string) => void; onStarted: (id: string) => void }
+interface Props { map: PartMapNow; id: string; sessions: SessionInfo[]; look?: Look | null | undefined; onOpen: (key: string) => void; onGone: () => void; onCode: (at: CodeFile) => void; onSession: (id: string) => void; onStarted: (id: string) => void; /** To the ideas board, about this part. */ onThink: (say: string) => void }
 
 /** Everything about one part, in blocks that the person puts where they want. */
-export function PartPage({ map, id, sessions, look, onOpen, onGone, onCode, onSession, onStarted }: Props) {
+export function PartPage({ map, id, sessions, look, onOpen, onGone, onCode, onSession, onStarted, onThink }: Props) {
   const p = map.looked.of.get(id), [more, setMore] = useState<PartNow | null>(null);
   // read again after every change, also one that an agent made
   useEffect(() => { let here = true; cairvio.map.part(map.project!, id).then((n) => { if (here) setMore(n); }, (e) => { if (here) map.setWhy(said(e)); }); return () => { here = false; }; }, [id, p]);
@@ -27,7 +28,7 @@ export function PartPage({ map, id, sessions, look, onOpen, onGone, onCode, onSe
       <Top map={map} p={p} sessions={sessions} look={look} onOpen={onOpen} onSession={onSession} />
       <Work project={map.project!} p={p} busy={Boolean(workOn(p.key, map.kept, sessions).waits ?? workOn(p.key, map.kept, sessions).runs)} now={now} game={map.game} onStarted={(s) => { void map.keep({ work: { key: p.key, session: s } }).then(() => onStarted(s)); }} />
       <Blocks key={id} map={map} now={now} onOpen={onOpen} onCode={onCode} />
-      <p className="away-with"><button className="button quiet small" onClick={() => void map.remove(p).then((ok) => { if (ok) onGone(); })}><Icon name="bin" size={14} />Throw this part away</button></p>
+      <p className="away-with"><button className="button small" onClick={() => onThink(partQuestion(p.name))}><Icon name="light" size={14} />Brainstorm about this part</button><button className="button quiet small" onClick={() => void map.remove(p).then((ok) => { if (ok) onGone(); })}><Icon name="bin" size={14} />Throw this part away</button></p>
     </div></div>
   );
 }

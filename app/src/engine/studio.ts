@@ -15,6 +15,7 @@ import { clean, MOST_OF_APP, type Drawer, type DrawWork, type Sheet, type Shot }
 import { fromGoogle, withLetters, type Get } from './letters';
 import type { Given } from './examples';
 import type { Film, Pressed } from './press';
+import { ON_BOARD } from '../shared/feel';
 import { isLive } from './own-script';
 import { saveFile } from './save';
 
@@ -227,7 +228,7 @@ export class Studio {
     this.busy.set(id, stop);
     this.cut.delete(id);
     const looks = this.get(id).looks && three && !from ? this.get(id).rounds.flatMap((r) => (r.three ? r.versions.map((v) => v.name) : [])) : undefined;
-    const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(more?.request ? { request: more.request } : {}), ...(more?.better ? { better: true } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
+    const round: Round = { id: randomUUID(), at: Date.now(), asked: looks ? (asked.includes(ON_BOARD) ? 'One design, from your board' : looks.length ? 'Three other looks' : 'Three looks') : more?.called || asked || (notes.length ? notes.map((n) => n.text).join(' · ') : 'Three more versions'), three, ...(looks && asked.includes(ON_BOARD) ? { one: true as const } : {}), ...(more?.request ? { request: more.request } : {}), ...(more?.better ? { better: true } : {}), ...(version ? { from: version, said: more?.said ?? [...notes.map((n) => ({ text: n.text, part: n.part, ...(n.like ? { shown: [n.like.take.join(', '), n.like.measured].filter(Boolean).join(': ') } : {}) })), ...(asked ? [{ text: asked }] : [])] satisfies Asked[] } : {}), versions: [] };
     const { why: _why, ...now } = this.get(id);
     this.set({ ...now, state: 'drawing', rounds: [...now.rounds, round] });
     let end: Partial<Drawing> = { state: 'ready' }, cant = '';

@@ -1,6 +1,7 @@
 import { CONCEPT_RULES, type Concepts } from '../engine/concept';
-import { givenBy, type AppNow, type LooseBoards } from '../engine/storm';
-import { isLoose, type Given } from '../shared/storm';
+import { lookQuestion } from '../shared/think';
+import { givenBy, thoughtOf, type AppNow, type LooseBoards } from '../engine/storm';
+import { boxOf, freeSpot, isLoose, type Given } from '../shared/storm';
 import type { Start } from '../shared/types';
 import { wordsOf, type Handle, type StormBoard } from './storm-board';
 
@@ -25,6 +26,17 @@ export function handleLoose(handle: Handle, board: StormBoard, loose: LooseBoard
   handle('storm-loose', () => { settle(); return loose.list(); });
   handle('storm-begin', () => loose.begin());
   handle('storm-given', (key: string) => given(key));
+  handle('storm-look-board', (id: string) => {
+    const s = starts().find((x) => x.id === id);
+    if (!s) throw Error('This new project isn’t there anymore.');
+    let key = s.path ?? loose.keyOf(id);
+    if (!key) { key = loose.begin(); loose.link(key, id); }
+    const there = board.kept(board.known(key)).thoughts, text = lookQuestion(s.words), was = there.find((t) => t.by === 'you' && t.topic === 'look' && t.text === text);
+    if (was) return { key, id: was.id, fresh: !there.some((t) => t.from.includes(was.id)) };
+    const t = thoughtOf(text, freeSpot({ x: 0, y: 0 }, board.taken(key), boxOf({ x: 0, y: 0, text, by: 'you' }).tall), { topic: 'look' });
+    board.change(key, (k) => ({ ...k, thoughts: [...k.thoughts, t] }));
+    return { key, id: t.id, fresh: true };
+  });
   handle('storm-away', (key: string) => { if (!isLoose(board.known(key))) throw Error('This board belongs to a project.'); board.ends.forEach((end) => end(key)); loose.away(key); });
   /** For a new project: what it takes along, and from then on the board goes where the project goes. */
   const from = (key: string | undefined, begin: (g?: Given) => string) => {

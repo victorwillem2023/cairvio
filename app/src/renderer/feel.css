@@ -14,3 +14,6 @@
 @media (max-height: 940px) { .feel-kinds svg { height: 118px; } }
 @media (max-height: 760px) { .feel-kinds svg { height: 84px; } }
 .missing-look { display: grid; place-content: center; height: 100%; padding: 0 16px; text-align: center; }
+
+.feel-board { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.ask .feel-board .button.aside { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }

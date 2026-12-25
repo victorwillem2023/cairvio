@@ -3,8 +3,11 @@ import { FIND_KINDS, type FindKind, type Shown } from './finds';
 /** The three that think along on the wall, each with a voice of its own. */
 export const MINDS = ['dreamer', 'user', 'doubter'] as const;
 export type Mind = (typeof MINDS)[number];
+/** What a thought is about, when that asks for other people at the table: `look` is how it looks and moves. */
+export type Topic = 'look';
+const AT_LOOK: Record<Mind, string> = { dreamer: 'The art director', user: 'The daily user', doubter: 'The animator' };
 /** `play`: it is about a game. */
-export const mindName = (m: Mind, play = false) => ({ dreamer: 'The dreamer', user: play ? 'The player' : 'The user', doubter: 'The doubter' })[m];
+export const mindName = (m: Mind, play = false, topic?: Topic) => (topic ? AT_LOOK : { dreamer: 'The dreamer', user: play ? 'The player' : 'The user', doubter: 'The doubter' })[m];
 export const MIND_DOES: Record<Mind, string> = { dreamer: 'Takes it somewhere new', user: 'Thinks as someone using it', doubter: 'Finds what goes wrong, and a way out' };
 export const FIND_NAMES: Record<FindKind, string> = { colours: 'Colours', light: 'Light', mood: 'Mood', movement: 'Movement', made: 'How it’s made', idea: 'The idea in it' };
 export const isFindKind = (v: unknown): v is FindKind => FIND_KINDS.some((k) => k === v);
@@ -14,6 +17,7 @@ export interface Remark { by: Mind; text: string }
 /** Where a card comes from: what players say about a game. `said`: in so many of the `of` reviews that were read. */
 export interface Source { name: string; link: string; side: 'praise' | 'complaint'; said: number; of: number }
 export const sourceName = (s: Pick<Source, 'side'>) => (s.side === 'praise' ? 'Players like' : 'Players complain');
+export interface Asks { answers: string[]; given?: string }
 /** A thought on the ideas board. `from`: the thoughts it grew out of; one that isn't there anymore is skipped. */
 export interface Thought {
   id: string;
@@ -34,6 +38,9 @@ export interface Thought {
   /** Measured in the picture, not guessed. */
   colours?: string[];
   source?: Source;
+  topic?: Topic;
+  /** It is a question to the person, with answers to choose from, and what they chose. */
+  asks?: Asks;
   x: number;
   y: number;
   at: number;
@@ -58,7 +65,11 @@ export interface Storm { thoughts: Thought[]; spots: Record<string, Spot>; comin
 
 export interface StormApi {
   get(project: string): Promise<Storm>;
-  add(project: string, text: string, at: Spot): Promise<string>;
+  add(project: string, text: string, at: Spot, topic?: Topic): Promise<string>;
+  /** Answers a question on the board. The same answer again takes it back. */
+  answer(project: string, id: string, answer: string): Promise<void>;
+  /** The board to think about the look of a new project on, and the thought it starts from. `fresh`: nobody answered that yet. */
+  lookBoard(start: string): Promise<{ key: string; id: string; fresh: boolean }>;
   say(project: string, id: string, text: string): Promise<void>;
   move(project: string, id: string, to: Spot): Promise<void>;
   drop(project: string, id: string): Promise<void>;
@@ -125,12 +136,12 @@ export function givenText(g: Pick<Given, 'said' | 'kept' | 'gone'> & { concept?:
 
 /** How big a card is at least taken to be when a place for the next one is looked for. */
 export const WIDE = 260, TALL = 104;
-const /** Two lines that say where it is from. */ SOURCE = 40, SKETCH = 164, AIR = 26, /** The notes stick out at the side. */ NOTES = 48, /** Under a thought of the person's own there is room for three. */ NOTE = 66, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 292;
+const /** Two lines that say where it is from. */ SOURCE = 40, /** One answer to choose. */ ANSWER = 42, SKETCH = 164, AIR = 26, /** The notes stick out at the side. */ NOTES = 48, /** Under a thought of the person's own there is room for three. */ NOTE = 66, /** What a tried idea can need, where its words aren't known. */ TRIED = 250, /** And what is still to be thought up. */ COMES = 292;
 export const COUNT: Record<Exclude<How, 'wild'>, number> = { wilder: 2, more: 2, mix: 1, change: 1 };
 export interface Box extends Spot { tall: number }
 /** How tall a card gets with these words, rather a line too many than one too few. */
 export const tallOf = (text = '', more = '') => Math.max(TALL, 54 + Math.ceil(text.length / 27) * 20 + (more ? 6 + Math.ceil(more.length / 34) * 19 : 0));
-export const boxOf = (t: Spot & Partial<Pick<Thought, 'text' | 'more' | 'drawing' | 'art' | 'notes' | 'by' | 'source'>>): Box => ({ x: t.x, y: t.y, tall: tallOf(t.text, t.more) + (t.source ? SOURCE : 0) + (t.drawing || t.art ? SKETCH : (t.by === 'you' ? 3 : t.notes?.length ?? 0) * NOTE) });
+export const boxOf = (t: Spot & Partial<Pick<Thought, 'text' | 'more' | 'drawing' | 'art' | 'notes' | 'by' | 'source' | 'asks'>>): Box => ({ x: t.x, y: t.y, tall: tallOf(t.text, t.more) + (t.source ? SOURCE : 0) + (t.asks?.answers.length ?? 0) * ANSWER + (t.drawing || t.art ? SKETCH : (t.by === 'you' ? 3 : t.notes?.length ?? 0) * NOTE) });
 export const comingBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: COMES });
 export const triedBox = (at: Spot): Box => ({ x: at.x, y: at.y, tall: TRIED });
 

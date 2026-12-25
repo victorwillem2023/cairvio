@@ -54,7 +54,7 @@ export interface Like { file: string; name: string; take: string[]; measured: st
 /** Something from a scene that is kept, to use again in any scene. The scene holds only that one thing, or a ball that wears the material. */
 export interface KeptPiece { id: string; name: string; what: 'thing' | 'material'; at: number; scene: Scene }
 /** `from`: the version it goes on from. */
-export interface Round { id: string; /** Why not all three came. */ missing?: string; /** Cairvio took the look they picked further by itself. */ better?: true; /** When it was asked for. */ at?: number; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
+export interface Round { id: string; /** One design, out of what they kept on the board. */ one?: true; /** Why not all three came. */ missing?: string; /** Cairvio took the look they picked further by itself. */ better?: true; /** When it was asked for. */ at?: number; asked: string; three: boolean; from?: string; versions: Version[]; /** What the person asked for in it, each in their own words. */ said?: Asked[]; /** What was asked, when `asked` says only why the three before it were wrong. */ request?: string }
 /** `part`: what they pointed at. `shown`: what to take over from the example they showed, and what was measured in it. */
 export interface Asked { text: string; part?: string; shown?: string }
 /** What the person likes, over all their projects. It stays on this computer. */
@@ -138,7 +138,7 @@ export type Goal = 'fun' | 'known' | 'earn';
 export interface Rival { name: string; link: string; price: string; near: string; good: string; bad: string; unopened?: true }
 /** `rival` or `made`: what it starts from, something another one lacks or something the person made before. `idea`: the whole idea with it. */
 /** What sort of design they want. Nothing in it: they leave it to Claude. */
-export interface Feel { kinds: string[]; words?: string }
+export interface Feel { kinds: string[]; words?: string; /** What they kept on the board, each in one line. */ ideas?: string[] }
 export interface Twist { name: string; what: string; why: string; risk: string; idea: string; rival?: string; made?: string }
 export interface Worth { say: 'yes' | 'maybe' | 'no'; head: string; why: string }
 /** What exists already, and whether the idea is worth it. `words`: the idea as it was then; `gaps`: what wasn't checked; `took`: measured, with `cost` in dollars as if paid per use. */

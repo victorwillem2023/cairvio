@@ -10,6 +10,9 @@ import { mindPrompt, minds, toAnswer, whoFor, type Asked, type Minds } from '../
 import { practiceConcepts, practiceMinds } from '../src/engine/practice-storm';
 import type { OneShot } from '../src/engine/reader';
 import { onlyShapes } from '../src/engine/shapes';
+import { apart as eachApart } from '../src/engine/apart';
+import { feelMeans } from '../src/shared/feel';
+import { lookLines } from '../src/shared/think';
 import { LooseBoards, StormShelf, toKept } from '../src/engine/storm';
 import { gameFinder, pasted, practiceGames, type GameFinder } from '../src/engine/games';
 import type { Learner } from '../src/engine/lessons';
@@ -528,10 +531,40 @@ describe('asking the three', () => {
       '<svg><use href="&#106;avascript:alert(1)"/><use href="data:image/svg+xml,alert"/></svg>', '<svg><rect fill="url(http://a/b)" style="fill:&#117;rl(http://a/b)"/><g style="background:image-set(\'http://a/b\')"/></svg>', '<svg><g style="fill:\\75rl(http://a/b)"/></svg>',
       '<?xml-stylesheet href="http://a/b"?><!DOCTYPE svg [<!ENTITY x "<script>alert(1)</script>">]><svg>&x;</svg>', '<svg><g xmlns="http://www.w3.org/1999/xhtml"><script>alert(1)', '<svg><text><![CDATA[<script>alert(1)</script>]]></text><!-- <script>alert(1)</script> --></svg>',
     ];
-    for (const b of bad) expect(onlyShapes(b), b).not.toMatch(/<[^>]*(?:script|alert|http:\/\/a|xhtml|&#|\\|\bon\w+=)|<(?:a|set|animate)\b/i);
+    for (const b of bad) expect(onlyShapes(b), b).not.toMatch(/<[^>]*(?:script|alert|http:\/\/a|xhtml|&#|\\|\bon\w+=)|<(?:a|set)\b|attributeName="(?!fill)/i);
     const good = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><defs><linearGradient id="g"><stop offset="0" stop-color="rgb(1, 2, 3)"/></linearGradient></defs><g transform="translate(10 10) rotate(5)" style="opacity:.5"><rect width="9" height="9" fill="url(#g)"/></g><text x="4" y="9" font-family="sans-serif">Hi &amp; bye</text></svg>';
     expect(onlyShapes(good)).toBe(good);
     expect(onlyShapes("<svg><image href='http://a/b'><circle r=4 /></svg>")).toBe('<svg><circle r="4"/></svg>');
+  });
+  it('lets a sketch move by itself, and lets nothing that moves reach outside', () => {
+    const moves = '<svg><rect width="9"><animate attributeName="width" values="9;40;9" dur="6s" begin="0s" repeatCount="indefinite"/></rect><g><animateTransform attributeName="transform" type="rotate" from="0" to="9" dur="2s"/></g></svg>';
+    expect(onlyShapes(moves)).toBe(moves);
+    for (const a of ['href', 'xlink:href', 'style', 'onload', 'HREF']) expect(onlyShapes(`<svg><animate attributeName="${a}" to="#x"/></svg>`)).toBe('<svg><animate to="#x"/></svg>');
+    expect(onlyShapes('<svg><animate attributeName="fill" to="url(http://a/b)" values="red;url(//a/b)" begin="x.click"/></svg>')).toBe('<svg><animate attributeName="fill"/></svg>');
+  });
+  it('talks about a look with other people, who may ask one question', async () => {
+    const p = mindPrompt(asked({ topic: 'look', asks: true, there: [{ text: 'When should it move?', by: 'claude', asks: { answers: ['Always', 'Never'], given: 'Never' } }] }));
+    for (const s of ['you are the daily user', 'ONE thing in the look', 'ASK:', 'the person answered: Never']) expect(p).toContain(s);
+    expect(toAnswer('ON: ME\nSAY: Yes\nASK: How much first? | One thing | One thing | All of it\nIDEA: A\nWHAT: b').question).toEqual({ text: 'How much first?', asks: { answers: ['One thing', 'All of it'] } });
+    expect(toAnswer('ASK: Only this? | Yes\nIDEA: A').question).toBeUndefined();
+  });
+  it('makes one design of what was kept about the look, and keeps the rest of the board out of it', async () => {
+    const b = board(practiceMinds(0));
+    b.starts.push({ id: 's1', words: 'booky, my accounting' } as never);
+    const { key, id, fresh } = await b.call<{ key: string; id: string; fresh: boolean }>('storm-look-board', 's1');
+    expect(fresh).toBe(true);
+    await b.call('storm-wild', key, 'wild', [id]);
+    const all = b.shelf.get(key).thoughts, idea = all.find((t) => t.by === 'claude' && !t.asks)!, ask = all.find((t) => t.asks)!;
+    expect(all.every((t) => t.topic === 'look')).toBe(true);
+    await b.call('storm-keep', key, idea.id, true);
+    await b.call('storm-answer', key, ask.id, ask.asks!.answers[1]!);
+    await expect(b.call('storm-answer', key, ask.id, 'Something else')).rejects.toThrow('isn’t one of the answers');
+    await b.add('No blue', undefined, key);
+    expect(lookLines(b.shelf.get(key).thoughts)).toEqual([`${idea.text}: ${idea.more}`, `${ask.text} ${ask.asks!.answers[1]}`]);
+    expect(await b.call('storm-look-board', 's1')).toEqual({ key, id, fresh: false });
+    const seen: unknown[] = [];
+    await eachApart(async (w) => { seen.push(w.only); })({ looks: [], three: true, words: feelMeans({ kinds: [], ideas: ['x'] }), doing: () => {} } as never);
+    expect(seen).toEqual(['A']);
   });
   it('leaves the practice sketches as they were drawn', async () => {
     for (const mind of ['dreamer', 'user', 'doubter'] as const) for (const { art } of (await practiceMinds(0)(asked({ mind, count: 3 }), () => undefined, new AbortController().signal)).parts) expect(onlyShapes(art!)).toBe(art);

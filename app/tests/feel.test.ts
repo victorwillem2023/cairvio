@@ -40,7 +40,7 @@ test('a page keeps its own script and nothing from elsewhere', () => {
   expect(lost('<b>12</b><script>const a = 77</script>', '<b>12</b>')).toEqual([]);
 });
 
-const work = (over: Partial<DrawWork> = {}) => ({ looks: [], three: true, stop: new AbortController(), doing: () => {}, show: async () => [], ...over }) as unknown as DrawWork;
+const work = (over: Partial<DrawWork> = {}) => ({ looks: [], three: true, words: 'An app', stop: new AbortController(), doing: () => {}, show: async () => [], ...over }) as unknown as DrawWork;
 test('three agents each draw one look, and one that fails leaves the others', async () => {
   const seen: string[] = [], shown: string[] = [];
   const draw: Drawer = async (w) => { seen.push(w.only!); if (w.only === 'B') throw Error('No drawing came out of it.'); await w.show({ letter: w.only! } as never); };

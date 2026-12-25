@@ -7,7 +7,7 @@ import shrikhand from '@fontsource/shrikhand/files/shrikhand-latin-400-normal.wo
 import { FAMILY } from '../engine/style-dress';
 import { aboutMix, type StyleMaker, type StyleShelf } from '../engine/style-words';
 import { bare, Wardrobe, type Page } from '../engine/wardrobe';
-import { nameOf, toMix, type Tried } from '../shared/style';
+import { nameOf, toMix, toShown, type Tried } from '../shared/style';
 import type { Pointed } from '../shared/types';
 import type { LiveApp, PointedAt } from './live';
 
@@ -53,14 +53,15 @@ export function handleStyle(handle: Handle, w: With) {
     if (tried && mix) try { w.shelf.use(w.project(session), mix); } catch { /* it isn't remembered this time */ }
     return tried;
   });
-  handle('style-make', async (session: string, words: unknown, from?: unknown) => {
-    const said = typeof words === 'string' ? words.trim().slice(0, 300) : '';
-    if (!said) throw Error('Say in a few words how it should look.');
+  handle('style-make', async (session: string, words: unknown, from?: unknown, picture?: unknown) => {
+    const said = typeof words === 'string' ? words.trim().slice(0, 300) : '', shown = toShown(picture) ?? undefined;
+    if (picture && !shown) throw Error('This picture can’t be read here. Try a screenshot of it.');
+    if (!said && !shown) throw Error('Say in a few words how it should look, or show a picture.');
     // before anything is spent on it
     w.shelf.check();
-    const old = w.shelf.own.find((s) => s.id === from), made = await w.maker(w.project(session), said, old);
+    const old = w.shelf.own.find((s) => s.id === from), made = await w.maker(w.project(session), said, old, shown);
     // a style that is changed keeps its place, so a mix with it changes along
-    const style = old ? { ...made, id: old.id, words: `${old.words ?? old.name}. ${said}`.slice(0, 300) } : made;
+    const style = old ? { ...made, id: old.id, words: [old.words || old.name, said].filter(Boolean).join('. ').slice(0, 300) } : made;
     w.shelf.keep(style);
     return style;
   });

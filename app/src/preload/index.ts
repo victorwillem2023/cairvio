@@ -375,7 +375,7 @@ const api: Api = {
     own: () => ipcRenderer.invoke('style-own'),
     last: (session) => ipcRenderer.invoke('style-last', session),
     wear: (session, mix) => ipcRenderer.invoke('style-wear', session, mix),
-    make: (session, words, from) => ipcRenderer.invoke('style-make', session, words, from),
+    make: (session, words, from, shown) => ipcRenderer.invoke('style-make', session, words, from, shown),
     forget: (id) => ipcRenderer.invoke('style-forget', id),
     hand: (session, mix) => ipcRenderer.invoke('style-hand', session, mix),
   },

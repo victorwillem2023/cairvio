@@ -30,6 +30,7 @@ Here someone pointed at a dinner and asked for a label on the quick ones.
 | Point | Click a part of your app and say what should change. |
 | Draw | Circle something, or write on top of your app. Hold Space to turn it, and draw on the next view too. |
 | Three dots | On your phone, Share, Try a look, and your app in the size of a phone. |
+| Try a look | Shows your app in another style before anything changes. Say your own style in words, or drop in a photo or screenshot: its style is taken over, not what is on it. |
 | On your phone | Opens your app on your own phone, on the same Wi-Fi. |
 | Arrow at the top left | Takes you back to your project. The work stays open. |
 | Plus | Adds a picture or a file. |

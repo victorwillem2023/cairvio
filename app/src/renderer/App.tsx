@@ -117,6 +117,8 @@ export function App() {
     setProjects(all);
     go(p.path, all);
   }, [go]);
+  // one that was brought here while the window for it was closed again
+  useEffect(() => cairvio.everywhere.onDoing((d) => { if (!d) void cairvio.projects().then(setProjects); }), []);
   // one can also be made while the person looks at another project
   const paths = starts.flatMap((s) => s.path ?? []).join('\n');
   useEffect(() => { if (paths) void cairvio.projects().then(setProjects); }, [paths]);

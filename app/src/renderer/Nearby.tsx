@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Nearby as Found } from '../shared/types';
 import { Icon } from './Icon';
+import { Address, Arrived, OnlineRows, useBringing } from './Online';
 import { day } from './Scripts';
 import { said } from './Studio';
 
@@ -10,6 +11,7 @@ let before: Found[] = [];
 
 /** The projects on this computer that aren't open here yet. */
 export function Nearby({ onOpen }: { onOpen: (path: string) => Promise<void> }) {
+  const way = useBringing(), [many, setMany] = useState(0);
   const [list, setList] = useState(before);
   const [state, setState] = useState<'looking' | 'all' | 'part'>('looking');
   const [words, setWords] = useState('');
@@ -22,14 +24,18 @@ export function Nearby({ onOpen }: { onOpen: (path: string) => Promise<void> }) 
   const asked = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const seen = list.filter((f) => asked.every((w) => f.path.toLowerCase().includes(w)));
   const open = (f: Found | undefined) => { if (f) { setWhy(''); onOpen(f.path).catch((e) => setWhy(said(e))); } };
+  if (way.came) return <Arrived came={way.came} onOpen={onOpen} />;
   return (
-    <section className="nearby" aria-label="Projects on this computer">
-      {(list.length > 7 || words) && <label><Icon name="search" /><input autoFocus value={words} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (asked.length) open(seen[0]); } }} /></label>}
+    <section className="nearby" aria-label="Your projects">
+      {(list.length + many > 7 || words) && <label><Icon name="search" /><input autoFocus value={words} placeholder="Find a project" aria-label="Find a project" onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (asked.length) open(seen[0]); } }} /></label>}
+      {seen.length > 0 && many > 0 && <h3>On this computer</h3>}
       {seen.length > 0 && <ul>{seen.map((f) => <li key={f.path}><button onClick={() => open(f)}><Icon name="folder" /><span className="name">{f.name}<small title={f.path}>{f.path}</small></span><small>{day(f.at)}</small></button></li>)}</ul>}
       <p className="soft" role="status">{why || (state === 'looking' ? <><span className="spin" /> Looking for projects on this computer</>
         : list.length && !seen.length ? 'No project here is called that.'
         : state === 'part' ? 'Not every folder could be looked through. Choose the folder yourself if yours is missing.'
-        : list.length ? '' : 'No other projects with git were found.')}</p>
+        : list.length ? '' : 'No other projects with git were found on this computer.')}</p>
+      <OnlineRows words={asked} way={way} onMany={setMany} />
+      <Address way={way} />
     </section>
   );
 }

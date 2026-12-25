@@ -11,6 +11,7 @@ import { Along, Say } from './Say';
 import { SwitchOn } from './SwitchOn';
 import { Shipped } from './Shipped';
 import { said } from './Studio';
+import { Elsewhere } from './Online';
 import { GoodToKnow } from './GoodToKnow';
 import { Together } from './Together';
 import { isPlaying, isSettled } from '../shared/quick';
@@ -210,6 +211,7 @@ export function Cards({ project, linked, whole, start, sessions, onOpen: opened,
           {whyNot && <Refused why={whyNot} project={project.path} onDone={() => void openApp()} />}
           {!project.cairvio && <SwitchOn project={project} onDone={onSwitched} />}
           {agents && project.without?.includes(agents.pick) && <NotHeld project={project} agent={agents.pick} onDone={onSwitched} />}
+          {!words && <Elsewhere project={project.path} onOpen={onOpen} />}
           <GoodToKnow off={!!words} key={project.path} project={project} cards={list?.ok ? openCards(list.cards) : null} places={pages} walks={linked && (!group || whole || top === project.path) ? top : undefined} onPlace={onPlace} onOpen={onOpen} onPage={onPage} onDrawing={onDrawing} onCards={(l) => take(l, project.path)}>
           {!list && <p className="soft">Reading your cards…</p>}
           {list && planned && <FirstCards start={start} sessions={sessions} onOpen={onOpen} />}

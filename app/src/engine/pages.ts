@@ -26,7 +26,7 @@ export const read = (project: string, path: string) => {
 };
 export const lf = (t: string | null) => (t ?? '').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
 /** Saving goes by way of this file. A link that lies there would send it to another place. */
-const unlink = (project: string, path: string) => { const file = join(project, path); if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(file); };
+export const unlink = (project: string, path: string) => { const file = join(project, path); if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) rmSync(file); };
 /** Writes only what is different, with the line ends the file had. */
 export function write(project: string, path: string, text: string) {
   const was = read(project, path);

@@ -99,6 +99,12 @@ const api: Api = {
     card: (project, key) => ipcRenderer.invoke('tale-card', project, key),
     leave: (project) => ipcRenderer.invoke('tale-leave', project),
   },
+  sounds: {
+    get: (project) => ipcRenderer.invoke('sounds', project), hear: (project, name) => ipcRenderer.invoke('sounds-hear', project, name),
+    three: (project, words, loop) => ipcRenderer.invoke('sounds-three', project, words, loop),
+    keep: (project, name, song) => ipcRenderer.invoke('sounds-keep', project, name, song),
+    loud: (project, name, loud) => ipcRenderer.invoke('sounds-loud', project, name, loud), leave: (project) => ipcRenderer.invoke('sounds-leave', project),
+  },
   pages: { list: (project) => ipcRenderer.invoke('pages', project), onChange: on('pages') },
   storm: {
     get: (project) => ipcRenderer.invoke('storm', project),

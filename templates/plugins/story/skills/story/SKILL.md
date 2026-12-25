@@ -40,7 +40,7 @@ After every change: `npx inkcheck story/story.ink`. It plays the ways through an
 
 ## In the game
 
-- **Godot**: InkForGodot, free, in the Godot Asset Store. Import a new project twice when you do that without a window (`godot --headless --import`): the first time it can stop with an error. Show the name from `# <name>` in the character's file, not the fixed name.
+- **Godot**: InkForGodot, free, in the Godot Asset Store. Import a new project twice when you do that without a window (`godot --headless --import`): the first time it can stop with an error. Show the name from `# <name>` in the character's file, not the fixed name. With the plugin Music on, its `Sounds.scene(tags)` plays the `# sound:` and `# under:` of a scene.
 - **Unity**: ink-unity-integration, by the makers of Ink. **Web**: inkjs. **Unreal**: Inkpot.
 - Don't make a dialogue system of your own, and keep no second copy of the text: the game reads `story/story.ink`.
 - Play the scene afterwards and take each choice. Look at the names, the sounds and the way on.

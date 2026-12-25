@@ -72,6 +72,16 @@ test('small notes add up to whole beats, and a script works through a link and w
   assert.match(execFileSync(process.execPath, [join(dir, 'link/tune.mjs'), join(dir, 'a.json'), join(dir, 'a.wav')], { encoding: 'utf8', windowsHide: true }), /^Made .*seconds/);
 });
 
+test('a song can be softer, and a file that repeats says so itself', () => {
+  const top = s => s.reduce((n, v) => Math.max(n, Math.abs(v)), 0);
+  assert.ok(Math.abs(top(play(song({ loud: 0.5 })).sound) / top(play(song()).sound) - 0.5) < 0.001);
+  assert.throws(() => play(song({ loud: 0 })), /"loud"/);
+  const { sound } = play(song({ loop: true })), once = wav(sound), again = wav(sound, true), at = once.length;
+  assert.deepEqual([once.readUInt32LE(4), again.readUInt32LE(4)], [once.length - 8, again.length - 8]);
+  assert.equal(again.toString('latin1', at, at + 4), 'smpl');
+  assert.deepEqual([4, 36, 48, 52, 56].map(n => again.readUInt32LE(at + n)), [60, 1, 0, 0, sound.length - 1], 'one loop, forwards, over all of it');
+});
+
 test('a song that is wrong says where', () => {
   for (const [bad, why] of [[song({}, { notes: 'H4:1' }), /track 1: "H4" is no note/], [song({}, { notes: 'A4:0' }), /length above 0/], [song({}, { sound: 'flute' }), /no sound "flute"/], [song({ bpm: 0 }), /bpm/], [song({}, { sound: 'drums', notes: 'boom' }), /no drum/], [song({}, { notes: '' }), /should have notes/], [song({}, { notes: 'A4:9999' }), /10 minutes/]]) assert.throws(() => play(bad), why);
 });

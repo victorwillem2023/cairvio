@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Turns notes into sound: node tune.mjs song.json song.wav. What a song looks like stands in SKILL.md.
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const RATE = 44100, MOST = 600;
@@ -119,8 +119,9 @@ function nature(hz, seconds, how, slide, hiss) {
 
 /** The whole song as numbers from -1 to 1, and how many beats each track has. */
 export function play(song) {
-  const { bpm = 120, loop = false, tracks } = song ?? {};
+  const { bpm = 120, loop = false, loud = 1, tracks } = song ?? {};
   if (!(bpm >= 20 && bpm <= 400)) throw Error('"bpm" should be from 20 to 400.');
+  if (!(loud > 0 && loud <= 1)) throw Error('"loud" should be above 0, and at most 1.');
   if (!Array.isArray(tracks) || !tracks.length) throw Error('The song needs "tracks", with at least one.');
   const read = tracks.map((t, i) => ({ ...t, ...notesOf(t, `track ${i + 1}`) })), beat = 60 / bpm;
   const seconds = Math.max(...read.map((t) => t.beats)) * beat;
@@ -140,25 +141,28 @@ export function play(song) {
   }
   let loudest = 0;
   for (const v of out) loudest = Math.max(loudest, Math.abs(v));
-  if (loudest) for (let i = 0; i < out.length; i++) out[i] *= 0.89 / loudest;
+  if (loudest) for (let i = 0; i < out.length; i++) out[i] *= 0.89 * loud / loudest;
   return { sound: out, beats: read.map((t) => Math.round(t.beats * 1000) / 1000) };
 }
 
-export function wav(sound) {
-  const b = Buffer.alloc(44 + sound.length * 2);
-  b.write('RIFF', 0); b.writeUInt32LE(36 + sound.length * 2, 4); b.write('WAVEfmt ', 8);
+/** `loop`: the file says by itself that it repeats, so an engine such as Godot needs no setting for it. */
+export function wav(sound, loop = false) {
+  const end = 44 + sound.length * 2, b = Buffer.alloc(end + (loop ? 68 : 0));
+  b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8);
   b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
   b.write('data', 36); b.writeUInt32LE(sound.length * 2, 40);
   sound.forEach((v, i) => b.writeInt16LE(Math.round(v * 32767), 44 + i * 2));
+  if (loop) { b.write('smpl', end); b.writeUInt32LE(60, end + 4); b.writeUInt32LE(Math.round(1e9 / RATE), end + 16); b.writeUInt32LE(60, end + 20); b.writeUInt32LE(1, end + 36); b.writeUInt32LE(sound.length - 1, end + 56); }
   return b;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+// the window of Cairvio loads this file too, and what stands there is then no file
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const [from, to] = process.argv.slice(2);
   try {
     if (!from || !to?.endsWith('.wav')) throw Error('Use it like this: node tune.mjs song.json song.wav');
     const song = JSON.parse(readFileSync(from, 'utf8').replace(/^\uFEFF/, '')), { sound, beats } = play(song);
-    writeFileSync(to, wav(sound));
+    writeFileSync(to, wav(sound, song.loop === true));
     console.log(`Made ${to}: ${(sound.length / RATE).toFixed(1)} seconds. Beats of each track: ${beats.join(', ')}.${song.loop && new Set(beats).size > 1 ? ' They differ, so a shorter track is silent at the end before it repeats.' : ''}`);
   } catch (e) { console.error(e.message); process.exitCode = 1; }
 }

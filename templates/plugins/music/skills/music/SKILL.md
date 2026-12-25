@@ -18,9 +18,9 @@ description: Writes music and sound effects for games with code, as WAV files. U
   { "sound": "drums", "volume": 0.6, "notes": "kick:1 hat:.5 hat:.5 snare:1 hat:1 kick:1 hat:.5 hat:.5 snare:1 hat:1" } ] }
 ```
 
-A note is its name and octave, then how many beats it takes. `+` plays notes together and `-` is a rest. Sounds: `square`, `triangle`, `saw`, `soft`, `pluck`, `bell`, `bass`, and `drums` with `kick`, `snare`, `hat`. With `loop` the last notes ring on into the start, so it repeats without a gap.
+A note is its name and octave, then how many beats it takes. `+` plays notes together and `-` is a rest. Sounds: `square`, `triangle`, `saw`, `soft`, `pluck`, `bell`, `bass`, and `drums` with `kick`, `snare`, `hat`. With `loop` the last notes ring on into the start, so it repeats without a gap, in Godot too without a setting. `"loud": 0.5` makes all of it softer.
 
-3. `node <folder>/tune.mjs song.json song.wav` makes the sound and says how long each track is. Tracks of a song that repeats should be equally long.
+3. `node <folder>/tune.mjs sounds/rock_hit.json sounds/rock_hit.wav` makes the sound and says how long each track is. Tracks of a song that repeats should be equally long.
 4. For a sound effect add `"slide": 12` to a track: every note then goes that many steps up, or down with a minus. A jump is one short `square` note with a slide up, a coin two `bell` notes.
 5. Nature has sounds of its own, and the note says how high: `wind` (A4, a whistle at A5), `water` (each note is one wave; short and high is a splash), `rain` (A4), `thunder` (A2), `creak` (rope or a mast, A2), `wood` (a knock, A3) and `crack` (A2). Wind or rain that repeats is one note as long as the loop. Hitting a rock at `"bpm": 60`:
 
@@ -30,4 +30,13 @@ A note is its name and octave, then how many beats it takes. `+` plays notes tog
   { "sound": "creak", "volume": 0.4, "slide": -7, "notes": "-:.2 E3:.5" } ] }
 ```
 
-6. You can't hear it. Say so, and ask the person to listen. Keep the JSON in the project beside the WAV, so one word from them ("calmer", "less bass") changes it.
+6. You can't hear it. Say so, and ask the person to listen. Keep the JSON beside the WAV, so one word from them ("calmer", "less bass") changes it.
+
+## One name for each sound
+
+The person sees, hears and changes the sounds on the Sounds page of Cairvio. That works because everything says the same name:
+
+- A sound is `sounds/<name>.wav`, with its notes in `sounds/<name>.json`. The name says the moment, not the sound: `rock_hit`, not `crack_2`. Small letters, digits and `_`.
+- The name never changes. Another sound for that moment replaces the file, so the code and the story stay as they are. A file without its notes beside it, or that somebody changed since, is the person's: never write over it. Look in `sounds/` first: two places with the same moment use one name.
+- **Godot**: copy `sounds.gd` from beside this file into the game, and make it an autoload called `Sounds`. Then `Sounds.play("rock_hit")`, `Sounds.under("sea")` for what goes on below everything, and `Sounds.scene(runner.get_current_tags())` after each line of an Ink story, for its `# sound:` and `# under:`. Don't write a second player.
+- Elsewhere: load `sounds/<name>.wav` by that path, so it can be found.

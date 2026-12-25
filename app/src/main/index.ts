@@ -55,6 +55,7 @@ import { Shots } from '../engine/ingame';
 import { practiceDresser } from '../engine/practice-cast';
 import { practiceWriter } from '../engine/practice-tale';
 import { writer } from '../engine/tale';
+import { practiceSounds, soundMaker } from '../engine/sounds';
 import { promiser, sturdy, specIn } from '../engine/promises';
 import { practiceMinds } from '../engine/practice-ideas';
 import { practiceDreamer } from '../engine/practice-storm';
@@ -150,6 +151,7 @@ import { CARDS_FILE } from '../engine/chatcards';
 import { compassHint, compassOf, guesser, keepingLines, practiceGuesser } from '../engine/compass';
 import { handleCast } from './cast';
 import { handleTale } from './tale';
+import { handleSounds } from './sounds';
 import { handleGame } from './game';
 import { handleStyle } from './style';
 import { practiceStyles, styleMaker, StyleShelf } from '../engine/style-words';
@@ -915,9 +917,10 @@ handleIdeas(handle, ideaShelf, minds, known, (project, words, title, about) => s
 }));
 /** A page of a plugin puts its work on the board. */
 const onBoard = async (project: string, card: { title: string; body: string }) => { const n = demo ? practiceCard(card) : await offerCard(project, program, { ...card, kind: 'feature' }); advising.clear(); return n; };
-handleTale(handle, { writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const shots = new Shots(join(app.getPath('userData'), 'in-game'), (args) => new Promise((done, fail) => { runNode([godotScript('ingame.mjs'), ...args], { cwd: app.getPath('temp'), maxBuffer: 8 << 20, timeout: 15 * 60_000 }, (e, out, err) => (e ? fail(Error(err.trim() || 'Godot couldn’t make this picture.')) : done(out))); }));
 handleCast(handle, { dresser: demo ? practiceDresser() : dresser(query, cleanEnv()), known, mayChange, put: onBoard, seen: (project, key, scene, make) => shots.of(project, key, scene, make) });
+const sounds = handleSounds(handle, { folder: join(dirname(dirname(program)), 'templates', 'plugins', 'music', 'skills', 'music'), maker: (rules) => (demo ? practiceSounds() : soundMaker(query, rules, cleanEnv())), known, mayChange });
+handleTale(handle, { sounds: sounds.leave, writer: demo ? practiceWriter() : writer(query, cleanEnv()), known, mayChange, put: onBoard });
 const brandMaker = demo ? practiceBrand() : designer(query, cleanEnv(), photoOf);
 handleBrand(handle, {
   shelf: new BrandShelf(join(app.getPath('userData'), 'brand')), designer: brandMaker, known, letters: fontFile,

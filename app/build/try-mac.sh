@@ -23,6 +23,8 @@ try() {
   kill -0 $pid
   [ -n "$page" ]
   node build/what-shows.mjs 9333
+  # and a new project can be started from it
+  [ "$name" = practice ] || node build/what-shows.mjs 9333 'Start a new one' 'Throw ideas around'
   kill $pid; wait $pid || true
 }
 try practice --demo

@@ -27,9 +27,9 @@ export function presetsFor(plans: Plans, can: Pickable[], isLocal: (m: Pickable)
   if (main) {
     const { strong, mid, small } = main;
     out.push(
-      { id: 'best', name: 'Best work', about: 'The strongest model plans and builds everything. It uses the most of your plan.', steps: list({ plan: strong, design: strong, hard: strong, build: strong, review: other?.strong ?? strong, small }) },
-      { id: 'balanced', name: 'Balanced', about: 'The strongest model plans and does the creative work, and a faster one writes the code.', steps: list({ plan: strong, design: strong, hard: strong, build: mid, review: other?.strong ?? strong, small }) },
-      { id: 'saving', name: 'Makes your plan last', about: other ? 'Everyday models plan and write the code, spread over your plans. The strongest does the creative and the harder work, and reviews.' : 'An everyday model plans and writes the code. The strongest does the creative and the harder work, and reviews.', steps: list({ plan: mid, design: strong, hard: strong, build: other?.mid ?? mid, review: strong, small }) },
+      { id: 'best', name: 'Best work', about: 'The strongest model plans and builds everything.', steps: list({ plan: strong, design: strong, hard: strong, build: strong, review: other?.strong ?? strong, small }) },
+      { id: 'balanced', name: 'Balanced', about: 'The strongest model plans and does the creative work, and an everyday one writes the code.', steps: list({ plan: strong, design: strong, hard: strong, build: mid, review: other?.strong ?? strong, small }) },
+      { id: 'saving', name: 'Everyday models', about: other ? 'Everyday models plan and write the code, spread over your plans. The strongest does the creative and the harder work, and reviews.' : 'An everyday model plans and writes the code. The strongest does the creative and the harder work, and reviews.', steps: list({ plan: mid, design: strong, hard: strong, build: other?.mid ?? mid, review: strong, small }) },
     );
   }
   if (own) out.push({ id: 'local', name: 'Writes code on this computer', about: main ? 'Your own model writes the code and does the small jobs. Your plan is only used to plan, for creative and harder work, and to review.' : 'Your own model does everything, so nothing goes to a service.', steps: list({ plan: main?.strong ?? own, design: main?.strong ?? own, hard: main?.strong ?? own, build: own, review: main?.strong ?? own, small: own }) });
@@ -43,10 +43,10 @@ export function advise(presets: ReadyList[], plans: Plans, phase: Phase, files: 
   const has = (id: string) => presets.some((p) => p.id === id);
   if (!has('best')) return has('local') ? { id: 'local', why: 'It is the only thing you have, and it costs nothing.' } : null;
   const large = SERVICES.some((s) => plans[s] === 'large'), big = files > BIG;
-  if (phase === 'production') return large ? { id: 'best', why: 'People rely on this app, and your plan is large enough for the strongest model.' } : { id: 'balanced', why: 'People rely on this app, so the strongest model plans it. Building with it too would use up your plan fast.' };
+  if (phase === 'production') return large ? { id: 'best', why: 'People rely on this app, and your plan is large enough for the strongest model.' } : { id: 'balanced', why: 'People rely on this app, so the strongest model plans and reviews it.' };
   if (big) return { id: 'balanced', why: 'This project is big, so a good plan matters more than a fast one.' };
   if (large) return { id: 'balanced', why: 'Your plan is large enough to let the strongest model plan.' };
-  return phase === 'pilot' ? { id: 'balanced', why: 'A few people use it, so the plan and the review get the strongest model.' } : { id: 'saving', why: 'Only you use it now, so you can move fast and keep your plan for later.' };
+  return phase === 'pilot' ? { id: 'balanced', why: 'A few people use it, so the plan and the review get the strongest model.' } : { id: 'saving', why: 'Only you use it now, so everyday models are enough to plan it and write the code.' };
 }
 
 /** The preset that stands in the list now, if nobody changed a line of it. */

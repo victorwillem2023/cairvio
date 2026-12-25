@@ -282,3 +282,11 @@ test('no button comes from words that ask for nothing of the kind', () => {
   const of = (text: string) => { const q = askFrom(text, 'q'); return q?.kind === 'reply' ? q.choices.map((c) => c.key) : []; };
   for (const t of ['I read about arch --approve 3 and rejected it.\nAll is done.', 'You could run cairvio gate --ok-loosened. \nI put the rules back instead, so nothing is needed.', 'Needed from you: tell me whether you would like me to commit to one colour and drop the red.', 'Needed from you: tell me whether you would like me to commit locally only, no push.']) expect([t, of(t).filter((k) => k !== 'reply')]).toEqual([t, []]);
 });
+
+test('the agent’s own button for the same yes doesn’t stand beside Cairvio’s, and a plan that asks for a yes by name is a plan', () => {
+  const words = 'The newest film comes on top, with a small test for that order.\n\nNeeded from you: say yes to go on with this plan.';
+  const labels = buttons(words, 'Build it?', { kind: 'reply', label: 'Yes, build it', main: true }, { kind: 'reply', label: 'Make it smaller' }).map((c) => c.label);
+  expect(labels).toEqual(['Yes, go ahead', 'Make it smaller']);
+  expect(asksToBuild(words)).toEqual({ sure: true });
+  expect(asksToBuild('Shall I look at the tests first, before I write a plan for the films?')).toBeNull();
+});

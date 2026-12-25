@@ -210,6 +210,10 @@ export function agreed(text: string, told: boolean): boolean {
 }
 
 const BUILD = new RegExp(String.raw`^(?:(?:go ahead|proceed|start|begin|continue)(?: with (?:it|this|that|the plan|the changes?))?$|(?:build|make|implement|apply|do|add|change|fix|start on)\s+(?:it|this|that|these|them|the (?:plan|changes?|fix|feature))\b)`);
+/** "Say “yes” to build it", "a yes to go on with this plan": what the yes is for. */
+const SAY_YES = /^(?:(?:say|reply|answer|type) (?:with )?)?(?:a |your )?["“'‘]?(?:yes|go|go ahead|ok|okay)["”'’]?,? (?:to|and i(?:['’]ll| will)) (.+?)[.?]?$/;
+/** The plan itself, by name. */
+const THE_PLAN = /^(?:(?:go on|go ahead|start|build|begin|continue)(?: with| on)? )?(?:this|the) plan(?: (?:that|this) way)?(?: now)?$/;
 /**
  * Whether a closing question asks for a yes to build what stands above it, instead of to something small on the way.
  * `sure`: it says so in words Cairvio's own skills use, or there are points above it.
@@ -223,7 +227,8 @@ export function asksToBuild(text: string): { sure: boolean } | null {
   if (ASKED_FOR.test(asked)) return { sure: true };
   const above = (at < 0 ? clean.slice(0, clean.lastIndexOf(ask.title)) : clean.slice(0, at)).trim();
   const points = (above.match(/^\s*(?:[-+]|\d+[.)])\s+\S/gm) ?? []).length > 1;
-  const act = SHALL.exec(asked)?.[1] ?? '';
+  const act = SHALL.exec(asked)?.[1] ?? SAY_YES.exec(asked)?.[1] ?? '';
+  if (above.length > 60 && THE_PLAN.test(act || asked.replace(/[.?]$/, ''))) return { sure: true };
   // POLITE takes "go ahead and" along, so "go ahead" that is left stands for the work itself
   return above.length > 60 && (BUILD.test(act) || (points && RIGHT.test(asked))) ? { sure: points } : null;
 }

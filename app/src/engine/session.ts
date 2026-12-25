@@ -1055,6 +1055,7 @@ export class Session {
     const home = person && !midway && !holdsYes(text) && this.builders.home(); // a push is still the same work
     if (this.run && (this.run === this.dated || (this.run.query && (home || this.builders.stale) && !this.serving.length)) && rests && !this.underway.size && !this.run.turn && !this.run.planning && !behind(this.run) && this.info.agentId) this.part(this.run, 2000);
     if (home && this.run) void this.goOn(this.info.wants).catch(() => undefined);
+    if (person && !midway) void this.builders.begin();
     this.run ??= this.start();
     this.moved = this.now(); this.away = false;
     // until it has read them: what it was told first can have been lost with its start

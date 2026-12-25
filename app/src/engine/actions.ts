@@ -46,12 +46,15 @@ function saidWith(title: string, c: Choice): Choice | null {
   const key = `reply:My answer to “${plain(title)}”: “${plain(c.key.slice(6))}”`;
   return isYes(key) ? null : { ...c, key };
 }
+/** The agent's own button for the yes that Cairvio's "Yes, go ahead" gives already. */
+const SAME_YES = /^(?:yes|go|go ahead|ok(?:ay)?|do it|build it|start(?: building)?|yes,? (?:please|go ahead|do it|go on|(?:build|start) (?:it|this|the plan)))[.!]?$/i;
 /**
  * The agent's buttons under a question. A yes to a plan, a commit or a push only ever comes from Cairvio's own buttons, which it reads out
  * of the question itself: `own`. Then the agent's buttons for the same go, and the others stand beside them.
  */
 export function besides(own: Choice[], q: Extract<Question, { kind: 'reply' }>): Choice[] {
-  const rest = q.choices.flatMap((c) => (own.length && isYes(c.key) && c.key !== 'ok-loosened' ? [] : saidWith(q.title, c) ?? []));
+  const yes = own.some((c) => c.key === 'yes');
+  const rest = q.choices.flatMap((c) => ((own.length && isYes(c.key) && c.key !== 'ok-loosened') || (yes && SAME_YES.test(c.label)) ? [] : saidWith(q.title, c) ?? []));
   return [...own, ...(own.length ? rest.map(({ main: _main, ...c }) => c) : rest)];
 }
 

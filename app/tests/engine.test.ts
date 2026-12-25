@@ -133,6 +133,26 @@ describe('one card, from plan to done', () => {
     later.s.close();
   });
 
+  it('is on the model for the work before the agent reads the yes to its plan', async () => {
+    const got: string[] = [];
+    const query: AgentQuery = ({ prompt }) => Object.assign((async function* () {
+      for await (const m of prompt as AsyncIterable<{ message: { content: unknown } }>) {
+        got.push(String(m.message.content));
+        yield { type: 'system', subtype: 'init', session_id: 'a', model: 'claude-opus-5-6' } as never;
+        yield { type: 'assistant', session_id: 'a', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Films with the newest on top, and a small test for that order.\n\nNeeded from you: say "yes" to build it.' }] } } as never;
+        yield { type: 'result', subtype: 'success', session_id: 'a', is_error: false, result: '' } as never;
+      }
+    })(), { interrupt: async () => undefined, setModel: async (m?: string) => { got.push(`model ${m}`); } });
+    const { s } = begin({ card: 1 }, { query, who: async () => [{ step: 'build', model: 'Sonnet', id: 'claude-sonnet-5-6', agent: 'claude' }] });
+    s.say('/work 1');
+    await until(s, (v) => v.question?.kind === 'reply');
+    await press(s, 'yes');
+    await vi.waitFor(() => { expect(got.length).toBeGreaterThan(2); });
+    expect(got[1]).toBe('model claude-sonnet-5-6');
+    expect(got[2]).toMatch(/^yes/i);
+    s.close();
+  });
+
   it('shows what a tool really gets, with the reason it asks beside it', async () => {
     const query: AgentQuery = ({ options }) => Object.assign((async function* () {
       await options!.canUseTool!('mcp__x__send', { to: 'a' }, { signal: new AbortController().signal, toolUseID: 't', requestId: 't', decisionReason: 'It sends something out' } as never);

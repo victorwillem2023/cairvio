@@ -4,6 +4,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { BUILDS, modelName } from '../shared/agents';
 import type { BuildJob, BuildPart, Model, SessionInfo, Who } from '../shared/types';
 import { Part, type Desk } from './desk';
+import { KIND, saidYes, startsBuild } from './goahead';
 import { UNFINISHED } from './report';
 import { writesWork } from './scripted';
 import type { Timeline } from './timeline';
@@ -26,7 +27,6 @@ const RULES = `You build one part of a card for the chat that started you. It gi
 const TRIES = 2;
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 const SHELLS = new Set(['Bash', 'PowerShell']);
-const KIND = /^[\s>*_#-]*kind of work[*_\s]*:[*_\s]*([^\n]+)/im;
 const FAMILY = /opus|sonnet|haiku|fable/i;
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
@@ -132,12 +132,12 @@ export class Builders extends Part {
   }
 
   /** The person said yes to a plan, so a script that writes files builds it. Before that it can be a note for the plan. */
-  private get building() { return this.t.stages.includes('build') || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
+  private get building() { return this.t.stages.includes('build') || saidYes(this.t.items) || this.t.items.some((it) => it.kind === 'plan' && it.state === 'approved'); }
   /** A step that changes something of the card itself. */
   private changes(h: PreToolUseHookInput) {
     const input = (h.tool_input ?? {}) as Record<string, unknown>, path = String(input.file_path ?? input.notebook_path ?? '');
     if (SHELLS.has(h.tool_name)) return !this.s.spiking && this.building && writesWork(String(input.command ?? ''), (p) => this.inWork(p, h.cwd) && !this.tools.held?.(p));
-    return EDITS.has(h.tool_name) && this.work.planned && !this.s.spiking && this.inWork(path, h.cwd) && !this.tools.held?.(path);
+    return EDITS.has(h.tool_name) && (this.work.planned || this.building) && !this.s.spiking && this.inWork(path, h.cwd) && !this.tools.held?.(path);
   }
 
   /** Looks at a step before Claude takes it. */
@@ -163,9 +163,14 @@ export class Builders extends Part {
     return this.kinds.toReversed().map((j) => (byHand ? parts?.[j] ?? (j === 'design' && !this.listed(j) ? parts?.build : undefined) : this.idFor(j))).find(Boolean);
   }
 
-  /** Puts the chat on the model for the work, just before it changes the first file. What the person picked for this chat by hand stays. */
-  async move(h: PreToolUseHookInput) {
-    if (h.agent_id || !this.claude || !this.changes(h) || this.info.over) return;
+  /** Right at the yes to the plan, because the step that writes the first file holds its code already, and often all of it. */
+  async begin() { if (!this.s.spiking && startsBuild(this.t.items)) await this.shift(); }
+  /** And just before it changes the first file, for a yes that wasn't clear and a model that was picked after it. */
+  async move(h: PreToolUseHookInput) { if (!h.agent_id && this.claude && this.changes(h)) await this.shift(); }
+
+  /** Puts the chat on the model for the work. What the person picked for this chat by hand stays. */
+  private async shift() {
+    if (!this.claude || this.info.over) return;
     this.info.kinds ??= this.planned;
     const { fit, model } = this;
     if (!fit || !model || same(model, fit) || this.tried === fit) return;

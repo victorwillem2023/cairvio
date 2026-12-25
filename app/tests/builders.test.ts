@@ -97,6 +97,26 @@ describe('each part of a card runs on its own model', () => {
     expect(early.went).toEqual([]);
   });
 
+  test('it moves at the yes to the plan already, because the first step that writes holds all the code', async () => {
+    const said = async (asked: Partial<Item>, text: string, model = OPUS) => {
+      const o = await on(model);
+      o.desk.t = { ...o.desk.t, items: [{ id: 'y1', kind: 'you', text: '/work 1' }, { id: 'p', ...asked }, { id: 'y2', kind: 'you', text }] as unknown as Item[] };
+      await o.b.begin();
+      return o;
+    };
+    const plan = { kind: 'plan', state: 'open', text: 'Newest films on top.' } as Partial<Item>;
+    const loose = { kind: 'say', text: 'I will put the newest film on top, with a small test for the order.\nIt touches one file.\n\nShall I go on with this plan?' } as Partial<Item>;
+    for (const asked of [plan, { ...plan, state: 'approved' } as Partial<Item>, loose, { kind: 'say', text: 'Kind of work: code\nOk?' } as Partial<Item>]) expect((await said(asked, 'yes')).went).toEqual([SONNET]);
+    for (const text of ['Yes, but make it smaller', 'yes?', 'not yet', 'What does it cost?']) expect((await said(plan, text)).went).toEqual([]);
+    expect((await said({ kind: 'say', text: 'Shall I look at the tests first?' } as Partial<Item>, 'yes')).went).toEqual([]);
+    // a yes to a plan that came as plain words still counts at the first change
+    const o = await said({ kind: 'say', text: 'Newest on top then. Fine?' } as Partial<Item>, 'Yes, go ahead');
+    await o.change({ from: HELPER.build });
+    expect(o.went).toEqual([]);
+    await o.change();
+    expect(o.went).toEqual([SONNET]);
+  });
+
   test('a model that can’t be used leaves the chat where it was, and is tried once', async () => {
     const o = await on(OPUS);
     o.info.wants = 'default'; o.refuses.add(SONNET);

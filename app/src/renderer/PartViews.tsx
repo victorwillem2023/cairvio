@@ -57,11 +57,12 @@ const PICTURES: Record<ViewKey, ReactNode> = {
   days: <><path d="M30 12v68" />{[16, 40, 64].map((y, i) => <g key={y}><circle cx="30" cy={y + 4} r="5" className="at-test" /><rect x="46" y={y} width={[110, 80, 126][i]} height="9" rx="3" className="at-dream" /></g>)}</>,
 };
 /** What can stand beside the map. Turning one off hides it, and nothing else. */
-export function Views({ on, onTurn, onClose, onPlugins }: { on: ViewKey[]; onTurn: (view: ViewKey, on: boolean) => void; onClose: () => void; onPlugins: () => void }) {
+export function Views({ on, onTurn, onClose, onPlugins, children }: { children?: ReactNode; on: ViewKey[]; onTurn: (view: ViewKey, on: boolean) => void; onClose: () => void; onPlugins: () => void }) {
   return (
     <section className="viewsheet" aria-label="Add a view" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <header><div><h2>Add a view</h2><p className="soft">Another way to look at the same parts. Turning one off only hides it.</p></div><button className="tool" autoFocus aria-label="Close" onClick={onClose}><Icon name="close" /></button></header>
       <ul>{VIEWS.map((v) => <li key={v}><svg viewBox="0 0 200 92" aria-hidden="true">{PICTURES[v]}</svg><div><h3>{VIEW_SAYS[v].name}</h3><p className="soft">{VIEW_SAYS[v].says}</p><button className="button small" aria-pressed={on.includes(v)} onClick={() => onTurn(v, !on.includes(v))}>{on.includes(v) ? 'Turn off' : 'Turn on'}</button></div></li>)}</ul>
+      {children}
       <p className="soft">Windows such as Story, Characters and Sounds come with a plugin. <button className="link" onClick={onPlugins}>Look at the plugins</button></p>
     </section>
   );

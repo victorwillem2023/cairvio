@@ -9,6 +9,7 @@ import { useWhileHere } from './here';
 import { remembered, sum, type Known } from './Cards';
 import { CompassLines } from './Compass';
 import { Games } from './Exported';
+import { GamePages } from './GamePages';
 import { MadeLine } from './Ways';
 import { FitCard } from './Fitting';
 import { HabitCard } from './Habits';
@@ -147,10 +148,10 @@ export function ProjectPage(props: Props) {
           : open ? <PartPage key={open} map={map} id={open} sessions={sessions} look={looks[open]} onOpen={openPart} onGone={() => go({ open: '' })} onCode={props.onCode} onSession={onOpen} onStarted={onOpen} />
           : look === 'map' ? <PartMap map={map} name={project.name} sessions={sessions} looks={looks} lies={lies} onLies={go} onOpen={openPart} onSession={onOpen} find={find} whole={at.whole} onWhole={(all) => go({ whole: all })}><PartIdeas map={map} ideas={ideas} busy={now.busy} /></PartMap>
           : look === 'next' ? <NextView map={map} find={find} onOpen={openPart} /> : look === 'pairs' ? <TogetherView map={map} find={find} sessions={sessions} looks={looks} onOpen={openPart} onStarted={onOpen} /> : look === 'stages' ? <ByStage map={map} find={find} onOpen={openPart} /> : look === 'days' ? <AllDays map={map} find={find} onOpen={openPart} />
-          : <About {...props} onOpen={onOpen} now={now} news={news} sent={sent} lines={lines} first={!any && map.now ? <div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div> : null} />}
+          : <About {...props} onOpen={onOpen} now={now} news={news} can={can} sent={sent} lines={lines} first={!any && map.now ? <div className="firstpart"><NewPart map={map} within="" first onMade={() => go({ ...START })} /><Thoughts map={map} onKept={() => go({ ...START })} /></div> : null} />}
         {any && look === 'map' && !open && <Thoughts only map={map} onKept={() => undefined} />}
         {sheet === 'new' && <div className="pm-sheet"><NewPart map={map} within={look === 'map' ? lies.layer : ''} onClose={() => setSheet('')} onMade={(key) => { setSheet(''); go({ look: 'map', on: key }); }} /></div>}
-        {sheet === 'views' && <div className="pm-sheet"><Views on={map.kept.on} onTurn={turn} onClose={() => setSheet('')} onPlugins={props.onPlugins} /></div>}
+        {sheet === 'views' && <div className="pm-sheet"><Views on={map.kept.on} onTurn={turn} onClose={() => setSheet('')} onPlugins={props.onPlugins}><GamePages project={project} places={props.places} can={can} onPlace={onPlace} onOpen={onOpen} onPlugins={props.onPlugins} /></Views></div>}
         {map.told && <p className="pm-told" role="status">{map.told.text}{map.told.undo && <button className="link" onClick={map.told.undo}>Undo</button>}</p>}
       </div>
     </main>
@@ -158,7 +159,7 @@ export function ProjectPage(props: Props) {
 }
 
 /** What the project is and how it looks now, with the last things that were made. `first`: the question that begins the map, as long as there is no part. */
-function About({ project, start, places, sessions, onPlace, onOpen, onDrawing, now: { next, go, path, acts, walks, reads, busy }, news, sent, lines, first }: Props & { now: NextNow; news: Partial<Record<Where, string>>; sent: number; lines: RefObject<HTMLDivElement | null>; first: ReactNode }) {
+function About({ project, start, places, sessions, onPlace, onOpen, onDrawing, onPlugins, can, now: { next, go, path, acts, walks, reads, busy }, news, sent, lines, first }: Props & { can: boolean; now: NextNow; news: Partial<Record<Where, string>>; sent: number; lines: RefObject<HTMLDivElement | null>; first: ReactNode }) {
   const front = useRef<HTMLDivElement>(null);
   const { all, there, now, setAt, lost } = useSeen(project.path, sessions, { start, cover: path.cover }), last = there.slice(0, LAST);
   const behind = MENUS.filter(([to]) => (BEHIND as readonly Where[]).includes(to) && places.includes(to));
@@ -185,6 +186,7 @@ function About({ project, start, places, sessions, onPlace, onOpen, onDrawing, n
           <HabitCard project={project.path} />
           <FitCard project={project.path} />
           <Panes project={project.path} onSession={onOpen} />
+          <GamePages project={project} places={places} can={can} onPlace={onPlace} onOpen={onOpen} onPlugins={onPlugins} />
           <section className="lately">
             <h2>Made so far{all && all.length > 0 && places.includes('collection') && <button className="link" onClick={() => onPlace('collection')}>See everything<Icon name="right" size={14} /></button>}</h2>
             <ul>

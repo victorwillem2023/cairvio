@@ -34,6 +34,7 @@ import { ownLooks } from './reads';
 import { READY_FILE, smallOf } from './atop';
 import { hearAfar } from './hearing';
 import { stuckOn } from './fails';
+import { Deleting } from './deleting';
 import { asksFirst } from './owners';
 import { behindSaid, heldBack } from './plain-run';
 import { asksIfBusy, busyWords, doingNow, Underway, type Waiting } from './midway';
@@ -167,6 +168,7 @@ export class Session {
   private t: Timeline;
   private run: Run | null = null;
   private readonly agreed = new Agreed();
+  private readonly deletes = new Deleting({ cwd: () => this.cwd, apart: () => this.cwd !== this.info.project, id: () => this.nextId(), ask: (q, signal, step) => this.askPerson(q, signal, step) });
   /** The one that was put to sleep and is still putting its things away. */
   private leaving: { run: Run; gone: Promise<void> } | null = null;
   private following: Promise<void> = Promise.resolve();
@@ -1169,7 +1171,7 @@ export class Session {
           systemPrompt: { type: 'preset', preset: 'claude_code', ...(hint ? { append: hint } : {}) },
           settingSources: ['user', 'project', 'local'],
           includePartialMessages: true,
-          canUseTool: (tool, input, o) => this.mayUse(tool, input, o),
+          canUseTool: this.deletes.first((tool, input, o) => this.mayUse(tool, input, o)),
           onElicitation: confirming((tool, input, signal) => this.mayUse(tool, input, { signal, toolUseID: '' } as Parameters<CanUseTool>[2])),
           permissionMode: this.tools.asks?.() ? this.agreed.mode : 'auto',
           askWhenAutoModeCannotCheck: true,
@@ -1178,7 +1180,7 @@ export class Session {
           ...(this.info.agentId ? { resume: this.info.agentId } : {}),
           additionalDirectories: [...(notes ? [notes] : []), ...this.agreed.dirs],
           ...this.agreed.settings,
-          hooks: { PreToolUse: [asksFirst(() => this.info.project), { matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
+          hooks: { PreToolUse: [asksFirst(() => this.info.project), this.deletes.hook, { matcher: 'Write|Edit|MultiEdit', hooks: [async (h) => { const why = h.hook_event_name === 'PreToolUse' ? this.tools.held?.(String((h.tool_input as { file_path?: unknown } | null)?.file_path ?? '')) : null; return why ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } } : {}; }] }, { hooks: [async (h) => { if (this.run !== run || h.hook_event_name !== 'PreToolUse') return {}; const held = this.builders.before(h); if (!('hookSpecificOutput' in held)) await this.builders.move(h); return held; }] }, { hooks: [async (h) => {
             // a helper would keep it for itself
             const news = this.run === run && h.hook_event_name === 'PreToolUse' && !h.agent_id ? this.tools.tookBack?.(this.info.id) : null;
             return news ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, additionalContext: news } } : {};
@@ -1656,9 +1658,9 @@ export class Session {
   }
 
   /** Waits for the person's yes or no to a card in the middle of the work. */
-  private askPerson(question: Question, signal: AbortSignal): Promise<PermissionResult> {
+  private askPerson(question: Question, signal: AbortSignal, step?: string): Promise<PermissionResult> {
     return new Promise((settle) => {
-      const p: Pending = { tool: ASK_TOOL, input: {}, settle, answers: {}, question };
+      const p: Pending = { tool: ASK_TOOL, input: {}, settle, answers: {}, question, ...(step ? { step } : {}) };
       this.pending.push(p);
       signal.addEventListener('abort', () => { if (this.pending.includes(p)) this.finish(p, { behavior: 'deny', message: 'Cancelled.' }); });
       if (this.pending.length === 1) this.under = this.info.state;

@@ -34,7 +34,7 @@ const api: Api = {
   packages: {
     list: (project) => ipcRenderer.invoke('packages', project),
     start: (project, names, kind) => ipcRenderer.invoke('packages-start', project, names, kind),
-    later: (project, holes) => ipcRenderer.invoke('packages-later', project, holes),
+    later: (project, only) => ipcRenderer.invoke('packages-later', project, only),
   },
   shipped: {
     list: (project) => ipcRenderer.invoke('shipped', project),

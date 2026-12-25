@@ -16,7 +16,7 @@
 .laid .amber { margin-top: 8px; }
 .part.paper { display: flex; flex-direction: column; gap: 12px; }
 .part .face { height: 240px; flex: none; }
-.part h2 { font-size: 17px; }
+.part h2 { font-size: 18px; }
 .part h3 { margin: 6px 0 -4px; font-size: 13px; }
 .part dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 .part dt { color: var(--dim); }

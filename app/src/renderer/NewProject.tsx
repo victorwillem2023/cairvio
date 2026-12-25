@@ -63,7 +63,7 @@ function Begin({ given, onWall, onBegun }: { given: Given | null; onWall: (key: 
         {!asking && <div className="ways">
           {!given && <button className="new" disabled={busy} onClick={wall}><strong><Icon name="light" />Throw ideas around</strong><span className="soft">Three agents think along and sketch on a wall. You keep what you like.</span></button>}
           <button disabled={none || elsewhere} onClick={() => press('quick')}><strong><Icon name="start" />Just build it</strong><span className="soft">You get a first version to try, without questions. {given ? 'It is made from your board.' : 'It can use what you made in other projects.'}</span></button>
-          <button disabled={none || elsewhere} onClick={() => press('begin')}><strong><Icon name="shape" />Plan it first</strong><span className="soft">Four short questions, three looks, and then the first piece of work.{given ? ' The agent has read your board.' : ''}</span></button>
+          <button disabled={none || elsewhere} onClick={() => press('begin')}><strong><Icon name="shape" />Plan it first</strong><span className="soft">Four short questions, a look you choose, and then the first piece of work.{given ? ' The agent has read your board.' : ''}</span></button>
         </div>}
         <p className="soft" role={why ? 'alert' : undefined}>{why || (given ? 'Both make a project in a folder of its own, and your board goes along. Nothing goes to GitHub until you say so.' : 'Building and planning make a project in a folder of its own. Nothing goes to GitHub until you say so.')}</p>
         {!given && boards.length > 0 && <div className="boards"><h3>Your ideas boards</h3><ul>{boards.map((b) => (
